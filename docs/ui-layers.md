@@ -60,7 +60,7 @@ order:
 | 3 | `WindowChrome` | `Middle` | Interactable `Area` | `titlebar`, background `("import-run", id)` cards |
 | 4 | `AttachedPill` | `Middle` | Interactable `Area` | `toast-island` (tucks its bottom 4 px seamlessly behind `read-aloud-bar` while staying above `page-bar` and `WindowChrome`) |
 | 5 | `ChromeOverlay` | `Middle` | Non-interactable `painter` | `dict-edge-hint`, `lift-ring`, `lift` pane drop-target highlight (sits at the top of `Middle`, above pane chrome and strictly below page cards, floating tools, & modals) |
-| 6 | `PageCard` | `Foreground` | Interactable `Area` | Page-anchored `Bubble` cards (`dict/card` hover lookup, `study/bar` selection toolbar, `study/card` & `study/note` cards, `footnote`, `scripts`) and `page_ai/menu` popups (`popup`, `page_popup`) — above page chrome, strictly below floating tools |
+| 6 | `PageCard` | `Foreground` | Interactable `Area` | Page-anchored `Bubble` cards (`dict/card` hover lookup, `study/bar` selection toolbar, `study/card` & `study/note` cards, `footnote`, `scripts`), `page_ai/menu` popups (`popup`, `page_popup`), study mode's `("study-veil", pane)` frosted veil over locked pages, which holds the deck at the gate, its `("study-progress", pane)` corner toast while the AI writes cards and Reactive mode's `("study-recall", pane)` recall popover — above page chrome, strictly below floating tools |
 | 7 | `FloatingTool` | `Foreground` | Interactable `Area` | `dict-window`, `dict-edge-tab`, `park::reveal` (`dict-window-edge-reveal`, `read-aloud-edge-reveal`), `read-aloud-bar`, `read-aloud-orb`, `read-aloud-ask`, `find-bar`, `study-picking`, `lift-card` |
 | 8 | `Sidebar` | `Foreground` | Interactable `Area` | Floating overlay `sidebar-float` — slides cleanly over floating tools while staying below popovers and modals |
 | 9 | `Popover` | `Foreground` | Interactable `Area` / `egui::Popup` | `study-mark-menu`, `widgets::submenu`, `library-search` suggestions, and every non-modal `egui::Popup` (titlebar popovers, view menu, context menus, dictionary pickers, read-aloud speed/options menus) |
@@ -127,7 +127,9 @@ The tier ordering guarantees every critical pairwise rule:
    `widgets::combo`) are detected automatically via `Popup::is_id_open`.
 6. **Never call `ctx.move_to_top(...)` directly.** `z_order::enforce(ctx)` runs
    at the end of `MareaderApp::ui` (`app/frame.rs`) and owns all within-bucket
-   promotion without triggering idle repaints.
+   promotion without triggering idle repaints. An area that comes up under
+   cards already open, such as study mode's veil under the page menu, calls
+   `z_order::keep_under(ctx, tier, id)` before it shows.
 7. **Guard hover-reveal strips with `widgets::bare_pointer(ctx, own)`** (or
    `z_order::is_above_tier` for the closed floating sidebar edge strip) so
    hovering through a floating window, popover, or modal never summons hidden

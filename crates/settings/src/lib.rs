@@ -14,6 +14,7 @@ mod ai_job;
 mod load;
 mod reader;
 mod study;
+mod study_mode;
 mod swatch;
 mod text;
 mod updates;
@@ -42,6 +43,7 @@ pub use study::{
     DictionaryWindow, GlossDensity, GlossSettings, HighlightSettings, Notation, Pen, PickColor,
     PronunciationSettings, Reserved, WINDOW_MIN,
 };
+pub use study_mode::{StudyModeSettings, StudyTask};
 pub use swatch::Swatch;
 pub use text::{BookDesign, ColumnAlign, FontChoice, FontFamily, SystemFont, TextSettings};
 pub use updates::UpdateSettings;

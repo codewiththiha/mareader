@@ -144,7 +144,10 @@ pub(crate) const FOLDER: &[(&str, &str)] = &[("folder", "path")];
 pub(crate) const TAB: &[(&str, &str)] = &[
     (
         "tab",
-        "appearance|layout|read-aloud|highlights|vocabulary|dictionary|ai|models|panes|motion?",
+        concat!(
+            "appearance|layout|read-aloud|highlights|vocabulary|dictionary",
+            "|ai|study|models|panes|motion?",
+        ),
     ),
     ("model", "str?"),
 ];
@@ -187,7 +190,7 @@ pub(crate) const OVERLAY: &[(&str, &str)] = &[("overlay", "bool")];
 pub(crate) const PINNED: &[(&str, &str)] = &[("pinned", "bool")];
 
 /// Which page fills the window.
-pub(crate) const ROUTE: &[(&str, &str)] = &[("route", "reader|library|dictionary")];
+pub(crate) const ROUTE: &[(&str, &str)] = &[("route", "reader|library|dictionary|space")];
 
 /// The library page's layout and order.
 pub(crate) const VIEW: &[(&str, &str)] = &[("view", "object")];

@@ -1,4 +1,5 @@
 use super::*;
+use crate::study_mode;
 
 struct PageContext {
     view: PaneView,
@@ -124,7 +125,10 @@ impl MareaderApp {
     ) -> PaneView {
         let context = self.page_context(ctx, drop_target);
         self.shots(ctx);
-        self.central(ui, ctx, route, &context, commands);
+        match route {
+            Route::Space => self.space_page(ui, ctx, commands),
+            _ => self.central(ui, ctx, route, &context, commands),
+        }
         context.view
     }
 
@@ -311,15 +315,17 @@ impl MareaderApp {
                     sample: context.blend && (context.every || Some(id) == context.source),
                     marks,
                     bookmarks,
-                    highlights: highlights.clone(),
+                    highlights: study_mode::bar(highlights, session.study_mode().on(id)),
                     card: study.card_mark(id),
                     picked: study.picked(id),
-                    shading: context.shading,
+                    shading: study_mode::shading(session, id, context.shading),
+                    settled: study_mode::settled(session, id),
                     menu_shot: menu_shot && id == view.active,
                     found: pane_found(&context.lit, id),
                     aloud: session.read_aloud().lit(id),
                     ai,
                     host: host.clone(),
+                    study_span: study_mode::span(session, id),
                 };
                 documents.show(ui, session, id, &cx, true)
             })

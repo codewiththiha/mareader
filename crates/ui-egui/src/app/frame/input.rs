@@ -83,6 +83,7 @@ impl MareaderApp {
             }
         }
         self.page_word_card(ctx);
+        self.ui.study_mode.keys(ctx, &self.session, &mut commands);
         let read = commands.len();
         keymap::read(ctx, self.ui.platform, route, &mut commands);
         // The shortcut gives an idle open window the keys before closing it.
@@ -146,6 +147,10 @@ impl MareaderApp {
         // The library page lets go of a selection, else goes back to reading.
         if free && route == Route::Library {
             self.escape_library(commands);
+            free = false;
+        }
+        if free && route == Route::Space {
+            commands.push(Sent::Ui(UiCommand::ShowLibrary));
             free = false;
         }
         // The dictionary clears its search, else goes back.

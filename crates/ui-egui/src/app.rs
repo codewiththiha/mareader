@@ -12,7 +12,9 @@ mod page_ai;
 mod panes;
 mod read_aloud;
 mod setup;
+mod space;
 mod study;
+mod study_mode;
 mod ui_state;
 
 use std::path::PathBuf;
@@ -210,6 +212,8 @@ impl MareaderApp {
                 toasts: Toasts::default(),
                 study: StudyUi::default(),
                 page_ai: crate::page_ai::PageAiUi::default(),
+                study_mode: crate::study_mode::StudyModeUi::default(),
+                space: crate::space::SpaceUi::default(),
                 read_aloud: crate::read_aloud::ReadAloudUi::default(),
                 ai: crate::ai::Ai::default(),
                 dict: crate::dict::DictUi::default(),

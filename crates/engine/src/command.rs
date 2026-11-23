@@ -191,14 +191,19 @@ pub enum Command {
     /// Floating over the panes, or docked beside them.
     SetSidebarOverlay(bool),
     SetTitlebarPinned(bool),
-    /// Switches which page fills the window: reader, library or dictionary.
+    /// Switches which page fills the window: reader, library, dictionary or
+    /// Space.
     ShowRoute(Route),
+    /// Space's asks of studied words, in every book.
+    Space(crate::space::Action),
     Split(SplitAxis),
     StopReadAloud,
     StopSaying,
     StopVoiceTry,
     /// The word card's and the mark menu's asks.
     Study(StudyAction),
+    /// Study mode in a pane: on and off, its deck and its gate.
+    StudyMode(crate::study_mode::Action),
     /// A lifted pane let go on another: the two trade places.
     SwapPanes {
         pane: PaneId,

@@ -1,4 +1,4 @@
-//! End-to-end headless tests for `mareader-cli` and its five JSONL scripts.
+//! End-to-end headless tests for `mareader-cli` and its six JSONL scripts.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
@@ -226,6 +226,117 @@ fn script_04_build_word_list() {
         .to_ascii_lowercase();
     assert!(md.contains("sphinx"), "{md}");
     assert!(md.contains("quartz"), "{md}");
+}
+
+/// Settings with a model for study mode's cards; a deck's time runs only
+/// on screen, so it never runs out here.
+fn write_study_settings(state: &Path) {
+    std::fs::create_dir_all(state).expect("mkdir state");
+    let settings = serde_json::json!({
+        "version": 7,
+        "ai": {
+            "presets": [
+                {"id": 1, "name": "Local", "provider": "ollama", "model": "", "at_once": 1}
+            ],
+            "tasks": {"explain": {"preset": 1}},
+        },
+    });
+    std::fs::write(state.join("settings.json"), settings.to_string()).expect("write settings");
+}
+
+fn toasts(out: &Value) -> Vec<String> {
+    let events = out["events"].as_array().expect("events");
+    events
+        .iter()
+        .filter(|e| e["kind"] == "toast")
+        .filter_map(|e| e["message"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A converted dictionary pack holding the deck's hard words; a headless
+/// run has no AI writer, so its cards come from here.
+fn write_dict_pack(state: &Path) {
+    let dir = state.join("dictionaries");
+    std::fs::create_dir_all(&dir).expect("mkdir dictionaries");
+    let db = Connection::open(dir.join("mcfnlp-en-my.db")).expect("open pack");
+    let schema = "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE entries (id INTEGER PRIMARY KEY, word TEXT NOT NULL,
+            word_fold TEXT NOT NULL, pos TEXT, definition TEXT NOT NULL,
+            def_fold TEXT NOT NULL, romanization TEXT, sense TEXT);";
+    db.execute_batch(schema).expect("create pack");
+    let rows = [
+        ("sphinx", "a statue that asks riddles"),
+        ("quartz", "a hard clear mineral"),
+        ("vow", "a solemn promise"),
+    ];
+    let insert = "INSERT INTO entries (word, word_fold, pos, definition, def_fold) \
+        VALUES (?1, ?1, 'n', ?2, ?2)";
+    for (word, meaning) in rows {
+        db.execute(insert, params![word, meaning]).unwrap();
+    }
+    let meta = "INSERT INTO meta (key, value) VALUES ('layout', '1'), ('rows', '3');";
+    db.execute_batch(meta).expect("finish pack");
+}
+
+#[test]
+fn script_06_study_mode_gates_the_first_batch() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let state = tmp.path().join("state");
+    let pdf = tmp.path().join("sample.pdf");
+    let vocab = tmp.path().join("vocab");
+    write_sample_pdf(&pdf, 6);
+    write_vocab_db(&vocab);
+    write_study_settings(&state);
+    write_dict_pack(&state);
+
+    let path = script("06-study-mode.jsonl");
+    let out = run_cli(
+        Some(&state),
+        &["run", path.to_str().expect("utf8")],
+        &[("PDF", &pdf), ("VOCAB_DIR", &vocab)],
+    );
+    assert_eq!(out["steps"], 8);
+    let said = toasts(&out);
+    let said_one = |start: &str| said.iter().any(|t| t.starts_with(start));
+    assert!(said_one("Proactive study mode on"), "{said:?}");
+    assert!(said_one("Locked. Study the words for"), "{said:?}");
+
+    let pane = &out["state"]["panes"][0];
+    let study = &pane["study"];
+    assert_eq!(study["mode"], "proactive", "{study}");
+    assert_eq!(
+        study["unlocked"], 3,
+        "Start unlocks the first batch: {study}"
+    );
+    assert_eq!(study["gate"], 3, "{study}");
+    assert_eq!(pane["page"], 0, "Start shows the batch from its first page");
+    assert_eq!(
+        study["deck"], "open",
+        "the next batch's deck is ready: {study}"
+    );
+    let cards: Vec<&str> = study["cards"]
+        .as_array()
+        .expect("cards")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    assert!(
+        cards.contains(&"vow"),
+        "kept as learning, so it comes again: {cards:?}"
+    );
+    assert!(
+        !cards.contains(&"helvetica"),
+        "a capital mid-sentence is a name: {cards:?}"
+    );
+    assert!(
+        cards.contains(&"sphinx"),
+        "a capital opening a sentence is a word: {cards:?}"
+    );
+    assert!(
+        !cards.contains(&"quartz"),
+        "memorized words are skipped: {cards:?}"
+    );
 }
 
 fn backdate(path: &Path) {

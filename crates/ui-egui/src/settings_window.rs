@@ -11,7 +11,6 @@ use mareader_settings::{
 };
 
 use crate::icons::Icon;
-use crate::icons::anim::{self, Act};
 use crate::modal::Dialog;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
@@ -29,9 +28,11 @@ mod highlights;
 mod model_picker;
 #[cfg(not(target_arch = "wasm32"))]
 mod models;
+mod nav;
 #[cfg(not(target_arch = "wasm32"))]
 mod provider_card;
 mod read_aloud;
+mod study;
 mod updates;
 mod vocabulary;
 mod voice_model;
@@ -62,6 +63,7 @@ const HEADER_H: f32 = 56.0;
 const FOOT_H: f32 = 12.0;
 
 use mareader_engine::settings::Tab;
+use nav::{nav_heading, nav_row};
 
 /// Live engine/front-end services read by individual settings tabs.
 pub struct Services<'a> {
@@ -78,6 +80,8 @@ pub struct SettingsWindow {
     tab: Tab,
     /// Opened away from the books: only the tabs that matter there.
     limited: bool,
+    /// Neither an AI nor a dictionary could write study's cards.
+    no_study: bool,
 }
 
 impl SettingsWindow {
@@ -111,7 +115,8 @@ impl SettingsWindow {
 
     /// Whether the sidebar names `tab` this time.
     fn lists(&self, tab: Tab) -> bool {
-        tab.available() && (!self.limited || tab.beyond_books())
+        let study = tab != Tab::Study || !self.no_study;
+        tab.available() && (!self.limited || tab.beyond_books()) && study
     }
 
     /// Edits a copy of `current`; any change goes out as one command.
@@ -126,6 +131,8 @@ impl SettingsWindow {
         if !self.open {
             return;
         }
+        let (ai, dict) = mareader_engine::study_mode::writers(current, services.dict);
+        self.no_study = !ai && !dict;
         let models = services.voices.shelf.ready();
         // A removed model's tab goes; its engine's settings stay.
         if let Tab::Model(m) = self.tab
@@ -254,52 +261,6 @@ impl SettingsWindow {
     }
 }
 
-/// A small muted heading over a group of tabs.
-fn nav_heading(ui: &mut Ui, text: &str) {
-    let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.add_space(10.0);
-        let text = RichText::new(text)
-            .font(theme::medium(t.text_small))
-            .color(t.muted);
-        ui.label(text);
-    });
-    ui.add_space(4.0);
-}
-
-/// A tab in the sidebar: its icon and name, filled while shown.
-fn nav_row(ui: &mut Ui, tab: Tab, on: bool) -> egui::Response {
-    let t = Tokens::get(ui.ctx());
-    let size = vec2(ui.available_width(), NAV_ROW_H);
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let label = tab.label();
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
-    let fill = if on {
-        t.selected
-    } else if r.hovered() {
-        t.hover
-    } else {
-        Color32::TRANSPARENT
-    };
-    ui.painter().rect_filled(rect, t.radius, fill);
-    let icon = Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(16.0));
-    let tint = if on { t.accent } else { t.muted };
-    // Stable row names preserve runs while earlier groups fold.
-    let _act = anim::announce(ui, Act::Click);
-    ui.push_id(("settings-nav", label), |ui| {
-        anim::paint(ui, icon, tab.icon(), tint, label, &r);
-    });
-    let font = if on {
-        theme::medium(t.text)
-    } else {
-        egui::FontId::proportional(t.text)
-    };
-    let at = pos2(rect.left() + 38.0, rect.center().y);
-    ui.painter()
-        .text(at, egui::Align2::LEFT_CENTER, label, font, t.ink);
-    r
-}
-
 /// The shown tab's name over its page, and the close button; true on close.
 fn header(ui: &mut Ui, tab: Tab) -> bool {
     let t = Tokens::get(ui.ctx());
@@ -337,6 +298,7 @@ fn tab_body(
                 ai: cx.explains && Tab::Ai.available(),
                 shading: *live.vocab.state(mareader_cefr::Part::Dataset)
                     == mareader_cefr::State::Ready,
+                recall: mareader_engine::study_mode::writers(s, live.dict).0,
             };
             highlights::tab(ui, &mut s.study.highlights, marks, out);
         }
@@ -345,6 +307,10 @@ fn tab_body(
             vocabulary::tab(ui, (&mut s.study, &mut s.dictionary), heard, out);
         }
         Tab::Dictionary => dictionary::tab(ui, &mut s.dictionary, live.dict, out),
+        Tab::Study => {
+            let writers = mareader_engine::study_mode::writers(s, live.dict);
+            study::tab(ui, s, writers, out);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         Tab::Ai => {
             let looks = (&mut s.study.highlights, &mut s.study.gloss);
@@ -1159,30 +1125,6 @@ fn note(ui: &mut Ui, text: &str) {
     let t = Tokens::get(ui.ctx());
     ui.add_space(8.0);
     ui.label(RichText::new(text).size(t.text_small).color(t.muted));
-}
-
-/// A tab's icon: presentation, so it stays above the line.
-pub(crate) trait TabIcon {
-    fn icon(self) -> Icon;
-}
-
-impl TabIcon for Tab {
-    fn icon(self) -> Icon {
-        match self {
-            Tab::Appearance => Icon::Appearance,
-            Tab::Layout => Icon::Layout,
-            Tab::ReadAloud => Icon::ReadAloud,
-            Tab::Highlights => Icon::Highlight,
-            Tab::Vocabulary => Icon::Levels,
-            Tab::Dictionary => Icon::Dictionary,
-            Tab::Ai => Icon::Ai,
-            Tab::Models => Icon::Chip,
-            Tab::Panes => Icon::SplitRight,
-            Tab::Motion => Icon::Motion,
-            Tab::Updates => Icon::Download,
-            Tab::Model(model) => Icon::engine(model.id).unwrap_or(Icon::VoiceModel),
-        }
-    }
 }
 
 #[cfg(test)]

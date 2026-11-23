@@ -72,6 +72,7 @@ pub(crate) const TAB: &[(&str, Tab)] = &[
     ("vocabulary", Tab::Vocabulary),
     ("dictionary", Tab::Dictionary),
     ("ai", Tab::Ai),
+    ("study", Tab::Study),
     ("models", Tab::Models),
     ("panes", Tab::Panes),
     ("motion", Tab::Motion),
@@ -105,4 +106,5 @@ pub(crate) const ROUTE: &[(&str, Route)] = &[
     ("reader", Route::Reader),
     ("library", Route::Library),
     ("dictionary", Route::Dictionary),
+    ("space", Route::Space),
 ];

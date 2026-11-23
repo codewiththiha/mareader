@@ -2,7 +2,7 @@
 
 use crate::command_spec::params as keys;
 use crate::command_spec::{
-    CommandSpec, acts, anywhere, keeps, marks, pages, panes, reader_only, row,
+    CommandSpec, acts, anywhere, keeps, marks, pages, panes, reader_only, row, rows_study,
 };
 
 /// Every command there is, one row each.
@@ -373,6 +373,7 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         anywhere,
         panes::show_route,
     ),
+    rows_study::SPACE,
     row(
         "pane.split",
         "Splits the active pane in two along an axis.",
@@ -408,6 +409,7 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         anywhere,
         acts::study,
     ),
+    rows_study::MODE,
     row(
         "pane.swap",
         "Trades two panes' places in the tree.",

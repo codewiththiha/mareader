@@ -14,6 +14,9 @@ use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::selection::Sheet;
 use mareader_ui_egui::ui_command::Sent;
 
+mod levels;
+pub(crate) use levels::{click, levels_reader, shelves, spot};
+
 fn harness(
     options: &[(&str, &str)],
     defaults: &[(&str, &str)],
@@ -234,6 +237,14 @@ impl Dials for Harness<'_, MareaderApp> {
         self.state_mut().set_settings(settings);
         out
     }
+}
+
+/// No AI model, as a fresh install starts everywhere but a Mac.
+pub(crate) fn without_models(h: &mut Harness<'_, MareaderApp>) {
+    h.dial(|s| {
+        s.ai.presets.clear();
+        s.ai.tasks = mareader_settings::AiTasks::default();
+    });
 }
 
 /// The Dictionary's window open at `rect`, as a suite places it.
