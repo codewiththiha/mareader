@@ -7,9 +7,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mareader_assist::Assist;
-use mareader_settings::{AiSettings, Provider};
+use mareader_settings::{AiSettings, Provider, TaskId};
 use mareader_study::Why;
 use mareader_study::mode::{Answer as Backs, Attempt, CardJob, Key, Verdict, Wanted};
+use mareader_study::pending::News;
 use support::{Answer, Server};
 
 fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {
@@ -34,7 +35,7 @@ fn settings(url: &str) -> AiSettings {
         ..AiSettings::default()
     };
     let id = ai.add_preset(Provider::Ollama, "m");
-    ai.tasks.explain.preset = Some(id);
+    ai.tasks.choose(TaskId::Explain, Some(id));
     if let Some(e) = ai.endpoint_mut(Provider::Ollama) {
         e.url = url.to_owned();
     }
@@ -50,7 +51,7 @@ fn wanted(lemma: &str) -> Wanted {
 }
 
 /// Polls `job` until it answers, or fails after ten seconds.
-fn finish(job: &mut dyn CardJob) -> Backs {
+fn finish(job: &mut CardJob) -> Backs {
     let start = Instant::now();
     loop {
         if let Some(answer) = job.take() {
@@ -58,6 +59,27 @@ fn finish(job: &mut dyn CardJob) -> Backs {
         }
         assert!(start.elapsed() < Duration::from_secs(10), "no answer");
         std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// Polls `take` until it answers, or fails after thirty seconds.
+fn slowly<T>(mut take: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(got) = take() {
+            return got;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn attempt() -> Attempt {
+    Attempt {
+        form: "wandered".to_owned(),
+        lemma: "wander".to_owned(),
+        sentence: "He wandered off.".to_owned(),
+        answer: "walked".to_owned(),
     }
 }
 
@@ -96,20 +118,46 @@ fn a_deck_s_backs_come_in_one_request_by_number() {
 }
 
 #[test]
+fn a_deck_s_backs_come_card_by_card_as_they_are_written() {
+    // The first chunk ends inside the second card's meaning.
+    let at = BACKS.find("Hidden").unwrap() + 3;
+    let (_rt, server) = server(vec![Answer::stream(&[&BACKS[..at], &BACKS[at..]])]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    let _explainer = a.configure(&settings(&server.url));
+    let mut job = a.cards().write(vec![wanted("arcane"), wanted("brisk")]);
+    let mut counts = Vec::new();
+    let done = slowly(|| {
+        let news = job.news().into_iter();
+        news.fold(None, |done, news| match news {
+            News::Partial(backs) => {
+                counts.push(backs.iter().flatten().count());
+                done
+            }
+            News::Done(answer) => Some(answer),
+        })
+    });
+    assert_eq!(done.unwrap().iter().flatten().count(), 2);
+    assert!(counts.contains(&1), "the first card came alone: {counts:?}");
+    let half = counts.iter().all(|n| *n < 2);
+    assert!(half, "a half-written card isn't counted: {counts:?}");
+}
+
+#[test]
 fn a_dropped_deck_frees_its_model_and_no_model_says_so() {
     let dir = tempfile::tempdir().unwrap();
     let mut a = assist(&dir);
     // A server that takes the request and never answers.
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let ai = settings(&format!("http://{}/v1/", silent.local_addr().unwrap()));
-    let id = ai.explain_preset().unwrap().id;
+    let id = ai.model(TaskId::Explain).unwrap().id;
     let _explainer = a.configure(&ai);
     let job = a.cards().write(vec![wanted("arcane")]);
-    until(|| a.in_use(id) == 1);
+    until(|| a.slots().in_use(id) == 1);
     drop(job);
-    until(|| a.in_use(id) == 0);
+    until(|| a.slots().in_use(id) == 0);
     let mut none = ai.clone();
-    none.tasks.explain.preset = None;
+    none.tasks.choose(TaskId::Explain, None);
     let _ = a.configure(&none);
     let answer = finish(a.cards().write(vec![wanted("arcane")]).as_mut());
     assert_eq!(answer.err().map(|f| f.why), Some(Why::NotHere));
@@ -124,13 +172,7 @@ fn a_recall_is_judged_by_study_s_model_with_the_answer_quoted() {
     let _explainer = a.configure(&settings(&server.url));
     let judge = a.judge();
     assert_eq!(judge.by(), "Ollama · m");
-    let attempt = Attempt {
-        form: "wandered".to_owned(),
-        lemma: "wander".to_owned(),
-        sentence: "He wandered off.".to_owned(),
-        answer: "walked".to_owned(),
-    };
-    let mut job = judge.judge(attempt);
+    let mut job = judge.judge(attempt());
     let start = Instant::now();
     let judged = loop {
         if let Some(judged) = job.take() {
@@ -143,4 +185,62 @@ fn a_recall_is_judged_by_study_s_model_with_the_answer_quoted() {
     assert!(judged.feedback.starts_with("Nearly"));
     let sent = server.seen()[0].body.to_string();
     assert!(sent.contains(r#"Answer: \"walked\""#), "{sent}");
+}
+
+#[test]
+fn a_deck_and_a_judge_wait_their_turn_and_the_judge_goes_first() {
+    let verdict = r#"{"verdict":"close","feedback":"Nearly."}"#;
+    let answers = vec![Answer::stream(&[verdict]), Answer::stream(&[BACKS])];
+    let (_rt, server) = server(answers);
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    let ai = settings(&server.url);
+    let model = ai.model(TaskId::Explain).cloned().unwrap();
+    let _explainer = a.configure(&ai);
+    let held = a.slots().try_take(&model, TaskId::Organize);
+    assert!(held.is_some());
+    let mut deck = a.cards().write(vec![wanted("arcane"), wanted("brisk")]);
+    let mut verdict = a.judge().judge(attempt());
+    until(|| a.slots().queued(model.id) == 2);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(deck.take().is_none(), "the deck waits");
+    assert!(verdict.take().is_none(), "the judge waits");
+    assert!(server.seen().is_empty(), "nothing is sent while busy");
+    drop(held);
+    let judged = slowly(|| verdict.take()).unwrap();
+    assert_eq!(judged.verdict, Verdict::Close);
+    assert!(finish(deck.as_mut()).is_ok(), "the deck is written next");
+    let first = server.seen()[0].body.to_string();
+    assert!(first.contains("walked"), "the judge went first: {first}");
+}
+
+#[test]
+fn three_decks_asked_together_all_finish() {
+    let (_rt, server) = server(vec![Answer::stream(&[BACKS])]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    let _explainer = a.configure(&settings(&server.url));
+    let cards = a.cards();
+    let words = || vec![wanted("arcane"), wanted("brisk")];
+    let mut decks: Vec<_> = (0..3).map(|_| cards.write(words())).collect();
+    for deck in &mut decks {
+        let backs = finish(deck.as_mut());
+        assert!(backs.is_ok(), "no deck is turned away: {backs:?}");
+    }
+    assert_eq!(server.seen().len(), 3, "one request each");
+}
+
+#[test]
+fn a_dropped_judge_frees_its_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    // A server that takes the request and never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let ai = settings(&format!("http://{}/v1/", silent.local_addr().unwrap()));
+    let id = ai.model(TaskId::Explain).unwrap().id;
+    let _explainer = a.configure(&ai);
+    let job = a.judge().judge(attempt());
+    until(|| a.slots().in_use(id) == 1);
+    drop(job);
+    until(|| a.slots().in_use(id) == 0);
 }

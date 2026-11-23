@@ -17,6 +17,7 @@ mod page_ai;
 mod panes;
 mod read_aloud;
 mod services;
+mod skills;
 mod space;
 mod study;
 mod study_deck;
@@ -82,6 +83,8 @@ pub struct Session {
     route: Route,
     /// Where the Dictionary page was opened from.
     dict_from: Option<Route>,
+    /// Space's hub, or the tool it was left on.
+    pub(crate) room: crate::space::Room,
     /// Split panes' own looks, and the routing they were last fitted to.
     looks: PaneLooks<PaneId>,
     routed: Routing,
@@ -113,6 +116,8 @@ pub struct Session {
     study: crate::study::state::State,
     /// Each pane's study mode, and gates of documents outside the library.
     study_mode: crate::study_mode::State,
+    /// Skills asked of a selection or a page, and their answers.
+    skills: crate::skills::State,
     /// Dictionary packs, queries, and word-list meaning lookups.
     dict: crate::dict::Service,
     /// Read-aloud playback, voice booths, and speech model shelf.
@@ -214,6 +219,7 @@ impl Session {
             recent: Vec::new(),
             route: Route::Reader,
             dict_from: None,
+            room: crate::space::Room::Hub,
             looks: PaneLooks::default(),
             routed: Routing::default(),
             texts: PaneTexts::default(),
@@ -230,6 +236,7 @@ impl Session {
             page_ai: crate::page_ai::ledger::Ledger::default(),
             study: crate::study::state::State::default(),
             study_mode: crate::study_mode::State::default(),
+            skills: crate::skills::State::default(),
             dict: crate::dict::Service::default(),
             read_aloud: crate::read_aloud::state::State::default(),
             documents: DocumentsState::default(),
@@ -442,6 +449,11 @@ impl Session {
 
     pub fn route(&self) -> Route {
         self.route
+    }
+
+    /// The page Space shows when its route is up.
+    pub fn room(&self) -> crate::space::Room {
+        self.room
     }
 
     pub fn dict_from(&self) -> Option<Route> {

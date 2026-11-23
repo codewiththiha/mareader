@@ -149,6 +149,7 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         | Command::SetSidebarOverlay(_)
         | Command::SetTitlebarPinned(_)
         | Command::ShowRoute(_)
+        | Command::ShowSpace(_)
         | Command::SetAppearance(_)
         | Command::SetSettings(_)
         | Command::SetField { .. }
@@ -177,6 +178,7 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         | Command::SelectText { .. }
         | Command::Dict(_) => study::run(session, intent),
         Command::PageAi(action) => page_ai(session, action, now),
+        Command::Skill(action) => session.skills_act(action),
         Command::StudyMode(action) => study_mode::run(session, action, now),
         Command::Space(action) => session.space(action),
         #[cfg(not(target_arch = "wasm32"))]
@@ -195,6 +197,7 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         | Command::SayWordWith { .. }
         | Command::StopSaying => run_timed(session, intent, now, voice::run),
         Command::OpenBook(_)
+        | Command::OpenMark(_)
         | Command::PlaceBook { .. }
         | Command::Library(_)
         | Command::ForgetPositions { .. } => run_timed(session, intent, now, library::run),

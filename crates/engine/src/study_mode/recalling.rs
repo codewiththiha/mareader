@@ -10,12 +10,13 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use mareader_settings::{TaskId, no_model};
 use mareader_study::mode::{
     Attempt, CardJob, Done, Judge, JudgeJob, Key, Outcome, Phase, Recall, Wanted, Written,
 };
 use mareader_workspace::PaneId;
 
-use super::backs::{Writer, said};
+use super::backs::Writer;
 
 /// What the recall popover asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,9 +59,6 @@ impl Word {
     }
 }
 
-/// The popover's words when no AI is set to judge.
-pub const NO_JUDGE: &str = "No AI model is set for study. Choose one in Settings › AI.";
-
 /// One open recall.
 pub struct Recalling {
     pub pane: PaneId,
@@ -74,8 +72,9 @@ pub struct Recalling {
     pub back: Option<Written>,
     /// Who judges, as the popover names them while it waits.
     pub by: String,
-    back_job: Option<Box<dyn CardJob>>,
-    judging: Option<Box<dyn JudgeJob>>,
+    /// The back being written, and who was asked, whose cache it goes in.
+    back_job: Option<(String, Box<CardJob>)>,
+    judging: Option<Box<JudgeJob>>,
 }
 
 impl Recalling {
@@ -94,9 +93,10 @@ impl Recalling {
         };
         if let Some(writer) = writer {
             let wanted = recalling.word.wanted();
-            recalling.back = writer.backs.get(&writer.cards.id(), &wanted);
+            let id = writer.cards.id();
+            recalling.back = writer.backs.get(&id, &wanted);
             if recalling.back.is_none() {
-                recalling.back_job = Some(writer.cards.write(vec![wanted]));
+                recalling.back_job = Some((id, writer.cards.write(vec![wanted])));
             }
         }
         recalling
@@ -111,7 +111,7 @@ impl Recalling {
         self.failure = None;
         let Some(judge) = judge else {
             self.recall.failed();
-            self.failure = Some(NO_JUDGE.to_owned());
+            self.failure = Some(no_model(TaskId::StudyJudge));
             return true;
         };
         let attempt = Attempt {
@@ -128,14 +128,13 @@ impl Recalling {
     /// finished recall when a correct verdict ends it at once.
     pub(crate) fn step(&mut self, ask: bool, writer: Option<&Writer>) -> (bool, Option<Done>) {
         let mut moved = false;
-        if let Some(answer) = self.back_job.as_mut().and_then(|job| job.take()) {
-            self.back_job = None;
+        if let Some(answer) = self.back_job.as_mut().and_then(|(_, job)| job.take()) {
+            let id = self.back_job.take().map(|(id, _)| id).unwrap_or_default();
             moved = true;
             let back = answer
                 .ok()
                 .and_then(|backs| backs.into_iter().next().flatten());
             if let (Some(back), Some(writer)) = (&back, writer) {
-                let id = writer.cards.id();
                 writer.backs.put(&id, &self.word.wanted(), back.clone());
             }
             self.back = back;
@@ -148,7 +147,7 @@ impl Recalling {
             Ok(j) => (true, self.recall.judged(j.verdict, j.feedback, ask)),
             Err(failure) => {
                 self.recall.failed();
-                self.failure = Some(said(&failure));
+                self.failure = Some(failure.said());
                 (true, None)
             }
         }
@@ -251,11 +250,11 @@ mod tests {
         assert!(
             r.failure
                 .as_deref()
-                .is_some_and(|f| f.contains("couldn’t be reached"))
+                .is_some_and(|f| f.contains("couldn't be reached"))
         );
         assert!(r.recall.again());
         assert!(r.send("right", None));
-        assert_eq!(r.failure.as_deref(), Some(NO_JUDGE));
+        assert_eq!(r.failure, Some(no_model(TaskId::StudyJudge)));
         r.recall.again();
         r.recall.reveal();
         let done = r.ending(Outcome::Missed).map(|d| d.attempts);

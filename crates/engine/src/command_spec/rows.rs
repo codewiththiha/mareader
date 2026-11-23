@@ -374,6 +374,8 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         panes::show_route,
     ),
     rows_study::SPACE,
+    rows_study::SPACE_SHOW,
+    rows_study::OPEN_MARK,
     row(
         "pane.split",
         "Splits the active pane in two along an axis.",
@@ -410,6 +412,7 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         acts::study,
     ),
     rows_study::MODE,
+    super::rows_skills::SKILL,
     row(
         "pane.swap",
         "Trades two panes' places in the tree.",

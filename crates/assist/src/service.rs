@@ -2,26 +2,30 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
 use fm_bridge::Bridge;
-use mareader_settings::{AiSettings, ModelPreset, PresetId, Provider};
+use mareader_settings::{AiSettings, ModelPreset, Provider, TaskId, no_model};
+use mareader_study::pending::Answerers;
 use mareader_study::{Explainer, Failure, Why, WordInfo};
 use serde_json::Value;
-use tokio::runtime::{Builder, Runtime};
+use tokio::runtime::Builder;
 
-use crate::backend::{Backend, BoxFuture, Nobody, Partial, run};
+use crate::backend::{Backend, BoxFuture, Nobody, Partial};
 use crate::board::{AppleState, Board, Job, Reply, Tried, lanes};
 use crate::compat::{Compat, failure_with_keys};
+use crate::dispatch::{Dispatcher, JobInfo, Seat};
 use crate::keys::{Clients, pasted, row};
-use crate::organize::{Checkpoint, Hooks, Plan, Progress, Request, WAITS, organize_from};
+use crate::organize::{Checkpoint, Hooks, Plan, Progress, Request, organize_from};
 use crate::page::{PageJob, rewrite};
 use crate::prompt::Prompt;
-use crate::slots::{Kind, Slots, Ticket};
+use crate::retry::attempt;
+use crate::running::{Event, Running, Say, Waker, start};
+use crate::slots::{Queued, Slots};
 use crate::task::Explain;
 use mareader_study::page::Rewritten;
 mod cards;
+mod skills;
 
 /// The paused organizer run, and one set aside for Undo.
 const CHECKPOINT: &str = "organize.json";
@@ -41,9 +45,6 @@ fn keep(file: &std::path::Path, run: &Checkpoint) {
     }
 }
 
-/// Wakes the UI when a job finishes.
-pub type Waker = Arc<dyn Fn() + Send + Sync>;
-
 /// The sample a trial explains.
 const SAMPLE: Explain<'static> = Explain {
     word: "quick",
@@ -51,35 +52,17 @@ const SAMPLE: Explain<'static> = Explain {
     language: None,
 };
 
-/// The runtime, shut down without waiting, from wherever it drops.
-struct Engine(Option<Runtime>);
-
-impl Engine {
-    fn rt(&self) -> Option<&Runtime> {
-        self.0.as_ref()
-    }
-}
-
-impl Drop for Engine {
-    fn drop(&mut self) {
-        if let Some(rt) = self.0.take() {
-            rt.shutdown_background();
-        }
-    }
-}
-
 /// AI for the app: answerers for the study tools, jobs for the settings.
 pub struct Assist {
     root: PathBuf,
-    engine: Arc<Engine>,
+    /// The runtime, the queue and the settings every job starts from.
+    jobs_on: Dispatcher,
     clients: Arc<Clients>,
     apple: Option<Arc<crate::Apple>>,
     ai: AiSettings,
-    tx: Sender<Reply>,
-    rx: Receiver<Reply>,
-    waker: Waker,
     board: Board,
-    slots: Slots,
+    /// Settings jobs under way; their replies land on the board.
+    jobs: Vec<Running<Reply>>,
 }
 
 impl Assist {
@@ -90,18 +73,14 @@ impl Assist {
             .thread_name("mareader-assist")
             .enable_all()
             .build()?;
-        let (tx, rx) = channel();
         Ok(Self {
-            engine: Arc::new(Engine(Some(rt))),
+            jobs_on: Dispatcher::new(rt, waker),
             clients: Arc::new(Clients::new(root.clone())),
             root,
             apple: locate_apple(),
             ai: AiSettings::default(),
-            tx,
-            rx,
-            waker,
             board: Board::default(),
-            slots: Slots::default(),
+            jobs: Vec::new(),
         })
     }
 
@@ -126,22 +105,33 @@ impl Assist {
         self
     }
 
-    /// The answerer for `ai`; later jobs use these settings too.
+    /// Follows `ai`: every job not yet started uses it, from any port.
     pub fn configure(&mut self, ai: &AiSettings) -> Arc<dyn Explainer> {
         self.ai = ai.clone();
-        let preset = ai.explain_preset().cloned();
-        let backend = match &preset {
-            Some(p) => self.backend(p),
-            None => Arc::new(Nobody(Why::NotHere.into())),
-        };
-        Arc::new(AiExplainer {
-            engine: Arc::clone(&self.engine),
-            slots: self.slots.clone(),
-            by: preset.as_ref().map(ModelPreset::title).unwrap_or_default(),
-            preset,
-            backend,
-            language: ai.explain_language(),
-        })
+        self.jobs_on.follow(ai, |p| self.seat(p));
+        self.explainer()
+    }
+
+    /// The AI Dictionary's answerer, on the settings followed when asked.
+    pub fn explainer(&self) -> Arc<dyn Explainer> {
+        Arc::new(AiExplainer(self.jobs_on.clone()))
+    }
+
+    /// Everyone the engine asks; each reads the settings as a job starts.
+    pub fn answerers(&self) -> Answerers {
+        Answerers {
+            explainer: self.explainer(),
+            cards: self.cards(),
+            judge: self.judge(),
+            skills: self.skills(),
+        }
+    }
+
+    fn seat(&self, preset: &ModelPreset) -> Seat {
+        Seat {
+            preset: preset.clone(),
+            backend: self.backend(preset),
+        }
     }
 
     /// Who answers for `preset`, as configured.
@@ -158,14 +148,24 @@ impl Assist {
         }
     }
 
-    /// Every model's slots, shared with long tasks.
+    /// Every model's queue.
     pub fn slots(&self) -> &Slots {
-        &self.slots
+        &self.jobs_on.slots
     }
 
-    /// Tasks `preset` runs now.
-    pub fn in_use(&self, preset: PresetId) -> usize {
-        self.slots.in_use(preset)
+    /// Everything queued or running, for Settings.
+    pub fn jobs(&self) -> Vec<JobInfo> {
+        self.jobs_on.jobs()
+    }
+
+    /// Tasks `preset` may run at once: the number the queue lets in.
+    pub fn capacity(&self, preset: &ModelPreset) -> u32 {
+        u32::try_from(self.slots().room(preset)).unwrap_or(u32::MAX)
+    }
+
+    /// Tasks that had to wait behind another since the last call.
+    pub fn queued(&self) -> Vec<Queued> {
+        self.slots().news()
     }
 
     /// Plans `req` afresh; once the model is free, it replaces a paused run.
@@ -202,96 +202,46 @@ impl Assist {
     }
 
     fn organize_from(&self, req: Request, paused: Option<Checkpoint>) -> Organizing {
-        let (tx, rx) = channel();
-        let Some(rt) = self.engine.rt() else {
-            let _ = tx.send(Organized::Done(Err(Why::NotHere.into())));
-            return Organizing { rx, task: None };
-        };
         let resumed = paused.is_some();
         let run = match paused {
             Some(run) => run.carry_on(&req),
             None => Checkpoint::new(&req),
         };
-        let preset = self.ai.organize_preset().cloned();
-        let backend = preset.as_ref().map(|p| self.backend(p));
-        let (slots, waker) = (self.slots.clone(), Arc::clone(&self.waker));
+        let (id, now) = (TaskId::Organize, self.jobs_on.followed());
+        let (route, who) = (now.route(id), now.asker(id));
+        if route.is_empty() && !run.finished() {
+            let none = Failure::detailed(Why::NotHere, no_model(id));
+            let (rt, waker) = (self.jobs_on.rt(), &self.jobs_on.waker);
+            return start(rt, waker, |_| async { Err(none) });
+        }
+        // A finished run only makes its plan; no model is asked.
+        let route = if run.finished() { Vec::new() } else { route };
         let file = self.root.join(CHECKPOINT);
-        let task = rt.spawn(async move {
-            let say = |event| {
-                let _ = tx.send(event);
-                waker();
-            };
+        let job = move |backend: Arc<dyn Backend>, say: Say<Plan, Progress>| async move {
             let save = |run: &Checkpoint| keep(&file, run);
-            // A finished run only makes its plan; no model is asked.
-            let (backend, slot) = match (preset, backend) {
-                _ if run.finished() => {
-                    let none: Arc<dyn Backend> = Arc::new(Nobody(Why::NotHere.into()));
-                    (none, None)
-                }
-                (Some(preset), Some(backend)) => {
-                    let what = Kind::Long(ORGANIZING);
-                    match slot(&slots, &preset, backend.as_ref(), what).await {
-                        Ok(ticket) => (backend, Some(ticket)),
-                        Err(f) => return say(Organized::Done(Err(f))),
-                    }
-                }
-                _ => {
-                    let none = "no model is chosen to organize with; pick one in Settings › AI";
-                    say(Organized::Done(Err(Failure::detailed(Why::NotHere, none))));
-                    return;
-                }
-            };
             if !resumed {
                 save(&run);
             }
             let hooks = Hooks {
-                progress: &|p| say(Organized::Progress(p)),
+                progress: &|p| say.partial(p),
                 save: &save,
-                waits: &WAITS,
+                retry: who.class.retry(),
             };
-            let plan = organize_from(backend.as_ref(), &req, run, &hooks).await;
-            drop(slot);
-            say(Organized::Done(plan));
-        });
-        Organizing {
-            rx,
-            task: Some(task),
-        }
+            organize_from(backend.as_ref(), &req, run, &hooks).await
+        };
+        self.jobs_on.dispatch().flow(who, route, job)
     }
 
     /// Rewrites one page with its task's model; news comes by polling.
     pub fn rewrite(&self, job: PageJob) -> Rewriting {
-        let (tx, rx) = channel();
-        let Some(rt) = self.engine.rt() else {
-            let _ = tx.send(Rewrote::Done(Err(Why::NotHere.into())));
-            return Rewriting { rx, task: None };
+        let skill = mareader_settings::Skill::Builtin(job.rewrite.task());
+        let step = move |backend: Arc<dyn Backend>, retry, say: Say<Rewritten, Rewritten>| {
+            let ask = job.clone().ask();
+            async move { rewrite(backend.as_ref(), &ask, &|r| say.partial(r), retry).await }
         };
-        let preset = self.ai.page_preset(job.rewrite.task()).cloned();
-        let backend = preset.as_ref().map(|p| self.backend(p));
-        let (slots, waker) = (self.slots.clone(), Arc::clone(&self.waker));
-        let task = rt.spawn(async move {
-            let say = |event| {
-                let _ = tx.send(event);
-                waker();
-            };
-            let (Some(preset), Some(backend)) = (preset, backend) else {
-                let none = "no model is chosen for this; pick one in Settings › AI";
-                return say(Rewrote::Done(Err(Failure::detailed(Why::NotHere, none))));
-            };
-            let ticket = match short_slot(&slots, &preset, backend.as_ref()).await {
-                Ok(ticket) => ticket,
-                Err(f) => return say(Rewrote::Done(Err(f))),
-            };
-            let ask = job.ask();
-            let partial = |r| say(Rewrote::Partial(r));
-            let done = rewrite(backend.as_ref(), &ask, &partial, &WAITS).await;
-            drop(ticket);
-            say(Rewrote::Done(done));
-        });
-        Rewriting {
-            rx,
-            task: Some(task),
-        }
+        let now = self.jobs_on.followed();
+        let (route, who) = (now.skill_route(skill), now.asker(TaskId::SelectionAi));
+        self.jobs_on.dispatch().ask(who, route, step)
     }
 
     pub fn board(&self) -> &Board {
@@ -301,16 +251,26 @@ impl Assist {
     /// Takes in finished jobs; true if any changed the board.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(reply) = self.rx.try_recv() {
-            self.board.finish(reply);
+        let (board, slots) = (&mut self.board, &self.jobs_on.slots);
+        self.jobs.retain_mut(|job| {
+            let Some(reply) = job.answer() else {
+                return true;
+            };
+            if let Ok(reply) = reply {
+                if let Some((provider, lanes)) = reply.lanes() {
+                    slots.count(provider, lanes);
+                }
+                board.finish(reply);
+            }
             changed = true;
-        }
+            false
+        });
         changed
     }
 
     /// Starts `job` in the background; [`Self::poll`] takes its reply.
     pub fn send(&mut self, job: Job) {
-        let Some(rt) = self.engine.rt() else {
+        let Some(rt) = self.jobs_on.rt() else {
             return;
         };
         self.board.start(&job);
@@ -319,16 +279,14 @@ impl Assist {
             apple: self.apple.clone(),
             ai: self.ai.clone(),
             trial: match &job {
-                Job::Try(p) => Some(self.backend(p)),
+                Job::Try(p) => Some(self.seat(p)),
                 _ => None,
             },
-            slots: self.slots.clone(),
+            slots: self.jobs_on.slots.clone(),
         };
-        let (tx, waker) = (self.tx.clone(), Arc::clone(&self.waker));
-        rt.spawn(async move {
-            let _ = tx.send(work.run(job).await);
-            waker();
-        });
+        let reply = async move { Ok(work.run(job).await) };
+        let job = start(Some(rt), &self.jobs_on.waker, |_| reply);
+        self.jobs.push(job);
     }
 }
 
@@ -387,111 +345,20 @@ impl Backend for Server {
     }
 }
 
-/// How a long task names itself to the tasks it turns away.
-const ORGANIZING: &str = "organizing your library";
-
-/// Holds a slot of `preset`; how many is `at_once` per lane.
-async fn slot(
-    slots: &Slots,
-    preset: &ModelPreset,
-    backend: &dyn Backend,
-    kind: Kind,
-) -> Result<Ticket, Failure> {
-    let lanes = backend.lanes().await;
-    let cap = u32::from(preset.at_once).saturating_mul(lanes);
-    let cap = usize::try_from(cap).unwrap_or(usize::MAX);
-    let wait = Slots::SHORT_WAIT;
-    slots
-        .take(preset.id, cap, kind, &preset.title(), wait)
-        .await
-}
-
-async fn short_slot(
-    slots: &Slots,
-    preset: &ModelPreset,
-    backend: &dyn Backend,
-) -> Result<Ticket, Failure> {
-    slot(slots, preset, backend, Kind::Short).await
-}
-
-/// News from an organizing run.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Organized {
-    Progress(Progress),
-    /// The last event: the plan, or why there's none.
-    Done(Result<Plan, Failure>),
-}
+/// News from an organizing run: progress, then the plan.
+pub type Organized = Event<Plan, Progress>;
 
 /// A run under way; dropping it cancels the run and frees its model.
-pub struct Organizing {
-    rx: Receiver<Organized>,
-    task: Option<tokio::task::JoinHandle<()>>,
-}
+pub type Organizing = Running<Plan, Progress>;
 
-impl Organizing {
-    /// Events since the last call, oldest first.
-    pub fn poll(&mut self) -> Vec<Organized> {
-        self.rx.try_iter().collect()
-    }
-
-    /// Stops the run; no more events come.
-    pub fn cancel(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
-    }
-}
-
-impl Drop for Organizing {
-    fn drop(&mut self) {
-        self.cancel();
-    }
-}
-
-/// News from a page rewrite.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Rewrote {
-    /// What has come so far, shown while the rest streams in.
-    Partial(Rewritten),
-    /// The last event: the result, or why there's none.
-    Done(Result<Rewritten, Failure>),
-}
+/// News from a page rewrite: what came so far, then the result.
+pub type Rewrote = Event<Rewritten>;
 
 /// A rewrite under way; dropping it cancels it and frees its model.
-pub struct Rewriting {
-    rx: Receiver<Rewrote>,
-    task: Option<tokio::task::JoinHandle<()>>,
-}
-
-impl Rewriting {
-    /// Events since the last call, oldest first.
-    pub fn poll(&mut self) -> Vec<Rewrote> {
-        self.rx.try_iter().collect()
-    }
-
-    /// Stops the rewrite; no more events come.
-    pub fn cancel(&mut self) {
-        if let Some(task) = self.task.take() {
-            task.abort();
-        }
-    }
-}
-
-impl Drop for Rewriting {
-    fn drop(&mut self) {
-        self.cancel();
-    }
-}
+pub type Rewriting = Running<Rewritten>;
 
 /// The study tools' answerer: blocks its worker thread, not the UI.
-struct AiExplainer {
-    engine: Arc<Engine>,
-    slots: Slots,
-    preset: Option<ModelPreset>,
-    backend: Arc<dyn Backend>,
-    language: Option<&'static str>,
-    by: String,
-}
+struct AiExplainer(Dispatcher);
 
 impl Explainer for AiExplainer {
     fn explain(
@@ -500,25 +367,37 @@ impl Explainer for AiExplainer {
         context: &str,
         partial: &(dyn Fn(WordInfo) + Sync),
     ) -> Result<WordInfo, Failure> {
-        let rt = self.engine.rt().ok_or(Why::NotHere)?;
-        let language = self.language;
-        let task = Explain {
-            word,
-            context,
-            language,
+        let said = self.explain_by(word, context, partial);
+        said.map(|(info, _)| info)
+    }
+
+    fn explain_by(
+        &self,
+        word: &str,
+        context: &str,
+        partial: &(dyn Fn(WordInfo) + Sync),
+    ) -> Result<(WordInfo, String), Failure> {
+        let now = self.0.followed();
+        let language = now.ai.explain_language();
+        let (word, context): (Arc<str>, Arc<str>) = (word.into(), context.into());
+        let step = move |backend: Arc<dyn Backend>, retry, say: Say<WordInfo, WordInfo>| {
+            let (word, context) = (Arc::clone(&word), Arc::clone(&context));
+            async move {
+                let task = Explain {
+                    word: &word,
+                    context: &context,
+                    language,
+                };
+                attempt(backend.as_ref(), &task, &|info| say.partial(info), retry).await
+            }
         };
-        let backend = self.backend.as_ref();
-        rt.block_on(async {
-            let _slot = match &self.preset {
-                Some(p) => Some(short_slot(&self.slots, p, backend).await?),
-                None => None,
-            };
-            run(backend, &task, partial).await
-        })
+        let id = TaskId::Explain;
+        let job = self.0.dispatch().ask(now.asker(id), now.route(id), step);
+        job.wait_by(partial)
     }
 
     fn by(&self) -> String {
-        self.by.clone()
+        self.0.followed().by(TaskId::Explain)
     }
 }
 
@@ -527,7 +406,7 @@ struct Work {
     clients: Arc<Clients>,
     apple: Option<Arc<crate::Apple>>,
     ai: AiSettings,
-    trial: Option<Arc<dyn Backend>>,
+    trial: Option<Seat>,
     slots: Slots,
 }
 
@@ -600,10 +479,12 @@ impl Work {
     }
 
     async fn trial(&self, preset: &ModelPreset) -> Result<Tried, Failure> {
-        let backend = self.trial.as_ref().ok_or(Why::NotHere)?;
-        let _slot = short_slot(&self.slots, preset, backend.as_ref()).await?;
+        let seat = self.trial.as_ref().ok_or(Why::NotHere)?;
+        let quiet = |_: usize| {};
+        let slot = self.slots.take(preset, TaskId::Explain, None, &quiet).await;
+        let _slot = slot.ok_or(Why::InUse)?;
         let start = Instant::now();
-        let info = run(backend.as_ref(), &SAMPLE, &|_| {}).await?;
+        let info = crate::backend::run(seat.backend.as_ref(), &SAMPLE, &|_| {}).await?;
         Ok(Tried {
             millis: u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX),
             meaning: info.meaning,

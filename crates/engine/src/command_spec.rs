@@ -17,6 +17,7 @@ mod pages;
 mod panes;
 mod params;
 mod rows;
+mod rows_skills;
 mod rows_study;
 
 use serde_json::Value;
@@ -125,9 +126,11 @@ impl Command {
             Command::Note(..) => "mark.note",
             Command::Open(..) => "reader.open",
             Command::OpenBook(..) => "reader.open-book",
+            Command::OpenMark(..) => "reader.open-mark",
             Command::OpenSettings(..) => "settings.open",
             Command::Page { .. } => "page.step",
             Command::PageAi(..) => "ai.page",
+            Command::Skill(..) => "ai.skill",
             Command::PlaceBook { .. } => "reader.place-book",
             Command::PlaceReadMarker { .. } => "read.marker",
             Command::Pronunciation(..) => "dict.pronunciation",
@@ -151,6 +154,7 @@ impl Command {
             Command::SetSidebarOverlay(..) => "settings.sidebar-overlay",
             Command::SetTitlebarPinned(..) => "settings.titlebar-pin",
             Command::ShowRoute(..) => "route.show",
+            Command::ShowSpace(..) => "space.show",
             Command::Space(..) => "space.word",
             Command::Split(..) => "pane.split",
             Command::StopReadAloud => "read.stop",

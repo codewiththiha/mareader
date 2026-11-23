@@ -45,12 +45,20 @@ impl Compat {
             .user(prompt.user.as_str())
             .structured(prompt.name, prompt.schema.clone())
             .send_stream();
+        let mut stepped = false;
         while let Some(event) = events.next().await {
             match event {
                 Ok(StructuredEvent::Partial(v)) => partial(v),
-                Ok(StructuredEvent::Retry(_)) => {}
+                Ok(StructuredEvent::Retry(_)) => stepped = true,
                 Ok(StructuredEvent::Done(answer)) => return Ok(answer.value),
-                Err(e) => return Err(failure_with_keys(&self.client, e).await),
+                Err(e) => {
+                    let f = failure_with_keys(&self.client, e).await;
+                    // Unreadable in each weaker mode too: asked again already.
+                    return Err(match stepped && f.why == Why::BadAnswer {
+                        true => f.after_retries(),
+                        false => f,
+                    });
+                }
             }
         }
         Err(Failure::detailed(Why::BadAnswer, "the answer ended early"))
@@ -86,8 +94,10 @@ pub fn failure(e: &AiError) -> Failure {
         AiError::AllKeysExhausted { retry_in_ms: None } => Why::KeysRejected.into(),
         AiError::Timeout => Why::TimedOut.into(),
         AiError::BadRequest { body, .. } => said(Why::Setup, body),
+        // ai-pool asked this key again already; see docs/assist.md.
         AiError::ServerError { status, body } => {
-            Failure::detailed(Why::Busy, format!("{status}: {}", provider_message(body)))
+            let said = format!("{status}: {}", provider_message(body));
+            Failure::detailed(Why::Busy, said).after_retries()
         }
         AiError::UnexpectedStatus { status, body } => {
             Failure::detailed(Why::Setup, format!("{status}: {}", provider_message(body)))
@@ -143,6 +153,13 @@ mod tests {
             f.detail.as_deref(),
             Some("every key is resting; one is back in 2 s")
         );
+        assert!(!f.retried, "resting keys are worth waiting for");
+        let down = AiError::ServerError {
+            status: 503,
+            body: "down".to_owned(),
+        };
+        let f = failure(&down);
+        assert_eq!((f.why, f.retried), (Why::Busy, true), "ai-pool retried");
         assert_eq!(failure(&AiError::Timeout).why, Why::TimedOut);
         let gone = AiError::BadRequest {
             status: 404,

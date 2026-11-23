@@ -376,9 +376,7 @@ fn the_options_highlight_a_book_across_its_blocks() -> Out {
 
 #[test]
 fn the_highlights_tab_sets_colours_the_menu_and_keeps_the_ai_look() {
-    use mareader_appearance::Rgb;
-    use mareader_engine::settings::Tab;
-    use mareader_settings::BarItem;
+    use {mareader_appearance::Rgb, mareader_engine::settings::Tab, mareader_settings::BarItem};
     let mut h = reader(&[("pdf", "sample")]);
     h.set_size(egui::vec2(1000.0, 1200.0));
     h.state_mut()
@@ -399,6 +397,7 @@ fn the_highlights_tab_sets_colours_the_menu_and_keeps_the_ai_look() {
     let want = [
         BarItem::Explain,
         BarItem::Copy,
+        BarItem::Skills,
         BarItem::LookUp,
         BarItem::ReadAloud,
         BarItem::Note,
@@ -468,9 +467,9 @@ fn the_ai_tab_picks_who_explains() {
     let openai = ai.presets.iter().find(|p| p.provider == Provider::OpenAi);
     let id = openai.map(|p| p.id);
     assert!(id.is_some(), "{:?}", ai.presets);
-    if !cfg!(target_os = "macos") {
-        assert_eq!(ai.tasks.explain.preset, id, "the first model explains");
-    }
+    let explains = ai.tasks.choice(mareader_settings::TaskId::Explain) == id;
+    let mac = cfg!(target_os = "macos");
+    assert!(mac || explains, "the first model explains");
     // Its provider opens below it with the default-address toggle.
     let toggle = h.query_all_by_label("Use default address").next();
     assert!(toggle.is_some());

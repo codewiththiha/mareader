@@ -8,10 +8,12 @@ use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::widgets;
 use egui::{Align, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
-use mareader_assist::{AppleState, Board, Job, KeyRow, KeyState, Load, lanes};
+use mareader_assist::{AppleState, Board, Job, JobInfo, KeyRow, KeyState, Load, lanes};
 use mareader_engine::command::Command;
-use mareader_settings::{AiSettings, ModelPreset, PageTask, PresetId, Provider};
+use mareader_settings::{AiSettings, ModelPreset, PageTask, PresetId, Provider, Skill, TaskId};
 use mareader_study::Failure;
+
+mod jobs;
 
 pub(super) const FIELD_W: f32 = 260.0;
 const PICK_W: f32 = 240.0;
@@ -19,8 +21,10 @@ const PICK_W: f32 = 240.0;
 /// What the running service adds to the settings.
 pub struct Live<'a> {
     pub board: &'a Board,
-    /// Tasks a saved model runs now.
-    pub in_use: &'a dyn Fn(PresetId) -> usize,
+    /// Every job queued or running, as the queue lists them.
+    pub jobs: &'a [JobInfo],
+    /// Tasks it may run at once, as the queue counts them.
+    pub room: &'a dyn Fn(&ModelPreset) -> u32,
 }
 
 pub fn models_tab(ui: &mut Ui, ai: &mut AiSettings, live: Option<Live<'_>>, out: &mut Commands) {
@@ -84,8 +88,9 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
                 break;
             };
             let id = p.id;
-            let busy = live.map_or(0, |l| (l.in_use)(id));
-            let (line, warn) = status_line(p, board, busy);
+            let busy = live.map_or(0, |l| jobs::running(l.jobs, id));
+            let room = live.map_or(u32::from(p.at_once), |l| (l.room)(p));
+            let (line, warn) = status_line(p, board, (busy, room));
             let pills = uses(ai, id);
             let is_open = open == Some(id.0);
             let look = Head {
@@ -99,7 +104,10 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
             if head(ui, &look).clicked() {
                 open = (!is_open).then_some(id.0);
             }
-            let explains = ai.tasks.explain.preset == Some(id);
+            if let Some(l) = live {
+                jobs::list(ui, l.jobs, id);
+            }
+            let explains = ai.tasks.choice(TaskId::Explain) == Some(id);
             if is_open
                 && let Some(p) = ai.presets.get_mut(i)
                 && let Some(a) = editor(ui, p, (board, explains), out)
@@ -116,7 +124,7 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
             open = None;
         }
         Some((id, Act::Duplicate)) => made = duplicate(ai, id).or(made),
-        Some((id, Act::Dictionary)) => ai.tasks.explain.preset = Some(id),
+        Some((id, Act::Dictionary)) => ai.tasks.choose(TaskId::Explain, Some(id)),
         None => {}
     }
     if let Some(id) = made {
@@ -136,24 +144,26 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
 
 /// The tasks asking `id`, fallbacks included, as the row's pills.
 fn uses(ai: &AiSettings, id: PresetId) -> Vec<&'static str> {
-    let is = |p: Option<&ModelPreset>| p.is_some_and(|p| p.id == id);
-    let mut names = Vec::new();
-    if is(ai.explain_preset()) {
-        names.push("AI Dictionary");
-    }
-    if is(ai.organize_preset()) {
-        names.push("Library");
-    }
-    for task in PageTask::ALL {
-        if is(ai.page_preset(task)) {
-            names.push(task.label());
-        }
-    }
-    names
+    let asks = |t: &TaskId| ai.model(*t).is_some_and(|p| p.id == id);
+    let tasks = TaskId::ALL
+        .iter()
+        .filter(|t| asks(t))
+        .map(|t| t.spec().label);
+    let skills = &ai.tasks.skills;
+    let own = PageTask::ALL
+        .into_iter()
+        .filter(|t| skills.own(Skill::Builtin(*t)) == Some(id));
+    let custom = skills.custom.iter().any(|s| s.model == Some(id));
+    let custom = custom.then_some("Custom skills");
+    tasks
+        .chain(own.map(PageTask::label))
+        .chain(custom)
+        .collect()
 }
 
 /// The row's small print; true when it asks for a hand.
-fn status_line(p: &ModelPreset, board: Option<&Board>, busy: usize) -> (String, bool) {
+fn status_line(p: &ModelPreset, board: Option<&Board>, load: (usize, u32)) -> (String, bool) {
+    let (busy, room) = load;
     let server = p.provider.server();
     if let Some(b) = board
         && server
@@ -182,7 +192,6 @@ fn status_line(p: &ModelPreset, board: Option<&Board>, busy: usize) -> (String, 
             model => model.to_owned(),
         });
     }
-    let room = board.map_or(u32::from(p.at_once), |b| b.capacity(p));
     parts.push(format!("{room} at once"));
     if busy > 0 {
         parts.push(format!("{busy} running"));
@@ -250,7 +259,7 @@ fn logo(p: Provider) -> Icon {
 }
 
 /// The logo in ink on a quiet tile, readable in every look.
-fn badge(ui: &Ui, rect: Rect, p: Provider) {
+pub(super) fn badge(ui: &Ui, rect: Rect, p: Provider) {
     let t = Tokens::get(ui.ctx());
     let painter = ui.painter();
     painter.rect_filled(rect, 7.0, t.surface);
@@ -447,8 +456,8 @@ fn add_model(ui: &mut Ui, ai: &mut AiSettings) -> Option<PresetId> {
     ui.data_mut(|d| d.insert_temp(id, adding && made.is_none()));
     let id = ai.add_preset(made?, "");
     // The first model looks words up straight away.
-    if ai.tasks.explain.preset.is_none() {
-        ai.tasks.explain.preset = Some(id);
+    if ai.tasks.choice(TaskId::Explain).is_none() {
+        ai.tasks.choose(TaskId::Explain, Some(id));
     }
     Some(id)
 }
@@ -814,7 +823,8 @@ mod tests {
                     } else if s.shown {
                         let live = Live {
                             board: &s.board,
-                            in_use: &|_| 0,
+                            jobs: &[],
+                            room: &|p| u32::from(p.at_once),
                         };
                         models_tab(ui, &mut s.ai, Some(live), &mut s.out);
                     }
@@ -886,7 +896,7 @@ mod tests {
         h.step();
         h.step();
         let ai = &h.state().ai;
-        let made = ai.explain_preset().map(|p| p.provider);
+        let made = ai.model(TaskId::Explain).map(|p| p.provider);
         assert_eq!(made, Some(Provider::Custom));
         // Its provider's keys show below, and it opened.
         h.get_by_label("Add");
@@ -913,12 +923,19 @@ mod tests {
         let mut ai = no_models();
         let first = ai.add_preset(Provider::OpenAi, "");
         let local = ai.add_preset(Provider::Ollama, "llama3.2");
-        ai.tasks.explain.preset = Some(first);
-        ai.tasks.summarize.preset = Some(local);
+        ai.tasks.choose(TaskId::Explain, Some(first));
+        ai.tasks.choose(TaskId::StudyJudge, Some(local));
+        let summarize = Skill::Builtin(PageTask::Summarize);
+        ai.tasks.skills.set_own(summarize, Some(local));
         // Tasks with none of their own fall back to the AI Dictionary's.
-        let want = ["AI Dictionary", "Library", "Translate", "Simplify"];
+        let want = [
+            "AI Dictionary",
+            "Organize library",
+            "Selection AI",
+            "Study cards",
+        ];
         assert_eq!(uses(&ai, first), want);
-        assert_eq!(uses(&ai, local), ["Summarize"]);
+        assert_eq!(uses(&ai, local), ["Study judge", "Summarize"]);
     }
 
     #[test]

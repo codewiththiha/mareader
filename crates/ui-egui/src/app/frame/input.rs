@@ -1,6 +1,7 @@
 use super::*;
 use crate::ui_command::UiCommand;
 use mareader_engine::command::Command;
+use mareader_engine::space::Room;
 
 impl MareaderApp {
     pub(super) fn prepare(
@@ -142,6 +143,7 @@ impl MareaderApp {
             || crate::image_viewer::is_open(ctx)
             || crate::shortcuts::is_open(ctx)
             || crate::palette::is_open(ctx)
+            || crate::skill_menu::holds_escape(ctx)
             || self.ui.lifting.is_some();
         let mut free = escape && !modal && !egui::Popup::is_any_open(ctx);
         // The library page lets go of a selection, else goes back to reading.
@@ -150,7 +152,7 @@ impl MareaderApp {
             free = false;
         }
         if free && route == Route::Space {
-            commands.push(Sent::Ui(UiCommand::ShowLibrary));
+            commands.push(self.escape_space());
             free = false;
         }
         // The dictionary clears its search, else goes back.
@@ -175,12 +177,8 @@ impl MareaderApp {
             self.ui.study.clear_stash();
             free = false;
         }
-        if free
-            && self
-                .ui
-                .documents
-                .dismiss_read_markers(ctx.input(|i| i.time))
-        {
+        let now = ctx.input(|i| i.time);
+        if free && self.ui.documents.dismiss_read_markers(now) {
             free = false;
         }
         if free && self.ui.documents.stop_drift(self.active()) {
@@ -191,7 +189,6 @@ impl MareaderApp {
             free = false;
         }
         // A selection, then picked pages, before the sidebar and chromeless.
-        let now = ctx.input(|i| i.time);
         let clear = Command::ClearSelection(self.active());
         let selection = free && self.session.execute(clear, now).dirty;
         let grid = self.ui.sidebar.is_open() && self.ui.sidebar.panel() == Panel::Thumbnails;
@@ -203,6 +200,14 @@ impl MareaderApp {
             }
         }
         drop_target
+    }
+
+    /// A tool goes back to Space's hub, and the hub to the library.
+    fn escape_space(&self) -> Sent {
+        match self.session.room() {
+            Room::Hub => Sent::Ui(UiCommand::ShowLibrary),
+            Room::Words | Room::Notes => Sent::Engine(Command::ShowSpace(Room::Hub)),
+        }
     }
 
     fn escape_library(&mut self, commands: &mut Commands) {

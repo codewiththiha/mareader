@@ -101,7 +101,11 @@ fn advance_motion(
         shape.auto = auto;
         shape.chosen = None;
     }
-    let room = pane.unwrap_or(stage.content);
+    // Its book closed, it keeps to the pane in front and centres there.
+    let front = (stage.panes.iter())
+        .find(|(p, _)| stage.reader && Some(*p) == stage.focused)
+        .map(|(_, r)| *r);
+    let room = pane.or(front).unwrap_or(stage.content);
     let style = settings.player;
     if shape.last_look.replace(style).is_some_and(|l| l != style) {
         shape.player_priority = true;
@@ -300,7 +304,8 @@ fn paint_bar_area(
             ui.set_opacity(m.shown);
             ui.set_clip_rect(m.room);
             let (r, _) = ui.allocate_exact_size(place.rect.size(), egui::Sense::hover());
-            card::frame(ui, r, m.k);
+            let note = crate::toast::island_note(ctx).filter(|_| m.k < 0.01 && !place.parked);
+            card::frame(ui, r, m.k, note.as_ref());
             let row = r.with_min_y(r.bottom() - control::HEIGHT);
             // Words wait for room; compact and full cross-fade.
             let words = ((m.k - 0.35) / 0.65).clamp(0.0, 1.0);

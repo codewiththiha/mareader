@@ -23,6 +23,7 @@ use crate::pane::{Arrow, ViewMode, ZoomCommand};
 use crate::read_aloud::ReadFrom;
 use crate::route::Route;
 use crate::settings::Tab;
+use crate::skills::Action as SkillAction;
 use crate::study::Action as StudyAction;
 use crate::updates::Action as UpdateAction;
 
@@ -111,6 +112,8 @@ pub enum Command {
     Open(OpenRequest),
     /// Opens a library book as Settings › Panes says, or focuses it.
     OpenBook(BookId),
+    /// Opens a highlight's, note's or bookmark's book at where it is.
+    OpenMark(mareader_library::MarkId),
     OpenSettings(Tab),
     /// A page key: nearly a screen along a strip, a turn when paged.
     Page {
@@ -118,6 +121,8 @@ pub enum Command {
     },
     /// The page AI's menus: a task to run, a result to show.
     PageAi(PageAiAction),
+    /// A skill on a selection or a page, and its card.
+    Skill(SkillAction),
     /// A library book placed from the rail: clicked, or dropped on a pane.
     PlaceBook {
         book: BookId,
@@ -196,6 +201,8 @@ pub enum Command {
     ShowRoute(Route),
     /// Space's asks of studied words, in every book.
     Space(crate::space::Action),
+    /// Shows Space at its hub or one of its tools.
+    ShowSpace(crate::space::Room),
     Split(SplitAxis),
     StopReadAloud,
     StopSaying,

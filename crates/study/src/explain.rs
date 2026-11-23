@@ -16,6 +16,17 @@ pub trait Explainer: Send + Sync {
     fn by(&self) -> String {
         String::new()
     }
+
+    /// The answer and who gave it, which may differ from `by` beforehand.
+    fn explain_by(
+        &self,
+        word: &str,
+        context: &str,
+        partial: &(dyn Fn(WordInfo) + Sync),
+    ) -> Result<(WordInfo, String), Failure> {
+        let by = self.by();
+        self.explain(word, context, partial).map(|info| (info, by))
+    }
 }
 
 /// Why no answer came; the card shows [`Why::message`].
@@ -89,6 +100,8 @@ pub struct Failure {
     pub why: Why,
     /// What the provider said, for the card's small print.
     pub detail: Option<String>,
+    /// The provider already asked again; waiting more won't help.
+    pub retried: bool,
 }
 
 impl Failure {
@@ -106,13 +119,37 @@ impl Failure {
         Self {
             why,
             detail: Some(cut).filter(|d| !d.is_empty()),
+            retried: false,
+        }
+    }
+
+    /// The reader's words: why, then the small print. A missing model's
+    /// small print, from `no_model()`, is the whole of it.
+    pub fn said(&self) -> String {
+        let why = self.why.message();
+        match &self.detail {
+            Some(detail) if self.why == Why::NotHere => detail.clone(),
+            Some(detail) => format!("{why} ({detail})"),
+            None => why.to_owned(),
+        }
+    }
+
+    /// Marks a failure the provider already asked again for.
+    pub fn after_retries(self) -> Self {
+        Self {
+            retried: true,
+            ..self
         }
     }
 }
 
 impl From<Why> for Failure {
     fn from(why: Why) -> Self {
-        Self { why, detail: None }
+        Self {
+            why,
+            detail: None,
+            retried: false,
+        }
     }
 }
 
@@ -182,6 +219,15 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
+
+    #[test]
+    fn a_failure_says_why_then_its_small_print() {
+        let offline = Failure::detailed(Why::Offline, "refused").said();
+        assert_eq!(offline, format!("{} (refused)", Why::Offline.message()));
+        let none = Failure::detailed(Why::NotHere, "No AI model is set for this.");
+        assert_eq!(none.said(), "No AI model is set for this.");
+        assert_eq!(Failure::from(Why::Busy).said(), Why::Busy.message());
+    }
 
     #[test]
     fn the_stand_ins_answer_as_promised() {

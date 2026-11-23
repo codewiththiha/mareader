@@ -32,6 +32,8 @@ mod nav;
 #[cfg(not(target_arch = "wasm32"))]
 mod provider_card;
 mod read_aloud;
+#[cfg(not(target_arch = "wasm32"))]
+mod skills;
 mod study;
 mod updates;
 mod vocabulary;
@@ -317,16 +319,20 @@ fn tab_body(
             ai::tab(ui, &mut s.ai, looks, live.ai.board(), out);
         }
         #[cfg(not(target_arch = "wasm32"))]
+        Tab::Skills => skills::tab(ui, &mut s.ai, out),
+        #[cfg(not(target_arch = "wasm32"))]
         Tab::Models => {
-            let in_use = |id| live.ai.in_use(id);
+            let jobs = live.ai.jobs();
+            let room = |p: &mareader_settings::ModelPreset| live.ai.capacity(p).unwrap_or(1);
             let live_m = live.ai.board().map(|board| models::Live {
                 board,
-                in_use: &in_use,
+                jobs: &jobs,
+                room: &room,
             });
             models::models_tab(ui, &mut s.ai, live_m, out);
         }
         #[cfg(target_arch = "wasm32")]
-        Tab::Ai | Tab::Models => pending(ui, "AI answers need the desktop app."),
+        Tab::Ai | Tab::Skills | Tab::Models => pending(ui, "AI answers need the desktop app."),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
     }
@@ -779,13 +785,26 @@ impl Rows<'_> {
 }
 
 fn section(ui: &mut Ui, title: &str) {
+    section_help(ui, title, &[]);
+}
+
+/// A section's title with a "?" whose card explains it, when `help` has
+/// paragraphs: (bold lead, words).
+fn section_help(ui: &mut Ui, title: &str, help: &[(&str, &str)]) {
     let t = Tokens::get(ui.ctx());
     ui.add_space(14.0);
-    ui.label(
-        RichText::new(title)
-            .font(theme::medium(t.text_small))
-            .color(t.muted),
-    );
+    let text = RichText::new(title)
+        .font(theme::medium(t.text_small))
+        .color(t.muted);
+    if help.is_empty() {
+        ui.label(text);
+    } else {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.label(text);
+            crate::help_dot::show(ui, title, help);
+        });
+    }
     ui.add_space(6.0);
 }
 

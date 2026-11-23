@@ -77,6 +77,7 @@ const FALLBACK: Meta = m("", None, None, always, true);
 const TABLE: &[(&str, Meta)] = &[
     ("ai.job", m("Run AI Job", Some("AI"), None, always, false)),
     ("ai.page", m("Page AI Action", Some("AI"), None, has_doc, false)),
+    ("ai.skill", m("Run AI Skill", Some("AI"), None, has_doc, false)),
     ("command.batch", m("Run Command Batch", None, None, always, false)),
     ("dict.act", m("Dictionary Action", Some("Study"), None, always, true)),
     ("dict.pronunciation", m("Pronunciation Pack", Some("Study"), None, always, true)),
@@ -115,6 +116,7 @@ const TABLE: &[(&str, Meta)] = &[
     ("read.toggle", m("Read Aloud", Some("Reading"), Some("Mod+Shift+U"), has_doc, true)),
     ("reader.open", m("Open File", Some("File"), None, always, true)),
     ("reader.open-book", m("Open Library Book", Some("Library"), None, always, true)),
+    ("reader.open-mark", m("Open Note in Book", Some("Library"), None, always, true)),
     ("reader.place-book", m("Place Book in Pane", Some("Library"), None, always, true)),
     ("route.show", m("Switch Route", Some("App"), None, always, true)),
     ("settings.appearance", m("Set Appearance", Some("View"), None, in_reader, true)),
@@ -128,6 +130,7 @@ const TABLE: &[(&str, Meta)] = &[
     ("settings.sidebar-overlay", m("Set Sidebar Overlay", Some("View"), None, always, true)),
     ("settings.titlebar-pin", m("Pin Title Bar", Some("View"), None, always, true)),
     ("settings.write", m("Replace Settings", Some("App"), None, always, true)),
+    ("space.show", m("Show Space", Some("Study"), None, always, true)),
     ("space.word", m("Space Word Action", Some("Study"), None, always, true)),
     ("study.act", m("Study Action", Some("Study"), None, in_reader, true)),
     ("study.mode", m("Study Mode", Some("Study"), None, in_reader, true)),

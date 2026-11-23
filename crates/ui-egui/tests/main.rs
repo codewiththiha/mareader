@@ -25,11 +25,14 @@ mod pages;
 mod panel;
 mod pronunciation;
 mod read_aloud;
+mod read_aloud_panes;
 mod reading;
 mod search;
 mod selection;
 mod shell;
+mod skills;
 mod space;
+mod space_notes;
 mod study;
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

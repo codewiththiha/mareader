@@ -8,10 +8,9 @@ use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::widgets;
 use crate::z_order::{self, Tier};
-use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Context, CornerRadius, FontId, Frame, Id, Key, Margin, Modifiers, Pos2, Rect, RichText,
-    ScrollArea, Sense, Stroke, Ui, Vec2, pos2, vec2,
+    Context, Frame, Id, Key, Margin, Modifiers, Pos2, Rect, RichText, ScrollArea, Stroke, Ui, Vec2,
+    pos2, vec2,
 };
 use mareader_engine::command::Command;
 use mareader_engine::page_ai::ledger::Ledger;
@@ -22,6 +21,10 @@ use mareader_settings::{AiSettings, LANGUAGES, PageStart, PageTask, language_nam
 use mareader_workspace::PaneId;
 
 /// The language search field, for screen readers and tests.
+mod rows;
+use rows::aloud_row;
+pub use rows::offer_accent;
+
 pub const FIND: &str = "Find a language";
 
 const WIDTH: f32 = widgets::GROUPED_MENU_W;
@@ -69,7 +72,9 @@ impl PageAiUi {
             self.bubble_menu = None;
         }
         let open = self.menu.is_some() || self.bubble_menu.is_some();
-        if open && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+        // Folded skills shown beside it take Escape first.
+        let held = crate::skill_menu::holds_escape(ctx);
+        if open && !held && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.escape();
         }
         let t = Tokens::get(ctx);
@@ -113,7 +118,16 @@ impl PageAiUi {
         let size = self
             .menu_rect
             .map_or(vec2(WIDTH + 12.0, 200.0), |r| r.size());
-        let (pos, below) = place(at, word, size, ctx.content_rect());
+        // Once placed over its word, it stays over while it fits there.
+        let side_id = Id::new("page-ai-menu-side");
+        let was: Option<(f64, bool)> = ctx.data(|d| d.get_temp(side_id));
+        let was = was
+            .filter(|(b, _)| Some(*b) == m.born)
+            .map(|(_, below)| below);
+        let (pos, below) = place(at, word, (size, was), ctx.content_rect());
+        if let Some(born) = m.born {
+            ctx.data_mut(|d| d.insert_temp(side_id, (born, below)));
+        }
         let now = ctx.input(|i| i.time);
         let k = ((now - m.born.unwrap_or(now)) / APPEAR).clamp(0.0, 1.0) as f32;
         if k < 1.0 {
@@ -193,7 +207,7 @@ impl PageAiUi {
         if let Some(from) = m.aloud {
             // On a word it names it; off text, the page's start.
             let pinned = m.pin.as_ref().and_then(|p| p.text.as_deref());
-            let row = aloud_row(ui, pinned.filter(|_| from.at.is_some()), &t);
+            let row = aloud_row(ui, (m.pane, pinned.filter(|_| from.at.is_some())), &t);
             // Hovered, its word lights up more.
             let hot = row.hovered();
             ui.ctx()
@@ -213,23 +227,17 @@ impl PageAiUi {
             }
             widgets::menu_rule(ui);
         }
-        let heading = match m.pages.len() {
+        let mut heading = match m.pages.len() {
             0 => format!("Ask AI · Page {}", m.page + 1),
             1 => "Ask AI · 1 page".to_owned(),
             n => format!("Ask AI · {n} pages"),
         };
         if m.pages.is_empty() && study_mode::menu::show(ui, &self.study, m.pane, out) {
+            heading = format!("Ask AI · {}", study_mode::menu::KEEPS);
             ui.disable();
         }
         widgets::menu_section(ui, Some(Icon::Ai), &heading);
-        if !PageTask::ALL
-            .iter()
-            .any(|task| ai.page_preset(*task).is_some())
-        {
-            let why = "Summarize, translate and simplify pages with an AI model.";
-            ui.add_space(2.0);
-            widgets::menu_note(ui, why);
-            ui.add_space(2.0);
+        if !PageTask::ALL.iter().any(|t| ai.page_model(*t).is_some()) {
             if widgets::menu_row(ui, Icon::Settings, "Set up AI…", None, false).clicked() {
                 // With no model saved, adding one comes first.
                 let tab = if ai.presets.is_empty() {
@@ -314,6 +322,9 @@ impl PageAiUi {
         }
         if group {
             return false;
+        }
+        if rows::custom(ui, m, ai, out) {
+            return true;
         }
         let shown = ledger.showing_on(pane, page).is_some();
         let following = ledger.following(pane);
@@ -640,7 +651,13 @@ const GAP: f32 = 6.0;
 const EDGE: f32 = 8.0;
 
 /// Below its word, else above, else beside; never on it. True if below.
-fn place(at: Pos2, word: Option<Rect>, size: Vec2, room: Rect) -> (Pos2, bool) {
+/// Above last frame, it stays above while it fits.
+fn place(
+    at: Pos2,
+    word: Option<Rect>,
+    (size, was): (Vec2, Option<bool>),
+    room: Rect,
+) -> (Pos2, bool) {
     let keep = word.unwrap_or(Rect::from_center_size(at, Vec2::ZERO));
     let keep = keep.expand(GAP);
     let x = word.map_or(at.x, |w| w.left() - 4.0);
@@ -653,6 +670,9 @@ fn place(at: Pos2, word: Option<Rect>, size: Vec2, room: Rect) -> (Pos2, bool) {
     };
     let fits = |y: f32| y >= room.top() + EDGE && y + size.y <= room.bottom() - EDGE;
     let (below, above) = (keep.bottom(), keep.top() - size.y);
+    if was == Some(false) && fits(above) {
+        return (pos2(clamp_x(x), above), false);
+    }
     if fits(below) {
         return (pos2(clamp_x(x), below), true);
     }
@@ -701,76 +721,6 @@ fn page_popup(
     // A menu summoned here: toasts give it the room.
     crate::toast::keep_clear(ctx, rect);
     rect
-}
-
-/// Read aloud's row on the `30pt` menu grid, icon in the lit word's tone.
-fn aloud_row(ui: &mut Ui, word: Option<&str>, t: &Tokens) -> egui::Response {
-    let warm = crate::read_aloud::marker::warm(t);
-    let font = FontId::proportional(13.5);
-    let (label, job) = match word {
-        Some(w) => {
-            let w = short(w);
-            let mut job = LayoutJob::default();
-            job.append(
-                "Read aloud from ",
-                0.0,
-                TextFormat::simple(font.clone(), t.ink),
-            );
-            job.append(
-                &format!("“{w}”"),
-                0.0,
-                TextFormat {
-                    font_id: font,
-                    color: t.ink,
-                    underline: Stroke::new(1.5, warm),
-                    ..Default::default()
-                },
-            );
-            (format!("Read aloud from “{w}”"), job)
-        }
-        None => {
-            let label = "Read aloud from page start".to_owned();
-            let mut job = LayoutJob::default();
-            job.append(&label, 0.0, TextFormat::simple(font, t.ink));
-            (label, job)
-        }
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-    if resp.is_pointer_button_down_on() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(8), t.pressed);
-    } else if resp.hovered() || resp.has_focus() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(8), t.hover);
-    }
-    if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let y = rect.center().y;
-    let icon_rect = Rect::from_min_size(pos2(rect.left() + 8.0, y - 7.5), Vec2::splat(15.0));
-    Icon::ReadAloud.paint(ui, icon_rect, warm);
-    let text_x = rect.left() + 32.0;
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
-    let clip = Rect::from_min_max(
-        pos2(text_x, rect.top()),
-        pos2(rect.right() - 8.0, rect.bottom()),
-    );
-    ui.painter().with_clip_rect(clip).galley(
-        pos2(text_x, y - galley.size().y * 0.5),
-        galley,
-        t.ink,
-    );
-    resp
-}
-
-/// A long word cut short, so the row keeps to one line.
-fn short(word: &str) -> String {
-    const MOST: usize = 16;
-    match word.chars().count() > MOST {
-        true => format!("{}…", word.chars().take(MOST - 1).collect::<String>()),
-        false => word.to_owned(),
-    }
 }
 
 /// The action a menu choice makes.

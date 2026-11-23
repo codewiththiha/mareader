@@ -144,7 +144,7 @@ impl Ledger {
     ) -> Result<u64, &'static str> {
         let key = (who.pane, who.layout, page);
         let same = |r: &&Run| r.layout == who.layout && r.task == task && r.span == span;
-        let live = |r: &&Run| r.failed.is_none() && !r.requeue;
+        let live = |r: &&Run| r.failed.is_none();
         if let Some(id) = self.runs.iter().find(same).filter(live).map(|r| r.id) {
             self.show_on(key, Slot::Run(id), now);
             return Ok(id);
@@ -157,7 +157,7 @@ impl Ledger {
             (true, false) => Handle::Canned(Some(canned(&source))),
             (false, false) => who.ai.start(&task, &source, pages)?,
         };
-        let preset = who.settings.page_preset(page_task(&task));
+        let preset = who.settings.page_model(page_task(&task));
         let by = preset.map_or_else(String::new, |p| match p.name.trim() {
             "" => p.model.clone(),
             name => format!("{name} · {}", p.model),
@@ -182,7 +182,6 @@ impl Ledger {
             generation: 0,
             failed: None,
             redo_of,
-            requeue: false,
         });
         self.show_on(key, Slot::Run(id), now);
         Ok(id)

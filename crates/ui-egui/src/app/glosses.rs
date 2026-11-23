@@ -11,6 +11,7 @@ impl MareaderApp {
         let sounds = self.show_study(ctx, out);
         self.show_study_mode(ctx, out);
         self.show_page_ai(ctx, out, &sounds);
+        self.show_skills(ctx, out);
     }
 
     fn staged(&mut self, ctx: &Context, out: &mut Commands) {
@@ -36,51 +37,9 @@ impl MareaderApp {
                 self.ui.staged.push_front(staged);
                 ctx.request_repaint();
             }
-            Some(Staged {
-                page,
-                text,
-                explain,
-                look_up,
-                pen,
-                note,
-                bookmark,
-                pick,
-                ..
-            }) if has_sheets => {
-                let first = self.marks(pane).first().map(|m| m.id);
-                match (bookmark, first) {
-                    (true, _) => out.push(Sent::Engine(Command::Bookmark(Some(pane)))),
-                    // Picking starts, then a later `pick` takes all in.
-                    (false, Some(id)) if text.is_empty() && !self.ui.study.picking() => {
-                        let start = mareader_engine::study::Action::SelectSeveral(pane, id);
-                        out.push(Sent::Engine(Command::Study(start)));
-                    }
-                    (false, Some(_)) if text.is_empty() => {
-                        out.push(Sent::Engine(Command::Study(
-                            mareader_engine::study::Action::PickAll,
-                        )));
-                        if pick {
-                            egui::Popup::open_id(ctx, egui::Id::new(crate::study::PICK_STYLE));
-                        }
-                    }
-                    _ => out.push(Sent::Engine(Command::SelectText { pane, page, text })),
-                }
-                if explain {
-                    out.push(Sent::Engine(Command::Explain(pane)));
-                }
-                if look_up {
-                    out.push(Sent::Engine(Command::LookUp(pane)));
-                }
-                if let Some(pen) = pen {
-                    let color = None;
-                    out.push(Sent::Engine(Command::Highlight { pane, pen, color }));
-                }
-                if let Some((text, save)) = note {
-                    out.push(Sent::Engine(Command::Note(pane)));
-                    out.push(Sent::Engine(Command::Study(
-                        mareader_engine::study::Action::TypeNote(text, save),
-                    )));
-                }
+            Some(staged) if has_sheets => {
+                self.stage_select(ctx, pane, &staged, out);
+                stage_follow(pane, staged, out);
                 // The next waits a frame, as each selection replaces the last.
                 if !self.ui.staged.is_empty() {
                     ctx.request_repaint();
@@ -88,6 +47,35 @@ impl MareaderApp {
             }
             Some(staged) => self.ui.staged.push_front(staged),
             None => {}
+        }
+    }
+
+    /// Selects the staged text, or picks marks, or bookmarks its page.
+    fn stage_select(&mut self, ctx: &Context, pane: PaneId, staged: &Staged, out: &mut Commands) {
+        let first = self.marks(pane).first().map(|m| m.id);
+        let empty = staged.text.is_empty();
+        match (staged.bookmark, first) {
+            (true, _) => out.push(Sent::Engine(Command::Bookmark(Some(pane)))),
+            // A page skill asks the page, with nothing selected.
+            _ if staged.spot.is_some() => {}
+            // Picking starts, then a later `pick` takes all in.
+            (false, Some(id)) if empty && !self.ui.study.picking() => {
+                let start = mareader_engine::study::Action::SelectSeveral(pane, id);
+                out.push(Sent::Engine(Command::Study(start)));
+            }
+            (false, Some(_)) if empty => {
+                out.push(Sent::Engine(Command::Study(
+                    mareader_engine::study::Action::PickAll,
+                )));
+                if staged.pick {
+                    egui::Popup::open_id(ctx, egui::Id::new(crate::study::PICK_STYLE));
+                }
+            }
+            _ => out.push(Sent::Engine(Command::SelectText {
+                pane,
+                page: staged.page,
+                text: staged.text.clone(),
+            })),
         }
     }
 
@@ -155,6 +143,10 @@ impl MareaderApp {
             Gloss::Explain => out.push(Sent::Engine(Command::Explain(pane))),
             Gloss::LookUp => out.push(Sent::Engine(Command::LookUp(pane))),
             Gloss::Note => out.push(Sent::Engine(Command::Note(pane))),
+            Gloss::Skill(skill) => {
+                let run = mareader_engine::skills::Action::Run { pane, skill };
+                out.push(Sent::Engine(Command::Skill(run)));
+            }
             Gloss::ReadAloud => {
                 if let Some(sel) = self.session.documents().selection(pane) {
                     let (a, b) = sel.ordered();
@@ -283,16 +275,15 @@ impl MareaderApp {
             }
         }
         let ai_look = self.settings().ai.clone();
-        if let Some(explainer) = self.ui.ai.follow(&ai_look) {
-            self.session.study_set_explainer(explainer);
-            if let Some(cards) = self.ui.ai.cards() {
-                self.session.study_set_cards(cards);
-            }
-            if let Some(judge) = self.ui.ai.judge() {
-                self.session.study_set_judge(judge);
-            }
+        crate::study::offer_skills(ctx, &ai_look.tasks.skills.custom);
+        if let Some(answerers) = self.ui.ai.follow(&ai_look) {
+            self.session.study_set_ai(answerers);
         }
         self.take_organized();
+        #[cfg(not(target_arch = "wasm32"))]
+        for toast in self.ui.ai.waiting() {
+            self.ui.toasts.push(toast);
+        }
         self.tick_session(ctx);
     }
 
@@ -345,6 +336,19 @@ impl MareaderApp {
         sounds
     }
 
+    /// Each pane's accent for the page menu: its own look's, or the window's.
+    fn offer_accents(&self, ctx: &Context) {
+        let own = self.routing().any();
+        let window = crate::theme::Tokens::get(ctx).accent;
+        for &(pane, _) in &self.ui.pane_rects {
+            let accent = match own {
+                true => crate::theme::Tokens::new(&self.look(pane)).accent,
+                false => window,
+            };
+            crate::page_ai::menu::offer_accent(ctx, pane, accent);
+        }
+    }
+
     fn show_page_ai(
         &mut self,
         ctx: &Context,
@@ -352,6 +356,7 @@ impl MareaderApp {
         sounds: &[(String, Vec<mareader_engine::sounds::Line>)],
     ) {
         let now = ctx.input(|i| i.time);
+        self.offer_accents(ctx);
         self.ui.page_ai.receive_cards(ctx, self.ui.documents.gpu());
         if let Some(wait) = self.session.page_ai_tick(&self.ui.ai, now) {
             ctx.request_repaint_after(wait);
@@ -414,6 +419,7 @@ fn study_gloss(gloss: &Gloss) -> bool {
         Gloss::Explain
             | Gloss::LookUp
             | Gloss::Note
+            | Gloss::Skill(_)
             | Gloss::ReadAloud
             | Gloss::ReadFrom(..)
             | Gloss::Highlight(..)
@@ -434,4 +440,39 @@ fn page_gloss(gloss: &Gloss) -> bool {
         gloss,
         Gloss::Lift(..) | Gloss::PageMenu { .. } | Gloss::Bubble { .. } | Gloss::BubbleMenu { .. }
     )
+}
+
+/// What a staged selection asks for once made.
+fn stage_follow(pane: PaneId, staged: Staged, out: &mut Commands) {
+    use mareader_engine::skills::Action as SkillAction;
+    if staged.explain {
+        out.push(Sent::Engine(Command::Explain(pane)));
+    }
+    if staged.look_up {
+        out.push(Sent::Engine(Command::LookUp(pane)));
+    }
+    if let Some(pen) = staged.pen {
+        let color = None;
+        out.push(Sent::Engine(Command::Highlight { pane, pen, color }));
+    }
+    if let Some((text, save)) = staged.note {
+        out.push(Sent::Engine(Command::Note(pane)));
+        out.push(Sent::Engine(Command::Study(
+            mareader_engine::study::Action::TypeNote(text, save),
+        )));
+    }
+    let run = match (staged.skill, staged.spot) {
+        (Some(skill), Some((x, y))) => Some(SkillAction::RunPage {
+            pane,
+            page: staged.page,
+            x,
+            y,
+            skill,
+        }),
+        (Some(skill), None) => Some(SkillAction::Run { pane, skill }),
+        (None, _) => None,
+    };
+    if let Some(run) = run {
+        out.push(Sent::Engine(Command::Skill(run)));
+    }
 }
