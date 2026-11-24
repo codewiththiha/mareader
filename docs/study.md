@@ -311,6 +311,27 @@ slice 5.
   AI as Explain does and marks the word, the AI mark drawn over the
   shade. The card shows the word's class from the tagger until the AI's
   arrives, then that sense's CEFR level beside it.
+- **The glow.** While any AI mark's answer is coming (a click on a shaded
+  word, or Explain), the word's edges glow: rainbow light flaring from it,
+  reaching further where it burns brightest, circling it,
+  easing as it goes, its colours wandering slowly. Shutting the card never
+  cancels the ask and the glow stays; the answer waits on the mark, no
+  card pops back, and the glow opens into a full ring and fades. Small
+  words light the whole ring with the colours turning round it.
+  Its colours come from the look (`Appearance::glow_palette`): the accent
+  takes the nearest of Google's blue, green, yellow and red, a tint bends
+  the rest, and darker paper turns them softer and brighter, added to the
+  page as light, so one rule fits Light, Dim, Dark, Black and every tint.
+  `glow.rs` paints it round any outline: one mesh of a few hundred
+  vertices, woken only as often as it visibly moves (24 to 60 a second),
+  breathing in place with reduced motion. Shots: `explain=slow:20000`.
+- **Out of view, the AI stack.** While neither the glow nor the word's
+  card is on screen, the ask is a line in the pane's corner stack
+  (`docs/study-mode.md`, The corner stack): *Explaining “quick”* with
+  *Cancel*, which stops waiting at once, with a toast; the mark stays,
+  unanswered. An answer landed meanwhile waits as *Explained “quick”*;
+  *View* turns back to the mark and opens its card. A word kept by no
+  mark only says so for 3 s. A glow on a thumbnail doesn't count.
 - **Rest to look up** (`dictionary.hover`, on by default): resting on a
   shaded word for 160 ms opens its dictionary card, once per rest. It
   never replaces a Look up or Explain card and waits for a downloaded
@@ -507,7 +528,10 @@ the session and the reader are in [`study-mode.md`](study-mode.md).
   per level), a toolbar (with books or merged, group, sort, list or
   cards) and the rows on one sheet, each with its status, how it was
   learned, and Memorize or Un-memorize and Forget. CSV export sits under
-  the title.
+  the title. A row's book names open their books, and its sentence, once
+  shown, opens the book and finds it there: the find bar is seeded with
+  up to seven words around the word (`space::MetAt`), since sightings
+  keep no page.
 - **Settings.** The tab sits after AI in the Study group, when an AI or a
   dictionary could write cards. *Mode* is the one the page menu turns on;
   the level is Vocabulary's *My level*, named in a note. The AI rows

@@ -200,25 +200,118 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   good; *Turn off study mode* always asks (`study_mode/confirm.rs`). The
   deck tells the engine as it appears and goes (`Action::Shown`), so its
   time runs only on screen.
+- **Short and narrow panes** (`study_mode/tight.rs`, `rows.rs`,
+  `card_face.rs`): the deck fits the pane. A pane tall and wide enough
+  keeps the roomy deck, its card shrinking to 190 pt first. Shorter, or
+  narrower than 300 pt (where the roomy rows would overflow), it turns
+  compact and gives the card the room: the row over the card goes (the
+  pages and shuffle drop), the card shows the time left top left, *3 / 9*
+  top middle (while the corner pills leave room) and the band top right,
+  the steps become round arrows on the card's edges, and one footer row
+  holds the known check, undo, a bare *Read back* arrow and *Read now*
+  (kept off the corner marks while it fits, its icon dropped when narrow);
+  *Turn off study mode* is left to the page menu's switch, and the deck
+  rises closer to the pane's top. The card is planned tall enough for the
+  deck's longest back to read easily (up to 320 pt), taking the height left
+  in a short pane; a narrow card never goes below its usual shape, a wide
+  one down to 150 pt. The back always holds all an AI wrote: crowded, its
+  text steps down in size (meaning 20 to 13 pt) and moves under the corner
+  pills; past the smallest step it scrolls with the wheel under the pills,
+  soft edges showing there is more. Shorter still, the compact deck
+  scrolls with the wheel. What the deck takes besides its card is measured
+  per layout, so the card fills exactly what is left.
 - **Waiting:** while the deck is made (`study_mode/making.rs`), three blank
   cards the size of the real ones drift in a loose stack over the frost,
   their lines shimmering as if written; no paper sits behind them. Beneath,
   it says which stage it is at (finding the words, writing them with the
-  model, looking them up) over a thin track, filled as cards are written.
+  model and how many are written, waiting while the model is busy with
+  other work, looking them up) over a thin track filled as far as the
+  deck is made.
   After 7 s of the AI it says it is slow and offers *Use the dictionary
   instead*. With motion off the stack stands still.
 - **Failed:** an alert mark says why, with no paper behind it, then
-  *Try again*, *Use the dictionary* and *Read previous pages*.
-- **The corner toast** (`study_mode/progress.rs`): while the AI writes a
-  deck, the gate's or one made ahead, a ring sits in the pane's bottom
-  left corner, rising over the page bar only while that is up, spinning while the words are found, filling as cards are written,
-  red once writing failed. A hover widens it to say so (*Writing cards 3
-  of 8 · pages 4–6*). A finished deck shows *Next cards ready* for 3 s.
-  Dictionary cards come at once and never show it; the deck opens at the
-  gate.
-- **Thumbnails** (`thumbnails/study.rs`): the batch read stays bright with
-  an accent bar beside it, the other pages dim (those before a locked start
-  the most), and the pages past the gate wear a wash and a padlock.
+  *Try again*, *Use the dictionary* and *Read previous pages*. A failure
+  another try can't mend leads with its setup instead (`run::Setup`, set
+  by the deck job): nobody to write the cards gives *Set up AI…* (Settings
+  › AI) and, without a pack, *Get a dictionary…*, with no *Try again*,
+  since a new model or pack makes the deck again by itself; a model turned
+  away over its keys or settings gives *Check the model…* (AI models);
+  missing word levels give *Get word data…* (Vocabulary). Those two keep
+  *Try again* beside, as fixing them changes no recipe.
+- **The corner stack** (`crate::activity`, the AI's work in one place):
+  while the AI writes a deck, the gate's or one made ahead, and its own
+  waiting card is out of view, a ring sits in the pane's bottom left
+  corner, level with the page counter across the pane (no room added under
+  it), rising over the page bar while that is up; toasts keep the right,
+  filled as far as the deck is made. Each job is a line in the stack, the
+  newest in front and up to two peeking behind; a hover fans them out to
+  say so (*Writing cards 3 of 8 · pages 4–6*) with *Cancel*, which asks to
+  turn study mode off. Lines fan up from the corner, ring first, then the
+  words and buttons. Where a low deck covers the corner, it glides up
+  above it, never past the pane's middle and never to the top (`seen::deck`
+  marks where the deck drew, and that its job is in view). The gate's deck, finished while away, stays as *Cards ready* with
+  *View* until seen; one made ahead says *Next cards ready* for 3 s. A
+  failure shows red for 3 s, longer while hovered. A failed or stopped deck
+  also shows a toast. Dictionary cards come at once and never show it.
+- **One stack, or one a pane** (`engine::activity::place`): the app's own work,
+  as organizing the library, is global. Alone, it stacks once, at the
+  workspace's bottom left, however many panes show. Once a pane's job
+  needs its corner, every pane's corner shows the global lines, and the
+  owning pane its own in front of them; when that job's visual is back in
+  view, the one workspace stack returns. On the library page, its own
+  card says how organizing goes, so the stack leaves it out.
+- **The AI Dictionary** joins it (`docs/study.md`, The glow): each word
+  asked is a line while its glow and card are both out of view, and so
+  does each skill card (`docs/selection-ai.md`) while its card is away.
+- **The page AI** joins it (`docs/page-ai.md`, `activity::pages`): a page
+  rewrite is a line while its bubble and words are off screen
+  (`seen::page_runs`), picked pages one line counting their groups, and a
+  continuous run one, with *Continue* when it asks; it leaves the stack
+  while a page of its spins its bubble in view. Cancel stops a
+  rewrite at once (`page_ai::Action::StopRun`) with a toast. The old pill
+  at the pane's bottom is gone.
+- **The judge** joins it (`Key::Judge`): while it checks a recall's
+  answer and the recall's word is off screen, a line says *Checking your
+  answer · “brisk”* (*Waiting for the model* while queued). View goes back
+  to the word; Cancel asks to turn study mode off, as a deck's does.
+- **In sight** (`crate::sight`): one rule says whether a visual is on
+  screen, a rect touching its pane's room; the read-aloud player asks it
+  too, of its pane above the page bar's band (`sight::reading_room`). A
+  visual in a page calls `seen::watch(ctx, key, (room, rect))` with where
+  it drew, and stamps only while that shows; one on screen whenever drawn,
+  as an open card or the library page, calls `seen::in_view`.
+- **Adding a job.** Both rules and every state come with the stack; a new
+  job needs: a `Key` variant; its `Kind` in the `kinds!` list; its arms in
+  `scope`, `kind`, `stop_word`, the words and `ending` (one line an arm,
+  each calling the owner's own helper); a reader of it in
+  `Session::activities`; `seen::watch` from its visual; and its View and
+  Cancel in `app/activity.rs::press_activity`. The compiler asks for every
+  arm. The UI tests' `jobs::scene` asks for a scene with the job at work
+  and its visual in view; one test walks `Kind::ALL` through them. It
+  fails if `Session::activities` misses the job, or if a visual in view
+  leaves its line in the stack.
+  Closing the recall drops the judge, with a *Stopped checking* toast.
+- **Toasts rise above it** (`stack::toast_lift`): a toast never covers
+  a stack, nor waits behind it, so a failure's toast shows with its red
+  line.
+- **Progress is real** (`DeckJob::made`, `deck_job/progress.rs`): the
+  track and the ring show the same share, counted from real steps only.
+  Finding the words is the first 10%: their levels looked up, then their
+  classes tagged. Writing is the rest, one step per card, cached cards
+  first; cards arrive one by one as the model streams its answer. Before
+  the first card nothing is known, so the fill holds still; a soft pulse
+  at its head (steady with reduced motion) says the work goes on. The fill
+  eases to each new step.
+- **Thumbnails** (`thumbnails/study.rs`, from `Session::study_stands`):
+  pages that read freely show as they are. A locked page stands one of
+  three ways: **shut** (its cards not ready: no deck yet, a deck waiting in
+  line for the model, a failed one, or a page before a locked start) is
+  dimmed under a padlock; **writing** (the AI writes its cards now) is
+  dimmed under a padlock and wears the AI glow; **ready** (its cards wait
+  at the gate) keeps the padlock, undimmed. The dictionary writes at once,
+  so its locked pages are always ready. The batch whose deck the reader
+  faces has an accent bar beside it. The glow is the one page AI runs show
+  ([Thumbnails](thumbnails.md#the-ai-glow)).
 - **Word help is off:** the selection bar drops Explain and Look up, and
   CEFR shading hides unless Hints is on.
 - **Reactive:** shading stays, a click on a shaded word opens the recall
@@ -243,11 +336,15 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   *Open Vocabs* (Space's words page). Highlights shows *Study recall*
   only when a model could judge.
 - **Shots:** `settings=study` opens the tab,
-  `study_mode=proactive|reactive|off`, `study_gate=on`,
-  `study_deck=reveal` (the card turned) or `study_deck=drag:-140` (held
-  mid-swipe), `study_cards=ready|silent|failing` (a scripted AI that
-  writes every back and judges "right" correct and "close" close, never
-  answers, or fails) and `recall=word` or `recall=word:answer`, a recall on
+  `study_mode=proactive|reactive|off`, `study_gate=on` (in the focused pane,
+  or the one `study_focus=N` names, for split panes; `pdf=sample:30:beside`
+  opens a book in a new pane beside),
+  `study_deck=reveal` (each pane's card turned), `study_deck=drag:-140`
+  (held mid-swipe) or `study_deck=scroll:80` (a long back scrolled),
+  `study_cards=ready|ai|silent|failing|keyless` (a scripted AI that
+  writes every back, for `ai` from a long JSON answer read as a model's
+  would be, and judges "right" correct and "close" close, never answers,
+  fails, or fails for want of an API key) and `recall=word` or `recall=word:answer`, a recall on
   the first `word` of the page read. The shot applies them once the book and
   its word levels are in, then waits for the deck or the recall.
 

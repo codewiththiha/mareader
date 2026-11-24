@@ -171,6 +171,7 @@ fn over(cx: &mut ShowContext<'_>, ui: &mut Ui) {
         lift: view_cx.lift,
     };
     study::marks::badges(ui, placed);
+    study::marks::glow(ui, &t, placed, &view_cx.asking);
     for s in sheets
         .iter()
         .filter(|s| view_cx.bookmarks.contains(&s.page))
@@ -234,15 +235,9 @@ fn paint_ai(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     };
     let t = input.t;
     let view_cx = cx.view_cx;
-    let frame = cx.frame;
     let gloss = &mut *cx.gloss;
     let sheets = &cx.paint.sheets;
-    ai_bubbles(ui, sheets, &view_cx.ai.overlays, &t, gloss);
-    if let Some(pill) = &view_cx.ai.pill
-        && let Some(press) = page_ai::paint::pill(ui, frame, pill, &t)
-    {
-        gloss.push(Gloss::Pill(press));
-    }
+    ai_bubbles(ui, sheets, &view_cx.ai, &t, gloss);
 }
 
 fn click(cx: &mut ShowContext<'_>, ui: &mut Ui) {

@@ -11,6 +11,7 @@ pub mod known;
 pub mod recalling;
 pub mod run;
 pub mod sightings;
+pub mod stand;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -25,7 +26,8 @@ pub use backs::{Backs, Shown, Writer};
 pub use deck_job::{Built, DeckJob, Doing, Tags};
 pub use known::Known;
 pub use recalling::{Ask, Recalling, Word};
-pub use run::{Ahead, DeckState, Open, Prior, Run};
+pub use run::{Ahead, DeckState, Open, Prior, Run, Setup};
+pub use stand::{Stand, Stands};
 
 /// Who could write study's cards: a model chosen for study (the desktop
 /// app's AI), then a dictionary pack answering from English.
@@ -175,6 +177,11 @@ impl State {
 
     pub fn run(&self, pane: PaneId) -> Option<&Run> {
         self.runs.get(&pane).map(|(_, run)| run)
+    }
+
+    /// Every studying pane's run, by pane.
+    pub fn runs(&self) -> impl Iterator<Item = (PaneId, &Run)> {
+        self.runs.iter().map(|(pane, (_, run))| (*pane, run))
     }
 
     /// Whether study mode is on in `pane`.

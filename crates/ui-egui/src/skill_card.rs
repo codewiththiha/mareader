@@ -45,7 +45,7 @@ pub fn in_view(
         .iter()
         .find(|(p, _)| *p == ask.pane)
         .map(|(_, r)| *r)?;
-    let at = anchor_rect(ask, docs).filter(|r| r.intersects(room))?;
+    let at = anchor_rect(ask, docs).filter(|r| crate::sight::visible(room, *r))?;
     Some((at, room))
 }
 
@@ -61,6 +61,11 @@ pub fn show(
         let Some((at, room)) = in_view(ask, panes, docs) else {
             continue;
         };
+        let key = mareader_engine::activity::Key::Skill {
+            pane: ask.pane,
+            ask: ask.id,
+        };
+        crate::activity::seen::watch(ctx, key, (room, at));
         let chars = ask.asked_chars().max(ask.answer.text().chars().count());
         let bubble = Bubble {
             id: Id::new(("skill-card", ask.id.0)),

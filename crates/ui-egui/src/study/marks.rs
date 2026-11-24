@@ -422,6 +422,24 @@ pub fn swallowed(ui: &Ui, clicked: bool) -> bool {
     clicked && armed
 }
 
+/// AI marks still being answered glow round their words, then flare out.
+/// A glow on screen says the AI's work there is in view.
+pub fn glow(ui: &Ui, tokens: &crate::theme::Tokens, placed: &[Placed], asking: &[MarkId]) {
+    let ctx = ui.ctx();
+    for m in placed.iter().filter(|m| m.ink.ai) {
+        let working = asking.contains(&m.id);
+        if working {
+            crate::activity::seen::watch_glow(ctx, m.id, (ui.clip_rect(), &m.rects));
+        }
+        let Some(glow) = crate::glow::state(ctx, Id::new(("mark-glow", m.id)), working) else {
+            continue;
+        };
+        for r in &m.rects {
+            crate::glow::paint(ctx, ui.painter(), tokens, r.expand(0.5), 2.5, glow);
+        }
+    }
+}
+
 /// A ring around each picked mark.
 pub fn ring(painter: &Painter, placed: &[Placed], picked: &[MarkId], color: Color32) {
     let stroke = Stroke::new(1.5, color);

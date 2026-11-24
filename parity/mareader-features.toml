@@ -989,9 +989,9 @@ tier = "P0"
 milestone = "M2"
 status = "shipped"
 command = "page.go"
-evidence = ["crates/ui-egui/tests/selection.rs::an_internal_link_turns_this_pane_and_a_web_link_opens_the_browser", "crates/ui-egui/tests/selection.rs::text_shows_a_text_cursor_and_links_a_hand", "crates/pdf/src/links.rs::only_web_and_mail_schemes_are_followed", "crates/pdf/src/links.rs::link_annotations_resolve_to_pages_and_checked_addresses"]
+evidence = ["crates/ui-egui/tests/selection.rs::an_internal_link_turns_this_pane_and_a_web_link_opens_the_browser", "crates/ui-egui/tests/link_peek.rs::resting_on_a_page_link_peeks_at_its_page_before_any_jump", "crates/ui-egui/tests/selection.rs::text_shows_a_text_cursor_and_links_a_hand", "crates/pdf/src/links.rs::only_web_and_mail_schemes_are_followed", "crates/pdf/src/links.rs::link_annotations_resolve_to_pages_and_checked_addresses"]
 reference = ["crates/reader-runtime/src/effects/reader/link_navigation.rs"]
-notes = "/Link annotations: /Dest, GoTo and named destinations through the outline's resolver, the four named page turns, and URI actions for http, https and mailto only (checked when read and again before opening). A hand cursor and a tooltip (the address, or Go to page N); a click turns only that pane"
+notes = "/Link annotations: /Dest, GoTo and named destinations through the outline's resolver, the four named page turns, and URI actions for http, https and mailto only (checked when read and again before opening). A hand cursor; a web link's tooltip shows the address, and resting on a page link peeks at that page (small, its number and first words); a click turns only that pane"
 
 [[feature]]
 id = "pdf.title"
@@ -1135,7 +1135,7 @@ milestone = "M4"
 status = "shipped"
 command = "page.go"
 evidence = ["crates/ui-egui/tests/selection.rs::a_book_s_links_turn_its_pages_and_open_the_browser", "crates/epub/src/xhtml.rs::links_mark_their_words_and_keep_where_they_lead", "crates/reflow/src/flow.rs::links_box_their_words_on_every_line_they_cross"]
-notes = "Underlined in the text's own ink, not the accent: pages are greys themed later. External links pass the PDF path's scheme check"
+notes = "Underlined in the text's own ink, not the accent: pages are greys themed later. External links pass the PDF path's scheme check. Resting on a link inside the book peeks at its page, as in a PDF"
 
 [[feature]]
 id = "epub.position"
@@ -1535,7 +1535,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "vocab.download"
-evidence = ["crates/cefr/tests/cefr.rs::the_dataset_becomes_a_table_that_answers", "crates/cefr/tests/cefr.rs::a_downloaded_dataset_converts_then_shades_hard_words", "crates/ui-egui/tests/vocabulary.rs::a_click_on_a_shaded_word_explains_it_and_marks_it", "crates/ui-egui/tests/vocabulary.rs::the_tab_sets_the_level_and_removes_the_dataset"]
+evidence = ["crates/cefr/tests/cefr.rs::the_dataset_becomes_a_table_that_answers", "crates/cefr/tests/cefr.rs::a_downloaded_dataset_converts_then_shades_hard_words", "crates/ui-egui/tests/vocabulary.rs::a_click_on_a_shaded_word_explains_it_and_marks_it", "crates/ui-egui/tests/glow.rs::a_word_glows_while_its_answer_comes_even_with_its_card_shut", "crates/ui-egui/tests/vocabulary.rs::the_tab_sets_the_level_and_removes_the_dataset"]
 reference = ["crates/cefr-core/src/lib.rs", "crates/reader-core/src/settings/cefr.rs"]
 notes = "Dataset and tagger download with mirrors and resume; shading in a reserved look, click to explain with the tagged role and level (M6 slice 5)"
 
@@ -1606,9 +1606,9 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "ai.skill"
-evidence = ["crates/ui-egui/tests/skills.rs::ask_ai_opens_the_skills_then_shuts_them", "crates/ui-egui/tests/skills.rs::typing_finds_a_skill_and_escape_folds_then_shuts", "crates/ui-egui/tests/skills.rs::the_page_menu_folds_custom_skills_and_runs_one_on_the_page", "crates/ui-egui/tests/skills.rs::a_skill_answers_in_a_card_and_the_selection_goes", "crates/ui-egui/tests/skills.rs::an_answer_landing_out_of_sight_offers_a_toast_that_goes_back", "crates/settings/src/skills_tests.rs::a_skill_asks_its_own_model_then_selection_ai_s_route", "crates/settings/src/skills_tests.rs::v8_s_page_models_become_the_skills_own"]
+evidence = ["crates/ui-egui/tests/skills.rs::ask_ai_opens_the_skills_then_shuts_them", "crates/ui-egui/tests/skills.rs::typing_finds_a_skill_and_escape_folds_then_shuts", "crates/ui-egui/tests/skills.rs::the_page_menu_folds_custom_skills_and_runs_one_on_the_page", "crates/ui-egui/tests/skills.rs::a_skill_answers_in_a_card_and_the_selection_goes", "crates/ui-egui/tests/skills.rs::an_answer_landing_out_of_sight_waits_in_the_stack_and_view_goes_back", "crates/settings/src/skills_tests.rs::a_skill_asks_its_own_model_then_selection_ai_s_route", "crates/settings/src/skills_tests.rs::v8_s_page_models_become_the_skills_own"]
 reference = ["crates/reader-runtime/src/components/ai/selection_menu.rs"]
-notes = "Ask AI in the selection menu opens Translate, Summarize, Simplify and the reader's own skills from Settings › Skills; the page menu lists custom skills too. Answers show in a plain temporary card pointing at the text, and one landing out of sight offers a toast to go back. Every skill asks Selection AI's model and backups unless it has its own"
+notes = "Ask AI in the selection menu opens Translate, Summarize, Simplify and the reader's own skills from Settings › Skills; the page menu lists custom skills too. Answers show in a plain temporary card pointing at the text, and one away from view waits in the AI stack with View to go back. Every skill asks Selection AI's model and backups unless it has its own"
 
 [[feature]]
 id = "study.mode-proactive"
@@ -1626,8 +1626,9 @@ evidence = [
     "crates/engine/src/study_mode/run_tests.rs::the_first_batch_starts_where_the_mode_turned_on",
     "crates/engine/src/study_mode/run_tests.rs::a_deck_left_unfinished_is_offered_on_coming_back",
     "crates/engine/src/study_mode/run_tests.rs::a_deck_read_with_no_limit_opens_again_over_its_pages",
+    "crates/engine/src/study_mode/run_tests.rs::locked_pages_stand_as_their_decks_do",
 ]
-notes = "From the lab's best-study-mode prototype. The batch planner, deck builder, word keys and time allowance live in crates/study/src/mode; the engine plans each pane's batches from the page the mode turned on at, builds dictionary decks, holds the gate (and, with the lock on, the start) and saves progress; the reader's page menu turns it on, the view holds at the gate under a frosted veil and the deck opens it. Read now works at any time and asks first while the deck's time is left; Read back keeps that time; turning off from the deck asks first; the thumbnails mark the batch, the start and the gate. Settings › Study mode sizes the batches and sets the time limit and the lock. AI cards and look-ahead are study.mode-ai-cards"
+notes = "From the lab's best-study-mode prototype. The batch planner, deck builder, word keys and time allowance live in crates/study/src/mode; the engine plans each pane's batches from the page the mode turned on at, builds dictionary decks, holds the gate (and, with the lock on, the start) and saves progress; the reader's page menu turns it on, the view holds at the gate under a frosted veil and the deck opens it. Read now works at any time and asks first while the deck's time is left; Read back keeps that time; turning off from the deck asks first; the thumbnails dim and padlock locked pages whose cards aren't ready, glow those the AI writes now, padlock those ready, and bar the batch faced. Settings › Study mode sizes the batches and sets the time limit and the lock. AI cards and look-ahead are study.mode-ai-cards"
 
 [[feature]]
 id = "study.mode-reactive"
@@ -1662,9 +1663,13 @@ evidence = [
     "crates/engine/src/space/tests.rs::with_books_a_row_is_a_sighting_and_merged_a_word",
     "crates/engine/src/space/tests.rs::the_csv_quotes_every_cell_and_names_each_book",
     "crates/ui-egui/tests/space.rs::a_row_memorizes_and_forgets_its_word",
+    "crates/ui-egui/tests/space.rs::a_rows_sentence_opens_its_book_and_finds_it_there",
+    "crates/engine/src/space/tests.rs::a_sentence_is_found_by_the_words_around_its_word",
+    "crates/engine/src/space/tally_tests.rs::a_book_counts_what_spaces_rooms_show_for_it",
+    "crates/ui-egui/tests/space.rs::a_library_cards_counts_open_space_on_that_book",
     "crates/ui-egui/tests/study_recall.rs::the_study_mode_tab_shows_each_group",
 ]
-notes = "Rows, filters, groups, sorts, stats and CSV in crates/engine/src/space; the page in crates/ui-egui/src/space, opened from Space's hub (the library bar's Space button) by its Vocabs card, and from Settings › Study mode › Your words"
+notes = "Rows, filters, groups, sorts, stats and CSV in crates/engine/src/space; the page in crates/ui-egui/src/space, opened from Space's hub (the library bar's Space button) by its Vocabs card, and from Settings › Study mode › Your words. A row's book names open their books; its sentence opens the book with the find bar seeded by the words around the word. A library card's \"3 notes · 12 words\" opens Notes or Vocabs filtered to that book"
 
 [[feature]]
 id = "study.space-notes"
@@ -1697,10 +1702,12 @@ evidence = [
     "crates/engine/src/study_mode/run_tests.rs::decks_ahead_follow_the_batches_still_coming",
     "crates/ui-egui/tests/study_cards.rs::a_slow_ai_offers_the_dictionary_which_then_writes_the_deck",
     "crates/ui-egui/tests/study_cards.rs::a_failed_deck_tries_again_or_turns_to_the_dictionary",
+    "crates/ui-egui/tests/study_cards.rs::a_deck_turned_away_for_its_key_leads_with_the_setup",
     "crates/ui-egui/tests/study_cards.rs::decks_made_ahead_open_at_once",
-    "crates/ui-egui/tests/study_cards.rs::a_writing_ai_shows_a_ring_that_widens_on_hover",
+    "crates/ui-egui/tests/study_cards.rs::the_stack_shows_the_writing_only_while_the_deck_is_out_of_view",
+    "crates/engine/src/study_mode/deck_job/progress.rs::made_counts_the_words_found_then_each_card",
 ]
-notes = "StudyCards writes a deck's backs in one request (crates/assist/src/study_mode.rs, service/cards.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card and the corner toast while the AI writes. Settings › Study mode picks where cards come from, study's model and its language"
+notes = "StudyCards writes a deck's backs in one request (crates/assist/src/study_mode.rs, service/cards.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language"
 
 [[feature]]
 id = "settings.persist"

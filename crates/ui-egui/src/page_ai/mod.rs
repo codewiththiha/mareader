@@ -18,7 +18,7 @@ use mareader_workspace::PaneId;
 use crate::gpu::Gpu;
 use mareader_engine::page_ai::cards::Job as CardJob;
 use mareader_engine::page_ai::extract::{self, Source};
-use mareader_engine::page_ai::view::{AiView, Pill, group_span};
+use mareader_engine::page_ai::view::{AiView, group_span};
 use mareader_engine::page_ai::{Slot, pages_of};
 use mareader_engine::session::Session;
 use mareader_engine::stable_hash::hash;
@@ -40,9 +40,10 @@ fn aloud_hot(pane: PaneId) -> Id {
 #[derive(Clone, Default)]
 pub struct PaneAi {
     pub overlays: Vec<Overlay>,
-    pub pill: Option<Pill>,
     /// The pages the open menu would ask about, washed to show it.
     pub wash: Option<paint::Wash>,
+    /// Where the pane's top is clear of the window's controls.
+    pub top: f32,
 }
 
 /// A result to place: its task, span, words, source and identity.
@@ -217,15 +218,12 @@ impl PageAiUi {
 
     /// What `pane`'s pages on screen show of the AI this frame.
     pub fn overlays(&mut self, ctx: &Context, session: &mut Session, pane: PaneId) -> PaneAi {
-        let now = ctx.input(|i| i.time);
-        let pill =
-            (session.page_ai().pill(pane, now)).or_else(|| session.page_ai().group_pill(pane));
         let wash = self.wash(ctx, pane);
         let Some((view, index)) = session.page_ai_prepare_overlays(pane) else {
             return PaneAi {
                 overlays: Vec::new(),
-                pill,
                 wash,
+                top: 0.0,
             };
         };
         let groups = session
@@ -279,8 +277,8 @@ impl PageAiUi {
         session.page_ai_record_drawn(pane, view.layout, drawn);
         PaneAi {
             overlays,
-            pill,
             wash,
+            top: 0.0,
         }
     }
 

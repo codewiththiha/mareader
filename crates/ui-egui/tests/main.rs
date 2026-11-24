@@ -1,6 +1,7 @@
 //! UI integration suites sharing one test binary and common drivers.
 
 mod a11y;
+mod ai_stack;
 mod arrange;
 mod auto_scroll;
 mod blend;
@@ -12,9 +13,15 @@ mod dictionary;
 mod epub_pictures;
 mod find;
 mod focus;
+#[cfg(not(target_arch = "wasm32"))]
+mod glow;
 mod gpu;
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod jobs;
 mod keys;
 mod library;
+mod link_peek;
 mod modes;
 mod navigation;
 mod option_keys;

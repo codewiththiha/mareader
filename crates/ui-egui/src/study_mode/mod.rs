@@ -5,9 +5,9 @@
 //! only draws a run and sends what the reader asks. A pane's view stops at
 //! its gate in `pdf_view`; here the pages past it are veiled, and the deck
 //! covers the pane once the gate is in view, unless the reader left it for
-//! the pages before. A corner toast tells how the AI is getting on with the
-//! cards. In Reactive mode a click on a shaded word opens a recall beside it
-//! instead.
+//! the pages before. While the deck is out of view, the corner stack in
+//! `crate::activity` tells how the AI is getting on. In Reactive mode a
+//! click on a shaded word opens a recall beside it instead.
 
 pub mod confirm;
 mod controls;
@@ -16,8 +16,9 @@ pub mod flip_card;
 pub mod gate;
 mod making;
 pub mod menu;
-pub mod progress;
 pub mod recall;
+mod rows;
+mod tight;
 pub mod waiting;
 
 use std::collections::{HashMap, HashSet};
@@ -55,24 +56,6 @@ pub fn shading(
     let hints = session.settings().study.mode.hints;
     let hidden = run.is_some() && !hints;
     look.filter(|_| !hidden)
-}
-
-/// What the page grid marks of `pane`'s Proactive study.
-pub fn marks(session: &Session, pane: PaneId) -> StudyMarks {
-    let run = session.study_mode().run(pane);
-    let Some(run) = run.filter(|r| r.mode == Mode::Proactive) else {
-        return StudyMarks::default();
-    };
-    let place = session.documents().place(pane);
-    let current = place.map_or(run.start, |place| place.current);
-    let batch = run.batches.iter().find(|b| b.holds(current));
-    StudyMarks {
-        on: true,
-        batch: batch.map(|b| (b.from, b.to)),
-        start: run.start,
-        lock: session.settings().study.mode.lock,
-        gate: run.gate(),
-    }
 }
 
 /// How far study mode lets `pane` go: its locked start up to its gate.
@@ -192,29 +175,31 @@ pub struct Pane<'a> {
 #[derive(Default)]
 pub struct StudyModeUi {
     cursors: HashMap<PaneId, Cursor>,
-    /// Each pane's corner toast, across frames.
-    watches: HashMap<PaneId, progress::Watch>,
     /// The panes whose open deck showed last frame.
     showing: HashSet<PaneId>,
     /// The question a deck asks before it acts, and its pane.
     asking: Option<(PaneId, confirm::Ask)>,
     /// The focused pane whose deck showed last frame; it takes the keys.
     keyed: Option<PaneId>,
-    /// Shots: the shown card turns over once the deck opens.
+    /// Shots: each pane's shown card turns over once its deck opens.
     pub reveal_shot: bool,
+    revealed: HashSet<PaneId>,
     /// Shots: the shown card held this far aside, as if dragged.
     pub drag_shot: Option<f32>,
+    /// Shots: a long back scrolled this far.
+    pub scroll_shot: Option<f32>,
     /// The answer typed in the open recall.
     pub recall: recall::Draft,
     /// Shots: the recall to open, as `word` or `word:answer`.
     pub recall_shot: Option<String>,
+    /// Shots: the pane study keys aim at, else the focused one.
+    pub shot_pane: Option<PaneId>,
 }
 
 impl StudyModeUi {
     /// Keeps the decks of the panes in `studying` and forgets the rest.
     pub fn begin(&mut self, studying: &[PaneId]) {
         self.cursors.retain(|pane, _| studying.contains(pane));
-        self.watches.retain(|pane, _| studying.contains(pane));
         self.showing.retain(|pane| studying.contains(pane));
         let gone = |(p, _): &(PaneId, confirm::Ask)| !studying.contains(p);
         if self.asking.as_ref().is_some_and(gone) {
@@ -223,13 +208,25 @@ impl StudyModeUi {
         self.keyed = None;
     }
 
+    /// Asks before turning study mode off in `pane`.
+    pub fn ask_off(&mut self, pane: PaneId) {
+        self.asking = Some((pane, confirm::Ask::TurnOff));
+    }
+
+    /// What the page grid marks of `pane`'s study: how its pages stand, and
+    /// the batch whose cards show in it.
+    pub fn marks(&self, session: &Session, pane: PaneId) -> StudyMarks {
+        let run = session.study_mode().run(pane);
+        let shown = run.filter(|_| self.showing.contains(&pane));
+        let facing = shown.and_then(Run::shown_deck).map(|open| &open.batch);
+        StudyMarks {
+            stands: session.study_stands(pane),
+            facing: facing.map(|batch| (batch.from, batch.to)),
+        }
+    }
+
     /// The veil past `pane`'s gate, or its deck once the gate is in view.
     pub fn show(&mut self, ctx: &Context, pane: &Pane<'_>, out: &mut Commands) {
-        let now = ctx.input(|i| i.time);
-        let watch = self.watches.entry(pane.id).or_default();
-        if let Some(work) = watch.status(progress::work(pane.run), now) {
-            progress::show(ctx, pane, work, watch.alpha(now));
-        }
         let shown = self.deck_or_veil(ctx, pane, out);
         let floor = pane.run.floor(pane.lock);
         let frost = gate::frost(pane.sheets, pane.rect, floor, pane.mode);
@@ -289,12 +286,15 @@ impl StudyModeUi {
             };
         }
         let open = pane.run.shown_deck().is_some();
-        if self.reveal_shot && open {
-            self.reveal_shot = false;
+        if self.reveal_shot && open && self.revealed.insert(pane.id) {
             cursor.turned = true;
         }
+        let card = deck::card_id(pane.id, cursor.batch);
         if let Some(dx) = self.drag_shot {
-            flip_card::hold(ctx, deck::card_id(pane.id, cursor.batch), dx);
+            flip_card::hold(ctx, card, dx);
+        }
+        if let Some(y) = self.scroll_shot {
+            flip_card::scroll(ctx, card, y);
         }
         let mut ask = None;
         gate::cover(ctx, pane.id, pane.rect, |ui| {

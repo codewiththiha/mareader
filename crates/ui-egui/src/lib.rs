@@ -8,6 +8,7 @@
     clippy::unreachable
 )]
 
+pub mod activity;
 pub mod ai;
 pub mod app;
 pub mod appearance_menu;
@@ -26,6 +27,7 @@ pub mod floating_label;
 pub mod focus;
 pub mod fold;
 pub mod footnote;
+pub mod glow;
 pub mod gpu;
 pub mod help_dot;
 pub mod icons;
@@ -62,6 +64,7 @@ pub mod settings_window;
 pub mod shaped;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod sight;
 pub mod skill_card;
 pub mod skill_menu;
 pub mod sounds;

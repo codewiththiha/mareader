@@ -39,10 +39,8 @@ impl MareaderApp {
             self.ui.shelf_tree.made(self.session.library_model(), made);
         }
         let notes = self.rail_notes(sidebar_drawn);
-        self.ui
-            .thumbs
-            .set_offer(crate::thumbnails::Offer::of(self.settings()));
         let active = self.active();
+        self.thumbs_news(active, sidebar_drawn);
         let reading = self.documents().reading(active);
         let thumb_look = PageLook::new(&self.settings().layout, self.session.text(active));
         let click = self.settings().workspace.library_click;
@@ -93,6 +91,17 @@ impl MareaderApp {
             }
         });
         (inset, overlay)
+    }
+
+    /// What the thumbnails show of the session: the AI's offer, and the
+    /// pages its page AI writes now.
+    fn thumbs_news(&mut self, active: PaneId, sidebar_drawn: bool) {
+        let offer = crate::thumbnails::Offer::of(self.settings());
+        self.ui.thumbs.set_offer(offer);
+        if sidebar_drawn && self.ui.sidebar.panel() == Panel::Thumbnails {
+            let writing = self.session.page_ai_writing(active);
+            self.ui.thumbs.set_writing(writing);
+        }
     }
 
     fn rail_notes(&self, sidebar_drawn: bool) -> Arc<[crate::notes_panel::Row]> {
@@ -278,8 +287,7 @@ impl MareaderApp {
         let page_ai = &mut self.ui.page_ai;
         study.begin_frame();
         let host = self.session.host().clone();
-        let layout = &layout;
-        let session = &mut self.session;
+        let (layout, session) = (&layout, &mut self.session);
         self.ui.library_rect = None;
         // The dictionary page needs all of `self`: drawn outside the closure.
         if route == Route::Dictionary {
@@ -302,7 +310,8 @@ impl MareaderApp {
                 let pane_text = text_for(&pane_texts, id, &window);
                 let marks = pane_marks(session, study, id, highlights);
                 let bookmarks = pane_bookmarks(session, study, id);
-                let ai = page_ai.overlays(ctx, session, id);
+                let mut ai = page_ai.overlays(ctx, session, id);
+                ai.top = ui_panes::clear_top(ui.max_rect(), view, lift, context.tokens.control);
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
@@ -318,6 +327,7 @@ impl MareaderApp {
                     highlights: study_mode::bar(highlights, session.study_mode().on(id)),
                     card: study.card_mark(id),
                     picked: study.picked(id),
+                    asking: session.study().asking_marks(),
                     shading: study_mode::shading(session, id, context.shading),
                     settled: study_mode::settled(session, id),
                     menu_shot: menu_shot && id == view.active,
@@ -327,7 +337,11 @@ impl MareaderApp {
                     host: host.clone(),
                     study_span: study_mode::span(session, id),
                 };
-                documents.show(ui, session, id, &cx, true)
+                let drawn = documents.show(ui, session, id, &cx, true);
+                let sheets = documents.as_view(session.documents()).sheets(id);
+                let room = (id, ui.max_rect());
+                crate::activity::seen::page_runs(ctx, session.page_ai(), room, sheets);
+                drawn
             })
         });
         self.ui.pane_rects = rects.inner;

@@ -31,6 +31,8 @@ impl Default for Loose {
 /// A result being written.
 pub struct Run {
     pub id: u64,
+    /// The pane that asked it.
+    pub pane: PaneId,
     /// The layout its page is counted in: a book's own pages.
     pub layout: u64,
     pub page: usize,
@@ -53,6 +55,13 @@ pub struct Run {
     pub redo_of: Option<AiPageId>,
 }
 
+/// How a run, a pane's groups or its continuous run ended, if not done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    Stopped,
+    Failed,
+}
+
 /// A run's line to its writer.
 pub enum Handle {
     /// A writer above: the service's own line to its model.
@@ -61,6 +70,16 @@ pub enum Handle {
     Canned(Option<Rewritten>),
     /// Tests and shots: the answer as words so far, never done.
     Held(Option<Rewritten>),
+}
+
+impl Handle {
+    /// Whether it writes now, not waiting in line for a model.
+    pub fn writing(&self) -> bool {
+        match self {
+            Self::Live(job) => !job.queued(),
+            Self::Canned(_) | Self::Held(_) => true,
+        }
+    }
 }
 
 /// A result being written, as the engine sees every AI job.

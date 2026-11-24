@@ -12,6 +12,7 @@ impl MareaderApp {
         self.show_study_mode(ctx, out);
         self.show_page_ai(ctx, out, &sounds);
         self.show_skills(ctx, out);
+        self.show_activity(ctx, out);
     }
 
     fn staged(&mut self, ctx: &Context, out: &mut Commands) {
@@ -93,7 +94,10 @@ impl MareaderApp {
                 .ui
                 .page_ai_seed
                 .as_ref()
-                .is_some_and(|(page, ..)| shown(*page));
+                .is_some_and(|&(page, _, follow, last)| {
+                    // Picked pages are read off screen, so any page will do.
+                    shown(page) || (!follow && last > page && !sheets.is_empty())
+                });
             (word, ai)
         };
         if word_ready && let Some(pages) = self.ui.word_window_seed.take() {
@@ -132,8 +136,6 @@ impl MareaderApp {
                 self.study_gloss(ctx, out, pane, gloss);
             } else if page_gloss(&gloss) {
                 self.page_gloss(ctx, out, pane, gloss);
-            } else {
-                self.pill_gloss(ctx, out, pane, gloss);
             }
         }
     }
@@ -243,26 +245,6 @@ impl MareaderApp {
                     .page_ai
                     .open_bubble_menu(self.session.page_ai(), pane, page, index, at);
             }
-            _ => {}
-        }
-    }
-
-    fn pill_gloss(&mut self, ctx: &Context, _out: &mut Commands, pane: PaneId, gloss: Gloss) {
-        match gloss {
-            Gloss::Pill(mareader_engine::page_ai::view::PillPress::Stop) => {
-                let stop = mareader_engine::page_ai::Action::StopPill(pane);
-                let now = ctx.input(|i| i.time);
-                self.session.execute(Command::PageAi(stop), now);
-            }
-            Gloss::Pill(mareader_engine::page_ai::view::PillPress::Continue) => {
-                let Some(page) = self.session.documents().current(pane) else {
-                    return;
-                };
-                let now = ctx.input(|i| i.time);
-                self.session.page_ai_resume(pane, page, &self.ui.ai, now);
-                self.drain(ctx);
-            }
-
             _ => {}
         }
     }

@@ -18,18 +18,21 @@ use mareader_cefr::{Ticket as TagTicket, candidates};
 use mareader_dict::Ticket;
 use mareader_session::Document;
 use mareader_settings::{TaskId, no_model};
+use mareader_study::Why;
 use mareader_study::mode::{CardJob, Deck, Key, Missing, Pos, Sighting, Via, Wanted, Written};
 use mareader_study::mode::{build, lemma};
 use mareader_study::pending::News;
 
 use super::backs::{Shown, Writer, wanted};
 use super::known::Known;
+use super::run::Setup;
 use super::sightings::{self, Read};
 use crate::session::Waker;
 use crate::word_list::{INLINE, LEVEL_ROUND, Levels, Meanings};
 use crate::word_marks::{self, Page};
 
 mod lookup;
+mod progress;
 
 /// Words read from one batch at most.
 const READ_CAP: usize = 20_000;
@@ -100,8 +103,10 @@ enum Stage {
     Levels {
         next: usize,
     },
+    /// The tags still asked, of the `of` asked at first.
     Tags {
         asked: Vec<(usize, TagTicket)>,
+        of: usize,
         since: Option<f64>,
     },
     Meanings {
@@ -141,6 +146,8 @@ pub struct DeckJob {
     upto: usize,
     started: Option<f64>,
     built: Option<Built>,
+    /// What the reader must set up, once it failed for want of it.
+    setup: Option<Setup>,
 }
 
 impl DeckJob {
@@ -166,28 +173,13 @@ impl DeckJob {
             upto: 0,
             started: None,
             built: None,
+            setup: None,
         }
     }
 
     /// Who writes the cards.
     pub fn via(&self) -> Via {
         self.via
-    }
-
-    pub fn doing(&self) -> Doing {
-        match self.stage {
-            Stage::Writing { .. } => Doing::Writing,
-            Stage::Meanings { .. } => Doing::LookingUp,
-            _ => Doing::Finding,
-        }
-    }
-
-    /// The cards written out of the deck's, while the writer works.
-    pub fn progress(&self) -> Option<(usize, usize)> {
-        match self.stage {
-            Stage::Writing { .. } => Some(written(&self.written)),
-            _ => None,
-        }
     }
 
     /// Memorized words set aside, once the deck is drawn up.
@@ -198,6 +190,11 @@ impl DeckJob {
     /// The writer's name, when the AI writes the cards.
     pub fn by(&self) -> Option<String> {
         self.writer.as_ref().map(|w| w.cards.by())
+    }
+
+    /// What a failure needs set up, when another try can't mend it.
+    pub fn setup(&self) -> Option<Setup> {
+        self.setup
     }
 
     /// Seconds since the first step, as the slow offer counts them.
@@ -256,6 +253,7 @@ impl DeckJob {
             return Ok(false);
         }
         if !words.ready() {
+            self.setup = Some(Setup::WordData);
             return Err(Missing::Levels.reason().to_owned());
         }
         let start = *next;
@@ -320,7 +318,12 @@ impl DeckJob {
                 }
             }
         }
-        self.stage = Stage::Tags { asked, since: None };
+        let of = asked.len();
+        self.stage = Stage::Tags {
+            asked,
+            of,
+            since: None,
+        };
     }
 
     fn tags(
@@ -329,7 +332,7 @@ impl DeckJob {
         meanings: &mut dyn Meanings,
         now: f64,
     ) -> Result<bool, String> {
-        let Stage::Tags { asked, since } = &mut self.stage else {
+        let Stage::Tags { asked, since, .. } = &mut self.stage else {
             return Ok(false);
         };
         let since = *since.get_or_insert(now);
@@ -380,8 +383,10 @@ impl DeckJob {
 
     /// Asks the writer for the backs not cached; with all cached, finishes.
     fn ask_backs(&mut self) -> Result<(), String> {
-        let none = || no_model(TaskId::StudyCards);
-        let writer = self.writer.clone().ok_or_else(none)?;
+        let Some(writer) = self.writer.clone() else {
+            self.setup = Some(Setup::Writer);
+            return Err(no_model(TaskId::StudyCards));
+        };
         let id = writer.cards.id();
         let mut asked = Vec::new();
         self.written = (self.deck.cards.iter().enumerate())
@@ -420,7 +425,13 @@ impl DeckJob {
         let Some(answer) = answer else {
             return Ok(false);
         };
-        let backs = answer.map_err(|f| f.said())?;
+        let backs = match answer {
+            Ok(backs) => backs,
+            Err(failure) => {
+                self.setup = setup_for(failure.why);
+                return Err(failure.said());
+            }
+        };
         let (asked, id) = (std::mem::take(asked), std::mem::take(id));
         for ((i, wanted), back) in asked.into_iter().zip(backs) {
             if let (Some(writer), Some(back)) = (&self.writer, &back) {
@@ -463,35 +474,11 @@ fn fill(written: &mut [Option<Written>], asked: &[(usize, Wanted)], backs: &[Opt
     }
 }
 
-/// The backs found so far, cached ones first, and all there are to find.
-fn written(backs: &[Option<Written>]) -> (usize, usize) {
-    (backs.iter().flatten().count(), backs.len())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn back(meaning: &str) -> Option<Written> {
-        Some(Written {
-            meaning: meaning.to_owned(),
-            ..Written::default()
-        })
-    }
-
-    #[test]
-    fn progress_counts_backs_as_they_come() {
-        assert_eq!(written(&[]), (0, 0));
-        let wanted = |lemma: &str| Wanted {
-            key: Key::new(lemma, None),
-            form: lemma.to_owned(),
-            sentence: String::new(),
-        };
-        let mut backs = vec![back("cached"), None, None];
-        let asked = [(1, wanted("brisk")), (2, wanted("arcane"))];
-        fill(&mut backs, &asked, &[back("lively"), None]);
-        assert_eq!(written(&backs), (2, 3), "one more card as it comes");
-        fill(&mut backs, &asked, &[None, back("hidden")]);
-        assert_eq!(backs, [back("cached"), back("lively"), back("hidden")]);
+/// What a model's failure needs set up; none when trying again may do.
+fn setup_for(why: Why) -> Option<Setup> {
+    match why {
+        Why::NotHere => Some(Setup::Writer),
+        Why::NoKey | Why::KeysRejected | Why::Setup => Some(Setup::Model),
+        _ => None,
     }
 }

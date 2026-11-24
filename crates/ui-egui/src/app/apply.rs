@@ -69,7 +69,7 @@ impl MareaderApp {
                 ctx.memory_mut(|m| m.focused().map(|id| m.surrender_focus(id)));
             }
             Event::PageAi(action) => self.page_ai_act(ctx, action),
-            Event::SkillLanded(id) => self.skill_landed(id),
+            Event::SkillLanded(id) => self.skill_landed(ctx, id),
             Event::SkillShow(id) => self.ui.skill_reveal = Some(id),
             Event::Library(action) => self.library_action(ctx, action),
             Event::WordList { made, list } => self.deliver_word_list(ctx, &made, list.output),
@@ -286,6 +286,14 @@ impl MareaderApp {
             }
             UiCommand::CloseSettings => self.ui.settings_window.close(),
             UiCommand::FindStep { forward } => self.find_step(ctx, forward),
+            UiCommand::FindInBook { book, quote } => {
+                self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
+                self.ui.find_on_open = Some((book, quote, ctx.input(|i| i.time)));
+            }
+            UiCommand::SpaceFor { room, book } => {
+                self.ui.space.focus(room, book);
+                self.apply(ctx, Sent::Engine(Command::ShowSpace(room)));
+            }
             UiCommand::ShowFind => self.show_find(ctx),
             UiCommand::ShowSearch if self.ui.find.is_open() => self.ui.find.close(),
             UiCommand::ShowSearch => self.show_find(ctx),
