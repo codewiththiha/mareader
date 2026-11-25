@@ -234,7 +234,6 @@ fn countdown(painter: &Painter, rect: Rect, radius: f32, tint: Color32, left: f3
     painter.add(mesh);
 }
 
-
 /// The time left, the words and the buttons.
 pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &mut Commands) {
     let t = Tokens::get(ui.ctx());
