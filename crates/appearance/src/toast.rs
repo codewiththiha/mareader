@@ -2,7 +2,7 @@
 
 use crate::color::{Oklch, Rgb};
 use crate::model::{Appearance, BaseMode};
-use crate::tokens::{MIN_CONTRAST, legible};
+use crate::tokens::legible;
 
 /// One semantic toast's theme-harmonised swatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
