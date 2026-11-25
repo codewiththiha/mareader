@@ -17,7 +17,7 @@ use crate::event::{Event, PaneAction};
 use crate::library::wall_ms;
 use crate::notes_panel::{bookmark_spot, page_of};
 use crate::study_mode::run::Sheet;
-use crate::study_mode::{self as mode, DeckState, Prior, Run, Shown, State};
+use crate::study_mode::{self as mode, DeckState, Prior, Rest, Run, Shown, State};
 use crate::toast::Toast;
 
 impl Session {
@@ -126,7 +126,7 @@ impl Session {
         let Some(run) = self.study_mode.run_mut(pane) else {
             return Err("Study mode is off here.".to_owned());
         };
-        if run.close_review() {
+        if run.close_review() || self.study_next_part(pane, now) {
             return Ok(());
         }
         match self.study_finish(pane, now) {
@@ -147,6 +147,8 @@ impl Session {
         };
         open.allowance.pause(now);
         open.away = false;
+        open.gather();
+        open.rest = Rest::Done;
         let batch = open.batch.clone();
         if let Some(book) = run.book {
             for shown in &open.cards {
@@ -211,8 +213,8 @@ impl Session {
     fn study_expire(&mut self, pane: PaneId, now: f64) -> bool {
         let deck = self.study_mode.run(pane).map(|r| &r.deck);
         let spent = matches!(deck, Some(DeckState::Open(o)) if o.allowance.spent(now));
-        if !spent {
-            return false;
+        if !spent || self.study_next_part(pane, now) {
+            return spent;
         }
         if let Some(batch) = self.study_finish(pane, now) {
             self.emit(Event::Toast(Toast::info(mode::time_up(&batch.label()))));
@@ -239,36 +241,6 @@ impl Session {
         let said = mode::ask_back(&batch.label(), left);
         let toast = Toast::info(said).action(mode::OPEN_CARDS, open);
         self.emit(Event::Toast(toast));
-        true
-    }
-
-    /// Asks again for the deck that failed at `pane`'s gate.
-    pub(crate) fn study_mode_retry(&mut self, pane: PaneId) -> bool {
-        let Some(run) = self.study_mode.run_mut(pane) else {
-            return false;
-        };
-        let failed = matches!(run.deck, DeckState::Failed { .. });
-        if failed {
-            run.deck = DeckState::None;
-            run.fallback = None;
-        }
-        failed
-    }
-
-    /// Writes the gate's deck from the dictionary, while it waits or failed.
-    pub(crate) fn study_mode_dictionary(&mut self, pane: PaneId) -> bool {
-        let Some(run) = self.study_mode.run_mut(pane) else {
-            return false;
-        };
-        let Some(from) = run.gate_batch().map(|b| b.from) else {
-            return false;
-        };
-        let open = matches!(run.deck, DeckState::Open(_) | DeckState::None);
-        if open || run.fallback == Some(from) {
-            return false;
-        }
-        run.fallback = Some(from);
-        run.deck = DeckState::None;
         true
     }
 
@@ -304,7 +276,7 @@ impl Session {
             {
                 return false;
             }
-            let planned = self.study_plan(pane);
+            let planned = self.study_plan(pane) | self.study_count(pane);
             let followed = self.study_follow(pane);
             let decks = self.study_deck(pane, now) | self.study_ahead(pane, now);
             let timed = self.study_expire(pane, now) | self.study_arrive(pane, now);
@@ -375,6 +347,22 @@ impl Session {
         }
     }
 
+    /// Counts a round of `pane`'s pages' hard words in words mode.
+    fn study_count(&mut self, pane: PaneId) -> bool {
+        let size = self.study_size();
+        let run = self.study_mode.run(pane);
+        let wants = run.is_some_and(|r| r.wants_count(size));
+        if !wants {
+            return false;
+        }
+        let known = self.study_known(pane);
+        let level = self.settings.study.cefr.level.band();
+        let Some(run) = self.study_mode.run_mut(pane) else {
+            return false;
+        };
+        run.count(size, &mut self.vocab, &known, level)
+    }
+
     /// Stops read-aloud that reaches `pane`'s gate.
     fn study_hold(&mut self, pane: PaneId) -> bool {
         let Some(gate) = self.study_mode.gate(pane) else {
@@ -422,7 +410,7 @@ impl Session {
         Size {
             unit: mode.unit,
             pages: usize::from(mode.pages),
-            chars: usize::try_from(mode.chars).unwrap_or(usize::MAX),
+            words: usize::from(mode.max_cards),
         }
     }
 

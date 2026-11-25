@@ -16,16 +16,25 @@ Everything below is pure: the engine feeds it pages, levels and answers.
 
 ### Batches (`batches.rs`)
 
-A batch is whole pages, 1 to 10 (`MAX_PAGES`), and is stored as a text range,
-so a re-typeset keeps it.
+A batch is whole pages, and is stored as a text range, so a re-typeset keeps
+it. A word is never studied after its page: a deck holds the words of its own
+pages.
 
-- **Pages mode** counts pages that carry text.
-- **Characters mode** spends a budget, and a page joins when at least half of
-  it fits.
-- **Light pages** (under 140 characters: a blank leaf, a lone heading) use no
-  quota and ride with a neighbour.
-- **A short tail** (under 40% of the target) merges into the batch before it,
-  as long as that batch stays within 10 pages.
+- **Words mode** (the default; an old *characters* setting reads as it)
+  counts each page's hard words and breaks the pages the way line breaking
+  spaces a paragraph's words (`even`, after Knuth and Plass). It keeps the
+  sum of (words − Words per deck)² least over all the pages, not just the
+  next batch, and among equal sums takes the fewest batches. At 12, pages of
+  11, 2, 11 and 2 words make two batches of 13, not four. A batch of several
+  pages stays under 1.5 times the target, the card requests' rule
+  (`chunks`); a page with more stands alone. A batch spans up to 20 pages
+  (`MAX_WORD_PAGES`). A word on several of its pages counts once; met again
+  in a later batch, it counts again.
+- **Pages mode** counts pages that carry text, 1 to 10 (`MAX_PAGES`).
+- **In pages mode, light pages** (under 140 characters: a blank leaf, a lone
+  heading) don't count and ride with a neighbour, and **a short tail** (under
+  40% of the batch before it) merges into that batch, as long as it stays
+  within 10 pages.
 - **On a re-typeset,** unlocked progress rounds up to the end of its batch, so
   unlocked text never locks again.
 - **Turning the mode on mid-book** starts the first batch at the page shown
@@ -39,26 +48,39 @@ adjective or adverb).
 
 - **The lemma** comes from folding common endings (`-ed`, `-ing`, `-s`,
   `-ies`, `-er`, `-est`, doubled consonants) against the words the level data
-  knows. `acknowledged` becomes `acknowledge` only when `acknowledge` is known.
-  The CEFR store stays as it is.
+  knows. `acknowledged` becomes `acknowledge` only when `acknowledge` is known
+  at the same band. A base at another band is another word, so `after` never
+  becomes `aft`. The CEFR store stays as it is.
 - **The class** comes from the Penn tag of the dataset's sense.
 - **Proper nouns get no card:** a capitalised word inside a sentence reads as
   a name.
 
 ### Decks (`deck.rs`)
 
-- **What makes a card:** words above *My level*, one card per key, with its
+- **What makes a card:** the words the book's CEFR shading marks above *My
+  level*, by the same rule (`mareader_cefr::word_band`). A name inside a
+  sentence is the one shaded word left out. One card per key, with its
   count ("appears 3×") and the book's sentence of its first sighting.
 - **Also as:** the same lemma in another class is its own card, linked by
   "also as".
 - **Memorized words** are dropped when the deck is built, so a cached meaning
   never brings one back.
-- **Order:** by count, then band, then reading order. The deck is capped at
-  *Cards per batch* (12 by default).
+- **Order:** by count, then band, then reading order. A deck holds every
+  word of its pages; 240 (`MOST_CARDS`) is a guard, not a cut.
+- **Parts** (`open.rs`): a deck over 1.5 times *Words per deck* (the
+  `chunks` rule) comes in parts of about that many cards, back to back
+  before its pages. Words mode makes one only for a crowded page. Each part
+  has its own time; the pages chip reads `4 – 6 · 1/2`, and the primary
+  button says *Next part* (no ask) until the last part, where it is *Read
+  now* again. A part whose time is spent turns to the next. Finishing saves
+  every part's cards as learning, and a deck kept to open again holds them
+  all.
 - **The allowance** (`Allowance`): with *Time limit on cards* on (the
-  default), a deck has *Minutes per deck* (5 by default, 1 to 30). Its time
-  runs only while the deck shows and is kept across visits. Nothing waits
-  on it: *Read now* works at any time.
+  default), a deck has *Seconds per card* (25 by default, 5 to 120) for
+  each card it opens with: 12 cards at 25 s get 5:00, 20 at 10 s get 3:20.
+  Its time runs only while the deck shows and is kept across visits.
+  Nothing waits on it: *Read now* works at any time. The old fixed
+  *Minutes per deck* key is let go on load.
 
 ### Recall (`recall.rs`)
 
@@ -100,11 +122,19 @@ is made without a meaning.
 
 Each pane runs its own mode; `study.mode` turns it on and works the deck
 (`toggle`, `off`, `start`, `reopen`, `known`, `undo`, `next_batch`, `retry`,
-`use_dictionary`, `read_previous`, `recall`).
+`use_dictionary`, `skip_rest`, `read_previous`, `recall`).
 
-- **Planning:** once the layout is complete, every page's characters are
-  counted off the frame and batches are planned from the settings. A new
-  layout or batch size plans again, keeping unlocked text unlocked.
+- **Planning:** once the layout is complete, every page's characters and
+  words are read off the frame and batches are planned from the settings. A
+  new layout or batch size plans again, keeping unlocked text unlocked.
+- **Counting, in words mode** (`counts.rs`, `run_words.rs`): the levels of
+  each page's words are asked in rounds of whole pages from the run's first
+  page, and a page counts its distinct lemmas above the level, less
+  memorized ones. The pane holds where it is until 60 pages (`WINDOW`), or
+  the book, are counted; the pages past the count stand as pages-mode
+  batches. Each later round plans again from the first batch not in use (one
+  passed, the gate's with a deck, or one with a deck made ahead). Without the
+  word data, words mode plans by pages.
 - **The gate:** the first locked page. The pane may show it, veiled with its
   deck, but no further: jumps and turns past it land on it with a toast.
   Read-aloud stops when it reaches it. `Session::study_gate` answers it.
@@ -119,16 +149,33 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   A deck with no new words unlocks its batch with a toast.
 - **AI cards:** *Cards from* picks who writes the backs: Auto (the AI when
   study has a model, else the dictionary), AI or Dictionary. The AI writes a
-  deck's backs in one `StudyCards` request (a meaning in context, up to three
+  deck's backs in `StudyCards` requests (a meaning in context, up to three
   synonyms and an example) on study's model, else Explain's, in study's
-  language. A back is kept per word, sentence and writer for the session, so
-  a deck made again asks only for the new ones. An AI deck that fails says
+  language. Each request carries about the model's **Cards per request**
+  (AI models, default 10): a deck is cut evenly into `words / limit`
+  requests, rounded half up (`mode::chunks`), so with 10, 13 words go in
+  one request, 15 in 8 and 7, and 32 in 11, 11 and 10. All are asked at
+  once and the model's queue runs as many as its At once lets in (with
+  At once 2 or more, a task of the Ahead class, as study cards are by
+  default, leaves one place free for the reader's own asks). A back is
+  kept per word, sentence and writer for the session, so a deck made again
+  asks only for the new ones, and a deck whose one request failed asks
+  only that request's words when tried again. An AI deck that fails says
   why; `use_dictionary` has the dictionary write that batch's deck instead.
+- **Half written** (`deck_job/early.rs`, `open.rs`): an AI deck opens once
+  half its cards (rounded up) have backs and requests are still out. Those
+  cards' classes come from the tagger and the AI only. The same job writes
+  on behind the deck (`Rest`); its cards join the last part as they land,
+  minus any the deck has (same key, or same lemma where a class is
+  missing), with time added for them. A muted line under the header counts
+  them. If the rest fails, the line says why and offers *Try again*
+  (`retry`), *Finish with the dictionary* (`use_dictionary`) and *Skip the
+  rest* (`skip_rest`). Read now drops a rest still being written.
 - **Look-ahead:** `study.mode.ahead` decks are made while the reader reads:
   the gate's and up to `ahead - 1` past it, each opened at once when its
   batch reaches the gate. At 0 the gate's deck waits until the reader nears
   it. A deck whose batch is no longer coming is dropped, cancelling its ask;
-  a new source, level, card cap, model or language makes the decks not yet
+  a new source, level, Words per deck, model or language makes the decks not yet
   open again, and words memorized since a deck was made leave it as it opens.
 - **Known** saves the word as memorized; **Undo** puts back what the word
   was. **Start** (Read now) keeps the rest as learning, unlocks the batch and
@@ -298,7 +345,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   track and the ring show the same share, counted from real steps only.
   Finding the words is the first 10%: their levels looked up, then their
   classes tagged. Writing is the rest, one step per card, cached cards
-  first; cards arrive one by one as the model streams its answer. Before
+  first; cards arrive one by one as the model streams each request's
+  answer. Before
   the first card nothing is known, so the fill holds still; a soft pulse
   at its head (steady with reduced motion) says the work goes on. The fill
   eases to each new step.
@@ -329,9 +377,9 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
 - **Settings › Study mode** (`settings_window/study.rs`): listed only when
   an AI model or a dictionary pack could write cards. The mode, with a note
   naming the Vocabulary level it uses (set only in Vocabulary); Batches
-  (size by pages or characters); Proactive (prepare ahead, time limit and
-  minutes per deck, the lock, shading, words per deck, and *Cards from*
-  only when both could write); Reactive (ask before memorizing); AI
+  (size by words or pages, pages per batch, words per deck up to 50);
+  Proactive (prepare ahead, time limit and seconds per card, the lock,
+  shading, and *Cards from* only when both could write); Reactive (ask before memorizing); AI
   (study's model and language, desktop only, once a model is set up); and
   *Open Vocabs* (Space's words page). Highlights shows *Study recall*
   only when a model could judge.

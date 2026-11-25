@@ -17,7 +17,7 @@ impl DeckJob {
     pub fn doing(&self) -> Doing {
         match self.stage {
             Stage::Writing { .. } => Doing::Writing,
-            Stage::Meanings { .. } => Doing::LookingUp,
+            Stage::Meanings { .. } | Stage::Classes { .. } => Doing::LookingUp,
             _ => Doing::Finding,
         }
     }
@@ -36,22 +36,26 @@ impl DeckJob {
                 let tagged = of.saturating_sub(asked.len());
                 0.5 + part(tagged, *of) / 2.0
             }
-            Stage::Meanings { .. } | Stage::Writing { .. } | Stage::Done => 1.0,
+            _ => 1.0,
         };
         let cards = match &self.stage {
             Stage::Writing { .. } => {
                 let (done, of) = written(&self.written);
                 part(done, of)
             }
-            Stage::Done => 1.0,
+            Stage::Settle | Stage::Classes { .. } | Stage::Done => 1.0,
             _ => 0.0,
         };
         whole(found, cards)
     }
 
-    /// Whether its writer waits in line for a model.
+    /// Whether its writer waits in line for a model: every request still
+    /// out is queued, none running.
     pub fn queued(&self) -> bool {
-        matches!(&self.stage, Stage::Writing { job, .. } if job.queued())
+        let Stage::Writing { jobs, .. } = &self.stage else {
+            return false;
+        };
+        !jobs.is_empty() && jobs.iter().all(|chunk| chunk.job.queued())
     }
 }
 
@@ -74,7 +78,7 @@ fn written(backs: &[Option<Written>]) -> (usize, usize) {
 mod tests {
     use mareader_study::mode::{Key, Wanted};
 
-    use super::super::fill;
+    use super::super::writing::fill;
     use super::*;
 
     fn back(meaning: &str) -> Option<Written> {

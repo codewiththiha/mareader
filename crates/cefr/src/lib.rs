@@ -1,5 +1,5 @@
 //! Word levels (L1): the CEFR dataset, hard words, a word's role.
-//! See `docs/study.md` § Vocabulary.
+//! See `docs/study.md` section Vocabulary.
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,7 +21,7 @@ mod text;
 #[cfg(not(target_arch = "wasm32"))]
 mod store;
 
-pub use levels::{CACHE_CAP, Levels, Plan, band, plan};
+pub use levels::{CACHE_CAP, Levels, Plan, band, plan, word_band};
 pub use roles::Role;
 pub use service::{Part, Polled, State, Ticket, Vocabulary};
 pub use source::{DATASET, Source, TAGGER};

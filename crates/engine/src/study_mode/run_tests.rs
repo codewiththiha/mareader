@@ -5,7 +5,10 @@
 use std::sync::Arc;
 
 use mareader_reflow::Typography;
-use mareader_study::mode::{Card, Unit, Via};
+use mareader_study::mode::{Card, Key, Pos, Unit, Via, plan_from};
+
+use crate::study_mode::backs::Shown;
+use crate::study_mode::counts::Lengths;
 
 use super::*;
 
@@ -21,7 +24,7 @@ fn size(pages: usize) -> Size {
     Size {
         unit: Unit::Pages,
         pages,
-        chars: 0,
+        words: 12,
     }
 }
 
@@ -138,8 +141,8 @@ fn known_cards_leave_the_deck_and_undo_puts_them_back_in_place() {
         via: Via::Dictionary,
     };
     let batch = planned(0).batches[0].clone();
-    let mut open = Open::new(batch, built, Some(1));
-    assert_eq!(open.allowance.left(0.0), Some(60.0));
+    let mut open = Open::new(batch, built, Some(20));
+    assert_eq!(open.allowance.left(0.0), Some(60.0), "3 cards at 20 s");
 
     let key = Key::new("brisk", None);
     let (at, taken) = open.take_known(&key).unwrap();
@@ -285,4 +288,86 @@ fn locked_pages_stand_as_their_decks_do() {
     assert_eq!(nobody, [(3..6, Shut), (6..9, Shut)], "failed, or nobody");
     let unplanned = Run::new(Mode::Proactive, None, 4);
     assert_eq!(unplanned.stands(false, ai), [(4..usize::MAX, Shut)]);
+}
+
+/// The sample book planned in words mode, `target` words a batch.
+fn by_words(document: &Arc<Document>, target: usize) -> Sheet<'_> {
+    Sheet {
+        size: Size {
+            unit: Unit::Words,
+            pages: 3,
+            words: target,
+        },
+        ..sheet(document, None, 0)
+    }
+}
+
+#[test]
+fn words_mode_counts_the_pages_before_it_plans_by_their_words() {
+    let doc = document();
+    let mut run = Run::new(Mode::Proactive, None, 0);
+    let size = by_words(&doc, 4).size;
+    assert_eq!(run.plan(by_words(&doc, 4)), Ok(false), "counting first");
+    assert_eq!((run.planned(), run.gate()), (false, Some(0)));
+    assert!(run.wants_count(size));
+    let none = Known::default();
+    while run.count(size, &mut Lengths(true), &none, 3) {}
+    assert!(!run.wants_count(size) && !run.counting());
+    assert_eq!(run.plan(by_words(&doc, 4)), Ok(true));
+    let b = &run.batches;
+    assert_eq!((b[0].from, b[b.len() - 1].to), (0, PAGES - 1));
+    assert!(b.windows(2).all(|w| w[1].from == w[0].to + 1));
+    assert!(b.iter().any(|b| b.words > 0), "the sample has long words");
+}
+
+#[test]
+fn words_mode_without_the_word_data_plans_by_pages() {
+    let doc = document();
+    let mut run = Run::new(Mode::Proactive, None, 0);
+    let size = by_words(&doc, 4).size;
+    assert_eq!(run.plan(by_words(&doc, 4)), Ok(false));
+    assert!(run.count(size, &mut Lengths(false), &Known::default(), 3));
+    assert_eq!(run.plan(by_words(&doc, 4)), Ok(true));
+    let spans: Vec<_> = run.batches.iter().map(|b| (b.from, b.to)).collect();
+    assert_eq!(spans, [(0, 2), (3, 5)]);
+}
+
+#[test]
+fn a_crowded_deck_comes_in_timed_parts_and_is_saved_whole() {
+    let batch = planned(0).batches[0].clone();
+    let crowded = Built {
+        cards: (0..25).map(|i| shown(&format!("word{i}"))).collect(),
+        found: 25,
+        skipped_known: 0,
+        via: Via::Dictionary,
+    };
+    let open = Open::new(batch.clone(), crowded, Some(10));
+    let mut open = open.in_parts(12, Some(10));
+    let first = (open.cards.len(), open.part, open.parts_left());
+    assert_eq!(first, (13, (1, 2), 1));
+    assert_eq!(open.allowance.left(0.0), Some(130.0));
+    open.allowance.resume(0.0);
+    assert!(open.next_part(Some(10), 5.0));
+    assert_eq!((open.cards.len(), open.part), (12, (2, 2)));
+    assert_eq!(open.allowance.left(5.0), Some(120.0), "its own time");
+    assert!(!open.next_part(Some(10), 6.0), "the last part");
+    open.gather();
+    assert_eq!(open.cards.len(), 25);
+    let small = Open::new(batch, built(), None).in_parts(12, None);
+    assert_eq!(small.part, (1, 1));
+}
+
+#[test]
+fn the_rest_lands_without_the_cards_the_deck_has() {
+    let batch = planned(0).batches[0].clone();
+    let mut open = Open::new(batch, built(), Some(10));
+    let mut named = shown("arcane");
+    named.card.key = Key::new("arcane", Some(Pos::Noun));
+    let rest = vec![named, shown("brisk"), shown("brisk")];
+    open.land(rest, Some(10));
+    let lemmas: Vec<&str> = (open.cards.iter())
+        .map(|s| s.card.key.lemma.as_str())
+        .collect();
+    assert_eq!(lemmas, ["arcane", "brisk"]);
+    assert_eq!(open.allowance.left(0.0), Some(20.0));
 }

@@ -3,7 +3,7 @@
 //! Proactive mode shows a batch's hard words as cards before its pages
 //! unlock; Reactive mode asks the reader to recall a shaded word's meaning.
 //! Everything here is pure: the engine feeds it pages, levels and answers.
-//! See `docs/study.md` § Study mode.
+//! See `docs/study.md` section Study mode.
 
 mod batches;
 mod cards;
@@ -14,11 +14,17 @@ mod recall;
 
 use serde::{Deserialize, Serialize};
 
-pub use batches::{Batch, LIGHT_CHARS, MAX_PAGES, Size, Unit, gate, plan, plan_from, retypeset};
-pub use cards::{Answer, CardJob, CardWriter, Practice, SLOW_SECS, Wanted, Written, practice_back};
-pub use deck::{Allowance, Card, Deck, Sighting, build};
+pub use crate::class::{Classes, Pos};
+pub use batches::{
+    Batch, LIGHT_CHARS, MAX_PAGES, Size, Unit, gate, plan, plan_from, plan_words, retypeset,
+};
+pub use cards::{
+    Answer, CardJob, CardWriter, PER_REQUEST, PER_REQUEST_MAX, Practice, SLOW_SECS, Wanted,
+    Written, chunks, practice_back,
+};
+pub use deck::{Allowance, Card, Deck, MOST_CARDS, Sighting, also_as, build};
 pub use judge::{Attempt, Judge, JudgeJob, Judged, Judgement, practice_verdict};
-pub use keys::{Key, Pos, bases, lemma, proper};
+pub use keys::{Key, bases, lemma, proper};
 pub use recall::{Done, MAX_TRIES, Outcome, Phase, Recall, Verdict};
 
 /// The two ways to study while reading.

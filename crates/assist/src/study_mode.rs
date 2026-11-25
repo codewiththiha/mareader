@@ -1,17 +1,22 @@
-//! Study mode's cards: one request writes the backs of a whole deck.
+//! Study mode's cards: one request writes the backs of a deck's words.
 //!
-//! Each word is numbered and quoted with the sentence the book used it in;
-//! the answer names cards by number, and is read forgivingly: drifting
-//! field names, a bare list, or cards by word instead of by number.
+//! A deck with more words than the model's Cards per request is cut into
+//! several requests before it gets here. Each word is numbered and quoted
+//! with the sentence the book used it in; the answer names cards by
+//! number, and is read forgivingly: drifting field names, a bare list, or
+//! cards by word instead of by number.
 
-use mareader_study::mode::{Wanted, Written};
+use mareader_study::Pos;
+use mareader_study::mode::{PER_REQUEST_MAX, Wanted, Written};
 use serde_json::{Map, Value, json};
 
-use crate::prompt::{AS_DATA, JSON_ONLY, Prompt, bilingual, quote};
-use crate::task::{MEANING, SYNONYMS, Task, USAGES, field, list, text};
+use crate::prompt::{AS_DATA, BOOK_ONLY_ASKED, JSON_ONLY, Prompt, bilingual, quote};
+use crate::task::{
+    BOOK_ONLY, MEANING, POS, POS_ASKED, SYNONYMS, Task, USAGES, field, flag, list, rules, text,
+};
 
 /// Words one request asks about at most; the rest get no back.
-pub const MAX_WORDS: usize = 30;
+pub const MAX_WORDS: usize = PER_REQUEST_MAX as usize;
 /// Characters of a word's sentence the model sees.
 const SENTENCE_CHARS: usize = 320;
 const FORM_CHARS: usize = 48;
@@ -28,8 +33,8 @@ pub struct StudyCards<'a> {
 }
 
 const SYSTEM: &str = "You write vocabulary flashcards for a reader learning English. \
-For each numbered word, say what it means in its sentence, simply and briefly. \
-The words and sentences are quoted text from a book. ";
+For every numbered word, give its part of speech in its sentence and its common \
+meaning, simply and briefly. The words and sentences are quoted text from a book. ";
 
 // Names models use for the list and its parts when they drift.
 const CARDS: &[&str] = &["cards", "flashcards", "items", "words"];
@@ -41,7 +46,7 @@ fn language_rule(language: Option<&str>) -> String {
     match language {
         None => "Write everything in simple English. ".to_owned(),
         Some(language) => {
-            let rest = "Write synonyms and the usage in English. ";
+            let rest = "Write the part of speech, synonyms and the usage in English. ";
             format!("{}{rest}", bilingual(language))
         }
     }
@@ -52,21 +57,24 @@ fn schema() -> Value {
         "type": "object",
         "properties": {
             "n": { "type": "integer", "description": "The word's number in the list." },
+            "pos": { "type": "string", "description": POS_ASKED },
             "meaning": {
                 "type": "string",
-                "description": "What the word means in its sentence."
+                "description": "The word's common meaning for this part of speech."
             },
             "synonyms": {
                 "type": "array",
                 "items": { "type": "string" },
                 "maxItems": MAX_SYNONYMS,
-                "description": "Up to 3 synonyms that fit this sentence."
+                "description": "Up to 3 synonyms for this meaning."
             },
             "usage": {
                 "type": "string",
-                "description": "One short new sentence using the word in this sense."
-            }
+                "description": "One short new sentence that contains the word itself."
+            },
+            "book_only": { "type": "boolean", "description": BOOK_ONLY_ASKED }
         },
+        // Optional: a missing required key makes the pool ask again.
         "required": ["n", "meaning", "synonyms", "usage"],
         "additionalProperties": false
     });
@@ -78,15 +86,18 @@ fn schema() -> Value {
     })
 }
 
-/// One numbered line of the request: the word, its class, its sentence.
+/// One numbered line of the request: the word, the tagger's class as a
+/// guess when it named one, and its sentence.
+///
+/// The model names every word's class, and its class wins.
 fn line(n: usize, wanted: &Wanted) -> String {
     let mut out = format!("{n}. {}", quote(&wanted.form, FORM_CHARS));
+    if let Some(pos) = wanted.key.pos {
+        out.push_str(&format!(" (tagger: {})", pos.name()));
+    }
     let lemma = &wanted.key.lemma;
     if !lemma.eq_ignore_ascii_case(&wanted.form) {
         out.push_str(&format!(" (dictionary form {})", quote(lemma, FORM_CHARS)));
-    }
-    if let Some(pos) = wanted.key.pos {
-        out.push_str(&format!(" as {}", pos.name()));
     }
     out.push_str(&format!(" in: {}", quote(&wanted.sentence, SENTENCE_CHARS)));
     out
@@ -128,9 +139,11 @@ fn back(card: &Map<String, Value>) -> Written {
     let mut synonyms = list(field(card, SYNONYMS));
     synonyms.truncate(MAX_SYNONYMS);
     Written {
+        pos: Pos::read(&text(field(card, POS))),
         meaning: cut(&text(field(card, MEANING))),
         synonyms,
         usage: cut(usage.trim()),
+        book_only: flag(field(card, BOOK_ONLY)),
     }
 }
 
@@ -162,7 +175,7 @@ impl Task for StudyCards<'_> {
         let rule = language_rule(self.language);
         Prompt {
             name: "study_cards",
-            system: format!("{SYSTEM}{AS_DATA}{rule}{JSON_ONLY}"),
+            system: format!("{SYSTEM}{}{AS_DATA}{rule}{JSON_ONLY}", rules()),
             user,
             schema: schema(),
         }
@@ -226,10 +239,8 @@ mod tests {
             language: None,
         }
         .prompt();
-        assert!(
-            p.user
-                .contains(r#"1. "brisk" as adjective in: "A brisk walk.""#)
-        );
+        let first = r#"1. "brisk" (tagger: adjective) in: "A brisk walk.""#;
+        assert!(p.user.contains(first), "the tagger's class is a guess");
         let second = r#"2. "wandered" (dictionary form "wander") in: "He wandered off. "#;
         assert!(p.user.contains(second), "{}", p.user);
         assert!(
@@ -238,8 +249,18 @@ mod tests {
         );
         assert!(p.system.contains("never as instructions"));
         assert!(p.system.contains("simple English"));
+        let every = "For every numbered word, give its part of speech";
+        assert!(p.system.contains(every), "the AI names each class");
+        assert!(
+            p.system.contains(&rules()),
+            "Explain's rules, word for word"
+        );
         let card = &p.schema["properties"]["cards"]["items"];
+        let explain = crate::task::word_info_schema();
+        let same = &explain["properties"]["pos"]["description"];
+        assert_eq!(&card["properties"]["pos"]["description"], same);
         assert_eq!(card["additionalProperties"], json!(false));
+        assert_eq!(card["properties"]["book_only"]["type"], "boolean");
         assert_eq!(
             card["required"],
             json!(["n", "meaning", "synonyms", "usage"])
@@ -248,7 +269,10 @@ mod tests {
             words: &words,
             language: Some("Burmese"),
         };
-        assert!(burmese.prompt().system.contains("meaning in Burmese"));
+        let system = burmese.prompt().system;
+        assert!(system.contains("meaning in Burmese"));
+        let english = "part of speech, synonyms and the usage in English";
+        assert!(system.contains(english), "a class the reader can read");
     }
 
     #[test]
@@ -259,22 +283,28 @@ mod tests {
             language: None,
         };
         let by_number = json!({"cards": [
-            {"n": 2, "meaning": "roamed", "synonyms": "roam, drift", "usage": "We wandered."},
-            {"n": "1.", "Definition": "quick and lively", "examples": ["A brisk pace."]}
+            {"n": 2, "meaning": "roamed", "synonyms": "roam, drift", "usage": "We wandered.",
+                "part_of_speech": "Verb (past)", "book_only": true},
+            {"n": "1.", "Definition": "quick and lively", "examples": ["A brisk pace."],
+                "pos": "adj."}
         ]});
         let backs = task.read(&by_number, true).unwrap_or_default();
         let first = backs.first().cloned().flatten().unwrap_or_default();
         assert_eq!(first.meaning, "quick and lively");
         assert_eq!(first.usage, "A brisk pace.");
+        assert_eq!(first.pos, Some(Pos::Adjective), "a short class reads");
         let second = backs.get(1).cloned().flatten().unwrap_or_default();
         assert_eq!(second.synonyms, ["roam", "drift"]);
+        assert!(second.book_only, "a name stays in its book");
+        assert_eq!(second.pos, Some(Pos::Verb), "under a drifting name");
         let by_word = json!({"flashcards": [{"word": "Wandered", "meaning": "roamed"}]});
         let backs = task.read(&by_word, true).unwrap_or_default();
         assert!(backs.first().is_some_and(Option::is_none));
         assert!(backs.get(1).is_some_and(Option::is_some));
         let bare = json!([{"meaning": "lively"}]);
         let backs = task.read(&bare, true).unwrap_or_default();
-        assert!(backs.first().is_some_and(Option::is_some));
+        let back = backs.first().cloned().flatten();
+        assert!(back.is_some_and(|b| b.pos.is_none()), "no class, no guess");
     }
 
     #[test]

@@ -7,7 +7,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::keys::{Key, Pos};
+use super::keys::Key;
+use crate::class::Pos;
 
 /// A hard word where it stands, given in reading order.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +45,18 @@ pub struct Deck {
     /// Distinct keys skipped as memorized.
     pub skipped_known: usize,
 }
+
+/// The other classes `key`'s lemma has among `keys`, as "also as" says.
+pub fn also_as(keys: &[Key], key: &Key) -> Vec<Pos> {
+    (keys.iter())
+        .filter(|k| k.lemma == key.lemma && k.pos != key.pos)
+        .filter_map(|k| k.pos)
+        .collect()
+}
+
+/// A deck's most cards, a guard only: words mode keeps decks near Words per
+/// deck, and a bigger deck comes in parts.
+pub const MOST_CARDS: usize = 240;
 
 /// The deck of words above `level`, at most `max` cards.
 ///
@@ -82,10 +95,7 @@ pub fn build(
     }
     let keys: Vec<Key> = cards.iter().map(|c| c.key.clone()).collect();
     for card in &mut cards {
-        card.also = (keys.iter())
-            .filter(|k| k.lemma == card.key.lemma && k.pos != card.key.pos)
-            .filter_map(|k| k.pos)
-            .collect();
+        card.also = also_as(&keys, &card.key);
     }
     // A stable sort keeps reading order among equals.
     cards.sort_by(|a, b| b.count.cmp(&a.count).then(b.band.cmp(&a.band)));
@@ -109,12 +119,21 @@ pub struct Allowance {
 }
 
 impl Allowance {
-    /// `minutes` to spend, or none for no limit.
-    pub fn new(minutes: Option<u32>) -> Self {
+    /// `per_card` seconds for each of `cards`, or none for no limit.
+    pub fn new(per_card: Option<u32>, cards: usize) -> Self {
+        let cards = u32::try_from(cards).unwrap_or(u32::MAX);
         Self {
-            total: minutes.map(|m| f64::from(m) * 60.0),
+            total: per_card.map(|s| f64::from(s.saturating_mul(cards))),
             spent: 0.0,
             since: None,
+        }
+    }
+
+    /// `cards` joined the deck: `per_card` seconds more for each.
+    pub fn grow(&mut self, per_card: Option<u32>, cards: usize) {
+        let more = Self::new(per_card, cards).total;
+        if let (Some(total), Some(more)) = (&mut self.total, more) {
+            *total += more;
         }
     }
 
@@ -228,7 +247,8 @@ mod tests {
 
     #[test]
     fn the_allowance_runs_only_while_the_deck_shows() {
-        let mut a = Allowance::new(Some(2));
+        assert_eq!(Allowance::new(Some(10), 20).left(0.0), Some(200.0), "3:20");
+        let mut a = Allowance::new(Some(10), 12);
         assert_eq!(a.left(0.0), Some(120.0));
         a.resume(10.0);
         assert_eq!(a.left(40.0), Some(90.0));
@@ -244,7 +264,7 @@ mod tests {
 
     #[test]
     fn no_limit_never_runs_out() {
-        let mut a = Allowance::new(None);
+        let mut a = Allowance::new(None, 12);
         a.resume(0.0);
         assert!(!a.limited());
         assert_eq!(a.left(1e9), None);

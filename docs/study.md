@@ -309,8 +309,20 @@ slice 5.
   a hover or click on a word under a mark goes to the mark.
 - **Click to explain** (on by default): a click on a shaded word asks the
   AI as Explain does and marks the word, the AI mark drawn over the
-  shade. The card shows the word's class from the tagger until the AI's
-  arrives, then that sense's CEFR level beside it.
+  shade. The card shows the word's class from the AI's answer (the
+  tagger's until it comes), then that sense's CEFR level beside it.
+- **One word class everywhere.** Every card names a word's class by one
+  rule: the AI's answer, else the tagger's reading in the sentence, else
+  the word's dictionary rows. Explain and AI decks both ask the AI for
+  every word's class, with the same field, and give it the tagger's class
+  as a guess where there is one; the AI's answer replaces it. The
+  dictionary is asked only when neither named one, and on the web, which
+  has no tagger, at once. Short and long dictionary cells
+  read alike ("v", "verb", "v.", "transitive verb"); a cell naming no
+  class (a prefix, a phrase) gives none. The class shows only when one
+  source names it. On a deck it is the card's class too: two cards that
+  settle on one class join, and a memorized word stays out under the class
+  it settled on. A recall saves its word with the class it showed.
 - **The glow.** While any AI mark's answer is coming (a click on a shaded
   word, or Explain), the word's edges glow: rainbow light flaring from it,
   reaching further where it burns brightest, circling it,
@@ -507,12 +519,15 @@ Study mode turns a book into practice. It is turned on per pane from the
 page menu's Study section and set up in Settings › Study mode; the rules,
 the session and the reader are in [`study-mode.md`](study-mode.md).
 
-- **Proactive.** The book is cut into batches of pages (or characters
-  turned into pages). Before a batch unlocks, its hard words, the ones
-  above your level, come as a timed deck of cards: the word in its
-  sentence, then its meaning from the dictionary or the AI. The pages past
-  the gate wait under a frosted veil until the deck is studied. Decks for
-  the next batches can be made while you read.
+- **Proactive.** The book is cut into batches of pages, each holding about
+  *Words per deck* hard words (12 by default), or a set number of pages.
+  A page's words are never put off to a later deck. Before a batch
+  unlocks, its hard words, the ones above your level, come as a timed deck
+  of cards: the word in its sentence, then its meaning from the dictionary
+  or the AI. A page with too many for one deck gets its deck in parts. An
+  AI deck opens once half is written, and the rest joins as it lands. The
+  pages past the gate wait under a frosted veil until the deck is studied.
+  Decks for the next batches can be made while you read.
 - **Reactive.** Read freely; hard words stay shaded. A click on one asks
   what it means here. The AI judges the answer in any language, with three
   tries, a hint after a miss, and *I don't know* for the meaning. A
