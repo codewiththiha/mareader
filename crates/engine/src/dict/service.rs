@@ -3,17 +3,19 @@
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-use mareader_dict::{Dictionaries, PACKS, Pack, Query, Reply, State, Ticket};
+use mareader_dict::{Dictionaries, PACKS, Pack, Query, Reply, Saved, State, Ticket};
 
 use mareader_study::Pos;
 
-use super::Action;
+use super::{Action, Edited};
 use crate::word_list::Meanings;
 
 /// Word list asks kept waiting at once.
 const WORD_ASKS: usize = 4;
 /// Class asks kept waiting at once: open word cards and a recall.
 const CLASS_ASKS: usize = 4;
+/// AI dictionary asks whose replies are kept; older ones drop.
+const AI_ASKS: usize = 16;
 
 /// Dictionary pack manager and lookup queue owned by `Session`.
 #[derive(Default)]
@@ -25,6 +27,12 @@ pub struct Service {
     classes: Vec<(Ticket, Option<Reply>)>,
     /// The open word card's class ask, and the word it is for.
     card: Option<(Ticket, String)>,
+    /// AI dictionary asks, kept from the reader's replies.
+    ai: Vec<(Ticket, Option<Reply>)>,
+    /// The AI dictionary edit or removal under way, by its ask.
+    editing: Option<(Ticket, Edited)>,
+    /// The ready packs as last polled, so a poll tells when they change.
+    told: Vec<&'static str>,
 }
 
 impl Service {
@@ -51,14 +59,32 @@ impl Service {
         self.service.ready()
     }
 
-    /// The languages English words can be looked up in.
-    pub fn languages(&self) -> Vec<&'static str> {
+    /// The languages a pack looks English words up in.
+    pub fn pack_languages(&self) -> Vec<&'static str> {
         self.service
             .ready()
             .into_iter()
             .filter(|p| p.source == mareader_dict::HUB)
             .map(|p| p.target)
             .collect()
+    }
+
+    /// Every language English words can be looked up in: the packs',
+    /// then those only the AI dictionary keeps.
+    pub fn languages(&self) -> Vec<String> {
+        let ready = self.service.ready();
+        let all = mareader_dict::targets(&ready, self.ai_languages());
+        all.into_iter().map(str::to_owned).collect()
+    }
+
+    /// Puts AI dictionary rows before the packs' in lookups to come.
+    pub fn set_ai_first(&mut self, ai_first: bool) {
+        self.service.set_ai_first(ai_first);
+    }
+
+    /// The languages this computer's AI dictionary keeps meanings in.
+    pub fn ai_languages(&self) -> &[String] {
+        self.service.ai_languages()
     }
 
     /// Submits a dictionary lookup query, returning its ticket.
@@ -68,6 +94,9 @@ impl Service {
 
     /// Runs a pack download action; returns true if `action` was handled.
     pub(crate) fn act_pack(&mut self, action: &Action) -> bool {
+        if self.act_ai(action) {
+            return true;
+        }
         let pack = |id: &str| PACKS.iter().find(|p| p.id == id);
         let handled = matches!(
             action,
@@ -95,10 +124,57 @@ impl Service {
                     self.service.remove(p);
                 }
             }
-            Action::CloseCard | Action::Pursue(_) | Action::Window(_) => {}
+            Action::CloseCard
+            | Action::Pursue(_)
+            | Action::Window(_)
+            | Action::Forget(_)
+            | Action::Clear(_)
+            | Action::Edit { .. }
+            | Action::DropEdit => {}
         }
         let _ = pack;
         handled
+    }
+
+    /// An AI entry's edit or removal, or a language's; true if one.
+    fn act_ai(&mut self, action: &Action) -> bool {
+        let query = match action {
+            Action::Forget(saved) => Query::Forget {
+                saved: saved.clone(),
+            },
+            Action::Clear(lang) => Query::Clear {
+                lang: lang.to_owned(),
+            },
+            Action::Edit { old, new, replace } => Query::Edit {
+                old: old.clone(),
+                new: new.clone(),
+                replace: *replace,
+            },
+            Action::DropEdit => {
+                self.editing = None;
+                return true;
+            }
+            _ => return false,
+        };
+        self.editing = Some((self.service.ask(query), Edited::Waiting));
+        true
+    }
+
+    /// The AI entry edit under way: waiting, taken or failed.
+    pub fn edited(&self) -> Option<&Edited> {
+        self.editing.as_ref().map(|(_, e)| e)
+    }
+
+    /// Settles the edit `reply` answers; true when the AI dictionary changed.
+    fn edit_done(&mut self, reply: Reply) -> bool {
+        let state = match (reply.failed, reply.saved.into_iter().next()) {
+            (Some(why), _) => Some(Edited::Failed(why)),
+            (None, Some(kept)) => Some(Edited::Taken(Box::new(kept))),
+            (None, None) => None,
+        };
+        let done = state.is_none();
+        self.editing = state.map(|s| (reply.ticket, s));
+        done
     }
 
     /// Asks for a word list's rows; `take_words` hands the reply over.
@@ -112,9 +188,37 @@ impl Service {
         ticket
     }
 
+    /// Files meanings in the AI dictionary; `take_ai` hands the reply,
+    /// naming kept meanings that differ.
+    pub fn remember(&mut self, saved: Vec<Saved>, replace: bool) -> Ticket {
+        self.ask_ai(Query::Remember { saved, replace })
+    }
+
+    /// Asks what the AI dictionary keeps for `words` in `lang`.
+    pub fn recall(&mut self, words: Vec<String>, lang: String) -> Ticket {
+        self.ask_ai(Query::Remembered { words, lang })
+    }
+
+    fn ask_ai(&mut self, query: Query) -> Ticket {
+        let ticket = self.service.ask(query);
+        if self.ai.len() >= AI_ASKS {
+            self.ai.remove(0);
+        }
+        self.ai.push((ticket, None));
+        ticket
+    }
+
+    pub fn take_ai(&mut self, ticket: Ticket) -> Option<Reply> {
+        let at = self
+            .ai
+            .iter()
+            .position(|(t, r)| *t == ticket && r.is_some())?;
+        self.ai.remove(at).1
+    }
+
     /// Asks for the class `word`'s rows name; none without a pack.
     pub fn ask_class(&mut self, word: &str) -> Option<Ticket> {
-        let to = self.languages().first().map(|l| (*l).to_owned())?;
+        let to = self.languages().into_iter().next()?;
         let words = vec![word.to_owned()];
         let ticket = self.service.ask(Query::Words {
             words,
@@ -159,24 +263,38 @@ impl Service {
         self.words.remove(at).1
     }
 
-    /// Polls replies and pack changes; returns `(changed, ui_replies)`.
-    pub fn poll(&mut self) -> (bool, Vec<Reply>) {
-        let (changed, replies) = self.service.poll();
+    /// Polls replies and pack changes: `(moved, changed, ui_replies)`.
+    ///
+    /// `moved` is any pack's state moving, a download's progress included;
+    /// `changed` is what the dictionaries answer changing: a pack came or
+    /// went, or AI entries were edited or deleted.
+    pub fn poll(&mut self) -> (bool, bool, Vec<Reply>) {
+        let (moved, replies) = self.service.poll();
+        let ready: Vec<&'static str> = self.service.ready().iter().map(|p| p.id).collect();
+        let mut changed = ready != self.told;
+        self.told = ready;
         let mut other = Vec::new();
         for reply in replies {
-            let mut asks = self.words.iter_mut().chain(self.classes.iter_mut());
+            let editing = self.editing.as_ref().map(|(t, _)| *t);
+            if editing == Some(reply.ticket) {
+                changed |= self.edit_done(reply);
+                continue;
+            }
+            let mut asks = (self.words.iter_mut())
+                .chain(self.classes.iter_mut())
+                .chain(self.ai.iter_mut());
             if let Some((_, slot)) = asks.find(|(t, _)| *t == reply.ticket) {
                 *slot = Some(reply);
             } else {
                 other.push(reply);
             }
         }
-        (changed, other)
+        (moved, changed, other)
     }
 }
 
 impl Meanings for Service {
-    fn languages(&self) -> Vec<&'static str> {
+    fn languages(&self) -> Vec<String> {
         Self::languages(self)
     }
 
@@ -186,5 +304,17 @@ impl Meanings for Service {
 
     fn take_words(&mut self, ticket: Ticket) -> Option<Reply> {
         Self::take_words(self, ticket)
+    }
+
+    fn remember(&mut self, saved: Vec<Saved>) {
+        Self::remember(self, saved, false);
+    }
+
+    fn ask_kept(&mut self, words: Vec<String>, lang: String) -> Option<Ticket> {
+        Some(self.recall(words, lang))
+    }
+
+    fn take_kept(&mut self, ticket: Ticket) -> Option<Reply> {
+        self.take_ai(ticket)
     }
 }

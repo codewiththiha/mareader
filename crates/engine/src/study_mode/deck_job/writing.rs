@@ -1,19 +1,24 @@
-//! An AI deck's backs: those cached first, then the writer's answers.
+//! An AI deck's backs: those cached first, then those the AI dictionary
+//! keeps (`reuse`), then the writer's answers.
 //!
-//! The words not cached are cut into requests of the writer's size
+//! The words still missing are cut into requests of the writer's size
 //! ([`chunks`]) and all asked at once; the model's queue runs as many as
 //! it takes and holds the rest. The deck goes on only once every request
 //! has answered. A failed request fails the deck, but the backs the
 //! others wrote stay cached, so trying again asks only the words missing.
+//! Each request's backs also go to the AI dictionary as they come.
 
+use mareader_dict::Saved;
 use mareader_settings::{TaskId, no_model};
 use mareader_study::Why;
 use mareader_study::mode::{CardJob, Wanted, Written, chunks};
 use mareader_study::pending::News;
 
 use super::{DeckJob, Stage};
+use crate::ai_dict::of_back;
 use crate::study_mode::backs::{Writer, wanted};
 use crate::study_mode::run::Setup;
+use crate::word_list::Meanings;
 
 /// One request's job, and the cards it asks for, by place.
 pub(super) struct Chunk {
@@ -22,27 +27,31 @@ pub(super) struct Chunk {
 }
 
 impl DeckJob {
-    /// Asks the writer for the backs not cached; with all cached, finishes.
-    pub(super) fn ask_backs(&mut self) -> Result<(), String> {
+    /// Takes the cached backs, then asks the AI dictionary for those it
+    /// keeps ([`Self::reusing`]), else the writer for the rest.
+    pub(super) fn ask_backs(&mut self, meanings: &mut dyn Meanings) -> Result<(), String> {
         let Some(writer) = self.writer.clone() else {
             self.setup = Some(Setup::Writer);
             return Err(no_model(TaskId::StudyCards));
         };
         let id = writer.cards.id();
-        let mut asked = Vec::new();
-        self.written = (self.deck.cards.iter().enumerate())
-            .map(|(i, card)| {
-                let wanted = wanted(card);
-                let cached = writer.backs.get(&id, &wanted);
-                if cached.is_none() {
-                    asked.push((i, wanted));
-                }
-                cached
-            })
-            .collect();
+        let cards = self.deck.cards.iter();
+        self.written = cards.map(|c| writer.backs.get(&id, &wanted(c))).collect();
+        if self.ask_kept(&writer, meanings) {
+            return Ok(());
+        }
+        self.write_rest(&writer);
+        Ok(())
+    }
+
+    /// Asks `writer` for every back still missing; with none, finishes.
+    pub(super) fn write_rest(&mut self, writer: &Writer) {
+        let cards = self.deck.cards.iter().zip(&self.written).enumerate();
+        let missing = cards.filter(|(_, (_, back))| back.is_none());
+        let asked: Vec<(usize, Wanted)> = missing.map(|(i, (c, _))| (i, wanted(c))).collect();
         if asked.is_empty() {
             self.finish_written();
-            return Ok(());
+            return;
         }
         let mut rest = asked.into_iter();
         let jobs = chunks(rest.len(), writer.cards.per_request())
@@ -56,15 +65,14 @@ impl DeckJob {
             .collect();
         self.stage = Stage::Writing {
             jobs,
-            id,
+            id: writer.cards.id(),
             failed: None,
         };
-        Ok(())
     }
 
     /// Counts backs as they are written; takes each answer into the deck
     /// and the cache, and goes on once every request has answered.
-    pub(super) fn writing(&mut self) -> Result<bool, String> {
+    pub(super) fn writing(&mut self, meanings: &mut dyn Meanings) -> Result<bool, String> {
         let Stage::Writing { jobs, id, failed } = &mut self.stage else {
             return Ok(false);
         };
@@ -82,7 +90,10 @@ impl DeckJob {
                 None => out.push(chunk),
                 Some(Ok(backs)) => {
                     let writer = self.writer.as_ref();
-                    keep(&mut self.written, writer, id, chunk.asked, backs);
+                    let filed = keep(&mut self.written, writer, id, chunk.asked, backs);
+                    if !filed.is_empty() {
+                        meanings.remember(filed);
+                    }
                     moved = true;
                 }
                 Some(Err(failure)) => {
@@ -105,22 +116,29 @@ impl DeckJob {
 }
 
 /// One request's whole answer, into the deck's places and the cache; it
-/// stands over what came on the way.
+/// stands over what came on the way. Returns the backs the AI dictionary
+/// takes.
 fn keep(
     written: &mut [Option<Written>],
     writer: Option<&Writer>,
     id: &str,
     asked: Vec<(usize, Wanted)>,
     backs: Vec<Option<Written>>,
-) {
+) -> Vec<Saved> {
+    let who = writer.and_then(|w| Some((w.cards.by(), w.cards.language()?)));
+    let mut filed = Vec::new();
     for ((i, wanted), back) in asked.into_iter().zip(backs) {
         if let (Some(writer), Some(back)) = (writer, &back) {
             writer.backs.put(id, &wanted, back.clone());
+        }
+        if let (Some((by, language)), Some(back)) = (&who, &back) {
+            filed.extend(of_back(&wanted, back, (by, language)));
         }
         if let Some(slot) = written.get_mut(i) {
             *slot = back;
         }
     }
+    filed
 }
 
 /// Puts each back written into its card's place, `asked` naming them.

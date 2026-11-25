@@ -12,12 +12,13 @@ use egui::{
     Context, Frame, Id, Key, Margin, Modifiers, Pos2, Rect, RichText, ScrollArea, Stroke, Ui, Vec2,
     pos2, vec2,
 };
+use mareader_dict::LANGUAGES;
 use mareader_engine::command::Command;
 use mareader_engine::page_ai::ledger::Ledger;
 use mareader_engine::page_ai::{Action, How, Slot};
 use mareader_engine::settings::Tab;
 use mareader_library::Library;
-use mareader_settings::{AiSettings, LANGUAGES, PageStart, PageTask, language_name};
+use mareader_settings::{AiSettings, PageStart, PageTask, language_name};
 use mareader_workspace::PaneId;
 
 /// The language search field, for screen readers and tests.
@@ -72,8 +73,8 @@ impl PageAiUi {
             self.bubble_menu = None;
         }
         let open = self.menu.is_some() || self.bubble_menu.is_some();
-        // Folded skills shown beside it take Escape first.
-        let held = crate::skill_menu::holds_escape(ctx);
+        // A folded list shown beside it takes Escape first.
+        let held = crate::side_list::holds_escape(ctx);
         if open && !held && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             self.escape();
         }
@@ -462,7 +463,7 @@ impl PageAiUi {
         };
         let all: Vec<(&str, &str)> = LANGUAGES
             .iter()
-            .copied()
+            .map(|l| (l.tag, l.name))
             .filter(|(tag, name)| matches(tag, name))
             .collect();
         let current = ai.tasks.translate.language.as_deref();

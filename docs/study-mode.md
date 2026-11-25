@@ -140,8 +140,10 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   Read-aloud stops when it reaches it. `Session::study_gate` answers it.
 - **Decks:** the gate batch's words are read, levelled, tagged when the
   tagger is there (a proper-noun tag drops the word) and given meanings by the
-  dictionary pack in study's language, else Explain's, else the first ready
-  pack. A dictionary deck holds only words the pack has: they are looked up
+  dictionary in the Dictionary's selected language (Settings › Dictionary ›
+  *Default language*; Automatic is the first one). That may be a language
+  only the AI dictionary keeps; its entries are then the deck's meanings.
+  A dictionary deck holds only words the dictionary has: they are looked up
   48 at a time, most seen first, until the deck is full, so no card has an
   empty back. A silent tagger is given up after 10 s and a silent
   dictionary after 20 s, ending the deck with the cards found (or an error
@@ -149,9 +151,12 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   A deck with no new words unlocks its batch with a toast.
 - **AI cards:** *Cards from* picks who writes the backs: Auto (the AI when
   study has a model, else the dictionary), AI or Dictionary. The AI writes a
-  deck's backs in `StudyCards` requests (a meaning in context, up to three
-  synonyms and an example) on study's model, else Explain's, in study's
-  language. Each request carries about the model's **Cards per request**
+  deck's backs in `StudyCards` requests (the word's common meaning, its
+  class, up to three synonyms, one example that uses the word itself, and
+  whether only this book uses it, as a name does) on study's model, else
+  Explain's, in study's language. The sentence goes along only so the AI
+  knows which word and class are meant; the meaning never retells the
+  story. Each request carries about the model's **Cards per request**
   (AI models, default 10): a deck is cut evenly into `words / limit`
   requests, rounded half up (`mode::chunks`), so with 10, 13 words go in
   one request, 15 in 8 and 7, and 32 in 11, 11 and 10. All are asked at
@@ -162,6 +167,11 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   asks only for the new ones, and a deck whose one request failed asks
   only that request's words when tried again. An AI deck that fails says
   why; `use_dictionary` has the dictionary write that batch's deck instead.
+- **The AI dictionary** (`deck_job/reuse.rs`, `docs/study.md`): before the
+  AI is asked, the cards with a tagger class look in it, and one kept for
+  the same lemma, class and study language becomes the back (three
+  synonyms and one example at most); only the rest are written. Written
+  backs that aren't book-only go in, and a meaning kept before stays.
 - **Half written** (`deck_job/early.rs`, `open.rs`): an AI deck opens once
   half its cards (rounded up) have backs and requests are still out. Those
   cards' classes come from the tagger and the AI only. The same job writes
@@ -216,7 +226,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   off, the reason shows and a row opens the settings tab that fixes it.
   *Study settings…* opens Settings › Study mode, and goes with the tab
   when neither an AI nor a dictionary is set up. While a pane studies the
-  AI tasks below it are disabled.
+  AI tasks below it are disabled. Turning study on, or changing its mode,
+  closes the menu, so the deck's *Preparing the words* shows clear.
 - **The view holds at the gate:** a strip scrolls no further than the end
   of the gate page, and a paged mode turns no further than it. With the lock
   on it also holds at the top of the start page, and a frost covers the
@@ -233,6 +244,9 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   alone, its band in the top right corner; nothing from the book's
   sentence, which would give it away. Its back gives the meaning and the
   word class, and an AI card adds its synonyms and an example of its own.
+  *Click to turn, drag to move on* shows on hover until the reader first
+  turns, swipes or steps a card, and never again (a flag kept with the
+  window's memory).
   The card (`study_mode/flip_card.rs`) is painted as shapes, tessellated
   and turned in perspective about its upright axis. Its texts are noted to
   `machine_fonts::note`, as the scan of drawn text never sees a mesh, so a
@@ -290,8 +304,12 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   waiting card is out of view, a ring sits in the pane's bottom left
   corner, level with the page counter across the pane (no room added under
   it), rising over the page bar while that is up; toasts keep the right,
-  filled as far as the deck is made. Each job is a line in the stack, the
-  newest in front and up to two peeking behind; a hover fans them out to
+  filled as far as the deck is made. Each job is a line in the stack.
+  Folded, it is one ring holding how many jobs it has, coloured by how
+  they stand: in the panes' AI glow while any works (`glow::tint`, the
+  same colours, turning as a pane's do), red while a failure's line
+  stays, green once all are done; one job done shows a tick instead of
+  1. A hover fans them out to
   say so (*Writing cards 3 of 8 · pages 4–6*) with *Cancel*, which asks to
   turn study mode off. Lines fan up from the corner, ring first, then the
   words and buttons. Where a low deck covers the corner, it glides up
@@ -405,7 +423,9 @@ button, the Library button or Escape go back.
 - **Rows:** *With books* lists a row per book that met the word; *Merged*
   folds a word's books into one row, newest first, its tries summed.
 - **The rail:** the books with their counts, B1 to C2, *Learned by* (Any,
-  Cards, Recall) and the part of speech. No level picked shows every level.
+  Cards, Recall), *Meaning from* (Any, Dictionary, AI) and the part of
+  speech. No level picked shows every level. Words kept before a row knew
+  who wrote its meaning show only under Any.
 - **The head:** a search over the word, its meaning and its sentence;
   *Export CSV*; the status tabs, each counted after every other filter.
 - **Stats:** memorized words of those met, first-try answers of the

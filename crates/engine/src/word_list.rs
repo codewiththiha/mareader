@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use mareader_dict::{Found, Reply, Ticket};
+use mareader_dict::{Found, Reply, Saved, Ticket};
 use mareader_session::Document;
 use mareader_settings::WordList;
 
@@ -26,14 +26,28 @@ pub trait Levels {
 
 /// Where a word's meanings come from; the front end's dictionaries answer.
 pub trait Meanings {
-    /// The languages a dictionary answers in.
-    fn languages(&self) -> Vec<&'static str>;
+    /// The languages a dictionary answers in, the AI dictionary's too.
+    fn languages(&self) -> Vec<String>;
 
     /// Asks for a word list's rows; `take_words` hands the reply over.
     fn ask_words(&mut self, words: Vec<String>, to: Vec<String>, near: bool) -> Ticket;
 
     /// The reply a ticket has collected, once it has one.
     fn take_words(&mut self, ticket: Ticket) -> Option<Reply>;
+
+    /// Files AI meanings in the AI dictionary, keeping any kept before.
+    fn remember(&mut self, _saved: Vec<Saved>) {}
+
+    /// Asks what the AI dictionary keeps for `words` in `lang`; none
+    /// where there is no AI dictionary.
+    fn ask_kept(&mut self, _words: Vec<String>, _lang: String) -> Option<Ticket> {
+        None
+    }
+
+    /// The AI dictionary's reply `ticket` collected, once in.
+    fn take_kept(&mut self, _ticket: Ticket) -> Option<Reply> {
+        None
+    }
 }
 
 /// Pages this few, or a book's, are read in the frame.
@@ -251,7 +265,7 @@ impl Gather {
                     if self.asked.0.is_empty() && *next == 0 && ticket.is_none() {
                         let ready = meanings.languages();
                         let wanted = self.list.languages.iter();
-                        let usable = wanted.filter(|l| ready.contains(&l.as_str())).cloned();
+                        let usable = wanted.filter(|l| ready.contains(l)).cloned();
                         self.asked = (usable.collect(), self.list.similar);
                     }
                     let all = self.words.len();

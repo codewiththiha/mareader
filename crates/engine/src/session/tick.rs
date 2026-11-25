@@ -120,7 +120,11 @@ impl Session {
     }
 
     fn tick_dict_and_word_list(&mut self, tick: &mut Tick) {
-        let (changed, replies) = self.dict_poll();
+        self.dict.set_ai_first(self.settings.dictionary.ai_first);
+        let (moved, changed, replies) = self.dict_poll();
+        if self.study_offers() || moved {
+            tick.repaint = true;
+        }
         if changed || !replies.is_empty() {
             tick.repaint = true;
             self.emit(Event::DictReplies { changed, replies });

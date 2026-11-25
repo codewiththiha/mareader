@@ -91,7 +91,7 @@ impl MareaderApp {
         self.probe_dict_for_study();
     }
 
-    /// Resting on a shaded word looks it up, when a pack can answer.
+    /// Resting on a shaded word looks it up, when a dictionary can answer.
     pub(super) fn rest(
         &mut self,
         pane: PaneId,
@@ -100,20 +100,19 @@ impl MareaderApp {
         at: Rect,
     ) {
         if !self.settings().dictionary.hover
-            || self.session.dict().ready().is_empty()
+            || self.session.dict().languages().is_empty()
             || self.ui.study.card_open()
         {
             return;
         }
         let offset = self.documents().offset(pane);
         let asked = self.documents().asked_at(pane, page, chars);
-        let to = self.settings().dictionary.default_lang.clone();
         if self.ui.dict.rest(
             &mut self.session,
             pane,
             (word.clone(), context.clone()),
             (at, offset),
-            (to, asked),
+            asked,
         ) {
             self.session.ask_role(&word, &context);
         }
@@ -121,7 +120,7 @@ impl MareaderApp {
 
     /// Silently checks offline dictionaries so an AI card knows if tabs apply.
     pub(super) fn probe_dict_for_study(&mut self) {
-        if !self.session.dict().attached() || self.session.dict().ready().is_empty() {
+        if !self.session.dict().attached() || self.session.dict().languages().is_empty() {
             return;
         }
         let Some((pane, word, at)) = self.ui.study.card_probe_info() else {
@@ -131,12 +130,7 @@ impl MareaderApp {
             return;
         }
         let offset = self.documents().offset(pane);
-        let to = self.settings().dictionary.default_lang.clone();
-        let query = mareader_dict::Query::LookUp {
-            word: word.clone(),
-            to,
-        };
-        let ticket = self.session.dict_ask(query);
+        let ticket = self.session.dict_look_up(&word);
         self.ui.dict.stash_probe(pane, word, ticket, at, offset);
     }
 
@@ -170,12 +164,7 @@ impl MareaderApp {
                 if self.ui.dict.restore_from_tab(&snap, offset) {
                     return;
                 }
-                let to = self.settings().dictionary.default_lang.clone();
-                let query = mareader_dict::Query::LookUp {
-                    word: snap.word.clone(),
-                    to,
-                };
-                let ticket = self.session.dict_ask(query);
+                let ticket = self.session.dict_look_up(&snap.word);
                 self.ui.dict.open_tab_lookup(snap, ticket, offset);
             }
         }

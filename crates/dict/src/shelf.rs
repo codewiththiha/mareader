@@ -3,10 +3,14 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::ai::{AI_PACK, Saved};
+use crate::ai_store::{AiStore, file};
 use crate::entry::{Entry, order};
 use crate::lang;
 use crate::packs::{PACKS, Pack};
-use crate::route::{HUB, Pair, Plan, languages, plans, settle};
+use crate::route::{
+    HUB, Pair, Plan, ai_scope, answer_in, languages, languages_with, plans, settle, targets,
+};
 use crate::search::{WordMatch, fold};
 use crate::store::{Depth, Row, Side, Store};
 use crate::{Query, Reply};
@@ -35,6 +39,7 @@ pub fn building_file(dir: &Path, pack: &Pack) -> PathBuf {
 pub struct Shelf {
     dir: PathBuf,
     open: HashMap<&'static str, Store>,
+    ai: Option<AiStore>,
 }
 
 impl Shelf {
@@ -42,6 +47,7 @@ impl Shelf {
         Self {
             dir,
             open: HashMap::new(),
+            ai: None,
         }
     }
 
@@ -64,28 +70,132 @@ impl Shelf {
         self.open.remove(pack.id);
     }
 
-    pub fn answer(&mut self, query: &Query) -> Reply {
+    /// Answers `query`; with `ai_first` the AI dictionary's rows lead.
+    pub fn answer(&mut self, query: &Query, ai_first: bool) -> Reply {
+        let mut reply = self.reply(query);
+        if ai_first {
+            reply.entries.sort_by_key(|e| e.ai.is_none());
+            for found in &mut reply.found {
+                found.own.sort_by_key(|e| e.ai.is_none());
+            }
+        }
+        reply
+    }
+
+    fn reply(&mut self, query: &Query) -> Reply {
         match query {
             Query::LookUp { word, to } => self.look_up(word, to.as_deref()),
             Query::Search { text, pair, pack } => self.search(text, pair.as_ref(), pack.as_deref()),
             Query::Words { words, to, near } => self.words(words, to, *near),
+            Query::Remember { saved, replace } => self.remember(saved, *replace),
+            Query::Remembered { words, lang } => self.remembered(words, lang),
+            Query::Forget { saved } => self.forget_ai(saved),
+            Query::Clear { lang } => self.clear_ai(lang),
+            Query::Edit { old, new, replace } => self.edit_ai(old, new, *replace),
         }
     }
 
+    /// Drops an AI meaning; the reply names the languages left.
+    fn forget_ai(&mut self, saved: &Saved) -> Reply {
+        let mut reply = Reply::new(0);
+        if let Err(e) = self.ai().and_then(|ai| ai.forget(saved)) {
+            reply.failed = Some(e);
+        }
+        reply.ai_langs = Some(self.ai_langs());
+        reply
+    }
+
+    /// Drops a language's AI meanings; the reply names the languages left.
+    fn clear_ai(&mut self, lang: &str) -> Reply {
+        let mut reply = Reply::new(0);
+        if let Err(e) = self.ai().and_then(|ai| ai.clear(lang)) {
+            reply.failed = Some(e);
+        }
+        reply.ai_langs = Some(self.ai_langs());
+        reply
+    }
+
+    /// Writes an edit; a meaning already under the new key comes back.
+    fn edit_ai(&mut self, old: &Saved, new: &Saved, replace: bool) -> Reply {
+        let mut reply = Reply::new(0);
+        match self.ai().and_then(|ai| ai.edit(old, new, replace)) {
+            Ok(kept) => reply.saved.extend(kept),
+            Err(e) => reply.failed = Some(e),
+        }
+        reply.ai_langs = Some(self.ai_langs());
+        reply
+    }
+
+    /// The AI dictionary, opened or made on first use.
+    fn ai(&mut self) -> Result<&AiStore, String> {
+        if self.ai.is_none() {
+            self.ai = Some(AiStore::open(&file(&self.dir))?);
+        }
+        let ai = self.ai.as_ref();
+        ai.ok_or_else(|| "no AI dictionary".to_owned())
+    }
+
+    /// Keeps each meaning; the reply lists differing ones left in place.
+    fn remember(&mut self, saved: &[Saved], replace: bool) -> Reply {
+        let mut reply = Reply::new(0);
+        let kept = self.ai().and_then(|ai| {
+            let mut stayed = Vec::new();
+            for one in saved {
+                if ai.put(one, replace)? {
+                    continue;
+                }
+                let old = ai.get(&one.word, &one.pos, &one.lang)?;
+                stayed.extend(old.filter(|o| !o.same_as(one)));
+            }
+            Ok(stayed)
+        });
+        match kept {
+            Ok(stayed) => reply.saved = stayed,
+            Err(why) => reply.failed = Some(why),
+        }
+        reply.ai_langs = Some(self.ai_langs());
+        reply
+    }
+
+    /// The AI meanings kept for `words` in `lang`.
+    fn remembered(&mut self, words: &[String], lang: &str) -> Reply {
+        let mut reply = Reply::new(0);
+        let found = self.ai().and_then(|ai| {
+            let each = words.iter().map(|w| ai.word(w, Some(lang)));
+            each.collect::<Result<Vec<_>, _>>()
+        });
+        match found {
+            Ok(lists) => reply.saved = lists.into_iter().flatten().collect(),
+            Err(why) => reply.failed = Some(why),
+        }
+        reply
+    }
+
     /// A card's ask: from the word's language to `to`, else another.
+    ///
+    /// For an English word the AI dictionary is one more dictionary: its
+    /// entries in `to` follow the packs' rows, and a language only it
+    /// keeps, English included, is asked like a pack's.
     pub fn look_up(&mut self, word: &str, to: Option<&str>) -> Reply {
         let ready = self.ready();
         let langs = languages(&ready);
         let from = lang::detect(word, &langs).unwrap_or(HUB);
-        let to = to
-            .filter(|t| *t != from && langs.contains(t))
-            .or_else(|| langs.iter().copied().find(|l| *l != from));
-        let mut reply = Reply::new(ready.len());
+        let ai = if from == HUB {
+            self.ai_langs()
+        } else {
+            Vec::new()
+        };
+        let in_ai = |t: &str| ai.iter().any(|l| l == t);
+        let offered: Vec<&str> = match from == HUB {
+            true => targets(&ready, &ai),
+            false => langs.iter().copied().filter(|l| *l != from).collect(),
+        };
+        let to = answer_in(to, &offered).map(str::to_owned);
+        let mut reply = Reply::new(ready.len() + usize::from(!ai.is_empty()));
         let Some(to) = to else {
             return reply;
         };
-        (reply.from, reply.to) = (Some(from.to_owned()), Some(to.to_owned()));
-        for plan in plans(from, to, &ready) {
+        for plan in plans(from, &to, &ready) {
             let rows = self.run(&plan, word, Depth::Card, CARD_ROWS, &mut reply.failed);
             if !rows.is_empty() {
                 reply.entries = rows;
@@ -93,63 +203,105 @@ impl Shelf {
             }
         }
         order(&mut reply.entries, CARD_ROWS);
+        if in_ai(&to) {
+            reply.entries.extend(self.kept_rows(word, &to));
+        }
+        reply.ai_langs = (from == HUB).then_some(ai);
+        (reply.from, reply.to) = (Some(from.to_owned()), Some(to));
         reply
     }
 
-    /// Each word's rows in each language of `to` a pack has.
+    /// The AI dictionary's rows for `word` in `lang`, after a pack's.
+    fn kept_rows(&mut self, word: &str, lang: &str) -> Vec<Entry> {
+        let kept = self.ai().and_then(|s| s.word(word, Some(lang)));
+        kept.unwrap_or_default().iter().map(ai_entry).collect()
+    }
+
+    /// The AI dictionary's languages; none before it was first written to.
+    fn ai_langs(&mut self) -> Vec<String> {
+        if self.ai.is_none() && !file(&self.dir).is_file() {
+            return Vec::new();
+        }
+        let langs = self.ai().and_then(AiStore::langs);
+        langs.unwrap_or_default()
+    }
+
+    /// Each word's rows in each language of `to` a pack or the AI
+    /// dictionary has; a pack's rows come first.
     pub fn words(&mut self, words: &[String], to: &[String], near: bool) -> Reply {
         let ready = self.ready();
-        let mut reply = Reply::new(ready.len());
+        let ai = self.ai_langs();
+        let mut reply = Reply::new(ready.len() + usize::from(!ai.is_empty()));
         for lang in to {
             let pack = ready.iter().find(|p| p.source == HUB && p.target == lang);
-            let Some(pack) = pack.copied() else {
+            let pack = pack.copied();
+            let kept = ai.contains(lang);
+            if pack.is_none() && !kept {
                 continue;
-            };
-            let Some(store) = self.store(pack) else {
-                continue;
-            };
+            }
             for word in words {
-                let rows = |r: Result<Vec<Row>, String>, failed: &mut Option<String>| {
-                    let mut entries: Vec<Entry> = r
-                        .unwrap_or_else(|e| {
-                            *failed = Some(e);
-                            Vec::new()
-                        })
-                        .into_iter()
-                        .map(|r| entry(r, pack, false, None))
-                        .collect();
-                    order(&mut entries, WORD_ROWS);
-                    entries
+                let (mut own, close) = match pack {
+                    Some(pack) => self.pack_words(pack, word, near, &mut reply.failed),
+                    None => (Vec::new(), Vec::new()),
                 };
-                let asks = std::slice::from_ref(word);
-                let own = rows(
-                    store.exact_any(Side::Word, asks, WORD_ROWS),
-                    &mut reply.failed,
-                );
-                let near = match near {
-                    true => rows(store.near(word, WORD_ROWS * 2), &mut reply.failed),
-                    false => Vec::new(),
-                };
+                if kept {
+                    own.extend(self.kept_rows(word, lang));
+                }
                 reply.found.push(crate::Found {
                     word: word.clone(),
                     to: lang.clone(),
                     own,
-                    near,
+                    near: close,
                 });
             }
         }
+        reply.ai_langs = Some(ai);
         reply
     }
 
-    /// The panel's ask: between a pair of languages, or across packs.
+    /// A word's rows in `pack`, and with `near` those of words near it.
+    fn pack_words(
+        &mut self,
+        pack: &'static Pack,
+        word: &str,
+        near: bool,
+        failed: &mut Option<String>,
+    ) -> (Vec<Entry>, Vec<Entry>) {
+        let Some(store) = self.store(pack) else {
+            return (Vec::new(), Vec::new());
+        };
+        let mut rows = |r: Result<Vec<Row>, String>| {
+            let rows = r.unwrap_or_else(|e| {
+                *failed = Some(e);
+                Vec::new()
+            });
+            let mut entries: Vec<Entry> = rows
+                .into_iter()
+                .map(|r| entry(r, pack, false, None))
+                .collect();
+            order(&mut entries, WORD_ROWS);
+            entries
+        };
+        let own = rows(store.exact_any(Side::Word, &[word.to_owned()], WORD_ROWS));
+        let near = match near {
+            true => rows(store.near(word, WORD_ROWS * 2)),
+            false => Vec::new(),
+        };
+        (own, near)
+    }
+
+    /// The panel's ask: between a pair of languages, or across packs; the
+    /// AI dictionary answers after them.
     pub fn search(&mut self, text: &str, pair: Option<&Pair>, pack: Option<&str>) -> Reply {
         let ready = self.ready();
-        let mut reply = Reply::new(ready.len());
+        let ai = self.ai_langs();
+        let mut reply = Reply::new(ready.len() + usize::from(!ai.is_empty()));
         if fold(text).is_empty() {
             return reply;
         }
         if let Some(pair) = pair {
-            let Some((from, to)) = settle(pair, text, &ready) else {
+            let langs = languages_with(&ready, &ai);
+            let Some((from, to)) = settle(pair, text, &langs) else {
                 return reply;
             };
             for plan in plans(&from, &to, &ready) {
@@ -158,6 +310,11 @@ impl Shelf {
                     reply.entries = rows;
                     break;
                 }
+            }
+            let side = ai_side(&from, &to).filter(|(l, _)| ai.iter().any(|a| a == l));
+            if let Some((lang, meaning)) = side {
+                let rows = self.ai_found(text, Some(lang), meaning, &mut reply.failed);
+                reply.entries.extend(rows);
             }
             (reply.from, reply.to) = (Some(from), Some(to));
         } else {
@@ -171,9 +328,37 @@ impl Shelf {
                         .extend(rows.into_iter().map(|r| entry(r, p, flipped, None)));
                 }
             }
+            let scope = ai_scope(pack, &ready, &ai);
+            for meaning in [false, true].into_iter().filter(|_| scope.is_some()) {
+                let rows = self.ai_found(text, scope.flatten(), meaning, &mut reply.failed);
+                reply.entries.extend(rows);
+            }
         }
         order(&mut reply.entries, SEARCH_ROWS);
         reply
+    }
+
+    /// AI rows whose word, or with `meaning` meaning, holds `text`.
+    fn ai_found(
+        &mut self,
+        text: &str,
+        lang: Option<&str>,
+        meaning: bool,
+        failed: &mut Option<String>,
+    ) -> Vec<Entry> {
+        let found = self
+            .ai()
+            .and_then(|ai| ai.search(text, lang, meaning, SEARCH_ROWS));
+        let found = found.unwrap_or_else(|e| {
+            *failed = Some(e);
+            Vec::new()
+        });
+        let row = |s: &Saved| Entry {
+            fit: ai_fit(s, text, meaning),
+            flipped: meaning,
+            ..ai_entry(s)
+        };
+        found.iter().map(row).collect()
     }
 
     fn ask(
@@ -266,5 +451,45 @@ fn entry(r: Row, pack: &'static Pack, flipped: bool, via: Option<String>) -> Ent
         via,
         fit: r.fit,
         flipped,
+        ai: None,
+    }
+}
+
+/// The side of the AI dictionary a pair asks: words from English, else
+/// meanings back to it.
+fn ai_side<'a>(from: &'a str, to: &'a str) -> Option<(&'a str, bool)> {
+    match (from == HUB, to == HUB) {
+        (true, false) => Some((to, false)),
+        (false, true) => Some((from, true)),
+        _ => None,
+    }
+}
+
+/// How near `text` an AI row's word, or with `meaning` its meaning, comes.
+fn ai_fit(saved: &Saved, text: &str, meaning: bool) -> WordMatch {
+    let side = fold(if meaning { &saved.meaning } else { &saved.word });
+    let ask = fold(text);
+    if side == ask {
+        WordMatch::Exact
+    } else if side.starts_with(&ask) {
+        WordMatch::Prefix
+    } else {
+        WordMatch::Substring
+    }
+}
+
+/// An AI dictionary entry as a card row.
+fn ai_entry(saved: &Saved) -> Entry {
+    Entry {
+        word: saved.word.clone(),
+        pos: Some(saved.pos.clone()),
+        definition: saved.meaning.clone(),
+        romanization: None,
+        sense: None,
+        pack: AI_PACK,
+        via: None,
+        fit: WordMatch::Exact,
+        flipped: false,
+        ai: Some(Box::new(saved.clone())),
     }
 }

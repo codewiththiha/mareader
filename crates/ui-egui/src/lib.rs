@@ -10,6 +10,7 @@
 
 pub mod activity;
 pub mod ai;
+pub mod ai_said;
 pub mod app;
 pub mod appearance_menu;
 pub mod backdrop;
@@ -63,6 +64,7 @@ pub mod selection;
 pub mod settings_window;
 pub mod shaped;
 pub mod shortcuts;
+pub mod side_list;
 pub mod sidebar;
 pub mod sight;
 pub mod skill_card;

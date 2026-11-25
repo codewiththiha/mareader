@@ -1,8 +1,8 @@
-//! The Dictionary tab: language packs to download, and the card's
-//! language.
+//! The Dictionary tab: language packs to download, the AI dictionary's
+//! languages, and the card's language.
 
-use egui::Ui;
-use mareader_dict::{HUB, PACKS, Pack, State, language, languages};
+use egui::{RichText, Ui};
+use mareader_dict::{PACKS, Pack, State, language};
 use mareader_settings::{DictionaryOpens, DictionarySettings};
 
 use super::downloads::{Buttons, muted, progress};
@@ -11,11 +11,15 @@ use super::{
 };
 use crate::dict::{count, megabytes};
 use crate::icons::Icon;
+use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::dict::{Action, Download, Service as DictService};
 
+/// Where the languages AI writes in are picked.
+pub const ELSEWHERE: &str = "AI writes Explain's meanings in AI › Meaning in, and AI \
+                             decks in Study mode › Cards in.";
 /// The fold of packs not on this device, beside some that are.
 pub const MORE_LANGUAGES: &str = "More languages";
 /// The same fold while no pack is on this device.
@@ -75,6 +79,7 @@ pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mu
     } else {
         note(ui, "Downloads need the desktop app.");
     }
+    ai_dictionary(ui, dict, out);
     section(ui, "In the reader");
     group(ui, |ui| {
         for (i, (choice, title, detail)) in OPENS.into_iter().enumerate() {
@@ -87,17 +92,58 @@ pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mu
         }
     });
     note(ui, "The Dictionary button and Cmd/Ctrl+Shift+D open it so.");
-    section(ui, "Lookup card");
+    lookup_card(ui, s, dict);
+    saying(ui, s);
+}
+
+/// The AI dictionary's languages, each cleared on a second press.
+fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
+    let mut langs = dict.ai_languages().to_vec();
+    if langs.is_empty() {
+        return;
+    }
+    langs.sort_by_key(|l| language(l));
+    section(ui, "AI dictionary");
     group(ui, |ui| {
-        default_language(ui, s, &dict.ready());
-        divider(ui);
-        let hint = "With no entry for a word, the closest ones in its place";
-        switch_row(ui, "Show near matches", hint, &mut s.near);
+        for (i, lang) in langs.iter().enumerate() {
+            if i > 0 {
+                divider(ui);
+            }
+            ai_row(ui, lang, out);
+        }
     });
-    note(
-        ui,
-        "The card answers in this language. Only a language whose pack is downloaded is offered.",
-    );
+    let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
+               them; cards and decks then ask the AI again.";
+    note(ui, why);
+}
+
+/// One AI dictionary language: Clear, then Clear for good or Keep.
+fn ai_row(ui: &mut Ui, lang: &str, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
+    let name = language(lang);
+    let id = egui::Id::new(("ai-dict-clear", lang));
+    let mut asked: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    row(ui, &name, "Kept on this computer", |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let label = if asked { "Clear for good" } else { "Clear" };
+        let r = ui.button(RichText::new(label).color(t.danger));
+        widgets::name(&r, &format!("{label}: {name}"));
+        if r.clicked() {
+            if asked {
+                let clear = Action::Clear(lang.to_owned());
+                out.push(Sent::Engine(Command::Dict(clear)));
+            }
+            asked = !asked;
+        }
+        if asked && ui.button("Keep").clicked() {
+            asked = false;
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, asked));
+}
+
+/// Whether other languages' voices say their words.
+fn saying(ui: &mut Ui, s: &mut DictionarySettings) {
     section(ui, "Saying words");
     group(ui, |ui| {
         let hint = "A word in another language is said by a voice downloaded for it";
@@ -107,6 +153,25 @@ pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mu
         ui,
         "Only voices of the engine in use. Each may sound unlike yours.",
     );
+}
+
+/// The card's language, near matches and which dictionary leads.
+fn lookup_card(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService) {
+    section(ui, "Lookup card");
+    group(ui, |ui| {
+        let langs = dict.languages();
+        default_language(ui, s, &langs);
+        divider(ui);
+        let hint = "With no entry for a word, the closest ones in its place";
+        switch_row(ui, "Show near matches", hint, &mut s.near);
+        divider(ui);
+        let hint = "Meanings AI wrote on this computer show before the packs' rows";
+        switch_row(ui, "AI dictionary first", hint, &mut s.ai_first);
+    });
+    let why = "The card answers in this language. A language is offered once its pack is \
+               downloaded, or once the AI dictionary keeps a meaning in it.";
+    note(ui, why);
+    note(ui, ELSEWHERE);
 }
 
 /// A pack named by its language; buttons keep the full "English → X".
@@ -170,18 +235,16 @@ const OPENS: [(DictionaryOpens, &str, &str); 2] = [
     ),
 ];
 
-fn default_language(ui: &mut Ui, s: &mut DictionarySettings, ready: &[&'static Pack]) {
-    // English is what packs translate from; the card answers in another.
-    let offered: Vec<&str> = languages(ready).into_iter().filter(|l| *l != HUB).collect();
+fn default_language(ui: &mut Ui, s: &mut DictionarySettings, offered: &[String]) {
     let chosen: Option<&str> = s
         .default_lang
         .as_deref()
-        .and_then(|l| offered.iter().copied().find(|o| *o == l));
+        .and_then(|l| offered.iter().map(String::as_str).find(|o| *o == l));
     let shown = chosen.map_or("Automatic".to_owned(), language);
     row(
         ui,
         "Default language",
-        "What the card translates into",
+        "Lookup cards, word lists and dictionary decks answer in it",
         |ui| {
             ui.add_enabled_ui(!offered.is_empty(), |ui| {
                 widgets::combo("dict-default-lang")
@@ -191,12 +254,12 @@ fn default_language(ui: &mut Ui, s: &mut DictionarySettings, ready: &[&'static P
                         if ui.selectable_label(chosen.is_none(), "Automatic").clicked() {
                             s.default_lang = None;
                         }
-                        for l in &offered {
+                        for l in offered {
                             if ui
-                                .selectable_label(chosen == Some(*l), language(l))
+                                .selectable_label(chosen == Some(l.as_str()), language(l))
                                 .clicked()
                             {
-                                s.default_lang = Some((*l).to_owned());
+                                s.default_lang = Some(l.clone());
                             }
                         }
                     });

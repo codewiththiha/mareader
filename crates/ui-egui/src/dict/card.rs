@@ -5,7 +5,7 @@ use egui::{
     ScrollArea, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_cefr::Role;
-use mareader_dict::{Entry, Reply, WordMatch, language};
+use mareader_dict::{Entry, HUB, Reply, WordMatch, language};
 use mareader_engine::command::Command;
 use mareader_engine::dict::Action;
 use mareader_engine::settings::Tab;
@@ -54,8 +54,8 @@ pub struct View<'a> {
     pub attached: bool,
     /// True when an AI explainer is available for this word.
     pub ai_ready: bool,
-    /// Target languages available across downloaded dictionary packs.
-    pub languages: &'a [&'a str],
+    /// The languages an English word can be looked up in.
+    pub languages: Languages<'a>,
     pub at: Rect,
     pub room: Rect,
     /// Its word is being said aloud.
@@ -64,6 +64,21 @@ pub struct View<'a> {
     pub sound: &'a [mareader_engine::sounds::Line],
     /// Who says the word, when a voice here speaks its language.
     pub speaker: Option<&'a mareader_engine::read_aloud::state::Speaker>,
+}
+
+/// The packs' languages for English words, and every dictionary's.
+#[derive(Clone, Copy)]
+pub struct Languages<'a> {
+    pub packs: &'a [&'a str],
+    /// `mareader_dict::targets`: the packs', then the AI dictionary's.
+    pub all: &'a [String],
+}
+
+impl Languages<'_> {
+    /// A pack answers `to`, so the pair can be swapped.
+    fn swaps(&self, (from, to): (&str, &str)) -> bool {
+        from != to && (from != HUB || self.packs.contains(&to))
+    }
 }
 
 /// Steps the open lookup card's pager by `delta` (`-1` or `+1`).
@@ -141,6 +156,7 @@ fn card(ui: &mut Ui, id: Id, view: &View<'_>, cap: f32, t: &Tokens, out: &mut Co
     };
     let used = ui.cursor().top() - top + f32::from(word_card::PAD_Y) * 2.0 + word_card::FOOT;
     let list = (cap - used).max(word_card::BODY_MIN);
+    let pair = pair.filter(|&p| view.languages.swaps(p));
     word_card::section(ui, word_card::PAD_Y, |ui| {
         body(ui, view.word, e, pair, (&mut p, list), t, out);
     });
@@ -202,7 +218,7 @@ fn body(
     p.edges = (off <= 0.5, off >= room - 0.5);
 }
 
-/// Near lemma on the left, compact swappable language pair on the right.
+/// Near lemma on the left, language pair on the right.
 fn lang_row(
     ui: &mut Ui,
     near: Option<&str>,
@@ -216,11 +232,11 @@ fn lang_row(
             if let Some((from, to)) = pair {
                 lang_swap_pill(ui, from, to, t, out);
             }
-            if let Some(word) = near {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if let Some(word) = near {
                     entry::heading(ui, word, t);
-                });
-            }
+                }
+            });
         });
     });
 }
@@ -265,7 +281,8 @@ fn lang_swap_pill(ui: &mut Ui, from: &str, to: &str, t: &Tokens, out: &mut Comma
     }
 }
 
-/// Compact footer: `< 1 of N >` pager on the left, actions on the right.
+/// Compact footer: `< 1 of N >` pager and the AI mark on the left,
+/// actions on the right.
 fn footer(
     ui: &mut Ui,
     view: &View<'_>,
@@ -290,6 +307,10 @@ fn footer(
                     ui.spacing_mut().item_spacing.x = 2.0;
                     if n > 1 {
                         pager(ui, p, n, t);
+                        ui.add_space(6.0);
+                    }
+                    if let Some(s) = shown.and_then(|e| e.ai.as_deref()) {
+                        super::ai_edit::mark(ui, s, t, out);
                     }
                 });
             });
@@ -347,6 +368,7 @@ fn empty(
         return;
     }
     let why = format!("No entry for “{}”.", view.word);
+    let pair = pair.filter(|&p| view.languages.swaps(p));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -358,14 +380,22 @@ fn empty(
             });
         });
     });
-    let mut others: Vec<&str> = Vec::new();
-    for &code in view.languages {
-        let same = reply.from.as_deref() == Some(code) || reply.to.as_deref() == Some(code);
-        if !same && !others.contains(&code) {
-            others.push(code);
-        }
-    }
+    let others = try_instead(view.languages, reply);
     empty_actions(ui, view.ai_ready, &others, false, t, out);
+}
+
+/// The languages to try instead: every dictionary's for an English word,
+/// else the packs'; neither the word's own nor the one asked.
+fn try_instead<'a>(langs: Languages<'a>, reply: &Reply) -> Vec<&'a str> {
+    let english = reply.from.as_deref().is_none_or(|f| f == HUB);
+    let offered: Vec<&'a str> = match english {
+        true => langs.all.iter().map(String::as_str).collect(),
+        false => langs.packs.to_vec(),
+    };
+    let own = |code: &str| code != HUB && reply.from.as_deref() == Some(code);
+    let asked = |code: &str| reply.to.as_deref() == Some(code);
+    let left = offered.into_iter().filter(|&c| !own(c) && !asked(c));
+    left.collect()
 }
 
 fn empty_actions(

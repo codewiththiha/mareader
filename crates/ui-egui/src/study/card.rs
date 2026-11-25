@@ -45,6 +45,8 @@ pub struct View<'a> {
     pub saying: bool,
     /// How it sounds, once looked up.
     pub sound: &'a [mareader_engine::sounds::Line],
+    /// A different meaning the AI dictionary kept for the word, to replace.
+    pub kept: Option<&'a str>,
 }
 
 /// Draws the card under or over its word, pointing at it.
@@ -105,7 +107,13 @@ fn card(ui: &mut Ui, view: &View<'_>, cap: f32, t: &Tokens, out: &mut Commands) 
 fn body(ui: &mut Ui, view: &View<'_>, t: &Tokens, out: &mut Commands) {
     match &view.answer {
         Answer::Waiting => shimmer(ui, t),
-        Answer::Partial(info) | Answer::Ready(info, _) => answer(ui, info, t),
+        Answer::Partial(info) => answer(ui, info, t),
+        Answer::Ready(info, _) => {
+            answer(ui, info, t);
+            if let Some(kept) = view.kept {
+                offer(ui, kept, t, out);
+            }
+        }
         Answer::Failed(e) => {
             ui.horizontal_wrapped(|ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
@@ -166,6 +174,19 @@ fn footer(ui: &mut Ui, view: &View<'_>, t: &Tokens, out: &mut Commands) {
     });
 }
 
+/// The kept meaning and Replace; nothing is saved without the click.
+fn offer(ui: &mut Ui, kept: &str, t: &Tokens, out: &mut Commands) {
+    ui.add_space(4.0);
+    heading(ui, "Your AI dictionary says", t);
+    crate::shaped::label(ui, kept, t.text_small, t.muted);
+    ui.add_space(4.0);
+    let replace = word_card::action_pill(ui, None, "Replace with this answer", true, t);
+    widgets::tip(&replace, "Save this answer in its place", None);
+    if replace.clicked() {
+        out.push(Sent::Engine(Command::Study(Action::ReplaceSaved)));
+    }
+}
+
 fn copy_text(word: &str, info: &WordInfo) -> String {
     let mut out = format!("{word}: {}", info.meaning);
     if !info.synonyms.is_empty() {
@@ -180,57 +201,12 @@ fn copy_text(word: &str, info: &WordInfo) -> String {
 }
 
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.add_space(2.0);
-    ui.label(
-        RichText::new(text)
-            .size(t.text_small)
-            .strong()
-            .color(t.muted),
-    );
+    crate::ai_said::heading(ui, text, t);
 }
 
 fn answer(ui: &mut Ui, info: &WordInfo, t: &Tokens) {
-    if !info.meaning.is_empty() {
-        heading(ui, "Meaning", t);
-        crate::shaped::label(ui, &info.meaning, t.text, t.ink);
-    }
-    if !info.synonyms.is_empty() {
-        heading(ui, "Synonyms", t);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
-            for s in &info.synonyms {
-                chip(ui, s, t);
-            }
-        });
-    }
-    if !info.usages.is_empty() {
-        heading(ui, "Usages", t);
-        for u in &info.usages {
-            // Hanging indent: wrapped lines start under the text.
-            ui.horizontal_top(|ui| {
-                ui.label(RichText::new("•").color(t.muted));
-                if crate::shaped::needs_shaping(u) {
-                    crate::shaped::label(ui, u, t.text, t.ink);
-                } else {
-                    ui.add(egui::Label::new(RichText::new(u).italics().color(t.ink)).wrap());
-                }
-            });
-        }
-    }
-}
-
-/// A synonym in a pill, moved whole to the next line when it doesn't fit.
-fn chip(ui: &mut Ui, text: &str, t: &Tokens) {
-    let pad = vec2(8.0, 3.0);
-    // Only a word wider than the whole card wraps inside its pill.
-    let widest = (ui.max_rect().width() - 2.0 * pad.x).max(0.0);
-    let font = egui::FontId::proportional(t.text_small);
-    let galley = ui.painter().layout(text.to_owned(), font, t.ink, widest);
-    let size = galley.size() + 2.0 * pad;
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
-    ui.painter().rect_filled(rect, t.radius, t.accent_soft);
-    ui.painter().galley(rect.min + pad, galley, t.ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    let said = (info.meaning.as_str(), &info.synonyms[..], &info.usages[..]);
+    crate::ai_said::show(ui, said, t);
 }
 
 /// Grey bars that breathe while the answer is on its way.
@@ -270,10 +246,11 @@ fn menu_place(ctx: &Context, id: Id, at: egui::Pos2, words: Rect) -> (egui::Pos2
     }
 }
 
-/// The right-click menu on a mark; returns where it went.
+/// The right-click menu on a mark, which offers Cancel instead of Remove
+/// while its answer comes; returns where it went.
 pub fn menu(
     ctx: &Context,
-    (pane, mark): (PaneId, MarkId),
+    (pane, mark, asking): (PaneId, MarkId, bool),
     (at, words): (egui::Pos2, Rect),
     noted: Option<bool>,
     (style, look): (Option<Style>, &HighlightSettings),
@@ -315,8 +292,13 @@ pub fn menu(
                         ))));
                     }
                     widgets::menu_rule(ui);
-                    if widgets::menu_row_danger(ui, Icon::Remove, "Remove highlight").clicked() {
-                        out.push(Sent::Engine(Command::Study(Action::Remove(vec![mark]))));
+                    let (icon, label, act) = if asking {
+                        (Icon::Close, "Cancel", Action::StopAsk(mark))
+                    } else {
+                        (Icon::Remove, "Remove highlight", Action::Remove(vec![mark]))
+                    };
+                    if widgets::menu_row_danger(ui, icon, label).clicked() {
+                        out.push(Sent::Engine(Command::Study(act)));
                     }
                 });
         })

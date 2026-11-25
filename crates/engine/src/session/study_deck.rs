@@ -245,14 +245,13 @@ impl Session {
         known
     }
 
-    /// Meanings' language: study's, else Explain's, if a pack has it.
+    /// Meanings' language: the Dictionary's selected one, a pack's or the
+    /// AI dictionary's, else (Automatic) the first there is.
     fn study_dict_language(&self) -> Option<String> {
         let ready = self.dict.languages();
-        let tasks = &self.settings.ai.tasks;
-        let wanted = [&tasks.study.language, &tasks.explain.language];
-        let has = |tag: &&str| ready.iter().any(|r| r == tag);
-        let picked = wanted.into_iter().filter_map(Option::as_deref).find(has);
-        picked.or_else(|| ready.first().copied()).map(str::to_owned)
+        let offered: Vec<&str> = ready.iter().map(String::as_str).collect();
+        let chosen = self.settings.dictionary.default_lang.as_deref();
+        mareader_dict::answer_in(chosen, &offered).map(str::to_owned)
     }
 }
 

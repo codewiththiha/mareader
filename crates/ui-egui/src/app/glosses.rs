@@ -13,6 +13,9 @@ impl MareaderApp {
         self.show_page_ai(ctx, out, &sounds);
         self.show_skills(ctx, out);
         self.show_activity(ctx, out);
+        self.ui
+            .dict
+            .show_editor(ctx, self.session.dict().edited(), out);
     }
 
     fn staged(&mut self, ctx: &Context, out: &mut Commands) {
@@ -384,10 +387,15 @@ impl MareaderApp {
                 .dict
                 .card_pane_word()
                 .is_some_and(|(p, w)| self.ui.study.has_stash_for(p, w));
-        let languages = self.session.dict().languages();
+        let packs = self.session.dict().pack_languages();
+        let all = self.session.dict().languages();
+        let languages = crate::dict::card::Languages {
+            packs: &packs,
+            all: &all,
+        };
         self.ui.dict.show(
             ctx,
-            (attached, ai_ready, &languages),
+            (attached, ai_ready, languages),
             (&self.ui.pane_rects, heard),
             pane_info,
             out,

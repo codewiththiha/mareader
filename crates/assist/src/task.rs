@@ -1,11 +1,11 @@
 //! Tasks: a prompt and how to read its answer. Explain is the first.
 
-use mareader_study::{CONTEXT_CHARS, MAX_GLOSS_CHARS, Pos, WordInfo};
+use mareader_study::{CONTEXT_CHARS, MAX_GLOSS_CHARS, Pos, WordInfo, fresh_synonyms, shows_word};
 use serde_json::{Map, Value, json};
 
 use crate::prompt::{
-    AS_DATA, BOOK_ONLY_ASKED, CLASS_HINT, COMMON_MEANING, JSON_ONLY, OWN_WORD, Prompt, bilingual,
-    quote,
+    AS_DATA, BOOK_ONLY_ASKED, CLASS_HINT, COMMON_MEANING, JSON_ONLY, OWN_WORD, Prompt, meaning_in,
+    only_meaning, quote,
 };
 
 /// What to ask, and how to read the answer, whoever answers.
@@ -39,10 +39,15 @@ pub(crate) fn rules() -> String {
 
 const SAME_LANGUAGE: &str = "Write in the language of the context, simply and briefly. ";
 
-/// A meaning in another language reads like a bilingual dictionary's.
-fn translated(language: &str) -> String {
-    let rest = "Write pos, synonyms and usages in the language of the context. ";
-    format!("{rest}{}", bilingual(language))
+/// Where Explain's synonyms and usages stay when the meaning is translated.
+const OWN: &str = "the word's own language, English for an English word";
+
+/// Synonyms and usages stay in the word's language, never the meaning's.
+fn own_language(language: Option<&str>) -> String {
+    match language {
+        None => String::new(),
+        Some(language) => format!(" In the word's own language, never in {language}."),
+    }
 }
 
 const PLAIN_MEANING: &str = "The word's common meaning for this part of speech, short and simple.";
@@ -53,10 +58,11 @@ pub(crate) const POS_ASKED: &str =
 
 /// The answer's shape; field order steers the model, so meaning comes early.
 pub fn word_info_schema() -> Value {
-    schema_with(PLAIN_MEANING)
+    schema_with(PLAIN_MEANING, None)
 }
 
-fn schema_with(meaning: &str) -> Value {
+fn schema_with(meaning: &str, language: Option<&str>) -> Value {
+    let own = own_language(language);
     json!({
         "type": "object",
         "properties": {
@@ -73,14 +79,14 @@ fn schema_with(meaning: &str) -> Value {
                 "items": { "type": "string" },
                 "minItems": 2,
                 "maxItems": 5,
-                "description": "2 to 5 synonyms for this meaning."
+                "description": format!("2 to 5 synonyms for this meaning.{own}")
             },
             "usages": {
                 "type": "array",
                 "items": { "type": "string" },
                 "minItems": 2,
                 "maxItems": 3,
-                "description": "2 to 3 short new sentences, each containing the word itself."
+                "description": format!("2 to 3 short new sentences with the word itself.{own}")
             },
             "book_only": {
                 "type": "boolean",
@@ -110,11 +116,8 @@ impl Task for Explain<'_> {
         let (rule, schema) = match self.language {
             None => (SAME_LANGUAGE.to_owned(), word_info_schema()),
             Some(language) => {
-                let meaning = format!(
-                    "The word's meaning in {language}: its closest {language} \
-                     equivalent for this part of speech, with a short note only if none fits."
-                );
-                (translated(language), schema_with(&meaning))
+                let schema = schema_with(&meaning_in(language), Some(language));
+                (only_meaning(language, OWN), schema)
             }
         };
         Prompt {
@@ -127,11 +130,15 @@ impl Task for Explain<'_> {
 
     fn read(&self, answer: &Value, whole: bool) -> Option<WordInfo> {
         let fields = unwrap_object(answer)?;
+        let (meaning, word) = (text(field(fields, MEANING)), [self.word]);
+        // Models ignore the rules at times: stand-ins and echoes go here.
+        let mut usages = list(field(fields, USAGES));
+        usages.retain(|u| shows_word(u, &word));
         let info = WordInfo {
             pos: text(field(fields, POS)),
-            meaning: text(field(fields, MEANING)),
-            synonyms: list(field(fields, SYNONYMS)),
-            usages: list(field(fields, USAGES)),
+            synonyms: fresh_synonyms(list(field(fields, SYNONYMS)), &meaning, &word),
+            meaning,
+            usages,
             book_only: flag(field(fields, BOOK_ONLY)),
         };
         let empty = info == WordInfo::default();
@@ -224,6 +231,20 @@ mod tests {
     };
 
     #[test]
+    fn stand_in_examples_and_echoed_synonyms_are_dropped() {
+        let task = Explain {
+            word: "wherefore",
+            ..FOX
+        };
+        let v = json!({"pos": "interjection", "meaning": "why",
+            "synonyms": ["why", "for what reason"],
+            "usages": ["Why did he leave?", "Wherefore art thou?"]});
+        let info = task.read(&v, true).unwrap_or_default();
+        assert_eq!(info.synonyms, ["for what reason"], "the meaning echoed");
+        assert_eq!(info.usages, ["Wherefore art thou?"], "why stood in");
+    }
+
+    #[test]
     fn drifting_names_are_still_read() {
         let v = serde_json::json!({
             "Part of Speech": "adjective",
@@ -292,13 +313,14 @@ mod tests {
         .prompt();
         assert!(burmese.system.contains("Write meaning in Burmese"));
         assert!(burmese.system.contains("bilingual dictionary"));
-        assert!(
-            burmese
-                .system
-                .contains("synonyms and usages in the language of the context")
-        );
+        let own = "synonyms and usages in the word's own language";
+        assert!(burmese.system.contains(own), "{}", burmese.system);
+        assert!(burmese.system.contains("never in Burmese"));
         let said = burmese.schema["properties"]["meaning"]["description"].as_str();
         assert!(said.is_some_and(|d| d.contains("in Burmese")), "{said:?}");
+        let usages = burmese.schema["properties"]["usages"]["description"].as_str();
+        let english = |d: &str| d.ends_with("never in Burmese.");
+        assert!(usages.is_some_and(english), "{usages:?}");
         assert!(burmese.system.ends_with(JSON_ONLY));
     }
 

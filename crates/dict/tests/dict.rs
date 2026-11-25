@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mareader_dict::{
-    Dictionaries, PACKS, Pack, Pair, Query, Reply, State, WordMatch, build, db_file,
+    Dictionaries, PACKS, Pack, Pair, Query, Reply, Saved, State, WordMatch, build, db_file,
 };
 
 fn pack(id: &str) -> &'static Pack {
@@ -276,4 +276,198 @@ fn a_word_list_without_near_keeps_to_the_word() {
     let reply = ask(&mut dicts, query);
     let found = reply.found.first().unwrap();
     assert!(found.own.is_empty() && found.near.is_empty());
+}
+
+fn remember(saved: Vec<Saved>, replace: bool) -> Query {
+    Query::Remember { saved, replace }
+}
+
+fn meaning(pos: &str, lang: &str, said: &str) -> Saved {
+    Saved {
+        word: "book".into(),
+        pos: pos.into(),
+        lang: lang.into(),
+        meaning: said.into(),
+        ..Saved::default()
+    }
+}
+
+#[test]
+fn ai_meanings_are_kept_on_disk_and_asked_by_word() {
+    let (dir, mut dicts) = shelf();
+    let noun = meaning("noun", "en", "pages bound together");
+    let verb = meaning("verb", "en", "reserve a place");
+    let saved = vec![noun.clone(), verb];
+    let reply = ask(&mut dicts, remember(saved, false));
+    assert!(reply.failed.is_none() && reply.saved.is_empty());
+    assert!(dir.path().join("ai.sqlite").is_file());
+    let other = meaning("noun", "en", "a list of bets");
+    let saved = vec![other.clone(), noun.clone()];
+    let reply = ask(&mut dicts, remember(saved, false));
+    assert_eq!(reply.saved, [noun], "only the differing one stayed");
+    let words = vec!["Book".to_owned()];
+    let lang = "en".to_owned();
+    let query = Query::Remembered { words, lang };
+    let reply = ask(&mut dicts, query.clone());
+    let mut said: Vec<&str> = reply.saved.iter().map(|s| s.meaning.as_str()).collect();
+    said.sort_unstable();
+    assert_eq!(said, ["pages bound together", "reserve a place"]);
+    ask(&mut dicts, remember(vec![other], true));
+    let reply = ask(&mut dicts, query);
+    let nouns = reply.saved.iter().filter(|s| s.pos == "noun");
+    let said: Vec<&str> = nouns.map(|s| s.meaning.as_str()).collect();
+    assert_eq!(said, ["a list of bets"], "replaced on asking");
+    let japanese = Query::Remembered {
+        words: vec!["book".into()],
+        lang: "ja".into(),
+    };
+    assert!(ask(&mut dicts, japanese).saved.is_empty());
+}
+
+fn run(lang: &str, said: &str) -> Saved {
+    let word = "run".to_owned();
+    Saved {
+        word,
+        ..meaning("verb", lang, said)
+    }
+}
+
+#[test]
+fn a_card_shows_ai_meanings_after_the_packs_and_an_english_one_alone() {
+    let (_dir, mut dicts) = shelf();
+    let saved = vec![run("my", "ပြေး"), run("en", "move fast on foot")];
+    ask(&mut dicts, remember(saved, false));
+    let reply = ask(&mut dicts, look_up("Run", None));
+    let packs: Vec<&str> = reply.entries.iter().map(|e| e.pack).collect();
+    let my = "mcfnlp-en-my";
+    assert_eq!(packs, [my, my, mareader_dict::AI_PACK]);
+    assert!(reply.saved.is_empty(), "no other language offered");
+    assert_eq!(dicts.ai_languages(), ["en", "my"]);
+    let reply = ask(&mut dicts, look_up("run", Some("en")));
+    let said: Vec<&str> = reply.entries.iter().map(|e| e.answer()).collect();
+    assert_eq!(said, ["move fast on foot"]);
+    assert_eq!(reply.to.as_deref(), Some("en"));
+    let ai = reply.entries[0].ai.as_deref();
+    assert_eq!(ai.map(|s| s.pos.as_str()), Some("verb"));
+}
+
+#[test]
+fn a_language_only_the_ai_dictionary_keeps_is_asked_like_a_packs() {
+    let (dir, mut dicts) = shelf();
+    ask(&mut dicts, remember(vec![run("ru", "бежать")], false));
+    assert_eq!(dicts.ai_languages(), ["ru"]);
+    let reply = ask(&mut dicts, look_up("run", Some("ru")));
+    let said: Vec<&str> = reply.entries.iter().map(|e| e.answer()).collect();
+    assert_eq!(said, ["бежать"]);
+    assert_eq!(reply.ready, 3, "the AI dictionary counts");
+    let mut again = Dictionaries::default();
+    let attached = again.attach(dir.path().to_owned(), Arc::new(|| {}));
+    attached.unwrap();
+    assert_eq!(again.ai_languages(), ["ru"], "read at start");
+    let reply = ask(&mut dicts, look_up("walk", Some("ru")));
+    assert_eq!(reply.to.as_deref(), Some("ru"), "kept, with no entry");
+    assert!(reply.entries.is_empty());
+    let reply = ask(&mut dicts, look_up("walk", Some("de")));
+    assert_eq!(reply.to.as_deref(), Some("my"), "a language none has");
+}
+
+#[test]
+fn a_word_list_reads_the_ai_dictionary_after_the_packs() {
+    let (_dir, mut dicts) = shelf();
+    let saved = vec![run("my", "ပြေး"), run("ru", "бежать")];
+    ask(&mut dicts, remember(saved, false));
+    let to = vec!["my".to_owned(), "ru".to_owned(), "de".to_owned()];
+    let query = Query::Words {
+        words: vec!["run".into()],
+        to,
+        near: false,
+    };
+    let reply = ask(&mut dicts, query);
+    let langs: Vec<&str> = reply.found.iter().map(|f| f.to.as_str()).collect();
+    assert_eq!(langs, ["my", "ru"], "no German anywhere");
+    let packs: Vec<&str> = reply.found[0].own.iter().map(|e| e.pack).collect();
+    let my = "mcfnlp-en-my";
+    assert_eq!(packs, [my, my, mareader_dict::AI_PACK]);
+    let ru: Vec<&str> = reply.found[1].own.iter().map(|e| e.answer()).collect();
+    assert_eq!(ru, ["бежать"]);
+}
+
+#[test]
+fn ai_rows_lead_only_when_asked() {
+    let (_dir, mut dicts) = shelf();
+    ask(&mut dicts, remember(vec![run("my", "ပြေး")], false));
+    let first = |r: &Reply| r.entries.first().map(|e| e.ai.is_some());
+    let card = ask(&mut dicts, look_up("run", Some("my")));
+    assert_eq!(first(&card), Some(false), "the packs' rows lead");
+    dicts.set_ai_first(true);
+    let card = ask(&mut dicts, look_up("run", Some("my")));
+    assert_eq!(first(&card), Some(true), "the AI dictionary's lead");
+    let words = Query::Words {
+        words: vec!["run".into()],
+        to: vec!["my".into()],
+        near: false,
+    };
+    let list = ask(&mut dicts, words);
+    let own = list.found.first().and_then(|f| f.own.first());
+    assert!(own.is_some_and(|e| e.ai.is_some()), "in a word list too");
+}
+
+fn search(text: &str, pair: Option<Pair>, pack: Option<&str>) -> Query {
+    Query::Search {
+        text: text.into(),
+        pair,
+        pack: pack.map(Into::into),
+    }
+}
+
+#[test]
+fn a_search_reads_the_ai_dictionary_after_the_packs() {
+    let (_dir, mut dicts) = shelf();
+    let saved = vec![run("my", "ပြေး"), run("ru", "бежать")];
+    ask(&mut dicts, remember(saved, false));
+    let all = ask(&mut dicts, search("run", None, None));
+    assert_eq!(all.entries.iter().filter(|e| e.ai.is_some()).count(), 2);
+    let ai = mareader_dict::AI_PACK;
+    let only = ask(&mut dicts, search("ru", None, Some(ai)));
+    assert_eq!(only.entries.len(), 2);
+    assert!(only.entries.iter().all(|e| e.pack == ai));
+    let to = Pair {
+        from: None,
+        to: Some("ru".into()),
+    };
+    let ru = ask(&mut dicts, search("run", Some(to), None));
+    let said: Vec<&str> = ru.entries.iter().map(|e| e.answer()).collect();
+    assert_eq!(said, ["бежать"], "an AI-only language pairs with English");
+    let back = Pair {
+        from: Some("ru".into()),
+        to: Some("en".into()),
+    };
+    let back = ask(&mut dicts, search("бежать", Some(back), None));
+    assert_eq!(back.entries.first().map(|e| e.answer()), Some("run"));
+}
+
+/// The AI meanings among `reply`'s rows.
+fn ai_said(reply: &Reply) -> Vec<&str> {
+    let ai = reply.entries.iter().filter(|e| e.ai.is_some());
+    ai.map(|e| e.answer()).collect()
+}
+
+#[test]
+fn a_search_in_a_language_reads_its_ai_rows_too() {
+    let (_dir, mut dicts) = shelf();
+    let saved = vec![run("my", "ပြေး"), run("ru", "бежать")];
+    ask(&mut dicts, remember(saved, false));
+    let my = ask(&mut dicts, search("run", None, Some("mcfnlp-en-my")));
+    assert_eq!(ai_said(&my), ["ပြေး"], "the pack's language, extended");
+    let pack_rows = my.entries.iter().any(|e| e.ai.is_none());
+    assert!(pack_rows, "and the pack's rows");
+    let fr = ask(&mut dicts, search("run", None, Some("wiktionary-en-fr")));
+    assert!(ai_said(&fr).is_empty(), "no AI meaning in French");
+    let to_my = Pair {
+        from: None,
+        to: Some("my".into()),
+    };
+    let pair = ask(&mut dicts, search("run", Some(to_my), None));
+    assert_eq!(ai_said(&pair), ["ပြေး"], "a pair into Burmese, extended");
+    assert!(pair.entries.iter().any(|e| e.ai.is_none()));
 }

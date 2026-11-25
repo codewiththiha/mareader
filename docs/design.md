@@ -225,6 +225,9 @@ over the panes, so content never moves when it appears.
 - **Sidebar edge.** In overlay mode the window's left 6 pt opens the rail
   at once, but within the bar's band only after resting there 0.5 s, so
   overshooting Library onto the edge doesn't move it.
+- **Page bar edge.** A pane's bottom 8 pt brings its page bar up at once,
+  but under the AI stack's corner only after the same 0.5 s rest
+  (`activity::stack::under`), so leaving the stack downward doesn't.
 - **Fading out, it ignores clicks**, so a click meant for the page lands there.
 - **Window moves.** Dragging the empty bar moves the window; double-click
   toggles maximise.
@@ -356,8 +359,13 @@ shown without an update check.
 - **Toasts.** `crates/ui-egui/src/toast.rs` and `toast/`. They stack in the
   bottom-right corner of the panes, 16 pt in, above the page bar in the
   reader; 360 pt wide.
-  - **Card.** The tone icon and edge mark each card; the original gradient
-    wash drains across its surface to show the time left. An action such as
+  - **Card.** The tone icon and edge mark each card. The card is the
+    theme's paper (`surface`); a bold block of its green, amber or red
+    (the tone mixed 45%, or 55% for errors, into the paper) covers it and
+    shrinks right to left, its edge feathered, to show the time left, so
+    the paper shows more as it goes. The words stay legible on both. In
+    the opened list a card's tone drains into the paper instead. The tone
+    stays in its mark, count and action. An action such as
     Undo shows its shortcut; a dismiss button remains available.
   - **Pile and fan.** The newest is in front, with older cards peeking behind
     and a count badge. Hover fans the pile into a paused list; click the pile
@@ -443,6 +451,11 @@ shown without an update check.
 - **Dictionary card, compact.** 300 px wide with tighter padding; the
   languages sit on the word's line before ✕. Burmese and other tall scripts
   draw answers at 1.05× the text size, not 1.15×: they run taller at a size.
+  An AI dictionary row has the AI card's layout (`ai_said.rs`): Meaning,
+  synonym chips, Usages. A small accent "AI" sits in the footer after the
+  *1 of N* pager, with a pencil that opens the entry's editor. A pair no
+  pack can swap (English to English, or a language only the AI dictionary
+  keeps) shows no swap.
 - **Long highlights.** A notes-panel quote stops at three lines and a note at
   four; a cut row ends in "Show more", which opens it in place, then "Show
   less". The row's accessible label always carries the whole text.
@@ -475,6 +488,14 @@ and returns where it came from; Library sits beside it.
   column leads with the same headword, then each sense as a card (tags, the
   answer and its speak button, gloss); near matches follow under "≈ word"
   headings that carry their own speak button.
+- **AI entries.** An AI dictionary row's tags end in the "AI" mark and its
+  pencil, sense cards that pick an entry included: the pencil takes its
+  own press.
+- **AI entry editor.** A modal card (440 px) of the app's text fields, each
+  named above it: Word; Class and Language side by side, as pickers;
+  Meaning; Synonyms; Usages. Delete sits left, Cancel and Save
+  right. A taken key shows its kept meaning above *Replace it* (danger
+  fill) and *Keep editing*.
 - **Speaking.** A word or answer gets a speak button only when the voice in
   use speaks its language: a model's picked voice, the system voice's
   picked language, else the system's locale. The dictionary knows each

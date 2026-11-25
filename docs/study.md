@@ -13,11 +13,20 @@ entries are `study.*` in `parity/mareader-features.toml`.
 - **Explain.** Only one word: trimmed, no inner whitespace, at most 60
   characters; anything else gets a toast saying so. The word and about 60
   characters either side go to the model, which answers part of speech,
-  meaning in context, 2–5 synonyms and 2–3 usages, as JSON.
+  the word's common meaning, 2–5 synonyms, 2–3 usages that use the word
+  itself and whether only this book uses it, as JSON. The sentence is
+  there only to tell which word and class are meant; the meaning is the
+  dictionary's, never what the word means in the story.
 - **Marks.** Explaining a word marks it where it stands. The same word in
   the same spot reuses its mark. A click on a mark opens its card again; a
-  right-click offers "Remove highlight", with Undo in the toast. Long press
-  selects many marks to remove at once.
+  right-click offers "Remove highlight", with Undo in the toast; while its
+  answer is coming it offers "Cancel" instead, which stops the request and
+  takes the mark away, the word back in its CEFR colour, with no Undo. An
+  ask that fails takes its never-answered mark away too; its card stays
+  with the error, and Try again marks the word again. Ask again on an
+  answered mark keeps the mark and its old answer if it fails. Any other
+  removal stops a pending ask. Long press selects many marks to remove at
+  once.
 - **Card.** The word, then Meaning, Synonyms (chips) and Usages; a shimmer
   while waiting; an error with Retry when retrying can help. Escape or a
   press outside closes it. Answers are saved with their mark (see "Saved
@@ -141,6 +150,92 @@ fit together is in `docs/assist.md`.
   selection bar and everywhere else. Its model, mark, colour and card
   spacing are set in Settings › AI; Highlights shows its mark with a link
   there. Models and keys live in Settings › AI models (`docs/assist.md`).
+
+## The AI dictionary
+
+The owner asked for this (2026-11-25): what an AI wrote of a word should
+be kept on this machine and used again, beside the downloaded packs.
+
+- **Where.** `ai.sqlite` in the dictionaries folder, opened by the
+  dictionary worker (`crates/dict/src/ai_store.rs`). Desktop only; the web
+  build keeps none. An entry is a word, its class and its meaning's
+  language together, with the meaning, synonyms, usages, the model and
+  when; "book" the noun and "book" the verb are two entries.
+- **What goes in.** An AI deck's backs, quietly: a meaning kept before
+  stays. An Explain answer too, but when a different meaning is kept for
+  its word, class and language, the card shows it under *Your AI
+  dictionary says* with *Replace with this answer*; nothing changes
+  without that click. A word the AI marks book-only (a name, a made-up
+  word), or one with no class, is never kept. Nor is an Explain word not
+  written in Latin letters (`lang::latin`, the rule lookups use to read a
+  word as English): its card still shows the answer, but every lookup
+  starts from English, so a row under 速い would never be read (owner,
+  T56).
+- **Language.** The meaning's language is the writer's (Explain's or
+  study's), as a code (`language_code`), English when none is set. A
+  variant joins its language's pack: Chinese (Simplified) and Chinese
+  (Traditional) both extend the Chinese pack, which holds both scripts.
+- **Lookup cards.** The AI dictionary is one more dictionary (owner,
+  2026-11-25). An English word's kept entries in the card's language
+  follow the packs' rows, laid out as the AI card is (meaning, synonym
+  chips, usages), with "AI" in the footer beside *1 of N* (the model in
+  its tooltip). Other languages are never offered beside an entry.
+  Settings › Dictionary › *AI dictionary first* (off) puts AI rows first;
+  the lookup worker orders every reply by it (`Shelf::answer`), cards,
+  the page, word lists and decks alike.
+- **Its own languages.** A language only the AI dictionary keeps, English
+  (English meanings of English words) or one no pack offers, such as
+  Russian, is a dictionary language like a pack's. Settings › Dictionary ›
+  *Default language* offers it, a card with no entry offers *Try* it, and
+  a word with no entry in it gets *No entry*. Packs can't swap such a
+  pair, so its card shows no swap. Dictionary decks and word lists read
+  and offer it too, and *AI dictionary first* orders their rows as well.
+  A dictionary deck takes its meanings in the Dictionary's selected
+  language (*Default language*; Automatic is the first there is).
+  Entries are kept under the language's code from the one table in
+  `dict/src/lang.rs` (`ru`; a pack's own, as `jp` and `zh`); ones kept
+  by name before (`russian`) move to it when the dictionary opens, and
+  settings that named one read its code. Settings › Dictionary › *AI
+  dictionary* lists each language it keeps; *Clear* (pressed twice)
+  deletes that language's meanings, as English ones kept under another
+  language by mistake, and cards and decks then ask the AI again.
+- **The Dictionary page.** "AI dictionary" is one more choice in its
+  dictionary picker, its languages are in the From and To pickers, and a
+  search reads its entries after the packs': words that hold the search,
+  and meanings asked back to English. Across every dictionary it reads
+  every language's; with one pack picked, or a pair, those in that
+  pack's or pair's language, as an extension of it (`route::ai_scope`).
+  The page searches even when the AI dictionary is the only one.
+- **Its picker row** (owner, T57) opens a list beside it on hover, the
+  one Custom skills uses (`side_list`): typing slides in *Find a
+  language*, the first match lights, ↑ ↓ move it, Enter picks it, and
+  Escape clears and folds the list before the picker goes. It lists *All AI words*, then each
+  language it keeps as *English → Chinese*. One of
+  those reads the AI's rows in that language alone, no pack beside them
+  (saved as `ai:zh`, `ai_only`); a click on the row itself reads every
+  language, as before. The closed picker says *AI · English → Chinese*.
+  The top-level *English → Chinese* still reads the pack and the AI's
+  Chinese rows together.
+- **What a model writes against the rules is dropped as it is read**
+  (owner, T57). An example that never shows the word (`shows_word`: a
+  word of it begins with the asked form's or lemma's stem; other scripts
+  pass) goes, so "wherefore" can't be shown by sentences with "why"; a
+  synonym that only repeats the meaning or the word goes too
+  (`fresh_synonyms`). Explain and deck backs alike; a back may be left
+  with no usage.
+- **Decks** use entries again by lemma, class and language
+  (`docs/study-mode.md`), and Space filters words by who wrote their
+  meaning.
+- **Editing.** A pencil beside the "AI" mark, on the lookup card and on
+  the Dictionary page, opens the entry's editor (`dict/ai_edit.rs`): word,
+  class (picked from the classes cards name), language (picked from those
+  the AI writes in), meaning, synonyms separated by commas and usages one
+  a line. A class or language outside those lists stays a choice. When
+  the new word, class and language are another entry's, Save asks
+  *Replace it* or *Keep editing* and changes nothing until answered.
+  Delete asks once more (*Delete for good*). The card and the page show
+  the change at once: an edit tells them what the dictionaries answer
+  changed, as a pack arriving or going does.
 
 ## Saved answers
 
@@ -340,8 +435,8 @@ slice 5.
 - **Out of view, the AI stack.** While neither the glow nor the word's
   card is on screen, the ask is a line in the pane's corner stack
   (`docs/study-mode.md`, The corner stack): *Explaining “quick”* with
-  *Cancel*, which stops waiting at once, with a toast; the mark stays,
-  unanswered. An answer landed meanwhile waits as *Explained “quick”*;
+  *Cancel*, which stops the request at once, with a toast, and takes a
+  never-answered mark away. An answer landed meanwhile waits as *Explained “quick”*;
   *View* turns back to the mark and opens its card. A word kept by no
   mark only says so for 3 s. A glow on a thumbnail doesn't count.
 - **Rest to look up** (`dictionary.hover`, on by default): resting on a
@@ -468,7 +563,18 @@ Settings › AI › Tasks › **Meaning in** picks the language of Explain's
 meaning: the book's language (the default) or one of 40 listed ones.
 
 - Only the meaning changes. The part of speech, synonyms and usages stay in
-  the language of the text.
+  the word's own language, English for an English word, never the chosen
+  one (owner). The prompt says so, and so do the schema's
+  descriptions of synonyms and usages.
+- Three pickers name a language, and each one's hint says which cards it
+  sets: Settings › Dictionary › *Default language* (lookup cards, word
+  lists, dictionary decks), Settings › AI › *Meaning in* (Explain) and
+  Settings › Study mode › *Cards in* (AI decks). The Dictionary tab's note
+  points to the other two.
+- Study cards follow the same rule in Settings › Study › *Cards in*: the
+  prompt, the request and the schema's `meaning` all name the language,
+  and synonyms and the usage are asked in English. Before, only the
+  system prompt named it, and models wrote the cards in English.
 - In another language, the meaning reads like a bilingual dictionary: the
   closest equivalent of the word in that sense, with a short explanation
   only when no equivalent fits exactly. The schema's description of

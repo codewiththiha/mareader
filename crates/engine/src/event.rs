@@ -140,6 +140,8 @@ pub enum Event {
     },
     /// Dictionary packs changed or lookup replies arrived.
     DictReplies {
+        /// What the dictionaries answer changed: a pack came or went, or an
+        /// AI entry was edited or deleted. A download's progress is not it.
         changed: bool,
         replies: Vec<mareader_dict::Reply>,
     },

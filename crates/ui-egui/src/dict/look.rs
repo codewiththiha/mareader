@@ -1,20 +1,20 @@
 //! The Dictionary's own parts: its search field, pickers, keys and cards.
 
-use super::{Voice, entry};
+use super::Voice;
 use crate::icons::Icon;
 use crate::read_aloud::{SAY, STOP_SAYING};
-use crate::shaped;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use crate::widgets;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Popup, PopupCloseBehavior,
-    Rect, RectAlign, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-    WidgetType, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Popup, PopupCloseBehavior, Rect,
+    RectAlign, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
+    pos2, vec2,
 };
-use mareader_dict::Entry;
 use mareader_engine::{command::Command, read_aloud::state::Offer};
+
+pub use super::sense::{Said, sense};
 
 /// A search field: a pill whose ring lights while it has the keys.
 pub struct Field<'a> {
@@ -49,11 +49,38 @@ pub fn field(ui: &mut Ui, f: Field<'_>) -> Typed {
     }
 }
 
+/// A picker row's height.
+pub const OPTION_H: f32 = 30.0;
+
 /// One choice in a picker's list; true when picked.
 pub fn option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
-    let size = vec2(ui.available_width(), 30.0);
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    if r.hovered() {
+    let size = vec2(ui.available_width(), OPTION_H);
+    let (_, r) = ui.allocate_exact_size(size, Sense::click());
+    let mark = on.then_some((Icon::Check, t.accent));
+    paint_option(ui, &r, (on, r.hovered()), text, mark, t);
+    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
+    r.clicked()
+}
+
+/// A row that opens more choices to its side, drawn like [`option`];
+/// `on` when one of them is picked.
+pub fn branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
+    let mark = Some((Icon::ChevronRight, t.muted));
+    paint_option(ui, r, (on, r.hovered()), text, mark, t);
+}
+
+/// A picker row: lit when hovered, its text accented when `on`, and
+/// `mark` at its end.
+fn paint_option(
+    ui: &mut Ui,
+    r: &Response,
+    (on, lit): (bool, bool),
+    text: &str,
+    mark: Option<(Icon, Color32)>,
+    t: &Tokens,
+) {
+    let rect = r.rect;
+    if lit {
         ui.painter().rect_filled(rect, t.radius - 2.0, t.hover);
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
@@ -67,18 +94,13 @@ pub fn option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
     let galley = ui.painter().layout_job(cut(text, font, ink, room));
     let at = pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);
-    if on {
+    if let Some((icon, tint)) = mark {
         let tick = Rect::from_center_size(
             pos2(rect.right() - 18.0, rect.center().y),
             Vec2::splat(14.0),
         );
-        Icon::Check
-            .image(ui, 14.0)
-            .tint(t.accent)
-            .paint_at(ui, tick);
+        icon.image(ui, 14.0).tint(tint).paint_at(ui, tick);
     }
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
-    r.clicked()
 }
 
 /// `text` on one line, ending in "…" past `width`.
@@ -128,10 +150,17 @@ pub fn picker(
     }
     r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
     let width = rect.width().max(160.0);
+    // A press in a side list it opened keeps it; the list closes it.
+    let at = ui.input(|i| i.pointer.interact_pos());
+    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
+    let close = match crate::side_list::owns(ui.ctx(), on) {
+        true => PopupCloseBehavior::IgnoreClicks,
+        false => PopupCloseBehavior::CloseOnClick,
+    };
     Popup::from_toggle_button_response(&r)
         .id(id)
         .sense(crate::widgets::POPUP_SENSE)
-        .close_behavior(PopupCloseBehavior::CloseOnClick)
+        .close_behavior(close)
         .align(RectAlign::BOTTOM_START)
         .gap(4.0)
         .width(width)
@@ -318,105 +347,6 @@ pub fn tag(ui: &mut Ui, text: &str, t: &Tokens) -> Response {
         .inner_margin(Margin::symmetric(8, 1))
         .show(ui, |ui| ui.add(egui::Label::new(text).selectable(false)))
         .inner
-}
-
-/// "English → Burmese", from an entry's pack.
-pub fn way(e: &Entry) -> Option<String> {
-    let p = mareader_dict::PACKS.iter().find(|p| p.id == e.pack)?;
-    let (from, to) = match e.flipped {
-        true => (p.target, p.source),
-        false => (p.source, p.target),
-    };
-    let name = mareader_dict::language;
-    Some(format!("{} → {}", name(from), name(to)))
-}
-
-/// What a sense card shows beside its answer.
-pub struct Said<'a> {
-    pub voice: &'a Voice,
-    /// The answer's language, as `fr`.
-    pub said_in: &'a str,
-    /// Its pack named, when several were asked.
-    pub way: bool,
-    /// The whole card is a button, so it holds no voice of its own.
-    pub click: bool,
-    /// Its place in the list, to tell like cards apart.
-    pub at: usize,
-}
-
-/// One sense: its tags, the answer large with its voice, then the gloss.
-pub fn sense(ui: &mut Ui, e: &Entry, s: &Said<'_>, t: &Tokens, out: &mut Commands) -> Response {
-    let bg = ui.painter().add(Shape::Noop);
-    let inner = Frame::new()
-        .inner_margin(Margin::symmetric(12, 10))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing = vec2(6.0, 2.0);
-            let tags = entry::tags(e);
-            let way = way(e).filter(|_| s.way);
-            if !tags.is_empty() || e.via.is_some() || way.is_some() {
-                ui.horizontal_wrapped(|ui| {
-                    // As tall as the chips, not a control's height.
-                    ui.spacing_mut().interact_size.y = 18.0;
-                    for tag in tags.split(" · ").filter(|s| !s.is_empty()) {
-                        chip(ui, tag, t);
-                    }
-                    if let Some(via) = &e.via {
-                        tag(ui, &format!("via {via}"), t)
-                            .on_hover_text(format!("Found through the English “{via}”"));
-                    }
-                    if let Some(way) = &way {
-                        let way = RichText::new(way).size(t.text_small).color(t.muted);
-                        ui.add(egui::Label::new(way).selectable(false));
-                    }
-                });
-            }
-            ui.horizontal(|ui| {
-                let speaks =
-                    !s.click && s.voice.can_say(s.said_in) && !e.answer().trim().is_empty();
-                let room = ui.available_width() - if speaks { 34.0 } else { 0.0 };
-                let lead = egui::Layout::left_to_right(Align::Center).with_main_wrap(true);
-                ui.allocate_ui_with_layout(vec2(room.max(40.0), 0.0), lead, |ui| {
-                    let size = entry::answer_size(e.answer(), t) * 1.1;
-                    shaped::label(ui, e.answer(), size, t.ink);
-                });
-                if speaks {
-                    let right = egui::Layout::right_to_left(Align::Center);
-                    ui.with_layout(right, |ui| {
-                        say(ui, (e.answer(), s.said_in), s.voice, 26.0, out);
-                    });
-                }
-            });
-            if let Some(r) = e.romanization.as_deref().filter(|r| !r.is_empty()) {
-                shaped::label(ui, r, t.text_small, t.muted);
-            }
-            if let Some(gloss) = e.sense.as_deref().filter(|s| !s.is_empty()) {
-                if shaped::needs_shaping(gloss) {
-                    shaped::label(ui, gloss, t.text_small, t.muted);
-                } else {
-                    let text = RichText::new(gloss).italics().size(t.text_small);
-                    ui.label(text.color(t.muted));
-                }
-            }
-        });
-    let rect = inner.response.rect;
-    let sense = if s.click {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let r = ui.interact(rect, ui.id().with(("dict-sense", s.at)), sense);
-    let lift = ui.ctx().animate_bool_with_time(r.id, r.hovered(), 0.12);
-    if s.click {
-        if r.hovered() {
-            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        }
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, e.answer()));
-    }
-    let fill = t.ink.gamma_multiply(0.035 + 0.025 * lift);
-    ui.painter()
-        .set(bg, Shape::rect_filled(rect, t.radius_lg, fill));
-    r
 }
 
 /// A quiet icon button exactly `size`, so rows can count on its width.

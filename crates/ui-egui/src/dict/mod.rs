@@ -1,10 +1,13 @@
 //! Dictionaries in the app: the lookup card, the page, the packs.
 
+pub mod ai_edit;
 pub mod card;
 mod card_state;
 mod entry;
 mod look;
 pub mod page;
+mod pickers;
+mod sense;
 pub mod window;
 mod window_chrome;
 mod window_geom;
@@ -12,7 +15,7 @@ mod window_tab;
 
 use egui::{Context, Rect, Vec2};
 use mareader_cefr::Role;
-use mareader_dict::{Pack, Query, Reply, State, Ticket, WordMatch};
+use mareader_dict::{Pack, Reply, State, Ticket, WordMatch};
 use mareader_engine::dict::{Action, Service as DictService};
 use mareader_engine::read_aloud::state::{Offer, Speaker};
 use mareader_engine::session::Session;
@@ -113,6 +116,7 @@ pub struct DictUi {
     exact_only: bool,
     /// What the voice can say, as of this frame.
     voice: Voice,
+    editor: Option<ai_edit::Editor>,
 }
 
 /// Read-only view over engine dictionary service and window overlays.
@@ -139,7 +143,8 @@ impl<'a> DictView<'a> {
         self.service.ready()
     }
 
-    pub fn languages(&self) -> Vec<&'static str> {
+    /// Every dictionary language, the AI dictionary's too.
+    pub fn languages(&self) -> Vec<String> {
         self.service.languages()
     }
 
@@ -222,17 +227,13 @@ impl DictUi {
         pane: PaneId,
         (word, context): (String, String),
         (at, offset): (Rect, Option<Vec2>),
-        (to, asked): (Option<String>, Option<Asked>),
+        asked: Option<Asked>,
     ) -> bool {
         match &self.card {
             Some(c) if !c.rest || (c.word == word && c.at == at) => return false,
             _ => {}
         }
-        let query = Query::LookUp {
-            word: word.clone(),
-            to,
-        };
-        let ticket = session.dict_ask(query);
+        let ticket = session.dict_look_up(&word);
         self.show_lookup(pane, word, ticket, at, offset, asked);
         if let Some(card) = &mut self.card {
             card.rest = true;
@@ -334,7 +335,7 @@ impl DictUi {
     pub fn show(
         &mut self,
         ctx: &Context,
-        (attached, ai_ready, languages): (bool, bool, &[&str]),
+        (attached, ai_ready, languages): (bool, bool, card::Languages<'_>),
         (panes, heard): (&[(PaneId, Rect)], mareader_engine::sounds::Heard<'_>),
         pane_info: impl Fn(PaneId) -> (Option<Vec2>, Option<usize>),
         out: &mut Commands,
@@ -355,6 +356,7 @@ impl DictUi {
         let dismiss = self
             .card
             .as_ref()
+            .filter(|_| self.editor.is_none())
             .is_some_and(|c| outside || room(c.pane).is_none() || moved(c) || left(c));
         if dismiss {
             self.card = None;

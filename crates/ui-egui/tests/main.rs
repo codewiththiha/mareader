@@ -22,6 +22,8 @@ mod jobs;
 mod keys;
 mod library;
 mod link_peek;
+#[cfg(not(target_arch = "wasm32"))]
+mod lookup_ai;
 mod modes;
 mod navigation;
 mod option_keys;
@@ -41,6 +43,7 @@ mod skills;
 mod space;
 mod space_notes;
 mod study;
+mod study_asks;
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod study_cards;

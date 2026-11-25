@@ -1,7 +1,6 @@
 //! Study tools: marks, the word card, word lists and the dictionaries.
 
 use mareader_appearance::Rgb;
-use mareader_dict::Query;
 use mareader_library::{MarkKind, Pen};
 use mareader_workspace::PaneId;
 
@@ -12,7 +11,7 @@ use crate::library::wall_ms;
 use crate::notes_panel::{bookmark_label, bookmark_spot, page_of};
 use crate::route::Route;
 use crate::session::{Done, Session};
-use crate::study::state::{Bookmarking, Highlighted};
+use crate::study::state::{Bookmarking, Highlighted, Key};
 use crate::toast::Toast;
 
 pub(super) fn run(session: &mut Session, intent: Command) -> Done {
@@ -99,11 +98,7 @@ fn look_up(session: &mut Session, pane: PaneId) {
     let asked = session.documents().asked(pane);
     let context = asked.as_ref().map(|a| a.context.as_str());
     session.clear_document_selection(pane);
-    let to = session.settings().dictionary.default_lang.clone();
-    let ticket = session.dict_ask(Query::LookUp {
-        word: word.clone(),
-        to,
-    });
+    let ticket = session.dict_look_up(&word);
     session.ask_role(&word, context.unwrap_or(&word));
     session.emit(Event::LookUpOpened {
         pane,
@@ -179,6 +174,10 @@ fn study(session: &mut Session, action: crate::study::Action) {
         Action::RestoreNote(id, text) => session.study_restore_note(id, text),
         Action::SetNote(id, text) => session.study_set_note(id, text),
         Action::DropMarks(ids) => session.study_drop_marks(&ids),
+        Action::StopAsk(id) => {
+            session.study_cancel(Key::Mark(id));
+            session.emit(Event::Study(Action::StopAsk(id)));
+        }
         other => session.emit(Event::Study(other)),
     }
 }
