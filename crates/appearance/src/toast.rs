@@ -217,6 +217,7 @@ impl Appearance {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tokens::MIN_CONTRAST;
 
     #[test]
     fn toast_marks_and_body_ink_read_across_every_mode_and_tint() {
