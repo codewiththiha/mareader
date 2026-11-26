@@ -4,13 +4,15 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use egui::epaint::Mesh;
 use egui::{Color32, Context, Id, Painter, Pos2, Rect, Shape, Vec2, pos2};
 
 use mareader_appearance::GlowPalette;
 
 use crate::motion;
 use crate::theme::Tokens;
+
+mod mesh;
+pub(crate) mod outline;
 
 /// How the glow shows this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,24 +65,137 @@ pub fn state(ctx: &Context, id: Id, working: bool) -> Option<Glow> {
     (strength > 0.0).then_some(Glow { strength, whole })
 }
 
-/// Paints `glow` round `rect` in the colours of `tokens`, its corners rounded
-/// by `radius`, and books the next frame. With Animations off it still moves.
-pub fn paint(
+/// The travel clock pauses in focus and resumes without a jump on retry.
+#[derive(Clone, Copy)]
+pub(crate) struct Clock {
+    pub(crate) travel: f64,
+    last: f64,
+    working: bool,
+}
+
+impl Clock {
+    pub(crate) fn new(now: f64, working: bool) -> Self {
+        Self {
+            travel: now,
+            last: now,
+            working,
+        }
+    }
+
+    pub(crate) fn advance(&mut self, now: f64, working: bool) {
+        if self.working {
+            self.travel += (now - self.last).max(0.0);
+        }
+        self.last = now;
+        self.working = working;
+    }
+}
+
+/// A retained glow opens into focus, then uses the usual exit on close.
+pub(crate) fn retained_state(ctx: &Context, id: Id, working: bool, focused: bool) -> Option<Glow> {
+    let active = working || focused;
+    let mut glow = state(ctx, id, active)?;
+    let whole = ctx.animate_bool_with_time(
+        id.with("focus-whole"),
+        focused || !active,
+        motion::secs(ctx, OPEN),
+    );
+    glow.whole = glow.whole.max(whole);
+    Some(glow)
+}
+
+/// An outline to be lit by the shared flare renderer.
+pub struct Outline<'a>(OutlineKind<'a>);
+
+enum OutlineKind<'a> {
+    Rect(Rect),
+    Path {
+        points: &'a [Pos2],
+        reference: Rect,
+        caches: &'a mut Vec<outline::Cache>,
+        key: (usize, usize),
+        travel: f64,
+    },
+}
+
+impl From<Rect> for Outline<'_> {
+    fn from(rect: Rect) -> Self {
+        Self(OutlineKind::Rect(rect))
+    }
+}
+
+impl<'a> Outline<'a> {
+    pub(crate) fn path(
+        points: &'a [Pos2],
+        reference: Rect,
+        caches: &'a mut Vec<outline::Cache>,
+        key: (usize, usize),
+        travel: f64,
+    ) -> Self {
+        Self(OutlineKind::Path {
+            points,
+            reference,
+            caches,
+            key,
+            travel,
+        })
+    }
+}
+
+/// Paints the same flare around a rectangle or an irregular closed outline.
+/// The radius applies to rectangles; a path supplies its own corners.
+pub fn paint<'a>(
     ctx: &Context,
     painter: &Painter,
     tokens: &Tokens,
-    rect: Rect,
+    outline: impl Into<Outline<'a>>,
     radius: f32,
     glow: Glow,
-) {
-    let ring = Ring::new(rect, radius);
-    let lap = (ring.length / PACE).clamp(LAP.0, LAP.1);
+) -> bool {
+    let (mesh, length) = match outline.into().0 {
+        OutlineKind::Rect(rect) => {
+            let ring = Ring::new(rect, radius);
+            let look = look_at(ctx, tokens, glow, ring.length, ctx.input(|i| i.time));
+            (ring.mesh(&look), ring.length)
+        }
+        OutlineKind::Path {
+            points,
+            reference,
+            caches,
+            key,
+            travel,
+        } => {
+            let reach = reach(reference);
+            let visible = points
+                .iter()
+                .zip(points.iter().cycle().skip(1))
+                .any(|(a, b)| {
+                    Rect::from_two_pos(*a, *b)
+                        .expand(reach)
+                        .intersects(painter.clip_rect())
+                });
+            if !visible {
+                return false;
+            }
+            let Some((origin, geometry)) = outline::cached(points, reach, caches, key) else {
+                return false;
+            };
+            let look = look_at(ctx, tokens, glow, geometry.length, travel);
+            (mesh::path(geometry, origin, reach, &look), geometry.length)
+        }
+    };
+    painter.add(Shape::mesh(mesh));
+    wake(ctx, length);
+    true
+}
+
+fn look_at(ctx: &Context, tokens: &Tokens, glow: Glow, length: f32, travel_time: f64) -> Look {
+    let lap = (length / PACE).clamp(LAP.0, LAP.1);
     let t = ctx.input(|i| i.time);
-    let still = motion::reduced(ctx);
-    let phase = (t / f64::from(lap)).rem_euclid(1.0) as f32;
+    let phase = (travel_time / f64::from(lap)).rem_euclid(1.0) as f32;
     let breath = (TAU * (t / BREATH).rem_euclid(1.0) as f32).cos();
     let light = Light::new(&tokens.glow);
-    let look = match still {
+    match motion::reduced(ctx) {
         true => Look {
             head: 0.125,
             drift: 0.0,
@@ -92,11 +207,13 @@ pub fn paint(
             drift: drift(t),
             ..Look::new(light, glow)
         },
-    };
-    painter.add(Shape::mesh(ring.mesh(&look)));
-    // Wake once the arc has moved a step; a breath needs fewer frames.
-    let speed = ring.length / lap * (1.0 + EASE);
-    let wait = match still {
+    }
+}
+
+fn wake(ctx: &Context, length: f32) {
+    let lap = (length / PACE).clamp(LAP.0, LAP.1);
+    let speed = length / lap * (1.0 + EASE);
+    let wait = match motion::reduced(ctx) {
         true => 1.0 / 15.0,
         false => (STEP / speed).clamp(1.0 / 60.0, 1.0 / 24.0),
     };
@@ -272,6 +389,10 @@ impl Ring {
             }
             from = centre + Vec2::angled(start + FRAC_PI_2) * r;
         }
+        Self::from_points(points, reach)
+    }
+
+    fn from_points(points: Vec<(Pos2, Vec2)>, reach: f32) -> Self {
         let mid = reach * 0.25;
         let at = |(p, n): (Pos2, Vec2)| p + n * mid;
         let next = points.iter().cycle().skip(1);
@@ -290,95 +411,7 @@ impl Ring {
             reach,
         }
     }
-
-    /// Light from the outline outward, reaching further where it burns hot.
-    fn mesh(&self, look: &Look) -> Mesh {
-        let k = FALLOFF.len() as u32 + 1;
-        let n = self.points.len() as u32;
-        let mut mesh = Mesh::default();
-        mesh.reserve_vertices(self.points.len() * k as usize);
-        mesh.reserve_triangles(self.points.len() * (k as usize - 1) * 2);
-        for ((p, normal), share) in self.points.iter().zip(&self.shares) {
-            let (rgb, level) = look.at(*share, self.length);
-            let (alpha, flare) = (level * look.strength, self.reach * (0.45 + 0.55 * level));
-            // Half a point inside the outline smooths its edge.
-            mesh.colored_vertex(*p - *normal * 0.5, Color32::TRANSPARENT);
-            for (off, keep) in FALLOFF {
-                mesh.colored_vertex(*p + *normal * off * flare, look.color(rgb, alpha * keep));
-            }
-        }
-        for i in 0..n {
-            let j = (i + 1) % n;
-            for band in 0..k - 1 {
-                let (a, b) = (i * k + band, j * k + band);
-                mesh.add_triangle(a, a + 1, b);
-                mesh.add_triangle(a + 1, b + 1, b);
-            }
-        }
-        mesh
-    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::vec2;
-    use mareader_appearance::Appearance;
-
-    fn light() -> Light {
-        Light::new(&Appearance::default().glow_palette())
-    }
-
-    fn look(head: f32) -> Look {
-        Look {
-            head,
-            drift: 0.0,
-            strength: 1.0,
-            whole: 0.0,
-            light: light(),
-        }
-    }
-
-    #[test]
-    fn the_palette_turns_without_a_seam() {
-        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.02);
-        let l = light();
-        assert!(close(l.hue(0.0), l.hue(1.0)));
-        assert!(close(l.hue(0.999), l.hue(0.0)));
-        assert!(close(l.hue(-0.25), l.hue(0.75)));
-    }
-
-    #[test]
-    fn a_ring_closes_and_its_shares_climb_once() {
-        let sizes = [
-            (vec2(8.0, 14.0), 0.0),
-            (vec2(60.0, 18.0), 3.0),
-            (vec2(300.0, 40.0), 20.0),
-        ];
-        for (size, radius) in sizes {
-            let ring = Ring::new(Rect::from_min_size(Pos2::ZERO, size), radius);
-            assert!(ring.shares.windows(2).all(|w| w[0] < w[1]), "{size:?}");
-            assert!(ring.shares.last().is_some_and(|s| *s < 1.0));
-            let first = ring.points.first().map(|p| p.0);
-            assert_eq!(first, Some(pos2(radius, 0.0)), "{size:?}");
-        }
-    }
-
-    #[test]
-    fn a_small_ring_lights_all_round_and_a_long_one_an_arc() {
-        let small = (0..20).map(|i| look(0.0).at(i as f32 / 20.0, 60.0).1);
-        assert!(small.fold(1.0_f32, f32::min) > 0.5);
-        let far = look(0.0).at(0.5, 800.0).1;
-        let near = look(0.0).at(0.0, 800.0).1;
-        assert!(far < 0.15 && near > 0.99, "{far} {near}");
-    }
-
-    #[test]
-    fn a_finish_lights_the_whole_ring() {
-        let done = Look {
-            whole: 1.0,
-            ..look(0.0)
-        };
-        assert!((done.at(0.5, 800.0).1 - 0.85).abs() < 1e-4);
-    }
-}
+mod tests;

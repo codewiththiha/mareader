@@ -1,21 +1,24 @@
 //! Skills asked of a selection or a page: their runs and their answers.
 //!
 //! An ask keeps where it came from, so its card points there and rides the
-//! page. Nothing here is saved: an answer lives until its card is closed,
-//! its pane closes or turns to another book, or the app quits. A run goes on
-//! while its place is scrolled away; landing out of sight, the window offers
-//! a toast to go back to it. See `docs/selection-ai.md`.
+//! page. Selection answers remain in the session when their card is closed.
+//! See `docs/selection-ai.md`.
 
 use std::ops::Range;
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
 
+use mareader_library::{AiSelectionId, BookId, NewAiSelection, Spot};
+use mareader_session::Document;
 use mareader_settings::Skill;
 use mareader_study::Failure;
 use mareader_study::pending::News;
 use mareader_study::skill::{Scripted, SkillAsk, SkillJob, Skiller};
 use mareader_workspace::PaneId;
 
-/// Asks kept at once; a new one past this closes the oldest.
+pub(crate) mod restore;
+
+/// Page-menu asks kept at once; selections are retained for the session.
 pub const MOST: usize = 8;
 
 /// An ask's handle, unique for the session.
@@ -60,19 +63,21 @@ pub enum Answer {
     Partial(String),
     Ready(String),
     Failed(Failure),
+    /// The app closed before the answer arrived.
+    Interrupted,
 }
 
 impl Answer {
     /// Done, well or not.
     pub fn landed(&self) -> bool {
-        matches!(self, Self::Ready(_) | Self::Failed(_))
+        matches!(self, Self::Ready(_) | Self::Failed(_) | Self::Interrupted)
     }
 
     /// The text so far; blank while none has come.
     pub fn text(&self) -> &str {
         match self {
             Self::Partial(text) | Self::Ready(text) => text,
-            Self::Waiting | Self::Failed(_) => "",
+            Self::Waiting | Self::Failed(_) | Self::Interrupted => "",
         }
     }
 }
@@ -81,20 +86,54 @@ impl Answer {
 pub struct Ask {
     pub id: AskId,
     pub pane: PaneId,
-    /// The document it was asked in, by number; another in the pane drops it.
+    /// The document it was asked in, by number.
     pub doc: u64,
     pub skill: Skill,
     /// What the card calls it, as when asked.
     pub name: String,
     pub anchor: Anchor,
+    /// The library book and durable selection spot, if available.
+    pub book: Option<BookId>,
+    pub spot: Option<Spot>,
+    /// Whether the answer card is open.
+    pub open: bool,
+    /// The saved record, if pinning was requested.
+    pub pinned: Option<AiSelectionId>,
+    pub pin_status: crate::library::SaveStatus,
+    pub(crate) auto_pin: bool,
     pub answer: Answer,
     /// Who answers, as the card's small print names them.
     pub by: String,
     text: String,
+    path: Option<PathBuf>,
+    layout: Option<Weak<Document>>,
     job: Option<Box<SkillJob>>,
 }
 
 impl Ask {
+    /// A snapshot for the library, preserving a waiting request honestly.
+    pub(crate) fn record(&self) -> Option<NewAiSelection> {
+        let spot = self.spot?;
+        let result = match &self.answer {
+            Answer::Ready(text) => text.clone(),
+            _ => String::new(),
+        };
+        Some(NewAiSelection {
+            skill: self.skill.key(),
+            name: self.name.clone(),
+            spot,
+            source: self.text.clone(),
+            result,
+            pending: !matches!(self.answer, Answer::Ready(_)),
+            by: self.by.clone(),
+        })
+    }
+
+    /// The selected text originally sent to the skill.
+    pub fn source(&self) -> &str {
+        &self.text
+    }
+
     /// How long the asked text is, in characters.
     pub fn asked_chars(&self) -> usize {
         self.text.chars().count()
@@ -116,8 +155,14 @@ pub enum Action {
     },
     /// Asks the same again.
     Retry(AskId),
-    /// Closes a card, stopping its run.
+    /// Hides a selection card; page-menu cards still close their run.
     Close(AskId),
+    /// Cancels a running request.
+    Cancel(AskId),
+    /// Removes a selection answer.
+    Remove(AskId),
+    /// Toggles whether a selection answer is saved.
+    Pin(AskId),
     /// Goes back to a card's place, and shows it.
     Show(AskId),
 }
@@ -146,7 +191,12 @@ pub(crate) struct Asked {
     pub skill: Skill,
     pub name: String,
     pub anchor: Anchor,
+    pub book: Option<BookId>,
+    pub spot: Option<Spot>,
     pub text: String,
+    pub path: Option<PathBuf>,
+    pub layout: Option<Weak<Document>>,
+    pub auto_pin: bool,
 }
 
 impl State {
@@ -158,12 +208,27 @@ impl State {
         self.asks.iter().find(|a| a.id == id)
     }
 
+    pub(crate) fn pin_statuses(
+        &mut self,
+        status: impl Fn(AiSelectionId) -> crate::library::SaveStatus,
+    ) {
+        for ask in &mut self.asks {
+            if let Some(id) = ask.pinned {
+                ask.pin_status = status(id);
+            }
+        }
+    }
+
+    pub(crate) fn get_mut(&mut self, id: AskId) -> Option<&mut Ask> {
+        self.asks.iter_mut().find(|a| a.id == id)
+    }
+
     /// Who answers from now on; runs under way keep theirs.
     pub(crate) fn set_runner(&mut self, runner: Arc<dyn Skiller>) {
         self.runner = runner;
     }
 
-    /// Starts `asked`; past [`MOST`], the oldest goes.
+    /// Starts `asked`; excess page-menu asks go oldest first.
     pub(crate) fn start(&mut self, asked: Asked) -> AskId {
         let id = AskId(self.next);
         self.next += 1;
@@ -179,13 +244,34 @@ impl State {
             skill: asked.skill,
             name: asked.name,
             anchor: asked.anchor,
+            book: asked.book,
+            spot: asked.spot,
+            open: true,
+            pinned: None,
+            pin_status: crate::library::SaveStatus::Saved,
+            auto_pin: asked.auto_pin,
             answer: Answer::Waiting,
             by: self.runner.by(&key),
             text: asked.text,
+            path: asked.path,
+            layout: asked.layout,
             job: Some(job),
         });
-        let extra = self.asks.len().saturating_sub(MOST);
-        self.asks.drain(..extra);
+        while self
+            .asks
+            .iter()
+            .filter(|a| matches!(a.anchor, Anchor::Spot { .. }))
+            .count()
+            > MOST
+        {
+            if let Some(i) = self
+                .asks
+                .iter()
+                .position(|a| matches!(a.anchor, Anchor::Spot { .. }))
+            {
+                self.asks.remove(i);
+            }
+        }
         id
     }
 
@@ -205,8 +291,38 @@ impl State {
         true
     }
 
-    /// Closes `id`; dropping its job stops the run.
+    /// Hides a selection card, leaving its run and answer intact.
     pub(crate) fn close(&mut self, id: AskId) -> bool {
+        let Some(ask) = self.asks.iter_mut().find(|a| a.id == id) else {
+            return false;
+        };
+        if matches!(ask.anchor, Anchor::Spot { .. }) {
+            return self.remove(id);
+        }
+        std::mem::replace(&mut ask.open, false)
+    }
+
+    pub(crate) fn show(&mut self, id: AskId) -> bool {
+        let Some(ask) = self.asks.iter_mut().find(|a| a.id == id) else {
+            return false;
+        };
+        ask.open = true;
+        true
+    }
+
+    /// Stops a retry and returns to the last saved answer.
+    pub(crate) fn cancel_to(&mut self, id: AskId, text: String, by: String) -> bool {
+        let Some(ask) = self.get_mut(id) else {
+            return false;
+        };
+        ask.job = None;
+        ask.answer = Answer::Ready(text);
+        ask.by = by;
+        true
+    }
+
+    /// Drops an ask and its job.
+    pub(crate) fn remove(&mut self, id: AskId) -> bool {
         let before = self.asks.len();
         self.asks.retain(|a| a.id != id);
         self.asks.len() != before
@@ -214,13 +330,16 @@ impl State {
 
     /// Drops the asks of `pane` not about `doc`; none drops them all.
     pub(crate) fn keep_pane(&mut self, pane: PaneId, doc: Option<u64>) {
-        self.asks.retain(|a| a.pane != pane || Some(a.doc) == doc);
+        self.asks.retain(|a| {
+            matches!(a.anchor, Anchor::Text(_)) || a.pane != pane || Some(a.doc) == doc
+        });
     }
 
     /// Keeps the asks whose pane still reads their document; true if any went.
     pub(crate) fn keep_read(&mut self, reads: impl Fn(PaneId) -> Option<u64>) -> bool {
         let before = self.asks.len();
-        self.asks.retain(|a| reads(a.pane) == Some(a.doc));
+        self.asks
+            .retain(|a| matches!(a.anchor, Anchor::Text(_)) || reads(a.pane) == Some(a.doc));
         self.asks.len() != before
     }
 

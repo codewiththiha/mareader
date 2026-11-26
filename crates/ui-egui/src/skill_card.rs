@@ -41,6 +41,12 @@ pub fn in_view(
     panes: &[(PaneId, Rect)],
     docs: DocumentsView<'_>,
 ) -> Option<(Rect, Rect)> {
+    if docs
+        .reading(ask.pane)
+        .is_none_or(|r| r.doc.get() != ask.doc)
+    {
+        return None;
+    }
     let room = panes
         .iter()
         .find(|(p, _)| *p == ask.pane)
@@ -57,15 +63,24 @@ pub fn show(
     out: &mut Commands,
 ) {
     let t = Tokens::get(ctx);
+    crate::skill_outline::show(ctx, asks, panes, docs);
     for ask in asks {
         let Some((at, room)) = in_view(ask, panes, docs) else {
             continue;
         };
+        if !ask.open {
+            if ask.answer.landed() && matches!(ask.anchor, Anchor::Text(_)) {
+                indicator(ctx, ask, at, room, out);
+            }
+            continue;
+        }
         let key = mareader_engine::activity::Key::Skill {
             pane: ask.pane,
             ask: ask.id,
         };
-        crate::activity::seen::watch(ctx, key, (room, at));
+        if matches!(ask.anchor, Anchor::Spot { .. }) || ask.answer.landed() {
+            crate::activity::seen::watch(ctx, key, (room, at));
+        }
         let chars = ask.asked_chars().max(ask.answer.text().chars().count());
         let bubble = Bubble {
             id: Id::new(("skill-card", ask.id.0)),
@@ -78,6 +93,25 @@ pub fn show(
         };
         bubble.show(ctx, &t, |ui, cap| card(ui, ask, cap, &t, out));
     }
+}
+
+/// A closed answer can be opened again at its selection.
+fn indicator(ctx: &Context, ask: &Ask, at: Rect, room: Rect, out: &mut Commands) {
+    let point = egui::pos2(
+        (at.right() + 4.0).clamp(room.left(), (room.right() - 24.0).max(room.left())),
+        (at.top() - 4.0).clamp(room.top(), (room.bottom() - 24.0).max(room.top())),
+    );
+    crate::z_order::area(
+        ctx,
+        crate::z_order::Tier::PageCard,
+        Id::new(("skill-indicator", ask.id.0)),
+    )
+    .fixed_pos(point)
+    .show(ctx, |ui| {
+        if widgets::small_icon_button(ui, Icon::Ai, "Open selection AI answer").clicked() {
+            out.push(Sent::Engine(Command::Skill(Action::Show(ask.id))));
+        }
+    });
 }
 
 /// Where the card points, on screen: the asked text, or the page spot.
@@ -128,6 +162,24 @@ fn header(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                 if close.clicked() {
                     out.push(Sent::Engine(Command::Skill(Action::Close(ask.id))));
                 }
+                if matches!(ask.anchor, Anchor::Text(_)) {
+                    let label = match (ask.pinned, ask.pin_status) {
+                        (None, _) => "Pin answer",
+                        (Some(_), mareader_engine::library::SaveStatus::Pending) => {
+                            "Saving answer…"
+                        }
+                        (Some(_), mareader_engine::library::SaveStatus::Failed) => {
+                            "Save failed · unpin answer"
+                        }
+                        (Some(_), mareader_engine::library::SaveStatus::Saved) => "Unpin answer",
+                    };
+                    if widgets::icon_button(ui, Icon::Pin, label, ask.pinned.is_some()).clicked() {
+                        out.push(Sent::Engine(Command::Skill(Action::Pin(ask.id))));
+                    }
+                    if widgets::small_icon_button(ui, Icon::Remove, "Remove answer").clicked() {
+                        out.push(Sent::Engine(Command::Skill(Action::Remove(ask.id))));
+                    }
+                }
             });
         });
     });
@@ -139,6 +191,12 @@ fn body(ui: &mut Ui, ask: &Ask, t: &Tokens) {
         Answer::Waiting => shimmer(ui, t),
         Answer::Partial(text) | Answer::Ready(text) => {
             crate::shaped::label(ui, text.trim(), size, t.ink);
+        }
+        Answer::Interrupted => {
+            ui.label(
+                RichText::new("The app closed before this answer arrived. Try again.")
+                    .color(t.muted),
+            );
         }
         Answer::Failed(failure) => {
             ui.horizontal_wrapped(|ui| {
@@ -163,6 +221,7 @@ fn footer(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                         Some(("Ask again", false))
                     }
                     Answer::Failed(f) if f.why.retry() => Some(("Try again", true)),
+                    Answer::Interrupted => Some(("Try again", true)),
                     _ => None,
                 };
                 if let Some((label, strong)) = again
@@ -175,7 +234,7 @@ fn footer(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                     let said = match &ask.answer {
                         Answer::Waiting | Answer::Partial(_) => "Asking AI…",
                         Answer::Ready(_) => ask.by.as_str(),
-                        Answer::Failed(_) => "",
+                        Answer::Failed(_) | Answer::Interrupted => "",
                     };
                     let label = RichText::new(said).size(t.text_small).color(t.muted);
                     ui.add(egui::Label::new(label).truncate());
