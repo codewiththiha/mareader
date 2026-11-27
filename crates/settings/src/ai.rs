@@ -222,7 +222,7 @@ impl ModelPreset {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ExplainTask {
-    /// A tag of `mareader_dict::LANGUAGES`; none: the book's language.
+    /// A catalog tag; none follows the dictionary default, or English.
     pub language: Option<String>,
 }
 
@@ -268,7 +268,7 @@ pub struct SummarizeTask {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PageStart {
-    /// Offers This page and Continuous.
+    /// A legacy setting; page actions now treat it as a single page.
     #[default]
     Ask,
     Page,

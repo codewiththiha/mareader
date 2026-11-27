@@ -166,6 +166,8 @@ fn the_study_tab_comes_with_an_ai_or_a_dictionary() {
     assert!(!choice, "one writer, no choice");
     let slider = h.query_by_label("Reading level").is_some();
     assert!(!slider, "Vocabulary sets the level");
+    h.get_by_label("About Mode").click();
+    h.run();
     let level = h.query_by_label_contains("Uses your Vocabulary level");
     assert!(level.is_some(), "the tab names the level it uses");
 }
@@ -260,4 +262,51 @@ fn turning_off_from_the_deck_asks_first() -> Out {
     h.run_steps(4);
     assert!(!on(&h), "the answer turns study mode off");
     Ok(())
+}
+
+#[test]
+fn writer_sizes_belong_to_models_and_do_not_select_them() {
+    use mareader_settings::{Provider, TaskId};
+    let (words, packs) = shelves();
+    let mut h = levels_reader(words.path(), Some(packs.path()));
+    h.dial(|s| {
+        s.ai.presets.clear();
+        let first = s.ai.add_preset(Provider::Ollama, "first");
+        let second = s.ai.add_preset(Provider::Ollama, "second");
+        s.ai.tasks.choose(TaskId::Explain, Some(first));
+        s.ai.tasks.choose(TaskId::StudyCards, Some(first));
+        if let Some(p) = s.ai.presets.iter_mut().find(|p| p.id == second) {
+            p.name = "A very long second model name that should not widen this menu".into();
+        }
+    });
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Study)));
+    h.run();
+    scroll(&mut h, 1000.0);
+    h.run();
+    h.get_by_label("Study cards").click();
+    h.run();
+    h.get_by_label("More cards per request for Ollama · first")
+        .click();
+    h.run();
+    assert!(
+        h.query_by_label("More cards per request for Ollama · first")
+            .is_some(),
+        "menu stays open"
+    );
+    let ai = &h.state().settings().ai;
+    assert_eq!(ai.presets[0].cards_per_request, 11);
+    assert_eq!(ai.presets[1].cards_per_request, 10);
+    assert_eq!(ai.tasks.choice(TaskId::StudyCards), Some(ai.presets[0].id));
+    h.event(Event::Text("second".into()));
+    h.run();
+    assert!(h.query_by_label("Find a model").is_some());
+    assert!(
+        h.query_by_label("More cards per request for Ollama · first")
+            .is_none()
+    );
+    h.key_press(egui::Key::Enter);
+    h.run();
+    let ai = &h.state().settings().ai;
+    assert_eq!(ai.tasks.choice(TaskId::StudyCards), Some(ai.presets[1].id));
 }

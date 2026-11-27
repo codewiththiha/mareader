@@ -21,6 +21,7 @@ mod gpu;
 mod jobs;
 mod keys;
 mod library;
+mod library_missing;
 mod link_peek;
 #[cfg(not(target_arch = "wasm32"))]
 mod lookup_ai;
@@ -30,6 +31,7 @@ mod option_keys;
 mod organize;
 mod page_ai;
 mod page_groups;
+mod page_translate;
 mod pages;
 mod panel;
 mod pronunciation;
@@ -38,7 +40,14 @@ mod read_aloud_panes;
 mod reading;
 mod search;
 mod selection;
+mod selection_menu;
+mod selection_translate;
+mod settings_dictionary;
+mod settings_search;
 mod shell;
+mod sidebar_edge;
+mod sidebar_toggle;
+mod skill_indicators;
 mod skills;
 mod space;
 mod space_notes;
@@ -53,6 +62,7 @@ mod study_mode;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod study_recall;
 mod thumb_picks;
+mod toast_actions;
 mod updates;
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

@@ -5,7 +5,7 @@ use egui::{Button, RichText, Ui};
 use mareader_settings::{CefrLevel, Settings, StudyModeSettings};
 use mareader_study::mode::{MAX_PAGES, Mode, Source, Unit};
 
-use super::{choices, divider, group, note, row, section, switch_row};
+use super::{choices, divider, group, row, section, section_help, switch_row};
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::widgets;
@@ -21,8 +21,15 @@ const SECONDS: (&str, &str) = (" s", " s");
 const BARE: (&str, &str) = ("", "");
 
 /// The tab, given who could write the cards: an AI, a dictionary.
-pub fn tab(ui: &mut Ui, s: &mut Settings, (ai, dict): (bool, bool), out: &mut Commands) {
-    section(ui, "Mode");
+pub fn tab(
+    ui: &mut Ui,
+    s: &mut Settings,
+    (ai, dict): (bool, bool),
+    #[cfg(not(target_arch = "wasm32"))] board: Option<&mareader_assist::Board>,
+    out: &mut Commands,
+) {
+    let level = level(s.study.cefr.level);
+    section_help(ui, "Mode", &[("", &level)]);
     group(ui, |ui| {
         let hint = "The one the page menu's Study switch turns on";
         let m = &mut s.study.mode;
@@ -30,18 +37,16 @@ pub fn tab(ui: &mut Ui, s: &mut Settings, (ai, dict): (bool, bool), out: &mut Co
             choices(ui, &mut m.mode, &Mode::ALL, Mode::label);
         });
     });
-    note(ui, &level(s.study.cefr.level));
     batches(ui, &mut s.study.mode);
     proactive(ui, &mut s.study.mode, ai && dict);
-    section(ui, "Reactive");
+    section_help(ui, "Reactive", &[("", ANY_LANGUAGE)]);
     group(ui, |ui| {
         let hint = "After a correct answer; off memorizes it at once";
         let ask = &mut s.study.mode.ask_memorize;
         switch_row(ui, "Ask before adding to memorized", hint, ask);
     });
-    note(ui, ANY_LANGUAGE);
     #[cfg(not(target_arch = "wasm32"))]
-    model(ui, &mut s.ai);
+    model(ui, &mut s.ai, board);
     space(ui, out);
 }
 
@@ -116,23 +121,31 @@ fn proactive(ui: &mut Ui, m: &mut StudyModeSettings, both: bool) {
 /// Study's own models and language; each follows the AI Dictionary's unset.
 /// With no model set up there is nothing to pick.
 #[cfg(not(target_arch = "wasm32"))]
-fn model(ui: &mut Ui, ai: &mut mareader_settings::AiSettings) {
+fn model(
+    ui: &mut Ui,
+    ai: &mut mareader_settings::AiSettings,
+    board: Option<&mareader_assist::Board>,
+) {
     use super::ai::{Home, model_row, placed};
-    const SAME: &str = "Same as AI Dictionary";
+    const SAME: &str = "Same as Dictionary";
     if ai.presets.is_empty() {
         return;
     }
+    let apple = ai
+        .model(mareader_settings::TaskId::StudyCards)
+        .is_some_and(|p| p.provider == mareader_settings::Provider::Apple);
+    let state = board.and_then(|b| b.apple.ready()).filter(|_| apple);
+    let speaks = |tag: &str| state.and_then(|s| s.speaks(tag));
     section(ui, "AI");
     group(ui, |ui| {
         for task in placed(Home::Study) {
             model_row(ui, ai, task);
             divider(ui);
         }
-        let hint = "AI decks write the meaning and feedback in it; synonyms and examples \
-                    stay in English. Dictionary decks use Dictionary › Default language";
+        let hint = "AI decks write meanings and feedback in it; synonyms and examples stay \
+                    in English. Same as Dictionary uses its default, or English";
         row(ui, "Cards in", hint, |ui| {
             let language = &mut ai.tasks.study.language;
-            let speaks = |_: &str| None::<bool>;
             super::ai::language_picker(ui, ("study-language", SAME), language, &speaks);
         });
     });

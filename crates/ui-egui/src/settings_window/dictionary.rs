@@ -7,7 +7,7 @@ use mareader_settings::{DictionaryOpens, DictionarySettings};
 
 use super::downloads::{Buttons, muted, progress};
 use super::{
-    choice_row, divider, fold_open, fold_row, folded, group, note, row, section, switch_row,
+    choice_row, divider, fold_open, fold_row, folded, group, note, row, section_help, switch_row,
 };
 use crate::dict::{count, megabytes};
 use crate::icons::Icon;
@@ -22,19 +22,72 @@ pub const ELSEWHERE: &str = "AI writes Explain's meanings in AI › Meaning in, 
                              decks in Study mode › Cards in.";
 /// The fold of packs not on this device, beside some that are.
 pub const MORE_LANGUAGES: &str = "More languages";
+/// The fold for packs already on this device.
+pub const DOWNLOADED_LANGUAGES: &str = "Downloaded languages";
 /// The same fold while no pack is on this device.
 pub const ALL_LANGUAGES: &str = "Available languages";
 
 pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mut Commands) {
-    section(ui, "Language packs");
+    section_help(
+        ui,
+        "Language packs",
+        &[(
+            "",
+            "Packs work offline once downloaded. A paused download resumes where it stopped.",
+        )],
+    );
+    packs(ui, dict, out);
+    if !dict.attached() {
+        note(ui, "Downloads need the desktop app.");
+    }
+    ai_dictionary(ui, dict, out);
+    section_help(
+        ui,
+        "In the reader",
+        &[("", "The Dictionary button and Cmd/Ctrl+Shift+D open it so.")],
+    );
+    group(ui, |ui| {
+        for (i, (choice, title, detail)) in OPENS.into_iter().enumerate() {
+            if i > 0 {
+                divider(ui);
+            }
+            if choice_row(ui, title, detail, s.opens == choice) {
+                s.opens = choice;
+            }
+        }
+    });
+    lookup_card(ui, s, dict);
+    saying(ui, s);
+}
+
+fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let mut packs: Vec<&'static Pack> = PACKS.iter().collect();
     packs.sort_by_key(|p| language(p.target));
     // Downloading counts as here, so its progress never hides in the fold.
-    let (here, more): (Vec<_>, Vec<_>) =
+    let (here, more): (Vec<&'static Pack>, Vec<&'static Pack>) =
         (packs.into_iter()).partition(|p| dict.attached() && *dict.state(p) != State::Absent);
+    let (ready, active): (Vec<&'static Pack>, Vec<&'static Pack>) = here
+        .iter()
+        .copied()
+        .partition(|pack| matches!(dict.state(pack), State::Ready));
     group(ui, |ui| {
-        for (i, &pack) in here.iter().enumerate() {
-            if i > 0 {
+        if !ready.is_empty() {
+            let id = egui::Id::new("dict-downloaded-languages");
+            if ui.data(|d| d.get_temp::<bool>(id)).is_none() {
+                ui.data_mut(|d| d.insert_temp(id, true));
+            }
+            let detail = format!("{} downloaded", ready.len());
+            if fold_row(ui, id, (DOWNLOADED_LANGUAGES, &detail)) {
+                folded(ui, |ui| {
+                    for &pack in &ready {
+                        divider(ui);
+                        pack_row(ui, pack, dict, out);
+                    }
+                });
+            }
+        }
+        for (i, &pack) in active.iter().enumerate() {
+            if i > 0 || !ready.is_empty() {
                 divider(ui);
             }
             pack_row(ui, pack, dict, out);
@@ -71,29 +124,6 @@ pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mu
             }
         });
     });
-    if dict.attached() {
-        note(
-            ui,
-            "Packs work offline once downloaded. A paused download resumes where it stopped.",
-        );
-    } else {
-        note(ui, "Downloads need the desktop app.");
-    }
-    ai_dictionary(ui, dict, out);
-    section(ui, "In the reader");
-    group(ui, |ui| {
-        for (i, (choice, title, detail)) in OPENS.into_iter().enumerate() {
-            if i > 0 {
-                divider(ui);
-            }
-            if choice_row(ui, title, detail, s.opens == choice) {
-                s.opens = choice;
-            }
-        }
-    });
-    note(ui, "The Dictionary button and Cmd/Ctrl+Shift+D open it so.");
-    lookup_card(ui, s, dict);
-    saying(ui, s);
 }
 
 /// The AI dictionary's languages, each cleared on a second press.
@@ -103,7 +133,9 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
         return;
     }
     langs.sort_by_key(|l| language(l));
-    section(ui, "AI dictionary");
+    let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
+               them; cards and decks then ask the AI again.";
+    section_help(ui, "AI dictionary", &[("", why)]);
     group(ui, |ui| {
         for (i, lang) in langs.iter().enumerate() {
             if i > 0 {
@@ -112,9 +144,6 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
             ai_row(ui, lang, out);
         }
     });
-    let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
-               them; cards and decks then ask the AI again.";
-    note(ui, why);
 }
 
 /// One AI dictionary language: Clear, then Clear for good or Keep.
@@ -144,20 +173,25 @@ fn ai_row(ui: &mut Ui, lang: &str, out: &mut Commands) {
 
 /// Whether other languages' voices say their words.
 fn saying(ui: &mut Ui, s: &mut DictionarySettings) {
-    section(ui, "Saying words");
+    section_help(
+        ui,
+        "Saying words",
+        &[(
+            "",
+            "Only voices of the engine in use. Each may sound unlike yours.",
+        )],
+    );
     group(ui, |ui| {
         let hint = "A word in another language is said by a voice downloaded for it";
         switch_row(ui, "Use other languages' voices", hint, &mut s.other_voices);
     });
-    note(
-        ui,
-        "Only voices of the engine in use. Each may sound unlike yours.",
-    );
 }
 
 /// The card's language, near matches and which dictionary leads.
 fn lookup_card(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService) {
-    section(ui, "Lookup card");
+    let why = "The card answers in this language. A language is offered once its pack is \
+               downloaded, or once the AI dictionary keeps a meaning in it.";
+    section_help(ui, "Lookup card", &[("", why), ("", ELSEWHERE)]);
     group(ui, |ui| {
         let langs = dict.languages();
         default_language(ui, s, &langs);
@@ -168,10 +202,6 @@ fn lookup_card(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService) {
         let hint = "Meanings AI wrote on this computer show before the packs' rows";
         switch_row(ui, "AI dictionary first", hint, &mut s.ai_first);
     });
-    let why = "The card answers in this language. A language is offered once its pack is \
-               downloaded, or once the AI dictionary keeps a meaning in it.";
-    note(ui, why);
-    note(ui, ELSEWHERE);
 }
 
 /// A pack named by its language; buttons keep the full "English → X".
@@ -247,22 +277,21 @@ fn default_language(ui: &mut Ui, s: &mut DictionarySettings, offered: &[String])
         "Lookup cards, word lists and dictionary decks answer in it",
         |ui| {
             ui.add_enabled_ui(!offered.is_empty(), |ui| {
-                widgets::combo("dict-default-lang")
-                    .width(180.0)
-                    .selected_text(shown)
-                    .show_ui(ui, |ui| {
-                        if ui.selectable_label(chosen.is_none(), "Automatic").clicked() {
-                            s.default_lang = None;
-                        }
-                        for l in offered {
-                            if ui
-                                .selectable_label(chosen == Some(l.as_str()), language(l))
-                                .clicked()
-                            {
-                                s.default_lang = Some(l.clone());
-                            }
-                        }
-                    });
+                let mut selected = chosen.map(str::to_owned);
+                let before = selected.clone();
+                let mut items = vec![(None, "Automatic".to_owned())];
+                items.extend(offered.iter().map(|tag| (Some(tag.clone()), language(tag))));
+                crate::dropdown::select(
+                    ui,
+                    egui::Id::new("dict-default-lang"),
+                    shown,
+                    180.0,
+                    &mut selected,
+                    &items,
+                );
+                if selected != before {
+                    s.default_lang = selected;
+                }
             });
         },
     );

@@ -13,8 +13,14 @@ pub enum Gloss {
     LookUp,
     /// Note was pressed on the pane's selection.
     Note,
-    /// A skill from Ask AI's list, on the pane's selection.
+    /// A skill from the selection menu.
     Skill(mareader_settings::Skill),
+    /// Translate the selection into this language.
+    Translate(String),
+    /// Translate with the effective target without setting an override.
+    TranslateCurrent(String),
+    /// Open settings to add or edit skills.
+    ManageSkills,
     /// Read aloud was pressed: the selection alone is read.
     ReadAloud,
     /// The read-aloud pin rested, or was clicked: read from it.

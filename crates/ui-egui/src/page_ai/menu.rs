@@ -12,21 +12,21 @@ use egui::{
     Context, Frame, Id, Key, Margin, Modifiers, Pos2, Rect, RichText, ScrollArea, Stroke, Ui, Vec2,
     pos2, vec2,
 };
-use mareader_dict::LANGUAGES;
 use mareader_engine::command::Command;
 use mareader_engine::page_ai::ledger::Ledger;
 use mareader_engine::page_ai::{Action, How, Slot};
 use mareader_engine::settings::Tab;
 use mareader_library::Library;
-use mareader_settings::{AiSettings, PageStart, PageTask, language_name};
+use mareader_settings::{AiSettings, PageTask};
 use mareader_workspace::PaneId;
 
 /// The language search field, for screen readers and tests.
+mod continuous;
 mod rows;
 use rows::aloud_row;
 pub use rows::offer_accent;
 
-pub const FIND: &str = "Find a language";
+pub const FIND: &str = crate::language_menu::FIND;
 
 const WIDTH: f32 = widgets::GROUPED_MENU_W;
 const BUBBLE_WIDTH: f32 = widgets::MENU_W;
@@ -139,7 +139,6 @@ impl PageAiUi {
             close = match step.clone() {
                 Step::Tasks => self.tasks(ui, ledger, &m, ai, &mut step, out),
                 Step::Languages => self.languages(ui, &m, ai, &mut step, out),
-                Step::How(task, tag) => self.how(ui, &m, (task, tag), &mut step, out),
             };
         });
         match (close, &mut self.menu) {
@@ -155,42 +154,39 @@ impl PageAiUi {
         rect
     }
 
-    /// The task as asked, or the next step when it should ask how.
+    /// Starts a page or picked pages without a second settings-dependent step.
     fn ask(
         m: &Menu,
-        ai: &AiSettings,
-        (task, tag): (PageTask, Option<String>),
-        step: &mut Step,
+        task: PageTask,
+        tag: Option<String>,
+        manual: bool,
+        continuous: bool,
         out: &mut Commands,
     ) -> bool {
-        // Picked pages are asked as they are, in groups.
         if !m.pages.is_empty() {
-            out.push(Sent::Engine(Command::PageAi(Action::RunPages {
-                pane: m.pane,
-                pages: m.pages.clone(),
-                task,
-                tag,
-            })));
+            let action = match (task, tag, manual) {
+                (PageTask::Translate, Some(tag), false) => Action::TranslatePagesCurrent {
+                    pane: m.pane,
+                    pages: m.pages.clone(),
+                    tag,
+                },
+                (task, tag, _) => Action::RunPages {
+                    pane: m.pane,
+                    pages: m.pages.clone(),
+                    task,
+                    tag,
+                },
+            };
+            out.push(Sent::Engine(Command::PageAi(action)));
             return true;
         }
-        let start = match task {
-            PageTask::Summarize => PageStart::Page,
-            PageTask::Translate => ai.tasks.translate.start,
-            PageTask::Simplify => ai.tasks.simplify.start,
-        };
-        let continuous = match start {
-            PageStart::Ask => {
-                *step = Step::How(task, tag);
-                return false;
-            }
-            PageStart::Page => false,
-            PageStart::Continuous => true,
-        };
         let how = How {
             continuous,
             remember: false,
         };
-        out.push(Sent::Engine(Command::PageAi(action(m, task, tag, how))));
+        out.push(Sent::Engine(Command::PageAi(action(
+            m, task, tag, how, manual,
+        ))));
         true
     }
 
@@ -211,7 +207,7 @@ impl PageAiUi {
         ledger: &Ledger,
         m: &Menu,
         ai: &AiSettings,
-        step: &mut Step,
+        _step: &mut Step,
         out: &mut Commands,
     ) -> bool {
         let t = Tokens::get(ui.ctx());
@@ -270,69 +266,39 @@ impl PageAiUi {
             1 => "1 page".to_owned(),
             n => format!("{n} pages"),
         };
-        // A task set to go on as one reads says so beside it.
-        let hint = |s| (s == PageStart::Continuous && !group).then_some("Continuous");
         let summarize = format!("Summarize {what}");
         if widgets::menu_row(ui, Icon::Summarize, &summarize, None, false).clicked() {
-            return Self::ask(m, ai, (PageTask::Summarize, None), step, out);
+            return Self::ask(m, PageTask::Summarize, None, false, false, out);
         }
-        let translate_hint = hint(ai.tasks.translate.start);
-        let mut recent: Vec<(String, String)> = ai
-            .tasks
-            .translate
-            .recent
-            .iter()
-            .filter_map(|tag| language_name(tag).map(|name| (tag.clone(), name.to_owned())))
-            .take(5)
-            .collect();
-        if let Some(tag) = ai.tasks.translate.language.as_deref()
-            && !recent.iter().any(|(r, _)| r == tag)
-            && let Some(name) = language_name(tag)
+        let choices = crate::language_menu::offered(ui.ctx());
+        let current = choices
+            .current
+            .as_deref()
+            .and_then(mareader_settings::language_name);
+        let to = format!("Translate {what}…");
+        let mut translate = ai.tasks.translate.start == mareader_settings::PageStart::Continuous;
+        let shown = continuous::translate(
+            ui,
+            &choices,
+            self.menu_rect,
+            (&to, current),
+            group,
+            &mut translate,
+            out,
+        );
+        if let Some(tag) = shown.picked {
+            return Self::ask(m, PageTask::Translate, Some(tag), true, translate, out);
+        }
+        if shown.row.clicked()
+            && let Some(tag) = choices.current.clone()
         {
-            recent.insert(0, (tag.to_owned(), name.to_owned()));
+            return Self::ask(m, PageTask::Translate, Some(tag), false, translate, out);
         }
-        if recent.is_empty() {
-            let to = format!("Translate {what}…");
-            if widgets::menu_row_chevron(ui, Icon::Translate, &to, translate_hint).clicked() {
-                *step = Step::Languages;
-            }
-        } else {
-            let current = ai.tasks.translate.language.as_deref();
-            let current_name = current.and_then(language_name).or(translate_hint);
-            let to = format!("Translate {what}");
-            let mut chosen = None;
-            let mut more = false;
-            widgets::submenu_row(ui, Icon::Translate, &to, current_name, 188.0, |ui| {
-                widgets::menu_section(ui, None, "Recent");
-                for (tag, name) in &recent {
-                    if widgets::menu_check_row(ui, name, current == Some(tag.as_str())).clicked() {
-                        chosen = Some(tag.clone());
-                        ui.close();
-                    }
-                }
-                widgets::menu_rule(ui);
-                if widgets::menu_row(ui, Icon::Translate, "More languages…", None, false).clicked()
-                {
-                    more = true;
-                    ui.close();
-                }
-            });
-            if let Some(tag) = chosen {
-                return Self::ask(m, ai, (PageTask::Translate, Some(tag)), step, out);
-            }
-            if more {
-                *step = Step::Languages;
-                return false;
-            }
-        }
-        let simplify = hint(ai.tasks.simplify.start);
         let label = format!("Simplify {what}");
-        let simplify = widgets::menu_row(ui, Icon::Simplify, &label, simplify, false);
-        if simplify
-            .on_hover_text("Rewrites the text in plain English")
-            .clicked()
-        {
-            return Self::ask(m, ai, (PageTask::Simplify, None), step, out);
+        let mut simplify = ai.tasks.simplify.start == mareader_settings::PageStart::Continuous;
+        let row = continuous::simplify(ui, self.menu_rect, &label, group, &mut simplify, out);
+        if row.clicked() {
+            return Self::ask(m, PageTask::Simplify, None, false, simplify, out);
         }
         if group {
             return false;
@@ -362,72 +328,12 @@ impl PageAiUi {
         false
     }
 
-    /// This page, or on as the reader reads; true once one is picked.
-    fn how(
-        &mut self,
-        ui: &mut Ui,
-        m: &Menu,
-        (task, tag): (PageTask, Option<String>),
-        step: &mut Step,
-        out: &mut Commands,
-    ) -> bool {
-        let t = Tokens::get(ui.ctx());
-        let title = match (&task, tag.as_deref()) {
-            (PageTask::Translate, Some(tag)) => {
-                format!("Translate to {}", language_name(tag).unwrap_or(tag))
-            }
-            (PageTask::Translate, None) => "Translate".to_owned(),
-            (PageTask::Simplify, _) => "Simplify".to_owned(),
-            (PageTask::Summarize, _) => "Summarize".to_owned(),
-        };
-        if widgets::menu_row(ui, Icon::ChevronLeft, &title, None, false).clicked() {
-            *step = Step::Tasks;
-            return false;
-        }
-        widgets::menu_rule(ui);
-        let remember = self.remember;
-        let how = |continuous| How {
-            continuous,
-            remember,
-        };
-        let page = widgets::menu_row(ui, Icon::Book, "This page", None, false);
-        if page.clicked() {
-            out.push(Sent::Engine(Command::PageAi(action(
-                m,
-                task,
-                tag,
-                how(false),
-            ))));
-            return true;
-        }
-        let tip = "Does each page as you read on, a few pages ahead";
-        let on = widgets::menu_row(ui, Icon::Repeat, "Continuous", None, false);
-        if on.on_hover_text(tip).clicked() {
-            out.push(Sent::Engine(Command::PageAi(action(
-                m,
-                task,
-                tag,
-                how(true),
-            ))));
-            return true;
-        }
-        widgets::menu_rule(ui);
-        ui.horizontal(|ui| {
-            ui.add_space(ui.spacing().button_padding.x);
-            let label = RichText::new("Remember my choice").size(t.text_small);
-            widgets::checkbox(ui, &mut self.remember, label)
-                .on_hover_text("Change it later in Settings › AI");
-        });
-        ui.add_space(2.0);
-        false
-    }
-
     /// Every language, recent ones first; true once one is picked.
     fn languages(
         &mut self,
         ui: &mut Ui,
         m: &Menu,
-        ai: &AiSettings,
+        _ai: &AiSettings,
         step: &mut Step,
         out: &mut Commands,
     ) -> bool {
@@ -446,46 +352,26 @@ impl PageAiUi {
         }
         ui.add_space(2.0);
         let find = self.filter.trim().to_lowercase();
-        let matches = |tag: &str, name: &str| {
-            find.is_empty()
-                || name.to_lowercase().contains(&find)
-                || tag.to_lowercase().starts_with(&find)
-        };
-        let recent: Vec<&str> = match find.is_empty() {
-            true => ai
-                .tasks
-                .translate
-                .recent
-                .iter()
-                .map(String::as_str)
-                .collect(),
-            false => Vec::new(),
-        };
-        let all: Vec<(&str, &str)> = LANGUAGES
+        let choices = crate::language_menu::offered(ui.ctx());
+        let all: Vec<_> = choices
+            .items
             .iter()
-            .map(|l| (l.tag, l.name))
-            .filter(|(tag, name)| matches(tag, name))
+            .filter(|(tag, name)| {
+                find.is_empty()
+                    || name.to_lowercase().contains(&find)
+                    || tag.to_lowercase().starts_with(&find)
+            })
             .collect();
-        let current = ai.tasks.translate.language.as_deref();
         let mut picked = None;
         if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-            picked = all.first().map(|(tag, _)| (*tag).to_owned());
+            picked = all.first().map(|(tag, _)| tag.clone());
         }
         ScrollArea::vertical().max_height(LIST_H).show(ui, |ui| {
-            for tag in &recent {
-                let Some(name) = language_name(tag) else {
-                    continue;
-                };
-                if widgets::menu_check_row(ui, name, current == Some(*tag)).clicked() {
-                    picked = Some((*tag).to_owned());
-                }
-            }
-            if !recent.is_empty() {
-                widgets::menu_rule(ui);
-            }
             for (tag, name) in &all {
-                if widgets::menu_check_row(ui, name, current == Some(*tag)).clicked() {
-                    picked = Some((*tag).to_owned());
+                if widgets::menu_check_row(ui, name, choices.current.as_ref() == Some(tag))
+                    .clicked()
+                {
+                    picked = Some(tag.clone());
                 }
             }
             if all.is_empty() {
@@ -495,7 +381,14 @@ impl PageAiUi {
         let Some(tag) = picked else {
             return false;
         };
-        Self::ask(m, ai, (PageTask::Translate, Some(tag)), step, out)
+        Self::ask(
+            m,
+            PageTask::Translate,
+            Some(tag),
+            true,
+            _ai.tasks.translate.start == mareader_settings::PageStart::Continuous,
+            out,
+        )
     }
 
     fn bubble_menu(
@@ -738,16 +631,22 @@ fn page_popup(
 }
 
 /// The action a menu choice makes.
-fn action(m: &Menu, task: PageTask, tag: Option<String>, how: How) -> Action {
+fn action(m: &Menu, task: PageTask, tag: Option<String>, how: How, manual: bool) -> Action {
     let (pane, page) = (m.pane, m.page);
-    match (task, tag) {
-        (PageTask::Translate, Some(tag)) => Action::Translate {
+    match (task, tag, manual) {
+        (PageTask::Translate, Some(tag), false) => Action::TranslateCurrent {
             pane,
             page,
             tag,
             how,
         },
-        (task, _) => Action::Run {
+        (PageTask::Translate, Some(tag), true) => Action::Translate {
+            pane,
+            page,
+            tag,
+            how,
+        },
+        (task, _, _) => Action::Run {
             pane,
             page,
             task,

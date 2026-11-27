@@ -14,7 +14,7 @@ use crate::backend::Backend;
 use crate::dispatch::Dispatcher;
 use crate::retry;
 use crate::running::{Running, Say, start};
-use crate::skill::{SkillTask, rule};
+use crate::skill::{SkillTask, rule_for};
 
 impl Assist {
     /// Who answers skills, on the settings followed when each starts.
@@ -36,7 +36,17 @@ impl Skiller for AiSkills {
     fn run(&self, ask: SkillAsk) -> Box<SkillJob> {
         let now = self.0.followed();
         let skill = Skill::parse(&ask.skill);
-        let rule = skill.and_then(|s| rule(&now.ai, s));
+        let tag = (skill == Some(Skill::Builtin(mareader_settings::PageTask::Translate)))
+            .then(|| {
+                Some(
+                    ask.language
+                        .clone()
+                        .or_else(|| now.ai.tasks.translate.language.clone())
+                        .unwrap_or_else(|| "en".to_owned()),
+                )
+            })
+            .flatten();
+        let rule = skill.and_then(|s| rule_for(&now.ai, s, ask.language.as_deref()));
         let route = skill.map(|s| now.skill_route(s)).unwrap_or_default();
         let failed = match (&rule, route.is_empty()) {
             (None, _) => Some(Failure::detailed(
@@ -66,7 +76,7 @@ impl Skiller for AiSkills {
             }
         };
         let who = now.asker(TaskId::SelectionAi);
-        let job: Running<String> = self.0.dispatch().ask(who, route, step);
+        let job: Running<String> = self.0.dispatch().ask_in(who, route, tag, step);
         Box::new(job)
     }
 }

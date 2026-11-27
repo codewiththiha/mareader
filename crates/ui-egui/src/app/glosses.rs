@@ -132,7 +132,6 @@ impl MareaderApp {
             ctx.request_repaint();
         }
     }
-
     fn gloss_events(&mut self, ctx: &Context, out: &mut Commands) {
         for (pane, gloss) in self.ui.documents.take_gloss() {
             if study_gloss(&gloss) {
@@ -142,14 +141,27 @@ impl MareaderApp {
             }
         }
     }
-
     fn study_gloss(&mut self, ctx: &Context, out: &mut Commands, pane: PaneId, gloss: Gloss) {
         match gloss {
             Gloss::Explain => out.push(Sent::Engine(Command::Explain(pane))),
             Gloss::LookUp => out.push(Sent::Engine(Command::LookUp(pane))),
             Gloss::Note => out.push(Sent::Engine(Command::Note(pane))),
+            Gloss::ManageSkills => out.push(Sent::Engine(Command::OpenSettings(
+                mareader_engine::settings::Tab::Skills,
+            ))),
             Gloss::Skill(skill) => {
                 let run = mareader_engine::skills::Action::Run { pane, skill };
+                out.push(Sent::Engine(Command::Skill(run)));
+            }
+            Gloss::TranslateCurrent(tag) => {
+                let run = mareader_engine::skills::Action::Translate { pane, tag };
+                out.push(Sent::Engine(Command::Skill(run)));
+            }
+            Gloss::Translate(tag) => {
+                let mut ai = self.settings().ai.clone();
+                ai.tasks.translate.pick(&tag);
+                let _ = self.set_field("ai", ai);
+                let run = mareader_engine::skills::Action::Translate { pane, tag };
                 out.push(Sent::Engine(Command::Skill(run)));
             }
             Gloss::ReadAloud => {
@@ -251,27 +263,6 @@ impl MareaderApp {
             _ => {}
         }
     }
-
-    fn poll_services(&mut self, ctx: &Context) {
-        let docs = self.ui.documents.as_view(self.session.documents());
-        for (pane, _) in &self.ui.pane_rects {
-            if docs.sheets(*pane).is_empty() {
-                self.ui.study.hold(*pane);
-            }
-        }
-        let ai_look = self.settings().ai.clone();
-        crate::study::offer_skills(ctx, &ai_look.tasks.skills.custom);
-        if let Some(answerers) = self.ui.ai.follow(&ai_look) {
-            self.session.study_set_ai(answerers);
-        }
-        self.take_organized();
-        #[cfg(not(target_arch = "wasm32"))]
-        for toast in self.ui.ai.waiting() {
-            self.ui.toasts.push(toast);
-        }
-        self.tick_session(ctx);
-    }
-
     fn show_study(
         &mut self,
         ctx: &Context,
@@ -398,6 +389,7 @@ impl MareaderApp {
             (attached, ai_ready, languages),
             (&self.ui.pane_rects, heard),
             pane_info,
+            |pane, anchor| docs.lookup_anchor(pane, anchor),
             out,
         );
     }
@@ -410,6 +402,9 @@ fn study_gloss(gloss: &Gloss) -> bool {
             | Gloss::LookUp
             | Gloss::Note
             | Gloss::Skill(_)
+            | Gloss::Translate(_)
+            | Gloss::TranslateCurrent(_)
+            | Gloss::ManageSkills
             | Gloss::ReadAloud
             | Gloss::ReadFrom(..)
             | Gloss::Highlight(..)

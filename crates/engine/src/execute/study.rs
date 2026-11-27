@@ -96,6 +96,7 @@ fn look_up(session: &mut Session, pane: PaneId) {
     }
     // Its sentence, so the card can name the word's class or ask AI.
     let asked = session.documents().asked(pane);
+    let spot = session.documents().highlighted(pane).map(|(spot, _)| spot);
     let context = asked.as_ref().map(|a| a.context.as_str());
     session.clear_document_selection(pane);
     let ticket = session.dict_look_up(&word);
@@ -105,6 +106,7 @@ fn look_up(session: &mut Session, pane: PaneId) {
         word,
         ticket,
         spans,
+        spot,
         asked,
     });
 }
@@ -115,17 +117,7 @@ fn note(session: &mut Session, pane: PaneId) {
     };
     let spans = session.documents().selection_spans(pane);
     session.clear_document_selection(pane);
-    let pen = session
-        .settings()
-        .study
-        .highlights
-        .bar
-        .iter()
-        .find_map(|i| match i {
-            mareader_settings::BarItem::Highlight(pen) => Some(*pen),
-            _ => None,
-        })
-        .unwrap_or_default();
+    let pen = mareader_settings::Pen::Full;
     let book = session.book_in(pane);
     let name = session
         .documents()

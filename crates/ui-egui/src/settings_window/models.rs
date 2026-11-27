@@ -3,7 +3,7 @@
 use super::model_picker::model_row;
 use super::provider_card::{add_key, provider_address};
 use super::study::count_row;
-use super::{divider, group, note, row, section};
+use super::{divider, group, note, row, section, section_help};
 use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
@@ -13,9 +13,9 @@ use mareader_assist::{AppleState, Board, Job, JobInfo, KeyRow, KeyState, Load, l
 use mareader_engine::command::Command;
 use mareader_settings::{AiSettings, ModelPreset, PageTask, PresetId, Provider, Skill, TaskId};
 use mareader_study::Failure;
-use mareader_study::mode::PER_REQUEST_MAX;
 
 mod jobs;
+mod provider_picker;
 
 pub(super) const FIELD_W: f32 = 260.0;
 const PICK_W: f32 = 240.0;
@@ -81,7 +81,14 @@ enum Act {
 fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut Commands) {
     let board = live.map(|l| l.board);
     let mut open = ui.data(|d| d.get_temp::<Option<u32>>(open_id()).flatten());
-    section(ui, "Models");
+    section_help(
+        ui,
+        "Models",
+        &[(
+            "",
+            "Each task asks the model chosen for it in the AI tab. Duplicate a model with another “At once” to give a task its own room.",
+        )],
+    );
     let mut act = None;
     let mut made = None;
     group(ui, |ui| {
@@ -137,11 +144,6 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
         }
     }
     ui.data_mut(|d| d.insert_temp(open_id(), open));
-    note(
-        ui,
-        "Each task asks the model chosen for it in the AI tab. Duplicate a \
-         model with another “At once” to give a task its own room.",
-    );
 }
 
 /// The tasks asking `id`, fallbacks included, as the row's pills.
@@ -630,7 +632,7 @@ fn fields(ui: &mut Ui, p: &mut ModelPreset, board: Option<&Board>, out: &mut Com
         input.width(FIELD_W).compact().show(ui);
     });
     divider(ui);
-    row(ui, "Provider", "", |ui| provider_picker(ui, p));
+    row(ui, "Provider", "", |ui| provider_picker::show(ui, p));
     if p.provider.server() {
         divider(ui);
         model_row(ui, p, board, out);
@@ -639,31 +641,6 @@ fn fields(ui: &mut Ui, p: &mut ModelPreset, board: Option<&Board>, out: &mut Com
     let tip = "Tasks this model may run at the same time";
     let max = ModelPreset::AT_ONCE_MAX;
     count_row(ui, ("At once", tip), &mut p.at_once, (1, max), ("", ""));
-    divider(ui);
-    let tip = "Words a study deck asks this model in one request; more are split";
-    let (n, max) = (&mut p.cards_per_request, PER_REQUEST_MAX);
-    count_row(ui, ("Cards per request", tip), n, (1, max), ("", ""));
-}
-
-/// Apple only where it runs; a switch forgets the old provider's model.
-fn provider_picker(ui: &mut Ui, p: &mut ModelPreset) {
-    let mac = cfg!(target_os = "macos");
-    let before = p.provider;
-    widgets::combo(("ai-provider", p.id.0))
-        .width(PICK_W)
-        .selected_text(p.provider.label())
-        .show_ui(ui, |ui| {
-            let shown = Provider::ALL
-                .into_iter()
-                .filter(|q| mac || *q != Provider::Apple || *q == before);
-            for q in shown {
-                ui.selectable_value(&mut p.provider, q, q.label())
-                    .on_hover_text(q.detail());
-            }
-        });
-    if p.provider != before {
-        p.model.clear();
-    }
 }
 
 /// How much room the model has, and the honest catch with keys.

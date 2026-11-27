@@ -15,16 +15,17 @@ use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::widgets;
 use mareader_engine::toast::Tone;
 
-const PAD_X: f32 = 14.0;
+const PAD_X: f32 = 8.0;
 /// Fixed card height so one-line and two-line toasts share a steady silhouette.
-const HEIGHT: f32 = 52.0;
+const HEIGHT: f32 = super::SPOT_H;
 /// From the card's left edge to its words: the tone's colour says the rest.
-const LEAD: f32 = 16.0;
+const LEAD: f32 = 12.0;
 const CLOSE: f32 = 24.0;
 /// The player's tab: its height and its words' inset.
 pub(super) const ISLAND_H: f32 = 28.0;
 pub(super) const ISLAND_PAD: f32 = 16.0;
 const ACTION_H: f32 = 26.0;
+const ARROW_W: f32 = 32.0;
 /// How soft the countdown's edge is, in points.
 const FEATHER: f32 = 64.0;
 /// The countdown's columns are this far apart, in points.
@@ -49,7 +50,7 @@ pub(crate) fn medium(ctx: &Context, size: f32) -> FontId {
 
 fn action_job(ctx: &Context, live: &Live, mark: Color32) -> LayoutJob {
     let mut job = LayoutJob::default();
-    let label_font = medium(ctx, 12.5);
+    let label_font = medium(ctx, 11.5);
     job.append(live.toast.label, 0.0, TextFormat::simple(label_font, mark));
     if live.toast.label == "Undo" {
         let platform = ctx
@@ -64,24 +65,25 @@ fn action_job(ctx: &Context, live: &Live, mark: Color32) -> LayoutJob {
         job.append(
             key,
             0.0,
-            TextFormat::simple(FontId::proportional(10.5), hint),
+            TextFormat::simple(FontId::proportional(10.0), hint),
         );
     }
     job
 }
 
 pub(super) fn measure(ctx: &Context, live: &Live, width: f32, t: &Tokens) -> Card {
-    let font = FontId::proportional(t.text);
+    let font = FontId::proportional(12.5);
     let swatch = look(live.toast.tone, t);
     let action = match live.toast.undo {
+        Some(_) if live.toast.label == mareader_engine::study_mode::OPEN_CARDS => ARROW_W,
         Some(_) => {
             let job = action_job(ctx, live, swatch.mark);
             let galley = ctx.fonts_mut(|f| f.layout_job(job));
-            galley.size().x + 22.0
+            galley.size().x + 20.0
         }
         None => 0.0,
     };
-    let wrap = width - LEAD - PAD_X - action - CLOSE - 8.0;
+    let wrap = width - LEAD - PAD_X - action - CLOSE - 6.0;
     let mut job = LayoutJob::default();
     job.append(&live.toast.message, 0.0, TextFormat::simple(font, t.ink));
     if live.times > 1 {
@@ -265,25 +267,143 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
         return;
     };
     let at = action_at(rect, card);
-    // A real button: the soft tone with a hairline of it, not a bare label.
-    let button = Button::new(action_job(ui.ctx(), live, swatch.mark))
-        .fill(swatch.soft)
-        .stroke(Stroke::new(1.0, swatch.mark.gamma_multiply(0.35)))
-        .corner_radius(7);
-    let pressed = ui.put(at, button).on_hover_cursor(CursorIcon::PointingHand);
+    let pressed = action_button(ui, at, live, swatch.mark);
     pressed.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, live.toast.label)
     });
+    let pressed = pressed.on_hover_text(live.toast.label);
     if pressed.clicked() {
         out.push(Sent::Engine((**command).clone()));
         out.push(Sent::Ui(UiCommand::CloseToast(live.id)));
     }
 }
 
+/// A compact action, confined to the toast's control rectangle.
+fn action_button(ui: &mut Ui, at: Rect, live: &Live, mark: Color32) -> egui::Response {
+    let button = if live.toast.label == mareader_engine::study_mode::OPEN_CARDS {
+        Button::image(Icon::ChevronRight.image(ui, 14.0).tint(mark))
+    } else {
+        Button::new(action_job(ui.ctx(), live, mark)).wrap_mode(egui::TextWrapMode::Extend)
+    };
+    let button = button
+        .fill(look(live.toast.tone, &Tokens::get(ui.ctx())).soft)
+        .stroke(Stroke::new(1.0, mark.gamma_multiply(0.35)))
+        .corner_radius(7);
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = Vec2::new(8.0, 2.0);
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.put(at, button)
+    })
+    .inner
+    .on_hover_cursor(CursorIcon::PointingHand)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use mareader_appearance::{Appearance, BaseMode};
+
+    fn old_undo_width(ctx: &Context, t: &Tokens) -> f32 {
+        let mut job = LayoutJob::default();
+        job.append("Undo", 0.0, TextFormat::simple(medium(ctx, 12.5), t.ink));
+        let key = if cfg!(target_os = "macos") {
+            "  ⌘Z"
+        } else {
+            "  Ctrl+Z"
+        };
+        job.append(
+            key,
+            0.0,
+            TextFormat::simple(FontId::proportional(10.5), t.ink),
+        );
+        ctx.fonts_mut(|f| f.layout_job(job)).size().x + 22.0
+    }
+
+    #[test]
+    fn compact_cards_preserve_one_line_messages() {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let t = Tokens::new(&Appearance::default());
+            let mut toasts = super::super::Toasts::default();
+            for message in [
+                "Highlights saved",
+                "Moved a book to the selected shelf",
+                "The library is ready to use again",
+                "Copied the text to the clipboard",
+            ] {
+                for undo in [false, true] {
+                    let toast = mareader_engine::toast::Toast::info(message);
+                    let toast = if undo {
+                        let action = mareader_engine::study::Action::Restore(Vec::new());
+                        toast.undo(mareader_engine::command::Command::Study(action))
+                    } else {
+                        toast
+                    };
+                    toasts.push(toast);
+                    let live = toasts.live.last().unwrap();
+                    let card = measure(ui.ctx(), live, super::super::WIDTH, &t);
+                    let mut old = LayoutJob::simple_singleline(
+                        message.to_owned(),
+                        FontId::proportional(14.0),
+                        t.ink,
+                    );
+                    old.wrap.max_width = 298.0
+                        - if undo {
+                            old_undo_width(ui.ctx(), &t)
+                        } else {
+                            0.0
+                        };
+                    old.wrap.max_rows = 2;
+                    let old = ui.ctx().fonts_mut(|f| f.layout_job(old));
+                    if old.rows.len() == 1 {
+                        assert_eq!(card.galley.rows.len(), 1, "{message}, undo={undo}");
+                    }
+                    assert_eq!(card.height, 44.0);
+                }
+            }
+        });
+        output.textures_delta.clear();
+        let area = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(900.0, 700.0));
+        let bed = super::super::bed(area, 0.0);
+        assert_eq!(area.bottom() - bed.bottom(), crate::page_bar::COUNTER_INSET);
+        assert_eq!(bed.width(), 320.0);
+        assert_eq!(bed.height(), 44.0);
+    }
+
+    #[test]
+    fn action_buttons_fit_the_compact_card() {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let t = Tokens::new(&Appearance::default());
+            let mut toasts = super::super::Toasts::default();
+            for label in ["Open cards", "Resume", "Undo"] {
+                let action = mareader_engine::study::Action::Restore(Vec::new());
+                let command = mareader_engine::command::Command::Study(action);
+                toasts
+                    .push(mareader_engine::toast::Toast::info("A message").action(label, command));
+                let live = toasts.live.last().unwrap();
+                let card = measure(ui.ctx(), live, super::super::WIDTH, &t);
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(320.0, HEIGHT));
+                let target = action_at(rect, &card);
+                if label == mareader_engine::study_mode::OPEN_CARDS {
+                    assert_eq!(card.action, ARROW_W);
+                } else {
+                    assert!(card.action > ARROW_W, "{label} should keep its text");
+                }
+                let shown = action_button(ui, target, live, t.ink).rect;
+                assert!(
+                    target.contains_rect(shown),
+                    "{label}: {shown:?} exceeds {target:?}"
+                );
+                assert!(
+                    rect.contains_rect(shown),
+                    "{label}: {shown:?} outside {rect:?}"
+                );
+                assert!(shown.height() <= ACTION_H + 0.1, "{label}: {shown:?}");
+            }
+        });
+        output.textures_delta.clear();
+    }
 
     #[test]
     fn tones_use_distinct_theme_inflected_swatches() {

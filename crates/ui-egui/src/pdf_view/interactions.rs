@@ -189,6 +189,7 @@ pub(super) fn selection_bar(
     texts: &TextLayers,
     room: Rect,
     look: &HighlightSettings,
+    restricted: bool,
 ) -> Option<BarPress> {
     let sel = place.selection.filter(|s| !s.is_empty())?;
     let id = place.doc;
@@ -219,5 +220,5 @@ pub(super) fn selection_bar(
     if !shown.is_positive() {
         return None;
     }
-    study::show_bar(ctx, bar_id, shown, room, look)
+    study::show_bar(ctx, bar_id, shown, room, look, restricted)
 }

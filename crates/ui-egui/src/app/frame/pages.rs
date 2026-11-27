@@ -21,9 +21,8 @@ impl MareaderApp {
         route: Route,
         commands: &mut Commands,
     ) -> (f32, bool) {
-        let overlay = self.settings().chrome.sidebar_overlay;
+        let overlay = !self.ui.sidebar.is_docked();
         let rail = RailContext {
-            overlay,
             slide: self.settings().motion.sidebar_slide,
             platform: self.ui.platform,
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
@@ -323,7 +322,6 @@ impl MareaderApp {
         let host = self.session.host().clone();
         let (layout, session) = (&layout, &mut self.session);
         self.ui.library_rect = None;
-        // The dictionary page needs all of `self`: drawn outside the closure.
         if route == Route::Dictionary {
             self.ui.pane_rects.clear();
             self.ui
@@ -331,7 +329,6 @@ impl MareaderApp {
                 .page(ui, session, dictionary, page_top, commands);
             return;
         }
-        // Copied out above: the closures below need `&mut self`.
         let mut library_rect = None;
         let rects = egui::CentralPanel::no_frame().show(ui, |ui| {
             if route == Route::Library {
@@ -345,7 +342,8 @@ impl MareaderApp {
                 let marks = pane_marks(session, study, id, highlights);
                 let bookmarks = pane_bookmarks(session, study, id);
                 let mut ai = page_ai.overlays(ctx, session, id);
-                ai.top = ui_panes::clear_top(ui.max_rect(), view, lift, context.tokens.control);
+                let reserve = ui_panes::close_reserve(lift, context.tokens.control);
+                ai.top = crate::chrome_clearance::top(ui.max_rect(), view.chrome_bottom, reserve);
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
@@ -358,7 +356,8 @@ impl MareaderApp {
                     sample: context.blend && (context.every || Some(id) == context.source),
                     marks,
                     bookmarks,
-                    highlights: study_mode::bar(highlights, session.study_mode().on(id)),
+                    highlights: highlights.clone(),
+                    selection_restricted: session.study_mode().on(id),
                     card: study.card_mark(id),
                     picked: study.picked(id),
                     asking: session.study().asking_marks(),

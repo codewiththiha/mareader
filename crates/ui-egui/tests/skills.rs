@@ -24,7 +24,7 @@ fn select(h: &mut H, text: &str) {
 }
 
 #[test]
-fn ask_ai_opens_the_skills_then_shuts_them() {
+fn selection_menu_shows_skills_and_folds_custom_ones() {
     let mut h = reader(&[
         ("pdf", "sample:5"),
         ("skill_answers", "echo"),
@@ -32,16 +32,24 @@ fn ask_ai_opens_the_skills_then_shuts_them() {
     ]);
     h.run();
     select(&mut h, "quick brown");
-    assert!(h.query_by_label("Translate").is_none(), "shut at first");
-    h.get_by_label("Ask AI").click();
-    h.run();
-    for name in ["Translate", "Summarize", "Simplify", ROW] {
+    for name in ["Translate", "Summarize", "Simplify", ROW, "Manage skills"] {
         assert!(h.query_by_label(name).is_some(), "{name} is listed");
     }
     assert!(h.query_by_label("Quiz me").is_none(), "folded");
-    h.get_by_label("Ask AI").click();
-    h.run();
-    assert!(h.query_by_label(ROW).is_none(), "a second press shuts");
+}
+
+#[test]
+fn managing_skills_opens_the_existing_settings() {
+    let mut h = reader(&[("pdf", "sample:5")]);
+    select(&mut h, "quick brown");
+    h.get_by_label("Manage skills").click();
+    h.run_steps(10);
+    assert!(h.state().settings_window().is_open());
+    assert_eq!(
+        h.state().settings_window().tab(),
+        mareader_engine::settings::Tab::Skills
+    );
+    assert!(h.query_by_label("Add a skill").is_some());
 }
 
 #[test]
@@ -53,8 +61,6 @@ fn typing_finds_a_skill_and_escape_folds_then_shuts() {
     ]);
     h.run();
     select(&mut h, "quick brown");
-    h.get_by_label("Ask AI").click();
-    h.run();
     h.get_by_label(ROW).click();
     h.run();
     assert!(h.query_by_label("Quiz me").is_some(), "open beside the row");
@@ -83,8 +89,6 @@ fn enter_runs_the_first_skill_found() {
     ]);
     h.run();
     select(&mut h, "quick brown");
-    h.get_by_label("Ask AI").click();
-    h.run();
     h.get_by_label(ROW).click();
     h.run();
     // Both hold an e: the first is lit.
@@ -102,9 +106,10 @@ fn a_skill_answers_in_a_card_and_the_selection_goes() {
     let mut h = reader(&[("pdf", "sample:5"), ("skill_answers", "echo")]);
     h.run();
     select(&mut h, "quick brown");
-    h.get_by_label("Ask AI").click();
-    h.run();
-    assert!(h.query_by_label("Custom skills").is_none(), "none written");
+    assert!(
+        h.query_by_label("Custom skills").is_some(),
+        "the empty list remains discoverable"
+    );
     h.get_by_label("Simplify").click();
     h.run_steps(30);
     let pane = h.state().active_pane();
@@ -369,7 +374,7 @@ fn selection_focus_stays_on_completion_and_close_plays_the_outro() {
     assert!(fading.whole > 0.0 && fading.strength > 0.0);
     h.run_steps(60);
     assert_eq!(glow::shown(&h.ctx), 0);
-    h.get_by_label("Open selection AI answer").click();
+    h.get_by_label("Open Simplify answer").click();
     h.run_steps(60);
     assert!(h.state().skills().get(ask).unwrap().open);
     assert!(glow::shown(&h.ctx) > 0);
@@ -446,7 +451,7 @@ fn a_closed_working_answer_flares_out_only_after_it_lands() {
         .queue(Sent::Engine(Command::Skill(Action::Close(ask))));
     h.run_steps(30);
     assert!(glow::shown(&h.ctx) > 0);
-    assert!(h.query_by_label("Open selection AI answer").is_none());
+    assert!(h.query_by_label("Open Simplify answer").is_none());
     h.state_mut().set_option("skill_answers", "echo").unwrap();
     h.state_mut()
         .queue(Sent::Engine(Command::Skill(Action::Retry(ask))));
@@ -456,7 +461,7 @@ fn a_closed_working_answer_flares_out_only_after_it_lands() {
     assert!(fading.strength > 0.0 && fading.whole > 0.0);
     h.run_steps(60);
     assert_eq!(glow::shown(&h.ctx), 0);
-    h.get_by_label("Open selection AI answer");
+    h.get_by_label("Open Simplify answer");
 }
 
 #[test]

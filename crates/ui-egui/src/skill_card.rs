@@ -17,6 +17,8 @@ use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use crate::{motion, widgets, word_card};
 
+mod indicators;
+
 /// Narrowest and widest a card grows, before the pane's own width.
 pub const LEAST: f32 = 360.0;
 pub const MOST: f32 = 560.0;
@@ -60,18 +62,21 @@ pub fn show(
     ctx: &Context,
     asks: &[Ask],
     (panes, docs): (&[(PaneId, Rect)], DocumentsView<'_>),
+    clearance: (f32, f32),
+    page_ai: crate::page_ai::PageAiView<'_>,
     out: &mut Commands,
 ) {
     let t = Tokens::get(ctx);
-    crate::skill_outline::show(ctx, asks, panes, docs);
+    let mut indicators = indicators::Indicators::new(clearance);
     for ask in asks {
+        if !ask.open && ask.answer.landed() && matches!(ask.anchor, Anchor::Text(_)) {
+            indicators.push(ask, panes, docs, page_ai);
+            continue;
+        }
         let Some((at, room)) = in_view(ask, panes, docs) else {
             continue;
         };
         if !ask.open {
-            if ask.answer.landed() && matches!(ask.anchor, Anchor::Text(_)) {
-                indicator(ctx, ask, at, room, out);
-            }
             continue;
         }
         let key = mareader_engine::activity::Key::Skill {
@@ -91,27 +96,14 @@ pub fn show(
             snug: false,
             prefer: Side::Below,
         };
-        bubble.show(ctx, &t, |ui, cap| card(ui, ask, cap, &t, out));
+        let gap = match ask.anchor {
+            Anchor::Text(_) => crate::bubble::SELECTION_GAP,
+            Anchor::Spot { .. } => crate::bubble::GAP,
+        };
+        bubble.show_with_side(ctx, &t, gap, |ui, cap, _| card(ui, ask, cap, &t, out));
     }
-}
-
-/// A closed answer can be opened again at its selection.
-fn indicator(ctx: &Context, ask: &Ask, at: Rect, room: Rect, out: &mut Commands) {
-    let point = egui::pos2(
-        (at.right() + 4.0).clamp(room.left(), (room.right() - 24.0).max(room.left())),
-        (at.top() - 4.0).clamp(room.top(), (room.bottom() - 24.0).max(room.top())),
-    );
-    crate::z_order::area(
-        ctx,
-        crate::z_order::Tier::PageCard,
-        Id::new(("skill-indicator", ask.id.0)),
-    )
-    .fixed_pos(point)
-    .show(ctx, |ui| {
-        if widgets::small_icon_button(ui, Icon::Ai, "Open selection AI answer").clicked() {
-            out.push(Sent::Engine(Command::Skill(Action::Show(ask.id))));
-        }
-    });
+    let hovered = indicators.show(ctx, out);
+    crate::skill_outline::show(ctx, asks, panes, docs, &hovered);
 }
 
 /// Where the card points, on screen: the asked text, or the page spot.
@@ -150,15 +142,26 @@ fn card(ui: &mut Ui, ask: &Ask, cap: f32, t: &Tokens, out: &mut Commands) {
 fn header(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
     word_card::footer_frame(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            ui.add(Icon::Ai.image(ui, 14.0).tint(t.accent));
-            ui.add_space(4.0);
+            let controls = if matches!(ask.anchor, Anchor::Text(_)) {
+                3.0
+            } else {
+                1.0
+            };
+            let spare = controls * (t.control + ui.spacing().item_spacing.x);
+            let width = (ui.available_width() - spare).max(0.0);
             let name = RichText::new(&ask.name)
-                .font(theme::medium(t.text_small))
+                .font(theme::medium(t.text + 2.0))
                 .color(t.ink);
-            ui.add(egui::Label::new(name).truncate());
+            ui.allocate_ui_with_layout(
+                vec2(width, t.control),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    ui.set_width(width);
+                    ui.add(egui::Label::new(name).truncate());
+                },
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let close = widgets::small_icon_button(ui, Icon::Close, "Close");
+                let close = widgets::icon_button(ui, Icon::Close, "Close", false);
                 if close.clicked() {
                     out.push(Sent::Engine(Command::Skill(Action::Close(ask.id))));
                 }
@@ -176,7 +179,7 @@ fn header(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                     if widgets::icon_button(ui, Icon::Pin, label, ask.pinned.is_some()).clicked() {
                         out.push(Sent::Engine(Command::Skill(Action::Pin(ask.id))));
                     }
-                    if widgets::small_icon_button(ui, Icon::Remove, "Remove answer").clicked() {
+                    if widgets::icon_button(ui, Icon::Remove, "Remove answer", false).clicked() {
                         out.push(Sent::Engine(Command::Skill(Action::Remove(ask.id))));
                     }
                 }

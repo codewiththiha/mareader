@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 pub use mareader_library::Pen;
 
 use crate::clamp;
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GlossDensity {
@@ -69,7 +68,7 @@ impl BarItem {
             Self::Note => "Note",
             Self::ReadAloud => "Read aloud",
             Self::Highlight(pen) => pen.label(),
-            Self::Skills => "Ask AI",
+            Self::Skills => "Skills",
         }
     }
 }
@@ -101,7 +100,7 @@ pub struct HighlightSettings {
     pub underline: Rgb,
     /// The fills' strength; underlines are drawn solid.
     pub opacity: f32,
-    /// The selection menu's buttons, in order; the rest are hidden.
+    /// Legacy menu preference retained for compatibility; the menu ignores it.
     pub bar: Vec<BarItem>,
     pub pick: PickColor,
     /// How words the AI explained are marked.
@@ -145,7 +144,6 @@ impl HighlightSettings {
         }
     }
 
-    /// Looks kept for other purposes: the AI's, CEFR's and study's.
     pub fn reserved(&self) -> [Reserved; 4] {
         [self.ai, self.cefr, self.solved, self.missed]
     }
@@ -211,6 +209,7 @@ impl Default for HighlightSettings {
                 BarItem::Note,
                 BarItem::Highlight(Pen::Full),
                 BarItem::Highlight(Pen::Underline),
+                BarItem::Highlight(Pen::Half),
             ],
             pick: PickColor::Default,
             ai: Reserved {
@@ -326,9 +325,9 @@ impl Accent {
 #[serde(rename_all = "snake_case")]
 pub enum Notation {
     /// As dictionaries write it: `/jɒt/`.
-    #[default]
     Ipa,
     /// Spelled as it sounds, stress in bold: `yot`.
+    #[default]
     Easy,
     /// The phonemes the voices read, stress on each vowel.
     Raw,
@@ -372,7 +371,7 @@ impl Default for PronunciationSettings {
             shown: true,
             follow_voice: true,
             accent: Accent::Both,
-            notation: Notation::Ipa,
+            notation: Notation::Easy,
         }
     }
 }
@@ -396,7 +395,6 @@ impl StudySettings {
     }
 }
 
-/// Which dictionaries look words up, and how; `ai_first` shows AI rows first.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DictionarySettings {

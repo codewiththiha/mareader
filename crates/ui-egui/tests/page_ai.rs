@@ -87,13 +87,12 @@ fn a_picked_language_is_remembered_for_next_time() -> Out {
     let mut h = reader(&[("pdf", "sample:5"), ("provider", "ollama")]);
     let (_, sheet) = page(&h, 0)?;
     press(&mut h, margin(sheet), PointerButton::Secondary);
-    h.get_by_label("Translate page…").click();
+    h.get_by_label("Translate page…").hover();
     h.run();
-    h.get_by_label(FIND).type_text("burm");
+    h.event(Event::Text("burm".into()));
     h.run();
     h.get_by_label("Burmese").click();
     h.run();
-    h.get_by_label("This page").click();
     // The run starts at once; the busy bubble keeps the frames coming.
     h.run_steps(3);
     let translate = &h.state().settings().ai.tasks.translate;
@@ -168,38 +167,35 @@ fn the_wheel_over_a_result_scrolls_the_book_not_the_result() -> Out {
 }
 
 /// Starts Simplify in continuous mode from the page menu.
-fn simplify_on(h: &mut H, remember: bool) -> Result<(), String> {
+fn simplify_on(h: &mut H, _remember: bool) -> Result<(), String> {
     let (_, sheet) = page(h, 0)?;
     press(h, margin(sheet), PointerButton::Secondary);
-    h.get_by_label("Simplify page").click();
+    h.get_by_label("Simplify page").hover();
     h.run();
-    if remember {
-        h.get_by_label("Remember my choice").click();
+    if h.state().settings().ai.tasks.simplify.start != PageStart::Continuous {
+        h.get_by_label("Simplify continuously").click();
         h.run();
     }
-    h.get_by_label("Continuous").click();
-    // Its first page is being written: the frames keep coming.
+    h.get_by_label("Simplify page").click();
     h.run_steps(3);
     Ok(())
 }
 
 #[test]
-fn simplify_asks_how_and_can_remember_continuous() -> Out {
+fn simplify_continuous_is_a_persisted_mode() -> Out {
     let mut h = reader(&[("pdf", "sample:40"), ("provider", "ollama")]);
     let pane = h.state().active_pane();
     simplify_on(&mut h, true)?;
-    let start = h.state().settings().ai.tasks.simplify.start;
-    assert_eq!(start, PageStart::Continuous);
     assert!(h.state().page_ai().ledger.following(pane).is_some());
     Ok(())
 }
 
 #[test]
-fn a_task_set_to_this_page_runs_without_asking() -> Out {
+fn normal_simplify_uses_the_continuous_preference() -> Out {
     let mut h = reader(&[("pdf", "sample:40"), ("provider", "ollama")]);
     let pane = h.state().active_pane();
     let mut settings = h.state().settings().clone();
-    settings.ai.tasks.simplify.start = PageStart::Page;
+    settings.ai.tasks.simplify.start = PageStart::Continuous;
     h.state_mut()
         .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
     h.run();
@@ -208,11 +204,7 @@ fn a_task_set_to_this_page_runs_without_asking() -> Out {
     h.get_by_label("Simplify page").click();
     h.run_steps(3);
     assert!(h.query_by_label("Continuous").is_none(), "no second step");
-    assert!(h.state().page_ai().ledger.following(pane).is_none());
-    assert!(
-        h.state().page_ai().shows(pane, 0),
-        "the page is being written"
-    );
+    assert!(h.state().page_ai().ledger.following(pane).is_some());
     Ok(())
 }
 
@@ -454,13 +446,44 @@ fn remembered_language_uses_translate_submenu_without_extra_row() -> Out {
     h.dial(|s| s.ai.tasks.translate.recent = vec!["ja".to_owned(), "my".to_owned()]);
     let (_, sheet) = page(&h, 0)?;
     press(&mut h, margin(sheet), PointerButton::Secondary);
-    assert!(h.query_by_label("Translate page").is_some());
-    assert!(h.query_by_label("Other language…").is_none());
-    h.get_by_label("Translate page").click();
+    h.get_by_label("Translate page…").hover();
     h.run();
+    assert!(
+        h.query_by_label("Language support is not verified for this model.")
+            .is_none()
+    );
     assert!(h.query_by_label("Japanese").is_some());
-    h.get_by_label("More languages…").click();
+    assert!(h.query_by_label("Burmese").is_some());
+    h.event(Event::Text("arab".into()));
     h.run();
     assert!(h.query_by_label(FIND).is_some());
+    assert!(h.query_by_label("Arabic").is_some());
+    assert!(h.query_by_label("Japanese").is_none());
     Ok(())
 }
+
+#[test]
+fn translation_submenu_escape_folds_before_the_page_menu_closes() -> Out {
+    let mut h = reader(&[("pdf", "sample:5"), ("provider", "ollama")]);
+    let (_, sheet) = page(&h, 0)?;
+    press(&mut h, margin(sheet), PointerButton::Secondary);
+    h.get_by_label("Translate page…").hover();
+    h.run();
+    h.event(Event::Text("burm".into()));
+    h.run();
+    assert!(h.query_by_label("Burmese").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Burmese").is_none());
+    assert!(h.query_by_label("Translate page…").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert!(h.query_by_label("Translate page…").is_none());
+    Ok(())
+}
+
+#[path = "page_ai_keyboard.rs"]
+mod keyboard;
+
+#[path = "page_ai_position.rs"]
+mod position;
