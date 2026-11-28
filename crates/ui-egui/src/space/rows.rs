@@ -153,7 +153,7 @@ fn line(
     let is_open = *open == Some(row.key);
     let width = ui.available_width();
     let narrow = width < 480.0;
-    let compact = width < 900.0;
+    let compact = width < 1200.0;
     let hit = row_hit(ui, row, vec2(width, if compact { 84.0 } else { 52.0 }));
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
@@ -215,7 +215,7 @@ fn line(
                 });
             }
         });
-    finish_line(
+    narrow::finish_line(
         ui,
         row,
         frame.response.rect,
@@ -227,23 +227,6 @@ fn line(
         out,
         t,
     );
-}
-
-#[allow(clippy::too_many_arguments)] // The row's event and reveal state are shared with its renderer.
-fn finish_line(
-    ui: &Ui,
-    row: &Row,
-    rect: egui::Rect,
-    hit: egui::Response,
-    picked: &mut Option<(Row, egui::Rect)>,
-    selection: &mut Selection,
-    scope: space::Scope,
-    reveal: &mut Option<(u128, bool, f64)>,
-    out: &mut Commands,
-    t: &Tokens,
-) {
-    super::locateglow::draw(ui, rect, row.key, reveal, t);
-    pick(ui, row, rect, hit, picked, selection, scope, reveal, out);
 }
 
 pub(super) fn auto_columns(width: f32) -> u8 {

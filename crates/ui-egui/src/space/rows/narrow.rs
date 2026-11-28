@@ -47,3 +47,19 @@ pub(super) fn show(
     }
 }
 
+#[allow(clippy::too_many_arguments)] // The row's event and reveal state are shared with its renderer.
+pub(super) fn finish_line(
+    ui: &Ui,
+    row: &Row,
+    rect: egui::Rect,
+    hit: egui::Response,
+    picked: &mut Option<(Row, egui::Rect)>,
+    selection: &mut Selection,
+    scope: space::Scope,
+    reveal: &mut Option<(u128, bool, f64)>,
+    out: &mut Commands,
+    t: &Tokens,
+) {
+    super::locateglow::draw(ui, rect, row.key, reveal, t);
+    pick(ui, row, rect, hit, picked, selection, scope, reveal, out);
+}
