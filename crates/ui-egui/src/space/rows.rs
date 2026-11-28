@@ -274,28 +274,27 @@ fn card(
         })
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(look::ROUND)
-        .inner_margin(Margin::same(16))
+        .inner_margin(Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(card_width);
             ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                ui.horizontal(|ui| word(ui, row, t));
+                ui.spacing_mut().item_spacing.y = 5.0;
+                ui.horizontal(|ui| {
+                    word(ui, row, t);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| status(ui, row, t));
+                });
                 let meaning = RichText::new(&row.meaning).size(t.text + 1.0);
                 ui.add(Label::new(meaning.color(t.ink)).wrap().selectable(false));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    status(ui, row, t);
-                    via(ui, row, t);
-                    if row.first_try {
-                        look::tag(ui, "first try", look::swatch(t.toast.info), 6.0);
-                    }
-                });
                 ui.horizontal(|ui| {
                     look::quiet(ui, &space::day(row.seen), t.text_small, t);
-                    let right = Layout::right_to_left(Align::Center);
-                    ui.with_layout(right, |ui| forget(ui, row, selection, scope));
+                    via(ui, row, t);
+                    if row.first_try {
+                        look::tag(ui, "first", look::swatch(t.toast.info), 6.0);
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        actions(ui, row, out, t, selection, scope)
+                    });
                 });
-                ui.horizontal(|ui| memorize(ui, row, out, t));
             });
         });
     super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);

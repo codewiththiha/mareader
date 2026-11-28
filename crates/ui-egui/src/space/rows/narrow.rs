@@ -20,14 +20,13 @@ pub(super) fn show(
         if chevron(ui, is_open, &row.lemma) {
             *open = if is_open { None } else { Some(row.key) };
         }
-        let identity_width = (ui.available_width() - 210.0).max(48.0);
+        let identity_width = (ui.available_width() - 230.0).max(52.0);
         ui.allocate_ui_with_layout(
             vec2(identity_width, 30.0),
             Layout::left_to_right(Align::Center),
             |ui| {
                 let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
                 ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
-                look::level(ui, row.band, t);
             },
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

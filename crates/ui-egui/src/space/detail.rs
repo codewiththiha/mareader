@@ -6,7 +6,7 @@ use egui::{Align, Color32, Context, Id, Layout, Rect, Sense, Stroke, UiBuilder, 
 use mareader_dict::{Entry, Reply, Ticket};
 use mareader_engine::space::{History, Row};
 
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 use crate::z_order::{self, Tier};
 
 const DURATION: f64 = 0.24;
@@ -126,8 +126,7 @@ impl Detail {
                 Stroke::new(1.0, t.line),
                 egui::StrokeKind::Inside,
             );
-            let content = ((progress - 0.45) / 0.4).clamp(0.0, 1.0);
-            if content > 0.0 && rect.width() > 40.0 && rect.height() > 40.0 {
+            if rect.width() > 40.0 && rect.height() > 40.0 {
                 let margin = if screen.width() < 500.0 { 12.0 } else { 20.0 };
                 let inner = rect.shrink(margin);
                 ui.scope_builder(
@@ -136,19 +135,9 @@ impl Detail {
                         .layout(Layout::top_down(Align::Min)),
                     |ui| {
                         ui.set_clip_rect(inner);
-                        ui.set_opacity(content);
                         let pressed = content::show(ui, self, t, inner.height());
                         close |= pressed && progress >= 0.95 && !self.closing;
                     },
-                );
-            }
-            if content < 1.0 {
-                ui.painter().text(
-                    rect.center(),
-                    egui::Align2::CENTER_CENTER,
-                    &self.row.lemma,
-                    theme::medium(t.text + 4.0),
-                    t.ink.gamma_multiply(1.0 - content),
                 );
             }
         });
