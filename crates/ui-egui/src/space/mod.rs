@@ -55,7 +55,6 @@ pub struct SpaceUi {
     notes_selection_filter: Option<NotesFilter>,
     /// Cards in a grid instead of the list.
     pub cards: bool,
-    card_columns: Option<u8>,
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
     detail: Option<detail::Detail>,
@@ -336,6 +335,9 @@ impl SpaceUi {
         let mut export = false;
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
+            if ui.available_width() < RAIL_FROM && look::back(ui, t) {
+                out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
+            }
             if top::compact_header(ui, &mut self.filter, t) {
                 export = true;
             }
