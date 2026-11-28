@@ -150,8 +150,12 @@ fn line(
     out: &mut Commands,
 ) {
     let is_open = *open == Some(row.key);
-    let narrow = ui.available_width() < 760.0;
-    let hit = row_hit(ui, row, vec2(ui.available_width(), if narrow { 84.0 } else { 52.0 }));
+    let narrow = ui.available_width() < 480.0;
+    let hit = row_hit(
+        ui,
+        row,
+        vec2(ui.available_width(), if narrow { 84.0 } else { 52.0 }),
+    );
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
@@ -320,6 +324,7 @@ fn card(
 }
 
 /// A two-tier row that keeps the lemma, meaning and actions in a phone-width card.
+#[allow(clippy::too_many_arguments)] // The narrow renderer shares the row's existing interaction state.
 fn narrow_line(
     ui: &mut Ui,
     row: &Row,
@@ -345,7 +350,9 @@ fn narrow_line(
     });
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let meaning = RichText::new(&row.meaning).size(t.text_small + 1.0).color(t.ink);
+        let meaning = RichText::new(&row.meaning)
+            .size(t.text_small + 1.0)
+            .color(t.ink);
         ui.add(Label::new(meaning).truncate().selectable(false));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             status(ui, row, t);

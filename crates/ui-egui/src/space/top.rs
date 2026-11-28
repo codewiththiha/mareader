@@ -96,7 +96,11 @@ pub(super) fn tab_row<T: Copy + PartialEq>(
 ) {
     let mut under = None;
     let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = if ui.available_width() < 600.0 { 10.0 } else { 30.0 };
+        ui.spacing_mut().item_spacing.x = if ui.available_width() < 600.0 {
+            10.0
+        } else {
+            30.0
+        };
         for &(item, name, n) in items {
             let on = *picked == item;
             let (rect, clicked) = tab_button(ui, name, n, on, t);

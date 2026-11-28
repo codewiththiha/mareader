@@ -350,7 +350,13 @@ impl SpaceUi {
             let s = view.stats;
             look::quiet(
                 ui,
-                &format!("{} words · {}/{} · Recall {}%", c.all, c.memorized, c.all, s.first_try_percent()),
+                &format!(
+                    "{} words · {}/{} · Recall {}%",
+                    c.all,
+                    c.memorized,
+                    c.all,
+                    s.first_try_percent()
+                ),
                 t.text_small,
                 t,
             );
@@ -375,7 +381,12 @@ impl SpaceUi {
                 ui.add_space(8.0);
                 look::quiet(
                     ui,
-                    &format!("Recall {}% ({}/{})", s.first_try_percent(), s.first_try, s.answered),
+                    &format!(
+                        "Recall {}% ({}/{})",
+                        s.first_try_percent(),
+                        s.first_try,
+                        s.answered
+                    ),
                     t.text_small,
                     t,
                 );
