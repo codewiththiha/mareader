@@ -38,10 +38,10 @@ pub const TITLE: &str = "Vocabs";
 /// The Export CSV button's label.
 pub const EXPORT: &str = "Export CSV";
 /// The rail runs down the page's left side from this window width on.
-const RAIL_FROM: f32 = 900.0;
-const RAIL_W: f32 = 264.0;
-const MARGIN: f32 = 32.0;
-const MAX_W: f32 = 1120.0;
+const RAIL_FROM: f32 = 1150.0;
+const RAIL_W: f32 = 220.0;
+const MARGIN: f32 = 12.0;
+const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
 const HUB_W: f32 = 980.0;
 
@@ -323,40 +323,54 @@ impl SpaceUi {
         });
     }
 
-    /// The header, the tabs and stats, the toolbar, then the rows, all
-    /// scrolling together.
+    /// Pinned command deck over the one scrolling vocabulary canvas.
     fn word_column(
         &mut self,
         ui: &mut Ui,
         lib: &Library,
         view: &View,
-        narrow: bool,
+        _narrow: bool,
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
+        let mut export = false;
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.horizontal(|ui| {
+            if top::compact_header(ui, &mut self.filter, t) {
+                export = true;
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            top::tabs(ui, view, &mut self.filter, t);
+            top::toolbar(ui, &mut self.filter, &mut self.cards, t);
+        });
+        ui.horizontal(|ui| {
+            let c = view.counts;
+            let s = view.stats;
+            look::quiet(
+                ui,
+                &format!("{} words · {} memorized · {} learning · {} missed", c.all, c.memorized, c.learning, c.missed),
+                t.text_small,
+                t,
+            );
+            ui.add_space(8.0);
+            look::quiet(
+                ui,
+                &format!("Recall {}% ({}/{})", s.first_try_percent(), s.first_try, s.answered),
+                t.text_small,
+                t,
+            );
+        });
+        self.selection.toolbar(ui, self.filter.scope, t);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")
             .auto_shrink([false, false]);
         let mut picked = None;
         let scrolled = scroll.show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 14.0;
-            if narrow && look::back(ui, t) {
-                out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
-            }
-            let export = top::header(ui, &mut self.filter, t);
-            top::tabs(ui, view, &mut self.filter, t);
-            ui.add_space(6.0);
-            top::stats(ui, view, t);
-            ui.add_space(4.0);
-            top::toolbar(ui, &mut self.filter, &mut self.cards, t);
-            if self.cards {
-                top::card_size(ui, &mut self.card_columns, t);
-            }
-            ui.add_space(2.0);
-            self.selection.toolbar(ui, self.filter.scope, t);
             let shown = rows::Shown {
                 cards: self.cards,
-                columns: self.card_columns,
+                columns: None,
                 open: &mut self.open,
                 picked: &mut picked,
                 selection: &mut self.selection,
@@ -364,8 +378,7 @@ impl SpaceUi {
                 reveal: &mut self.reveal,
             };
             rows::show(ui, view, shown, t, out);
-            ui.add_space(MARGIN);
-            export
+            ui.add_space(12.0);
         });
         crate::widgets::scroll_fades(ui, &scrolled, t.paper);
         if let Some((row, rect)) = picked {
@@ -377,8 +390,9 @@ impl SpaceUi {
             self.detail = Some(detail);
             ui.ctx().request_repaint();
         }
-        scrolled.inner.then(|| Ask::Export(space::csv(view)))
+        export.then(|| Ask::Export(space::csv(view)))
     }
+
 }
 
 /// The rail down `page`'s left, when wide enough, drawn by `draw`; what is
