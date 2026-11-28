@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordStatus};
+use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
 use mareader_session::TextLayer;
 use mareader_study::mode::{Done, Judge, Key, Mode, Outcome, Pos};
 use mareader_workspace::PaneId;
@@ -78,10 +78,18 @@ impl Session {
         let asked = asked_at(&layer, page, chars).ok_or("No word is there.")?;
         let around = sentence_around(&layer, &asked.chars);
         let sentence = around.unwrap_or(asked.context);
-        let word = self.study_word(asked.word, sentence, page, asked.chars);
+        let spot = crate::study::words::span(
+            mareader_session::Selection::within(page, asked.chars.clone()),
+            |_| Some(Arc::clone(&layer)),
+        );
+        let mut word = self.study_word(asked.word, sentence, page, asked.chars);
+        word.spot = spot;
         let by = self.study_mode.judge().map(|j| j.by()).unwrap_or_default();
         let writer = self.study_mode.writer();
         let tag = self.vocab.ask_tag(&word.form, &word.sentence);
+        if let Some(open) = self.study_mode.recalling_pane() {
+            self.study_recall_close(open);
+        }
         let mut recalling = Recalling::new(pane, word, writer, by);
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
@@ -101,6 +109,8 @@ impl Session {
             norm: mareader_cefr::normalize(&form),
             form,
             sentence,
+            chars: 0..0,
+            spot: None,
         };
         let keys = read.keys();
         let found: HashMap<String, u8> = keys
@@ -117,6 +127,7 @@ impl Session {
             band,
             page,
             chars,
+            spot: None,
         }
     }
 
@@ -133,13 +144,27 @@ impl Session {
     }
 
     /// Closes the recall; a revealed word is saved as missed first.
-    fn study_recall_close(&mut self, pane: PaneId) -> bool {
+    pub(super) fn study_recall_close(&mut self, pane: PaneId) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
         match recalling.ending(Outcome::Missed) {
             Some(done) => self.study_recall_save(pane, done),
-            None => drop(self.study_mode.take_recall()),
+            None => {
+                let book = self.study_mode.run(pane).and_then(|run| run.book);
+                if let (Some(book), Some(recalling)) = (book, self.study_mode.take_recall())
+                    && !recalling.answers.is_empty()
+                {
+                    let first = recalling.recall.attempts == 1
+                        && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
+                    let done = Done {
+                        outcome: Outcome::Learning,
+                        attempts: recalling.recall.attempts,
+                        first_try: first,
+                    };
+                    keep(&mut self.library.model, book, &recalling, done, true);
+                }
+            }
         }
         true
     }
@@ -157,7 +182,7 @@ impl Session {
             r.book
         });
         if let Some(book) = book {
-            keep(&mut self.library.model, book, &recalling, done);
+            keep(&mut self.library.model, book, &recalling, done, false);
         }
         if done.outcome == Outcome::Memorized {
             let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
@@ -210,26 +235,48 @@ fn hear(recalling: &mut Recalling, vocab: &mut Vocab, dict: &mut crate::dict::Se
 }
 
 /// Keeps a recalled word and where `book` showed it, with its tries.
-fn keep(model: &mut Library, book: BookId, recalling: &Recalling, done: Done) {
+fn keep(model: &mut Library, book: BookId, recalling: &Recalling, done: Done, preserve: bool) {
     let word = &recalling.word;
     let status = match done.outcome {
         Outcome::Learning => WordStatus::Learning,
         Outcome::Memorized => WordStatus::Memorized,
         Outcome::Missed => WordStatus::Missed,
     };
+    let class = recalling.class().map(|p| p.name().to_owned());
+    let id = WordId::of(&word.key.lemma, class.as_deref());
+    let status = if preserve {
+        model
+            .word(id)
+            .map_or(status, |existing| existing.status.value)
+    } else {
+        status
+    };
     let meaning = recalling.back.as_ref().map(|b| b.meaning.clone());
     let new = NewWord {
         lemma: word.key.lemma.clone(),
-        pos: recalling.class().map(|p| p.name().to_owned()),
+        pos: class,
         band: word.band,
         form: word.form.clone(),
         context: word.sentence.clone(),
+        spot: word.spot,
         meaning_by: meaning.as_deref().and_then(|m| said(m, MeaningBy::Ai)),
         meaning: meaning.unwrap_or_default(),
         by: LearnedBy::Reactive,
         status,
         tries: done.attempts,
         first_try: done.first_try,
+        answers: recalling.answers.clone(),
+        synonyms: recalling
+            .back
+            .as_ref()
+            .map_or_else(Vec::new, |b| b.synonyms.clone()),
+        usages: recalling.back.as_ref().map_or_else(Vec::new, |b| {
+            if b.usage.is_empty() {
+                Vec::new()
+            } else {
+                vec![b.usage.clone()]
+            }
+        }),
     };
     model.record_word(book, new, wall_ms());
 }
@@ -241,3 +288,7 @@ fn sentence_around(layer: &TextLayer, chars: &Range<usize>) -> Option<String> {
     let full: String = text.iter().collect();
     Some(sentence_of(&full, at))
 }
+
+#[cfg(test)]
+#[path = "study_recall_tests.rs"]
+mod tests;

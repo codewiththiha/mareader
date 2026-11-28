@@ -13,7 +13,13 @@ use crate::widgets;
 const LINE: &str = "Across every book. Memorized words are never shaded or carded again.";
 const SEARCH_W: f32 = 320.0;
 /// A merged row has many books, so it is never grouped by one.
-const MERGED_GROUPS: [Group; 4] = [Group::None, Group::Level, Group::Month, Group::Status];
+const MERGED_GROUPS: [Group; 5] = [
+    Group::None,
+    Group::Level,
+    Group::Day,
+    Group::Month,
+    Group::Status,
+];
 /// The toolbar's controls' height.
 const TOOL_H: f32 = 34.0;
 /// A stat card's height, and the room between cards.
@@ -259,6 +265,28 @@ pub(super) fn toolbar(ui: &mut Ui, filter: &mut Filter, cards: &mut bool, t: &To
     if !one_line {
         ui.horizontal(|ui| sorting(ui, filter, groups, t));
     }
+}
+
+/// Card size is set by the number of columns, or follows the available width.
+pub(super) fn card_size(ui: &mut Ui, columns: &mut Option<u8>, t: &Tokens) {
+    let auto = super::rows::auto_columns(ui.available_width());
+    let shown = columns.unwrap_or(auto);
+    ui.horizontal(|ui| {
+        look::quiet(ui, "Card columns", t.text_small, t);
+        if ui
+            .add(egui::Button::selectable(columns.is_none(), "Auto"))
+            .clicked()
+        {
+            *columns = None;
+        }
+        if widgets::small_icon_button(ui, Icon::Minus, "Fewer vocab columns").clicked() {
+            *columns = Some(shown.saturating_sub(1).max(1));
+        }
+        ui.label(shown.to_string());
+        if widgets::small_icon_button(ui, Icon::Plus, "More vocab columns").clicked() {
+            *columns = Some(shown.saturating_add(1).min(6));
+        }
+    });
 }
 
 /// The group and sort dropdowns, side by side.

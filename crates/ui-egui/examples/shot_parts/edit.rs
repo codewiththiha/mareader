@@ -1,6 +1,7 @@
 //! Last touches on an egui shot: late keys, marked boxes and a crop.
 
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use image::{Rgba, RgbaImage};
 
 /// Pixels per point in every shot.
@@ -18,6 +19,13 @@ pub struct Finish {
     frames: usize,
     marks: Vec<[f32; 4]>,
     crop: Option<[f32; 4]>,
+    resize: Option<egui::Vec2>,
+    wheel: Vec<[f32; 3]>,
+    right_label: Option<String>,
+    late_clicks: Vec<String>,
+    late_resize: Option<egui::Vec2>,
+    late_activity: bool,
+    late_hover: Option<String>,
 }
 
 impl Finish {
@@ -32,13 +40,105 @@ impl Finish {
             "frames" => self.frames = v.parse().map_err(|_| "frames=count")?,
             "mark" => self.marks.push(rect(v, "mark")?),
             "crop" => self.crop = Some(rect(v, "crop")?),
+            "resize" => {
+                let (w, h) = v.split_once('x').ok_or("resize=WxH")?;
+                self.resize = Some(egui::vec2(
+                    w.parse().map_err(|_| "resize width")?,
+                    h.parse().map_err(|_| "resize height")?,
+                ));
+            }
+            "late_resize" => {
+                let (w, h) = v.split_once('x').ok_or("late_resize=WxH")?;
+                self.late_resize = Some(egui::vec2(
+                    w.parse().map_err(|_| "late_resize width")?,
+                    h.parse().map_err(|_| "late_resize height")?,
+                ));
+            }
+            "late_activity" => self.late_activity = v == "true",
+            "late_hover" => self.late_hover = Some(v.replace('_', " ")),
+            "late_right" => self.right_label = Some(v.replace('_', " ")),
+            "late_click" => self.late_clicks.push(v.replace('_', " ")),
+            "late_wheel" => {
+                let n: Vec<f32> = v.split(',').filter_map(|n| n.parse().ok()).collect();
+                let [x, y, dy] = n.as_slice() else {
+                    return Err("late_wheel=x,y,points".into());
+                };
+                self.wheel.push([*x, *y, *dy]);
+            }
             _ => return Ok(false),
         }
         Ok(true)
     }
 
     /// Presses the keys, then runs exactly `frames`: `key=Space frames=8`.
-    pub fn press<S>(&self, harness: &mut Harness<'_, S>) {
+    pub fn press(
+        &self,
+        harness: &mut Harness<'_, mareader_ui_egui::MareaderApp>,
+    ) -> Result<(), String> {
+        if let Some(size) = self.resize {
+            harness.set_size(size);
+            harness.run_steps(15);
+        }
+        for &[x, y, dy] in &self.wheel {
+            harness.hover_at(egui::pos2(x, y));
+            harness.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -dy),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(30);
+        }
+        if let Some(label) = &self.right_label {
+            {
+                let node = harness
+                    .query_all_by_label(label)
+                    .next()
+                    .ok_or(format!("nothing named {label}"))?;
+                node.click_secondary();
+            }
+            harness.run_steps(6);
+        }
+        for label in &self.late_clicks {
+            {
+                let node = harness
+                    .query_all_by_label(label)
+                    .last()
+                    .ok_or(format!("nothing named {label}"))?;
+                node.click();
+            }
+            harness.run_steps(8);
+        }
+        if self.late_activity {
+            use mareader_engine::command::Command;
+            use mareader_engine::page_ai::{Action, How};
+            use mareader_settings::PageTask;
+            use mareader_ui_egui::ui_command::Sent;
+            let pane = harness.state().active_pane();
+            for page in [1, 2] {
+                harness
+                    .state_mut()
+                    .queue(Sent::Engine(Command::PageAi(Action::Run {
+                        pane,
+                        page,
+                        task: PageTask::Simplify,
+                        how: How::default(),
+                    })));
+                harness.run_steps(20);
+            }
+        }
+        if let Some(label) = &self.late_hover {
+            harness
+                .query_all_by_label(label)
+                .next()
+                .ok_or(format!("nothing named {label}"))?
+                .hover();
+            harness.run_steps(1);
+        }
+        if let Some(size) = self.late_resize {
+            harness.set_size(size);
+            harness.run_steps(15);
+        }
         for key in &self.keys {
             harness.key_press(*key);
             harness.run_steps(1);
@@ -48,6 +148,7 @@ impl Finish {
             harness.run_steps(1);
         }
         harness.run_steps(self.frames);
+        Ok(())
     }
 
     /// Outlines each marked box, then keeps only the crop.

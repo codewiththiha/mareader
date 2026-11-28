@@ -2,6 +2,10 @@
 //! tabs and their counts, a word memorized or forgotten from its row, and
 //! its sentence opening the book there, and a library card's counts.
 
+mod actions;
+mod locations;
+mod mark_glow;
+
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
@@ -79,11 +83,19 @@ fn a_row_memorizes_and_forgets_its_word() {
     h.run();
     assert_eq!(status(&h, "ponder"), Some(WordStatus::Learning));
     press(&mut h, "Forget ponder");
-    let at = h.get_by_label("Forget ponder").rect().center();
-    let met = h.ctx.layer_id_at(at);
     h.run();
-    let why = format!("forgotten words leave Space; {at:?} met {met:?}");
-    assert_eq!(status(&h, "ponder"), None, "{why}");
+    assert!(
+        h.query_all_by_label("Also delete from AI dictionary")
+            .next()
+            .is_some()
+    );
+    assert_eq!(status(&h, "ponder"), Some(WordStatus::Learning));
+    h.get_by_label("Delete").click();
+    h.run();
+    assert_eq!(status(&h, "ponder"), Some(WordStatus::Learning));
+    h.get_by_label("Are you sure?").click();
+    h.run();
+    assert_eq!(status(&h, "ponder"), None);
     assert!(h.query_by_label("All 9").is_some());
 }
 
@@ -100,7 +112,7 @@ fn escape_goes_back_to_the_hub_then_the_library() {
 }
 
 #[test]
-fn a_rows_sentence_opens_its_book_and_finds_it_there() -> Out {
+fn a_legacy_rows_sentence_opens_its_book_without_search() -> Out {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let raven = dir.join("../epub/tests/books/the-raven-gutenberg-17192.epub");
     let raven = raven.canonicalize()?;
@@ -118,8 +130,10 @@ fn a_rows_sentence_opens_its_book_and_finds_it_there() -> Out {
     }
     assert_eq!(h.state().route(), Route::Reader, "back in the book");
     let find = h.state().find();
-    assert!(find.is_open(), "the find bar looks for the sentence");
-    assert_eq!(find.query(), "ducked beneath the lintel of the low");
+    assert!(
+        !find.is_open(),
+        "an unanchored legacy row must not search for a guess"
+    );
     Ok(())
 }
 
@@ -152,4 +166,217 @@ fn a_library_cards_counts_open_space_on_that_book() -> Out {
     h.run();
     assert_eq!(h.state().session().room(), Room::Notes);
     Ok(())
+}
+
+#[test]
+fn word_details_open_from_list_and_escape_returns_to_words() {
+    let mut h = words();
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("Close word details").is_some());
+    assert!(h.query_by_label("Correct").is_some());
+    assert!(h.query_by_label("known by very few").is_some());
+    assert!(h.query_by_label("obscure").is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(30);
+    assert!(h.query_by_label("Close word details").is_none());
+    assert_eq!(h.state().session().room(), Room::Words);
+    assert_eq!(h.state().route(), Route::Space);
+}
+
+#[test]
+fn normal_word_detail_fits_without_outer_scroll() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for gaunt").click();
+    h.run_steps(30);
+    let before = h.get_by_label("haggard").rect();
+    h.hover_at(h.get_by_label("Close word details").rect().center() + egui::vec2(-30.0, 45.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -180.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    assert_eq!(h.get_by_label("haggard").rect(), before);
+}
+
+#[test]
+fn narrow_word_details_scroll_without_moving_the_header() {
+    let mut h = words();
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+    h.set_size(egui::vec2(420.0, 500.0));
+    h.run_steps(15);
+    let before = h.get_by_label("Correct").rect().top();
+    let close = h.get_by_label("Close word details").rect();
+    h.hover_at(egui::pos2(40.0, 205.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -250.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    assert!(h.get_by_label("Correct").rect().top() < before - 20.0);
+    assert_eq!(h.get_by_label("Close word details").rect(), close);
+}
+
+#[test]
+fn recall_scrolls_independently_of_the_word_and_header() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for gaunt").click();
+    h.run_steps(30);
+    let first = h
+        .query_all_by_label("Wrong")
+        .next()
+        .expect("first attempt")
+        .rect();
+    let close = h.get_by_label("Close word details").rect();
+    let meaning = h.get_by_label("haggard").rect();
+    h.hover_at(first.center());
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -180.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    let moved = h
+        .query_all_by_label("Wrong")
+        .next()
+        .expect("first attempt")
+        .rect();
+    assert!(
+        moved.top() < first.top() - 20.0,
+        "recall scrolls in its own area"
+    );
+    assert_eq!(h.get_by_label("Close word details").rect(), close);
+    assert_eq!(h.get_by_label("haggard").rect(), meaning);
+}
+
+#[test]
+fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for gaunt").click();
+    h.run_steps(30);
+    h.set_size(egui::vec2(420.0, 500.0));
+    h.run_steps(15);
+    h.hover_at(egui::pos2(40.0, 205.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -350.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    let second = h
+        .query_all_by_label("Close")
+        .next()
+        .expect("second verdict")
+        .rect();
+    let hint = h.get_by_label("Scroll to browse attempts").rect();
+    assert!(
+        second.bottom() < hint.top(),
+        "the panel shows more than one attempt"
+    );
+    let close = h.get_by_label("Close word details").rect();
+    h.hover_at(second.center());
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -160.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    let after = h
+        .query_all_by_label("Close")
+        .next()
+        .expect("second verdict")
+        .rect();
+    assert!(after.top() < second.top() - 20.0, "the inner panel scrolls");
+    assert_eq!(h.get_by_label("Scroll to browse attempts").rect(), hint);
+    assert_eq!(h.get_by_label("Close word details").rect(), close);
+}
+
+#[test]
+fn long_context_scrolls_without_moving_recall() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for gaunt").click();
+    h.run_steps(30);
+    let text = "The gaunt hound watched from the porch, its ears raised toward the distant road";
+    let before = h.get_by_label_contains(text).rect();
+    let recall = h
+        .query_all_by_label("Wrong")
+        .next()
+        .expect("attempt")
+        .rect();
+    let hint = h.get_by_label("Scroll to read").rect();
+    h.hover_at(hint.center() - egui::vec2(0.0, 60.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -180.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    assert!(h.get_by_label_contains(text).rect().top() < before.top() - 10.0);
+    assert_eq!(
+        h.query_all_by_label("Wrong")
+            .next()
+            .expect("attempt")
+            .rect(),
+        recall
+    );
+}
+
+#[test]
+fn long_book_title_line_scrolls_without_moving_close() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for gaunt").click();
+    h.run_steps(30);
+    h.set_size(egui::vec2(260.0, 680.0));
+    h.run_steps(15);
+    let title = "Middlemarch, A Field Guide to Ferns";
+    let before = h.get_by_label(title).rect();
+    let close = h.get_by_label("Close word details").rect();
+    h.hover_at(egui::pos2(100.0, close.center().y));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(-220.0, 0.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(30);
+    assert!(h.get_by_label(title).rect().left() < before.left() - 10.0);
+    assert_eq!(h.get_by_label("Close word details").rect(), close);
+}
+
+#[test]
+fn word_details_open_from_cards_without_breaking_row_actions() {
+    let mut h = reader(&[
+        ("books", "3"),
+        ("words", "demo"),
+        ("space", "words"),
+        ("space_view", "cards"),
+    ]);
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("Close word details").is_some());
+    h.get_by_label("Close word details").click();
+    h.run_steps(30);
+    assert_eq!(status(&h, "ponder"), Some(WordStatus::Missed));
+    press(&mut h, "Memorize ponder");
+    h.run();
+    assert_eq!(status(&h, "ponder"), Some(WordStatus::Memorized));
 }

@@ -91,7 +91,12 @@ fn a_match_runs_across_lines_and_misses_count_zero() {
     h.get_by_role(egui::accesskit::Role::TextInput)
         .type_text("zz");
     h.run_steps(20);
-    let _ = h.get_by_label("No matches");
+    assert!(
+        h.state()
+            .found()
+            .is_some_and(|f| f.done() && f.hits.is_empty())
+    );
+    assert!(h.query_by_label("No matches").is_none());
 }
 
 #[test]
@@ -210,4 +215,19 @@ fn the_list_before_a_query_hints_instead_of_searching() {
     h.run_steps(3);
     let _ = h.get_by_label("Type a word to see every place it appears");
     assert!(h.query_by_label("Searching…").is_none());
+}
+
+#[test]
+fn match_case_reissues_the_same_query_and_restores_folded_search() {
+    let mut h = reader(&[("pdf", "sample:3")]);
+    search(&mut h, "QUICK");
+    assert_eq!(hit_pages(&h).len(), 3);
+    h.get_by_label("Match case").click();
+    h.run_steps(30);
+    assert!(h.state().find().case_sensitive());
+    assert!(hit_pages(&h).is_empty(), "the document has lowercase quick");
+    h.get_by_label("Match case").click();
+    h.run_steps(30);
+    assert!(!h.state().find().case_sensitive());
+    assert_eq!(hit_pages(&h).len(), 3);
 }

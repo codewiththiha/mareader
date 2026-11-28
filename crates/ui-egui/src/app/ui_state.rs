@@ -33,6 +33,8 @@ pub struct UiState {
     pub(super) find: FindBar,
     /// Words to find once their book opens, and when that was asked.
     pub(super) find_on_open: Option<(mareader_library::BookId, String, f64)>,
+    /// A vocabulary occurrence waiting to be revealed and outlined.
+    pub(super) vocab_location: Option<super::vocab_location::Location>,
     pub(super) toasts: Toasts,
     /// The selection bar's answers, marks and the word card.
     pub(super) study: StudyUi,
@@ -54,6 +56,8 @@ pub struct UiState {
     pub(super) staged: std::collections::VecDeque<Staged>,
     /// A skill card being brought back into view, until its page is laid out.
     pub(super) skill_reveal: Option<mareader_engine::skills::AskId>,
+    /// Saved answer waiting for its book and restored selection anchor.
+    pub(super) saved_ai_on_open: Option<(mareader_library::AiSelectionId, f64)>,
     pub(super) lights: NativeLights,
     /// Where AppKit last drew the lights, once the binary measured them.
     pub(super) light_spots: Option<LightSpots>,

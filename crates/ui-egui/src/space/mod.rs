@@ -6,11 +6,18 @@
 //! left side, its header and its rows. What a row asks goes back as a
 //! command.
 
+mod ai_notes;
+mod detail;
 mod hub;
+mod locateglow;
 mod look;
+mod note_selection;
 mod notes;
 mod rail;
+mod returning;
 mod rows;
+mod selection;
+mod sentence;
 mod top;
 
 use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2, vec2};
@@ -44,10 +51,23 @@ const HUB_W: f32 = 980.0;
 pub struct SpaceUi {
     pub filter: Filter,
     pub notes: NotesFilter,
+    notes_selection: note_selection::Selection,
+    notes_selection_filter: Option<NotesFilter>,
     /// Cards in a grid instead of the list.
     pub cards: bool,
+    card_columns: Option<u8>,
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
+    detail: Option<detail::Detail>,
+    lookup: Option<String>,
+    selection: selection::Selection,
+    selection_filter: Option<(Filter, bool)>,
+    return_to: Option<returning::Return>,
+    reveal: Option<(u128, bool, f64)>,
+    note_reveal: Option<(u128, bool, f64)>,
+    delete_ai: Option<Vec<(String, Option<String>)>>,
+    delete_ticket: Option<mareader_dict::Ticket>,
+    delete_error: Option<String>,
 }
 
 /// What the page asks of the window this frame.
@@ -76,7 +96,7 @@ impl SpaceUi {
         let full = ui.max_rect();
         ui.painter().rect_filled(full, 0.0, t.paper);
         let page = Rect::from_min_max(pos2(full.left(), top), full.max);
-        match from.room {
+        let asked = match from.room {
             Room::Hub => {
                 let col = column(page, page, HUB_W);
                 let scroll = egui::ScrollArea::vertical().id_salt("space-hub");
@@ -90,7 +110,111 @@ impl SpaceUi {
                 self.notes(ui, &from, page, &t, out);
                 None
             }
+        };
+        if from.room != Room::Words {
+            self.detail = None;
+            self.lookup = None;
         }
+        if let Some(detail) = &mut self.detail
+            && !detail.show(ui.ctx(), &t)
+        {
+            self.detail = None;
+        }
+        self.notes_selection.dialog(ui.ctx(), &t, out);
+        if let Some(words) = self.selection.dialog(ui.ctx(), from.lib, &t, out) {
+            self.delete_ai = Some(words);
+        }
+        asked
+    }
+
+    pub fn take_delete_ai(&mut self) -> Option<Vec<(String, Option<String>)>> {
+        self.delete_ai.take()
+    }
+
+    pub fn set_delete_ticket(&mut self, ticket: mareader_dict::Ticket) {
+        self.delete_ticket = Some(ticket);
+    }
+
+    pub fn take_delete_error(&mut self) -> Option<String> {
+        self.delete_error.take()
+    }
+
+    pub fn remember_return(&mut self, book: BookId, row: u128, now: f64) {
+        self.return_to = Some(returning::Return::new(
+            book,
+            row,
+            self.filter.clone(),
+            self.cards,
+            now,
+        ));
+    }
+
+    pub fn remember_note_return(&mut self, book: BookId, row: u128) {
+        self.return_to = Some(returning::Return::notes(book, row, self.notes.clone()));
+    }
+
+    pub fn show_return(
+        &mut self,
+        ctx: &egui::Context,
+        book: Option<BookId>,
+        rect: Rect,
+        bar: bool,
+    ) -> Option<Room> {
+        let back = self.return_to.as_mut()?;
+        if Some(back.book) != book || !returning::show(ctx, back, rect, bar) {
+            return None;
+        }
+        let back = self.return_to.take()?;
+        let reveal = Some((back.row, true, ctx.input(|i| i.time) + 5.0));
+        if let Some(filter) = back.notes {
+            self.notes = filter;
+            self.note_reveal = reveal;
+            self.notes_selection = note_selection::Selection::default();
+            Some(Room::Notes)
+        } else {
+            self.filter = back.filter;
+            self.cards = back.cards;
+            self.reveal = reveal;
+            self.selection = selection::Selection::default();
+            Some(Room::Words)
+        }
+    }
+
+    pub fn escape(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(detail) = &mut self.detail {
+            detail.close(ctx);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn take_lookup(&mut self) -> Option<String> {
+        self.lookup.take()
+    }
+
+    pub fn set_lookup_ticket(&mut self, ticket: mareader_dict::Ticket) {
+        if let Some(detail) = &mut self.detail {
+            detail.ticket(ticket);
+        }
+    }
+
+    pub fn receive(&mut self, replies: &[mareader_dict::Reply]) -> bool {
+        let mut changed = false;
+        if let Some(reply) = replies
+            .iter()
+            .find(|r| Some(r.ticket) == self.delete_ticket)
+        {
+            self.delete_ticket = None;
+            self.delete_error = reply.failed.clone();
+            changed = reply.failed.is_none();
+        }
+        if let Some(detail) = &mut self.detail {
+            for reply in replies {
+                detail.receive(reply);
+            }
+        }
+        changed
     }
 
     /// Shows only `book` in `room`, every chip and search let go.
@@ -123,12 +247,30 @@ impl SpaceUi {
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
+        let key = (self.filter.clone(), self.cards);
+        if self
+            .selection_filter
+            .as_ref()
+            .is_some_and(|old| old != &key)
+        {
+            self.selection = selection::Selection::default();
+        }
+        self.selection_filter = Some(key);
+        if self
+            .reveal
+            .as_ref()
+            .is_some_and(|r| ui.ctx().input(|i| i.time) > r.2)
+        {
+            self.reveal = None;
+        }
         let view = space::view(lib, &self.filter);
         let filter = &mut self.filter;
-        let main = rail(ui, page, t, |ui| rail::show(ui, &view, filter, t));
+        let main = rail(ui, page, t, out, |ui| rail::show(ui, &view, filter, t));
         let col = column(page, main, MAX_W);
-        ui.scope_builder(down(col), |ui| self.word_column(ui, &view, t, out))
-            .inner
+        ui.scope_builder(down(col), |ui| {
+            self.word_column(ui, lib, &view, main == page, t, out)
+        })
+        .inner
     }
 
     /// The notes page: the books down the rail, then its column.
@@ -140,9 +282,20 @@ impl SpaceUi {
         t: &Tokens,
         out: &mut Commands,
     ) {
+        if self.notes_selection_filter.as_ref() != Some(&self.notes) {
+            self.notes_selection = note_selection::Selection::default();
+            self.notes_selection_filter = Some(self.notes.clone());
+        }
+        if self
+            .note_reveal
+            .as_ref()
+            .is_some_and(|r| ui.ctx().input(|i| i.time) > r.2)
+        {
+            self.note_reveal = None;
+        }
         let view = space::notes(from.lib, &self.notes);
         let book = &mut self.notes.book;
-        let main = rail(ui, page, t, |ui| {
+        let main = rail(ui, page, t, out, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             look::caption(ui, "Books", t);
             rail::books(ui, (&view.books, view.total), book, t);
@@ -155,7 +308,15 @@ impl SpaceUi {
                 .id_salt("space-notes")
                 .auto_shrink([false, false]);
             let scrolled = scroll.show(ui, |ui| {
-                notes::column(ui, (&view, filter), (from.look, narrow), t, out);
+                notes::column(
+                    ui,
+                    (&view, filter),
+                    (from.look, narrow),
+                    &mut self.notes_selection,
+                    &mut self.note_reveal,
+                    t,
+                    out,
+                );
                 ui.add_space(MARGIN);
             });
             crate::widgets::scroll_fades(ui, &scrolled, t.paper);
@@ -167,16 +328,19 @@ impl SpaceUi {
     fn word_column(
         &mut self,
         ui: &mut Ui,
+        lib: &Library,
         view: &View,
+        narrow: bool,
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")
             .auto_shrink([false, false]);
+        let mut picked = None;
         let scrolled = scroll.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 14.0;
-            if look::back(ui, t) {
+            if narrow && look::back(ui, t) {
                 out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
             }
             let export = top::header(ui, &mut self.filter, t);
@@ -185,32 +349,66 @@ impl SpaceUi {
             top::stats(ui, view, t);
             ui.add_space(4.0);
             top::toolbar(ui, &mut self.filter, &mut self.cards, t);
+            if self.cards {
+                top::card_size(ui, &mut self.card_columns, t);
+            }
             ui.add_space(2.0);
+            self.selection.toolbar(ui, self.filter.scope, t);
             let shown = rows::Shown {
                 cards: self.cards,
+                columns: self.card_columns,
                 open: &mut self.open,
+                picked: &mut picked,
+                selection: &mut self.selection,
+                scope: self.filter.scope,
+                reveal: &mut self.reveal,
             };
             rows::show(ui, view, shown, t, out);
             ui.add_space(MARGIN);
             export
         });
         crate::widgets::scroll_fades(ui, &scrolled, t.paper);
+        if let Some((row, rect)) = picked {
+            let now = ui.ctx().input(|i| i.time);
+            let row = space::detail_row(lib, row);
+            let history = space::history(lib, &row);
+            let detail = detail::Detail::new(row, history, rect, now);
+            self.lookup = Some(detail.word().to_owned());
+            self.detail = Some(detail);
+            ui.ctx().request_repaint();
+        }
         scrolled.inner.then(|| Ask::Export(space::csv(view)))
     }
 }
 
 /// The rail down `page`'s left, when wide enough, drawn by `draw`; what is
 /// left of the page.
-fn rail(ui: &mut Ui, page: Rect, t: &Tokens, draw: impl FnOnce(&mut Ui)) -> Rect {
+fn rail(
+    ui: &mut Ui,
+    page: Rect,
+    t: &Tokens,
+    out: &mut Commands,
+    draw: impl FnOnce(&mut Ui),
+) -> Rect {
     if ui.max_rect().width() < RAIL_FROM {
         return page;
     }
     let rail = Rect::from_min_max(page.min, pos2(page.left() + RAIL_W, page.bottom()));
     ui.painter().rect_filled(rail, 0.0, t.card);
     let inner = rail.shrink2(vec2(20.0, 24.0));
-    let scroll = egui::ScrollArea::vertical().id_salt("space-rail");
-    ui.scope_builder(down(inner), |ui| {
+    let split = (inner.bottom() - 42.0).max(inner.top());
+    let content = Rect::from_min_max(inner.min, pos2(inner.right(), split));
+    let scroll = egui::ScrollArea::vertical()
+        .id_salt("space-rail")
+        .auto_shrink([false, false]);
+    ui.scope_builder(down(content), |ui| {
         scroll.show(ui, draw);
+    });
+    let footer = Rect::from_min_max(pos2(inner.left(), split), inner.max);
+    ui.scope_builder(down(footer), |ui| {
+        if look::back(ui, t) {
+            out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
+        }
     });
     page.with_min_x(rail.right())
 }

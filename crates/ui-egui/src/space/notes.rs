@@ -12,15 +12,19 @@ use mareader_engine::space::{self, Kept, NoteGroup, NoteRow, NotesFilter, NotesV
 use mareader_settings::HighlightSettings;
 use std::sync::Arc;
 
-use super::{look, top};
+use super::{
+    look,
+    note_selection::{Item, Selection},
+    top,
+};
 use crate::icons::Icon;
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::widgets;
 
 /// The page's own label, which tests and the titlebar find it by.
 pub const TITLE: &str = "Notes";
-const LINE: &str = "Highlights, notes and bookmarks from every book. Click one to read it again.";
+const LINE: &str = "Highlights, notes, bookmarks and saved AI answers from every book.";
 const SEARCH_W: f32 = 320.0;
 const NONE_YET: &str = "Highlight words while reading, or add a note or a bookmark.";
 const NONE_MATCH: &str = "Try other words, another chip or another book.";
@@ -40,61 +44,104 @@ pub(super) fn column(
     ui: &mut Ui,
     (view, filter): (&NotesView, &mut NotesFilter),
     (look, narrow): (&HighlightSettings, bool),
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
 ) {
     ui.spacing_mut().item_spacing.y = 14.0;
-    if look::back(ui, t) {
+    if narrow && look::back(ui, t) {
         out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
     }
     header(ui, filter, t);
     let items = Kept::ALL.map(|k| (k, k.label(), view.counts[k as usize]));
-    top::tab_row(ui, &items, &mut filter.kept, t);
+    if ui.available_width() < 500.0 {
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let (first, second) = items.split_at(2);
+            top::tab_row(ui, first, &mut filter.kept, t);
+            if ui.available_width() < 300.0 {
+                let (bookmarks, ai) = second.split_at(1);
+                top::tab_row(ui, bookmarks, &mut filter.kept, t);
+                top::tab_row(ui, ai, &mut filter.kept, t);
+            } else {
+                top::tab_row(ui, second, &mut filter.kept, t);
+            }
+        });
+    } else {
+        top::tab_row(ui, &items, &mut filter.kept, t);
+    }
     if narrow {
         books(ui, view, filter);
     }
     ui.add_space(4.0);
     if view.shown == 0 {
-        let (title, hint) = match view.total {
-            0 => ("No notes yet", NONE_YET),
-            _ => ("No notes match", NONE_MATCH),
+        let (title, hint) = if filter.kept == Kept::Ai && view.counts[Kept::Ai as usize] == 0 {
+            (
+                "No AI selection results yet",
+                "Save an AI answer on a selection while reading.",
+            )
+        } else if filter.kept == Kept::Ai {
+            ("No AI results match", NONE_MATCH)
+        } else if view.total == 0 {
+            ("No notes yet", NONE_YET)
+        } else {
+            ("No notes match", NONE_MATCH)
         };
         widgets::panel_empty(ui, Some(Icon::Note), title, hint);
         return;
     }
+    selection.toolbar(ui, t);
+    selection.begin();
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
         heading(ui, group, t);
-        sheet(ui, group, look, t, out);
+        sheet(ui, group, look, selection, reveal, t, out);
         ui.add_space(8.0);
+    }
+    super::ai_notes::show(ui, &view.ai_groups, selection, reveal, t, out);
+    selection.finish();
+}
+
+/// On narrow screens, stack the search below the full-width heading.
+fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
+    if ui.available_width() < 560.0 {
+        header_words(ui, t);
+        search(ui, filter);
+    } else {
+        ui.horizontal_top(|ui| {
+            let wide = ui.available_width();
+            let words = (wide - SEARCH_W - 24.0).max(wide * 0.5);
+            ui.allocate_ui_with_layout(
+                vec2(words, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| header_words(ui, t),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                search(ui, filter)
+            });
+        });
     }
 }
 
-/// The title and its line beside the search.
-fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
-    ui.horizontal_top(|ui| {
-        let wide = ui.available_width();
-        let words = (wide - SEARCH_W - 24.0).max(wide * 0.5);
-        let down = egui::Layout::top_down(egui::Align::Min);
-        ui.allocate_ui_with_layout(vec2(words, 0.0), down, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
-            let title = egui::RichText::new(TITLE).font(theme::semibold(30.0));
-            ui.add(egui::Label::new(title.color(t.ink)).selectable(false));
-            let line = egui::RichText::new(LINE).size(t.text + 1.0).color(t.muted);
-            ui.add(egui::Label::new(line).wrap().selectable(false));
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            let width = SEARCH_W.min(ui.available_width());
-            widgets::input(&mut filter.text)
-                .id(egui::Id::new("space-notes-search"))
-                .icon(Icon::Search)
-                .hint("Search quotes and notes")
-                .label("Search your notes")
-                .clearable(true)
-                .width(width)
-                .show(ui);
-        });
-    });
+fn header_words(ui: &mut Ui, t: &Tokens) {
+    ui.spacing_mut().item_spacing.y = 4.0;
+    let title = egui::RichText::new(TITLE).font(theme::semibold(30.0));
+    ui.add(egui::Label::new(title.color(t.ink)).selectable(false));
+    let line = egui::RichText::new(LINE).size(t.text + 1.0).color(t.muted);
+    ui.add(egui::Label::new(line).wrap().selectable(false));
+}
+
+fn search(ui: &mut Ui, filter: &mut NotesFilter) {
+    let width = SEARCH_W.min(ui.available_width());
+    widgets::input(&mut filter.text)
+        .id(egui::Id::new("space-notes-search"))
+        .icon(Icon::Search)
+        .hint("Search quotes, notes and AI answers")
+        .label("Search your notes")
+        .clearable(true)
+        .width(width)
+        .show(ui);
 }
 
 /// The books as a menu, for a page too narrow for the rail.
@@ -126,7 +173,15 @@ fn heading(ui: &mut Ui, group: &NoteGroup, t: &Tokens) {
 }
 
 /// A book's rows on one raised sheet, a hairline between each.
-fn sheet(ui: &mut Ui, group: &NoteGroup, look: &HighlightSettings, t: &Tokens, out: &mut Commands) {
+fn sheet(
+    ui: &mut Ui,
+    group: &NoteGroup,
+    look: &HighlightSettings,
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
+    t: &Tokens,
+    out: &mut Commands,
+) {
     let edge = Stroke::new(1.0, t.line);
     let frame = Frame::new()
         .fill(t.card)
@@ -138,8 +193,11 @@ fn sheet(ui: &mut Ui, group: &NoteGroup, look: &HighlightSettings, t: &Tokens, o
         let last = group.rows.len().saturating_sub(1);
         for (i, row) in group.rows.iter().enumerate() {
             let ends = (i == 0, i == last);
-            if line(ui, row, (look, ends), t) {
-                out.push(Sent::Engine(Command::OpenMark(row.id)));
+            if line(ui, row, (look, ends), selection, reveal, t, out) {
+                out.push(Sent::Ui(UiCommand::OpenSpaceNote {
+                    book: row.book,
+                    mark: row.id,
+                }));
             }
             if i < last {
                 let rule = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
@@ -156,7 +214,10 @@ fn line(
     ui: &mut Ui,
     row: &NoteRow,
     (look, ends): (&HighlightSettings, (bool, bool)),
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
+    out: &mut Commands,
 ) -> bool {
     let wide = ui.available_width();
     let text_x = PAD_X + RULE_W + 14.0;
@@ -166,14 +227,22 @@ fn line(
     let note_h = note.as_ref().map_or(0.0, |g| g.size().y + 10.0);
     let tall = (PAD_Y * 2.0 + quote.size().y + note_h).max(56.0);
     let (rect, r) = ui.allocate_exact_size(vec2(wide, tall), Sense::click());
-    if r.hovered() {
+    if r.hovered() || selection.selected(Item::Mark(row.id)) {
         let round = egui::CornerRadius {
             nw: if ends.0 { look::ROUND as u8 } else { 0 },
             ne: if ends.0 { look::ROUND as u8 } else { 0 },
             sw: if ends.1 { look::ROUND as u8 } else { 0 },
             se: if ends.1 { look::ROUND as u8 } else { 0 },
         };
-        ui.painter().rect_filled(rect.shrink(1.0), round, t.hover);
+        ui.painter().rect_filled(
+            rect.shrink(1.0),
+            round,
+            if selection.selected(Item::Mark(row.id)) {
+                t.accent_soft
+            } else {
+                t.hover
+            },
+        );
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     let painter = ui.painter();
@@ -196,7 +265,24 @@ fn line(
     meta(ui, rect, row, t);
     let label = format!("Open {}", row.quote);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-    r.clicked()
+    if rect.intersect(ui.clip_rect()).is_positive() {
+        selection.visible(Item::Mark(row.id));
+    }
+    if let Some((key, pending, _)) = reveal
+        && *key == row.id.0
+        && *pending
+    {
+        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+        *pending = false;
+    }
+    super::locateglow::draw(ui, rect, row.id.0, reveal, t);
+    selection.menu(&r, Item::Mark(row.id), row.book, out);
+    if r.clicked() && selection.active() {
+        selection.toggle(Item::Mark(row.id));
+        false
+    } else {
+        r.clicked()
+    }
 }
 
 /// The mark's colour as the reader paints it; a bookmark takes the accent.

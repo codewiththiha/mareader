@@ -1,6 +1,6 @@
 //! Made-up studied words in the first books, so shots and tests fill Space.
 
-use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordStatus};
+use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, RecallAnswer, WordStatus};
 
 const DAY_MS: u64 = 86_400_000;
 /// Taken in turn, so every tab has words.
@@ -23,7 +23,7 @@ const WORDS: [(&str, &str, u8, &str, &str); 8] = [
         "gaunt",
         "adjective",
         4,
-        "The gaunt hound watched from the porch.",
+        "The gaunt hound watched from the porch, its ears raised toward the distant road, where the last light of evening fell across the fields and the wind carried the sound of a cart making its slow way home; even after the bells had faded, it remained there patiently, waiting for a familiar footstep at the gate.",
         "very thin, as from hunger or age",
     ),
     (
@@ -89,6 +89,7 @@ pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
             band,
             form: lemma.to_owned(),
             context: context.to_owned(),
+            spot: None,
             meaning: meaning.to_owned(),
             meaning_by: WRITERS.get(i % WRITERS.len()).copied().flatten(),
             by: if recalled {
@@ -100,8 +101,49 @@ pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
                 .get(i % STATUSES.len())
                 .copied()
                 .unwrap_or_default(),
-            tries: if recalled { 1 + (i % 3) as u8 } else { 0 },
+            tries: if lemma == "gaunt" {
+                3
+            } else if recalled {
+                1 + (i % 3) as u8
+            } else {
+                0
+            },
             first_try: recalled && i.is_multiple_of(3),
+            answers: match lemma {
+                "arcane" => vec![RecallAnswer {
+                    text: "known by very few".into(),
+                    verdict: "Correct".into(),
+                    feedback: "That fits the sentence.".into(),
+                }],
+                "gaunt" => vec![
+                    RecallAnswer {
+                        text: "hungry".into(),
+                        verdict: "Wrong".into(),
+                        feedback: "That describes a cause, not the appearance.".into(),
+                    },
+                    RecallAnswer {
+                        text: "very thin".into(),
+                        verdict: "Close".into(),
+                        feedback: "Thin and worn in appearance.".into(),
+                    },
+                    RecallAnswer {
+                        text: "thin and worn".into(),
+                        verdict: "Correct".into(),
+                        feedback: "Yes, that captures the appearance.".into(),
+                    },
+                ],
+                _ => Vec::new(),
+            },
+            synonyms: match lemma {
+                "arcane" => vec!["obscure".into()],
+                "gaunt" => vec!["haggard".into(), "lean".into()],
+                _ => Vec::new(),
+            },
+            usages: match lemma {
+                "arcane" => vec!["An arcane custom.".into()],
+                "gaunt" => vec!["His face looked gaunt after the journey.".into()],
+                _ => Vec::new(),
+            },
         };
         let at = now_ms.saturating_sub(i as u64 * 9 * DAY_MS);
         let nth = |n: usize| books.get(n % books.len().max(1)).copied();

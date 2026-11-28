@@ -114,6 +114,80 @@ fn with_books_a_row_is_a_sighting_and_merged_a_word() {
 }
 
 #[test]
+fn merged_sentence_keeps_the_form_of_its_own_sighting() {
+    let mut lib = Library::new(DeviceId(1));
+    let older = book(&mut lib, "Older", 11);
+    let newer = book(&mut lib, "Newer", 12);
+    let earlier = NewWord {
+        form: "ran".into(),
+        context: "She ran home.".into(),
+        ..noun("run", 2)
+    };
+    let later = NewWord {
+        form: "run".into(),
+        context: String::new(),
+        ..noun("run", 2)
+    };
+    lib.record_word(older, earlier, OCT);
+    lib.record_word(newer, later, NOV);
+    let shown = view(&lib, &az(Scope::Merged));
+    let row = shown.rows().next().expect("a merged word");
+    assert_eq!((&*row.context, &*row.form), ("She ran home.", "ran"));
+    assert_eq!(row.met_at.as_ref().map(|at| at.book), Some(older));
+}
+
+#[test]
+fn history_respects_the_selected_books_and_keeps_every_session() {
+    use mareader_library::RecallAnswer;
+    let mut lib = Library::new(DeviceId(1));
+    let (one, two) = (book(&mut lib, "One", 11), book(&mut lib, "Two", 12));
+    let answer = |text: &str| NewWord {
+        by: LearnedBy::Reactive,
+        answers: vec![RecallAnswer {
+            text: text.into(),
+            ..Default::default()
+        }],
+        ..noun("run", 2)
+    };
+    lib.record_word(one, answer("first"), OCT);
+    lib.record_word(one, answer("second"), OCT + 1);
+    lib.record_word(two, answer("third"), NOV);
+    let merged = view(&lib, &az(Scope::Merged));
+    let row = merged.rows().next().expect("a word");
+    let all = history(&lib, row);
+    assert_eq!(all.len(), 3);
+    assert_eq!(all[0].answers[0].text, "third");
+    let filter = Filter {
+        book: Some(one),
+        ..az(Scope::Merged)
+    };
+    let selected = view(&lib, &filter);
+    let row = selected.rows().next().expect("a word");
+    assert_eq!(history(&lib, row).len(), 2);
+    let detail = detail_row(&lib, row.clone());
+    assert_eq!(detail.books, ["One", "Two"]);
+    assert_eq!(detail.seen, NOV);
+    assert_eq!(history(&lib, &detail).len(), 3);
+}
+
+#[test]
+fn detail_lists_all_books_with_the_clicked_book_first() {
+    let lib = shelf();
+    let view = view(&lib, &az(Scope::Books));
+    for (clicked, other) in [("Dune", "Emma"), ("Emma", "Dune")] {
+        let source = view
+            .rows()
+            .find(|r| r.lemma == "lintel" && r.books == [clicked])
+            .expect("sighting");
+        let detail = detail_row(&lib, source.clone());
+        assert_eq!(detail.books, [clicked, other]);
+        assert_eq!(detail.book_ids.first(), source.book_ids.first());
+        assert_eq!(detail.context, source.context);
+        assert_eq!(detail.meaning, source.meaning);
+    }
+}
+
+#[test]
 fn the_tabs_count_every_filter_but_their_own() {
     let lib = shelf();
     let filter = Filter {
@@ -188,6 +262,12 @@ fn groups_follow_the_first_row_and_levels_go_hardest_first() {
     };
     let bands = [6, 5, 4, 3].map(mareader_cefr::label);
     assert_eq!(labels(&view(&lib, &level)), bands);
+    let days = Filter {
+        group: Group::Day,
+        sort: Sort::Recent,
+        ..az(Scope::Books)
+    };
+    assert_eq!(labels(&view(&lib, &days)), ["Nov 16, 2026", "Oct 17, 2026"]);
     let month = Filter {
         group: Group::Month,
         sort: Sort::Recent,

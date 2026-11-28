@@ -10,16 +10,18 @@ mod notes;
 mod query;
 mod room;
 mod seed;
+mod seed_ai_notes;
 mod seed_marks;
 mod tally;
 
-use mareader_library::{BookId, Format, LearnedBy, MeaningBy, WordId, WordStatus};
+use mareader_library::{BookId, Format, LearnedBy, MeaningBy, RecallAnswer, WordId, WordStatus};
 
 pub use csv::{CSV_NAME, csv};
-pub use notes::{Kept, NoteGroup, NoteRow, NotesFilter, NotesView, notes};
-pub use query::{day, view};
+pub use notes::{AiNoteGroup, Kept, NoteGroup, NoteRow, NotesFilter, NotesView, notes};
+pub use query::{date, day, detail_row, history, view};
 pub use room::Room;
 pub(crate) use seed::seed;
+pub(crate) use seed_ai_notes::{seed_ai_at, seed_ai_notes};
 pub(crate) use seed_marks::seed_marks;
 pub use tally::{Tally, tally};
 
@@ -32,6 +34,10 @@ pub enum Action {
     Unmemorize(Vec<WordId>),
     /// Gone from Space, and carded again when met.
     Forget(Vec<WordId>),
+    /// Remove the selected book-word occurrences and their study history.
+    RemoveOccurrences(Vec<(BookId, WordId)>),
+    /// Delete saved AI selection results, without changing unrelated marks.
+    RemoveAiSelections(Vec<mareader_library::AiSelectionId>),
 }
 
 /// A row per book's sighting, or a row per word.
@@ -93,15 +99,17 @@ pub enum Group {
     #[default]
     Book,
     Level,
+    Day,
     Month,
     Status,
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
         Group::None,
         Group::Book,
         Group::Level,
+        Group::Day,
         Group::Month,
         Group::Status,
     ];
@@ -111,6 +119,7 @@ impl Group {
             Group::None => "None",
             Group::Book => "Book",
             Group::Level => "Level",
+            Group::Day => "Day",
             Group::Month => "Month",
             Group::Status => "Status",
         }
@@ -179,6 +188,8 @@ pub struct Row {
     pub meaning: String,
     /// The book's sentence around it.
     pub context: String,
+    /// The form appearing in the chosen sentence.
+    pub form: String,
     /// The titles of the books it was met in, most recent first.
     pub books: Vec<String>,
     /// The ids of `books`, in the same order.
@@ -191,6 +202,16 @@ pub struct Row {
     pub tries: u32,
     pub by: LearnedBy,
     pub first_try: bool,
+    pub synonyms: Vec<String>,
+    pub usages: Vec<String>,
+}
+
+/// One recall session in a book.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct History {
+    pub book: String,
+    pub when: u64,
+    pub answers: Vec<RecallAnswer>,
 }
 
 /// A sentence's book, and the words around the word to find it by.

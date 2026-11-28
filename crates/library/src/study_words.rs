@@ -1,5 +1,9 @@
 //! Words studied: where each stands for the reader, and where it was met.
 
+mod history;
+
+pub use history::{RecallAnswer, RecallHistory, RecallSession};
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -71,12 +75,21 @@ pub struct WordSighting {
     pub form: Field<String>,
     /// The book's sentence around it.
     pub context: Field<String>,
+    /// The occurrence that supplied form and context, absent in older data.
+    #[serde(default, skip_serializing_if = "Field::is_unset")]
+    pub spot: Field<Option<Spot>>,
     pub meaning: Field<String>,
     #[serde(default, skip_serializing_if = "Field::is_unset")]
     pub meaning_by: Field<Option<MeaningBy>>,
     /// Answers given the last time it was asked; 0 for a card.
     pub tries: Field<u8>,
     pub first_try: Field<bool>,
+    #[serde(default, skip_serializing_if = "RecallHistory::is_empty")]
+    pub recall_history: RecallHistory,
+    #[serde(default)]
+    pub synonyms: Field<Vec<String>>,
+    #[serde(default)]
+    pub usages: Field<Vec<String>>,
     pub added: u64,
     /// When it was last met, in wall milliseconds.
     pub seen: Field<u64>,
@@ -85,20 +98,33 @@ pub struct WordSighting {
     pub extra: Extra,
 }
 
+impl WordSighting {
+    /// A location is usable only when no newer context or form superseded it.
+    pub fn location(&self) -> Option<Spot> {
+        (self.spot.at >= self.form.at && self.spot.at >= self.context.at)
+            .then_some(self.spot.value)
+            .flatten()
+    }
+}
+
 /// A word studied in a book, to keep.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct NewWord {
     pub lemma: String,
     pub pos: Option<String>,
     pub band: u8,
     pub form: String,
     pub context: String,
+    pub spot: Option<Spot>,
     pub meaning: String,
     pub meaning_by: Option<MeaningBy>,
     pub by: LearnedBy,
     pub status: WordStatus,
     pub tries: u8,
     pub first_try: bool,
+    pub answers: Vec<RecallAnswer>,
+    pub synonyms: Vec<String>,
+    pub usages: Vec<String>,
 }
 
 impl WordId {
@@ -230,10 +256,18 @@ impl Library {
                 by: Field::new(new.by, at),
                 form: Field::new(new.form, at),
                 context: Field::new(new.context, at),
+                spot: Field::new(new.spot, at),
                 meaning: Field::new(new.meaning, at),
                 meaning_by: Field::new(new.meaning_by, at),
                 tries: Field::new(new.tries, at),
                 first_try: Field::new(new.first_try, at),
+                recall_history: {
+                    let mut history = RecallHistory::default();
+                    history.add(at, wall_ms, new.answers);
+                    history
+                },
+                synonyms: Field::new(new.synonyms, at),
+                usages: Field::new(new.usages, at),
                 added: wall_ms,
                 seen: Field::new(wall_ms, at),
                 alive: Field::new(true, at),
@@ -243,6 +277,11 @@ impl Library {
             return;
         };
         if !new.context.is_empty() {
+            let changed = seen.form.value != new.form || seen.context.value != new.context;
+            let stale = seen.spot.at < seen.form.at || seen.spot.at < seen.context.at;
+            if changed || new.spot.is_some() && (stale || seen.spot.value != new.spot) {
+                seen.spot = Field::new(new.spot, at);
+            }
             put(&mut seen.form, new.form, at);
             put(&mut seen.context, new.context, at);
         }
@@ -250,6 +289,13 @@ impl Library {
             put(&mut seen.meaning, new.meaning, at);
             put(&mut seen.meaning_by, new.meaning_by, at);
         }
+        if !new.synonyms.is_empty() {
+            put(&mut seen.synonyms, new.synonyms, at);
+        }
+        if !new.usages.is_empty() {
+            put(&mut seen.usages, new.usages, at);
+        }
+        seen.recall_history.add(at, wall_ms, new.answers);
         put(&mut seen.by, new.by, at);
         put(&mut seen.tries, new.tries, at);
         put(&mut seen.first_try, new.first_try, at);
@@ -287,6 +333,30 @@ impl Library {
             }
         }
         ids.len()
+    }
+
+    /// Removes one book's studied occurrence without changing other books.
+    pub fn remove_word_from_book(&mut self, book: BookId, word: WordId, wall_ms: u64) -> bool {
+        let exists = self
+            .sightings
+            .values()
+            .any(|s| s.alive.value && s.book.value == book && s.word == word);
+        if !exists {
+            return false;
+        }
+        let at = self.clock.tick(wall_ms);
+        for seen in self
+            .sightings
+            .values_mut_where(|s| s.alive.value && s.book.value == book && s.word == word)
+        {
+            clear_sighting(seen, at);
+        }
+        if self.sightings_of(word).is_empty()
+            && let Some(state) = self.words.get_mut(&word)
+        {
+            state.alive = Field::new(false, at);
+        }
+        true
     }
 
     /// Study mode's gate in `book`: the text unlocked so far.
@@ -333,13 +403,22 @@ impl Library {
     /// `book`'s sightings die with their words, kept only for Undo.
     pub(crate) fn forget_sightings(&mut self, book: BookId, at: Stamp) {
         for seen in self.sightings.values_mut_where(|s| s.book.value == book) {
-            seen.alive = Field::new(false, at);
-            seen.form = Field::new(String::new(), at);
-            seen.context = Field::new(String::new(), at);
-            seen.meaning = Field::new(String::new(), at);
-            seen.meaning_by = Field::new(None, at);
+            clear_sighting(seen, at);
         }
     }
+}
+
+fn clear_sighting(seen: &mut WordSighting, at: Stamp) {
+    seen.alive = Field::new(false, at);
+    seen.form = Field::new(String::new(), at);
+    seen.context = Field::new(String::new(), at);
+    seen.meaning = Field::new(String::new(), at);
+    seen.meaning_by = Field::new(None, at);
+    seen.synonyms = Field::new(Vec::new(), at);
+    seen.usages = Field::new(Vec::new(), at);
+    seen.tries = Field::new(0, at);
+    seen.first_try = Field::new(false, at);
+    seen.recall_history.clear(at);
 }
 
 impl Merge for WordState {
@@ -364,10 +443,14 @@ impl Merge for WordSighting {
         self.by.merge(other.by);
         self.form.merge(other.form);
         self.context.merge(other.context);
+        self.spot.merge(other.spot);
         self.meaning.merge(other.meaning);
         self.meaning_by.merge(other.meaning_by);
         self.tries.merge(other.tries);
         self.first_try.merge(other.first_try);
+        self.recall_history.merge(other.recall_history);
+        self.synonyms.merge(other.synonyms);
+        self.usages.merge(other.usages);
         self.seen.merge(other.seen);
         self.alive.merge(other.alive);
         self.extra.merge(other.extra);
@@ -379,15 +462,22 @@ impl Merge for WordSighting {
             self.by.at,
             self.form.at,
             self.context.at,
+            self.spot.at,
             self.meaning.at,
             self.meaning_by.at,
             self.tries.at,
             self.first_try.at,
+            self.synonyms.at,
+            self.usages.at,
             self.seen.at,
             self.alive.at,
         ];
         let fields = fields.map(Some);
-        newest(fields.into_iter().chain([self.extra.latest()]))
+        newest(
+            fields
+                .into_iter()
+                .chain([self.extra.latest(), self.recall_history.latest()]),
+        )
     }
 }
 

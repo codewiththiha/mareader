@@ -1,14 +1,14 @@
 //! The floating find bar: a capsule for the query, and its results card.
 
-use std::ops::Range;
+mod snippet;
 
-use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align, Context, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, TextEdit, TextFormat, Ui, UiBuilder, pos2, vec2,
+    Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
 };
 use mareader_search::{Hit, from_page, step};
 use mareader_workspace::PaneId;
+use snippet::snippet;
 
 use crate::icons::Icon;
 use crate::motion::entrance;
@@ -18,7 +18,7 @@ use crate::{loading_mark, widgets};
 use mareader_engine::search::Found;
 
 pub const PLACEHOLDER: &str = "Search in document…";
-const WIDTH: f32 = 520.0;
+const WIDTH: f32 = 490.0;
 /// The capsule's height; its ends are half of it round.
 const BAR_H: f32 = 44.0;
 /// A round button in the capsule.
@@ -43,11 +43,12 @@ pub struct FindBar {
     pane: Option<PaneId>,
     /// Kept while closed, as mareader resumes its last query.
     query: String,
+    case_sensitive: bool,
     focus: bool,
     /// When the query last changed, until it is asked.
     typed: Option<f64>,
     /// The query last asked, and of which document.
-    asked: Option<(String, usize)>,
+    asked: Option<(String, usize, bool)>,
     /// The current hit.
     active: Option<usize>,
     /// An Enter waiting for its query's hits: forward or back.
@@ -98,6 +99,10 @@ impl FindBar {
         &self.query
     }
 
+    pub fn case_sensitive(&self) -> bool {
+        self.case_sensitive
+    }
+
     pub fn active(&self) -> Option<usize> {
         self.active
     }
@@ -114,13 +119,13 @@ impl FindBar {
         if self.query.trim().is_empty() {
             return false;
         }
-        let fresh = self.asked.as_ref() != Some(&(self.query.clone(), key));
+        let fresh = self.asked.as_ref() != Some(&(self.query.clone(), key, self.case_sensitive));
         fresh && self.typed.is_none_or(|t| now - t >= SETTLE)
     }
 
     /// The query was asked of document `key`: its hits start anew.
     pub fn asked(&mut self, key: usize) {
-        self.asked = Some((self.query.clone(), key));
+        self.asked = Some((self.query.clone(), key, self.case_sensitive));
         self.typed = None;
         self.active = None;
         self.seek = None;
@@ -286,11 +291,17 @@ impl FindBar {
                         self.list = !self.list;
                         self.reveal = self.list;
                     }
-                    let (back, next) = steps(ui, t);
-                    if let Some((text, tone)) = self.tally(found) {
-                        chip(ui, t, &text, tone);
+                    if case_button(ui, t, self.case_sensitive) {
+                        self.case_sensitive = !self.case_sensitive;
+                        self.active = None;
+                        self.seek = None;
+                        self.typed = None;
                     }
-                    let enter = self.field(ui, t, field_id, now);
+                    let (back, next) = steps(ui, t);
+                    if let Some(text) = self.tally(found) {
+                        chip(ui, t, &text);
+                    }
+                    let enter = self.field(ui, t, field_id, now, found);
                     let shift = ui.input(|i| i.modifiers.shift);
                     if enter || next.clicked() || back.clicked() {
                         let forward = if enter { !shift } else { next.clicked() };
@@ -325,7 +336,10 @@ impl FindBar {
     }
 
     /// The query, without a box: the capsule is its frame. True on Enter.
-    fn field(&mut self, ui: &mut Ui, t: &Tokens, id: Id, now: f64) -> bool {
+    fn field(&mut self, ui: &mut Ui, t: &Tokens, id: Id, now: f64, found: Option<&Found>) -> bool {
+        let missing = !self.query.trim().is_empty()
+            && self.typed.is_none()
+            && found.is_some_and(|f| f.done() && f.hits.is_empty());
         let before = self.query.clone();
         let hint = RichText::new(PLACEHOLDER).color(t.muted.gamma_multiply(0.8));
         let field = TextEdit::singleline(&mut self.query)
@@ -333,7 +347,7 @@ impl FindBar {
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
             .font(FontId::proportional(t.text + 1.0))
-            .text_color(t.ink)
+            .text_color(if missing { t.danger } else { t.ink })
             .hint_text(hint)
             .desired_width(f32::INFINITY);
         let r = ui.add(field);
@@ -349,8 +363,8 @@ impl FindBar {
         enter
     }
 
-    /// "3 of 57", "57 found" before a step, "No matches"; "…" while read.
-    fn tally(&self, found: Option<&Found>) -> Option<(String, Tone)> {
+    /// "3 of 57", "57 found" before a step; "…" while reading.
+    fn tally(&self, found: Option<&Found>) -> Option<String> {
         if self.query.trim().is_empty() {
             return None;
         }
@@ -359,10 +373,9 @@ impl FindBar {
         let more = if f.more { "+" } else { "" };
         let still = if f.done() { "" } else { "…" };
         Some(match self.active.filter(|&i| i < n) {
-            _ if n == 0 && f.done() => ("No matches".into(), Tone::None),
             _ if n == 0 => return None,
-            Some(i) => (format!("{} of {n}{more}{still}", i + 1), Tone::Some),
-            None => (format!("{n}{more}{still} found"), Tone::Some),
+            Some(i) => format!("{} of {n}{more}{still}", i + 1),
+            None => format!("{n}{more}{still} found"),
         })
     }
 
@@ -437,7 +450,7 @@ impl FindBar {
                         continue;
                     };
                     let on = self.active == Some(i);
-                    if result_row(ui, t, (hit, needle), on).clicked() {
+                    if result_row(ui, t, (hit, needle), on, self.case_sensitive).clicked() {
                         picked = Some(i);
                     }
                 }
@@ -458,11 +471,17 @@ fn hint(ui: &mut Ui, t: &Tokens) {
     });
 }
 
-/// A count's mood: something found, or nothing.
-#[derive(Clone, Copy)]
-enum Tone {
-    Some,
-    None,
+/// A compact case switch, with the current mode available to assistive tools.
+fn case_button(ui: &mut Ui, t: &Tokens, on: bool) -> bool {
+    let ink = if on { t.accent } else { t.ink };
+    let button = egui::Button::new(RichText::new("Aa").strong().color(ink))
+        .selected(on)
+        .min_size(vec2(KNOB, KNOB));
+    let response = ui.add(button);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, "Match case")
+    });
+    response.on_hover_text("Match case").clicked()
 }
 
 /// A round, borderless button: washed on hover, accented while `on`.
@@ -520,11 +539,8 @@ fn divider(ui: &mut Ui, t: &Tokens) {
 }
 
 /// The count in a pill: accented, or warm when nothing is found.
-fn chip(ui: &mut Ui, t: &Tokens, text: &str, tone: Tone) {
-    let (fill, ink) = match tone {
-        Tone::Some => (t.accent_soft, t.accent),
-        Tone::None => (t.danger.gamma_multiply(0.14), t.danger),
-    };
+fn chip(ui: &mut Ui, t: &Tokens, text: &str) {
+    let (fill, ink) = (t.accent_soft, t.accent);
     let words = ui
         .painter()
         .layout_no_wrap(text.to_owned(), theme::medium(t.text_small), ink);
@@ -607,7 +623,13 @@ pub fn tick_name(page: usize) -> String {
 }
 
 /// A page chip, then two lines of words with the match marked.
-fn result_row(ui: &mut Ui, t: &Tokens, (hit, needle): (&Hit, &str), on: bool) -> Response {
+fn result_row(
+    ui: &mut Ui,
+    t: &Tokens,
+    (hit, needle): (&Hit, &str),
+    on: bool,
+    case_sensitive: bool,
+) -> Response {
     let size = vec2(ui.available_width(), ROW_H);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let label = format!("Page {}: {}", hit.page + 1, hit.snippet);
@@ -630,84 +652,16 @@ fn result_row(ui: &mut Ui, t: &Tokens, (hit, needle): (&Hit, &str), on: bool) ->
     painter.rect_filled(chip, CornerRadius::same(6), chip_fill);
     painter.galley(chip.center() - galley.size() / 2.0, galley, t.ink);
     let left = chip.right() + 10.0;
-    let job = snippet(t, &hit.snippet, needle, rect.right() - 10.0 - left, on);
+    let job = snippet(
+        t,
+        &hit.snippet,
+        needle,
+        rect.right() - 10.0 - left,
+        on,
+        case_sensitive,
+    );
     let words = ui.fonts_mut(|f| f.layout_job(job));
     let y = rect.center().y - words.size().y / 2.0;
     painter.galley(pos2(left, y), words, t.ink);
     r
-}
-
-/// The snippet over two lines at most, its match washed in the accent.
-fn snippet(t: &Tokens, text: &str, needle: &str, width: f32, on: bool) -> LayoutJob {
-    let body = FontId::proportional(t.text_small + 0.5);
-    let plain = TextFormat::simple(body, if on { t.ink } else { t.muted });
-    let marked = TextFormat {
-        font_id: theme::medium(t.text_small + 0.5),
-        color: t.ink,
-        background: t.accent.gamma_multiply(0.22),
-        ..TextFormat::default()
-    };
-    let mut job = LayoutJob::default();
-    match marked_range(text, needle) {
-        Some(m) => {
-            job.append(text.get(..m.start).unwrap_or_default(), 0.0, plain.clone());
-            job.append(text.get(m.clone()).unwrap_or_default(), 0.0, marked);
-            job.append(text.get(m.end..).unwrap_or_default(), 0.0, plain);
-        }
-        None => job.append(text, 0.0, plain),
-    }
-    job.wrap = TextWrapping {
-        max_width: width.max(40.0),
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
-    job
-}
-
-/// Where `needle` sits in `text`, ignoring case: the match nearest the middle.
-fn marked_range(text: &str, needle: &str) -> Option<Range<usize>> {
-    let fold = |c: char| c.to_lowercase().next().unwrap_or(c);
-    let want: Vec<char> = needle.chars().map(fold).collect();
-    if want.is_empty() {
-        return None;
-    }
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let middle = text.len() / 2;
-    let mut best: Option<Range<usize>> = None;
-    let last = chars.len().checked_sub(want.len())?;
-    for start in 0..=last {
-        let Some(window) = chars.get(start..start + want.len()) else {
-            continue;
-        };
-        let same = window.iter().zip(&want).all(|(&(_, c), &w)| fold(c) == w);
-        if !same {
-            continue;
-        }
-        let from = window.first().map_or(0, |&(b, _)| b);
-        let to = chars
-            .get(start + want.len())
-            .map_or(text.len(), |&(b, _)| b);
-        let nearer = |r: &Range<usize>| r.start.abs_diff(middle) > from.abs_diff(middle);
-        if best.as_ref().is_none_or(nearer) {
-            best = Some(from..to);
-        }
-    }
-    best
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_match_is_found_in_any_case_nearest_the_middle() {
-        let text = "…the Quick fox and the quick dog and the quick cat…";
-        let m = marked_range(text, "QUICK").unwrap_or_default();
-        assert_eq!(text.get(m.clone()), Some("quick"));
-        assert!(m.start > 20 && m.start < 30, "the middle one: {m:?}");
-        assert_eq!(marked_range("ÉCOLE", "école"), Some(0.."ÉCOLE".len()));
-        assert_eq!(marked_range("abc", ""), None);
-        assert_eq!(marked_range("abc", "z"), None);
-    }
 }

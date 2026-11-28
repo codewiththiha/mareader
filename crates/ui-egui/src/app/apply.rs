@@ -217,6 +217,12 @@ impl MareaderApp {
     /// Lookup replies in; when what dictionaries answer changed, the card
     /// asks again.
     fn dict_replies(&mut self, changed: bool, replies: Vec<mareader_dict::Reply>) {
+        let changed = self.ui.space.receive(&replies) || changed;
+        if let Some(why) = self.ui.space.take_delete_error() {
+            self.ui.toasts.push(Toast::error(format!(
+                "Could not delete AI dictionary meanings: {why}"
+            )));
+        }
         let exact = !self.settings().dictionary.near;
         self.ui.dict.set_exact_only(exact);
         self.ui.dict.receive(changed, replies);
@@ -334,6 +340,44 @@ impl MareaderApp {
             UiCommand::FindInBook { book, quote } => {
                 self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
                 self.ui.find_on_open = Some((book, quote, ctx.input(|i| i.time)));
+            }
+            UiCommand::FindVocabInBook { book, word, row } => {
+                self.ui
+                    .space
+                    .remember_return(book, row, ctx.input(|i| i.time));
+                let sighting = self
+                    .session
+                    .library_model()
+                    .sightings_of(word)
+                    .into_iter()
+                    .find(|s| s.book.value == book)
+                    .and_then(|s| s.location().map(|spot| (spot, s.form.value.clone())));
+                self.ui.find.close();
+                self.ui.find_on_open = None;
+                self.ui.vocab_location = sighting.map(|(spot, source)| {
+                    super::vocab_location::Location::new(book, spot, source, ctx.input(|i| i.time))
+                });
+                if self.ui.vocab_location.is_none() {
+                    self.ui.toasts.push(Toast::warning(
+                        "This word has no reliable saved location. Study it again to save one.",
+                    ));
+                }
+                self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
+            }
+            UiCommand::OpenSpaceNote { book, mark } => {
+                self.ui.space.remember_note_return(book, mark.0);
+                self.prepare_note_location(ctx, book, mark);
+                self.apply(ctx, Sent::Engine(Command::OpenMark(mark)));
+            }
+            UiCommand::OpenSpaceAi { book, id } => {
+                self.ui.space.remember_note_return(book, id.0);
+                self.ui.saved_ai_on_open = Some((id, ctx.input(|i| i.time)));
+                self.apply(
+                    ctx,
+                    Sent::Engine(Command::Library(
+                        mareader_engine::library::Action::OpenAiSelection(id),
+                    )),
+                );
             }
             UiCommand::SpaceFor { room, book } => {
                 self.ui.space.focus(room, book);

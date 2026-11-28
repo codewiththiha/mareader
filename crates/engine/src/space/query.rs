@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use mareader_library::{BookId, LearnedBy, Library, WordSighting, WordState, WordStatus};
 
-use super::{BANDS, Counts, Filter, Group, MetAt, Row, Scope, Section, Shelf, Sort, Stats, View};
+use super::{
+    BANDS, Counts, Filter, Group, History, MetAt, Row, Scope, Section, Shelf, Sort, Stats, View,
+};
 use crate::export::civil;
 
 const DAY_MS: u64 = 86_400_000;
@@ -55,6 +57,12 @@ pub fn view(lib: &Library, filter: &Filter) -> View {
         total: met.len(),
         poses: poses(&met),
     }
+}
+
+/// `ms`'s day in UTC, including its year.
+pub fn date(ms: u64) -> String {
+    let (year, _, _) = civil(ms / DAY_MS);
+    format!("{}, {year}", day(ms))
 }
 
 /// `ms`'s day in UTC, as Nov 21.
@@ -126,6 +134,7 @@ fn row(key: u128, mets: &[&Met<'_>]) -> Option<Row> {
         status: head.word.status.value,
         meaning: first_said(mets.iter().map(|m| m.seen.meaning.value.as_str())),
         context: first_said(mets.iter().map(|m| m.seen.context.value.as_str())),
+        form: said.map_or_else(String::new, |m| m.seen.form.value.clone()),
         books,
         book_ids,
         met_at,
@@ -133,7 +142,65 @@ fn row(key: u128, mets: &[&Met<'_>]) -> Option<Row> {
         tries: mets.iter().map(|m| u32::from(m.seen.tries.value)).sum(),
         by: head.seen.by.value,
         first_try: mets.iter().any(|m| m.seen.first_try.value),
+        synonyms: unique(mets.iter().flat_map(|m| m.seen.synonyms.value.iter())),
+        usages: unique(mets.iter().flat_map(|m| m.seen.usages.value.iter())),
     })
+}
+
+fn unique<'a>(items: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for item in items {
+        if !item.trim().is_empty() && !out.contains(item) {
+            out.push(item.clone());
+        }
+    }
+    out
+}
+
+/// Expand a clicked row with every other book where its word was encountered.
+/// The row's own books stay first, without changing its sentence or meaning.
+pub fn detail_row(lib: &Library, mut row: Row) -> Row {
+    let mut seen = lib.sightings_of(row.word);
+    seen.sort_by_key(|s| Reverse(s.seen.value));
+    row.tries = seen.iter().fold(0_u32, |total, s| {
+        total.saturating_add(u32::from(s.tries.value))
+    });
+    if let Some(latest) = seen.first() {
+        row.seen = latest.seen.value;
+    }
+    for sighting in seen {
+        let id = sighting.book.value;
+        if row.book_ids.contains(&id) {
+            continue;
+        }
+        if let Some(book) = lib.book(id) {
+            row.book_ids.push(id);
+            row.books.push(book.title.value.clone());
+        }
+    }
+    row
+}
+
+/// Recall sessions belonging to a displayed word's included books.
+pub fn history(lib: &Library, row: &Row) -> Vec<History> {
+    let mut out = Vec::new();
+    for seen in lib.sightings_of(row.word) {
+        if !row.book_ids.contains(&seen.book.value) {
+            continue;
+        }
+        let Some(book) = lib.book(seen.book.value) else {
+            continue;
+        };
+        for run in seen.recall_history.sessions.values() {
+            out.push(History {
+                book: book.title.value.clone(),
+                when: run.when,
+                answers: run.answers.clone(),
+            });
+        }
+    }
+    out.sort_by_key(|run| Reverse(run.when));
+    out
 }
 
 /// Up to [`QUOTE_WORDS`] of `sentence`'s words around `form`, else its
@@ -253,6 +320,7 @@ fn heading(group: Group, row: &Row) -> String {
         Group::None => String::new(),
         Group::Book => row.books.first().cloned().unwrap_or_default(),
         Group::Level => mareader_cefr::label(row.band).to_owned(),
+        Group::Day => date(row.seen),
         Group::Month => month(row.seen),
         Group::Status => super::status_label(row.status).to_owned(),
     }
