@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A two-tier row that keeps the lemma, meaning and actions in a phone-width card.
+/// A two-tier phone row keeps the lemma, meaning and actions in view.
 #[allow(clippy::too_many_arguments)] // The narrow renderer shares the row's existing interaction state.
 pub(super) fn show(
     ui: &mut Ui,
