@@ -14,27 +14,42 @@ pub(super) fn show(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    ui.spacing_mut().item_spacing.y = 5.0;
+    ui.spacing_mut().item_spacing.y = 4.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
         if chevron(ui, is_open, &row.lemma) {
             *open = if is_open { None } else { Some(row.key) };
         }
-        let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
-        ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
-        look::level(ui, row.band, t);
+        let identity_width = (ui.available_width() - 210.0).max(48.0);
+        ui.allocate_ui_with_layout(
+            vec2(identity_width, 30.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
+                ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
+                look::level(ui, row.band, t);
+            },
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             actions(ui, row, out, t, selection, scope);
+            status(ui, row, t);
         });
     });
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let meaning = RichText::new(&row.meaning)
-            .size(t.text_small + 1.0)
-            .color(t.ink);
-        ui.add(Label::new(meaning).truncate().selectable(false));
+        ui.spacing_mut().item_spacing.x = 5.0;
+        let metadata = 120.0;
+        let meaning_width = (ui.available_width() - metadata).max(48.0);
+        ui.allocate_ui_with_layout(
+            vec2(meaning_width, 24.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                let meaning = RichText::new(&row.meaning)
+                    .size(t.text_small + 1.0)
+                    .color(t.ink);
+                ui.add(Label::new(meaning).truncate().selectable(false));
+            },
+        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            status(ui, row, t);
             via(ui, row, t);
             look::quiet(ui, &space::day(row.seen), t.text_small, t);
         });
