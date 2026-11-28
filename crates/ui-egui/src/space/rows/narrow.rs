@@ -60,6 +60,35 @@ pub(super) fn finish_line(
     out: &mut Commands,
     t: &Tokens,
 ) {
-    super::locateglow::draw(ui, rect, row.key, reveal, t);
+    super::super::locateglow::draw(ui, rect, row.key, reveal, t);
     pick(ui, row, rect, hit, picked, selection, scope, reveal, out);
+}
+
+#[allow(clippy::too_many_arguments)] // The row's tail shares action and sentence state.
+pub(super) fn row_tail(
+    ui: &mut Ui,
+    row: &Row,
+    is_open: bool,
+    compact: bool,
+    out: &mut Commands,
+    t: &Tokens,
+    selection: &mut Selection,
+    scope: space::Scope,
+) {
+    if compact {
+        ui.horizontal(|ui| {
+            ui.add_space(LEAD - ui.spacing().item_spacing.x);
+            actions(ui, row, out, t, selection, scope);
+            if row.books.len() > 1 {
+                books(ui, row, t, out);
+            }
+        });
+    }
+    if is_open {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add_space(LEAD - ui.spacing().item_spacing.x);
+            ui.vertical(|ui| sentence(ui, row, t, out));
+        });
+    }
 }

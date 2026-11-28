@@ -198,22 +198,7 @@ fn line(
                     });
                 });
             });
-            if compact && !narrow {
-                ui.horizontal(|ui| {
-                    ui.add_space(LEAD - ui.spacing().item_spacing.x);
-                    actions(ui, row, out, t, selection, scope);
-                    if row.books.len() > 1 {
-                        books(ui, row, t, out);
-                    }
-                });
-            }
-            if is_open {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(LEAD - ui.spacing().item_spacing.x);
-                    ui.vertical(|ui| sentence(ui, row, t, out));
-                });
-            }
+            narrow::row_tail(ui, row, is_open, compact, out, t, selection, scope);
         });
     narrow::finish_line(
         ui,
@@ -228,6 +213,7 @@ fn line(
         t,
     );
 }
+
 
 pub(super) fn auto_columns(width: f32) -> u8 {
     (((width + GAP) / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
