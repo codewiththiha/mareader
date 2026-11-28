@@ -281,7 +281,9 @@ fn card(
                 ui.spacing_mut().item_spacing.y = 5.0;
                 ui.horizontal(|ui| {
                     word(ui, row, t);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| status(ui, row, t));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        status(ui, row, t)
+                    });
                 });
                 let meaning = RichText::new(&row.meaning).size(t.text + 1.0);
                 ui.add(Label::new(meaning.color(t.ink)).wrap().selectable(false));
