@@ -328,14 +328,14 @@ impl SpaceUi {
         ui: &mut Ui,
         lib: &Library,
         view: &View,
-        _narrow: bool,
+        narrow: bool,
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
         let mut export = false;
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            if ui.available_width() < RAIL_FROM && look::back(ui, t) {
+            if narrow && look::back(ui, t) {
                 out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
             }
             if top::compact_header(ui, &mut self.filter, t) {
@@ -352,14 +352,22 @@ impl SpaceUi {
             let s = view.stats;
             look::quiet(
                 ui,
-                &format!("{} words · {} memorized · {} learning · {} missed", c.all, c.memorized, c.learning, c.missed),
+                &format!(
+                    "{} words · {} memorized · {} learning · {} missed",
+                    c.all, c.memorized, c.learning, c.missed
+                ),
                 t.text_small,
                 t,
             );
             ui.add_space(8.0);
             look::quiet(
                 ui,
-                &format!("Recall {}% ({}/{})", s.first_try_percent(), s.first_try, s.answered),
+                &format!(
+                    "Recall {}% ({}/{})",
+                    s.first_try_percent(),
+                    s.first_try,
+                    s.answered
+                ),
                 t.text_small,
                 t,
             );
@@ -394,7 +402,6 @@ impl SpaceUi {
         }
         export.then(|| Ask::Export(space::csv(view)))
     }
-
 }
 
 /// The rail down `page`'s left, when wide enough, drawn by `draw`; what is

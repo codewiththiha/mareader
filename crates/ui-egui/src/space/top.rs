@@ -1,11 +1,11 @@
 //! Space's head: the title, search and export, the tabs, the stat cards and
 //! the toolbar.
 
-use egui::{Align, Align2, Button, FontId, Id, Layout, Rect, RichText, Sense, Stroke, Ui};
+use egui::{Align, Button, FontId, Id, Layout, Rect, RichText, Sense, Stroke, Ui};
 use egui::{pos2, vec2};
 use mareader_engine::space::{Filter, Group, Scope, Sort, Tab, View};
 
-use super::{EXPORT, TITLE, look};
+use super::{EXPORT, look};
 use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 use crate::widgets;

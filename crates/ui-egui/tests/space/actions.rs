@@ -317,5 +317,8 @@ fn vocab_cards_tile_automatically_without_a_column_stepper() {
     h.query_all_by_label("Cards").last().unwrap().click();
     h.run_steps(5);
     let card = h.get_by_label("Details for gaunt").rect();
-    assert!(card.width() > 180.0, "cards size themselves to the available width");
+    assert!(
+        card.width() > 180.0,
+        "cards size themselves to the available width"
+    );
 }
