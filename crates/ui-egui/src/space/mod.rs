@@ -322,16 +322,14 @@ impl SpaceUi {
         });
     }
 
-    /// Pinned command deck over the one scrolling vocabulary canvas.
-    fn word_column(
+    fn command_deck(
         &mut self,
         ui: &mut Ui,
-        lib: &Library,
         view: &View,
         narrow: bool,
         t: &Tokens,
         out: &mut Commands,
-    ) -> Option<Ask> {
+    ) -> bool {
         let mut export = false;
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
@@ -392,6 +390,20 @@ impl SpaceUi {
                 );
             });
         }
+        export
+    }
+
+    /// Pinned command deck over the one scrolling vocabulary canvas.
+    fn word_column(
+        &mut self,
+        ui: &mut Ui,
+        lib: &Library,
+        view: &View,
+        narrow: bool,
+        t: &Tokens,
+        out: &mut Commands,
+    ) -> Option<Ask> {
+        let export = self.command_deck(ui, view, narrow, t, out);
         self.selection.toolbar(ui, self.filter.scope, t);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")

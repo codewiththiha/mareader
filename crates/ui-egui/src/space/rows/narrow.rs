@@ -1,0 +1,49 @@
+//! A phone-width vocabulary row with a two-tier information hierarchy.
+
+use super::*;
+
+/// A two-tier row that keeps the lemma, meaning and actions in a phone-width card.
+#[allow(clippy::too_many_arguments)] // The narrow renderer shares the row's existing interaction state.
+pub(super) fn show(
+    ui: &mut Ui,
+    row: &Row,
+    is_open: bool,
+    open: &mut Option<u128>,
+    out: &mut Commands,
+    t: &Tokens,
+    selection: &mut Selection,
+    scope: space::Scope,
+) {
+    ui.spacing_mut().item_spacing.y = 5.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        if chevron(ui, is_open, &row.lemma) {
+            *open = if is_open { None } else { Some(row.key) };
+        }
+        let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
+        ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
+        look::level(ui, row.band, t);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            actions(ui, row, out, t, selection, scope);
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let meaning = RichText::new(&row.meaning)
+            .size(t.text_small + 1.0)
+            .color(t.ink);
+        ui.add(Label::new(meaning).truncate().selectable(false));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            status(ui, row, t);
+            via(ui, row, t);
+            look::quiet(ui, &space::day(row.seen), t.text_small, t);
+        });
+    });
+    if is_open {
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            ui.vertical(|ui| sentence(ui, row, t, out));
+        });
+    }
+}
+

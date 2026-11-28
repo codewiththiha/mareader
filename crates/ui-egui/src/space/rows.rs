@@ -7,6 +7,7 @@ use mareader_engine::space::{self, Action, Row, Section, View};
 use mareader_library::{LearnedBy, WordStatus};
 
 mod interact;
+mod narrow;
 
 use super::{look, selection::Selection, sentence};
 use crate::icons::Icon;
@@ -150,12 +151,10 @@ fn line(
     out: &mut Commands,
 ) {
     let is_open = *open == Some(row.key);
-    let narrow = ui.available_width() < 480.0;
-    let hit = row_hit(
-        ui,
-        row,
-        vec2(ui.available_width(), if narrow { 84.0 } else { 52.0 }),
-    );
+    let width = ui.available_width();
+    let narrow = width < 480.0;
+    let compact = width < 900.0;
+    let hit = row_hit(ui, row, vec2(width, if compact { 84.0 } else { 52.0 }));
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
@@ -168,7 +167,7 @@ fn line(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             if narrow {
-                narrow_line(ui, row, is_open, open, out, t, selection, scope);
+                narrow::show(ui, row, is_open, open, out, t, selection, scope);
                 return;
             }
             ui.spacing_mut().item_spacing.y = 4.0;
@@ -176,7 +175,9 @@ fn line(
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    actions(ui, row, out, t, selection, scope);
+                    if !compact {
+                        actions(ui, row, out, t, selection, scope);
+                    }
                     badges(ui, row, t);
                     look::quiet(ui, &space::day(row.seen), t.text_small + 1.0, t);
                     ui.add_space(8.0);
@@ -197,13 +198,16 @@ fn line(
                     });
                 });
             });
-            if is_open {
+            if compact && !narrow {
                 ui.horizontal(|ui| {
                     ui.add_space(LEAD - ui.spacing().item_spacing.x);
+                    actions(ui, row, out, t, selection, scope);
                     if row.books.len() > 1 {
                         books(ui, row, t, out);
                     }
                 });
+            }
+            if is_open {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.add_space(LEAD - ui.spacing().item_spacing.x);
@@ -211,8 +215,7 @@ fn line(
                 });
             }
         });
-    super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);
-    pick(
+    finish_line(
         ui,
         row,
         frame.response.rect,
@@ -222,7 +225,25 @@ fn line(
         scope,
         reveal,
         out,
+        t,
     );
+}
+
+#[allow(clippy::too_many_arguments)] // The row's event and reveal state are shared with its renderer.
+fn finish_line(
+    ui: &Ui,
+    row: &Row,
+    rect: egui::Rect,
+    hit: egui::Response,
+    picked: &mut Option<(Row, egui::Rect)>,
+    selection: &mut Selection,
+    scope: space::Scope,
+    reveal: &mut Option<(u128, bool, f64)>,
+    out: &mut Commands,
+    t: &Tokens,
+) {
+    super::locateglow::draw(ui, rect, row.key, reveal, t);
+    pick(ui, row, rect, hit, picked, selection, scope, reveal, out);
 }
 
 pub(super) fn auto_columns(width: f32) -> u8 {
@@ -321,51 +342,6 @@ fn card(
         reveal,
         out,
     );
-}
-
-/// A two-tier row that keeps the lemma, meaning and actions in a phone-width card.
-#[allow(clippy::too_many_arguments)] // The narrow renderer shares the row's existing interaction state.
-fn narrow_line(
-    ui: &mut Ui,
-    row: &Row,
-    is_open: bool,
-    open: &mut Option<u128>,
-    out: &mut Commands,
-    t: &Tokens,
-    selection: &mut Selection,
-    scope: space::Scope,
-) {
-    ui.spacing_mut().item_spacing.y = 5.0;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        if chevron(ui, is_open, &row.lemma) {
-            *open = if is_open { None } else { Some(row.key) };
-        }
-        let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
-        ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
-        look::level(ui, row.band, t);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            actions(ui, row, out, t, selection, scope);
-        });
-    });
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let meaning = RichText::new(&row.meaning)
-            .size(t.text_small + 1.0)
-            .color(t.ink);
-        ui.add(Label::new(meaning).truncate().selectable(false));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            status(ui, row, t);
-            via(ui, row, t);
-            look::quiet(ui, &space::day(row.seen), t.text_small, t);
-        });
-    });
-    if is_open {
-        ui.horizontal(|ui| {
-            ui.add_space(24.0);
-            ui.vertical(|ui| sentence(ui, row, t, out));
-        });
-    }
 }
 
 /// The lemma, its class in italics, and its level.
