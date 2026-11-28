@@ -342,36 +342,45 @@ impl SpaceUi {
                 export = true;
             }
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 14.0;
-            top::tabs(ui, view, &mut self.filter, t);
-            top::toolbar(ui, &mut self.filter, &mut self.cards, t);
-        });
-        ui.horizontal(|ui| {
+        let compact = ui.available_width() < 760.0;
+        if compact {
+            ui.horizontal(|ui| top::tabs(ui, view, &mut self.filter, t));
+            top::compact_controls(ui, view, &mut self.filter, &mut self.cards, t);
             let c = view.counts;
             let s = view.stats;
             look::quiet(
                 ui,
-                &format!(
-                    "{} words · {} memorized · {} learning · {} missed",
-                    c.all, c.memorized, c.learning, c.missed
-                ),
+                &format!("{} words · {}/{} · Recall {}%", c.all, c.memorized, c.all, s.first_try_percent()),
                 t.text_small,
                 t,
             );
-            ui.add_space(8.0);
-            look::quiet(
-                ui,
-                &format!(
-                    "Recall {}% ({}/{})",
-                    s.first_try_percent(),
-                    s.first_try,
-                    s.answered
-                ),
-                t.text_small,
-                t,
-            );
-        });
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                top::tabs(ui, view, &mut self.filter, t);
+                top::toolbar(ui, &mut self.filter, &mut self.cards, t);
+            });
+            let c = view.counts;
+            let s = view.stats;
+            ui.horizontal(|ui| {
+                look::quiet(
+                    ui,
+                    &format!(
+                        "{} words · {} memorized · {} learning · {} missed",
+                        c.all, c.memorized, c.learning, c.missed
+                    ),
+                    t.text_small,
+                    t,
+                );
+                ui.add_space(8.0);
+                look::quiet(
+                    ui,
+                    &format!("Recall {}% ({}/{})", s.first_try_percent(), s.first_try, s.answered),
+                    t.text_small,
+                    t,
+                );
+            });
+        }
         self.selection.toolbar(ui, self.filter.scope, t);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")

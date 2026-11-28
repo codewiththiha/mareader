@@ -26,7 +26,7 @@ const TOOLS_ONE_LINE: f32 = 760.0;
 /// The compact pinned search and export command row.
 pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, t: &Tokens) -> bool {
     ui.spacing_mut().item_spacing.x = 8.0;
-    let width = (ui.available_width() - 100.0).clamp(150.0, 420.0);
+    let width = (ui.available_width() - 140.0).clamp(72.0, 420.0);
     widgets::input(&mut filter.text)
         .id(Id::new("space-search"))
         .icon(Icon::Search)
@@ -36,6 +36,37 @@ pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, t: &Tokens) -> bo
         .width(width)
         .show(ui);
     export(ui, t)
+}
+
+/// Narrow screens open filters and organization choices in a compact menu.
+pub(super) fn compact_controls(
+    ui: &mut Ui,
+    view: &View,
+    filter: &mut Filter,
+    cards: &mut bool,
+    t: &Tokens,
+) {
+    ui.horizontal(|ui| {
+        ui.menu_button("Filters", |ui| super::rail::show(ui, view, filter, t));
+        ui.menu_button("Controls", |ui| {
+            for scope in Scope::ALL {
+                ui.selectable_value(&mut filter.scope, scope, scope.label());
+            }
+            ui.separator();
+            for sort in Sort::ALL {
+                ui.selectable_value(&mut filter.sort, sort, Sort::label(sort));
+            }
+            if view.books.len() > 1 {
+                ui.separator();
+                for group in Group::ALL {
+                    ui.selectable_value(&mut filter.group, group, Group::label(group));
+                }
+            }
+            ui.separator();
+            ui.selectable_value(cards, false, "List");
+            ui.selectable_value(cards, true, "Cards");
+        });
+    });
 }
 
 /// Export CSV as a quiet outlined button.
@@ -65,7 +96,7 @@ pub(super) fn tab_row<T: Copy + PartialEq>(
 ) {
     let mut under = None;
     let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 30.0;
+        ui.spacing_mut().item_spacing.x = if ui.available_width() < 600.0 { 10.0 } else { 30.0 };
         for &(item, name, n) in items {
             let on = *picked == item;
             let (rect, clicked) = tab_button(ui, name, n, on, t);

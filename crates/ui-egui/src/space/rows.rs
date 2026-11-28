@@ -150,7 +150,8 @@ fn line(
     out: &mut Commands,
 ) {
     let is_open = *open == Some(row.key);
-    let hit = row_hit(ui, row, vec2(ui.available_width(), 84.0));
+    let narrow = ui.available_width() < 760.0;
+    let hit = row_hit(ui, row, vec2(ui.available_width(), if narrow { 84.0 } else { 52.0 }));
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
@@ -159,14 +160,19 @@ fn line(
         } else {
             egui::Color32::TRANSPARENT
         })
-        .inner_margin(Margin::symmetric(18, 12))
+        .inner_margin(Margin::symmetric(12, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if narrow {
+                narrow_line(ui, row, is_open, open, out, t, selection, scope);
+                return;
+            }
             ui.spacing_mut().item_spacing.y = 4.0;
             let word_w = (ui.available_width() * 0.24).clamp(170.0, 250.0);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
+                    actions(ui, row, out, t, selection, scope);
                     badges(ui, row, t);
                     look::quiet(ui, &space::day(row.seen), t.text_small + 1.0, t);
                     ui.add_space(8.0);
@@ -187,14 +193,13 @@ fn line(
                     });
                 });
             });
-            ui.horizontal(|ui| {
-                ui.add_space(LEAD - ui.spacing().item_spacing.x);
-                actions(ui, row, out, t, selection, scope);
-                if row.books.len() > 1 {
-                    books(ui, row, t, out);
-                }
-            });
             if is_open {
+                ui.horizontal(|ui| {
+                    ui.add_space(LEAD - ui.spacing().item_spacing.x);
+                    if row.books.len() > 1 {
+                        books(ui, row, t, out);
+                    }
+                });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.add_space(LEAD - ui.spacing().item_spacing.x);
@@ -312,6 +317,48 @@ fn card(
         reveal,
         out,
     );
+}
+
+/// A two-tier row that keeps the lemma, meaning and actions in a phone-width card.
+fn narrow_line(
+    ui: &mut Ui,
+    row: &Row,
+    is_open: bool,
+    open: &mut Option<u128>,
+    out: &mut Commands,
+    t: &Tokens,
+    selection: &mut Selection,
+    scope: space::Scope,
+) {
+    ui.spacing_mut().item_spacing.y = 5.0;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        if chevron(ui, is_open, &row.lemma) {
+            *open = if is_open { None } else { Some(row.key) };
+        }
+        let lemma = RichText::new(&row.lemma).font(theme::semibold(t.text + 2.0));
+        ui.add(Label::new(lemma.color(t.ink)).truncate().selectable(false));
+        look::level(ui, row.band, t);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            actions(ui, row, out, t, selection, scope);
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let meaning = RichText::new(&row.meaning).size(t.text_small + 1.0).color(t.ink);
+        ui.add(Label::new(meaning).truncate().selectable(false));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            status(ui, row, t);
+            via(ui, row, t);
+            look::quiet(ui, &space::day(row.seen), t.text_small, t);
+        });
+    });
+    if is_open {
+        ui.horizontal(|ui| {
+            ui.add_space(24.0);
+            ui.vertical(|ui| sentence(ui, row, t, out));
+        });
+    }
 }
 
 /// The lemma, its class in italics, and its level.
