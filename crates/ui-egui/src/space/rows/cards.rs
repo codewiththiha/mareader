@@ -176,7 +176,7 @@ fn footer(
     ui.horizontal_wrapped(|ui| {
         metadata(ui, row, t);
         ui.add_space(8.0);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             super::forget(ui, row, selection, scope);
             super::memorize(ui, row, out, t);
