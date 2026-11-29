@@ -16,35 +16,38 @@ pub(super) fn grid(
     columns: Option<u8>,
 ) {
     let outer = ui.max_rect();
-    let visible_width = (ui.clip_rect().right() - outer.left() - GAP).max(0.0);
+    let visible_width = (ui.clip_rect().right() - outer.left()).max(0.0);
     let width = ui.available_width().min(visible_width);
-    let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
-        .floor()
-        .max(1.0) as u8;
+    let max_fit = (width / (CARD_W + CARD_EDGES + GAP)).floor().max(1.0) as u8;
     let across = usize::from(
         columns
             .unwrap_or(super::auto_columns(width))
             .clamp(1, max_fit),
     );
-    let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
-    let card_width = (cell_width - CARD_EDGES).max(1.0);
+    let cell_width = width / across as f32;
+    let card_width = (cell_width - GAP - CARD_EDGES).max(1.0);
     let packed = crate::layout::masonry::pack(source_rows, across, GAP, |row| {
         card_height(ui, row, card_width, t)
     });
     ui.set_max_width(width);
-    ui.spacing_mut().item_spacing.x = GAP;
+    ui.spacing_mut().item_spacing.x = 0.0;
     ui.columns(across, |columns| {
         for (column, rows) in columns.iter_mut().zip(&packed) {
-            column.spacing_mut().item_spacing.y = 0.0;
+            column.spacing_mut().item_spacing = vec2(0.0, 0.0);
             for (index, row_index) in rows.iter().enumerate() {
                 if index > 0 {
                     column.add_space(GAP);
                 }
                 if let Some(row) = source_rows.get(*row_index) {
-                    column.push_id(row.key, |ui| {
-                        card(
-                            ui, row, picked, selection, scope, reveal, t, out, card_width,
-                        )
+                    column.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(GAP * 0.5);
+                        ui.push_id(row.key, |ui| {
+                            card(
+                                ui, row, picked, selection, scope, reveal, t, out, card_width,
+                            )
+                        });
+                        ui.add_space(GAP * 0.5);
                     });
                 }
             }

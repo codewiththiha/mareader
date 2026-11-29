@@ -228,7 +228,7 @@ fn line(
 }
 
 pub(super) fn auto_columns(width: f32) -> u8 {
-    (((width + GAP) / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
+    ((width / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
 }
 
 /// The lemma, its class in italics, and its level.
