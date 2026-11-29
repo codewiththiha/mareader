@@ -18,10 +18,10 @@ use mareader_ui_egui::ui_command::{Sent, UiCommand};
 mod edit;
 #[path = "shot_parts/packs.rs"]
 mod packs;
-#[path = "shot_parts/waits.rs"]
-mod waits;
 #[path = "shot_parts/stress.rs"]
 mod stress;
+#[path = "shot_parts/waits.rs"]
+mod waits;
 
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);

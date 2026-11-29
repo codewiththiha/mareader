@@ -129,7 +129,11 @@ fn the_seeded_marks_fill_three_books() {
 fn stress_fixture_spreads_long_ai_answers_across_many_books() {
     let mut lib = Library::new(DeviceId(1));
     for index in 0..24 {
-        book(&mut lib, &format!("Stress volume {index:02}"), index as u128 + 1);
+        book(
+            &mut lib,
+            &format!("Stress volume {index:02}"),
+            index as u128 + 1,
+        );
     }
     seed_notes_stress(&mut lib, 50_000);
 
