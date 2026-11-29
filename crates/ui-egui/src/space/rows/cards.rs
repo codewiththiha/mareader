@@ -118,6 +118,7 @@ fn card(
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
             ui.set_width(card_width);
+            ui.set_max_width(card_width);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 5.0;
                 ui.horizontal_wrapped(|ui| {
