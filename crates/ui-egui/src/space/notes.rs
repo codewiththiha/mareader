@@ -49,7 +49,7 @@ const NOTE_ROWS: usize = 4;
 pub(super) fn column(
     ui: &mut Ui,
     (view, filter): (&NotesView, &mut NotesFilter),
-    (look, narrow): (&HighlightSettings, bool),
+    (look, narrow, cards): (&HighlightSettings, bool, &mut bool),
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
@@ -77,6 +77,7 @@ pub(super) fn column(
     } else {
         top::tab_row(ui, &items, &mut filter.kept, t);
     }
+    view_toggle(ui, cards);
     if narrow {
         books(ui, view, filter);
     }
@@ -102,32 +103,17 @@ pub(super) fn column(
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
         heading(ui, group, t);
-        cards(ui, group, look, selection, reveal, t, out);
+        cards(ui, group, (look, *cards), selection, reveal, t, out);
         ui.add_space(8.0);
     }
-    super::ai_notes::show(ui, &view.ai_groups, selection, reveal, t, out);
+    super::ai_notes::show(ui, &view.ai_groups, *cards, selection, reveal, t, out);
     selection.finish();
 }
 
-/// On narrow screens, stack the search below the full-width heading.
+/// Title, description, then the same left-aligned search position as Vocab.
 fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
-    if ui.available_width() < 560.0 {
-        header_words(ui, t);
-        search(ui, filter);
-    } else {
-        ui.horizontal_top(|ui| {
-            let wide = ui.available_width();
-            let words = (wide - SEARCH_W - 24.0).max(wide * 0.5);
-            ui.allocate_ui_with_layout(
-                vec2(words, 0.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| header_words(ui, t),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                search(ui, filter)
-            });
-        });
-    }
+    header_words(ui, t);
+    search(ui, filter);
 }
 
 fn header_words(ui: &mut Ui, t: &Tokens) {
@@ -136,6 +122,17 @@ fn header_words(ui: &mut Ui, t: &Tokens) {
     ui.add(egui::Label::new(title.color(t.ink)).selectable(false));
     let line = egui::RichText::new(LINE).size(t.text + 1.0).color(t.muted);
     ui.add(egui::Label::new(line).wrap().selectable(false));
+}
+
+fn view_toggle(ui: &mut Ui, cards: &mut bool) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.allocate_ui(vec2(170.0, 36.0), |ui| {
+            widgets::segments_of(ui, 36.0, cards, &[false, true], 2, |cards| match cards {
+                true => (Some(Icon::Grid), "Cards"),
+                false => (Some(Icon::List), "List"),
+            });
+        });
+    });
 }
 
 fn search(ui: &mut Ui, filter: &mut NotesFilter) {
@@ -182,14 +179,18 @@ fn heading(ui: &mut Ui, group: &NoteGroup, t: &Tokens) {
 fn cards(
     ui: &mut Ui,
     group: &NoteGroup,
-    look: &HighlightSettings,
+    (look, cards_mode): (&HighlightSettings, bool),
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
 ) {
     let width = ui.available_width();
-    let across = (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize).clamp(1, CARD_MAX);
+    let across = if cards_mode {
+        (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize).clamp(1, CARD_MAX)
+    } else {
+        1
+    };
     let cell_width = width / across as f32;
     let card_width = (cell_width - CARD_GAP).max(1.0);
     let packed = crate::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {

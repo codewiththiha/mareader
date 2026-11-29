@@ -311,7 +311,7 @@ impl SpaceUi {
                 notes::column(
                     ui,
                     (&view, filter),
-                    (from.look, narrow),
+                    (from.look, narrow, &mut self.cards),
                     &mut self.notes_selection,
                     &mut self.note_reveal,
                     t,
