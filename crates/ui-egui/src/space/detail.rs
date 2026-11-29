@@ -96,16 +96,22 @@ impl Detail {
             );
             if rect.width() > 40.0 && rect.height() > 40.0 {
                 let margin = if screen.width() < 500.0 { 12.0 } else { 20.0 };
-                let inner = rect.shrink(margin);
+                let bottom_margin = if screen.width() < 500.0 { 10.0 } else { 14.0 };
+                let inner = Rect::from_min_max(
+                    rect.min + vec2(margin, margin),
+                    rect.max - vec2(margin, bottom_margin),
+                );
                 ui.scope_builder(
                     UiBuilder::new()
                         .max_rect(inner)
                         .layout(Layout::top_down(Align::Min)),
                     |ui| {
                         ui.set_clip_rect(inner);
-                        let shown = content::show(ui, self, t, inner.height(), out);
+                        let height_limit = (limit.y - margin - bottom_margin).max(0.0);
+                        let shown = content::show(ui, self, t, inner.height(), height_limit, out);
                         close |= shown.close;
-                        self.content_height = Some((shown.height + margin * 2.0).min(limit.y));
+                        self.content_height =
+                            Some((shown.height + margin + bottom_margin).min(limit.y));
                     },
                 );
             }

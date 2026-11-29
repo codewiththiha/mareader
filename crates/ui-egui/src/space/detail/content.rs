@@ -23,6 +23,7 @@ pub(super) fn show(
     detail: &Detail,
     t: &Tokens,
     height: f32,
+    height_limit: f32,
     out: &mut Commands,
 ) -> Shown {
     ui.set_width(ui.available_width());
@@ -30,18 +31,29 @@ pub(super) fn show(
     let mut close = header(ui, detail, t);
     ui.add_space(16.0);
     let used = ui.cursor().top() - top;
-    let compact = height < 460.0;
-    let footer = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y + 8.0;
+    let compact = height_limit < 460.0;
+    let maxed = height >= height_limit - 1.0;
+    let button_row = ui.spacing().interact_size.y.max(30.0);
+    let hint_reserve = if compact && maxed {
+        t.text_small + ui.spacing().item_spacing.y + 3.0
+    } else {
+        0.0
+    };
+    let footer = button_row + 6.0 + hint_reserve;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
         .auto_shrink([false, true])
         .max_height((height - used - footer).max(0.0))
         .show(ui, |ui| body(ui, detail, t, height));
     widgets::scroll_fades(ui, &scrolled, t.card);
-    if compact && scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
-        look::quiet(ui, "Scroll to browse details", t.text_small, t);
+    let body_overflows = scrolled.content_size.y > scrolled.inner_rect.height() + 8.0;
+    let show_scroll_hint = compact && maxed && body_overflows;
+    let mut hint_height = 0.0;
+    if show_scroll_hint {
+        let hint = look::quiet(ui, "Scroll to browse details", t.text_small, t);
+        hint_height = hint.rect.height() + ui.spacing().item_spacing.y;
     }
-    ui.add_space(8.0);
+    ui.add_space(6.0);
     modal::buttons(ui, |ui| {
         let book = detail
             .row
@@ -64,9 +76,10 @@ pub(super) fn show(
             close = true;
         }
     });
+    let body_height = scrolled.content_size.y;
     Shown {
         close,
-        height: (ui.cursor().top() - top).max(0.0),
+        height: (used + body_height + hint_height + 6.0 + button_row).max(0.0),
     }
 }
 
@@ -164,7 +177,7 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
         }
     }
     extra(ui, detail, t);
-    ui.add_space(10.0);
+    ui.add_space(6.0);
 }
 
 fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
