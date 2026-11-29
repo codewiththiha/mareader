@@ -1,5 +1,7 @@
 //! Where pages sit: two scrolling strips and two paged frames.
 
+pub mod masonry;
+
 use std::ops::Range;
 
 use egui::{Align, Pos2, Rect, Vec2, pos2, vec2};

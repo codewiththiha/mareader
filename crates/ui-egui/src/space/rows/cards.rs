@@ -6,7 +6,7 @@ use super::*;
 #[allow(clippy::too_many_arguments)] // Carries the shared selection and command state.
 pub(super) fn grid(
     ui: &mut Ui,
-    rows: &[Row],
+    source_rows: &[Row],
     picked: &mut Option<(Row, egui::Rect)>,
     selection: &mut Selection,
     scope: space::Scope,
@@ -28,34 +28,25 @@ pub(super) fn grid(
     );
     let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
     let card_width = (cell_width - CARD_EDGES).max(1.0);
-    let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
-    let mut heights = vec![0.0_f32; across];
-    for row in rows {
-        let column = heights
-            .iter()
-            .enumerate()
-            .min_by(|(_, a), (_, b)| a.total_cmp(b))
-            .map_or(0, |(index, _)| index);
-        if !packed[column].is_empty() {
-            heights[column] += GAP;
-        }
-        packed[column].push(row);
-        heights[column] += card_height(ui, row, card_width, t);
-    }
+    let packed = crate::layout::masonry::pack(source_rows, across, GAP, |row| {
+        card_height(ui, row, card_width, t)
+    });
     ui.set_max_width(width);
     ui.spacing_mut().item_spacing.x = GAP;
     ui.columns(across, |columns| {
         for (column, rows) in columns.iter_mut().zip(&packed) {
             column.spacing_mut().item_spacing.y = 0.0;
-            for (index, row) in rows.iter().enumerate() {
+            for (index, row_index) in rows.iter().enumerate() {
                 if index > 0 {
                     column.add_space(GAP);
                 }
-                column.push_id(row.key, |ui| {
-                    card(
-                        ui, row, picked, selection, scope, reveal, t, out, card_width,
-                    )
-                });
+                if let Some(row) = source_rows.get(*row_index) {
+                    column.push_id(row.key, |ui| {
+                        card(
+                            ui, row, picked, selection, scope, reveal, t, out, card_width,
+                        )
+                    });
+                }
             }
         }
     });
