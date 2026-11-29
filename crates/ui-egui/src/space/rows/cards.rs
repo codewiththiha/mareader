@@ -122,7 +122,7 @@ fn card(
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 5.0;
                 ui.horizontal_wrapped(|ui| {
-                    super::word(ui, row, t);
+                    card_word(ui, row, t);
                     super::status(ui, row, t);
                 });
                 let meaning = RichText::new(&row.meaning).size(t.text + 1.0);
@@ -145,6 +145,18 @@ fn card(
         reveal,
         out,
     );
+}
+
+/// The lemma, class and level as independently wrappable heading pieces.
+fn card_word(ui: &mut Ui, row: &Row, t: &Tokens) {
+    ui.spacing_mut().item_spacing.x = 8.0;
+    let lemma = RichText::new(&row.lemma).font(theme::medium(t.text + 5.0));
+    ui.add(Label::new(lemma.color(t.ink)).selectable(false));
+    if let Some(pos) = &row.pos {
+        let class = RichText::new(pos).size(t.text + 1.0).italics();
+        ui.add(Label::new(class.color(t.muted)).selectable(false));
+    }
+    look::level(ui, row.band, t);
 }
 
 /// Keeps metadata and actions together when they fit, and gives them separate
