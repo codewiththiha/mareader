@@ -16,8 +16,7 @@ pub(super) fn show(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) -> boo
     ui.set_width(ui.available_width());
     let before = ui.cursor().top();
     let close = header(ui, detail, t);
-    ui.add_space(8.0);
-    ui.separator();
+    ui.add_space(16.0);
     let used = ui.cursor().top() - before;
     let compact = height < 460.0;
     let footer = if compact { 19.0 } else { 0.0 };
@@ -253,7 +252,7 @@ fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
             let text = RichText::new(word)
                 .font(theme::medium(t.text_small + 1.0))
                 .color(t.accent);
-            ui.add(Label::new(text).wrap().selectable(false));
+            ui.add(Label::new(text).extend().selectable(false));
         });
 }
 

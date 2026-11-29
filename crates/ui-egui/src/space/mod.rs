@@ -26,6 +26,7 @@ use mareader_engine::space::{self, Filter, NotesFilter, Room, View};
 use mareader_library::{BookId, Library};
 use mareader_settings::HighlightSettings;
 
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 
@@ -38,10 +39,10 @@ pub const TITLE: &str = "Vocabs";
 /// The Export CSV button's label.
 pub const EXPORT: &str = "Export CSV";
 /// The rail runs down the page's left side from this window width on.
-const RAIL_FROM: f32 = 900.0;
+const RAIL_FROM: f32 = 1150.0;
 const RAIL_W: f32 = 264.0;
-const MARGIN: f32 = 32.0;
-const MAX_W: f32 = 1120.0;
+const MARGIN: f32 = 12.0;
+const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
 const HUB_W: f32 = 980.0;
 
@@ -55,7 +56,6 @@ pub struct SpaceUi {
     notes_selection_filter: Option<NotesFilter>,
     /// Cards in a grid instead of the list.
     pub cards: bool,
-    card_columns: Option<u8>,
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
     detail: Option<detail::Detail>,
@@ -180,12 +180,12 @@ impl SpaceUi {
         }
     }
 
-    pub fn escape(&mut self, ctx: &egui::Context) -> bool {
+    pub fn escape(&mut self, _ctx: &egui::Context) -> bool {
         if let Some(detail) = &mut self.detail {
-            detail.close(ctx);
+            detail.close();
             true
         } else {
-            false
+            self.selection.escape()
         }
     }
 
@@ -323,8 +323,82 @@ impl SpaceUi {
         });
     }
 
-    /// The header, the tabs and stats, the toolbar, then the rows, all
-    /// scrolling together.
+    fn command_deck(
+        &mut self,
+        ui: &mut Ui,
+        view: &View,
+        narrow: bool,
+        t: &Tokens,
+        out: &mut Commands,
+    ) -> bool {
+        let mut export = false;
+        ui.add_space(8.0);
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.horizontal(|ui| {
+            if narrow
+                && crate::widgets::small_icon_button(ui, Icon::ChevronLeft, "Back to Space")
+                    .clicked()
+            {
+                out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
+            }
+            if top::compact_header(ui, &mut self.filter, narrow, t) {
+                export = true;
+            }
+        });
+        let compact = ui.available_width() < 760.0;
+        if compact {
+            ui.horizontal(|ui| top::tabs(ui, view, &mut self.filter, t));
+            top::compact_controls(ui, view, &mut self.filter, &mut self.cards, t);
+            let c = view.counts;
+            let s = view.stats;
+            look::quiet(
+                ui,
+                &format!(
+                    "{} words · {}/{} · Recall {}%",
+                    c.all,
+                    c.memorized,
+                    c.all,
+                    s.first_try_percent()
+                ),
+                t.text_small,
+                t,
+            );
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                top::tabs(ui, view, &mut self.filter, t);
+                top::toolbar(ui, &mut self.filter, &mut self.cards, t);
+            });
+            let c = view.counts;
+            let s = view.stats;
+            ui.horizontal(|ui| {
+                look::quiet(
+                    ui,
+                    &format!(
+                        "{} words · {} memorized · {} learning · {} missed",
+                        c.all, c.memorized, c.learning, c.missed
+                    ),
+                    t.text_small,
+                    t,
+                );
+                ui.add_space(8.0);
+                look::quiet(
+                    ui,
+                    &format!(
+                        "Recall {}% ({}/{})",
+                        s.first_try_percent(),
+                        s.first_try,
+                        s.answered
+                    ),
+                    t.text_small,
+                    t,
+                );
+            });
+        }
+        export
+    }
+
+    /// Pinned command deck over the one scrolling vocabulary canvas.
     fn word_column(
         &mut self,
         ui: &mut Ui,
@@ -334,29 +408,16 @@ impl SpaceUi {
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
+        let export = self.command_deck(ui, view, narrow, t, out);
+        self.selection.toolbar(ui, self.filter.scope, t);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")
             .auto_shrink([false, false]);
         let mut picked = None;
         let scrolled = scroll.show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 14.0;
-            if narrow && look::back(ui, t) {
-                out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
-            }
-            let export = top::header(ui, &mut self.filter, t);
-            top::tabs(ui, view, &mut self.filter, t);
-            ui.add_space(6.0);
-            top::stats(ui, view, t);
-            ui.add_space(4.0);
-            top::toolbar(ui, &mut self.filter, &mut self.cards, t);
-            if self.cards {
-                top::card_size(ui, &mut self.card_columns, t);
-            }
-            ui.add_space(2.0);
-            self.selection.toolbar(ui, self.filter.scope, t);
             let shown = rows::Shown {
                 cards: self.cards,
-                columns: self.card_columns,
+                columns: None,
                 open: &mut self.open,
                 picked: &mut picked,
                 selection: &mut self.selection,
@@ -364,20 +425,18 @@ impl SpaceUi {
                 reveal: &mut self.reveal,
             };
             rows::show(ui, view, shown, t, out);
-            ui.add_space(MARGIN);
-            export
+            ui.add_space(12.0);
         });
         crate::widgets::scroll_fades(ui, &scrolled, t.paper);
-        if let Some((row, rect)) = picked {
-            let now = ui.ctx().input(|i| i.time);
+        if let Some((row, _rect)) = picked {
             let row = space::detail_row(lib, row);
             let history = space::history(lib, &row);
-            let detail = detail::Detail::new(row, history, rect, now);
+            let detail = detail::Detail::new(row, history);
             self.lookup = Some(detail.word().to_owned());
             self.detail = Some(detail);
             ui.ctx().request_repaint();
         }
-        scrolled.inner.then(|| Ask::Export(space::csv(view)))
+        export.then(|| Ask::Export(space::csv(view)))
     }
 }
 

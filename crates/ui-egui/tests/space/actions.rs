@@ -310,19 +310,68 @@ fn return_rises_above_an_expanding_ai_stack() -> Out {
 }
 
 #[test]
-fn vocab_card_columns_can_be_adjusted_and_reset() {
+fn vocab_cards_tile_automatically_without_a_column_stepper() {
     let mut h = words();
     h.get_by_label("Merged").click();
     h.run_steps(5);
     h.query_all_by_label("Cards").last().unwrap().click();
     h.run_steps(5);
-    let before = h.get_by_label("Details for gaunt").rect().width();
-    h.get_by_label("Fewer vocab columns").click();
-    h.run_steps(5);
-    let larger = h.get_by_label("Details for gaunt").rect().width();
-    assert!(larger > before, "fewer columns make larger cards");
-    h.get_by_label("Auto").click();
-    h.run_steps(5);
-    let reset = h.get_by_label("Details for gaunt").rect().width();
-    assert!((reset - before).abs() < 1.0);
+    let card = h.get_by_label("Details for gaunt").rect();
+    assert!(
+        card.width() > 180.0,
+        "cards size themselves to the available width"
+    );
+}
+
+#[test]
+fn masonry_keeps_the_same_horizontal_gutter_at_every_width() {
+    for width in [540.0, 800.0, 1100.0, 1500.0] {
+        let mut h = words();
+        h.set_size(egui::vec2(width, 1200.0));
+        h.state_mut().set_option("space_view", "cards").ok();
+        h.run_steps(5);
+
+        let mut rects: Vec<_> = [
+            "lintel",
+            "gaunt",
+            "ponder",
+            "arcane",
+            "brusquely",
+            "tenuous",
+            "forage",
+            "reverie",
+        ]
+        .iter()
+        .filter_map(|word| {
+            h.query_all_by_label(&format!("Details for {word}"))
+                .next()
+                .map(|node| node.rect())
+        })
+        .collect();
+        assert!(
+            rects.len() >= 4,
+            "fixture cards were not all accessible at {width}"
+        );
+        rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        let mut columns: Vec<(f32, f32)> = Vec::new();
+        for rect in rects {
+            if let Some((left, right)) = columns.last_mut()
+                && (rect.left() - *left).abs() < 1.0
+            {
+                *right = (*right).max(rect.right());
+            } else {
+                columns.push((rect.left(), rect.right()));
+            }
+        }
+        if width >= 800.0 {
+            assert!(columns.len() > 1, "expected multiple columns at {width}");
+        }
+        for pair in columns.windows(2) {
+            let gap = pair[1].0 - pair[0].1;
+            assert!(
+                (11.0..=13.0).contains(&gap),
+                "at width {width}, adjacent masonry columns have gap {gap}: {columns:?}"
+            );
+        }
+    }
 }

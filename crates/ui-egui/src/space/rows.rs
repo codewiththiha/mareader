@@ -1,12 +1,14 @@
 //! Space's rows under their headings: a list on one sheet, or cards in a
 //! grid.
 
-use egui::{Align, Frame, Label, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, CornerRadius, Frame, Label, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
 use mareader_engine::command::Command;
 use mareader_engine::space::{self, Action, Row, Section, View};
 use mareader_library::{LearnedBy, WordStatus};
 
+mod cards;
 mod interact;
+mod narrow;
 
 use super::{look, selection::Selection, sentence};
 use crate::icons::Icon;
@@ -17,7 +19,7 @@ use interact::{pick, row_hit};
 
 const CARD_W: f32 = 236.0;
 /// A card's margins and stroke on both sides, around its `CARD_W`.
-const CARD_EDGES: f32 = 34.0;
+const CARD_EDGES: f32 = 22.0;
 const GAP: f32 = 12.0;
 /// The chevron's room at a row's left, which its second line keeps too.
 const LEAD: f32 = 30.0;
@@ -60,7 +62,7 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
     for section in &view.sections {
         heading(ui, section, t);
         match cards {
-            true => grid(
+            true => cards::grid(
                 ui,
                 &section.rows,
                 picked,
@@ -130,7 +132,17 @@ fn sheet(
                 ui.painter().hline(rule.x_range(), rule.center().y, edge);
             }
             ui.push_id(row.key, |ui| {
-                line(ui, row, open, picked, selection, scope, reveal, t, out)
+                let top = u8::from(i == 0) * 10;
+                let bottom = u8::from(i + 1 == rows.len()) * 10;
+                let corners = CornerRadius {
+                    nw: top,
+                    ne: top,
+                    sw: bottom,
+                    se: bottom,
+                };
+                line(
+                    ui, row, open, picked, selection, scope, reveal, t, out, corners,
+                )
             });
         }
     });
@@ -148,9 +160,13 @@ fn line(
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
+    selection_corners: CornerRadius,
 ) {
     let is_open = *open == Some(row.key);
-    let hit = row_hit(ui, row, vec2(ui.available_width(), 84.0));
+    let width = ui.available_width();
+    let narrow = width < 480.0;
+    let compact = width < 1200.0;
+    let hit = row_hit(ui, row, vec2(width, if compact { 84.0 } else { 52.0 }));
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
@@ -159,14 +175,22 @@ fn line(
         } else {
             egui::Color32::TRANSPARENT
         })
-        .inner_margin(Margin::symmetric(18, 12))
+        .corner_radius(selection_corners)
+        .inner_margin(Margin::symmetric(12, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if narrow {
+                narrow::show(ui, row, is_open, open, out, t, selection, scope);
+                return;
+            }
             ui.spacing_mut().item_spacing.y = 4.0;
             let word_w = (ui.available_width() * 0.24).clamp(170.0, 250.0);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
+                    if !compact {
+                        actions(ui, row, out, t, selection, scope);
+                    }
                     badges(ui, row, t);
                     look::quiet(ui, &space::day(row.seen), t.text_small + 1.0, t);
                     ui.add_space(8.0);
@@ -187,23 +211,9 @@ fn line(
                     });
                 });
             });
-            ui.horizontal(|ui| {
-                ui.add_space(LEAD - ui.spacing().item_spacing.x);
-                actions(ui, row, out, t, selection, scope);
-                if row.books.len() > 1 {
-                    books(ui, row, t, out);
-                }
-            });
-            if is_open {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(LEAD - ui.spacing().item_spacing.x);
-                    ui.vertical(|ui| sentence(ui, row, t, out));
-                });
-            }
+            narrow::row_tail(ui, row, is_open, compact, out, t, selection, scope);
         });
-    super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);
-    pick(
+    narrow::finish_line(
         ui,
         row,
         frame.response.rect,
@@ -213,105 +223,12 @@ fn line(
         scope,
         reveal,
         out,
+        t,
     );
 }
 
 pub(super) fn auto_columns(width: f32) -> u8 {
-    (((width + GAP) / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
-}
-
-/// The words as cards, as many to a line as the page has room for.
-///
-/// A framed card is a child area, which a wrapping layout cannot move down.
-#[allow(clippy::too_many_arguments)] // Rendering carries the shared selection and return state.
-fn grid(
-    ui: &mut Ui,
-    rows: &[Row],
-    picked: &mut Option<(Row, egui::Rect)>,
-    selection: &mut Selection,
-    scope: space::Scope,
-    reveal: &mut Option<(u128, bool, f64)>,
-    t: &Tokens,
-    out: &mut Commands,
-    columns: Option<u8>,
-) {
-    let width = ui.available_width();
-    let max_fit = ((width + GAP) / (180.0 + GAP)).floor().max(1.0) as u8;
-    let across = usize::from(columns.unwrap_or(auto_columns(width)).clamp(1, max_fit));
-    let card_width = ((width - GAP * (across - 1) as f32) / across as f32 - CARD_EDGES).max(1.0);
-    for line in rows.chunks(across) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            for row in line {
-                ui.push_id(row.key, |ui| {
-                    card(
-                        ui, row, picked, selection, scope, reveal, t, out, card_width,
-                    )
-                });
-            }
-        });
-    }
-}
-
-#[allow(clippy::too_many_arguments)] // Rendering carries the shared selection and return state.
-fn card(
-    ui: &mut Ui,
-    row: &Row,
-    picked: &mut Option<(Row, egui::Rect)>,
-    selection: &mut Selection,
-    scope: space::Scope,
-    reveal: &mut Option<(u128, bool, f64)>,
-    t: &Tokens,
-    out: &mut Commands,
-    card_width: f32,
-) {
-    let hit = row_hit(ui, row, vec2(card_width + CARD_EDGES, 180.0));
-    let frame = Frame::new()
-        .fill(if selection.is_selected(row) {
-            t.accent_soft
-        } else if hit.hovered() {
-            t.hover
-        } else {
-            t.card
-        })
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(look::ROUND)
-        .inner_margin(Margin::same(16))
-        .show(ui, |ui| {
-            ui.set_width(card_width);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                ui.horizontal(|ui| word(ui, row, t));
-                let meaning = RichText::new(&row.meaning).size(t.text + 1.0);
-                ui.add(Label::new(meaning.color(t.ink)).wrap().selectable(false));
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    status(ui, row, t);
-                    via(ui, row, t);
-                    if row.first_try {
-                        look::tag(ui, "first try", look::swatch(t.toast.info), 6.0);
-                    }
-                });
-                ui.horizontal(|ui| {
-                    look::quiet(ui, &space::day(row.seen), t.text_small, t);
-                    let right = Layout::right_to_left(Align::Center);
-                    ui.with_layout(right, |ui| forget(ui, row, selection, scope));
-                });
-                ui.horizontal(|ui| memorize(ui, row, out, t));
-            });
-        });
-    super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);
-    pick(
-        ui,
-        row,
-        frame.response.rect,
-        hit,
-        picked,
-        selection,
-        scope,
-        reveal,
-        out,
-    );
+    ((width / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
 }
 
 /// The lemma, its class in italics, and its level.

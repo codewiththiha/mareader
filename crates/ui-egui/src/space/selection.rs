@@ -60,6 +60,15 @@ impl Selection {
         }
     }
 
+    /// Escape clears word picks before the Space route can navigate away.
+    pub fn escape(&mut self) -> bool {
+        if self.selected.is_empty() {
+            return false;
+        }
+        self.selected.clear();
+        true
+    }
+
     pub fn ask_delete(&mut self, row: &Row, scope: Scope) {
         let rows = if self.is_selected(row) {
             self.selected.values().cloned().collect()
@@ -264,4 +273,42 @@ fn draw_delete(ctx: &Context, delete: &mut Delete, t: &Tokens) -> (bool, bool) {
         cancel = true;
     }
     (cancel, confirm)
+}
+
+#[cfg(test)]
+mod tests {
+    use mareader_library::{LearnedBy, WordId, WordStatus};
+
+    use super::*;
+
+    #[test]
+    fn escape_clears_word_picks_before_navigation() {
+        let mut selection = Selection::default();
+        selection.selected.insert(
+            1,
+            Row {
+                key: 1,
+                word: WordId(1),
+                lemma: "quick".into(),
+                pos: None,
+                band: 4,
+                status: WordStatus::Learning,
+                meaning: "fast".into(),
+                context: String::new(),
+                form: "quick".into(),
+                books: Vec::new(),
+                book_ids: Vec::new(),
+                met_at: None,
+                seen: 0,
+                tries: 1,
+                by: LearnedBy::Reactive,
+                first_try: true,
+                synonyms: Vec::new(),
+                usages: Vec::new(),
+            },
+        );
+        assert!(selection.escape());
+        assert!(!selection.active());
+        assert!(!selection.escape());
+    }
 }

@@ -63,14 +63,6 @@ pub(super) fn swatch(s: ToastSwatch) -> (Color32, Color32) {
     (theme::color(s.mark), theme::color(s.soft))
 }
 
-/// Raised paper at `rect`: the rows' sheet and the stat cards.
-pub(super) fn paper(ui: &Ui, rect: Rect, t: &Tokens) {
-    let painter = ui.painter();
-    painter.rect_filled(rect, ROUND, t.card);
-    let edge = Stroke::new(1.0, t.line);
-    painter.rect_stroke(rect, ROUND, edge, egui::StrokeKind::Inside);
-}
-
 /// A plain button: a mark and words, `label` naming it in full.
 pub(super) fn text_button(
     ui: &mut Ui,
