@@ -52,7 +52,9 @@ pub(super) fn grid(
                     column.add_space(GAP);
                 }
                 column.push_id(row.key, |ui| {
-                    card(ui, row, picked, selection, scope, reveal, t, out, card_width)
+                    card(
+                        ui, row, picked, selection, scope, reveal, t, out, card_width,
+                    )
                 });
             }
         }
