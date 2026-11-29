@@ -139,6 +139,7 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                 vec2(column_width, 0.0),
                 Layout::top_down(Align::Min),
                 |ui| {
+                    ui.set_max_width(column_width);
                     ui.set_width(column_width);
                     core(ui, detail, t, height);
                     if has_recall(detail) {
@@ -151,6 +152,7 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                 vec2(column_width, 0.0),
                 Layout::top_down(Align::Min),
                 |ui| {
+                    ui.set_max_width(column_width);
                     ui.set_width(column_width);
                     if has_recall(detail) {
                         recall(ui, detail, t, height);
