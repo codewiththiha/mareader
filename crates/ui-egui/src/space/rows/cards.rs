@@ -27,7 +27,7 @@ pub(super) fn grid(
             .clamp(1, max_fit),
     );
     let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
-    let card_width = (cell_width - CARD_EDGES).max(1.0);
+    let card_width = (cell_width - CARD_EDGES - GAP).max(1.0);
     let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
     let mut heights = vec![0.0_f32; across];
     for row in rows {
@@ -176,7 +176,7 @@ fn footer(
     ui.horizontal_wrapped(|ui| {
         metadata(ui, row, t);
         ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             super::forget(ui, row, selection, scope);
             super::memorize(ui, row, out, t);
