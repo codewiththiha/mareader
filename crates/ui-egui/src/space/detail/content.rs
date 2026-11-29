@@ -330,7 +330,11 @@ fn recall(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                 return;
             }
             let limit = (height * 0.42).clamp(80.0, 200.0);
-            let attempts = detail.history.iter().map(|run| run.answers.len()).sum::<usize>();
+            let attempts = detail
+                .history
+                .iter()
+                .map(|run| run.answers.len())
+                .sum::<usize>();
             let minimum = (ui.spacing().interact_size.y * attempts as f32 * 3.0).min(limit);
             let scrolled = egui::ScrollArea::vertical()
                 .id_salt(("word-detail-recall", detail.row.key))
