@@ -3,6 +3,7 @@
 use super::*;
 
 /// Packs naturally sized cards into the currently shortest column.
+#[allow(clippy::too_many_arguments)] // Carries the shared selection and command state.
 pub(super) fn grid(
     ui: &mut Ui,
     rows: &[Row],
@@ -18,7 +19,11 @@ pub(super) fn grid(
     let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
         .floor()
         .max(1.0) as u8;
-    let across = usize::from(columns.unwrap_or(super::auto_columns(width)).clamp(1, max_fit));
+    let across = usize::from(
+        columns
+            .unwrap_or(super::auto_columns(width))
+            .clamp(1, max_fit),
+    );
     let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
     let card_width = (cell_width - CARD_EDGES).max(1.0);
     let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
@@ -55,15 +60,17 @@ pub(super) fn grid(
 /// The latest measured card height, with a wrapped-text estimate for a new width.
 fn card_height(ui: &Ui, row: &Row, width: f32, t: &Tokens) -> f32 {
     let id = height_id(row.key, width, t);
-    ui.ctx().data(|data| data.get_temp::<f32>(id)).unwrap_or_else(|| {
-        let meaning = ui.painter().layout(
-            row.meaning.clone(),
-            theme::medium(t.text + 1.0),
-            t.ink,
-            width,
-        );
-        90.0 + meaning.size().y
-    })
+    ui.ctx()
+        .data(|data| data.get_temp::<f32>(id))
+        .unwrap_or_else(|| {
+            let meaning = ui.painter().layout(
+                row.meaning.clone(),
+                theme::medium(t.text + 1.0),
+                t.ink,
+                width,
+            );
+            90.0 + meaning.size().y
+        })
 }
 
 fn height_id(key: u128, width: f32, t: &Tokens) -> egui::Id {
@@ -82,7 +89,11 @@ fn card(
     out: &mut Commands,
     card_width: f32,
 ) {
-    let hit = row_hit(ui, row, vec2(card_width + CARD_EDGES, card_height(ui, row, card_width, t)));
+    let hit = row_hit(
+        ui,
+        row,
+        vec2(card_width + CARD_EDGES, card_height(ui, row, card_width, t)),
+    );
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
