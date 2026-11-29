@@ -61,23 +61,30 @@ pub(super) fn column(
     }
     header(ui, filter, t);
     let items = Kept::ALL.map(|k| (k, k.label(), view.counts[k as usize]));
-    if ui.available_width() < 500.0 {
+    if ui.available_width() < 700.0 {
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            let (first, second) = items.split_at(2);
-            top::tab_row(ui, first, &mut filter.kept, t);
-            if ui.available_width() < 300.0 {
-                let (bookmarks, ai) = second.split_at(1);
-                top::tab_row(ui, bookmarks, &mut filter.kept, t);
-                top::tab_row(ui, ai, &mut filter.kept, t);
+            if ui.available_width() < 500.0 {
+                let (first, second) = items.split_at(2);
+                top::tab_row(ui, first, &mut filter.kept, t);
+                if ui.available_width() < 300.0 {
+                    let (bookmarks, ai) = second.split_at(1);
+                    top::tab_row(ui, bookmarks, &mut filter.kept, t);
+                    top::tab_row(ui, ai, &mut filter.kept, t);
+                } else {
+                    top::tab_row(ui, second, &mut filter.kept, t);
+                }
             } else {
-                top::tab_row(ui, second, &mut filter.kept, t);
+                top::tab_row(ui, &items, &mut filter.kept, t);
             }
+            view_toggle(ui, cards_mode);
         });
     } else {
-        top::tab_row(ui, &items, &mut filter.kept, t);
+        ui.horizontal(|ui| {
+            top::tab_row(ui, &items, &mut filter.kept, t);
+            view_toggle(ui, cards_mode);
+        });
     }
-    view_toggle(ui, cards_mode);
     if narrow {
         books(ui, view, filter);
     }
@@ -110,10 +117,25 @@ pub(super) fn column(
     selection.finish();
 }
 
-/// Title, description, then the same left-aligned search position as Vocab.
+/// The title stays opposite the search on wide windows, stacked when narrow.
 fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
-    header_words(ui, t);
-    search(ui, filter);
+    if ui.available_width() < 560.0 {
+        header_words(ui, t);
+        search(ui, filter);
+    } else {
+        ui.horizontal_top(|ui| {
+            let wide = ui.available_width();
+            let words = (wide - SEARCH_W - 24.0).max(wide * 0.5);
+            ui.allocate_ui_with_layout(
+                vec2(words, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| header_words(ui, t),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                search(ui, filter)
+            });
+        });
+    }
 }
 
 fn header_words(ui: &mut Ui, t: &Tokens) {
