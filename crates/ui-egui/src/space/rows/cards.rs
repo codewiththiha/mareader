@@ -157,19 +157,12 @@ fn footer(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    let narrow = ui.available_width() < 340.0;
-    if narrow {
-        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-    }
-    ui.horizontal(|ui| {
-        if !narrow {
-            metadata(ui, row, t);
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            super::memorize(ui, row, out, t);
-            super::forget(ui, row, selection, scope);
-        });
+    ui.horizontal_wrapped(|ui| {
+        metadata(ui, row, t);
+        ui.add_space(8.0);
+        ui.spacing_mut().item_spacing.x = 6.0;
+        super::forget(ui, row, selection, scope);
+        super::memorize(ui, row, out, t);
     });
 }
 
