@@ -24,12 +24,7 @@ const TOOL_H: f32 = 34.0;
 const TOOLS_ONE_LINE: f32 = 760.0;
 
 /// The compact pinned search and export command row.
-pub(super) fn compact_header(
-    ui: &mut Ui,
-    filter: &mut Filter,
-    narrow: bool,
-    t: &Tokens,
-) -> bool {
+pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: &Tokens) -> bool {
     ui.spacing_mut().item_spacing.x = 8.0;
     let reserve = if narrow { 48.0 } else { 140.0 };
     let width = (ui.available_width() - reserve).clamp(120.0, 420.0);
