@@ -37,7 +37,9 @@ pub(super) fn show(
                         column.add_space(GAP);
                     }
                     if let Some(row) = group.rows.get(*row_index) {
-                        draw_card(column, group.book, row, card_width, selection, reveal, t, out);
+                        draw_card(
+                            column, group.book, row, card_width, selection, reveal, t, out,
+                        );
                     }
                 }
             }
@@ -72,7 +74,16 @@ fn draw_card(
             .inner_margin(Margin::same(CARD_INSET as i8))
             .show(ui, |ui| content(ui, row, width, book, t, out));
         ui.add_space(GAP * 0.5);
-        interact(ui, frame.response.rect, book, row.id, selection, reveal, t, out);
+        interact(
+            ui,
+            frame.response.rect,
+            book,
+            row.id,
+            selection,
+            reveal,
+            t,
+            out,
+        );
     });
 }
 
