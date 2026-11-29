@@ -62,7 +62,12 @@ pub(super) fn controls(
         ui.horizontal(|ui| {
             let options: Vec<_> = Kept::ALL
                 .iter()
-                .map(|&kept| (kept, format!("{} {}", kept.label(), view.counts[kept as usize])))
+                .map(|&kept| {
+                    (
+                        kept,
+                        format!("{} {}", kept.label(), view.counts[kept as usize]),
+                    )
+                })
                 .collect();
             let selected = format!(
                 "{} {}",
@@ -70,14 +75,17 @@ pub(super) fn controls(
                 view.counts[filter.kept as usize]
             );
             let width = (ui.available_width() - 178.0).clamp(112.0, 250.0);
-            crate::dropdown::select(
+            let response = crate::dropdown::select(
                 ui,
                 egui::Id::new("space-notes-filter"),
-                selected,
+                selected.clone(),
                 width,
                 &mut filter.kept,
                 &options,
             );
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(egui::WidgetType::Button, true, false, &selected)
+            });
             view_toggle(ui, cards_mode);
         });
     } else if ui.available_width() < 700.0 {
