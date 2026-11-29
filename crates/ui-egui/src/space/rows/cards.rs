@@ -16,7 +16,7 @@ pub(super) fn grid(
     columns: Option<u8>,
 ) {
     let outer = ui.max_rect();
-    let visible_width = (ui.clip_rect().right() - outer.left()).max(0.0);
+    let visible_width = (ui.clip_rect().right() - outer.left() - GAP).max(0.0);
     let width = ui.available_width().min(visible_width);
     let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
         .floor()
