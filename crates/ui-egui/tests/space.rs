@@ -240,12 +240,15 @@ fn synonyms_reclaim_the_width_below_a_short_recall_card() {
 }
 
 #[test]
-fn word_detail_footer_stays_put_when_long_recall_scrolls() {
+fn word_detail_footer_stays_put_when_long_recall_scrolls() -> Out {
     let mut h = words();
     h.get_by_label("Merged").click();
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
+    if let Ok(path) = std::env::var("MAREADER_LONG_RECALL_SHOT") {
+        h.render()?.save(path)?;
+    }
     let before = h.get_by_label("haggard").rect();
     let footer = h.get_by_label("Show in book").rect();
     h.hover_at(h.get_by_label("Close word details").rect().center() + egui::vec2(-30.0, 45.0));
@@ -258,6 +261,7 @@ fn word_detail_footer_stays_put_when_long_recall_scrolls() {
     h.run_steps(30);
     assert_ne!(h.get_by_label("haggard").rect(), before);
     assert_eq!(h.get_by_label("Show in book").rect(), footer);
+    Ok(())
 }
 
 #[test]
@@ -386,7 +390,7 @@ fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
 }
 
 #[test]
-fn long_context_scrolls_without_moving_recall() {
+fn long_context_scrolls_without_moving_recall() -> Out {
     let mut h = words();
     h.get_by_label("Merged").click();
     h.run();
@@ -394,6 +398,9 @@ fn long_context_scrolls_without_moving_recall() {
     h.run_steps(30);
     h.set_size(egui::vec2(420.0, 500.0));
     h.run_steps(15);
+    if let Ok(path) = std::env::var("MAREADER_LONG_CONTEXT_SHOT") {
+        h.render()?.save(path)?;
+    }
     let text = "The gaunt hound watched from the porch, its ears raised toward the distant road";
     let before = h.get_by_label_contains(text).rect();
     let recall = h
@@ -418,6 +425,7 @@ fn long_context_scrolls_without_moving_recall() {
             .rect(),
         recall
     );
+    Ok(())
 }
 
 #[test]

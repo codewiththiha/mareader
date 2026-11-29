@@ -39,7 +39,7 @@ pub(super) fn show(
     } else {
         0.0
     };
-    let footer = button_row + 6.0 + hint_reserve;
+    let footer = button_row + 6.0 + hint_reserve + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
         .auto_shrink([false, true])
