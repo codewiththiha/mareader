@@ -278,7 +278,15 @@ pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
                 _ => Vec::new(),
             },
             synonyms: match lemma {
-                "arcane" => vec!["obscure".into()],
+                "arcane" => vec![
+                    "obscure".into(),
+                    "esoteric".into(),
+                    "mysterious".into(),
+                    "enigmatic".into(),
+                    "recondite".into(),
+                    "abstruse".into(),
+                    "specialized".into(),
+                ],
                 "gaunt" => vec!["haggard".into(), "lean".into()],
                 _ => Vec::new(),
             },

@@ -204,6 +204,24 @@ fn normal_word_detail_fits_without_outer_scroll() {
 }
 
 #[test]
+fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+
+    let first = h.get_by_label("obscure").rect();
+    let last = h.get_by_label("specialized").rect();
+    assert!(last.top() > first.top(), "synonym chips wrap to another line");
+
+    let cancel = h.get_by_label("Cancel").rect();
+    let show = h.get_by_label("Show in book").rect();
+    assert!((cancel.center().y - show.center().y).abs() < 1.0);
+    assert!(show.top() > last.bottom(), "footer follows the content");
+}
+
+#[test]
 fn narrow_word_details_scroll_without_moving_the_header() {
     let mut h = words();
     h.get_by_label("Details for arcane").click();
