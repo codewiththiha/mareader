@@ -2,7 +2,7 @@
 
 use super::note_selection::{Item, Selection};
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent, UiCommand};
+use crate::ui_command::{Commands, Sent};
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mareader_engine::space::AiNoteGroup;
 use mareader_library::{AiSelection, Spot};
@@ -107,8 +107,6 @@ fn list_row(
             },
         );
     }
-    let stripe = egui::Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
-    ui.painter().rect_filled(stripe, 2.0, t.accent);
     let meta = page(row.spot).map_or(String::new(), |page| format!("p. {}", page + 1));
     let meta_galley = ui
         .painter()
@@ -167,7 +165,7 @@ fn draw_card(
             .stroke(Stroke::new(1.0, t.line))
             .corner_radius(12.0)
             .inner_margin(Margin::same(CARD_INSET as i8))
-            .show(ui, |ui| content(ui, row, width, book, t, out));
+            .show(ui, |ui| content(ui, row, width, book, selection, t, out));
         ui.add_space(GAP * 0.5);
         interact(
             ui,
@@ -187,6 +185,7 @@ fn content(
     row: &AiSelection,
     width: f32,
     book: mareader_library::BookId,
+    selection: &mut Selection,
     t: &Tokens,
     out: &mut Commands,
 ) {
@@ -204,10 +203,10 @@ fn content(
             .show(ui, |ui| {
                 if ui
                     .add(source)
-                    .on_hover_text("Go to this selection in the book")
+                    .on_hover_text("Show this selection in the book")
                     .clicked()
                 {
-                    open(out, book, row.id);
+                    selection.ask_open(Item::Ai(row.id), book);
                 }
             });
         egui::ScrollArea::vertical()
@@ -247,15 +246,34 @@ fn interact(
             format!("Open saved AI answer: {}", id.0),
         )
     });
+    let press = super::press::long_press(ui, &hit, item);
+    if press.selected {
+        selection.toggle(item);
+        ui.ctx().request_repaint();
+    }
     if rect.intersect(ui.clip_rect()).is_positive() {
         selection.visible(item);
     }
     selection.menu(&hit, item, book, out);
-    if hit.clicked() {
+    let selected = selection.selected(item);
+    if selected || hit.hovered() {
+        let (width, color) = if selected {
+            (2.5, t.accent)
+        } else {
+            (1.5, t.accent.gamma_multiply(0.8))
+        };
+        ui.painter().rect_stroke(
+            rect,
+            12.0,
+            Stroke::new(width, color),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if hit.clicked() && !press.consume_click {
         if selection.active() {
             selection.toggle(item);
         } else {
-            open(out, book, id);
+            selection.ask_open(item, book);
         }
     }
     if let Some((key, pending, _)) = reveal
@@ -293,8 +311,4 @@ fn page(spot: Spot) -> Option<usize> {
         Spot::Chars { from, .. } => Some(from[0]),
         Spot::Text { .. } | Spot::Blocks { .. } => None,
     }
-}
-
-fn open(out: &mut Commands, book: mareader_library::BookId, id: mareader_library::AiSelectionId) {
-    out.push(Sent::Ui(UiCommand::OpenSpaceAi { book, id }));
 }

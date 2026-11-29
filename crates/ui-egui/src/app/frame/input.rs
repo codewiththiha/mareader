@@ -153,7 +153,7 @@ impl MareaderApp {
             free = false;
         }
         if free && route == Route::Space {
-            if !self.ui.space.escape(ctx) {
+            if !self.ui.space.escape(ctx, self.session.room()) {
                 commands.push(self.escape_space());
             }
             free = false;

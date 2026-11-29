@@ -167,6 +167,7 @@ fn line(
     let narrow = width < 480.0;
     let compact = width < 1200.0;
     let hit = row_hit(ui, row, vec2(width, if compact { 84.0 } else { 52.0 }));
+    let stroke = feedback_stroke(selection.is_selected(row), hit.hovered(), t);
     let frame = Frame::new()
         .fill(if selection.is_selected(row) {
             t.accent_soft
@@ -175,6 +176,7 @@ fn line(
         } else {
             egui::Color32::TRANSPARENT
         })
+        .stroke(stroke)
         .corner_radius(selection_corners)
         .inner_margin(Margin::symmetric(12, 6))
         .show(ui, |ui| {
@@ -225,6 +227,16 @@ fn line(
         out,
         t,
     );
+}
+
+fn feedback_stroke(selected: bool, hovered: bool, t: &Tokens) -> Stroke {
+    if selected {
+        Stroke::new(2.5, t.accent)
+    } else if hovered {
+        Stroke::new(1.5, t.accent.gamma_multiply(0.8))
+    } else {
+        Stroke::new(0.0, egui::Color32::TRANSPARENT)
+    }
 }
 
 pub(super) fn auto_columns(width: f32) -> u8 {

@@ -54,6 +54,10 @@ impl Selection {
         !self.selected.is_empty()
     }
 
+    pub fn deleting(&self) -> bool {
+        self.delete.is_some()
+    }
+
     pub fn toggle(&mut self, row: &Row) {
         if self.selected.remove(&row.key).is_none() {
             self.selected.insert(row.key, row.clone());
@@ -62,6 +66,9 @@ impl Selection {
 
     /// Escape clears word picks before the Space route can navigate away.
     pub fn escape(&mut self) -> bool {
+        if self.delete.take().is_some() {
+            return true;
+        }
         if self.selected.is_empty() {
             return false;
         }
@@ -87,7 +94,7 @@ impl Selection {
         widgets::context_menu(hit, |ui| {
             let can_open = !row.book_ids.is_empty();
             ui.add_enabled_ui(can_open, |ui| {
-                if widgets::menu_row(ui, Icon::Book, "Go to word in book", None, false).clicked()
+                if widgets::menu_row(ui, Icon::Book, "Show in book", None, false).clicked()
                     && let Some(book) = row.book_ids.first().copied()
                 {
                     out.push(Sent::Ui(UiCommand::FindVocabInBook {

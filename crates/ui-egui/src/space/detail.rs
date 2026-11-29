@@ -7,6 +7,7 @@ use mareader_dict::{Entry, Reply, Ticket};
 use mareader_engine::space::{History, Row};
 
 use crate::theme::Tokens;
+use crate::ui_command::Commands;
 use crate::z_order::{self, Tier};
 
 pub(super) struct Detail {
@@ -59,7 +60,7 @@ impl Detail {
     }
 
     /// Draws at its final size; dismissals are immediate, with no morph.
-    pub fn show(&mut self, ctx: &Context, t: &Tokens) -> bool {
+    pub fn show(&mut self, ctx: &Context, t: &Tokens, out: &mut Commands) -> bool {
         if self.closing {
             return false;
         }
@@ -99,7 +100,7 @@ impl Detail {
                         .layout(Layout::top_down(Align::Min)),
                     |ui| {
                         ui.set_clip_rect(inner);
-                        let pressed = content::show(ui, self, t, inner.height());
+                        let pressed = content::show(ui, self, t, inner.height(), out);
                         close |= pressed;
                     },
                 );

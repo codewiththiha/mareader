@@ -111,7 +111,13 @@ fn card(
         } else {
             t.card
         })
-        .stroke(Stroke::new(1.0, t.line))
+        .stroke(if selection.is_selected(row) {
+            Stroke::new(2.5, t.accent)
+        } else if hit.hovered() {
+            Stroke::new(1.5, t.accent.gamma_multiply(0.8))
+        } else {
+            Stroke::new(1.0, t.line)
+        })
         .corner_radius(look::ROUND)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {

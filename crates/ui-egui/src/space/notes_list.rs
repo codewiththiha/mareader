@@ -3,6 +3,7 @@
 use egui::text::LayoutJob;
 use egui::{CornerRadius, CursorIcon, FontId, Rect, Sense, Ui, pos2, vec2};
 use mareader_engine::space::{self, NoteRow};
+use mareader_settings::HighlightSettings;
 
 use super::note_selection::{Item, Selection};
 use crate::theme::Tokens;
@@ -12,6 +13,7 @@ use crate::ui_command::Commands;
 pub(super) fn list_line(
     ui: &mut Ui,
     row: &NoteRow,
+    look: &HighlightSettings,
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
@@ -20,20 +22,13 @@ pub(super) fn list_line(
     let height = 42.0;
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let press = super::press::long_press(ui, &response, Item::Mark(row.id));
+    if press.selected {
+        selection.toggle(Item::Mark(row.id));
+        ui.ctx().request_repaint();
+    }
     let selected = selection.selected(Item::Mark(row.id));
-    if selected || response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(super::look::ROUND as u8),
-            if selected { t.accent_soft } else { t.hover },
-        );
-    }
-    if response.hovered() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
-    let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
-    ui.painter()
-        .rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
+    paint_row(ui, rect, height, row, look, selected, response.hovered(), t);
     let meta_width = list_meta(ui, rect, row, t);
     let right = rect.right() - 10.0;
     let mut text = row.quote.clone();
@@ -74,11 +69,55 @@ pub(super) fn list_line(
     }
     super::locateglow::draw(ui, rect, row.id.0, reveal, t);
     selection.menu(&response, Item::Mark(row.id), row.book, out);
-    if response.clicked() && selection.active() {
+    outline(ui, rect, selected, response.hovered(), t);
+    if response.clicked() && !press.consume_click && selection.active() {
         selection.toggle(Item::Mark(row.id));
         false
     } else {
-        response.clicked()
+        response.clicked() && !press.consume_click
+    }
+}
+
+fn paint_row(
+    ui: &Ui,
+    rect: Rect,
+    height: f32,
+    row: &NoteRow,
+    look: &HighlightSettings,
+    selected: bool,
+    hovered: bool,
+    t: &Tokens,
+) {
+    let round = CornerRadius::same(super::look::ROUND as u8);
+    if selected || hovered {
+        ui.painter()
+            .rect_filled(rect, round, if selected { t.accent_soft } else { t.hover });
+    }
+    if hovered {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
+    let color = if row.bookmark {
+        t.accent
+    } else {
+        crate::theme::color(crate::study::mark_color(row.style, look))
+    };
+    ui.painter().rect_filled(stripe, 2.0, color);
+}
+
+fn outline(ui: &Ui, rect: Rect, selected: bool, hovered: bool, t: &Tokens) {
+    if selected || hovered {
+        let (width, color) = if selected {
+            (2.5, t.accent)
+        } else {
+            (1.5, t.accent.gamma_multiply(0.8))
+        };
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(super::look::ROUND as u8),
+            egui::Stroke::new(width, color),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 

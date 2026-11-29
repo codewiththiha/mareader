@@ -8,18 +8,25 @@ use super::Detail;
 use crate::icons::Icon;
 use crate::space::{look, sentence};
 use crate::theme::{self, Tokens};
-use crate::widgets;
+use crate::ui_command::{Commands, Sent, UiCommand};
+use crate::{modal, widgets};
 
 const SPLIT_FROM: f32 = 470.0;
 
-pub(super) fn show(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) -> bool {
+pub(super) fn show(
+    ui: &mut Ui,
+    detail: &Detail,
+    t: &Tokens,
+    height: f32,
+    out: &mut Commands,
+) -> bool {
     ui.set_width(ui.available_width());
     let before = ui.cursor().top();
     let close = header(ui, detail, t);
     ui.add_space(16.0);
     let used = ui.cursor().top() - before;
     let compact = height < 460.0;
-    let footer = if compact { 19.0 } else { 0.0 };
+    let footer = 64.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
         .max_height((height - used - footer).max(0.0))
@@ -28,6 +35,28 @@ pub(super) fn show(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) -> boo
     if compact && scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
         look::quiet(ui, "Scroll to browse details", t.text_small, t);
     }
+    ui.add_space(8.0);
+    modal::buttons(ui, |ui| {
+        let book = detail
+            .row
+            .met_at
+            .map(|at| at.book)
+            .or_else(|| detail.row.book_ids.first().copied());
+        let show = modal::primary(ui, "Show in book", t.accent, t);
+        if show.clicked()
+            && let Some(book) = book
+        {
+            out.push(Sent::Ui(UiCommand::FindVocabInBook {
+                book,
+                word: detail.row.word,
+                row: detail.row.key,
+            }));
+            close = true;
+        }
+        if modal::quiet(ui, "Cancel", t).clicked() {
+            close = true;
+        }
+    });
     close
 }
 

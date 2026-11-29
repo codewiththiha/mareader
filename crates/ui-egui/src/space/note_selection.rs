@@ -10,7 +10,7 @@ use mareader_engine::command::Command;
 use mareader_engine::study::Action;
 use mareader_library::{AiSelectionId, MarkId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Item {
     Mark(MarkId),
     Ai(AiSelectionId),
@@ -22,6 +22,7 @@ pub(super) struct Selection {
     picked: BTreeSet<Item>,
     visible: Vec<Item>,
     all: bool,
+    open: Option<(Item, mareader_library::BookId)>,
     delete: Option<(Vec<Item>, bool)>,
 }
 
@@ -49,6 +50,20 @@ impl Selection {
             self.picked.insert(id);
         }
     }
+    pub fn ask_open(&mut self, id: Item, book: mareader_library::BookId) {
+        self.open = Some((id, book));
+    }
+    pub fn escape(&mut self) -> bool {
+        if self.open.take().is_some() || self.delete.take().is_some() {
+            return true;
+        }
+        if self.picked.is_empty() {
+            false
+        } else {
+            self.picked.clear();
+            true
+        }
+    }
     fn ask(&mut self, id: Item) {
         let ids = if self.selected(id) {
             self.picked.iter().copied().collect()
@@ -65,11 +80,7 @@ impl Selection {
         out: &mut Commands,
     ) {
         widgets::context_menu(hit, |ui| {
-            let go = match id {
-                Item::Mark(_) => "Go to note in book",
-                Item::Ai(_) => "Go to AI result in book",
-            };
-            if widgets::menu_row(ui, Icon::Book, go, None, false).clicked() {
+            if widgets::menu_row(ui, Icon::Book, "Show in book", None, false).clicked() {
                 let command = match id {
                     Item::Mark(mark) => UiCommand::OpenSpaceNote { book, mark },
                     Item::Ai(id) => UiCommand::OpenSpaceAi { book, id },
@@ -133,49 +144,19 @@ impl Selection {
             });
     }
     pub fn dialog(&mut self, ctx: &Context, t: &Tokens, out: &mut Commands) {
+        if let Some((item, book)) = self.open
+            && show_in_book(ctx, item, book, t, out)
+        {
+            self.open = None;
+            return;
+        }
+        if self.open.is_some() {
+            return;
+        }
         let Some((ids, sure)) = &mut self.delete else {
             return;
         };
-        let mut confirm = false;
-        let mut cancel = false;
-        let shown = Dialog::new("space-delete-notes").show(ctx, |ui| {
-            ui.set_width((ctx.content_rect().width() - 64.0).clamp(180.0, 390.0));
-            modal::heading(
-                ui,
-                Some((Icon::Alert, t.danger)),
-                "Delete selected notes?",
-                None,
-                t,
-            );
-            ui.add_space(10.0);
-            ui.label(format!(
-                "Remove {} selected highlights, notes, bookmarks or saved AI results from their books?",
-                ids.len()
-            ));
-            ui.add_space(12.0);
-            modal::buttons(ui, |ui| {
-                if modal::primary(
-                    ui,
-                    if *sure { "Are you sure?" } else { "Delete" },
-                    t.danger,
-                    t,
-                )
-                .clicked()
-                {
-                    if *sure {
-                        confirm = true;
-                    } else {
-                        *sure = true;
-                    }
-                }
-                if modal::quiet(ui, "Cancel", t).clicked() {
-                    cancel = true;
-                }
-            });
-        });
-        if shown.should_close() {
-            cancel = true;
-        }
+        let (cancel, confirm) = draw_delete(ctx, ids.len(), sure, t);
         if confirm {
             let marks = ids
                 .iter()
@@ -206,3 +187,74 @@ impl Selection {
         }
     }
 }
+
+fn draw_delete(ctx: &Context, count: usize, sure: &mut bool, t: &Tokens) -> (bool, bool) {
+    let mut confirm = false;
+    let mut cancel = false;
+    let dialog = Dialog::new("space-delete-notes").show(ctx, |ui| {
+        ui.set_width((ctx.content_rect().width() - 64.0).clamp(180.0, 390.0));
+        modal::heading(
+            ui,
+            Some((Icon::Alert, t.danger)),
+            "Delete selected notes?",
+            None,
+            t,
+        );
+        ui.add_space(10.0);
+        ui.label(format!(
+            "Remove {count} selected highlights, notes, bookmarks or saved AI results from their books?"
+        ));
+        ui.add_space(12.0);
+        modal::buttons(ui, |ui| {
+            let label = if *sure { "Are you sure?" } else { "Delete" };
+            if modal::primary(ui, label, t.danger, t).clicked() {
+                if *sure { confirm = true } else { *sure = true }
+            }
+            cancel = modal::quiet(ui, "Cancel", t).clicked();
+        });
+    });
+    if dialog.should_close() {
+        cancel = true;
+    }
+    (cancel, confirm)
+}
+
+fn show_in_book(
+    ctx: &Context,
+    item: Item,
+    book: mareader_library::BookId,
+    t: &Tokens,
+    out: &mut Commands,
+) -> bool {
+    let mut show = false;
+    let mut cancel = false;
+    let dialog = Dialog::new("space-show-note-in-book").show(ctx, |ui| {
+        ui.set_width((ctx.content_rect().width() - 64.0).clamp(180.0, 390.0));
+        modal::heading(
+            ui,
+            Some((Icon::Book, t.accent)),
+            "Show in book?",
+            Some("Open this saved item at its place in the book."),
+            t,
+        );
+        ui.add_space(12.0);
+        modal::buttons(ui, |ui| {
+            show = modal::primary(ui, "Show in book", t.accent, t).clicked();
+            cancel = modal::quiet(ui, "Cancel", t).clicked();
+        });
+    });
+    if dialog.should_close() {
+        cancel = true;
+    }
+    if show {
+        out.push(Sent::Ui(match item {
+            Item::Mark(mark) => UiCommand::OpenSpaceNote { book, mark },
+            Item::Ai(id) => UiCommand::OpenSpaceAi { book, id },
+        }));
+    }
+    show || cancel
+}
+
+#[cfg(test)]
+#[path = "note_selection_tests.rs"]
+mod tests;

@@ -240,11 +240,8 @@ fn cards(
     if !cards_mode {
         ui.spacing_mut().item_spacing.y = 4.0;
         for row in &group.rows {
-            if super::notes_list::list_line(ui, row, selection, reveal, t, out) {
-                out.push(Sent::Ui(UiCommand::OpenSpaceNote {
-                    book: row.book,
-                    mark: row.id,
-                }));
+            if super::notes_list::list_line(ui, row, look, selection, reveal, t, out) {
+                selection.ask_open(Item::Mark(row.id), row.book);
             }
         }
         return;
@@ -271,10 +268,7 @@ fn cards(
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.add_space(CARD_GAP * 0.5);
                         if line(ui, row, (look, card_width), selection, reveal, t, out) {
-                            out.push(Sent::Ui(UiCommand::OpenSpaceNote {
-                                book: row.book,
-                                mark: row.id,
-                            }));
+                            selection.ask_open(Item::Mark(row.id), row.book);
                         }
                         ui.add_space(CARD_GAP * 0.5);
                     });
@@ -316,21 +310,14 @@ fn line(
     let note_h = note.as_ref().map_or(0.0, |galley| galley.size().y + 8.0);
     let tall = (PAD_Y * 2.0 + quote.size().y + note_h + META_H + 8.0).max(78.0);
     let (rect, r) = ui.allocate_exact_size(vec2(width, tall), Sense::click());
+    let press = super::press::long_press(ui, &r, Item::Mark(row.id));
+    if press.selected {
+        selection.toggle(Item::Mark(row.id));
+        ui.ctx().request_repaint();
+    }
     let selected = selection.selected(Item::Mark(row.id));
     let round = CornerRadius::same(look::ROUND as u8);
-    let fill = if selected {
-        t.accent_soft
-    } else if r.hovered() {
-        t.hover
-    } else {
-        t.card
-    };
-    ui.painter().rect_filled(rect, round, fill);
-    ui.painter()
-        .rect_stroke(rect, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
-    if r.hovered() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
+    paint_mark_background(ui, rect, round, selected, r.hovered(), t);
     let painter = ui.painter();
     let ink = ink(row, look, t);
     let rule = Rect::from_min_size(
@@ -363,11 +350,48 @@ fn line(
     }
     super::locateglow::draw(ui, rect, row.id.0, reveal, t);
     selection.menu(&r, Item::Mark(row.id), row.book, out);
-    if r.clicked() && selection.active() {
+    paint_mark_outline(ui, rect, round, selected, r.hovered(), t);
+    if r.clicked() && !press.consume_click && selection.active() {
         selection.toggle(Item::Mark(row.id));
         false
     } else {
-        r.clicked()
+        r.clicked() && !press.consume_click
+    }
+}
+
+fn paint_mark_background(
+    ui: &Ui,
+    rect: Rect,
+    round: CornerRadius,
+    selected: bool,
+    hovered: bool,
+    t: &Tokens,
+) {
+    let fill = if selected { t.accent_soft } else if hovered { t.hover } else { t.card };
+    ui.painter().rect_filled(rect, round, fill);
+    ui.painter()
+        .rect_stroke(rect, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
+    if hovered {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+}
+
+fn paint_mark_outline(
+    ui: &Ui,
+    rect: Rect,
+    round: CornerRadius,
+    selected: bool,
+    hovered: bool,
+    t: &Tokens,
+) {
+    if selected || hovered {
+        let (width, color) = if selected {
+            (2.5, t.accent)
+        } else {
+            (1.5, t.accent.gamma_multiply(0.8))
+        };
+        ui.painter()
+            .rect_stroke(rect, round, Stroke::new(width, color), StrokeKind::Inside);
     }
 }
 

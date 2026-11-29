@@ -13,6 +13,7 @@ mod locateglow;
 mod look;
 mod note_selection;
 mod notes;
+mod press;
 mod notes_list;
 mod rail;
 mod returning;
@@ -47,8 +48,7 @@ const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
 const HUB_W: f32 = 980.0;
 
-/// Which words and notes show, and how; a window keeps it while the page
-/// is away.
+/// Which words and notes show, and how; kept while the page is away.
 #[derive(Default)]
 pub struct SpaceUi {
     pub filter: Filter,
@@ -119,7 +119,7 @@ impl SpaceUi {
             self.lookup = None;
         }
         if let Some(detail) = &mut self.detail
-            && !detail.show(ui.ctx(), &t)
+            && !detail.show(ui.ctx(), &t, out)
         {
             self.detail = None;
         }
@@ -183,7 +183,13 @@ impl SpaceUi {
         }
     }
 
-    pub fn escape(&mut self, _ctx: &egui::Context) -> bool {
+    pub fn escape(&mut self, _ctx: &egui::Context, room: Room) -> bool {
+        if room == Room::Notes {
+            return self.notes_selection.escape();
+        }
+        if self.selection.deleting() {
+            return self.selection.escape();
+        }
         if let Some(detail) = &mut self.detail {
             detail.close();
             true
@@ -446,8 +452,7 @@ impl SpaceUi {
     }
 }
 
-/// The rail down `page`'s left, when wide enough, drawn by `draw`; what is
-/// left of the page.
+/// The rail down `page`'s left when wide enough; what remains of the page.
 fn rail(
     ui: &mut Ui,
     page: Rect,
