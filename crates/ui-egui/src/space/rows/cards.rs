@@ -57,7 +57,7 @@ pub(super) fn grid(
     });
 }
 
-/// The latest measured card height, with a wrapped-text estimate for a new width.
+/// A measured height, or a wrapped-text estimate at the current width.
 fn card_height(ui: &Ui, row: &Row, width: f32, t: &Tokens) -> f32 {
     let id = height_id(row.key, width, t);
     ui.ctx()
