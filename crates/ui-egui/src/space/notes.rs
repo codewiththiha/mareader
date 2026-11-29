@@ -117,25 +117,10 @@ pub(super) fn column(
     selection.finish();
 }
 
-/// The title stays opposite the search on wide windows, stacked when narrow.
+/// Keep search at the left, aligned with the Vocab command row.
 fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
-    if ui.available_width() < 560.0 {
-        header_words(ui, t);
-        search(ui, filter);
-    } else {
-        ui.horizontal_top(|ui| {
-            let wide = ui.available_width();
-            let words = (wide - SEARCH_W - 24.0).max(wide * 0.5);
-            ui.allocate_ui_with_layout(
-                vec2(words, 0.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| header_words(ui, t),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                search(ui, filter)
-            });
-        });
-    }
+    header_words(ui, t);
+    search(ui, filter);
 }
 
 fn header_words(ui: &mut Ui, t: &Tokens) {
