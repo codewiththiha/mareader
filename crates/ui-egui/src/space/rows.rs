@@ -131,15 +131,13 @@ fn sheet(
                 ui.painter().hline(rule.x_range(), rule.center().y, edge);
             }
             ui.push_id(row.key, |ui| {
-                let selected = selection.is_selected(row);
-                let starts = selected && (i == 0 || !selection.is_selected(&rows[i - 1]));
-                let ends =
-                    selected && (i + 1 == rows.len() || !selection.is_selected(&rows[i + 1]));
+                let top = u8::from(i == 0) * 10;
+                let bottom = u8::from(i + 1 == rows.len()) * 10;
                 let corners = CornerRadius {
-                    nw: u8::from(starts) * 10,
-                    ne: u8::from(starts) * 10,
-                    sw: u8::from(ends) * 10,
-                    se: u8::from(ends) * 10,
+                    nw: top,
+                    ne: top,
+                    sw: bottom,
+                    se: bottom,
                 };
                 line(
                     ui, row, open, picked, selection, scope, reveal, t, out, corners,
