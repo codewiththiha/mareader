@@ -26,7 +26,7 @@ pub(super) fn grid(
     );
     let cell_width = width / across as f32;
     let card_width = (cell_width - GAP - CARD_EDGES).max(1.0);
-    let packed = crate::layout::masonry::pack(source_rows, across, GAP, |row| {
+    let packed = mareader_engine::layout::masonry::pack(source_rows, across, GAP, |row| {
         card_height(ui, row, card_width, t)
     });
     ui.set_max_width(width);

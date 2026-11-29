@@ -251,7 +251,7 @@ fn cards(
         .min(group.rows.len().max(1));
     let cell_width = width / across as f32;
     let card_width = (cell_width - CARD_GAP).max(1.0);
-    let packed = crate::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {
+    let packed = mareader_engine::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {
         mark_height(ui, row, card_width, t)
     });
     ui.set_max_width(width);

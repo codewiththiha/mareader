@@ -55,7 +55,7 @@ pub(super) fn show(
             1
         };
         let card_width = (width / across as f32 - GAP).max(1.0);
-        let packed = crate::layout::masonry::pack(&group.rows, across, GAP, |row| {
+        let packed = mareader_engine::layout::masonry::pack(&group.rows, across, GAP, |row| {
             height(ui, row, card_width, t)
         });
         ui.spacing_mut().item_spacing.x = 0.0;
