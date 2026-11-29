@@ -35,7 +35,8 @@ pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             let gaps = BANDS.len().saturating_sub(1).max(1) as f32;
-            ui.spacing_mut().item_spacing.x = ((width - CHIP.x * BANDS.len() as f32) / gaps).max(0.0);
+            ui.spacing_mut().item_spacing.x =
+                ((width - CHIP.x * BANDS.len() as f32) / gaps).max(0.0);
             levels(ui, &mut filter.levels, t);
         },
     );
