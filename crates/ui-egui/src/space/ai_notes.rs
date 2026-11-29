@@ -240,6 +240,13 @@ fn interact(
 ) {
     let item = Item::Ai(id);
     let hit = ui.interact(rect, ui.id().with(("space-ai-row", id.0)), Sense::click());
+    hit.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("Open saved AI answer: {}", id.0),
+        )
+    });
     if rect.intersect(ui.clip_rect()).is_positive() {
         selection.visible(item);
     }

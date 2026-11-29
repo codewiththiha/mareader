@@ -12,6 +12,7 @@ mod room;
 mod seed;
 mod seed_ai_notes;
 mod seed_marks;
+mod seed_notes_stress;
 mod tally;
 
 use mareader_library::{BookId, Format, LearnedBy, MeaningBy, RecallAnswer, WordId, WordStatus};
@@ -23,6 +24,7 @@ pub use room::Room;
 pub(crate) use seed::{seed, seed_masonry};
 pub(crate) use seed_ai_notes::{seed_ai_at, seed_ai_notes};
 pub(crate) use seed_marks::seed_marks;
+pub(crate) use seed_notes_stress::seed_notes_stress;
 pub use tally::{Tally, tally};
 
 /// What Space asks of words; each acts in every book.

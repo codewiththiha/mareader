@@ -68,6 +68,7 @@ impl State {
             | Action::SeedWordMasonry
             | Action::SeedMarks
             | Action::SeedAiNotes
+            | Action::SeedNotesStress
             | Action::OrganizeDemo(_)
             | Action::OrganizePaused(_)
             | Action::RunsDemo
@@ -133,6 +134,9 @@ impl State {
             }
             Action::SeedAiNotes => {
                 crate::space::seed_ai_notes(&mut self.model, wall_ms());
+            }
+            Action::SeedNotesStress => {
+                crate::space::seed_notes_stress(&mut self.model, wall_ms());
             }
             Action::OrganizeDemo(review) => self.organize_demo(review),
             Action::OrganizePaused(ready) => self.organize_paused_demo(ready),

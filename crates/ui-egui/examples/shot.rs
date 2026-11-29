@@ -20,6 +20,8 @@ mod edit;
 mod packs;
 #[path = "shot_parts/waits.rs"]
 mod waits;
+#[path = "shot_parts/stress.rs"]
+mod stress;
 
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
@@ -56,6 +58,7 @@ fn main() -> Result<(), String> {
     let mut clicks = Vec::new();
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
+    let mut notes_stress = false;
     let mut thumb_menu = None;
     let mut table_question = false;
     let mut finish = edit::Finish::default();
@@ -253,6 +256,12 @@ fn main() -> Result<(), String> {
             "click" => clicks.push(v.replace('_', " ")),
             "seed_space_after_open" => seed_space_after_open = v == "true",
             "seed_space_masonry" => seed_space_masonry = v == "true",
+            "notes_stress" => {
+                notes_stress = v == "true";
+                if notes_stress {
+                    stress::enable(&mut app)?;
+                }
+            }
             "thumb_menu" => {
                 let range = match v.split_once('-') {
                     Some((a, b)) => (
@@ -275,10 +284,8 @@ fn main() -> Result<(), String> {
                 }
                 table_question = v == "true" || v == "book";
             }
-            // A scripted book's scripts run first: `scripted=true`.
             "scripted" => scripted = v == "true",
             "read_aloud" if v == "true" => queued.push(Sent::Engine(Command::ToggleReadAloud)),
-            // Live explanations read their key from the Actions environment.
             "explain" if v == "live" => {
                 let key = std::env::var("OPENAI_API_KEY")
                     .map_err(|_| "explain=live needs OPENAI_API_KEY")?;
@@ -290,17 +297,14 @@ fn main() -> Result<(), String> {
                 live_ai = true;
                 ai_key = Some(key);
             }
-            // The assistant-generated answer for this sample word.
             "explain" if v == "assistant" => {
                 app.set_option(k, v)?;
                 assistant_sample = true;
             }
-            // Leaves the reader after playback starts, for the Library route.
             "library_after_read_aloud" => match v {
                 "true" => library_after_read_aloud = true,
                 _ => return Err("library_after_read_aloud=true".into()),
             },
-            // Frames after a route switch: `library_after_read_aloud_frames=2`.
             "library_after_read_aloud_frames" => {
                 library_route_frames = v
                     .parse()
@@ -309,7 +313,6 @@ fn main() -> Result<(), String> {
                     return Err("library_after_read_aloud_frames must be positive".into());
                 }
             }
-            // Clicks on its scripted pages: `script=#answer,li.right`.
             "script" => {
                 app.set_option(k, v)?;
                 scripted = true;
@@ -363,6 +366,9 @@ fn main() -> Result<(), String> {
     }
     if wait_for_opening {
         wait_for_ready(&mut harness, true, false, 45);
+    }
+    if notes_stress {
+        stress::show(&mut harness);
     }
     if seed_space_masonry || seed_space_after_open {
         let action = if seed_space_masonry {
@@ -453,7 +459,6 @@ fn main() -> Result<(), String> {
         pause.click();
         harness.run_steps(8);
     }
-    // The hit is revealed, gliding there when it's pages away.
     if searched {
         harness.run_steps(60);
     }
@@ -514,7 +519,6 @@ fn main() -> Result<(), String> {
         if release {
             harness.event(press(to, false));
         }
-        // A held carry rests, so the grid's rests take, opening included.
         harness.run_steps(if release { 4 } else { 50 });
     }
     if let Some((start, end)) = thumb_menu {
@@ -597,7 +601,6 @@ fn main() -> Result<(), String> {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(4);
     }
-    // Long enough for a tooltip to appear.
     if let Some(p) = hover {
         harness.hover_at(p);
         harness.run_steps(45);
@@ -760,7 +763,6 @@ fn wait_for_assistant_answer(harness: &mut Harness<'_, MareaderApp>) -> Result<(
 /// Steps until the scripts have answered every click, for a minute at most.
 fn wait_for_scripts(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> {
     let (until, mut calm) = (Instant::now() + Duration::from_secs(60), 0);
-    // Settled for a second: clicks sent were taken and answered.
     while calm < 10 {
         harness.run_steps(1);
         calm = usize::from(harness.state().scripts_settled()) * (calm + 1);
@@ -821,7 +823,6 @@ fn wait_for_words(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> 
             _ => std::thread::sleep(Duration::from_millis(100)),
         }
     }
-    // Pages ask for their levels, then repaint shaded.
     harness.run_steps(12);
     Ok(())
 }
@@ -836,7 +837,6 @@ fn voice_models(ready: bool) -> Result<std::path::PathBuf, String> {
     }
     for model in mareader_speech::MODELS {
         let extra = model.voices.iter().take(4).flat_map(|v| v.files());
-        // The best build and the smallest, so one is left to download.
         let builds = [model.builds.first(), model.builds.last()];
         let builds = builds.into_iter().flatten().flat_map(|b| b.files());
         for f in model.core().into_iter().chain(builds).chain(extra) {
