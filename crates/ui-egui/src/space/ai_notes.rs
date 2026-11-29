@@ -69,7 +69,9 @@ pub(super) fn show(
                                             .show(ui, |ui| {
                                                 if ui
                                                     .add(source)
-                                                    .on_hover_text("Go to this selection in the book")
+                                                    .on_hover_text(
+                                                        "Go to this selection in the book",
+                                                    )
                                                     .clicked()
                                                 {
                                                     open(out, group.book, row.id);
@@ -133,8 +135,12 @@ fn height(ui: &Ui, row: &mareader_library::AiSelection, width: f32, t: &Tokens) 
             .y
     };
     let title = line(&row.name, theme::semibold(t.text));
-    let source = line(&row.source, theme::medium(t.text)).min(90.0).max(22.0);
-    let result = line(&row.result, theme::regular(t.text)).min(150.0).max(22.0);
+    let source = line(&row.source, theme::medium(t.text))
+        .min(90.0)
+        .max(22.0);
+    let result = line(&row.result, egui::FontId::proportional(t.text))
+        .min(150.0)
+        .max(22.0);
     CARD_INSET * 2.0 + title + source + result + GAP * 2.0 + 18.0
 }
 

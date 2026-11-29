@@ -189,8 +189,7 @@ fn cards(
     out: &mut Commands,
 ) {
     let width = ui.available_width();
-    let across = (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize)
-        .clamp(1, CARD_MAX);
+    let across = (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize).clamp(1, CARD_MAX);
     let cell_width = width / across as f32;
     let card_width = (cell_width - CARD_GAP).max(1.0);
     let packed = crate::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {
@@ -227,7 +226,10 @@ fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {
     let text_x = PAD_X + RULE_W + 14.0;
     let text_w = (width - text_x - PAD_X).max(80.0);
     let quote = quote(ui, row, text_w, t);
-    let note = row.note.as_deref().map(|text| note(ui, text, text_w - 22.0, t));
+    let note = row
+        .note
+        .as_deref()
+        .map(|text| note(ui, text, text_w - 22.0, t));
     let note_h = note.as_ref().map_or(0.0, |galley| galley.size().y + 8.0);
     (PAD_Y * 2.0 + quote.size().y + note_h + META_H + 8.0).max(78.0)
 }
@@ -246,7 +248,10 @@ fn line(
     let text_x = PAD_X + RULE_W + 14.0;
     let text_w = (width - text_x - PAD_X).max(80.0);
     let quote = quote(ui, row, text_w, t);
-    let note = row.note.as_deref().map(|text| note(ui, text, text_w - 22.0, t));
+    let note = row
+        .note
+        .as_deref()
+        .map(|text| note(ui, text, text_w - 22.0, t));
     let note_h = note.as_ref().map_or(0.0, |galley| galley.size().y + 8.0);
     let tall = (PAD_Y * 2.0 + quote.size().y + note_h + META_H + 8.0).max(78.0);
     let (rect, r) = ui.allocate_exact_size(vec2(width, tall), Sense::click());
@@ -260,12 +265,8 @@ fn line(
         t.card
     };
     ui.painter().rect_filled(rect, round, fill);
-    ui.painter().rect_stroke(
-        rect,
-        round,
-        Stroke::new(1.0, t.line),
-        StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect_stroke(rect, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
@@ -379,7 +380,6 @@ fn meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) {
             theme::medium(t.text_small),
             t.ink,
         );
-        x = mark.right() + 10.0;
     }
     painter.text(
         pos2(right, y),
