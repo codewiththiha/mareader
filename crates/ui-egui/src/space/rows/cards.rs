@@ -19,10 +19,11 @@ pub(super) fn grid(
     let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
         .floor()
         .max(1.0) as u8;
+    let max_columns = if width < 1500.0 { 3 } else { max_fit };
     let across = usize::from(
         columns
             .unwrap_or(super::auto_columns(width))
-            .clamp(1, max_fit),
+            .clamp(1, max_fit.min(max_columns)),
     );
     let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
     let card_width = (cell_width - CARD_EDGES).max(1.0);
