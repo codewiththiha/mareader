@@ -147,12 +147,12 @@ fn header_words(ui: &mut Ui, t: &Tokens) {
 }
 
 fn view_toggle(ui: &mut Ui, cards: &mut bool) {
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.allocate_ui(vec2(170.0, 36.0), |ui| {
-            widgets::segments_of(ui, 36.0, cards, &[false, true], 2, |cards| match cards {
-                true => (Some(Icon::Grid), "Cards"),
-                false => (Some(Icon::List), "List"),
-            });
+    ui.horizontal(|ui| {
+        let spacer = (ui.available_width() - 170.0).max(0.0);
+        ui.add_space(spacer);
+        widgets::segments_of(ui, 36.0, cards, &[false, true], 2, |cards| match cards {
+            true => (Some(Icon::Grid), "Cards"),
+            false => (Some(Icon::List), "List"),
         });
     });
 }

@@ -93,6 +93,24 @@ fn note_context_selection_and_two_step_delete() {
 }
 
 #[test]
+fn notes_can_switch_between_cards_and_list() {
+    let mut h = marked("notes");
+    assert!(h.query_by_label("Cards").is_some());
+    h.get_by_label("List").click();
+    h.run();
+    assert!(
+        h.query_by_label("Open The mind is its own place.")
+            .is_some()
+    );
+    h.get_by_label("Cards").click();
+    h.run();
+    assert!(
+        h.query_by_label("Open The mind is its own place.")
+            .is_some()
+    );
+}
+
+#[test]
 fn ai_selection_answers_can_be_selected_and_deleted() {
     let mut h = reader(&[("books", "3"), ("ai_notes", "demo"), ("space", "notes")]);
     h.set_size(egui::vec2(1100.0, 900.0));
