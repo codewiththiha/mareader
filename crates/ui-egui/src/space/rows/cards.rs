@@ -43,6 +43,7 @@ pub(super) fn grid(
     ui.spacing_mut().item_spacing.x = GAP;
     ui.columns(across, |columns| {
         for (column, rows) in columns.iter_mut().zip(&packed) {
+            column.spacing_mut().item_spacing.y = 0.0;
             for (index, row) in rows.iter().enumerate() {
                 if index > 0 {
                     column.add_space(GAP);
@@ -169,15 +170,42 @@ fn footer(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    ui.horizontal_wrapped(|ui| {
-        metadata(ui, row, t);
-        ui.add_space(8.0);
+    if ui.available_width() < 420.0 {
+        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             super::forget(ui, row, selection, scope);
             super::memorize(ui, row, out, t);
         });
-    });
+    } else {
+    if ui.available_width() < 420.0 {
+        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            super::forget(ui, row, selection, scope);
+            super::memorize(ui, row, out, t);
+        });
+    } else {
+    if ui.available_width() < 420.0 {
+        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            super::forget(ui, row, selection, scope);
+            super::memorize(ui, row, out, t);
+        });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            metadata(ui, row, t);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                super::forget(ui, row, selection, scope);
+                super::memorize(ui, row, out, t);
+            });
+        });
+    }
+    }
+    }
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {

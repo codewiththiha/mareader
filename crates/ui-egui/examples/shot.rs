@@ -55,6 +55,7 @@ fn main() -> Result<(), String> {
     let mut scripted = false;
     let mut clicks = Vec::new();
     let mut seed_space_after_open = false;
+    let mut seed_space_masonry = false;
     let mut thumb_menu = None;
     let mut table_question = false;
     let mut finish = edit::Finish::default();
@@ -251,6 +252,7 @@ fn main() -> Result<(), String> {
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => clicks.push(v.replace('_', " ")),
             "seed_space_after_open" => seed_space_after_open = v == "true",
+            "seed_space_masonry" => seed_space_masonry = v == "true",
             "thumb_menu" => {
                 let range = match v.split_once('-') {
                     Some((a, b)) => (
@@ -362,10 +364,15 @@ fn main() -> Result<(), String> {
     if wait_for_opening {
         wait_for_ready(&mut harness, true, false, 45);
     }
-    if seed_space_after_open {
-        harness.state_mut().queue(Sent::Engine(Command::Library(
-            mareader_engine::library::Action::SeedWords,
-        )));
+    if seed_space_masonry || seed_space_after_open {
+        let action = if seed_space_masonry {
+            mareader_engine::library::Action::SeedWordMasonry
+        } else {
+            mareader_engine::library::Action::SeedWords
+        };
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Library(action)));
         harness.run_steps(4);
         harness.state_mut().queue(Sent::Engine(Command::ShowSpace(
             mareader_engine::space::Room::Words,

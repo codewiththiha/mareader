@@ -73,6 +73,34 @@ const WORDS: [(&str, &str, u8, &str, &str); 8] = [
 /// Who wrote the meanings, in turn; older rows don't say.
 const WRITERS: [Option<MeaningBy>; 3] = [Some(MeaningBy::Dictionary), Some(MeaningBy::Ai), None];
 
+/// Terms with varied labels and definition lengths for masonry screenshots.
+const MASONRY_WORDS: [(&str, &str, u8, &str); 24] = [
+    ("counterproductive", "adjective", 6, "Having the opposite of the desired effect; an action that makes a problem harder to solve rather than bringing the intended result."),
+    ("petrichor", "noun", 6, "The pleasant earthy smell after rain falls on dry ground."),
+    ("serendipity", "noun", 6, "The chance occurrence of useful or delightful discoveries while looking for something else, often through curiosity and good fortune."),
+    ("meticulous", "adjective", 5, "Showing great care about small details and accuracy."),
+    ("ephemeral", "adjective", 5, "Lasting for a very short time; fleeting, like a brief color in the evening sky."),
+    ("quixotic", "adjective", 6, "Extremely idealistic in a way that is unrealistic or unlikely to succeed."),
+    ("luminous", "adjective", 4, "Giving off or reflecting a soft, steady light."),
+    ("obfuscate", "verb", 6, "To make an idea or statement difficult to understand, especially by using unnecessarily complicated language."),
+    ("resilient", "adjective", 5, "Able to recover after difficulty, pressure, or change."),
+    ("mellifluous", "adjective", 6, "Pleasantly smooth and musical to hear, especially when describing a voice or a carefully phrased sentence."),
+    ("taciturn", "adjective", 6, "Quiet and reserved, often speaking only when there is something important to say."),
+    ("ubiquitous", "adjective", 6, "Present or found in many places at once; seemingly encountered wherever one goes."),
+    ("sonder", "noun", 6, "The awareness that every stranger has a life as vivid and complicated as one's own."),
+    ("ambivalent", "adjective", 6, "Having mixed feelings that pull in different directions about the same choice or person."),
+    ("halcyon", "adjective", 6, "Calm, happy, and peaceful, often remembered as a time before later difficulties arrived."),
+    ("lucid", "adjective", 4, "Clear and easy to understand."),
+    ("juxtapose", "verb", 6, "To place two things close together so their differences or similarities become easier to notice."),
+    ("ineffable", "adjective", 6, "Too remarkable, powerful, or beautiful to be fully expressed in ordinary words."),
+    ("pragmatic", "adjective", 5, "Focused on practical results and workable choices rather than abstract ideals."),
+    ("resplendent", "adjective", 6, "Impressive and brilliant in appearance, often because of rich colors or reflected light."),
+    ("voracious", "adjective", 6, "Eager to consume a great amount, especially food, books, or information."),
+    ("disparate", "adjective", 6, "Made up of very different kinds of things that do not naturally belong together."),
+    ("equanimity", "noun", 6, "A calm and even state of mind maintained through pressure, uncertainty, or sudden change."),
+    ("whimsical", "adjective", 5, "Playfully unusual or imaginative, as if guided by a sudden and charming idea."),
+];
+
 /// Studies the words in the first three books; how many were kept.
 ///
 /// Statuses take turns, every other word was recalled, and the first two
@@ -150,6 +178,42 @@ pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
         let again = if i < 2 { nth(i + 1) } else { None };
         for book in [nth(i), again].into_iter().flatten() {
             kept += usize::from(model.record_word(book, new.clone(), at).is_some());
+        }
+    }
+    kept
+}
+
+/// Adds varied card content to every seeded book for dense layout shots.
+pub(crate) fn seed_masonry(model: &mut Library, now_ms: u64) -> usize {
+    let books: Vec<BookId> = model.books().map(|book| book.id).collect();
+    let mut kept = 0;
+    for (book_index, book) in books.iter().enumerate() {
+        for (index, &(lemma, pos, band, meaning)) in MASONRY_WORDS.iter().enumerate() {
+            let reactive = index % 2 == 1;
+            let status = STATUSES.get(index % STATUSES.len()).copied().unwrap_or_default();
+            let context = format!(
+                "The word {lemma} appeared in a passage about change and discovery. {meaning}"
+            );
+            let word = NewWord {
+                lemma: lemma.to_owned(),
+                pos: Some(pos.to_owned()),
+                band,
+                form: lemma.to_owned(),
+                context,
+                spot: None,
+                meaning: meaning.to_owned(),
+                meaning_by: WRITERS.get(index % WRITERS.len()).copied().flatten(),
+                by: if reactive { LearnedBy::Reactive } else { LearnedBy::Proactive },
+                status,
+                tries: if reactive { 1 + (index % 4) as u8 } else { 0 },
+                first_try: reactive && index % 5 == 1,
+                answers: Vec::new(),
+                synonyms: Vec::new(),
+                usages: Vec::new(),
+            };
+            let days = (book_index * 3 + index) as u64;
+            let at = now_ms.saturating_sub(days.saturating_mul(DAY_MS));
+            kept += usize::from(model.record_word(*book, word, at).is_some());
         }
     }
     kept

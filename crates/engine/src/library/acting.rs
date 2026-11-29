@@ -65,6 +65,7 @@ impl State {
             | Action::SeedShelves
             | Action::SeedCopies(_)
             | Action::SeedWords
+            | Action::SeedWordMasonry
             | Action::SeedMarks
             | Action::SeedAiNotes
             | Action::OrganizeDemo(_)
@@ -123,6 +124,9 @@ impl State {
             Action::SeedCopies(count) => self.seed_copies(count),
             Action::SeedWords => {
                 crate::space::seed(&mut self.model, wall_ms());
+            }
+            Action::SeedWordMasonry => {
+                crate::space::seed_masonry(&mut self.model, wall_ms());
             }
             Action::SeedMarks => {
                 crate::space::seed_marks(&mut self.model, wall_ms());
