@@ -206,9 +206,9 @@ fn normal_word_detail_fits_without_outer_scroll() {
 #[test]
 fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
     let mut h = words();
-    h.set_size(egui::vec2(600.0, 850.0));
-    h.run();
     h.get_by_label("Merged").click();
+    h.run();
+    h.set_size(egui::vec2(600.0, 850.0));
     h.run();
     h.get_by_label("Details for arcane").click();
     h.run_steps(30);
