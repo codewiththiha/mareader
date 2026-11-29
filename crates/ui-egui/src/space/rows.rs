@@ -17,7 +17,7 @@ use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::widgets;
 use interact::{pick, row_hit};
 
-const CARD_W: f32 = 236.0;
+const CARD_W: f32 = 270.0;
 /// A card's margins and stroke on both sides, around its `CARD_W`.
 const CARD_EDGES: f32 = 22.0;
 const GAP: f32 = 12.0;
