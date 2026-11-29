@@ -149,12 +149,11 @@ fn card(
 
 /// The lemma, class and level as independently wrappable heading pieces.
 fn card_word(ui: &mut Ui, row: &Row, t: &Tokens) {
-    ui.spacing_mut().item_spacing.x = 8.0;
     let lemma = RichText::new(&row.lemma).font(theme::medium(t.text + 5.0));
-    ui.add(Label::new(lemma.color(t.ink)).selectable(false));
+    ui.add(Label::new(lemma.color(t.ink)).wrap().selectable(false));
     if let Some(pos) = &row.pos {
         let class = RichText::new(pos).size(t.text + 1.0).italics();
-        ui.add(Label::new(class.color(t.muted)).selectable(false));
+        ui.add(Label::new(class.color(t.muted)).wrap().selectable(false));
     }
     look::level(ui, row.band, t);
 }
