@@ -17,6 +17,7 @@ const ANSWER_MAX_H: f32 = 240.0;
 pub(super) fn show(
     ui: &mut Ui,
     groups: &[AiNoteGroup],
+    show_book_heading: bool,
     cards: bool,
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
@@ -24,7 +25,9 @@ pub(super) fn show(
     out: &mut Commands,
 ) {
     for group in groups {
-        ui.label(RichText::new(&group.title).strong().color(t.ink));
+        if show_book_heading {
+            ui.label(RichText::new(&group.title).strong().color(t.ink));
+        }
         let width = ui.available_width();
         if !cards {
             ui.spacing_mut().item_spacing.y = 4.0;

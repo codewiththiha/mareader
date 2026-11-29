@@ -136,9 +136,36 @@ pub(super) fn column(
     for group in &view.groups {
         heading(ui, group, t);
         cards(ui, group, (look, cards_mode), selection, reveal, t, out);
+        if let Some(ai) = view.ai_groups.iter().find(|ai| ai.book == group.book) {
+            super::ai_notes::show(
+                ui,
+                std::slice::from_ref(ai),
+                false,
+                cards_mode,
+                selection,
+                reveal,
+                t,
+                out,
+            );
+        }
         ui.add_space(8.0);
     }
-    super::ai_notes::show(ui, &view.ai_groups, cards_mode, selection, reveal, t, out);
+    for ai in view
+        .ai_groups
+        .iter()
+        .filter(|ai| !view.groups.iter().any(|group| group.book == ai.book))
+    {
+        super::ai_notes::show(
+            ui,
+            std::slice::from_ref(ai),
+            true,
+            cards_mode,
+            selection,
+            reveal,
+            t,
+            out,
+        );
+    }
     selection.finish();
 }
 
