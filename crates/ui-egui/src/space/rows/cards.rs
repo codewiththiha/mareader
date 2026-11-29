@@ -157,19 +157,19 @@ fn footer(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    if ui.available_width() < 340.0 {
+    let narrow = ui.available_width() < 340.0;
+    if narrow {
         ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            actions(ui, row, out, t, selection, scope)
-        });
-    } else {
-        ui.horizontal(|ui| {
-            metadata(ui, row, t);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                actions(ui, row, out, t, selection, scope)
-            });
-        });
     }
+    ui.horizontal_wrapped(|ui| {
+        if !narrow {
+            metadata(ui, row, t);
+        }
+        ui.add_space((ui.available_width() - 150.0).max(0.0));
+        ui.spacing_mut().item_spacing.x = 6.0;
+        super::forget(ui, row, selection, scope);
+        super::memorize(ui, row, out, t);
+    });
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
