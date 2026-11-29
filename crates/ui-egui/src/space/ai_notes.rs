@@ -14,6 +14,7 @@ const CARD_INSET: f32 = 14.0;
 const SOURCE_MAX_H: f32 = 90.0;
 const ANSWER_MAX_H: f32 = 240.0;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut Ui,
     groups: &[AiNoteGroup],
