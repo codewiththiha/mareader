@@ -11,24 +11,50 @@ use crate::z_order::{self, Tier};
 
 /// The source stays with the spot so stale coordinates cannot point elsewhere.
 pub(super) struct Location {
+    pub(super) mark: Option<mareader_library::MarkId>,
     book: BookId,
     spot: Spot,
     source: String,
     requested: f64,
-    resolved: Option<Resolved>,
-    visible_at: Option<f64>,
+    pub(super) resolved: Option<Resolved>,
+    pub(super) visible_at: Option<f64>,
     cache: Vec<crate::glow::outline::Cache>,
 }
 
-struct Resolved {
-    pane: PaneId,
+pub(super) struct Resolved {
+    pub(super) pane: PaneId,
     doc: u64,
     spans: Vec<(usize, Range<usize>)>,
 }
 
 impl Location {
-    pub fn new(book: BookId, spot: Spot, source: String, requested: f64) -> Self {
+    pub(super) fn highlight_reveal(
+        &self,
+        now: f64,
+        motion: bool,
+    ) -> Option<(PaneId, mareader_library::MarkId, f32)> {
+        let pane = self.resolved.as_ref()?.pane;
+        let since = self.visible_at.unwrap_or(now);
+        let elapsed = (now - since - 6.0).max(0.0);
+        let progress = if motion {
+            (elapsed / 0.8).clamp(0.0, 1.0) as f32
+        } else if elapsed > 0.0 {
+            1.0
+        } else {
+            0.0
+        };
+        Some((pane, self.mark?, progress))
+    }
+
+    pub fn new(
+        mark: Option<mareader_library::MarkId>,
+        book: BookId,
+        spot: Spot,
+        source: String,
+        requested: f64,
+    ) -> Self {
         Self {
+            mark,
             book,
             spot,
             source,
@@ -52,7 +78,15 @@ impl MareaderApp {
             .library_model()
             .mark(mark)
             .filter(|m| m.book.value == book && m.kind == mareader_library::MarkKind::Highlight)
-            .map(|m| Location::new(book, m.spot, m.word.clone(), ctx.input(|i| i.time)));
+            .map(|m| {
+                Location::new(
+                    Some(mark),
+                    book,
+                    m.spot,
+                    m.word.clone(),
+                    ctx.input(|i| i.time),
+                )
+            });
     }
 
     pub(super) fn show_vocab_location(&mut self, ctx: &Context) {
@@ -119,15 +153,16 @@ impl MareaderApp {
             (&mut location.visible_at, &mut location.cache),
             now,
         );
-        if location.visible_at.is_some_and(|at| now - at >= 6.0) {
+        if location.visible_at.is_some_and(|at| now - at >= 6.8) {
             return;
         }
         self.ui.vocab_location = Some(location);
-        if crate::motion::enabled(ctx) {
-            ctx.request_repaint_after_secs(1.0 / 60.0);
+        let delay = if crate::motion::enabled(ctx) {
+            1.0 / 60.0
         } else {
-            ctx.request_repaint_after_secs(0.2);
-        }
+            0.2
+        };
+        ctx.request_repaint_after_secs(delay);
     }
 }
 

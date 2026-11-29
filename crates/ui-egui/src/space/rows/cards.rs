@@ -111,13 +111,14 @@ fn card(
         } else {
             t.card
         })
-        .stroke(if selection.is_selected(row) {
-            Stroke::new(2.5, t.accent)
-        } else if hit.hovered() {
-            Stroke::new(1.5, t.accent.gamma_multiply(0.8))
-        } else {
-            Stroke::new(1.0, t.line)
-        })
+        .stroke(Stroke::new(
+            1.0,
+            if selection.is_selected(row) {
+                t.accent
+            } else {
+                t.line
+            },
+        ))
         .corner_radius(look::ROUND)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
@@ -201,6 +202,7 @@ fn actions(
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
+    ui.spacing_mut().item_spacing.x = 8.0;
     look::quiet(ui, &space::day(row.seen), t.text_small, t);
     via(ui, row, t);
     if row.first_try {

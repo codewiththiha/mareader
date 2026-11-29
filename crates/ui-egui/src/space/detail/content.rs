@@ -42,6 +42,7 @@ pub(super) fn show(
     let footer = button_row + 6.0 + hint_reserve + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
         .auto_shrink([false, true])
         .max_height((height - used - footer).max(0.0))
         .show(ui, |ui| body(ui, detail, t, height));
