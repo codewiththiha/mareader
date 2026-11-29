@@ -27,7 +27,16 @@ pub(super) fn show(
 ) {
     for group in groups {
         if show_book_heading {
-            ui.label(RichText::new(&group.title).strong().color(t.ink));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(RichText::new(&group.title).strong().color(t.ink));
+                super::look::tag(
+                    ui,
+                    &group.rows.len().to_string(),
+                    (t.muted, t.ink.gamma_multiply(0.07)),
+                    10.0,
+                );
+            });
         }
         let width = ui.available_width();
         if !cards {

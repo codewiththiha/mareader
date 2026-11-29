@@ -134,9 +134,10 @@ pub(super) fn column(
     selection.begin();
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
-        heading(ui, group, t);
+        let ai = view.ai_groups.iter().find(|ai| ai.book == group.book);
+        heading(ui, group, ai.map_or(0, |ai| ai.rows.len()), t);
         cards(ui, group, (look, cards_mode), selection, reveal, t, out);
-        if let Some(ai) = view.ai_groups.iter().find(|ai| ai.book == group.book) {
+        if let Some(ai) = ai {
             super::ai_notes::show(
                 ui,
                 std::slice::from_ref(ai),
@@ -215,12 +216,12 @@ fn books(ui: &mut Ui, view: &NotesView, filter: &mut NotesFilter) {
 }
 
 /// A book's title and its count in a soft pill.
-fn heading(ui: &mut Ui, group: &NoteGroup, t: &Tokens) {
+fn heading(ui: &mut Ui, group: &NoteGroup, extra: usize, t: &Tokens) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let name = egui::RichText::new(&group.title).font(theme::semibold(t.text + 2.0));
         ui.add(egui::Label::new(name.color(t.ink)).selectable(false));
-        let n = group.rows.len().to_string();
+        let n = (group.rows.len() + extra).to_string();
         look::tag(ui, &n, (t.muted, t.ink.gamma_multiply(0.07)), 10.0);
     });
 }
