@@ -34,6 +34,7 @@ pub(super) fn show(
     let footer = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
+        .auto_shrink([false, true])
         .max_height((height - used - footer).max(0.0))
         .show(ui, |ui| body(ui, detail, t, height));
     widgets::scroll_fades(ui, &scrolled, t.card);
