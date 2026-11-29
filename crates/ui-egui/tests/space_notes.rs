@@ -239,12 +239,13 @@ fn narrow_notes_expose_all_five_tabs() {
     ]);
     h.set_size(egui::vec2(320.0, 650.0));
     h.run_steps(8);
-    assert!(h.query_by_label("Highlights 7").is_some());
-    let tab = h.get_by_label("AI selection results 1");
-    assert!(tab.rect().right() < 320.0, "the fifth tab is not clipped");
-    tab.click();
+    h.get_by_label("All 10").click();
+    h.run_steps(3);
+    h.get_by_label("AI selection results 1").click();
     h.run_steps(5);
     assert!(h.query_by_label("A selected passage").is_some());
+    h.get_by_label("AI selection results 1").click();
+    h.run_steps(3);
     h.get_by_label("Highlights 7").click();
     h.run_steps(5);
     assert!(

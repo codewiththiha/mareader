@@ -58,16 +58,31 @@ pub(super) fn controls(
     }
     header(ui, filter, t);
     let items = Kept::ALL.map(|k| (k, k.label(), view.counts[k as usize]));
-    if ui.available_width() < 700.0 {
-        ui.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            if ui.available_width() < 600.0 {
-                top::tab_row(ui, &items[..2], &mut filter.kept, t);
-                top::tab_row(ui, &items[2..4], &mut filter.kept, t);
-                top::tab_row(ui, &items[4..], &mut filter.kept, t);
-            } else {
-                top::tab_row(ui, &items, &mut filter.kept, t);
-            }
+    if ui.available_width() < 600.0 {
+        ui.horizontal(|ui| {
+            let options: Vec<_> = Kept::ALL
+                .iter()
+                .map(|&kept| (kept, format!("{} {}", kept.label(), view.counts[kept as usize])))
+                .collect();
+            let selected = format!(
+                "{} {}",
+                filter.kept.label(),
+                view.counts[filter.kept as usize]
+            );
+            let width = (ui.available_width() - 178.0).clamp(112.0, 250.0);
+            crate::dropdown::select(
+                ui,
+                egui::Id::new("space-notes-filter"),
+                selected,
+                width,
+                &mut filter.kept,
+                &options,
+            );
+            view_toggle(ui, cards_mode);
+        });
+    } else if ui.available_width() < 700.0 {
+        ui.horizontal(|ui| {
+            top::tab_row(ui, &items, &mut filter.kept, t);
             view_toggle(ui, cards_mode);
         });
     } else {
@@ -189,7 +204,7 @@ fn cards(
     if !cards_mode {
         ui.spacing_mut().item_spacing.y = 4.0;
         for row in &group.rows {
-            if list_line(ui, row, selection, reveal, t, out) {
+            if super::notes_list::list_line(ui, row, selection, reveal, t, out) {
                 out.push(Sent::Ui(UiCommand::OpenSpaceNote {
                     book: row.book,
                     mark: row.id,
@@ -231,104 +246,6 @@ fn cards(
             }
         }
     });
-}
-
-/// Compact ledger row with book context.
-fn list_line(
-    ui: &mut Ui,
-    row: &NoteRow,
-    selection: &mut Selection,
-    reveal: &mut Option<(u128, bool, f64)>,
-    t: &Tokens,
-    out: &mut Commands,
-) -> bool {
-    let height = 42.0;
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-    let selected = selection.selected(Item::Mark(row.id));
-    if selected || response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(look::ROUND as u8),
-            if selected { t.accent_soft } else { t.hover },
-        );
-    }
-    if response.hovered() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
-    let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
-    ui.painter()
-        .rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
-    let meta_width = list_meta(ui, rect, row, t);
-    let right = rect.right() - 10.0;
-    let mut text = row.quote.clone();
-    if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
-        text.push_str("  ·  ");
-        text.push_str(note);
-    }
-    let mut job = LayoutJob::simple(
-        text,
-        FontId::proportional(t.text),
-        t.ink,
-        (right - meta_width - rect.left() - 28.0).max(60.0),
-    );
-    job.wrap.max_rows = 1;
-    job.wrap.overflow_character = Some('…');
-    let galley = ui.painter().layout_job(job);
-    ui.painter().galley(
-        pos2(rect.left() + 14.0, rect.center().y - galley.size().y * 0.5),
-        galley,
-        t.ink,
-    );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            true,
-            format!("Open {}", row.quote),
-        )
-    });
-    if rect.intersect(ui.clip_rect()).is_positive() {
-        selection.visible(Item::Mark(row.id));
-    }
-    if let Some((key, pending, _)) = reveal
-        && *key == row.id.0
-        && *pending
-    {
-        ui.scroll_to_rect(rect, Some(egui::Align::Center));
-        *pending = false;
-    }
-    super::locateglow::draw(ui, rect, row.id.0, reveal, t);
-    selection.menu(&response, Item::Mark(row.id), row.book, out);
-    if response.clicked() && selection.active() {
-        selection.toggle(Item::Mark(row.id));
-        false
-    } else {
-        response.clicked()
-    }
-}
-
-fn list_meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) -> f32 {
-    let page = row
-        .page
-        .map_or(String::new(), |page| format!("p. {}", page + 1));
-    let meta = if page.is_empty() {
-        space::day(row.added)
-    } else {
-        format!("{page}  ·  {}", space::day(row.added))
-    };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(meta, FontId::proportional(t.text_small), t.muted);
-    let width = galley.size().x;
-    ui.painter().galley(
-        pos2(
-            rect.right() - 10.0 - width,
-            rect.center().y - galley.size().y * 0.5,
-        ),
-        galley,
-        t.muted,
-    );
-    width
 }
 
 fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {

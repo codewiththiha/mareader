@@ -13,6 +13,7 @@ mod locateglow;
 mod look;
 mod note_selection;
 mod notes;
+mod notes_list;
 mod rail;
 mod returning;
 mod rows;
