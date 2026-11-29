@@ -42,31 +42,21 @@ pub(super) fn grid(
         packed[column].push(row);
         heights[column] += card_height(ui, row, card_width, t);
     }
-    let rect =
-        egui::Rect::from_min_max(outer.min, egui::pos2(outer.left() + width, outer.bottom()));
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            ui.columns(across, |columns| {
-                for (column, rows) in columns.iter_mut().zip(&packed) {
-                    column.spacing_mut().item_spacing.y = 0.0;
-                    for (index, row) in rows.iter().enumerate() {
-                        if index > 0 {
-                            column.add_space(GAP);
-                        }
-                        column.push_id(row.key, |ui| {
-                            card(
-                                ui, row, picked, selection, scope, reveal, t, out, card_width,
-                            )
-                        });
-                    }
+    ui.set_max_width(width);
+    ui.spacing_mut().item_spacing.x = GAP;
+    ui.columns(across, |columns| {
+        for (column, rows) in columns.iter_mut().zip(&packed) {
+            column.spacing_mut().item_spacing.y = 0.0;
+            for (index, row) in rows.iter().enumerate() {
+                if index > 0 {
+                    column.add_space(GAP);
                 }
-            });
-        },
-    );
+                column.push_id(row.key, |ui| {
+                    card(ui, row, picked, selection, scope, reveal, t, out, card_width)
+                });
+            }
+        }
+    });
 }
 
 /// A measured height, or a wrapped-meaning estimate at the current width.
