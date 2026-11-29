@@ -132,23 +132,33 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
     );
     ui.add_space(9.0);
     if ui.available_width() >= SPLIT_FROM {
-        ui.columns(2, |columns| {
-            if let [left, right] = columns {
-                left.with_layout(Layout::top_down(Align::Min), |ui| {
+        let gap = ui.spacing().item_spacing.x;
+        let column_width = (ui.available_width() - gap) * 0.5;
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                vec2(column_width, 0.0),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(column_width);
                     core(ui, detail, t, height);
                     if has_recall(detail) {
                         ui.add_space(14.0);
                         extra(ui, detail, t);
                     }
-                });
-                right.with_layout(Layout::top_down(Align::Min), |ui| {
+                },
+            );
+            ui.allocate_ui_with_layout(
+                vec2(column_width, 0.0),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.set_width(column_width);
                     if has_recall(detail) {
                         recall(ui, detail, t, height);
                     } else {
                         extra(ui, detail, t);
                     }
-                });
-            }
+                },
+            );
         });
     } else {
         core(ui, detail, t, height);
@@ -184,7 +194,6 @@ fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                     .id_salt(("word-detail-context", detail.row.key))
                     .auto_shrink([false, true])
                     .max_height(limit)
-                    .min_scrolled_height(limit)
                     .show(ui, |ui| {
                         ui.add(
                             Label::new(sentence::highlight(
@@ -325,7 +334,6 @@ fn recall(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                 .id_salt(("word-detail-recall", detail.row.key))
                 .auto_shrink([false, true])
                 .max_height(limit)
-                .min_scrolled_height(limit)
                 .show(ui, |ui| {
                     for run in &detail.history {
                         let title = session_title(detail, run);
