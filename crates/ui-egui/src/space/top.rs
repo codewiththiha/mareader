@@ -21,7 +21,7 @@ const MERGED_GROUPS: [Group; 5] = [
 /// The toolbar's controls' height.
 const TOOL_H: f32 = 34.0;
 /// The toolbar keeps to one line from this width on, else takes two.
-const TOOLS_ONE_LINE: f32 = 1000.0;
+const TOOLS_ONE_LINE: f32 = 760.0;
 
 /// The compact pinned search and export command row.
 pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: &Tokens) -> bool {
@@ -209,7 +209,7 @@ fn pick<T: Copy + PartialEq>(
         ui,
         egui::Id::new(("space", name)),
         label(shown),
-        120.0,
+        96.0,
         value,
         &items,
     );
