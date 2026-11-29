@@ -169,10 +169,13 @@ fn a_library_cards_counts_open_space_on_that_book() -> Out {
 }
 
 #[test]
-fn word_details_open_from_list_and_escape_returns_to_words() {
+fn word_details_open_from_list_and_escape_returns_to_words() -> Out {
     let mut h = words();
     h.get_by_label("Details for arcane").click();
     h.run_steps(30);
+    if let Ok(path) = std::env::var("MAREADER_DETAIL_SHOT") {
+        h.render()?.save(path)?;
+    }
     assert!(h.query_by_label("Close word details").is_some());
     assert!(h.query_by_label("Correct").is_some());
     assert!(h.query_by_label("known by very few").is_some());
@@ -182,6 +185,12 @@ fn word_details_open_from_list_and_escape_returns_to_words() {
     assert!(h.query_by_label("Close word details").is_none());
     assert_eq!(h.state().session().room(), Room::Words);
     assert_eq!(h.state().route(), Route::Space);
+    if let Ok(path) = std::env::var("MAREADER_DETAIL_SPARSE_SHOT") {
+        h.get_by_label("Details for brusquely").click();
+        h.run_steps(30);
+        h.render()?.save(path)?;
+    }
+    Ok(())
 }
 
 #[test]

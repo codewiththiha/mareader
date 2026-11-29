@@ -28,9 +28,9 @@ pub(super) fn show(
     ui.set_width(ui.available_width());
     let top = ui.cursor().top();
     let mut close = header(ui, detail, t);
-    ui.add_space(16.0);
-    let used = ui.cursor().top() - top;
     let compact = height < 460.0;
+    ui.add_space(if compact { 16.0 } else { 8.0 });
+    let used = ui.cursor().top() - top;
     let footer = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
@@ -41,7 +41,8 @@ pub(super) fn show(
     if compact && scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
         look::quiet(ui, "Scroll to browse details", t.text_small, t);
     }
-    ui.add_space(8.0);
+    ui.add_space(if compact { 8.0 } else { 4.0 });
+    ui.spacing_mut().item_spacing.x = 6.0;
     modal::buttons(ui, |ui| {
         let book = detail
             .row
@@ -64,9 +65,17 @@ pub(super) fn show(
             close = true;
         }
     });
+    let trailing_gap = if compact {
+        0.0
+    } else {
+        ui.spacing().item_spacing.y
+    };
+    let scroll_buffer = ui.spacing().interact_size.y * 3.0;
+    let unused_scroll_space =
+        (scrolled.inner_rect.height() - scrolled.content_size.y - scroll_buffer).max(0.0);
     Shown {
         close,
-        height: (ui.cursor().top() - top).max(0.0),
+        height: (ui.cursor().top() - top - trailing_gap - unused_scroll_space).max(0.0),
     }
 }
 
@@ -100,7 +109,7 @@ fn header(ui: &mut Ui, detail: &Detail, t: &Tokens) -> bool {
 
 fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
     ui.spacing_mut().item_spacing.y = 7.0;
-    ui.add_space(11.0);
+    ui.add_space(if height < 460.0 { 11.0 } else { 4.0 });
     let word = RichText::new(&detail.row.lemma)
         .font(theme::semibold(t.text + 12.0))
         .color(t.ink);
@@ -169,7 +178,7 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
         ui.add_space(12.0);
         extra(ui, detail, t);
     }
-    ui.add_space(10.0);
+    ui.add_space(if height < 460.0 { 10.0 } else { 4.0 });
 }
 
 fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {

@@ -68,7 +68,7 @@ impl Detail {
         }
         let screen = ctx.content_rect();
         let limit = vec2(
-            (screen.width() - 32.0).clamp(0.0, 680.0),
+            (screen.width() - 32.0).clamp(0.0, 640.0),
             (screen.height() - 32.0).max(0.0),
         );
         let size = vec2(limit.x, self.content_height.unwrap_or(limit.y).min(limit.y));
@@ -95,7 +95,7 @@ impl Detail {
                 egui::StrokeKind::Inside,
             );
             if rect.width() > 40.0 && rect.height() > 40.0 {
-                let margin = if screen.width() < 500.0 { 12.0 } else { 20.0 };
+                let margin = 12.0;
                 let inner = rect.shrink(margin);
                 ui.scope_builder(
                     UiBuilder::new()
