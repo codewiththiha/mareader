@@ -21,7 +21,7 @@ const MERGED_GROUPS: [Group; 5] = [
 /// The toolbar's controls' height.
 const TOOL_H: f32 = 34.0;
 /// The toolbar keeps to one line from this width on, else takes two.
-const TOOLS_ONE_LINE: f32 = 760.0;
+const TOOLS_ONE_LINE: f32 = 1000.0;
 
 /// The compact pinned search and export command row.
 pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: &Tokens) -> bool {
@@ -161,7 +161,7 @@ pub(super) fn toolbar(ui: &mut Ui, filter: &mut Filter, cards: &mut bool, t: &To
         Scope::Merged => &MERGED_GROUPS,
         Scope::Books => &Group::ALL,
     };
-    let one_line = ui.available_width() >= TOOLS_ONE_LINE;
+    let one_line = !*cards || ui.available_width() >= TOOLS_ONE_LINE;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         ui.allocate_ui(vec2(220.0, TOOL_H), |ui| {
