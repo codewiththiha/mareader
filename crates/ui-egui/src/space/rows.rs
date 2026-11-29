@@ -135,15 +135,11 @@ fn sheet(
                 let starts = selected && (i == 0 || !selection.is_selected(&rows[i - 1]));
                 let ends =
                     selected && (i + 1 == rows.len() || !selection.is_selected(&rows[i + 1]));
-                let corners = if selected {
-                    CornerRadius {
-                        nw: if starts { 10 } else { 0 },
-                        ne: if starts { 10 } else { 0 },
-                        sw: if ends { 10 } else { 0 },
-                        se: if ends { 10 } else { 0 },
-                    }
-                } else {
-                    CornerRadius::ZERO
+                let corners = CornerRadius {
+                    nw: u8::from(starts) * 10,
+                    ne: u8::from(starts) * 10,
+                    sw: u8::from(ends) * 10,
+                    se: u8::from(ends) * 10,
                 };
                 line(
                     ui, row, open, picked, selection, scope, reveal, t, out, corners,
