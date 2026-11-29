@@ -54,8 +54,10 @@ pub struct SpaceUi {
     pub notes: NotesFilter,
     notes_selection: note_selection::Selection,
     notes_selection_filter: Option<NotesFilter>,
-    /// Cards in a grid instead of the list.
+    /// Cards in a grid instead of the list, on the Words room.
     pub cards: bool,
+    /// Notes keeps its own view choice; defaults to the card redesign.
+    pub(crate) notes_cards: Option<bool>,
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
     detail: Option<detail::Detail>,
@@ -303,6 +305,7 @@ impl SpaceUi {
         let narrow = main == page;
         let col = column(page, main, MAX_W);
         let filter = &mut self.notes;
+        let cards_mode = self.notes_cards.get_or_insert(true);
         ui.scope_builder(down(col), |ui| {
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("space-notes")
@@ -311,7 +314,7 @@ impl SpaceUi {
                 notes::column(
                     ui,
                     (&view, filter),
-                    (from.look, narrow, &mut self.cards),
+                    (from.look, narrow, cards_mode),
                     &mut self.notes_selection,
                     &mut self.note_reveal,
                     t,
