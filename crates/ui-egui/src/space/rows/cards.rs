@@ -16,6 +16,7 @@ pub(super) fn grid(
     columns: Option<u8>,
 ) {
     let width = ui.available_width();
+    eprintln!("masonry geometry available={width} max={:?} clip={:?}", ui.max_rect(), ui.clip_rect());
     let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
         .floor()
         .max(1.0) as u8;
