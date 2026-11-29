@@ -77,7 +77,7 @@ impl Detail {
     pub fn close(&mut self, ctx: &Context) {
         if !self.closing {
             let now = ctx.input(|i| i.time);
-            self.close_from = self.progress(ctx, now);
+            self.close_from = 1.0;
             self.started = now;
             self.closing = true;
             ctx.request_repaint();
@@ -94,7 +94,11 @@ impl Detail {
         if progress < 1.0 || self.closing {
             ctx.request_repaint();
         }
-        let eased = progress * progress * (3.0 - 2.0 * progress);
+        let eased = if self.closing {
+            progress * progress * (3.0 - 2.0 * progress)
+        } else {
+            1.0
+        };
         let screen = ctx.content_rect();
         let size = vec2(
             (screen.width() - 32.0).clamp(0.0, 680.0),

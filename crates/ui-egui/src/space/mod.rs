@@ -26,6 +26,7 @@ use mareader_engine::space::{self, Filter, NotesFilter, Room, View};
 use mareader_library::{BookId, Library};
 use mareader_settings::HighlightSettings;
 
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 
@@ -39,7 +40,7 @@ pub const TITLE: &str = "Vocabs";
 pub const EXPORT: &str = "Export CSV";
 /// The rail runs down the page's left side from this window width on.
 const RAIL_FROM: f32 = 1150.0;
-const RAIL_W: f32 = 220.0;
+const RAIL_W: f32 = 264.0;
 const MARGIN: f32 = 12.0;
 const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
@@ -331,12 +332,16 @@ impl SpaceUi {
         out: &mut Commands,
     ) -> bool {
         let mut export = false;
+        ui.add_space(8.0);
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            if narrow && look::back(ui, t) {
+            if narrow
+                && crate::widgets::small_icon_button(ui, Icon::ChevronLeft, "Back to Space")
+                    .clicked()
+            {
                 out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
             }
-            if top::compact_header(ui, &mut self.filter, t) {
+            if top::compact_header(ui, &mut self.filter, narrow, t) {
                 export = true;
             }
         });
