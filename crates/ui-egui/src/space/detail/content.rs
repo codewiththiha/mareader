@@ -243,12 +243,7 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
     }
     if !synonyms.is_empty() {
         look::caption(ui, "Synonyms", t);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for word in &synonyms {
-                synonym(ui, word, t);
-            }
-        });
+        synonym_rows(ui, &synonyms, t);
     }
     if !examples.is_empty() {
         if !synonyms.is_empty() {
@@ -293,13 +288,50 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
     }
 }
 
+fn synonym_rows(ui: &mut Ui, words: &[String], t: &Tokens) {
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
+    let mut used = 0.0;
+    for word in words {
+        let chip = synonym_width(ui, word, t);
+        let needed = if lines.last().is_some_and(|line| !line.is_empty()) {
+            gap + chip
+        } else {
+            chip
+        };
+        if used + needed > width && lines.last().is_some_and(|line| !line.is_empty()) {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+        lines.last_mut().expect("a synonym line").push(word);
+        used += if used == 0.0 { chip } else { gap + chip };
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = gap;
+        for line in lines.into_iter().filter(|line| !line.is_empty()) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for word in line {
+                    synonym(ui, word, t);
+                }
+            });
+        }
+    });
+}
+
+fn synonym_width(ui: &Ui, word: &str, t: &Tokens) -> f32 {
+    let font = theme::medium(t.text_small + 1.0);
+    ui.painter()
+        .layout_no_wrap(word.to_owned(), font, t.accent)
+        .size()
+        .x
+        + 18.0
+}
+
 fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
     let font = theme::medium(t.text_small + 1.0);
-    let width = ui
-        .painter()
-        .layout_no_wrap(word.to_owned(), font.clone(), t.accent)
-        .size()
-        .x;
+    let width = synonym_width(ui, word, t) - 18.0;
     Frame::new()
         .fill(t.accent_soft)
         .corner_radius(7)
