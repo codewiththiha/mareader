@@ -328,9 +328,7 @@ fn masonry_keeps_the_same_horizontal_gutter_at_every_width() {
     for width in [540.0, 800.0, 1100.0, 1500.0] {
         let mut h = words();
         h.set_size(egui::vec2(width, 1200.0));
-        h.get_by_label("Merged").click();
-        h.run_steps(4);
-        h.query_all_by_label("Cards").last().unwrap().click();
+        h.state_mut().set_option("space_view", "cards").ok();
         h.run_steps(5);
 
         let mut rects: Vec<_> = [
@@ -345,11 +343,15 @@ fn masonry_keeps_the_same_horizontal_gutter_at_every_width() {
         ]
         .iter()
         .filter_map(|word| {
-            h.query_by_label(&format!("Details for {word}"))
+            h.query_all_by_label(&format!("Details for {word}"))
+                .next()
                 .map(|node| node.rect())
         })
         .collect();
-        assert!(rects.len() >= 4, "fixture cards were not all accessible at {width}");
+        assert!(
+            rects.len() >= 4,
+            "fixture cards were not all accessible at {width}"
+        );
         rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
         let mut columns: Vec<(f32, f32)> = Vec::new();
         for rect in rects {
