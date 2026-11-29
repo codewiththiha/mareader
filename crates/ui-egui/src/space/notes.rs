@@ -321,7 +321,10 @@ fn list_meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) -> f32 {
         .layout_no_wrap(meta, FontId::proportional(t.text_small), t.muted);
     let width = galley.size().x;
     ui.painter().galley(
-        pos2(rect.right() - 10.0 - width, rect.center().y - galley.size().y * 0.5),
+        pos2(
+            rect.right() - 10.0 - width,
+            rect.center().y - galley.size().y * 0.5,
+        ),
         galley,
         t.muted,
     );
