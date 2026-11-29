@@ -16,17 +16,25 @@ pub(crate) fn seed_notes_stress(lib: &mut Library, now: u64) {
                 NewMark::bookmark(format!("Chapter {} · stress", index + 1), spot)
             } else {
                 NewMark::highlight(
-                    format!("Stress passage {:02}-{:02}: a representative quotation from this book", book_index + 1, index + 1),
+                    format!(
+                        "Stress passage {:02}-{:02}: a representative quotation from this book",
+                        book_index + 1,
+                        index + 1
+                    ),
                     spot,
-                    [Pen::Full, Pen::Half, Pen::Underline][index % 3],
+                    match index % 3 {
+                        0 => Pen::Full,
+                        1 => Pen::Half,
+                        _ => Pen::Underline,
+                    },
                     None,
                 )
             };
             let at = now.saturating_add((book_index * 16 + index) as u64);
-            if let Some(id) = lib.add_mark(book, mark, at) {
-                if index % 2 == 0 {
-                    lib.set_note(id, Some(note.clone()), at + 1);
-                }
+            if let Some(id) = lib.add_mark(book, mark, at)
+                && index % 2 == 0
+            {
+                lib.set_note(id, Some(note.clone()), at + 1);
             }
         }
 
@@ -35,9 +43,17 @@ pub(crate) fn seed_notes_stress(lib: &mut Library, now: u64) {
                 skill: "simplify".into(),
                 name: format!("Deep read {:02}", index + 1),
                 spot: ai_spot(format, book_index, index),
-                source: format!("Input {:02} for book {:02}. {source}", index + 1, book_index + 1),
+                source: format!(
+                    "Input {:02} for book {:02}. {source}",
+                    index + 1,
+                    book_index + 1
+                ),
                 language: Some("en".into()),
-                result: format!("Answer {:02} for book {:02}. {answer}", index + 1, book_index + 1),
+                result: format!(
+                    "Answer {:02} for book {:02}. {answer}",
+                    index + 1,
+                    book_index + 1
+                ),
                 pending: false,
                 by: "Stress fixture".into(),
             };

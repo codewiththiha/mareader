@@ -134,13 +134,22 @@ fn stress_fixture_spreads_long_ai_answers_across_many_books() {
     seed_notes_stress(&mut lib, 50_000);
 
     let view = notes(&lib, &NotesFilter::default());
-    assert_eq!(view.groups.iter().map(|group| group.rows.len()).sum::<usize>(), 192);
+    assert_eq!(
+        view.groups
+            .iter()
+            .map(|group| group.rows.len())
+            .sum::<usize>(),
+        192
+    );
     assert_eq!(view.groups.len(), 24);
     assert_eq!(view.ai_groups.len(), 24);
     assert!(view.ai_groups.iter().all(|group| group.rows.len() == 4));
-    assert!(view.ai_groups.iter().flat_map(|group| &group.rows).all(|row| {
-        row.source.len() > 1_000 && row.result.len() > 3_000
-    }));
+    assert!(
+        view.ai_groups
+            .iter()
+            .flat_map(|group| &group.rows)
+            .all(|row| { row.source.len() > 1_000 && row.result.len() > 3_000 })
+    );
 }
 
 #[test]
