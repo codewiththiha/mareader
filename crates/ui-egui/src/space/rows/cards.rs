@@ -170,24 +170,15 @@ fn footer(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    if ui.available_width() < 420.0 {
-        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
+    ui.horizontal_wrapped(|ui| {
+        metadata(ui, row, t);
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             super::forget(ui, row, selection, scope);
             super::memorize(ui, row, out, t);
         });
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            metadata(ui, row, t);
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                super::forget(ui, row, selection, scope);
-                super::memorize(ui, row, out, t);
-            });
-        });
-    }
+    });
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
