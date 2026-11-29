@@ -26,7 +26,6 @@ use crate::widgets;
 
 /// The page's own label, which tests and the titlebar find it by.
 pub const TITLE: &str = "Notes";
-const LINE: &str = "Highlights, notes, bookmarks and saved AI answers from every book.";
 const SEARCH_W: f32 = 320.0;
 const NONE_YET: &str = "Highlight words while reading, or add a note or a bookmark.";
 const NONE_MATCH: &str = "Try other words, another chip or another book.";
@@ -43,19 +42,17 @@ const META_H: f32 = 18.0;
 const QUOTE_ROWS: usize = 3;
 const NOTE_ROWS: usize = 4;
 
-/// The header, the chips, then each book's sheet.
-///
-/// `narrow` puts the books in a menu under the chips, as there is no rail.
-pub(super) fn column(
+/// Fixed controls: search, filters, layout, and the narrow book picker.
+pub(super) fn controls(
     ui: &mut Ui,
-    (view, filter): (&NotesView, &mut NotesFilter),
-    (look, narrow, cards_mode): (&HighlightSettings, bool, &mut bool),
-    selection: &mut Selection,
-    reveal: &mut Option<(u128, bool, f64)>,
+    view: &NotesView,
+    filter: &mut NotesFilter,
+    narrow: bool,
+    cards_mode: &mut bool,
     t: &Tokens,
     out: &mut Commands,
 ) {
-    ui.spacing_mut().item_spacing.y = 14.0;
+    ui.spacing_mut().item_spacing.y = 8.0;
     if narrow && look::back(ui, t) {
         out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
     }
@@ -64,16 +61,10 @@ pub(super) fn column(
     if ui.available_width() < 700.0 {
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            if ui.available_width() < 500.0 {
-                let (first, second) = items.split_at(2);
-                top::tab_row(ui, first, &mut filter.kept, t);
-                if ui.available_width() < 300.0 {
-                    let (bookmarks, ai) = second.split_at(1);
-                    top::tab_row(ui, bookmarks, &mut filter.kept, t);
-                    top::tab_row(ui, ai, &mut filter.kept, t);
-                } else {
-                    top::tab_row(ui, second, &mut filter.kept, t);
-                }
+            if ui.available_width() < 600.0 {
+                top::tab_row(ui, &items[..2], &mut filter.kept, t);
+                top::tab_row(ui, &items[2..4], &mut filter.kept, t);
+                top::tab_row(ui, &items[4..], &mut filter.kept, t);
             } else {
                 top::tab_row(ui, &items, &mut filter.kept, t);
             }
@@ -88,7 +79,18 @@ pub(super) fn column(
     if narrow {
         books(ui, view, filter);
     }
-    ui.add_space(4.0);
+}
+
+/// Scrollable saved material; the command area remains fixed above it.
+pub(super) fn column(
+    ui: &mut Ui,
+    (view, filter): (&NotesView, &NotesFilter),
+    (look, cards_mode): (&HighlightSettings, bool),
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
+    t: &Tokens,
+    out: &mut Commands,
+) {
     if view.shown == 0 {
         let (title, hint) = if filter.kept == Kept::Ai && view.counts[Kept::Ai as usize] == 0 {
             (
@@ -110,25 +112,16 @@ pub(super) fn column(
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
         heading(ui, group, t);
-        cards(ui, group, (look, *cards_mode), selection, reveal, t, out);
+        cards(ui, group, (look, cards_mode), selection, reveal, t, out);
         ui.add_space(8.0);
     }
-    super::ai_notes::show(ui, &view.ai_groups, *cards_mode, selection, reveal, t, out);
+    super::ai_notes::show(ui, &view.ai_groups, cards_mode, selection, reveal, t, out);
     selection.finish();
 }
 
-/// Keep search at the left, aligned with the Vocab command row.
-fn header(ui: &mut Ui, filter: &mut NotesFilter, t: &Tokens) {
-    header_words(ui, t);
-    search(ui, filter);
-}
-
-fn header_words(ui: &mut Ui, t: &Tokens) {
-    ui.spacing_mut().item_spacing.y = 4.0;
-    let title = egui::RichText::new(TITLE).font(theme::semibold(30.0));
-    ui.add(egui::Label::new(title.color(t.ink)).selectable(false));
-    let line = egui::RichText::new(LINE).size(t.text + 1.0).color(t.muted);
-    ui.add(egui::Label::new(line).wrap().selectable(false));
+/// Compact command area; omit the redundant page title and explanatory line.
+fn header(ui: &mut Ui, filter: &mut NotesFilter, _t: &Tokens) {
+    ui.horizontal(|ui| search(ui, filter));
 }
 
 fn view_toggle(ui: &mut Ui, cards: &mut bool) {
@@ -193,13 +186,21 @@ fn cards(
     out: &mut Commands,
 ) {
     let width = ui.available_width();
-    let across = if cards_mode {
-        (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize)
-            .clamp(1, CARD_MAX)
-            .min(group.rows.len().max(1))
-    } else {
-        1
-    };
+    if !cards_mode {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        for row in &group.rows {
+            if list_line(ui, row, selection, reveal, t, out) {
+                out.push(Sent::Ui(UiCommand::OpenSpaceNote {
+                    book: row.book,
+                    mark: row.id,
+                }));
+            }
+        }
+        return;
+    }
+    let across = (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize)
+        .clamp(1, CARD_MAX)
+        .min(group.rows.len().max(1));
     let cell_width = width / across as f32;
     let card_width = (cell_width - CARD_GAP).max(1.0);
     let packed = crate::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {
@@ -230,6 +231,93 @@ fn cards(
             }
         }
     });
+}
+
+/// Compact ledger row with book context.
+fn list_line(
+    ui: &mut Ui,
+    row: &NoteRow,
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
+    t: &Tokens,
+    out: &mut Commands,
+) -> bool {
+    let height = 42.0;
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    let selected = selection.selected(Item::Mark(row.id));
+    if selected || response.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(look::ROUND as u8),
+            if selected { t.accent_soft } else { t.hover },
+        );
+    }
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
+    ui.painter().rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
+    let page = row.page.map_or(String::new(), |page| format!("p. {}", page + 1));
+    let meta = if page.is_empty() {
+        space::day(row.added)
+    } else {
+        format!("{page}  ·  {}", space::day(row.added))
+    };
+    let right = rect.right() - 10.0;
+    let meta_galley = ui.painter().layout_no_wrap(
+        meta,
+        FontId::proportional(t.text_small),
+        t.muted,
+    );
+    let meta_width = meta_galley.size().x;
+    ui.painter().galley(
+        pos2(right - meta_width, rect.center().y - meta_galley.size().y * 0.5),
+        meta_galley,
+        t.muted,
+    );
+    let mut text = format!("{}", row.quote);
+    if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
+        text.push_str("  ·  ");
+        text.push_str(note);
+    }
+    let mut job = LayoutJob::simple(
+        text,
+        FontId::proportional(t.text),
+        t.ink,
+        (right - meta_width - rect.left() - 28.0).max(60.0),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.overflow_character = Some('…');
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        pos2(rect.left() + 14.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        t.ink,
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(
+        egui::WidgetType::Button,
+        true,
+        &format!("Open {}", row.quote),
+    ));
+    if rect.intersect(ui.clip_rect()).is_positive() {
+        selection.visible(Item::Mark(row.id));
+    }
+    if let Some((key, pending, _)) = reveal
+        && *key == row.id.0
+        && *pending
+    {
+        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+        *pending = false;
+    }
+    super::locateglow::draw(ui, rect, row.id.0, reveal, t);
+    selection.menu(&response, Item::Mark(row.id), row.book, out);
+    if response.clicked() && selection.active() {
+        selection.toggle(Item::Mark(row.id));
+        false
+    } else {
+        response.clicked()
+    }
 }
 
 fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {

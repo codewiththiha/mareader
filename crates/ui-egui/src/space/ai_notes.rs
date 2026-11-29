@@ -3,7 +3,7 @@
 use super::note_selection::{Item, Selection};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mareader_engine::space::AiNoteGroup;
 use mareader_library::{AiSelection, Spot};
 
@@ -26,6 +26,14 @@ pub(super) fn show(
     for group in groups {
         ui.label(RichText::new(&group.title).strong().color(t.ink));
         let width = ui.available_width();
+        if !cards {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for row in &group.rows {
+                list_row(ui, group.book, row, selection, reveal, t, out);
+            }
+            ui.add_space(GAP);
+            continue;
+        }
         let across = if cards {
             (((width + GAP) / (MIN_CARD_W + GAP)).floor() as usize)
                 .clamp(1, MAX_COLUMNS)
@@ -55,6 +63,59 @@ pub(super) fn show(
         });
         ui.add_space(GAP);
     }
+}
+
+/// List view uses one scan line; opening the item reveals its full answer.
+fn list_row(
+    ui: &mut Ui,
+    book: mareader_library::BookId,
+    row: &AiSelection,
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
+    t: &Tokens,
+    out: &mut Commands,
+) {
+    let height = 42.0;
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let response = ui.interact(rect, ui.id().with(("space-ai-list", row.id.0)), Sense::click());
+    if selection.selected(Item::Ai(row.id)) || response.hovered() {
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius::same(10),
+            if selection.selected(Item::Ai(row.id)) { t.accent_soft } else { t.hover },
+        );
+    }
+    let stripe = egui::Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
+    ui.painter().rect_filled(stripe, 2.0, t.accent);
+    let page_text = page(row.spot).map_or(String::new(), |page| format!("p. {}", page + 1));
+    let meta = if page_text.is_empty() { String::new() } else { page_text };
+    let meta_galley = ui.painter().layout_no_wrap(meta, theme::medium(t.text_small), t.muted);
+    let right = rect.right() - 10.0;
+    let meta_width = meta_galley.size().x;
+    if meta_width > 0.0 {
+        ui.painter().galley(
+            pos2(right - meta_width, rect.center().y - meta_galley.size().y * 0.5),
+            meta_galley,
+            t.muted,
+        );
+    }
+    let text = format!("{}  ·  {}", row.name, row.source);
+    let mut job = egui::text::LayoutJob::simple(
+        text,
+        theme::medium(t.text),
+        t.ink,
+        (right - meta_width - rect.left() - 28.0).max(60.0),
+    );
+    job.wrap.max_rows = 1;
+    job.wrap.overflow_character = Some('…');
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        pos2(rect.left() + 14.0, rect.center().y - galley.size().y * 0.5),
+        galley,
+        t.ink,
+    );
+    interact(ui, rect, book, row.id, selection, reveal, t, out);
 }
 
 #[allow(clippy::too_many_arguments)]

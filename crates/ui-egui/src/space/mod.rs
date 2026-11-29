@@ -307,6 +307,8 @@ impl SpaceUi {
         let filter = &mut self.notes;
         let cards_mode = self.notes_cards.get_or_insert(true);
         ui.scope_builder(down(col), |ui| {
+            notes::controls(ui, &view, filter, narrow, cards_mode, t, out);
+            ui.add_space(4.0);
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("space-notes")
                 .auto_shrink([false, false]);
@@ -314,7 +316,7 @@ impl SpaceUi {
                 notes::column(
                     ui,
                     (&view, filter),
-                    (from.look, narrow, cards_mode),
+                    (from.look, *cards_mode),
                     &mut self.notes_selection,
                     &mut self.note_reveal,
                     t,
