@@ -68,13 +68,10 @@ impl Detail {
         }
         let screen = ctx.content_rect();
         let limit = vec2(
-            (screen.width() - 32.0).max(0.0).min(680.0),
+            (screen.width() - 32.0).clamp(0.0, 680.0),
             (screen.height() - 32.0).max(0.0),
         );
-        let size = vec2(
-            limit.x,
-            self.content_height.unwrap_or(limit.y).min(limit.y),
-        );
+        let size = vec2(limit.x, self.content_height.unwrap_or(limit.y).min(limit.y));
         let rect = Rect::from_center_size(screen.center(), size);
         let area =
             z_order::area(ctx, Tier::Modal, Id::new("space-word-detail")).fixed_pos(screen.min);
