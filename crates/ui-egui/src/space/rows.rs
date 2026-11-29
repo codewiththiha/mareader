@@ -133,8 +133,8 @@ fn sheet(
             ui.push_id(row.key, |ui| {
                 let selected = selection.is_selected(row);
                 let starts = selected && (i == 0 || !selection.is_selected(&rows[i - 1]));
-                let ends = selected
-                    && (i + 1 == rows.len() || !selection.is_selected(&rows[i + 1]));
+                let ends =
+                    selected && (i + 1 == rows.len() || !selection.is_selected(&rows[i + 1]));
                 let corners = if selected {
                     CornerRadius {
                         nw: if starts { 10 } else { 0 },
@@ -145,7 +145,9 @@ fn sheet(
                 } else {
                     CornerRadius::ZERO
                 };
-                line(ui, row, open, picked, selection, scope, reveal, t, out, corners)
+                line(
+                    ui, row, open, picked, selection, scope, reveal, t, out, corners,
+                )
             });
         }
     });
