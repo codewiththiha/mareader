@@ -153,8 +153,6 @@ fn context_navigation_can_return_to_its_word() -> Out {
 #[test]
 fn select_all_targets_only_visible_rows() {
     let mut h = words();
-    h.set_size(egui::vec2(1200.0, 1400.0));
-    h.run_steps(5);
     h.get_by_label("Merged").click();
     h.run();
     right_click(&mut h, "Details for gaunt");

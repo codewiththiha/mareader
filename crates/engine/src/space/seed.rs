@@ -305,14 +305,10 @@ pub(crate) fn seed_masonry(model: &mut Library, now_ms: u64) -> usize {
     for (book_index, book) in books.iter().enumerate() {
         for (index, &(lemma, pos, band, meaning)) in MASONRY_WORDS.iter().enumerate() {
             let reactive = index % 2 == 1;
-            let status = if lemma == "ponder" {
-                WordStatus::Learning
-            } else {
-                STATUSES
-                    .get(index % STATUSES.len())
-                    .copied()
-                    .unwrap_or_default()
-            };
+            let status = STATUSES
+                .get(index % STATUSES.len())
+                .copied()
+                .unwrap_or_default();
             let context = format!(
                 "The word {lemma} appeared in a passage about change and discovery. {meaning}"
             );
