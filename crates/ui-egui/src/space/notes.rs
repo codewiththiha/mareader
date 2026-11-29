@@ -367,7 +367,13 @@ fn paint_mark_background(
     hovered: bool,
     t: &Tokens,
 ) {
-    let fill = if selected { t.accent_soft } else if hovered { t.hover } else { t.card };
+    let fill = if selected {
+        t.accent_soft
+    } else if hovered {
+        t.hover
+    } else {
+        t.card
+    };
     ui.painter().rect_filled(rect, round, fill);
     ui.painter()
         .rect_stroke(rect, round, Stroke::new(1.0, t.line), StrokeKind::Inside);

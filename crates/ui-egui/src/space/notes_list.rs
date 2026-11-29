@@ -78,6 +78,7 @@ pub(super) fn list_line(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_row(
     ui: &Ui,
     rect: Rect,
