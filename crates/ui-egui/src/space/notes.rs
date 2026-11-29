@@ -49,7 +49,7 @@ const NOTE_ROWS: usize = 4;
 pub(super) fn column(
     ui: &mut Ui,
     (view, filter): (&NotesView, &mut NotesFilter),
-    (look, narrow, cards): (&HighlightSettings, bool, &mut bool),
+    (look, narrow, cards_mode): (&HighlightSettings, bool, &mut bool),
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
@@ -77,7 +77,7 @@ pub(super) fn column(
     } else {
         top::tab_row(ui, &items, &mut filter.kept, t);
     }
-    view_toggle(ui, cards);
+    view_toggle(ui, cards_mode);
     if narrow {
         books(ui, view, filter);
     }
@@ -103,10 +103,10 @@ pub(super) fn column(
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
         heading(ui, group, t);
-        cards(ui, group, (look, *cards), selection, reveal, t, out);
+        cards(ui, group, (look, *cards_mode), selection, reveal, t, out);
         ui.add_space(8.0);
     }
-    super::ai_notes::show(ui, &view.ai_groups, *cards, selection, reveal, t, out);
+    super::ai_notes::show(ui, &view.ai_groups, *cards_mode, selection, reveal, t, out);
     selection.finish();
 }
 
