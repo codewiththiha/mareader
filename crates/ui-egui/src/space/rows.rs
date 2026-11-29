@@ -6,6 +6,7 @@ use mareader_engine::command::Command;
 use mareader_engine::space::{self, Action, Row, Section, View};
 use mareader_library::{LearnedBy, WordStatus};
 
+mod cards;
 mod interact;
 mod narrow;
 
@@ -61,7 +62,7 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
     for section in &view.sections {
         heading(ui, section, t);
         match cards {
-            true => grid(
+            true => cards::grid(
                 ui,
                 &section.rows,
                 picked,
@@ -228,101 +229,6 @@ fn line(
 
 pub(super) fn auto_columns(width: f32) -> u8 {
     (((width + GAP) / (CARD_W + CARD_EDGES + GAP)).floor() as u8).clamp(1, 6)
-}
-
-/// The words as cards, as many to a line as the page has room for.
-///
-/// A framed card is a child area, which a wrapping layout cannot move down.
-#[allow(clippy::too_many_arguments)] // Rendering carries the shared selection and return state.
-fn grid(
-    ui: &mut Ui,
-    rows: &[Row],
-    picked: &mut Option<(Row, egui::Rect)>,
-    selection: &mut Selection,
-    scope: space::Scope,
-    reveal: &mut Option<(u128, bool, f64)>,
-    t: &Tokens,
-    out: &mut Commands,
-    columns: Option<u8>,
-) {
-    let width = ui.available_width();
-    let max_fit = ((width + GAP) / (180.0 + GAP)).floor().max(1.0) as u8;
-    let across = usize::from(columns.unwrap_or(auto_columns(width)).clamp(1, max_fit));
-    let card_width = ((width - GAP * (across - 1) as f32) / across as f32 - CARD_EDGES).max(1.0);
-    for line in rows.chunks(across) {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = GAP;
-            for row in line {
-                ui.push_id(row.key, |ui| {
-                    card(
-                        ui, row, picked, selection, scope, reveal, t, out, card_width,
-                    )
-                });
-            }
-        });
-    }
-}
-
-#[allow(clippy::too_many_arguments)] // Rendering carries the shared selection and return state.
-fn card(
-    ui: &mut Ui,
-    row: &Row,
-    picked: &mut Option<(Row, egui::Rect)>,
-    selection: &mut Selection,
-    scope: space::Scope,
-    reveal: &mut Option<(u128, bool, f64)>,
-    t: &Tokens,
-    out: &mut Commands,
-    card_width: f32,
-) {
-    let hit = row_hit(ui, row, vec2(card_width + CARD_EDGES, 180.0));
-    let frame = Frame::new()
-        .fill(if selection.is_selected(row) {
-            t.accent_soft
-        } else if hit.hovered() {
-            t.hover
-        } else {
-            t.card
-        })
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(look::ROUND)
-        .inner_margin(Margin::same(10))
-        .show(ui, |ui| {
-            ui.set_width(card_width);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 5.0;
-                ui.horizontal(|ui| {
-                    word(ui, row, t);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        status(ui, row, t)
-                    });
-                });
-                let meaning = RichText::new(&row.meaning).size(t.text + 1.0);
-                ui.add(Label::new(meaning.color(t.ink)).wrap().selectable(false));
-                ui.horizontal(|ui| {
-                    look::quiet(ui, &space::day(row.seen), t.text_small, t);
-                    via(ui, row, t);
-                    if row.first_try {
-                        look::tag(ui, "first", look::swatch(t.toast.info), 6.0);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        actions(ui, row, out, t, selection, scope)
-                    });
-                });
-            });
-        });
-    super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);
-    pick(
-        ui,
-        row,
-        frame.response.rect,
-        hit,
-        picked,
-        selection,
-        scope,
-        reveal,
-        out,
-    );
 }
 
 /// The lemma, its class in italics, and its level.
