@@ -155,7 +155,6 @@ fn cut(title: &str) -> String {
 
 /// B1 to C2 as chips; none picked shows every level.
 fn levels(ui: &mut Ui, levels: &mut Vec<u8>, t: &Tokens) {
-    ui.spacing_mut().item_spacing.x = 8.0;
     for band in BANDS {
         let on = levels.contains(&band);
         if chip(ui, on, mareader_cefr::label(band), t) {
