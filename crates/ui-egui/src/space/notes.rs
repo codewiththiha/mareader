@@ -5,7 +5,9 @@
 //! its book at the mark.
 
 use egui::text::LayoutJob;
-use egui::{Align2, Color32, CursorIcon, FontId, Frame, Galley, Rect, Sense, Stroke, Ui};
+use egui::{
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Galley, Rect, Sense, Stroke, StrokeKind, Ui,
+};
 use egui::{pos2, vec2};
 use mareader_engine::command::Command;
 use mareader_engine::space::{self, Kept, NoteGroup, NoteRow, NotesFilter, NotesView, Room};
@@ -28,11 +30,15 @@ const LINE: &str = "Highlights, notes, bookmarks and saved AI answers from every
 const SEARCH_W: f32 = 320.0;
 const NONE_YET: &str = "Highlight words while reading, or add a note or a bookmark.";
 const NONE_MATCH: &str = "Try other words, another chip or another book.";
-/// A row's insets, the colour rule's width, and the room the date takes.
+/// Cards stay readable, flow into balanced columns and keep fixed gutters.
+const CARD_MIN: f32 = 320.0;
+const CARD_GAP: f32 = 12.0;
+const CARD_MAX: usize = 4;
+/// A card's insets and its coloured rule.
 const PAD_X: f32 = 20.0;
 const PAD_Y: f32 = 14.0;
 const RULE_W: f32 = 3.0;
-const META_W: f32 = 96.0;
+const META_H: f32 = 18.0;
 /// At most this many lines of a quote, and of a note.
 const QUOTE_ROWS: usize = 3;
 const NOTE_ROWS: usize = 4;
@@ -96,7 +102,7 @@ pub(super) fn column(
     ui.spacing_mut().item_spacing.y = 10.0;
     for group in &view.groups {
         heading(ui, group, t);
-        sheet(ui, group, look, selection, reveal, t, out);
+        cards(ui, group, look, selection, reveal, t, out);
         ui.add_space(8.0);
     }
     super::ai_notes::show(ui, &view.ai_groups, selection, reveal, t, out);
@@ -172,8 +178,8 @@ fn heading(ui: &mut Ui, group: &NoteGroup, t: &Tokens) {
     });
 }
 
-/// A book's rows on one raised sheet, a hairline between each.
-fn sheet(
+/// A book's variable-height note cards packed into balanced columns.
+fn cards(
     ui: &mut Ui,
     group: &NoteGroup,
     look: &HighlightSettings,
@@ -182,67 +188,85 @@ fn sheet(
     t: &Tokens,
     out: &mut Commands,
 ) {
-    let edge = Stroke::new(1.0, t.line);
-    let frame = Frame::new()
-        .fill(t.card)
-        .stroke(edge)
-        .corner_radius(look::ROUND);
-    frame.show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let last = group.rows.len().saturating_sub(1);
-        for (i, row) in group.rows.iter().enumerate() {
-            let ends = (i == 0, i == last);
-            if line(ui, row, (look, ends), selection, reveal, t, out) {
-                out.push(Sent::Ui(UiCommand::OpenSpaceNote {
-                    book: row.book,
-                    mark: row.id,
-                }));
-            }
-            if i < last {
-                let rule = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-                let x = rule.0.x_range().shrink(PAD_X);
-                ui.painter().hline(x, rule.0.center().y, edge);
+    let width = ui.available_width();
+    let across = (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize)
+        .clamp(1, CARD_MAX);
+    let cell_width = width / across as f32;
+    let card_width = (cell_width - CARD_GAP).max(1.0);
+    let packed = crate::layout::masonry::pack(&group.rows, across, CARD_GAP, |row| {
+        mark_height(ui, row, card_width, t)
+    });
+    ui.set_max_width(width);
+    ui.spacing_mut().item_spacing.x = 0.0;
+    ui.columns(across, |columns| {
+        for (column, rows) in columns.iter_mut().zip(&packed) {
+            column.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            for (index, row_index) in rows.iter().enumerate() {
+                if index > 0 {
+                    column.add_space(CARD_GAP);
+                }
+                if let Some(row) = group.rows.get(*row_index) {
+                    column.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space(CARD_GAP * 0.5);
+                        if line(ui, row, look, selection, reveal, t, out, card_width) {
+                            out.push(Sent::Ui(UiCommand::OpenSpaceNote {
+                                book: row.book,
+                                mark: row.id,
+                            }));
+                        }
+                        ui.add_space(CARD_GAP * 0.5);
+                    });
+                }
             }
         }
     });
 }
 
-/// One mark: its colour's rule, the words, the note, then where and when;
-/// true when clicked. `ends` says it is the sheet's first or last row.
+fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {
+    let text_x = PAD_X + RULE_W + 14.0;
+    let text_w = (width - text_x - PAD_X).max(80.0);
+    let quote = quote(ui, row, text_w, t);
+    let note = row.note.as_deref().map(|text| note(ui, text, text_w - 22.0, t));
+    let note_h = note.as_ref().map_or(0.0, |galley| galley.size().y + 8.0);
+    (PAD_Y * 2.0 + quote.size().y + note_h + META_H + 8.0).max(78.0)
+}
+
+/// One bookmark, highlight or note card; clicking it opens the mark's book.
 fn line(
     ui: &mut Ui,
     row: &NoteRow,
-    (look, ends): (&HighlightSettings, (bool, bool)),
+    look: &HighlightSettings,
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
+    width: f32,
 ) -> bool {
-    let wide = ui.available_width();
     let text_x = PAD_X + RULE_W + 14.0;
-    let text_w = (wide - text_x - META_W - PAD_X).max(80.0);
+    let text_w = (width - text_x - PAD_X).max(80.0);
     let quote = quote(ui, row, text_w, t);
-    let note = row.note.as_deref().map(|n| note(ui, n, text_w - 22.0, t));
-    let note_h = note.as_ref().map_or(0.0, |g| g.size().y + 10.0);
-    let tall = (PAD_Y * 2.0 + quote.size().y + note_h).max(56.0);
-    let (rect, r) = ui.allocate_exact_size(vec2(wide, tall), Sense::click());
-    if r.hovered() || selection.selected(Item::Mark(row.id)) {
-        let round = egui::CornerRadius {
-            nw: if ends.0 { look::ROUND as u8 } else { 0 },
-            ne: if ends.0 { look::ROUND as u8 } else { 0 },
-            sw: if ends.1 { look::ROUND as u8 } else { 0 },
-            se: if ends.1 { look::ROUND as u8 } else { 0 },
-        };
-        ui.painter().rect_filled(
-            rect.shrink(1.0),
-            round,
-            if selection.selected(Item::Mark(row.id)) {
-                t.accent_soft
-            } else {
-                t.hover
-            },
-        );
+    let note = row.note.as_deref().map(|text| note(ui, text, text_w - 22.0, t));
+    let note_h = note.as_ref().map_or(0.0, |galley| galley.size().y + 8.0);
+    let tall = (PAD_Y * 2.0 + quote.size().y + note_h + META_H + 8.0).max(78.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, tall), Sense::click());
+    let selected = selection.selected(Item::Mark(row.id));
+    let round = CornerRadius::same(look::ROUND as u8);
+    let fill = if selected {
+        t.accent_soft
+    } else if r.hovered() {
+        t.hover
+    } else {
+        t.card
+    };
+    ui.painter().rect_filled(rect, round, fill);
+    ui.painter().rect_stroke(
+        rect,
+        round,
+        Stroke::new(1.0, t.line),
+        StrokeKind::Inside,
+    );
+    if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     let painter = ui.painter();
@@ -255,7 +279,7 @@ fn line(
     let mut y = rect.top() + PAD_Y;
     let quote_h = quote.size().y;
     painter.galley(pos2(rect.left() + text_x, y), quote, t.ink);
-    y += quote_h + 10.0;
+    y += quote_h + 8.0;
     if let Some(note) = note {
         let mark = Rect::from_min_size(pos2(rect.left() + text_x, y + 1.0), vec2(14.0, 14.0));
         Icon::Note.paint(ui, mark, t.muted);
@@ -330,27 +354,32 @@ fn wrapped(
     ui.painter().layout_job(job)
 }
 
-/// The page, when known, over the day it was made, at the row's right.
+/// Bookmark/page at the left, date at the right of a card's footer.
 fn meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) {
     let painter = ui.painter();
+    let y = rect.bottom() - PAD_Y - t.text_small;
     let right = rect.right() - PAD_X;
-    let mut y = rect.top() + PAD_Y + 1.0;
     let small = FontId::proportional(t.text_small);
+    let mut x = rect.left() + PAD_X + RULE_W + 14.0;
     if row.bookmark {
-        let tag = theme::medium(t.text_small - 1.0);
-        let r = painter.text(pos2(right, y), Align2::RIGHT_TOP, "BOOKMARK", tag, t.accent);
-        y = r.bottom() + 4.0;
+        let mark = painter.text(
+            pos2(x, y),
+            Align2::LEFT_TOP,
+            "BOOKMARK",
+            theme::medium(t.text_small - 1.0),
+            t.accent,
+        );
+        x = mark.right() + 10.0;
     }
     if let Some(page) = row.page {
-        let words = format!("Page {}", page + 1);
-        let r = painter.text(
-            pos2(right, y),
-            Align2::RIGHT_TOP,
-            words,
+        let mark = painter.text(
+            pos2(x, y),
+            Align2::LEFT_TOP,
+            format!("Page {}", page + 1),
             theme::medium(t.text_small),
             t.ink,
         );
-        y = r.bottom() + 3.0;
+        x = mark.right() + 10.0;
     }
     painter.text(
         pos2(right, y),
