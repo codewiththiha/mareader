@@ -4,12 +4,17 @@ use mareader_library::{Format, Library, NewAiSelection, NewMark, Pen, Spot};
 
 /// Adds eight marks and four long AI answers to every existing book.
 pub(crate) fn seed_notes_stress(lib: &mut Library, now: u64) {
-    let books: Vec<_> = lib.books().map(|book| (book.id, book.format)).collect();
+    let books: Vec<_> = lib
+        .books()
+        .map(|book| (book.id, book.format, book.title.value.clone()))
+        .collect();
     let source = "A long selected passage for stress-testing list truncation, search, and the AI detail flow. ".repeat(16);
     let answer = "The passage's argument develops across several connected ideas. Keep the whole response readable in its controlled presentation. ".repeat(28);
     let note = "A detailed reader note with enough text to exercise wrapping, clipping, and list-to-detail transitions. ".repeat(8);
 
-    for (book_index, (book, format)) in books.into_iter().enumerate() {
+    for (book_index, (book, format, title)) in books.into_iter().enumerate() {
+        let title = format!("Stress Book {:02} · {title}", book_index + 1);
+        let _ = lib.rename_book(book, &title, now + book_index as u64);
         for index in 0..8 {
             let spot = mark_spot(format, book_index, index);
             let mark = if index == 7 {
