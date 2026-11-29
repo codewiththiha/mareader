@@ -22,7 +22,7 @@ pub(super) fn show(
 ) -> bool {
     ui.set_width(ui.available_width());
     let before = ui.cursor().top();
-    let close = header(ui, detail, t);
+    let mut close = header(ui, detail, t);
     ui.add_space(16.0);
     let used = ui.cursor().top() - before;
     let compact = height < 460.0;
@@ -40,6 +40,7 @@ pub(super) fn show(
         let book = detail
             .row
             .met_at
+            .as_ref()
             .map(|at| at.book)
             .or_else(|| detail.row.book_ids.first().copied());
         let show = modal::primary(ui, "Show in book", t.accent, t);

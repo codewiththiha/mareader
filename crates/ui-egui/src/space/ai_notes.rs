@@ -2,7 +2,7 @@
 
 use super::note_selection::{Item, Selection};
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::Commands;
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
 use mareader_engine::space::AiNoteGroup;
 use mareader_library::{AiSelection, Spot};
@@ -165,7 +165,7 @@ fn draw_card(
             .stroke(Stroke::new(1.0, t.line))
             .corner_radius(12.0)
             .inner_margin(Margin::same(CARD_INSET as i8))
-            .show(ui, |ui| content(ui, row, width, book, selection, t, out));
+            .show(ui, |ui| content(ui, row, width, book, selection, t));
         ui.add_space(GAP * 0.5);
         interact(
             ui,
@@ -187,7 +187,6 @@ fn content(
     book: mareader_library::BookId,
     selection: &mut Selection,
     t: &Tokens,
-    out: &mut Commands,
 ) {
     ui.set_width(width - CARD_INSET * 2.0 - 2.0);
     ui.spacing_mut().item_spacing.y = 8.0;

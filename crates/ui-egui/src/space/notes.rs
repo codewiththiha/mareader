@@ -21,7 +21,7 @@ use super::{
 };
 use crate::icons::Icon;
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent, UiCommand};
+use crate::ui_command::{Commands, Sent};
 use crate::widgets;
 
 /// The page's own label, which tests and the titlebar find it by.
