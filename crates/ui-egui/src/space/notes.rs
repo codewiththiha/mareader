@@ -209,7 +209,9 @@ fn cards(
 ) {
     let width = ui.available_width();
     let across = if cards_mode {
-        (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize).clamp(1, CARD_MAX)
+        (((width + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize)
+            .clamp(1, CARD_MAX)
+            .min(group.rows.len().max(1))
     } else {
         1
     };

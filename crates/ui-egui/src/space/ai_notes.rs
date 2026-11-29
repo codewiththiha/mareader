@@ -5,12 +5,14 @@ use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, vec2};
 use mareader_engine::space::AiNoteGroup;
-use mareader_library::AiSelection;
+use mareader_library::{AiSelection, Spot};
 
 const MIN_CARD_W: f32 = 320.0;
 const GAP: f32 = 12.0;
 const MAX_COLUMNS: usize = 4;
 const CARD_INSET: f32 = 14.0;
+const SOURCE_MAX_H: f32 = 90.0;
+const ANSWER_MAX_H: f32 = 240.0;
 
 pub(super) fn show(
     ui: &mut Ui,
@@ -25,7 +27,9 @@ pub(super) fn show(
         ui.label(RichText::new(&group.title).strong().color(t.ink));
         let width = ui.available_width();
         let across = if cards {
-            (((width + GAP) / (MIN_CARD_W + GAP)).floor() as usize).clamp(1, MAX_COLUMNS)
+            (((width + GAP) / (MIN_CARD_W + GAP)).floor() as usize)
+                .clamp(1, MAX_COLUMNS)
+                .min(group.rows.len().max(1))
         } else {
             1
         };
@@ -109,7 +113,7 @@ fn content(
             .wrap();
         egui::ScrollArea::vertical()
             .id_salt(("space-ai-source", row.id.0))
-            .max_height(90.0)
+            .max_height(SOURCE_MAX_H)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 if ui
@@ -122,11 +126,18 @@ fn content(
             });
         egui::ScrollArea::vertical()
             .id_salt(("space-ai-answer", row.id.0))
-            .max_height(150.0)
+            .max_height(ANSWER_MAX_H)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 ui.add(egui::Label::new(&row.result).wrap().selectable(true));
             });
+        if let Some(page) = page(row.spot) {
+            ui.label(
+                RichText::new(format!("Page {}", page + 1))
+                    .size(t.text_small)
+                    .color(t.muted),
+            );
+        }
     });
 }
 
@@ -173,9 +184,18 @@ fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
             .y
     };
     let title = line(&row.name, theme::semibold(t.text));
-    let source = line(&row.source, theme::medium(t.text)).clamp(22.0, 90.0);
-    let result = line(&row.result, egui::FontId::proportional(t.text)).clamp(22.0, 150.0);
-    CARD_INSET * 2.0 + title + source + result + GAP * 2.0 + 18.0
+    let source = line(&row.source, theme::medium(t.text)).clamp(22.0, SOURCE_MAX_H);
+    let result = line(&row.result, egui::FontId::proportional(t.text)).clamp(22.0, ANSWER_MAX_H);
+    let footer = if page(row.spot).is_some() { t.text_small + 8.0 } else { 0.0 };
+    CARD_INSET * 2.0 + title + source + result + footer + GAP * 2.0 + 18.0
+}
+
+fn page(spot: Spot) -> Option<usize> {
+    match spot {
+        Spot::Page { page, .. } => Some(page),
+        Spot::Chars { from, .. } => Some(from[0]),
+        Spot::Text { .. } | Spot::Blocks { .. } => None,
+    }
 }
 
 fn open(out: &mut Commands, book: mareader_library::BookId, id: mareader_library::AiSelectionId) {
