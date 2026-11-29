@@ -2,8 +2,6 @@
 
 use super::*;
 
-const CARD_GAP: f32 = 20.0;
-
 /// Places each next card in the currently shortest column.
 #[allow(clippy::too_many_arguments)] // Carries the shared selection and command state.
 pub(super) fn grid(
@@ -26,38 +24,28 @@ pub(super) fn grid(
             .unwrap_or(super::auto_columns(width))
             .clamp(1, max_fit),
     );
-    ui.spacing_mut().item_spacing.x = CARD_GAP;
-    ui.columns(across, |columns| {
-        let cell_width = columns
-            .first()
-            .map_or(width / across as f32, Ui::available_width);
-        let card_width = (cell_width - CARD_EDGES - (CARD_GAP - GAP)).max(1.0);
-        let measured: Vec<f32> = rows
+    let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
+    let card_width = (cell_width - CARD_EDGES).max(1.0);
+    let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
+    let mut heights = vec![0.0_f32; across];
+    for row in rows {
+        let column = heights
             .iter()
-            .map(|row| {
-                columns
-                    .first()
-                    .map_or(86.0, |column| card_height(column, row, card_width, t))
-            })
-            .collect();
-        let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
-        let mut heights = vec![0.0_f32; across];
-        for (row, height) in rows.iter().zip(measured) {
-            let column = heights
-                .iter()
-                .enumerate()
-                .min_by(|(_, a), (_, b)| a.total_cmp(b))
-                .map_or(0, |(index, _)| index);
-            if !packed[column].is_empty() {
-                heights[column] += CARD_GAP;
-            }
-            packed[column].push(row);
-            heights[column] += height;
+            .enumerate()
+            .min_by(|(_, a), (_, b)| a.total_cmp(b))
+            .map_or(0, |(index, _)| index);
+        if !packed[column].is_empty() {
+            heights[column] += GAP;
         }
+        packed[column].push(row);
+        heights[column] += card_height(ui, row, card_width, t);
+    }
+    ui.spacing_mut().item_spacing.x = GAP;
+    ui.columns(across, |columns| {
         for (column, rows) in columns.iter_mut().zip(&packed) {
             for (index, row) in rows.iter().enumerate() {
                 if index > 0 {
-                    column.add_space(CARD_GAP);
+                    column.add_space(GAP);
                 }
                 column.push_id(row.key, |ui| {
                     card(

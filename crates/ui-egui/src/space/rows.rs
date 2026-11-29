@@ -19,7 +19,7 @@ use interact::{pick, row_hit};
 
 const CARD_W: f32 = 236.0;
 /// A card's margins and stroke on both sides, around its `CARD_W`.
-const CARD_EDGES: f32 = 34.0;
+const CARD_EDGES: f32 = 22.0;
 const GAP: f32 = 12.0;
 /// The chevron's room at a row's left, which its second line keeps too.
 const LEAD: f32 = 30.0;
