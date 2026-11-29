@@ -186,7 +186,11 @@ fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
     let title = line(&row.name, theme::semibold(t.text));
     let source = line(&row.source, theme::medium(t.text)).clamp(22.0, SOURCE_MAX_H);
     let result = line(&row.result, egui::FontId::proportional(t.text)).clamp(22.0, ANSWER_MAX_H);
-    let footer = if page(row.spot).is_some() { t.text_small + 8.0 } else { 0.0 };
+    let footer = if page(row.spot).is_some() {
+        t.text_small + 8.0
+    } else {
+        0.0
+    };
     CARD_INSET * 2.0 + title + source + result + footer + GAP * 2.0 + 18.0
 }
 
