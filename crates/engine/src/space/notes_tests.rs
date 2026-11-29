@@ -78,7 +78,11 @@ fn a_book_the_chips_and_the_search_narrow_the_rows() {
         quotes(&view),
         ["fear is the mind-killer", "spice must flow"]
     );
-    assert_eq!(view.counts, [2, 2, 1, 0, 0], "the chips count the book picked");
+    assert_eq!(
+        view.counts,
+        [2, 2, 1, 0, 0],
+        "the chips count the book picked"
+    );
     let rail: Vec<(&str, usize)> = view
         .books
         .iter()

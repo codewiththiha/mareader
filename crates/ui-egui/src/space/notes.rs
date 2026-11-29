@@ -257,26 +257,30 @@ fn list_line(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
-    ui.painter().rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
-    let page = row.page.map_or(String::new(), |page| format!("p. {}", page + 1));
+    ui.painter()
+        .rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
+    let page = row
+        .page
+        .map_or(String::new(), |page| format!("p. {}", page + 1));
     let meta = if page.is_empty() {
         space::day(row.added)
     } else {
         format!("{page}  ·  {}", space::day(row.added))
     };
     let right = rect.right() - 10.0;
-    let meta_galley = ui.painter().layout_no_wrap(
-        meta,
-        FontId::proportional(t.text_small),
-        t.muted,
-    );
+    let meta_galley =
+        ui.painter()
+            .layout_no_wrap(meta, FontId::proportional(t.text_small), t.muted);
     let meta_width = meta_galley.size().x;
     ui.painter().galley(
-        pos2(right - meta_width, rect.center().y - meta_galley.size().y * 0.5),
+        pos2(
+            right - meta_width,
+            rect.center().y - meta_galley.size().y * 0.5,
+        ),
         meta_galley,
         t.muted,
     );
-    let mut text = format!("{}", row.quote);
+    let mut text = row.quote.clone();
     if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
         text.push_str("  ·  ");
         text.push_str(note);
@@ -295,11 +299,13 @@ fn list_line(
         galley,
         t.ink,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(
-        egui::WidgetType::Button,
-        true,
-        &format!("Open {}", row.quote),
-    ));
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("Open {}", row.quote),
+        )
+    });
     if rect.intersect(ui.clip_rect()).is_positive() {
         selection.visible(Item::Mark(row.id));
     }
