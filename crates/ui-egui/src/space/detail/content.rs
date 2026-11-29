@@ -292,14 +292,19 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
 }
 
 fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
+    let font = theme::medium(t.text_small + 1.0);
+    let width = ui
+        .painter()
+        .layout_no_wrap(word.to_owned(), font.clone(), t.accent)
+        .size()
+        .x;
     Frame::new()
         .fill(t.accent_soft)
         .corner_radius(7)
         .inner_margin(Margin::symmetric(9, 5))
         .show(ui, |ui| {
-            let text = RichText::new(word)
-                .font(theme::medium(t.text_small + 1.0))
-                .color(t.accent);
+            ui.set_width(width);
+            let text = RichText::new(word).font(font).color(t.accent);
             ui.add(
                 Label::new(text)
                     .wrap_mode(egui::TextWrapMode::Extend)
