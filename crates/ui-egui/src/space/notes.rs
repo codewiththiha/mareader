@@ -259,27 +259,8 @@ fn list_line(
     let stripe = Rect::from_min_size(rect.min + vec2(2.0, 9.0), vec2(3.0, height - 18.0));
     ui.painter()
         .rect_filled(stripe, 2.0, if row.bookmark { t.accent } else { t.line });
-    let page = row
-        .page
-        .map_or(String::new(), |page| format!("p. {}", page + 1));
-    let meta = if page.is_empty() {
-        space::day(row.added)
-    } else {
-        format!("{page}  ·  {}", space::day(row.added))
-    };
+    let meta_width = list_meta(ui, rect, row, t);
     let right = rect.right() - 10.0;
-    let meta_galley =
-        ui.painter()
-            .layout_no_wrap(meta, FontId::proportional(t.text_small), t.muted);
-    let meta_width = meta_galley.size().x;
-    ui.painter().galley(
-        pos2(
-            right - meta_width,
-            rect.center().y - meta_galley.size().y * 0.5,
-        ),
-        meta_galley,
-        t.muted,
-    );
     let mut text = row.quote.clone();
     if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
         text.push_str("  ·  ");
@@ -324,6 +305,27 @@ fn list_line(
     } else {
         response.clicked()
     }
+}
+
+fn list_meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) -> f32 {
+    let page = row
+        .page
+        .map_or(String::new(), |page| format!("p. {}", page + 1));
+    let meta = if page.is_empty() {
+        space::day(row.added)
+    } else {
+        format!("{page}  ·  {}", space::day(row.added))
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(meta, FontId::proportional(t.text_small), t.muted);
+    let width = galley.size().x;
+    ui.painter().galley(
+        pos2(rect.right() - 10.0 - width, rect.center().y - galley.size().y * 0.5),
+        galley,
+        t.muted,
+    );
+    width
 }
 
 fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {
