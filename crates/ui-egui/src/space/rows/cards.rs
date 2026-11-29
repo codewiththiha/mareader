@@ -15,16 +15,16 @@ pub(super) fn grid(
     out: &mut Commands,
     columns: Option<u8>,
 ) {
-    let width = ui.available_width();
-    eprintln!("masonry geometry available={width} max={:?} clip={:?}", ui.max_rect(), ui.clip_rect());
+    let outer = ui.max_rect();
+    let visible_width = (ui.clip_rect().right() - outer.left()).max(0.0);
+    let width = ui.available_width().min(visible_width);
     let max_fit = ((width + GAP) / (CARD_W + CARD_EDGES + GAP))
         .floor()
         .max(1.0) as u8;
-    let max_columns = if width < 1500.0 { 3 } else { max_fit };
     let across = usize::from(
         columns
             .unwrap_or(super::auto_columns(width))
-            .clamp(1, max_fit.min(max_columns)),
+            .clamp(1, max_fit),
     );
     let cell_width = (width - GAP * (across - 1) as f32) / across as f32;
     let card_width = (cell_width - CARD_EDGES).max(1.0);
@@ -42,22 +42,33 @@ pub(super) fn grid(
         packed[column].push(row);
         heights[column] += card_height(ui, row, card_width, t);
     }
-    ui.spacing_mut().item_spacing.x = GAP;
-    ui.columns(across, |columns| {
-        for (column, rows) in columns.iter_mut().zip(&packed) {
-            column.spacing_mut().item_spacing.y = 0.0;
-            for (index, row) in rows.iter().enumerate() {
-                if index > 0 {
-                    column.add_space(GAP);
+    let rect = egui::Rect::from_min_max(
+        outer.min,
+        egui::pos2(outer.left() + width, outer.bottom()),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            ui.columns(across, |columns| {
+                for (column, rows) in columns.iter_mut().zip(&packed) {
+                    column.spacing_mut().item_spacing.y = 0.0;
+                    for (index, row) in rows.iter().enumerate() {
+                        if index > 0 {
+                            column.add_space(GAP);
+                        }
+                        column.push_id(row.key, |ui| {
+                            card(
+                                ui, row, picked, selection, scope, reveal, t, out, card_width,
+                            )
+                        });
+                    }
                 }
-                column.push_id(row.key, |ui| {
-                    card(
-                        ui, row, picked, selection, scope, reveal, t, out, card_width,
-                    )
-                });
-            }
-        }
-    });
+            });
+        },
+    );
 }
 
 /// A measured height, or a wrapped-meaning estimate at the current width.
