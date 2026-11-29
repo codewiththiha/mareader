@@ -172,40 +172,28 @@ fn footer(
 ) {
     if ui.available_width() < 420.0 {
         ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            super::forget(ui, row, selection, scope);
-            super::memorize(ui, row, out, t);
-        });
-    } else {
-    if ui.available_width() < 420.0 {
-        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            super::forget(ui, row, selection, scope);
-            super::memorize(ui, row, out, t);
-        });
-    } else {
-    if ui.available_width() < 420.0 {
-        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            super::forget(ui, row, selection, scope);
-            super::memorize(ui, row, out, t);
-        });
+        ui.horizontal(|ui| card_actions(ui, row, out, t, selection, scope));
     } else {
         ui.horizontal_wrapped(|ui| {
             metadata(ui, row, t);
             ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                super::forget(ui, row, selection, scope);
-                super::memorize(ui, row, out, t);
-            });
+            ui.horizontal(|ui| card_actions(ui, row, out, t, selection, scope));
         });
     }
-    }
-    }
+}
+
+#[allow(clippy::too_many_arguments)] // Keeps the card's two controls together.
+fn card_actions(
+    ui: &mut Ui,
+    row: &Row,
+    out: &mut Commands,
+    t: &Tokens,
+    selection: &mut Selection,
+    scope: space::Scope,
+) {
+    ui.spacing_mut().item_spacing.x = 6.0;
+    super::forget(ui, row, selection, scope);
+    super::memorize(ui, row, out, t);
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
