@@ -300,7 +300,7 @@ fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
             let text = RichText::new(word)
                 .font(theme::medium(t.text_small + 1.0))
                 .color(t.accent);
-            ui.add(Label::new(text).wrap().selectable(false));
+            ui.add(Label::new(text).selectable(false));
         });
 }
 

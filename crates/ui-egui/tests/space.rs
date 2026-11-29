@@ -213,7 +213,10 @@ fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
 
     let first = h.get_by_label("obscure").rect();
     let last = h.get_by_label("specialized").rect();
-    assert!(last.top() > first.top(), "synonym chips wrap to another line");
+    assert!(
+        last.top() > first.top(),
+        "synonym chips wrap to another line"
+    );
 
     let cancel = h.get_by_label("Cancel").rect();
     let show = h.get_by_label("Show in book").rect();
