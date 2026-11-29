@@ -304,7 +304,9 @@ fn synonym_rows(ui: &mut Ui, words: &[String], t: &Tokens) {
             lines.push(Vec::new());
             used = 0.0;
         }
-        lines.last_mut().expect("a synonym line").push(word);
+        if let Some(line) = lines.last_mut() {
+            line.push(word);
+        }
         used += if used == 0.0 { chip } else { gap + chip };
     }
     ui.vertical(|ui| {
