@@ -29,7 +29,17 @@ pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
     books(ui, (&view.books, view.total), &mut filter.book, t);
     ui.add_space(14.0);
     look::caption(ui, "Level", t);
-    ui.horizontal_wrapped(|ui| levels(ui, &mut filter.levels, t));
+    let width = ui.available_width();
+    ui.allocate_ui_with_layout(
+        vec2(width, CHIP.y),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            let gaps = BANDS.len().saturating_sub(1).max(1) as f32;
+            ui.spacing_mut().item_spacing.x =
+                ((ui.available_width() - CHIP.x * BANDS.len() as f32) / gaps).max(0.0);
+            levels(ui, &mut filter.levels, t);
+        },
+    );
     ui.add_space(14.0);
     look::caption(ui, "Learned by", t);
     let by = &mut filter.by;

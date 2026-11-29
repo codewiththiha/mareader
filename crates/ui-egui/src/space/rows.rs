@@ -1,7 +1,7 @@
 //! Space's rows under their headings: a list on one sheet, or cards in a
 //! grid.
 
-use egui::{Align, Frame, Label, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
+use egui::{Align, CornerRadius, Frame, Label, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
 use mareader_engine::command::Command;
 use mareader_engine::space::{self, Action, Row, Section, View};
 use mareader_library::{LearnedBy, WordStatus};
@@ -131,7 +131,21 @@ fn sheet(
                 ui.painter().hline(rule.x_range(), rule.center().y, edge);
             }
             ui.push_id(row.key, |ui| {
-                line(ui, row, open, picked, selection, scope, reveal, t, out)
+                let selected = selection.is_selected(row);
+                let starts = selected && (i == 0 || !selection.is_selected(&rows[i - 1]));
+                let ends = selected
+                    && (i + 1 == rows.len() || !selection.is_selected(&rows[i + 1]));
+                let corners = if selected {
+                    CornerRadius {
+                        nw: if starts { 10 } else { 0 },
+                        ne: if starts { 10 } else { 0 },
+                        sw: if ends { 10 } else { 0 },
+                        se: if ends { 10 } else { 0 },
+                    }
+                } else {
+                    CornerRadius::ZERO
+                };
+                line(ui, row, open, picked, selection, scope, reveal, t, out, corners)
             });
         }
     });
@@ -149,6 +163,7 @@ fn line(
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
+    selection_corners: CornerRadius,
 ) {
     let is_open = *open == Some(row.key);
     let width = ui.available_width();
@@ -163,6 +178,7 @@ fn line(
         } else {
             egui::Color32::TRANSPARENT
         })
+        .corner_radius(selection_corners)
         .inner_margin(Margin::symmetric(12, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

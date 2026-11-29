@@ -180,12 +180,12 @@ impl SpaceUi {
         }
     }
 
-    pub fn escape(&mut self, ctx: &egui::Context) -> bool {
+    pub fn escape(&mut self, _ctx: &egui::Context) -> bool {
         if let Some(detail) = &mut self.detail {
-            detail.close(ctx);
+            detail.close();
             true
         } else {
-            false
+            self.selection.escape()
         }
     }
 
@@ -428,11 +428,10 @@ impl SpaceUi {
             ui.add_space(12.0);
         });
         crate::widgets::scroll_fades(ui, &scrolled, t.paper);
-        if let Some((row, rect)) = picked {
-            let now = ui.ctx().input(|i| i.time);
+        if let Some((row, _rect)) = picked {
             let row = space::detail_row(lib, row);
             let history = space::history(lib, &row);
-            let detail = detail::Detail::new(row, history, rect, now);
+            let detail = detail::Detail::new(row, history);
             self.lookup = Some(detail.word().to_owned());
             self.detail = Some(detail);
             ui.ctx().request_repaint();
