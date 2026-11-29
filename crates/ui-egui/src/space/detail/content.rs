@@ -1,6 +1,6 @@
 //! The shared expanded vocabulary card, whatever opened it.
 
-use egui::{Align, Frame, Label, Layout, Margin, RichText, Ui, vec2};
+use egui::{Align, Frame, Label, Layout, Margin, Pos2, Rect, RichText, Ui, UiBuilder, vec2};
 use mareader_engine::space::{self, History};
 use mareader_library::{LearnedBy, RecallAnswer};
 
@@ -11,7 +11,7 @@ use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::{modal, widgets};
 
-const SPLIT_FROM: f32 = 470.0;
+mod flow;
 
 pub(super) struct Shown {
     pub close: bool,
@@ -28,9 +28,9 @@ pub(super) fn show(
     ui.set_width(ui.available_width());
     let top = ui.cursor().top();
     let mut close = header(ui, detail, t);
-    let compact = height < 460.0;
-    ui.add_space(if compact { 16.0 } else { 8.0 });
+    ui.add_space(16.0);
     let used = ui.cursor().top() - top;
+    let compact = height < 460.0;
     let footer = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
@@ -41,8 +41,7 @@ pub(super) fn show(
     if compact && scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
         look::quiet(ui, "Scroll to browse details", t.text_small, t);
     }
-    ui.add_space(if compact { 8.0 } else { 4.0 });
-    ui.spacing_mut().item_spacing.x = 6.0;
+    ui.add_space(8.0);
     modal::buttons(ui, |ui| {
         let book = detail
             .row
@@ -65,17 +64,9 @@ pub(super) fn show(
             close = true;
         }
     });
-    let trailing_gap = if compact {
-        0.0
-    } else {
-        ui.spacing().item_spacing.y
-    };
-    let scroll_buffer = ui.spacing().interact_size.y * 3.0;
-    let unused_scroll_space =
-        (scrolled.inner_rect.height() - scrolled.content_size.y - scroll_buffer).max(0.0);
     Shown {
         close,
-        height: (ui.cursor().top() - top - trailing_gap - unused_scroll_space).max(0.0),
+        height: (ui.cursor().top() - top).max(0.0),
     }
 }
 
@@ -109,7 +100,7 @@ fn header(ui: &mut Ui, detail: &Detail, t: &Tokens) -> bool {
 
 fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
     ui.spacing_mut().item_spacing.y = 7.0;
-    ui.add_space(if height < 460.0 { 11.0 } else { 4.0 });
+    ui.add_space(11.0);
     let word = RichText::new(&detail.row.lemma)
         .font(theme::semibold(t.text + 12.0))
         .color(t.ink);
@@ -140,45 +131,40 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
         t,
     );
     ui.add_space(9.0);
-    if ui.available_width() >= SPLIT_FROM {
-        let gap = ui.spacing().item_spacing.x;
-        let column_width = (ui.available_width() - gap) * 0.5;
-        ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                vec2(column_width, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_max_width(column_width);
-                    ui.set_width(column_width);
-                    core(ui, detail, t, height);
-                    if has_recall(detail) {
-                        ui.add_space(14.0);
-                        extra(ui, detail, t);
-                    }
-                },
-            );
-            ui.allocate_ui_with_layout(
-                vec2(column_width, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ui.set_max_width(column_width);
-                    ui.set_width(column_width);
-                    if has_recall(detail) {
-                        recall(ui, detail, t, height);
-                    } else {
-                        extra(ui, detail, t);
-                    }
-                },
-            );
-        });
+
+    let width = ui.available_width();
+    if let Some(plan) = flow::recall_plan(ui, detail, t, width, height) {
+        let top = ui.cursor().min;
+        let recall_rect = Rect::from_min_size(
+            Pos2::new(top.x + width - plan.recall_width, top.y),
+            vec2(plan.recall_width, plan.recall_height),
+        );
+        let mut recall_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(recall_rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        recall_ui.set_width(plan.recall_width);
+        recall(&mut recall_ui, detail, t, height);
+        let recall_height = recall_ui.min_rect().height();
+        let core = ui.allocate_ui_with_layout(
+            vec2(plan.core_width, 0.0),
+            Layout::top_down(Align::Min),
+            |ui| {
+                ui.set_width(plan.core_width);
+                core(ui, detail, t, height);
+            },
+        );
+        ui.add_space((recall_height - core.response.rect.height()).max(0.0));
     } else {
         core(ui, detail, t, height);
-        ui.add_space(12.0);
-        recall(ui, detail, t, height);
-        ui.add_space(12.0);
-        extra(ui, detail, t);
+        if has_recall(detail) {
+            ui.add_space(14.0);
+            recall(ui, detail, t, height);
+        }
     }
-    ui.add_space(if height < 460.0 { 10.0 } else { 4.0 });
+    extra(ui, detail, t);
+    ui.add_space(10.0);
 }
 
 fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
@@ -281,15 +267,6 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
             ui.add(Label::new(value).wrap());
         }
     }
-    if synonyms.is_empty() && examples.is_empty() && !has_definitions && detail.entries.is_some() {
-        look::caption(ui, "More details", t);
-        look::quiet(
-            ui,
-            "No synonyms or examples available.",
-            t.text_small + 1.0,
-            t,
-        );
-    }
     if detail.entries.is_none() {
         look::quiet(ui, "Checking dictionaries…", t.text_small, t);
     } else if let Some(why) = &detail.failure {
@@ -358,7 +335,7 @@ fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
         });
 }
 
-fn has_recall(detail: &Detail) -> bool {
+pub(super) fn has_recall(detail: &Detail) -> bool {
     !detail.history.is_empty() || detail.row.by == LearnedBy::Reactive
 }
 
