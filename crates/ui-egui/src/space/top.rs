@@ -117,9 +117,7 @@ pub(super) fn tab_row<T: Copy + PartialEq>(
             }
         }
     });
-    let full = ui.max_rect().x_range();
     let y = row.response.rect.bottom();
-    ui.painter().hline(full, y - 0.5, Stroke::new(1.0, t.line));
     if let Some(rect) = under {
         let under = Rect::from_x_y_ranges(rect.x_range(), y - 2.0..=y);
         ui.painter().rect_filled(under, 1.0, t.accent);
