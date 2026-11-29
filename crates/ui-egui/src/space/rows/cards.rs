@@ -42,10 +42,8 @@ pub(super) fn grid(
         packed[column].push(row);
         heights[column] += card_height(ui, row, card_width, t);
     }
-    let rect = egui::Rect::from_min_max(
-        outer.min,
-        egui::pos2(outer.left() + width, outer.bottom()),
-    );
+    let rect =
+        egui::Rect::from_min_max(outer.min, egui::pos2(outer.left() + width, outer.bottom()));
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(rect)
