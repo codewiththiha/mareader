@@ -26,11 +26,21 @@ pub(super) fn grid(
     );
     ui.spacing_mut().item_spacing.x = GAP;
     ui.columns(across, |columns| {
-        let cell_width = columns.first().map_or(width / across as f32, Ui::available_width);
+        let cell_width = columns
+            .first()
+            .map_or(width / across as f32, Ui::available_width);
         let card_width = (cell_width - CARD_EDGES).max(1.0);
+        let measured: Vec<f32> = rows
+            .iter()
+            .map(|row| {
+                columns
+                    .first()
+                    .map_or(86.0, |column| card_height(column, row, card_width, t))
+            })
+            .collect();
         let mut packed: Vec<Vec<&Row>> = (0..across).map(|_| Vec::new()).collect();
         let mut heights = vec![0.0_f32; across];
-        for row in rows {
+        for (row, height) in rows.iter().zip(measured) {
             let column = heights
                 .iter()
                 .enumerate()
@@ -40,7 +50,7 @@ pub(super) fn grid(
                 heights[column] += GAP;
             }
             packed[column].push(row);
-            heights[column] += card_height(ui, row, card_width, t);
+            heights[column] += height;
         }
         for (column, rows) in columns.iter_mut().zip(&packed) {
             for (index, row) in rows.iter().enumerate() {
