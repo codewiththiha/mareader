@@ -453,8 +453,6 @@ pub enum Action {
     SeedCopies(usize),
     /// A fixture's studied words, in the first books, for Space.
     SeedWords,
-    /// Dense varied word cards across every book, for masonry shots.
-    SeedWordMasonry,
     /// A fixture's highlights, notes and bookmarks, for Space's notes.
     SeedMarks,
     /// A fixture's saved selection AI answers, for Space.
