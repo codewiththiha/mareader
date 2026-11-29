@@ -208,7 +208,7 @@ fn cards(
                     column.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.add_space(CARD_GAP * 0.5);
-                        if line(ui, row, look, selection, reveal, t, out, card_width) {
+                        if line(ui, row, (look, card_width), selection, reveal, t, out) {
                             out.push(Sent::Ui(UiCommand::OpenSpaceNote {
                                 book: row.book,
                                 mark: row.id,
@@ -238,12 +238,11 @@ fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {
 fn line(
     ui: &mut Ui,
     row: &NoteRow,
-    look: &HighlightSettings,
+    (look, width): (&HighlightSettings, f32),
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
-    width: f32,
 ) -> bool {
     let text_x = PAD_X + RULE_W + 14.0;
     let text_w = (width - text_x - PAD_X).max(80.0);
@@ -373,7 +372,7 @@ fn meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) {
         x = mark.right() + 10.0;
     }
     if let Some(page) = row.page {
-        let mark = painter.text(
+        painter.text(
             pos2(x, y),
             Align2::LEFT_TOP,
             format!("Page {}", page + 1),

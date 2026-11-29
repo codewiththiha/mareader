@@ -22,8 +22,7 @@ pub(super) fn show(
     for group in groups {
         ui.label(RichText::new(&group.title).strong().color(t.ink));
         let width = ui.available_width();
-        let across = (((width + GAP) / (MIN_CARD_W + GAP)).floor() as usize)
-            .clamp(1, MAX_COLUMNS);
+        let across = (((width + GAP) / (MIN_CARD_W + GAP)).floor() as usize).clamp(1, MAX_COLUMNS);
         let cell_width = width / across as f32;
         let card_width = (cell_width - GAP).max(1.0);
         let packed = crate::layout::masonry::pack(&group.rows, across, GAP, |row| {
@@ -135,12 +134,8 @@ fn height(ui: &Ui, row: &mareader_library::AiSelection, width: f32, t: &Tokens) 
             .y
     };
     let title = line(&row.name, theme::semibold(t.text));
-    let source = line(&row.source, theme::medium(t.text))
-        .min(90.0)
-        .max(22.0);
-    let result = line(&row.result, egui::FontId::proportional(t.text))
-        .min(150.0)
-        .max(22.0);
+    let source = line(&row.source, theme::medium(t.text)).clamp(22.0, 90.0);
+    let result = line(&row.result, egui::FontId::proportional(t.text)).clamp(22.0, 150.0);
     CARD_INSET * 2.0 + title + source + result + GAP * 2.0 + 18.0
 }
 
