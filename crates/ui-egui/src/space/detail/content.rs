@@ -13,20 +13,25 @@ use crate::{modal, widgets};
 
 const SPLIT_FROM: f32 = 470.0;
 
+pub(super) struct Shown {
+    pub close: bool,
+    pub height: f32,
+}
+
 pub(super) fn show(
     ui: &mut Ui,
     detail: &Detail,
     t: &Tokens,
     height: f32,
     out: &mut Commands,
-) -> bool {
+) -> Shown {
     ui.set_width(ui.available_width());
-    let before = ui.cursor().top();
+    let top = ui.cursor().top();
     let mut close = header(ui, detail, t);
     ui.add_space(16.0);
-    let used = ui.cursor().top() - before;
+    let used = ui.cursor().top() - top;
     let compact = height < 460.0;
-    let footer = 44.0;
+    let footer = ui.spacing().interact_size.y.max(30.0) + ui.spacing().item_spacing.y + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
         .max_height((height - used - footer).max(0.0))
@@ -58,7 +63,10 @@ pub(super) fn show(
             close = true;
         }
     });
-    close
+    Shown {
+        close,
+        height: (ui.cursor().top() - top).max(0.0),
+    }
 }
 
 fn header(ui: &mut Ui, detail: &Detail, t: &Tokens) -> bool {
@@ -282,7 +290,7 @@ fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
             let text = RichText::new(word)
                 .font(theme::medium(t.text_small + 1.0))
                 .color(t.accent);
-            ui.add(Label::new(text).extend().selectable(false));
+            ui.add(Label::new(text).wrap().selectable(false));
         });
 }
 

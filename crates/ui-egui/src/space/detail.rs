@@ -14,6 +14,7 @@ pub(super) struct Detail {
     row: Row,
     history: Vec<History>,
     closing: bool,
+    content_height: Option<f32>,
     ticket: Option<Ticket>,
     entries: Option<Vec<Entry>>,
     failure: Option<String>,
@@ -25,6 +26,7 @@ impl Detail {
             row,
             history,
             closing: false,
+            content_height: None,
             ticket: None,
             entries: None,
             failure: None,
@@ -65,9 +67,13 @@ impl Detail {
             return false;
         }
         let screen = ctx.content_rect();
+        let limit = vec2(
+            (screen.width() - 32.0).max(0.0).min(680.0),
+            (screen.height() - 32.0).max(0.0),
+        );
         let size = vec2(
-            (screen.width() - 32.0).clamp(0.0, 680.0),
-            (screen.height() - 32.0).clamp(0.0, 640.0),
+            limit.x,
+            self.content_height.unwrap_or(limit.y).min(limit.y),
         );
         let rect = Rect::from_center_size(screen.center(), size);
         let area =
@@ -100,8 +106,9 @@ impl Detail {
                         .layout(Layout::top_down(Align::Min)),
                     |ui| {
                         ui.set_clip_rect(inner);
-                        let pressed = content::show(ui, self, t, inner.height(), out);
-                        close |= pressed;
+                        let shown = content::show(ui, self, t, inner.height(), out);
+                        close |= shown.close;
+                        self.content_height = Some((shown.height + margin * 2.0).min(limit.y));
                     },
                 );
             }
