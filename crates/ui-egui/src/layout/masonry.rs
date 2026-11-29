@@ -1,8 +1,6 @@
 //! Feature-neutral shortest-column packing for variable-height cards.
 
-/// Assigns item indices to columns, always choosing the currently shortest one.
-/// Heights are measured by the caller; `gap` is inserted between items in a column.
-/// Ties go to the leftmost column, and item order is preserved within each column.
+/// Stable shortest-column packing; ties go to the leftmost.
 pub fn pack<T>(
     items: &[T],
     columns: usize,
@@ -39,7 +37,7 @@ mod tests {
         let heights = [5.0, 4.0, 3.0, 2.0, 1.0];
         assert_eq!(
             pack(&heights, 2, 1.0, |height| *height),
-            [vec![0, 2, 3], vec![1, 4]]
+            [vec![0, 3, 4], vec![1, 2]]
         );
     }
 
