@@ -71,7 +71,7 @@ const WORDS: [(&str, &str, u8, &str, &str); 8] = [
 ];
 
 /// Who wrote the meanings, in turn; older rows don't say.
-const ARCANE_SYNONYMS: [&str; 7] = [
+const ARCANE_SYNONYMS: [&str; 12] = [
     "obscure",
     "esoteric",
     "mysterious",
@@ -79,6 +79,11 @@ const ARCANE_SYNONYMS: [&str; 7] = [
     "recondite",
     "abstruse",
     "specialized",
+    "cryptic",
+    "secretive",
+    "opaque",
+    "mystifying",
+    "little-known",
 ];
 const WRITERS: [Option<MeaningBy>; 3] = [Some(MeaningBy::Dictionary), Some(MeaningBy::Ai), None];
 

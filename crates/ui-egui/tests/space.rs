@@ -214,7 +214,7 @@ fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
     h.run_steps(30);
 
     let first = h.get_by_label("obscure").rect();
-    let last = h.get_by_label("specialized").rect();
+    let last = h.get_by_label("little-known").rect();
     assert!(
         last.top() > first.top(),
         "synonym chips wrap to another line"
