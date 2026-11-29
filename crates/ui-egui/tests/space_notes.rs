@@ -153,6 +153,8 @@ fn note_navigation_returns_to_filtered_notes() -> Result<(), Box<dyn std::error:
     h.run_steps(5);
     h.get_by_label("Open Nothing that we despise in other men is inherently absurd.")
         .click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Reader);
     h.get_by_label("Go back to notes").click();
@@ -278,6 +280,8 @@ fn highlight_and_bookmark_clicks_offer_the_reader_return() -> Result<(), Box<dyn
         h.get_by_label(tab).click();
         h.run_steps(4);
         h.get_by_label(label).click();
+        h.run_steps(3);
+        h.get_by_label("Show in book").click();
         h.run_steps(30);
         assert_eq!(h.state().route(), Route::Reader);
         h.get_by_label("Go back to notes").click();
@@ -345,6 +349,8 @@ fn saved_ai_selection_opens_and_returns_to_its_tab() -> Result<(), Box<dyn std::
     h.get_by_label("AI selection results 1").click();
     h.run_steps(5);
     h.get_by_label(&source).click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(80);
     assert_eq!(h.state().route(), Route::Reader);
     assert_eq!(

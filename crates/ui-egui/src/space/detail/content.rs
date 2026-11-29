@@ -26,7 +26,7 @@ pub(super) fn show(
     ui.add_space(16.0);
     let used = ui.cursor().top() - before;
     let compact = height < 460.0;
-    let footer = 64.0;
+    let footer = 44.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
         .max_height((height - used - footer).max(0.0))

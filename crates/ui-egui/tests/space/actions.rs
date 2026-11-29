@@ -108,7 +108,7 @@ fn context_navigation_can_return_to_its_word() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
     h.run_steps(3);
     right_click(&mut h, "Details for lintel");
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(
@@ -239,7 +239,7 @@ fn return_rises_above_an_expanding_ai_stack() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
     h.run_steps(3);
     right_click(&mut h, "Details for lintel");
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     let pane = h.state().active_pane();
     let rect = h

@@ -61,6 +61,8 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
         .next()
         .ok_or("highlight row")?
         .click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(90);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(!h.state().find().is_open());
@@ -156,6 +158,8 @@ fn pdf_highlight_from_notes_glows_without_search() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Notes)));
     h.run_steps(20);
     h.get_by_label("Open quick").click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(90);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(!h.state().find().is_open());
@@ -203,7 +207,7 @@ fn motion_off_snaps_the_return() -> Out {
         .ok_or("word row")?
         .click_secondary();
     h.run_steps(5);
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     let full = h.get_by_label("Go back to vocabs").rect();
     h.run_steps(340);
