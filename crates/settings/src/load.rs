@@ -298,7 +298,7 @@ mod tests {
         let v4 = r#"{"version":4,"ai":{"provider":"openai"}}"#;
         let ai = load(v4).settings.ai;
         let model = ai.explain_preset().map(|p| p.model().to_owned());
-        assert_eq!(model.as_deref(), Some("gpt-4.1-mini"));
+        assert_eq!(model.as_deref(), Some("gpt-6-luna"));
     }
 
     #[test]
