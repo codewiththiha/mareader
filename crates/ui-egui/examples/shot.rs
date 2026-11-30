@@ -45,6 +45,7 @@ fn main() -> Result<(), String> {
     let mut tabs = 0;
     let mut right = None;
     let mut wait = 0;
+    let mut wait_after_clicks = 0;
     let mut wait_for_opening = true;
     let mut pause_read_aloud = false;
     let mut read_at = None;
@@ -237,6 +238,9 @@ fn main() -> Result<(), String> {
             }
             // Frames to run before the shot, at 60 a second: `wait=90`.
             "wait" => wait = v.parse().map_err(|_| "wait=frames")?,
+            "wait_after_clicks" => {
+                wait_after_clicks = v.parse().map_err(|_| "wait_after_clicks=frames")?;
+            }
             "wait_for_opening" => match v {
                 "true" => wait_for_opening = true,
                 "false" => wait_for_opening = false,
@@ -597,6 +601,7 @@ fn main() -> Result<(), String> {
         node.click();
         harness.run_steps(8);
     }
+    harness.run_steps(wait_after_clicks);
     for _ in 0..tabs {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(4);

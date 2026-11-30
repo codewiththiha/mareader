@@ -81,9 +81,16 @@ fn cards_and_list_have_context_selection() {
         ]);
         h.get_by_label("Merged").click();
         h.run();
+        let before = h.get_by_label("Details for gaunt").rect();
+        h.hover_at(before.center());
+        h.run();
+        let hovered = h.get_by_label("Details for gaunt").rect();
+        assert_eq!(before.size(), hovered.size(), "hover keeps row geometry");
         right_click(&mut h, "Details for gaunt");
         h.get_by_label("Select").click();
         h.run();
+        let selected = h.get_by_label("Details for gaunt").rect();
+        assert_eq!(before.size(), selected.size(), "selection keeps row geometry");
         assert!(h.query_by_label("1 selected").is_some());
         h.get_by_label("Clear selection").click();
         h.run();
