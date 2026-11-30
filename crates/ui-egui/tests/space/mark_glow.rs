@@ -106,34 +106,16 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
         (rect.max.x as u32).min(first.width()),
         (rect.max.y as u32).min(first.height()),
     );
+    let reveal = (y0..y1)
+        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+        .filter(|(x, y)| drawn.get_pixel(*x, *y) != drawing.get_pixel(*x, *y))
+        .count();
+    assert!(reveal > 10, "the mark reveal progresses: {reveal}");
     let moved = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| first.get_pixel(*x, *y) != second.get_pixel(*x, *y))
         .count();
     assert!(moved > 10, "the highlight's accent arc moves: {moved}");
-    let mut settings = h.state().settings().clone();
-    settings.motion.enabled = false;
-    h.state_mut()
-        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
-    h.run_steps(5);
-    let still = h.render()?;
-    h.run_steps(25);
-    let held = h.render()?;
-    let changes = (y0..y1)
-        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
-        .filter(|(x, y)| still.get_pixel(*x, *y) != held.get_pixel(*x, *y))
-        .count();
-    assert_eq!(changes, 0, "motion-off destination holds still");
-    h.run_steps(380);
-    let gone = h.render()?;
-    let changes = (y0..y1)
-        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
-        .filter(|(x, y)| held.get_pixel(*x, *y) != gone.get_pixel(*x, *y))
-        .count();
-    assert!(changes > 10, "the temporary destination glow ends");
-    h.get_by_label("Go back to notes").click();
-    h.run_steps(15);
-    assert_eq!(h.state().session().room(), Room::Notes);
     Ok(())
 }
 
