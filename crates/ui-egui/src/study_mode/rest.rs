@@ -1,8 +1,6 @@
-//! The line under an open deck's header while its rest is written.
+//! Shows remaining AI card generation beneath an open deck header.
 //!
-//! An AI deck opens half written. While the rest comes, a muted line counts
-//! it; if it fails, the line says why and offers another try, the
-//! dictionary for the rest, or going on with the cards there are.
+//! Failure offers retry, dictionary lookup, or continuing with ready cards.
 
 use egui::{Label, RichText, Ui};
 use mareader_engine::study_mode::{Action, Open, Rest};

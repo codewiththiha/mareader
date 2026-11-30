@@ -1,8 +1,7 @@
-//! A document read into sentences on a thread of its own.
+//! Reads document text into speech sentences on a worker thread.
 //!
-//! The voice says one sentence at a time, so a book is read ahead of it: the
-//! reading runs here and sends what it finds. The caller hands in a wake and
-//! gets sentences back.
+//! Sentences are delivered ahead of playback; callers provide the wake and
+//! receive the prepared segments.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, SyncSender};

@@ -1,8 +1,7 @@
-//! Live UI control channel protocol, synthetic input queue, and PNG encoder.
+//! Portable live-control protocol, synthetic input queue, and PNG encoder.
 //!
-//! This module stays portable across native and web targets. Desktop binaries
-//! wrap [`ControlBridge`] in a loopback TCP server, while [`ControlHost`] runs
-//! on the UI thread inside [`crate::MareaderApp`].
+//! Desktop wraps [`ControlBridge`] in loopback TCP; [`ControlHost`] runs
+//! inside [`crate::MareaderApp`] on the UI thread.
 
 use std::collections::VecDeque;
 use std::io::Cursor;

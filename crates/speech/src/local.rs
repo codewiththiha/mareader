@@ -154,7 +154,6 @@ pub(crate) struct Engine {
     /// The sentences last prepared.
     ahead: Vec<String>,
     paused: bool,
-    fault: Option<String>,
     events: Vec<Event>,
     /// Seconds queued of the sentence queued last.
     queued: Option<(Owner, f64)>,
@@ -219,7 +218,6 @@ impl Engine {
             started: None,
             ahead: Vec::new(),
             paused: false,
-            fault: None,
             events: Vec::new(),
             queued: None,
             heard: None,
@@ -441,9 +439,6 @@ impl Voicer for Engine {
     }
 
     fn say(&mut self, id: u64, text: &str) -> Result<(), Fault> {
-        if let Some(why) = self.fault.take() {
-            return Err(Fault::Failed(why));
-        }
         // Saying is never paused: a step back while paused, then play.
         if self.paused {
             self.paused = false;
@@ -551,8 +546,8 @@ impl Voicer for Engine {
                 }
                 Made::Failed { why, .. } => {
                     self.making = None;
-                    self.fault = Some(why);
-                    self.over(&Owner::Said(id));
+                    self.cut();
+                    self.events.push(Event::Failed(id, why));
                 }
             }
         }
@@ -759,7 +754,7 @@ impl Crew {
         None
     }
 
-    /// True once the work for `key` is no longer wanted.
+    /// Whether the current plan rejects work for `key`.
     fn stale(&self, ticket: Option<u64>, key: &Key) -> bool {
         let plan = lock(&self.desk.plan);
         let now = plan.now.as_ref();
@@ -1007,7 +1002,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_unmade_sentence_is_asked_for_and_a_failure_tells_on_the_next() {
+    fn an_async_synthesis_failure_is_reported_without_a_false_completion() {
         let mut e = engine_with(Fake {
             fail: true,
             ..Fake::default()
@@ -1015,9 +1010,10 @@ pub(crate) mod tests {
         assert_eq!(e.say(4, "Not made yet."), Ok(()));
         assert!(e.making.is_some());
         let heard = settle(&mut e, |e| e.making.is_none());
-        assert_eq!(heard, [Event::Started(4), Event::Finished(4)]);
-        assert!(matches!(e.say(5, "Next."), Err(Fault::Failed(_))));
-        assert_eq!(e.say(5, "Next."), Ok(()), "told once");
+        assert_eq!(heard, [Event::Failed(4, "no model here".into())]);
+        assert_eq!(e.say(5, "Next."), Ok(()));
+        let heard = settle(&mut e, |e| e.making.is_none());
+        assert_eq!(heard, [Event::Failed(5, "no model here".into())]);
     }
 
     #[test]
@@ -1175,7 +1171,6 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         let (whole, made) = (said.elapsed(), asked.elapsed());
-        assert!(e.fault.is_none(), "{:?}", e.fault);
         let heard = heard.unwrap_or(whole);
         println!(
             "{what}: said 0.3 s into making ahead; first sound ready {heard:?} \
@@ -1206,7 +1201,6 @@ pub(crate) mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         let made = start.elapsed();
-        assert!(e.fault.is_none(), "{:?}", e.fault);
         // Made ahead, it is queued behind on the next look.
         assert!(e.events().is_empty());
         assert!(e.making.is_none() && e.studio.takes().has(&ahead));

@@ -34,8 +34,7 @@ impl State<'_> {
     pub(super) fn load(&mut self, src: &str) -> Option<Arc<Picture>> {
         let src = src.trim();
         if src.starts_with("data:") {
-            let bytes = href::data_url(src);
-            return bytes.and_then(|b| Picture::probe(b).ok()).map(Arc::new);
+            return self.library.data_picture(src);
         }
         let path = href::resolve(self.base, src)?;
         self.library.picture(&path)

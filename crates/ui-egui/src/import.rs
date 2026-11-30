@@ -1,13 +1,7 @@
-//! The one read of the store an older build wrote, and where a platform with
-//! no files keeps the engine's two.
+//! Imports legacy eframe storage once into engine-owned persistence.
 //!
-//! A launch with a directory reads the engine's own two files, and the first
-//! one after an older build takes the two keys that build left in
-//! `eframe::Storage` and moves them there. This is the only module in the crate
-//! that names `Storage` (definition of done 7), and nothing writes it: a
-//! browser keeps the engine's two files in its page store, by their own names
-//! and in the bytes `Session::blobs` gives, so what an older build left is read
-//! once and left alone.
+//! Native launches migrate its two keys to files; browsers persist
+//! `Session::blobs` in page storage and never write legacy storage.
 
 use std::path::{Path, PathBuf};
 

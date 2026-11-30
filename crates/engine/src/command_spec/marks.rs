@@ -167,11 +167,9 @@ pub(crate) fn vocab_attach(_at: &Session, params: &Value) -> Result<Command, Str
     Ok(Command::AttachVocab(json::path(params, "folder")?))
 }
 
-/// The model a name picks, out of the four the engine ships.
+/// Resolves a shipped model id to its static model metadata.
 ///
-/// A model's own tables are where a script's `&'static` strings come from: its
-/// builds' ids, its voices' ids and the languages those voices speak. Nothing
-/// here makes a string live longer than the params it was read from.
+/// Build ids, voice ids and supported languages come from that model's tables.
 pub(crate) fn model(name: &str) -> Result<&'static Model, String> {
     let found = MODELS.iter().find(|held| held.id == name);
     found.ok_or_else(|| {

@@ -1,8 +1,6 @@
-//! A reading driven with no window: a recorded `Waker`, panes that keep
-//! what they were asked, and a book opened in memory.
+//! Headless read-aloud tests with recorded wake and pane ports.
 //!
-//! The feed below is a thread, so a test frames until what it waits for is
-//! there, and `frames` bounds that wait rather than trusting a count.
+//! Threaded results are awaited by condition with a bounded frame timeout.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use std::ops::Range;

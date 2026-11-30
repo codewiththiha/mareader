@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use mareader_engine::command_spec::SPECS;
 use mareader_engine::inspect;
-use mareader_engine::journal::Step;
+use mareader_engine::journal::{MAX_BATCH_LEN, MAX_REPLAY_STEPS, Step};
 use serde_json::{Map, Value, json};
 
 use crate::client::ControlClient;
@@ -319,6 +319,9 @@ impl Backend {
 
     /// Executes a batch of `{id, params}` steps in order.
     pub fn run_batch(&mut self, steps: Vec<Step>) -> Result<Value, String> {
+        if steps.len() > MAX_BATCH_LEN {
+            return Err(format!("batch exceeds {MAX_BATCH_LEN} commands"));
+        }
         for step in &steps {
             self.jail().check_command_paths(&step.id, &step.params)?;
         }
@@ -342,6 +345,9 @@ impl Backend {
 
     /// Replays a list of journal steps without re-recording them.
     pub fn replay(&mut self, steps: Vec<Step>) -> Result<Value, String> {
+        if steps.len() > MAX_REPLAY_STEPS {
+            return Err(format!("replay exceeds {MAX_REPLAY_STEPS} commands"));
+        }
         for step in &steps {
             self.jail().check_command_paths(&step.id, &step.params)?;
         }
@@ -442,6 +448,21 @@ fn wait_live_search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_and_batch_limits_apply_before_path_checks() {
+        let Ok(mut backend) = Backend::headless(None, None) else {
+            return;
+        };
+        let step = Step {
+            id: "page.first".to_owned(),
+            params: json!({}),
+        };
+        let batch = vec![step.clone(); MAX_BATCH_LEN + 1];
+        assert!(backend.run_batch(batch).is_err());
+        let replay = vec![step; MAX_REPLAY_STEPS + 1];
+        assert!(backend.replay(replay).is_err());
+    }
 
     #[test]
     fn root_confinement_rejects_paths_outside_root() {

@@ -1,8 +1,7 @@
-//! Skills asked of a selection or a page: their runs and their answers.
+//! AI skills for page or selection asks, their jobs and saved answers.
 //!
-//! An ask keeps where it came from, so its card points there and rides the
-//! page. Selection answers remain in the session when their card is closed.
-//! See `docs/selection-ai.md`.
+//! Each ask retains its source for anchored cards; selection answers persist
+//! in the session after a card closes.
 
 use std::ops::Range;
 use std::path::PathBuf;

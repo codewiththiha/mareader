@@ -1,9 +1,6 @@
-//! A card's back: a dictionary's definitions or an AI's words, and the
-//! backs an AI already wrote.
+//! Session cache of dictionary and AI study-card backs.
 //!
-//! [`Backs`] keeps written backs for the session, by card, sentence and
-//! writer (its model and language), so a deck asked again, or a batch
-//! planned again, costs no second request.
+//! Keys include card, sentence and writer so retries reuse valid answers.
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;

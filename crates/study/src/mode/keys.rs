@@ -1,8 +1,7 @@
-//! A study word's key: its lemma and word class (decision D4).
+//! Study-word keys: normalized lemma and optional word class.
 //!
-//! One card stands for one key, however often or in whatever form the word
-//! shows. The lemma comes from folding common endings against the words the
-//! level data knows, so `acknowledged` joins `acknowledge` when it is known.
+//! Common endings fold against known vocabulary, so inflected forms share a
+//! key when the base lemma is known.
 
 use serde::{Deserialize, Serialize};
 

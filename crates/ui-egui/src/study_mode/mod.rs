@@ -1,13 +1,7 @@
-//! Study mode in the reader: the page menu's Study section, the veil over
-//! locked pages and the deck at the gate.
+//! UI for engine-owned study runs: menu, gate veil, deck, and recall.
 //!
-//! The engine holds every run (`mareader_engine::study_mode`); this module
-//! only draws a run and sends what the reader asks. A pane's view stops at
-//! its gate in `pdf_view`; here the pages past it are veiled, and the deck
-//! covers the pane once the gate is in view, unless the reader left it for
-//! the pages before. While the deck is out of view, the corner stack in
-//! `crate::activity` tells how the AI is getting on. In Reactive mode a
-//! click on a shaded word opens a recall beside it instead.
+//! `pdf_view` stops at each gate; this module draws locked pages and the deck.
+//! [`crate::activity`] shows AI progress when the deck is out of view.
 
 pub mod confirm;
 mod controls;

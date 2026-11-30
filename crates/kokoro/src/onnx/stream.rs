@@ -58,15 +58,18 @@ impl<R: Read + Seek> Stream<R> {
     }
 
     fn read_varint(&mut self, limit: u64) -> Result<u64> {
-        let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
+        let mut bytes = [0u8; 10];
+        let mut len = 0;
+        for slot in &mut bytes {
             let byte = self.read_byte(limit)?;
-            value |= u64::from(byte & 0x7f) << shift;
+            *slot = byte;
+            len += 1;
             if byte < 0x80 {
-                return Ok(value);
+                break;
             }
         }
-        Err(bad("a number is too long"))
+        let mut pos = 0;
+        wire::varint(&bytes[..len], &mut pos).map_err(bad)
     }
 
     fn read_fixed32(&mut self, limit: u64) -> Result<u32> {
@@ -386,4 +389,31 @@ pub(super) fn dequantise_in_place(
         *v = (*v - z) * s;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::Stream;
+
+    #[test]
+    fn reads_the_largest_unsigned_varint() {
+        let mut bytes = [0xff; 10];
+        bytes[9] = 1;
+        let mut stream = Stream::new(Cursor::new(bytes)).expect("memory stream");
+        let limit = stream.end;
+        assert_eq!(stream.read_varint(limit), Ok(u64::MAX));
+        assert_eq!(stream.pos, 10);
+    }
+
+    #[test]
+    fn rejects_tenth_byte_payload_overflow() {
+        let mut bytes = vec![0x80; 9];
+        bytes.push(0x02);
+        let mut stream = Stream::new(Cursor::new(bytes)).expect("memory stream");
+        let limit = stream.end;
+        assert!(stream.read_varint(limit).is_err());
+        assert_eq!(stream.pos, 10);
+    }
 }

@@ -1,10 +1,7 @@
-//! Reactive study mode's recall in the session: a shaded word opened, its
-//! answers judged and its outcome saved.
+//! Reactive recall lifecycle, judgment and saved outcomes.
 //!
-//! A recall opens only in a pane studying in Reactive mode. Its word's lemma
-//! and band come from the levels the page was shaded with. A finished recall
-//! saves the word with how many tries it took, met by Reactive; a document
-//! outside the library keeps nothing.
+//! Completed library recalls save the shaded word and attempt count; documents
+//! outside the library are not persisted.
 
 use std::collections::HashMap;
 use std::ops::Range;

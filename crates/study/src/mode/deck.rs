@@ -1,9 +1,7 @@
-//! The cards before a batch, and how long they may stay open (D1, D2, D4).
+//! Builds batch decks and tracks their cards and allowed study time.
 //!
-//! One card stands for one key: the same word in the same role is one card
-//! however often it shows, and the same lemma in another role is its own,
-//! linked as "also as". Words already memorized are dropped here, when the
-//! deck is built, so a cached meaning never brings one back.
+//! Cards deduplicate by lemma and class; alternate classes link as “also as”.
+//! Memorized keys are removed during construction, including cached cards.
 
 use std::collections::{HashMap, HashSet};
 

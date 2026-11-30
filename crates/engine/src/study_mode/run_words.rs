@@ -1,11 +1,7 @@
-//! Words mode on a run: each page's hard words counted from the first page
-//! on, and the batches planned by them.
+//! Plans Words-mode batches from per-page hard-word counts.
 //!
-//! The first plan waits for 60 pages (`counts::WINDOW`); the pages past
-//! the count stand as pages-mode batches until it reaches them. Each round
-//! counted plans again from the first batch not in use: one passed, at the
-//! gate with a deck, or with a deck made ahead keeps its pages. Without the
-//! word data, words mode plans by pages.
+//! Initial planning waits for the count window; uncounted pages use page
+//! batches. Active, gated, and prefetched batches retain their boundaries.
 
 use mareader_session::Document;
 use mareader_study::mode::{Batch, Size, Unit, plan_from, plan_words};

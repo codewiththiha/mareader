@@ -1,10 +1,7 @@
-//! Each finished card's class, by the one rule ([`Classes::class`]).
+//! Resolves each card class with AI, tagger, then dictionary precedence.
 //!
-//! The AI's class leads, then the tagger's, then the dictionary's. On an
-//! AI deck, cards neither named are looked up once; a dictionary silent
-//! for [`MEANING_WAIT`] seconds leaves them without. A class is part of
-//! a card's key, so settling may join two cards into one, or meet a word
-//! memorized under that class.
+//! Dictionary fills missing AI-deck classes; settling merges equivalent keys
+//! and filters words memorized under the resolved class.
 
 use std::collections::HashMap;
 

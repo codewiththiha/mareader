@@ -3849,6 +3849,7 @@ dependencies = [
 name = "mareader-reflow"
 version = "0.0.7"
 dependencies = [
+ "flate2",
  "fontique",
  "hypher",
  "image",

@@ -187,9 +187,18 @@ impl Booth {
         let (Some(v), Some(id)) = (self.voicer.as_mut(), self.trying) else {
             return None;
         };
-        if v.events().contains(&Event::Finished(id)) {
+        let events = v.events();
+        if events.contains(&Event::Finished(id)) {
             self.trying = None;
             self.tried = None;
+            None
+        } else if let Some(why) = events.into_iter().find_map(|event| match event {
+            Event::Failed(failed, why) if failed == id => Some(why),
+            _ => None,
+        }) {
+            self.trying = None;
+            self.tried = None;
+            self.fault = Some(why);
             None
         } else {
             // Some systems only tell when asked.

@@ -1,9 +1,7 @@
-//! Words mode's count: each page's hard words, from the run's first page on.
+//! Per-page hard-word counts for a Words-mode run.
 //!
-//! A page's words are read with the sizes, off the frame. The levels are
-//! asked in rounds of whole pages, as a deck asks them, and a page counts
-//! the lemmas the book's shading marks above the level, less memorized
-//! ones, each once. The planner breaks the pages by these counts.
+//! Pages are tagged in rounds; counts exclude memorized lemmas and drive plan
+//! boundaries.
 
 use std::collections::{HashMap, HashSet};
 

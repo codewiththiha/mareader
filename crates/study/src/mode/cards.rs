@@ -1,9 +1,7 @@
-//! Cards an AI writes: what it is asked, what it answers, and who answers.
+//! AI-written study cards, writer contracts, and scripted test writers.
 //!
-//! The engine cuts a deck's words into requests ([`chunks`]) of the size
-//! the writer's model takes, hands each to a [`CardWriter`] and polls the
-//! jobs it gets back; dropping a job cancels it. [`Practice`] writers
-//! answer from a script, for tests and shots.
+//! The engine polls cancellable [`CardWriter`] jobs and chunks requests to
+//! the writer's capacity.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -20,13 +18,10 @@ pub const PER_REQUEST: u8 = 10;
 /// Words one request carries at most, whatever the setting says.
 pub const PER_REQUEST_MAX: u8 = 20;
 
-/// `n` words cut into requests of about `limit` each, sizes within one.
+/// Splits `n` words into near-equal requests around `limit`.
 ///
-/// There are `n / limit` requests, rounded half up, and at least one, so
-/// a small remainder joins the others: with 10, 13 words go in one
-/// request, 15 in 8 and 7, and 32 in 11, 11 and 10. No request carries
-/// more than 1.5 times `limit`. A `limit` of 0 counts as 1; no words, no
-/// requests.
+/// Sizes differ by at most one and stay within 1.5 times the limit; zero
+/// limit acts as one, and empty input yields no ranges.
 pub fn chunks(n: usize, limit: usize) -> Vec<Range<usize>> {
     let limit = limit.max(1);
     let rounded = n.saturating_mul(2).saturating_add(limit) / limit.saturating_mul(2);

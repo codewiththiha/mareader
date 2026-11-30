@@ -1,8 +1,6 @@
-//! The study keys that write a setting, and the dataset the shading reads.
+//! Parses study-language, provider, and vocabulary-dataset options.
 //!
-//! What a front end keeps is its own: a staged selection, the dictionary's
-//! window and page, which task a word arrives by, and the dictionary packs and
-//! AI service it attaches for itself.
+//! Window state and attached external services remain caller-owned.
 
 use mareader_settings::TaskId;
 

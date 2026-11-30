@@ -1,9 +1,7 @@
-//! One way to ask again: after an unreadable answer, or a server briefly away.
+//! Applies task-specific retries to failures returned by AI providers.
 //!
-//! ai-pool already asks a key again after a 5xx or 408, and steps an
-//! unreadable answer down to weaker JSON modes. Such a failure comes marked
-//! `retried` and isn't asked again here. The requests each failure can cost
-//! are listed in `docs/assist.md`.
+//! Provider-retried failures are marked and not retried again here; the
+//! request budget is documented in `docs/assist.md`.
 
 use std::time::Duration;
 

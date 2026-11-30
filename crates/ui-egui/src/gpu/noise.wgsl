@@ -1,5 +1,4 @@
-// Lattice noise shared by the page and grain shaders.
-// `mareader_appearance::grain` mirrors it bit for bit.
+// Shared lattice noise; Rust grain mirrors its hash bit for bit.
 
 fn hash(p: vec2<i32>, seed: u32) -> f32 {
     var h = (bitcast<u32>(p.x) * 0x8da6b343u) ^ (bitcast<u32>(p.y) * 0xd8163841u);

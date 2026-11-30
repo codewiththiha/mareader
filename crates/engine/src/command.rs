@@ -1,9 +1,7 @@
-//! What the app is asked to do, as data.
+//! Durable application actions carried out by `Session::execute`.
 //!
-//! Every variant here means something with no window on screen: it changes
-//! what the next launch shows, what is on disk, or what is heard. Anything
-//! that only moves pixels is a UI command, held by the layer above; the two
-//! meet in that layer's `Command` union.
+//! Actions usable without a window belong here; presentation-only changes are
+//! `UiCommand`s owned by the front end.
 
 use std::path::PathBuf;
 

@@ -1,10 +1,7 @@
-//! The JSON a script sends, read one key at a time.
+//! Validates JSON command parameters and formats key-specific errors.
 //!
-//! A helper answers either the value it read or one line saying what the key
-//! wanted, and `Session::execute_id` puts the command's id in front of it. A
-//! kind ending in `?` may be left out. `pane` left out means the pane the
-//! session has focused, which is what a window sends; a field that is an
-//! `Option<PaneId>` keeps its `None`, because the engine aims that one itself.
+//! Optional keys end in `?`; omitted `pane` resolves to session focus, while
+//! `Option<PaneId>` fields preserve `None` for engine-directed placement.
 
 use std::path::PathBuf;
 

@@ -1,11 +1,7 @@
-//! What a page's AI run sees above it, and what only the front end answers.
+//! Snapshot and front-end ports required by a page-AI run.
 //!
-//! A run works from [`AiView`], one pane's document as of the last frame,
-//! and the AI stack says what it is doing. Two things it cannot know
-//! itself: how a pane's pages read now, which [`Views`] answers, and how
-//! many tasks at once the attached model takes, which [`Models`] answers.
-//! Both are the front end's to give, so a run takes them as traits and
-//! never names a window.
+//! [`Views`] supplies pane documents; [`Models`] supplies model concurrency.
+//! The engine depends on these traits, not a window implementation.
 
 use std::ops::Range;
 use std::sync::Arc;

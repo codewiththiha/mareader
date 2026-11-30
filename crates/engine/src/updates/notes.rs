@@ -95,11 +95,9 @@ enum Bucket {
     Fixes,
 }
 
-/// Extracts `## Summary` (`### New` / `### Fixes`) from release Markdown.
+/// Parses release notes, preferring marked summary blocks and `## Summary`.
 ///
-/// Prefers content inside `<!-- release-summary:start/end -->` markers, then a
-/// top-level `## Summary` section, and falls back to legacy `## What's new` /
-/// `## Fixes` headings for pre-standard releases.
+/// Falls back to legacy `## What's new` and `## Fixes` headings.
 pub fn parse_summary(body: &str) -> ReleaseSummary {
     if let Some(slice) = between_markers(body) {
         let parsed = parse_structured(slice);

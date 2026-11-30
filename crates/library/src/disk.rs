@@ -41,7 +41,7 @@ struct LibraryFile {
     members: Vec<Membership>,
 }
 
-/// Just the version, read when the rest won't parse.
+/// The schema version, readable when the full library file is malformed.
 #[derive(Deserialize)]
 struct Probe {
     schema: u32,
@@ -592,7 +592,7 @@ pub fn measure_all(
         let cached = known.get(&path).filter(|(s, _)| *s == stamp);
         let measured = match cached {
             Some(&(stamp, content)) => Some(Measure { content, stamp }),
-            // A file gone mid-walk is simply not found.
+            // Ignore files removed during the walk.
             None => measure(&path, format).ok(),
         };
         out.extend(measured.map(|m| (path, format, m)));

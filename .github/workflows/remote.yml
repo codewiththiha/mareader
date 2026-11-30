@@ -149,7 +149,7 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          # One process each: run together, one test's memory counts in the other's.
+          # Separate processes run together without sharing test memory.
           for t in set_books_hold_about_this_much markdown_drawn_again_and_again_holds_level; do
             cargo test -q -p mareader-epub --test epub -- --ignored --nocapture --exact "layout_memory::$t" \
               | tee -a out/layout.txt
@@ -252,7 +252,7 @@ jobs:
           shared-key: kokoro
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: tools/kokoro-parity
-      # The pinned published model, its builds and G2P data; 740 MB, so kept.
+      # Keep the pinned model, builds, and G2P data cache (740 MB).
       - uses: actions/cache@v4
         with:
           path: kokoro
@@ -298,7 +298,7 @@ jobs:
           cargo run -q --release --manifest-path tools/kokoro-parity/Cargo.toml -- kokoro out
       - if: always()
         uses: ./.github/actions/apt
-      # The app's own engine over the model folder, laid out as downloads leave it.
+      # Run the app engine against the downloaded model directory.
       - name: Engine
         if: always()
         run: |
@@ -351,7 +351,7 @@ jobs:
           shared-key: piper
           save-if: ${{ github.ref == 'refs/heads/main' }}
           workspaces: tools/piper-parity
-      # Seven pinned voices (every quality, one multi-speaker) and the G2P data.
+      # Cache seven pinned voices and G2P data across qualities.
       - uses: actions/cache@v4
         with:
           path: piper
@@ -402,7 +402,7 @@ jobs:
           cargo build -q --release --manifest-path tools/piper-parity/Cargo.toml
           bin=tools/piper-parity/target/release/piper-parity
           "$bin" prepare piper/voices piper/g2p out
-          # espeak and onnxruntime come with piper-tts, here only, never in the app.
+          # Piper parity uses espeak and onnxruntime, not app dependencies.
           python3 -m venv .ref && .ref/bin/pip install -q piper-tts==1.3.0
           .ref/bin/python tools/piper-parity/reference.py piper/voices out
           status=0
@@ -833,7 +833,7 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" && echo "dropped $id"
           done
 
-  # The system's own voices, where they run: opened again, and side by side.
+  # Reopen and compare the platform's system voices.
   system:
     name: Remote / system ${{ matrix.os }}
     if: inputs.task == 'system'

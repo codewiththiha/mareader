@@ -40,11 +40,9 @@ fn ids_are_unique_dotted_and_labels_say_something() {
     }
 }
 
-/// One of every variant, so a row `id` never returns is caught here.
+/// Builds one value per variant and verifies that each resolves to a spec.
 ///
-/// `id` is an exhaustive match, so a new variant cannot build without a row;
-/// what that cannot show is a row the match never names. Building each
-/// variant and asking for its spec does.
+/// This also catches orphan rows that the exhaustive id match cannot detect.
 #[test]
 fn every_variant_has_a_row() {
     let intents = every_variant();

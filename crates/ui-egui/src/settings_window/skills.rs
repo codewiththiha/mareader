@@ -1,8 +1,7 @@
-//! The Skills tab: the built-ins' models, and the reader's own skills.
+//! Settings controls for built-in and custom AI skills.
 //!
-//! A built-in's prompt is fixed; only the model it asks can change. A custom
-//! skill is a name, a prompt and, if the reader wants, a model of its own.
-//! Every skill asks Selection AI's model unless it has one.
+//! Built-in prompts are fixed; custom skills store a prompt and optional model.
+//! Skills without their own model follow Selection AI.
 
 use egui::{Align, Layout, RichText, Ui, vec2};
 use mareader_settings::{AiSettings, CustomSkill, PageTask, Skill, SkillId, Skills, TaskId};

@@ -296,6 +296,7 @@ impl Text {
     pub fn trim_end(&mut self) {
         let len = self.text.trim_end().len();
         self.text.truncate(len);
+        self.initial = self.initial.min(len);
         for span in &mut self.spans {
             span.range.end = span.range.end.min(len);
         }
@@ -307,6 +308,12 @@ impl Text {
         for inline in &mut self.inlines {
             inline.at = inline.at.min(len);
         }
+        let clip = |r: &mut Range<usize>| {
+            *r = r.start.min(len)..r.end.min(len);
+            r.start < r.end
+        };
+        self.ruby.retain_mut(|a| clip(&mut a.range));
+        self.combine.retain_mut(clip);
         for spacer in &mut self.spacers {
             spacer.at = spacer.at.min(len);
         }

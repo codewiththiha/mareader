@@ -178,6 +178,8 @@ pub(crate) trait Library {
     fn stylesheet(&mut self, path: &str) -> Option<Arc<Stylesheet>>;
     /// A file an SVG links, as it is; `None` if missing or too large.
     fn bytes(&mut self, path: &str) -> Option<Arc<Vec<u8>>>;
+    /// A data URL picture charged to the book's picture budget.
+    fn data_picture(&mut self, url: &str) -> Option<Arc<Picture>>;
     /// The type the manifest declares for `path`, if it lists it.
     fn media_type(&mut self, path: &str) -> Option<String>;
 }
@@ -1536,6 +1538,12 @@ mod tests {
 
         fn bytes(&mut self, path: &str) -> Option<Arc<Vec<u8>>> {
             self.files.get(path).cloned()
+        }
+
+        fn data_picture(&mut self, url: &str) -> Option<Arc<Picture>> {
+            href::data_url(url, usize::MAX)
+                .and_then(|bytes| Picture::probe(bytes).ok())
+                .map(Arc::new)
         }
 
         /// Clips are typed by name; everything else as unlisted.

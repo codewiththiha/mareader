@@ -1,9 +1,7 @@
-//! `cargo xtask wasm`: L0–L5, the front end and the web app check for wasm32.
+//! `cargo xtask wasm` checks L0-L5, the front end, and web app for wasm32.
 //!
-//! Rule 3 of `docs/architecture.md` said a gate would arrive with the first L1
-//! crate; this is it. The crate list comes from [`crate::layers::TABLE`], so a
-//! crate that gains a row is checked the same commit, and a core crate listed
-//! here that is not is a gate failure rather than a silent gap.
+//! Crates come from [`crate::layers::TABLE`], so newly listed crates join the
+//! gate automatically; missing core crates fail validation.
 
 use std::process::Command;
 

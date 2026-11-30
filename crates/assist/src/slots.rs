@@ -1,8 +1,7 @@
-//! The queue in front of every saved model: who runs, who waits, in what order.
+//! Per-model task slots and prioritized waiting queues.
 //!
-//! A model runs At once tasks on each usable key. Past that, tasks queue:
-//! Waited before Asked before Ahead, then first come first served. A ticket
-//! is a running task's place; dropping it lets the next one in.
+//! Each usable key has a concurrency cap; queued jobs order by priority then
+//! arrival, and dropping a ticket admits the next job.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};

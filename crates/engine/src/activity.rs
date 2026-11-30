@@ -1,11 +1,7 @@
-//! The AI's work going on, as the corner stack lists it.
+//! AI jobs from each owner, projected into the activity stack.
 //!
-//! Each owner keeps its own jobs; [`of_study`] and its kin read what each is
-//! doing into one list a frame, so the window says it all in one place. A
-//! job's [`Key`] stays the same from its start to its end, and the
-//! [`Ledger`] keeps how each ended once its owner forgets it. See
-//! `docs/study-mode.md` section The corner stack, and section Adding a job
-//! there.
+//! Stable [`Key`]s and the [`Ledger`] track jobs through completion; `of_*`
+//! readers gather owner state, while [`pages`] groups page-AI runs.
 
 mod ledger;
 mod pages;

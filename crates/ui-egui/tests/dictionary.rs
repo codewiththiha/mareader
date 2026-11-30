@@ -18,7 +18,7 @@ use mareader_ui_egui::park::PEEK;
 use mareader_ui_egui::settings_window::{ALL_LANGUAGES, MORE_LANGUAGES};
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
-use crate::common::click_at;
+use crate::common::{click_at, select_text};
 
 pub(crate) type H = Harness<'static, MareaderApp>;
 
@@ -57,22 +57,11 @@ pub(crate) fn reader(dir: &Path) -> H {
     h
 }
 
-pub(crate) fn select(h: &mut H, text: &str) {
-    let pane = h.state().active_pane();
-    let text = text.to_owned();
-    h.state_mut().queue(Sent::Engine(Command::SelectText {
-        pane,
-        page: 0,
-        text,
-    }));
-    h.run();
-}
-
 #[test]
 fn look_up_answers_from_the_packs_in_the_default_language() {
     let dir = shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     let pane = h.state().active_pane();
@@ -94,7 +83,7 @@ fn look_up_answers_from_the_packs_in_the_default_language() {
     s.dictionary.default_lang = Some("fr".into());
     h.state_mut()
         .queue(Sent::Engine(Command::SetSettings(Box::new(s))));
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label("Look up").click();
     h.run();
     let dict = h.state().dict();
@@ -107,7 +96,7 @@ fn look_up_answers_from_the_packs_in_the_default_language() {
 fn without_packs_the_card_leads_to_settings() {
     let empty = tempfile::tempdir().expect("a temporary folder");
     let mut h = reader(empty.path());
-    select(&mut h, "fox");
+    select_text(&mut h, "fox");
     h.get_by_label("Look up").click();
     h.run();
     h.get_by_label("No dictionary is downloaded.");
@@ -549,7 +538,7 @@ fn a_look_up_fills_the_open_window_and_keeps_the_selection() {
     h.run();
     h.get_by_label(MINIMIZE).click();
     h.run();
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     assert_eq!(window_open(&h), (true, false), "a folded window comes back");
@@ -565,7 +554,7 @@ fn a_look_up_fills_the_open_window_and_keeps_the_selection() {
 fn the_card_carries_its_word_into_the_window_or_the_page() {
     let dir = shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     h.get_by_label(PURSUE).click();
@@ -580,7 +569,7 @@ fn the_card_carries_its_word_into_the_window_or_the_page() {
     s.dictionary.opens = DictionaryOpens::Page;
     h.state_mut()
         .queue(Sent::Engine(Command::SetSettings(Box::new(s))));
-    select(&mut h, "brown");
+    select_text(&mut h, "brown");
     h.get_by_label("Look up").click();
     h.run();
     h.get_by_label(PURSUE).click();
@@ -677,7 +666,7 @@ fn the_card_says_its_word_in_the_reading_voice() {
     h.state_mut()
         .queue(Sent::Engine(Command::SetSettings(Box::new(s))));
     h.run();
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     assert_eq!(h.state().read_aloud().words_said(), 0);
@@ -698,7 +687,7 @@ fn near_matches_can_be_left_off_the_card() {
     let dir = shelf();
     let mut h = reader(dir.path());
     // No entry is "quic"; "quick" is near it.
-    select(&mut h, "quic");
+    select_text(&mut h, "quic");
     h.get_by_label("Look up").click();
     h.run();
     let near = h.state().dict().card_answers().unwrap_or_default();
@@ -717,7 +706,7 @@ fn near_matches_can_be_left_off_the_card() {
     assert!(!h.state().settings().dictionary.near);
     h.state_mut().queue(Sent::Ui(UiCommand::CloseSettings));
     h.run();
-    select(&mut h, "quic");
+    select_text(&mut h, "quic");
     h.get_by_label("Look up").click();
     h.run();
     assert_eq!(h.state().dict().card_answers(), Some(Vec::new()));

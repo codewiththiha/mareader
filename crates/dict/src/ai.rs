@@ -1,8 +1,6 @@
-//! The AI dictionary's entry: a meaning an AI wrote on this machine.
+//! Saved AI meanings keyed by word, class, and language.
 //!
-//! A meaning is kept by its word, class and language together, so the
-//! verb "book" and the noun "book" are two entries, and a Japanese
-//! meaning never stands in for an English one. `ai_store` keeps them.
+//! Distinct classes and languages retain separate entries in `ai_store`.
 
 use crate::search::fold;
 

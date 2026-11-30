@@ -1,12 +1,7 @@
-//! Study mode's decks in the session: the gate's, and those made ahead.
+//! Per-session study-deck lifecycle, lookahead and gate state.
 //!
-//! The gate's deck is taken from the decks made ahead, or made when its
-//! batch is planned; with `ahead` at 0 it waits until the reader comes near
-//! the gate. Up to `ahead - 1` decks past it are made while the reader
-//! reads, and dropped, which cancels their asks, once their batch is no
-//! longer coming. Words memorized since a deck was made leave it as it
-//! opens. Decks not yet open are made again once the source, the level or
-//! the model changes.
+//! Prefetch cancels when obsolete; memorized words leave on open, and source,
+//! level or writer changes invalidate unopened decks.
 
 use std::sync::Arc;
 

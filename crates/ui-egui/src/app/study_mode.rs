@@ -111,18 +111,10 @@ impl MareaderApp {
     }
 }
 
-/// The study mode keys a shot or a test sets by name.
+/// Shot/test keys for study mode, gate navigation, deck state, and recall.
 ///
-/// `study_mode=proactive|reactive|off` turns it on or off in the focused
-/// pane, or the one `study_focus=N` names, `study_gate=on` takes that pane to
-/// its gate,
-/// `study_deck=reveal` turns each deck's card over once the deck opens,
-/// `study_deck=drag:-140` holds it 140 points to the left, mid-swipe, and
-/// `study_deck=scroll:80` scrolls a long back 80 points,
-/// `study_cards=ready|ai|silent|failing` has a scripted AI write the cards,
-/// ai's from a model's long JSON answer, and judge recalls, and
-/// `recall=word` or `recall=word:answer` opens a recall on the first `word`
-/// of the page read, and answers it.
+/// Options configure mode/focus, card reveal/drag/scroll, scripted writers,
+/// and a recall word with an optional answer.
 pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<Result<(), String>> {
     if key == "study_cards" {
         return Some(practice(app, value));

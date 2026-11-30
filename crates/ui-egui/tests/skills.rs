@@ -1,27 +1,12 @@
 //! Ask AI on a selection: the skills it opens and the card that answers.
 
-use crate::common::{ai_reader as reader, page};
-use egui_kittest::Harness;
+use crate::common::{ai_reader as reader, page, select_text};
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_engine::skills::{Anchor, Answer};
-use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::{STACK, VIEW};
 use mareader_ui_egui::skill_menu::ROW;
 use mareader_ui_egui::ui_command::Sent;
-
-type H = Harness<'static, MareaderApp>;
-
-fn select(h: &mut H, text: &str) {
-    let pane = h.state().active_pane();
-    let text = text.to_owned();
-    h.state_mut().queue(Sent::Engine(Command::SelectText {
-        pane,
-        page: 0,
-        text,
-    }));
-    h.run();
-}
 
 #[test]
 fn selection_menu_shows_skills_and_folds_custom_ones() {
@@ -31,7 +16,7 @@ fn selection_menu_shows_skills_and_folds_custom_ones() {
         ("custom_skills", "Quiz_me,Explain_the_grammar"),
     ]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     for name in ["Translate", "Summarize", "Simplify", ROW, "Manage skills"] {
         assert!(h.query_by_label(name).is_some(), "{name} is listed");
     }
@@ -41,7 +26,7 @@ fn selection_menu_shows_skills_and_folds_custom_ones() {
 #[test]
 fn managing_skills_opens_the_existing_settings() {
     let mut h = reader(&[("pdf", "sample:5")]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label("Manage skills").click();
     h.run_steps(10);
     assert!(h.state().settings_window().is_open());
@@ -60,7 +45,7 @@ fn typing_finds_a_skill_and_escape_folds_then_shuts() {
         ("custom_skills", "Quiz_me,Explain_the_grammar"),
     ]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label(ROW).click();
     h.run();
     assert!(h.query_by_label("Quiz me").is_some(), "open beside the row");
@@ -88,7 +73,7 @@ fn enter_runs_the_first_skill_found() {
         ("custom_skills", "Quiz_me,Explain_the_grammar"),
     ]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label(ROW).click();
     h.run();
     // Both hold an e: the first is lit.
@@ -105,7 +90,7 @@ fn enter_runs_the_first_skill_found() {
 fn a_skill_answers_in_a_card_and_the_selection_goes() {
     let mut h = reader(&[("pdf", "sample:5"), ("skill_answers", "echo")]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     assert!(
         h.query_by_label("Custom skills").is_some(),
         "the empty list remains discoverable"
@@ -129,7 +114,7 @@ fn a_skill_answers_in_a_card_and_the_selection_goes() {
 fn an_answer_landing_out_of_sight_waits_in_the_stack_and_view_goes_back() {
     let mut h = reader(&[("pdf", "sample:12"), ("skill_answers", "echo")]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     h.state_mut()
         .queue(Sent::Engine(Command::GoTo { pane, page: 8 }));
@@ -198,7 +183,7 @@ fn running_selection_hands_feedback_to_the_corner_when_away() {
 
     let mut h = reader(&[("pdf", "sample:12"), ("skill_answers", "silent")]);
     h.run();
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()
@@ -339,7 +324,7 @@ fn selection_focus_stays_on_completion_and_close_plays_the_outro() {
         ("skill_answers", "silent"),
         ("animations", "true"),
     ]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()
@@ -385,7 +370,7 @@ fn closing_a_working_selection_keeps_it_running() {
     use mareader_engine::skills::Action;
     use mareader_settings::{PageTask, Skill};
     let mut h = reader(&[("pdf", "sample:12"), ("skill_answers", "silent")]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()
@@ -413,7 +398,7 @@ fn selection_answers_appear_in_annotations_and_reopen() {
         ("skill_answers", "echo"),
         ("sidebar", "notes"),
     ]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()
@@ -440,7 +425,7 @@ fn a_closed_working_answer_flares_out_only_after_it_lands() {
         ("skill_answers", "silent"),
         ("animations", "true"),
     ]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()
@@ -469,7 +454,7 @@ fn a_failed_open_answer_keeps_its_focused_flare() {
     use mareader_engine::skills::Action;
     use mareader_settings::{PageTask, Skill};
     let mut h = reader(&[("pdf", "sample:5"), ("skill_answers", "failing")]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     let skill = Skill::Builtin(PageTask::Simplify);
     h.state_mut()

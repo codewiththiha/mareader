@@ -1,9 +1,7 @@
-//! The reducer: every command, carried out directly against [`Session`].
+//! Reduces commands into session changes and typed front-end events.
 //!
-//! `Session::execute` is the one place a command takes effect. What the
-//! session owns it changes directly; front-end view updates, dialogs, and
-//! runtime-backed jobs leave as typed [`Event`]s. Time arrives as `now`, in
-//! seconds, from whoever keeps a clock.
+//! `Session::execute` is the command-effect boundary; `now` is supplied in
+//! seconds by the caller.
 
 mod library;
 mod panes;
@@ -82,14 +80,10 @@ impl Session {
         Ok(done)
     }
 
-    /// Carries out the command an id names, built from a script's params.
+    /// Parses and executes a registered command from JSON text.
     ///
-    /// The door a client with no window uses: the registry finds the row, the
-    /// row's `parse` builds the command from the JSON, and `execute` carries it
-    /// out. What the command comes to leaves as events, as any other command's
-    /// does; what the params cannot build is an `Err` naming the id and the key
-    /// that failed. Empty params are an empty object, so a command that reads
-    /// nothing needs none.
+    /// Empty params mean an empty object; errors identify the command and
+    /// malformed params.
     pub fn execute_id(&mut self, id: &str, params: &str, now: f64) -> Result<(), String> {
         let held = match params.trim().is_empty() {
             true => Value::Object(Map::new()),

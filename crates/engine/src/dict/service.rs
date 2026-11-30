@@ -265,9 +265,8 @@ impl Service {
 
     /// Polls replies and pack changes: `(moved, changed, ui_replies)`.
     ///
-    /// `moved` is any pack's state moving, a download's progress included;
-    /// `changed` is what the dictionaries answer changing: a pack came or
-    /// went, or AI entries were edited or deleted.
+    /// `moved` includes download progress; `changed` means dictionary results
+    /// or saved AI entries changed.
     pub fn poll(&mut self) -> (bool, bool, Vec<Reply>) {
         let (moved, replies) = self.service.poll();
         let ready: Vec<&'static str> = self.service.ready().iter().map(|p| p.id).collect();

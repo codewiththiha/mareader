@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 image = { workspace = true, features = ["jpeg", "gif", "webp"] }
 fontique = { workspace = true }
+flate2 = { workspace = true }
 hypher = { workspace = true }
 parley = { workspace = true }
 resvg = { workspace = true }

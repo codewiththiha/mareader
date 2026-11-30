@@ -1,10 +1,14 @@
-# mareader2 parity with mareader. Validated and reported by `cargo xtask parity`.
-# Parity is functional (ADR 0005): a title names what the user can do, not how mareader drew it.
-# status: planned | partial (notes say what is missing) | shipped (evidence cites a test) | dropped (notes say why)
-# evidence: `path::test_fn` in this repo. reference: paths in the ../mareader checkout.
-# command / ui_only: every shipped entry cites an engine SPECS command id or sets ui_only = true.
-# areas: A chrome, B workspace, C library, D pdf, E epub, F appearance, G typography,
-#        H navigation and search, I study, J settings, K motion/keys/a11y, L performance.
+# Functional mareader parity (ADR 0005), checked by `cargo xtask parity`.
+
+# Status: planned, partial (notes), shipped (test evidence), or dropped (notes).
+
+# Evidence uses `path::test_fn`; reference paths are relative to ../mareader.
+
+# Shipped entries cite an engine SPECS command id or set ui_only = true.
+
+# Areas A-G: chrome, workspace, library, PDF, EPUB, appearance, typography.
+
+# Areas H-L: navigation, study, settings, motion/a11y, performance.
 
 [[feature]]
 id = "chrome.titlebar-hover-reveal"

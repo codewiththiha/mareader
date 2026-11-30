@@ -1,5 +1,4 @@
-# Usage: tools/exe-arch.ps1 PATH.exe EXPECTED (x64 | arm64)
-# Fails unless the PE binary targets the expected Windows architecture.
+# Usage: tools/exe-arch.ps1 PATH.exe EXPECTED; checks x64 or arm64 PE files.
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][ValidateSet('x64', 'arm64')][string]$Expected

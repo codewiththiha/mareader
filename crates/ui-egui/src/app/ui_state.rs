@@ -1,9 +1,7 @@
-//! What the window alone owns.
+//! Window-ephemeral state owned by `MareaderApp`.
 //!
-//! `MareaderApp` holds a [`Session`] and this. Everything here dies with the
-//! window: controllers, animation clocks, textures, what a pointer is over.
-//! What outlives a frame belongs to the session
-//! (`docs/architecture.md` section Layers).
+//! Controllers, animation clocks, textures, and pointer state live here;
+//! durable state belongs to [`Session`].
 
 use super::*;
 

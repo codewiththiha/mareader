@@ -1,6 +1,6 @@
 //! The page pass and the glass, rendered by a real wgpu device.
 
-use crate::common::scroll;
+use crate::common::{luma, scroll};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use image::RgbaImage;
@@ -29,11 +29,6 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     h.run_steps(3);
     h.run();
     h
-}
-
-fn luma(image: &RgbaImage, x: u32, y: u32) -> i32 {
-    let [r, g, b, _] = image.get_pixel(x, y).0;
-    (i32::from(r) * 2126 + i32::from(g) * 7152 + i32::from(b) * 722) / 10_000
 }
 
 #[test]

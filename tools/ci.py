@@ -62,8 +62,7 @@ from dataclasses import dataclass, field
 API = "https://api.github.com"
 REPO_DEFAULT = "codewiththiha/mareader2"
 GATE = "CI"
-# ci.yml sets `run-name`, so a run's "name" is its display title;
-# the workflow it belongs to is the only stable handle.
+# `run-name` is display-only; workflow identity is the stable handle.
 GATE_WORKFLOW = "ci.yml"
 REMOTE = "remote.yml"
 INSTALLERS = "installers.yml"

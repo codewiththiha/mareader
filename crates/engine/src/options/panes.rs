@@ -1,8 +1,7 @@
-//! The window's keys that reach the engine: a file to open, how panes share.
+//! Parses document-open and pane-layout options into engine commands.
 //!
-//! What stays in a front end names its own widgets: the platform skin, the
-//! sidebar's panel, the bar's query, a toast, the workers' inline flag. The
-//! room a split needs stays there too, and the door that carries one out.
+//! Widget state stays in the front end; pane placement is resolved when the
+//! request reaches the session.
 
 use mareader_settings::LibraryClick;
 use mareader_workspace::{MAX_PANES, SplitAxis};
@@ -28,11 +27,9 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
     Some(parsed)
 }
 
-/// A sample built here, or the file the value names; `:beside` puts it in a
-/// new pane beside the one in front.
+/// Opens a generated sample or named file; `:beside` requests a new pane.
 ///
-/// The pane is left unset: which one is in front is a front end's to know, and
-/// it aims the request when the key arrives.
+/// Pane selection is deferred to the front end when the command is handled.
 fn open(key: &str, value: &str) -> Result<Vec<Command>, String> {
     let (value, beside) = match value.strip_suffix(":beside") {
         Some(rest) => (rest, true),

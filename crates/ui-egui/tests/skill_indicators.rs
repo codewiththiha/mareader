@@ -1,20 +1,10 @@
 //! Named selection-answer feedback and skill-name limits.
 
-use crate::common::ai_reader as reader;
+use crate::common::{ai_reader as reader, select_text};
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_engine::skills::Anchor;
 use mareader_ui_egui::ui_command::Sent;
-
-fn select(h: &mut egui_kittest::Harness<'static, mareader_ui_egui::MareaderApp>, text: &str) {
-    let pane = h.state().active_pane();
-    h.state_mut().queue(Sent::Engine(Command::SelectText {
-        pane,
-        page: 0,
-        text: text.to_owned(),
-    }));
-    h.run();
-}
 
 #[test]
 fn new_skill_names_stop_at_24_characters_without_truncating_old_names() {
@@ -63,7 +53,7 @@ fn named_answers_at_the_same_selection_remain_independently_reachable() {
         Skill::Builtin(PageTask::Simplify),
         Skill::Custom(mareader_settings::SkillId(1)),
     ] {
-        select(&mut h, "quick brown");
+        select_text(&mut h, "quick brown");
         h.state_mut()
             .queue(Sent::Engine(Command::Skill(Action::Run { pane, skill })));
         h.run_steps(30);
@@ -96,7 +86,7 @@ fn selection_answer_button_stays_below_the_titlebar_after_scrolling() {
         ("skill_answers", "echo"),
         ("animations", "false"),
     ]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     let pane = h.state().active_pane();
     h.state_mut()
         .queue(Sent::Engine(Command::Skill(Action::Run {
@@ -192,7 +182,7 @@ fn crowded_answers_offer_a_reachable_overflow_list() {
     ]);
     let pane = h.state().active_pane();
     for n in 1..=20 {
-        select(&mut h, "quick brown");
+        select_text(&mut h, "quick brown");
         h.state_mut()
             .queue(Sent::Engine(Command::Skill(Action::Run {
                 pane,
@@ -242,7 +232,7 @@ fn named_answers_respect_a_pinned_bar_and_split_panes() {
         all.extend(opts);
         let mut h = reader(&all);
         let pane = h.state().active_pane();
-        select(&mut h, "quick brown");
+        select_text(&mut h, "quick brown");
         h.state_mut()
             .queue(Sent::Engine(Command::Skill(Action::Run {
                 pane,
@@ -290,7 +280,7 @@ fn page_edge_stack_avoids_page_ai_and_hover_lights_one_answer() {
         (Skill::Builtin(PageTask::Simplify), "quick brown"),
         (Skill::Custom(mareader_settings::SkillId(1)), "lazy dog"),
     ] {
-        select(&mut h, text);
+        select_text(&mut h, text);
         h.state_mut()
             .queue(Sent::Engine(Command::Skill(Action::Run { pane, skill })));
         h.run_steps(30);
@@ -358,7 +348,7 @@ fn separate_selections_align_to_their_own_middle_and_follow_scroll() {
         ("quick brown", Skill::Builtin(PageTask::Simplify)),
         ("This page was written", Skill::Custom(SkillId(1))),
     ] {
-        select(&mut h, text);
+        select_text(&mut h, text);
         h.state_mut()
             .queue(Sent::Engine(Command::Skill(Action::Run { pane, skill })));
         h.run_steps(30);

@@ -237,8 +237,7 @@ def cache_seed(args) -> int:
             log("no live sandbox cache: building cold")
             return 0
         meta = fetch_cache(token, art, "/home/user/.cache", force=True)
-        # Nothing deletes a stale artifact: a lock or build-set change
-        # would carry the old files along, so target-mr starts afresh.
+        # Remove target-mr when lockfile or build-set metadata is stale.
         lock = hashlib.sha256(open("Cargo.lock", "rb").read()).hexdigest()
         builds = os.environ.get("CACHE_BUILDS", "lint")
         if meta.get("lock") != lock or meta.get("builds") != builds:

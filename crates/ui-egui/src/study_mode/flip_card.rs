@@ -1,8 +1,6 @@
-//! The deck's flash card: it turns over in depth and swipes aside.
+//! Draws the deck's 3D flip and swipe card animations.
 //!
-//! Each face is painted as shapes and tessellated, then every vertex turns
-//! about the card's upright axis and is seen in perspective, so the text
-//! turns with the card. The cards still to come peek out beneath it.
+//! Tessellated face vertices rotate in perspective; upcoming cards peek below.
 
 use std::f32::consts::PI;
 

@@ -1,8 +1,7 @@
-//! What a view can ask for: the engine's commands, and chrome.
+//! Separates engine [`Command`] requests from window-only [`UiCommand`]s.
 //!
-//! `Command` is what means something with no window on screen; `UiCommand`
-//! only moves what is on it. A view pushes `Sent`; the app hands an
-//! command to the engine and carries a `UiCommand` out itself, in egui.
+//! Views enqueue `Sent`; the app forwards engine commands and handles UI
+//! commands locally.
 
 use std::path::PathBuf;
 

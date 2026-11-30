@@ -169,7 +169,7 @@ fn the_study_mode_tab_shows_each_group() {
     assert!(ask > 0, "the Reactive switch");
 }
 
-/// PROGRESS.md row 9: a judge at work while its word is away has a line.
+/// A judge remains visible in the AI stack when its recall word is offscreen.
 #[test]
 fn a_judge_out_of_view_works_in_the_ai_stack() {
     let (mut h, pane, _shelves) = recalling("silent");

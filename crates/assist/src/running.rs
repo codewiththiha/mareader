@@ -1,8 +1,7 @@
-//! An answer on its way: one handle and one way to start every AI job.
+//! Starts and tracks AI jobs, partial results, completion, and cancellation.
 //!
-//! A job runs on the service's runtime and reports through a channel. Its
-//! [`Running`] polls the news, waits for the end on a worker thread, or
-//! cancels; dropping it cancels the job and frees its model.
+//! [`Running`] polls channel updates; dropping it cancels work and releases
+//! the model seat.
 
 use std::future::Future;
 use std::sync::Arc;

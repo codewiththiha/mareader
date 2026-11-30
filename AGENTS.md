@@ -202,9 +202,12 @@ a function has at most three. Comments state constraints code cannot show.
 Remove narration, history, justification, restatement, filler, dividers,
 commented-out code, TODOs and FIXMEs. Put reasoning in docs or commit bodies.
 `tools/comment_check.py` checks comment blocks intersecting added lines in a
-diff; `tools/comment_budget.py` checks added Rust line comments. CI applies the
-new four-line cap to each push, grandfathering older branch content. Run `comment_check.py --self-test` when changing
-its rules and review any scanner limitations.
+diff across Rust, Python, shell/PowerShell, TOML/YAML, JS/TS, CSS, WGSL, HTML,
+SVG, Markdown HTML comments, and the extensionless pre-push hook; Markdown
+prose is not scanned. `tools/comment_budget.py` checks added Rust line comments.
+CI applies the new four-line cap to each push, grandfathering older branch
+content. Run `comment_check.py --self-test` when changing its rules and review
+scanner limitations.
 
 ## Resource rules
 

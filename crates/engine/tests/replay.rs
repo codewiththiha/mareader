@@ -1,8 +1,4 @@
-//! A script replayed against the engine alone: no window, no toolkit.
-//!
-//! Open the sample PDF, split, go to a page, highlight, export the notes:
-//! every step runs through `Session::execute` and `Session::execute_id`
-//! against real documents and real engine-owned study marks.
+//! Exercises script replay through public session execution and real marks.
 
 use std::sync::Arc;
 
@@ -204,6 +200,24 @@ fn journal_records_coalesces_batches_and_replays() {
     let count = fresh.replay(&steps, 4.0).expect("replay succeeds");
     assert_eq!(count, 3);
     assert!((fresh.settings().text.ink_contrast - 75.0).abs() < 1e-4);
+}
+
+#[test]
+fn replay_refuses_more_steps_than_the_bounded_journal() {
+    let mut session = script();
+    let pane = session.active();
+    let steps = vec![
+        mareader_engine::journal::Step {
+            id: "page.last".to_owned(),
+            params: serde_json::json!({}),
+        };
+        mareader_engine::journal::MAX_REPLAY_STEPS + 1
+    ];
+    let err = session
+        .replay(&steps, 0.0)
+        .expect_err("oversized replay is refused");
+    assert!(err.contains("commands"));
+    assert_eq!(session.documents().current(pane), Some(0));
 }
 
 #[test]

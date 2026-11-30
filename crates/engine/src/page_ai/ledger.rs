@@ -1,8 +1,7 @@
-//! What a page's AI keeps between frames, and names no window.
+//! Page-AI run and result state kept by the engine between frames.
 //!
-//! The front end holds the pixels beside it: the cards a frame drew, the menus
-//! and the places they open at. Everything here is a run, a result, or one
-//! pane's book of them, so a test can drive a page's AI with no window at all.
+//! The front end owns cards and menus; this ledger is toolkit-free and
+//! testable without a window.
 
 use std::collections::HashMap;
 use std::sync::Arc;

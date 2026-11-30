@@ -157,6 +157,9 @@ impl Picture {
 
     /// Decodes and shrinks to fit `side`, never enlarging pixels.
     fn rgba(&self, side: u32) -> Option<image::RgbaImage> {
+        if side == 0 {
+            return None;
+        }
         if let Some(links) = &self.svg {
             return svg::render(&self.data, links, side);
         }
@@ -244,9 +247,12 @@ impl Decoded {
     pub(crate) fn get(&self, picture: &Arc<Picture>, need: f32) -> Option<Arc<Pixmap>> {
         let full = picture.width.max(picture.height);
         // Power-of-two buckets: zooming reuses a decode, sampling stays sharp.
-        let bucket = (need.max(1.0).ceil() as u32)
-            .next_power_of_two()
-            .clamp(64, 4096);
+        let target = if need.is_finite() {
+            need.ceil().clamp(1.0, 4096.0) as u32
+        } else {
+            4096
+        };
+        let bucket = target.next_power_of_two().clamp(64, 4096);
         let side = if picture.vector() {
             bucket
         } else {
@@ -323,6 +329,12 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn zero_sized_thumbnail_is_rejected() {
+        let p = Picture::probe(png(30, 20)).expect("valid PNG");
+        assert!(p.thumbnail(0).is_none());
+    }
+
+    #[test]
     fn probing_reads_the_size_without_decoding() {
         let p = Picture::probe(png(30, 20));
         assert_eq!(p.as_ref().map(|p| (p.width, p.height)).ok(), Some((30, 20)));
@@ -395,8 +407,10 @@ pub(crate) mod tests {
         assert_eq!(a.as_ref().map(|a| (a.width(), a.height())), Some((128, 64)));
         let b = cache.get(&p, 120.0);
         assert!(matches!((&a, &b), (Some(a), Some(b)) if Arc::ptr_eq(a, b)));
-        // Never upscaled past the file's own size.
+        // Infinite requests still never upscale past source pixels.
         let c = cache.get(&p, 5000.0);
         assert_eq!(c.map(|c| c.width()), Some(600));
+        let d = cache.get(&p, f32::INFINITY);
+        assert_eq!(d.map(|d| d.width()), Some(600));
     }
 }

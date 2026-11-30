@@ -66,20 +66,32 @@ pub fn comments(args: &[String]) -> Result<(), String> {
             "*.yml",
             "*.ts",
             "*.tsx",
+            "*.wgsl",
+            "*.ps1",
+            "*.html",
+            "*.md",
+            "*.svg",
             "*.js",
             "*.mjs",
             "*.cjs",
             "*.css",
+            "tools/hooks/pre-push",
             ":!vendor/**",
         ])
         .current_dir(crate::root())
         .output()
         .map_err(|e| format!("git diff: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "comments: git diff against {base}: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
     let changed: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .map(str::to_owned)
         .collect();
-    if !out.status.success() || changed.is_empty() {
+    if changed.is_empty() {
         println!("comments: no changed supported files against {base}");
         return Ok(());
     }

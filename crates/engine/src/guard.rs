@@ -1,9 +1,6 @@
-//! Panic firewall for engine entry points.
+//! Converts boundary panics into errors when unwinding is available.
 //!
-//! Shipped engine code denies panicking helpers; this module is the last line
-//! of defence so an unexpected panic becomes an error instead of crashing the
-//! host window or headless client. On `wasm32`, panics abort and this is a
-//! pass-through.
+//! On `wasm32`, panics abort and `catch_panic` executes the closure directly.
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};

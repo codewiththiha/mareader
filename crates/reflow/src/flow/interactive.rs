@@ -116,7 +116,7 @@ fn collect_interactive_pieces(
         };
         let pr = piece_rect(set, piece);
         if pr[2] > 0.5 && pr[3] > 0.5 {
-            let id = ((set.source as u64) << 16) ^ (pi as u64) ^ (1u64 << 61);
+            let id = piece_item_id(set.source, pi);
             items.push(InteractiveItem {
                 id,
                 rect: [0.0; 4],
@@ -132,6 +132,10 @@ fn collect_interactive_pieces(
             });
         }
     }
+}
+
+fn piece_item_id(source: usize, piece: usize) -> u64 {
+    (1u64 << 61) | ((source as u64) << 32) | (piece as u64)
 }
 
 fn piece_rect(set: &Set, piece: &Piece) -> [f32; 4] {
@@ -321,3 +325,14 @@ fn synthetic_hover_deco(item: &InteractiveItem, h: &HoverDelta) -> Deco {
 
 /// Optional text colour & shadow override used during hover item rasterization.
 pub(crate) type TextHoverOverride = Option<(Option<[u8; 3]>, Option<TextShadow>)>;
+
+#[cfg(test)]
+mod tests {
+    use super::piece_item_id;
+
+    #[test]
+    fn piece_item_ids_keep_source_and_piece_fields_disjoint() {
+        assert_ne!(piece_item_id(0, 65_536), piece_item_id(1, 0));
+        assert_ne!(piece_item_id(1, 2), piece_item_id(1, 3));
+    }
+}

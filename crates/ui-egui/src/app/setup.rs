@@ -41,12 +41,9 @@ impl MareaderApp {
         }
     }
 
-    /// Wires every controller this crate still holds to `machine`'s places.
+    /// Attaches UI-owned services to the machine's optional paths.
     ///
-    /// The host and the waker are the session's from its construction, and
-    /// each service takes the same waker, so work off this thread can ask for
-    /// a frame. A place left unnamed attaches nothing, and its controller
-    /// keeps its state in memory.
+    /// Services share the session waker; unset paths leave state in memory.
     pub(super) fn wire(&mut self, ctx: &Context, machine: &Machine) {
         let base = Machine::under(self.session.host().as_ref());
         if let Some(root) = machine.library.clone()

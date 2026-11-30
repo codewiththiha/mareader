@@ -1,13 +1,7 @@
-//! Which jobs show their own work on screen this pass.
+//! Tracks jobs whose own visuals are currently on screen.
 //!
-//! A job's own visual, such as the deck's waiting card, stamps its key as
-//! it paints; the stack leaves out what was stamped this pass or the last,
-//! so a job shows in the corner only while its own visual is out of view.
-//! A word's glow stamps its mark, which every pane's explain of it shares.
-//!
-//! A visual in a page, which can scroll away, calls [`watch`] with where it
-//! drew: it stamps only while that is in sight (`crate::sight`). One that
-//! is on screen whenever it is drawn, as an open card, calls [`in_view`].
+//! Page visuals use [`watch`] to stamp only when in sight; persistent cards use
+//! [`in_view`]. The stack hides jobs stamped this pass or the previous one.
 
 use std::collections::HashMap;
 

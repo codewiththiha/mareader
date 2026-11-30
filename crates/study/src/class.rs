@@ -1,14 +1,7 @@
-//! A word's class, and the one rule every card's class follows.
+//! Word classes and precedence across tagger, AI, and dictionary answers.
 //!
-//! Three sources may name it: the tagger reading it in its sentence, an AI
-//! asked about the word, and a dictionary's part-of-speech cell.
-//! [`Classes::class`] takes the AI's first, then the tagger's, then the
-//! dictionary's. The AI names a class for every word it explains or writes
-//! a card for, given the tagger's as a guess, so its answer settles it;
-//! the tagger stands where no AI answers; a dictionary, which lists every
-//! class a word may take, comes last. Packs
-//! write their cells short or long ("v", "verb", "Adj.", "n, v");
-//! [`Pos::read`] reads them all alike.
+//! [`Classes::class`] prefers AI, then tagger, then dictionary; [`Pos::read`]
+//! normalizes short and long dictionary/model spellings.
 
 use serde::{Deserialize, Serialize};
 

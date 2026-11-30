@@ -1,11 +1,7 @@
-//! A deck being studied: its cards, its time, its parts and the undo trail.
+//! Open study-deck state, timing, parts, and undo history.
 //!
-//! A deck over 1.5 times Words per deck comes in parts of about that many
-//! cards ([`chunks`]), back to back before its pages, each part timed on
-//! its own. Only a page too crowded for one deck makes one in words mode.
-//!
-//! An AI deck opens half written; the rest is written behind it
-//! ([`Rest`]) and its cards join the last part as they land.
+//! Large decks are split into timed parts; AI-written cards join the open
+//! deck as they arrive.
 
 use mareader_library::WordStatus;
 use mareader_study::mode::{Allowance, Batch, Key, Via, chunks};

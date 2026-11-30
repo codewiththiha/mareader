@@ -7,16 +7,19 @@ name the owning modules for shared primitives across the workspace.
 | --- | --- | --- |
 | ByteLruCache | `crates/engine/src/lru.rs` | Byte- and entry-bounded icon cache; eviction and capacity live here. |
 | PackKey | `crates/ui-egui/src/icons/mod.rs` | One pack/size cache key for animated atlases and resting glyphs. |
-| nn-core | `crates/nn-core` | Dependency-free L0 SIMD, protobuf wire and SplitMix64 primitives shared by Kokoro, Phonon and VITS. |
+| nn-core | `crates/nn-core` | Dependency-free L0 SIMD, protobuf wire, ordered-token seed derivation, and SplitMix64 stepping; Box-Muller uniform draws are shared by Kokoro and VITS. |
 | parity-kit | `tools/parity-kit/src/lib.rs` | Float input, correlation, envelope, edit distance and rounded PCM WAV output for Kitten, Piper, Phonon and Kokoro parity tools. |
-| tests/common | `crates/ui-egui/tests/common/mod.rs`; `crates/epub/tests/common/mod.rs` | Shared integration drivers; suite-specific fixtures and reader aliases retain their original settings. |
+| tests/common | `crates/ui-egui/tests/common/mod.rs`; `crates/epub/tests/common/mod.rs` | Shared integration drivers, pixel luma, and page-zero text selection; suite-specific fixtures and reader aliases retain their original settings. |
+| assist test support | `crates/assist/tests/support/mod.rs` | Scripted server runtime and bounded polling helpers shared by assist integration suites. |
+| dict test support | `crates/dict/tests/common/mod.rs` | One inline `ask` helper consumes and verifies a ticket response; pack fixtures remain suite-owned. |
+| Space test support | `crates/engine/src/space/test_support.rs` | Synthetic book creation shared by Space row and tally tests. |
 | test_support | `crates/library/src/test_support.rs` | cfg(test)-only opened-book, page, unsent-book and measurement fixtures for library tests. |
-| masonry packing | `crates/ui-egui/src/layout/masonry.rs` | `pack(items, columns, gap, height)` returns ordered item indices per shortest-height column. Presentation-only; callers measure their own cards and draw them. |
+| masonry packing | `crates/engine/src/layout/masonry.rs` | `pack(items, columns, gap, height)` returns ordered item indices per shortest-height column. Callers measure and draw their own cards. |
 | Space card grid | `crates/ui-egui/src/space/card_grid.rs` | Shared 320-point minimum, 12-point gutter and four-column cap for Notes and saved AI note cards; uses the common masonry packer. |
 | help_dot | `crates/ui-egui/src/help_dot.rs` | The "?" beside a heading: hover shows its card, a click pins it; paragraphs are (bold lead, words). Settings uses it through `section_help`. |
 | counted | `crates/engine/src/library/mod.rs` | Sole counted-book label helper shared across library views. |
 | preset labels | `crates/ui-egui/src/dial_deck/presets.rs` | Shared `mode_icon`, `noise_label` and `strength_percent` formatting for appearance and dial widgets. |
-| entrance | `crates/ui-egui/src/motion.rs` | Shared entrance easing; callers pass their own duration. |
+| motion | `crates/ui-egui/src/motion.rs` | Shared entrance easing, motion timing, and clamped smoothstep for UI transitions; callers pass their own duration. |
 | off_thread | `crates/engine/src/word_marks.rs` | One result from a named thread, or in the frame when inline or on wasm; wakes once sent. Word lists, study decks and study page sizes. |
 | stable_hash | `crates/engine/src/lib.rs` | Deterministic hash helper shared by Page AI, transcripts and triggers; unrelated direct `DefaultHasher` uses remain local. |
 | Pending | `crates/study/src/pending.rs` | Every AI job as the engine sees it: `news()` gives `Partial`, then `Done`; `take()` skips to the end; `queued()` says it waits in line for a model; drop cancels. `Writing`, `CardJob` and `JudgeJob` are aliases; assist's `Running` and the scripted `Once<T>` implement it. `Answerers` is the engine's one port. |

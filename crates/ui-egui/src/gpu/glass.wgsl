@@ -15,8 +15,9 @@ fn vs(@builtin(vertex_index) i: u32) -> VsOut {
     return out;
 }
 
-// Blur: `v` one texel step, `a` sigma in texels.
-// Composite: `v` uv scale, `a` saturation, `b` opacity, `o` uv start.
+// Blur: v is texel step; a is sigma in texels.
+
+// Composite: v scales UV, a saturates, b sets opacity, o sets UV start.
 struct Params {
     v: vec2<f32>,
     a: f32,

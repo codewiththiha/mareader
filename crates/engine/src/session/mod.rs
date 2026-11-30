@@ -1,13 +1,7 @@
-//! The app's state, and the one door that changes it.
+//! Durable application state and its single command-execution boundary.
 //!
-//! `Session` owns what outlives a frame and is not a drawing: the settings,
-//! the pane tree and which pane is awake, the panes by last focus, the route,
-//! and the last-opened document read from disk. A front end draws that state
-//! and asks for changes by handing a [`Command`] to `Session::execute`
-//! (`execute.rs`); what the session cannot show itself leaves as an [`Event`],
-//! drained once a frame.
-//!
-//! [`Command`]: crate::command::Command
+//! Front ends read [`Session`], send [`Command`]s, and drain [`Event`]s; the
+//! session owns state that survives frames and launches.
 
 mod activity;
 mod ai_dict;
@@ -179,12 +173,7 @@ impl Done {
 }
 
 impl Session {
-    /// A session on `host`, woken by `waker`, holding what its own file says.
-    ///
-    /// The settings come from `settings.json` under [`Host::state_dir`]; a
-    /// file that is not there, or cannot be read, leaves the defaults.
-    ///
-    /// [`Host::state_dir`]: crate::host::Host::state_dir
+    /// Loads host state; missing or unreadable settings use defaults.
     pub fn new(host: Shared, waker: Waker) -> Self {
         let save = Save::new(host.state_dir());
         let loaded = save::load(save.dir());
@@ -368,6 +357,12 @@ impl Session {
 
     /// Replays a list of journal steps without re-recording them.
     pub fn replay(&mut self, steps: &[Step], now: f64) -> Result<usize, String> {
+        if steps.len() > crate::journal::MAX_REPLAY_STEPS {
+            return Err(format!(
+                "replay exceeds {} commands",
+                crate::journal::MAX_REPLAY_STEPS
+            ));
+        }
         self.journal.set_replaying(true);
         let mut outcome = Ok(steps.len());
         for (idx, step) in steps.iter().enumerate() {

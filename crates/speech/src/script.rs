@@ -25,7 +25,7 @@ pub struct Word {
     /// A lone mark, as a dash, joins the word before.
     pub bytes: std::ops::Range<usize>,
     pub start: Spot,
-    /// Just past its last character.
+    /// Position immediately after the final character.
     pub end: Spot,
 }
 

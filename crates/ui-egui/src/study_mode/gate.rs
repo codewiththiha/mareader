@@ -1,9 +1,7 @@
-//! The veil over the pages past a pane's gate, and its way to the deck.
+//! Veils locked pages and opens the study deck at the pane's gate.
 //!
-//! The view stops at the end of the gate page (`pdf_view`), so locked pages
-//! peek in under the veil. Once they fill enough of the pane the veil covers
-//! all of it and holds the deck. With the lock on, the view also stops at
-//! the start page, and a frost covers the pages before it.
+//! `pdf_view` stops at the gate; the veil covers the pane when locked pages
+//! fill it, and optional locking frosts pages before the start page.
 
 use egui::{
     Align, Context, CornerRadius, Id, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2,

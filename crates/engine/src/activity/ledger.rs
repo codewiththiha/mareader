@@ -1,8 +1,7 @@
-//! How each job ended, kept once its owner forgets it.
+//! Tracks completed jobs after their owners drop them.
 //!
-//! Fed each frame the jobs going on, it tells a job that landed from one
-//! that was stopped, and says which to toast. A failure lingers a moment;
-//! a landed job that waits to be seen stays until it is, or is dismissed.
+//! Each frame reconciles active and landed jobs, chooses toasts, and retains
+//! unseen completions until dismissed; failures linger briefly.
 
 use std::collections::BTreeMap;
 

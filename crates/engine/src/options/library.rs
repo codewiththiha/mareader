@@ -1,11 +1,7 @@
-//! The shelf's keys: what a folder does, and how the books are laid out.
+//! Parses library search, sorting, layout, folder, and fixture options.
 //!
-//! What a front end keeps of these moves its page or brings up a popover:
-//! `library` goes to the shelf, and `open` answers for its panels here and for
-//! the window's own popovers there. The rest read the books as they stand, or
-//! fill a fixture, and each answers as an ask the library carries out when it
-//! lands, so a shot that seeds a shelf and then counts it counts what it
-//! seeded.
+//! Engine-owned changes become library commands; window-only navigation stays
+//! with the front end.
 
 use std::path::PathBuf;
 

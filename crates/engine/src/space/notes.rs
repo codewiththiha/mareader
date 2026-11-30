@@ -1,8 +1,6 @@
-//! Space's notes: every highlight, note and bookmark, across books.
+//! Saved marks and AI answers grouped into per-book rows.
 //!
-//! [`notes`] reads the library's living marks into one book's group each,
-//! newest book first and each in reading order; Explain's own marks stay
-//! out, as in the reader's notes panel.
+//! Rows follow reading order; Explain's private marks stay out of Space.
 
 use std::collections::BTreeMap;
 

@@ -1,12 +1,7 @@
-//! The keys each command reads, as the registry shows them.
+//! Parameter schemas for the command registry and scripts.
 //!
-//! One list per command, so a row reads as a row and a script's contract is in
-//! one place. A kind says what the key holds: `int` and `real` are numbers,
-//! `bool` a flag, `str` text, `path` a file, `object` a shape of its own, `any`
-//! any JSON value, and `ints`, `strs`, `paths` and `bools` are lists of them. A
-//! kind ending in `?` may be left out. Names an enum spells are listed with `|`
-//! between them, and `x,y,w,h` is an object of those four numbers. The key
-//! `pane` means the pane in focus when a script leaves it out.
+//! Kinds describe JSON values; `?` marks optional keys, `|` lists enum names,
+//! and `x,y,w,h` denotes a four-number object. Omitted `pane` means focus.
 
 use crate::command_spec::acts;
 

@@ -1,14 +1,7 @@
-//! The deck at a pane's gate: the batch's new words as flash cards.
+//! Presents a pane's study batch as interactive flash cards.
 //!
-//! A card's front holds the word alone and its band; turned over, it gives
-//! the meaning and the word class, with the AI's synonyms and example. A
-//! click or Space turns it, a drag or the arrows move on, K marks the word
-//! known. Read now unlocks the batch whenever the reader likes, asking first
-//! while time is left, as the cards then close for good; with a time limit
-//! the deck also closes once its time is spent. Turning study mode off
-//! from here asks first too. The pages, the time left and shuffle sit just
-//! above the card, lined up with its edges; a short pane's deck drops that
-//! row and shows the time left on the card itself.
+//! Space/click flips; drag/arrows advance; K marks known. Read-now and
+//! disabling study mode confirm first; timed decks close on expiry.
 
 use egui::{Align, Align2, Id, Key, Layout, Rect, RichText, Sense, Stroke, Ui};
 use egui::{Vec2, vec2};

@@ -102,11 +102,8 @@ impl Session {
         self.vocab.set_inline(self.inline);
     }
 
-    /// Asks the tagger for `word`'s role in `sentence`; with no tagger,
-    /// asks its dictionary rows for its class at once.
-    ///
-    /// The dictionary is otherwise asked only when the tagger's answer
-    /// names no class (`tick_vocab_and_audio`).
+    /// Asks the tagger for `word`'s role, falling back to dictionary if absent.
+    /// Dictionary lookup occurs only when the tagger returns no class.
     pub fn ask_role(&mut self, word: &str, sentence: &str) {
         if !self.vocab.ask_role(word, sentence) {
             self.dict.ask_card_class(word);

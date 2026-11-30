@@ -11,7 +11,8 @@ use mareader_engine::command::Command;
 use mareader_ui_egui::dict::ai_edit;
 use mareader_ui_egui::ui_command::Sent;
 
-use crate::dictionary::{H, reader, select, shelf};
+use crate::common::select_text;
+use crate::dictionary::{H, reader, shelf};
 
 /// Keeps an AI's "quick" in Burmese, English and Russian in `dir`.
 fn remember(dir: &Path) {
@@ -46,7 +47,7 @@ fn answers(h: &H) -> Vec<String> {
 }
 
 fn look_up(h: &mut H, words: &str) {
-    select(h, words);
+    select_text(h, words);
     h.get_by_label("Look up").click();
     h.run();
 }

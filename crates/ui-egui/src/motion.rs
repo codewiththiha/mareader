@@ -63,6 +63,12 @@ pub fn enabled(ctx: &Context) -> bool {
     allowed(ctx).all
 }
 
+/// Smoothly accelerates then decelerates a value clamped to `0..=1`.
+pub fn smoothstep(value: f32) -> f32 {
+    let value = value.clamp(0.0, 1.0);
+    value * value * (3.0 - 2.0 * value)
+}
+
 /// `secs` while animations are on, zero while they are off.
 pub fn secs(ctx: &Context, secs: f32) -> f32 {
     if enabled(ctx) { secs } else { 0.0 }
@@ -186,6 +192,15 @@ mod tests {
         });
         full.textures_delta.clear();
         out
+    }
+
+    #[test]
+    fn smoothstep_clamps_and_eases_both_ends() {
+        assert_eq!(smoothstep(-1.0), 0.0);
+        assert_eq!(smoothstep(0.0), 0.0);
+        assert_eq!(smoothstep(0.5), 0.5);
+        assert_eq!(smoothstep(1.0), 1.0);
+        assert_eq!(smoothstep(2.0), 1.0);
     }
 
     #[test]

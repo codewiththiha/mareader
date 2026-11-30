@@ -1,8 +1,4 @@
-//! Headless engine jobs: Waker notifications, `Session::tick`, and `Event`s.
-//!
-//! Exercises the engine's threaded controllers without a window or toolkit:
-//! search, page copy, dictionaries, word lists, vocabulary, pronunciation
-//! sounds, file watch, and read-aloud.
+//! Headless tests for threaded engine controllers and session events.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::path::Path;

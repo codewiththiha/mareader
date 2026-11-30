@@ -1,9 +1,7 @@
-//! The desktop's file dialogs: what the front end asks, this thread runs.
+//! Runs native file dialogs requested by the front end.
 //!
-//! A dialog belongs to the machine, so it lives here and not in the front end:
-//! `files` says what it wants in words, and this answers over `rfd`, on a
-//! thread that keeps the window drawing while a picker is open. What comes back
-//! is a path, which the front end turns into the engine command that asked.
+//! `files` describes each request; `rfd` runs off-thread and returns a path
+//! for the front end to place in the engine command.
 
 use mareader_ui_egui::files::{Ask, Dialogs, Done, Picked};
 

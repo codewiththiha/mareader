@@ -1,10 +1,7 @@
-//! Another try for a deck: the gate's that failed, or the rest of one
-//! that opened half written.
+//! Retry and fallback handling for failed or partially written decks.
 //!
-//! The job that wrote an open deck's first cards writes on while the
-//! reader studies them; each step lands what it finished. When it fails,
-//! the reader may try again, have the dictionary write the rest, or skip
-//! it.
+//! The active writer finishes open decks; after failure, readers can retry,
+//! switch to dictionary answers, or skip the remaining cards.
 
 use std::sync::Arc;
 

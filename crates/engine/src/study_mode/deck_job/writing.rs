@@ -1,12 +1,7 @@
-//! An AI deck's backs: those cached first, then those the AI dictionary
-//! keeps (`reuse`), then the writer's answers.
+//! Requests missing AI backs, caches results and reports failed requests.
 //!
-//! The words still missing are cut into requests of the writer's size
-//! ([`request_chunks`]) and all asked at once. The model's queue runs as
-//! many as it takes and holds the rest. The deck goes on once every request
-//! has answered. A failed request fails the deck, but the backs the
-//! others wrote stay cached, so trying again asks only the words missing.
-//! Each request's backs also go to the AI dictionary as they come.
+//! Requests run concurrently; retry asks only for unresolved cards, and each
+//! completed answer is also saved to the AI dictionary.
 
 use mareader_dict::Saved;
 use mareader_settings::{TaskId, no_model};

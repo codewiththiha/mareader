@@ -201,7 +201,7 @@ pub(super) fn initial_value(name: &str) -> Option<(&'static str, bool, bool)> {
 
 #[cfg(test)]
 mod tests {
-    use crate::css::anim::{parse_keyframes, parse_transform, parse_transition};
+    use crate::css::anim::{parse_angle_deg, parse_keyframes, parse_transform, parse_transition};
     use mareader_reflow::{Easing, TransitionSpec};
 
     #[test]
@@ -224,6 +224,26 @@ mod tests {
             assert!((t.translate_em[1] + 0.5).abs() < 1e-4);
             assert!((t.rotate_deg - 15.0).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn angle_conversions_reject_overflowing_degrees() {
+        assert_eq!(parse_angle_deg("1e38deg"), Some(1e38));
+        assert_eq!(parse_angle_deg("1e38turn"), None);
+        assert_eq!(parse_angle_deg("1e38rad"), None);
+        assert_eq!(
+            parse_transform("rotate(15deg) rotate(1e38turn)"),
+            parse_transform("rotate(15deg)")
+        );
+    }
+
+    #[test]
+    fn keyframe_stops_reject_nan_and_are_bounded() {
+        let stops = parse_keyframes("NaN% { opacity: 0; } to { opacity: 1; }");
+        assert_eq!(stops.len(), 1);
+        assert_eq!(stops.first().map(|s| s.at), Some(1.0));
+        let many = "0% { opacity: 1; }".repeat(5000);
+        assert_eq!(parse_keyframes(&many).len(), 4096);
     }
 
     #[test]

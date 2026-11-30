@@ -1,5 +1,6 @@
 //! Checks for the Chinese reader on small made-up data.
 
+use crate::json::{self, Json};
 use crate::pinyin::Pinyin;
 use crate::table::Table;
 use crate::words::Words;
@@ -136,6 +137,31 @@ fn text_reads_with_words_apart() {
     assert_eq!(hanzi.phonemize("北京银行行。"), "pei↓ʨi→ŋ i↗nxa↗ŋ ɕi↗ŋ.");
     assert_eq!(hanzi.phonemize("OK，北京"), "OK, pei↓ʨi→ŋ");
     assert_eq!(hanzi.phonemize("  "), "");
+}
+
+#[test]
+fn json_reader_rejects_trailing_data_and_invalid_strings() {
+    let accept = |text| {
+        json::each(text, |_, value| {
+            matches!(value, Json::Text(_)).then_some(())
+        })
+    };
+    let parse_any = |text| json::each(text, |_, _| Some(()));
+    for text in [
+        r#"{"a":"b"} trailing"#,
+        " {\"a\":\"b\"}",
+        r#"{"a":"b"} "#,
+        r#"{"a":"bad\q"}"#,
+        "{\"a\":\"bad\\u12\"}",
+        r#"{"a":"\uD800\uE000"}"#,
+        "{\"a\":\"line\nbreak\"}",
+    ] {
+        assert!(accept(text).is_none(), "{text:?}");
+    }
+    assert!(accept(r#"{"a":"b"}  "#).is_some());
+    assert!(accept(r#"{"a":"\uD83D\uDE00"}"#).is_some());
+    let nested = format!("{{\"a\":{}0{} }}", "[".repeat(64), "]".repeat(64));
+    assert!(parse_any(&nested).is_none());
 }
 
 #[test]

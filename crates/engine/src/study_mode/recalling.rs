@@ -1,11 +1,7 @@
-//! A recall in Reactive mode: one shaded word, the reader's answers and the
-//! judge's verdicts.
+//! Reactive recall state, hints, answers, and judgment jobs.
 //!
-//! One recall is open at a time. Opening it asks the AI for the word's back
-//! (a meaning and synonyms, kept in [`super::Backs`]), which gives the hint
-//! after a miss and the answer once revealed. Each answer goes to the
-//! [`Judge`]; a judge that fails costs no try and keeps the answer to send
-//! again. Closing the recall drops both jobs, which cancels them.
+//! Only one recall is open; failed judgments preserve the answer for retry,
+//! and closing cancels outstanding jobs.
 
 use std::ops::Range;
 use std::sync::Arc;

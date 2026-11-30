@@ -61,9 +61,7 @@ impl State<'_> {
     /// A picture a stylesheet names, by archive path or `data:` URL.
     pub(super) fn css_picture(&mut self, url: &str) -> Option<Arc<Picture>> {
         match url.starts_with("data:") {
-            true => href::data_url(url)
-                .and_then(|b| Picture::probe(b).ok())
-                .map(Arc::new),
+            true => self.library.data_picture(url),
             false => self.library.picture(url),
         }
     }

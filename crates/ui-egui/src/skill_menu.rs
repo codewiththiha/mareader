@@ -1,8 +1,6 @@
-//! Skills in a menu: the built-ins side by side in one row, and the
-//! reader's own folded into one more, a [`side_list`] row: hover opens
-//! the list beside it, and typing finds a skill.
+//! Renders built-in skills and searchable custom skills in a menu.
 //!
-//! [`side_list`]: crate::side_list
+//! Custom skills use [`crate::side_list`].
 
 use egui::{
     CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,

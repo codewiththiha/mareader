@@ -1,10 +1,7 @@
-//! How far a deck being made has come, as its waiting card and corner
-//! toast show it.
+//! Reports deck-build stage and progress for waiting UI.
 //!
-//! [`DeckJob::made`] counts real steps only: the words' levels looked up,
-//! their classes tagged, then each card the AI has written, cached ones
-//! first. Cards come one by one as the model streams its answer; before
-//! the first, nothing moves, as nothing is known.
+//! Progress reflects level/tagging work and streamed backs; it remains unset
+//! before the job starts.
 
 use mareader_study::mode::Written;
 

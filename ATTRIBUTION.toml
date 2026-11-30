@@ -1,5 +1,6 @@
-# Every asset mareader2 ships, one entry each. Checked by `cargo xtask assets`.
-# [[asset]] is a file under assets/; [[bundled]] is art inside a Cargo dependency.
+# Asset provenance, validated by `cargo xtask assets`.
+
+# `[[asset]]` lists files; `[[bundled]]` lists dependency art.
 
 [[asset]]
 path = "assets/fonts/Inter-Regular.ttf"

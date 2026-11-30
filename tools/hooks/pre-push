@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 base=$(git merge-base origin/main HEAD)
-changed=$(git diff --name-only --diff-filter=AM "$base" -- '*.rs')
+changed=$(git diff --name-only --diff-filter=AM "$base" -- \
+  '*.rs' '*.py' '*.sh' '*.ps1' '*.toml' '*.yml' '*.ts' '*.tsx' \
+  '*.wgsl' '*.html' '*.md' '*.svg' '*.js' '*.mjs' '*.cjs' '*.css' \
+  'tools/hooks/pre-push' ':!vendor/**')
 cargo fmt --all --check
 python3 tools/shape_check.py --dups
 if [ -n "$changed" ]; then

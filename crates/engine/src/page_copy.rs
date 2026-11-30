@@ -1,9 +1,7 @@
-//! Copies whole pages' text, read off the frame when it may take a while.
+//! Reads page text for copy, moving long reads off the UI frame.
 //!
-//! Reading a page's text layer can outlast a frame, so the reading runs on a
-//! helper thread and asks for a frame through the [`Waker`] it was attached
-//! with, as `dict`, `vocab` and `sounds` do. The clipboard is the window's:
-//! [`PageCopy::poll`] hands the text back rather than setting it.
+//! The attached [`Waker`] requests a frame when ready; [`PageCopy::poll`]
+//! returns text for the front end to place on the clipboard.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -126,5 +124,66 @@ fn joined(document: &Document, pages: &[usize]) -> String {
 }
 
 #[cfg(test)]
-#[path = "page_copy_tests.rs"]
-mod tests;
+mod tests {
+    use super::*;
+    use crate::sample;
+    use crate::testing::{TRIES, WAIT, asked, waited, wakes};
+
+    /// Waits for the worker's result without assuming a frame count.
+    fn landed(copy: &mut PageCopy) -> Option<Read> {
+        for _ in 0..TRIES {
+            if let Some(read) = copy.poll() {
+                return Some(read);
+            }
+            std::thread::sleep(WAIT);
+        }
+        None
+    }
+
+    #[test]
+    fn a_page_or_fewer_is_copied_in_the_frame_that_asked() {
+        let (_, document) = sample::book(2).unwrap();
+        let mut copy = PageCopy::default();
+        copy.start(Arc::clone(&document), vec![0]);
+        let read = copy.poll().expect("a page or fewer is read here");
+        assert!(read.text.contains("Page 1 of 2"), "the page is in it");
+        assert_eq!(read.toast.message, "Copied the page's text");
+        assert!(copy.poll().is_none(), "one copy lands once");
+    }
+
+    #[test]
+    fn a_whole_book_is_copied_off_the_frame_that_asked() {
+        let (_, document) = sample::book(6).unwrap();
+        let (wake, kept) = asked();
+        let mut copy = PageCopy::default();
+        copy.attach(wake);
+        copy.start(Arc::clone(&document), (0..6).collect());
+        let read = landed(&mut copy).expect("a book's copy lands");
+        assert_eq!(read.toast.message, "Copied the text of 6 pages");
+        let found = read.text.matches("Sphinx of black quartz").count();
+        assert_eq!(found, 6, "every page's text is in the copy");
+        assert!(waited(|| wakes(&kept) > 0), "a frame was asked for");
+    }
+
+    #[test]
+    fn pages_without_text_say_that_there_is_nothing_to_copy() {
+        let (_, document) = sample::book(1).unwrap();
+        let mut copy = PageCopy::default();
+        copy.start(Arc::clone(&document), vec![40]);
+        let read = copy.poll().expect("a page or fewer is read here");
+        assert!(read.text.is_empty(), "page 40 of one page has no text");
+        assert_eq!(read.toast.message, "No text to copy on these pages");
+    }
+
+    #[test]
+    fn a_newer_copy_replaces_the_one_being_read() {
+        let (_, document) = sample::book(2).unwrap();
+        let mut copy = PageCopy::default();
+        copy.start(Arc::clone(&document), vec![1]);
+        copy.start(Arc::clone(&document), vec![0]);
+        let read = copy.poll().expect("a page or fewer is read here");
+        assert!(read.text.contains("Page 1 of 2"), "the newer is kept");
+        assert!(!read.text.contains("Page 2 of 2"), "the older one went");
+        assert_eq!(read.toast.message, "Copied the page's text");
+    }
+}

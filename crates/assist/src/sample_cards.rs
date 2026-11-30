@@ -1,8 +1,6 @@
-//! A card writer that answers as a model does, in JSON, for shots.
+//! Generates model-shaped study-card JSON for UI shots.
 //!
-//! The shot option `study_cards=ai` writes the answer a chatty model might
-//! give to the study cards prompt, at the longest it allows, and reads it
-//! with the real study cards task, so a shot shows the backs it makes.
+//! `study_cards=ai` runs the response through the production card parser.
 
 use crate::{StudyCards, Task};
 use mareader_study::mode::{CardJob, CardWriter, PER_REQUEST, Wanted, Written};

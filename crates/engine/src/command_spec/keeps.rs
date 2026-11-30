@@ -28,11 +28,10 @@ pub(crate) fn write(_at: &Session, params: &Value) -> Result<Command, String> {
     Ok(Command::SetSettings(Box::new(loaded.settings)))
 }
 
-/// `settings.set`: one setting by its dotted path, to any JSON value.
+/// `settings.set` accepts a dotted path and JSON value.
 ///
-/// The path is the one an option key names, and the value arrives as the text
-/// the option door takes: a JSON string is its own text, and anything else is
-/// written out, so `true` and `"true"` both set a flag.
+/// Strings stay raw; other JSON values are serialized before the option parser
+/// receives them.
 pub(crate) fn set_field(_at: &Session, params: &Value) -> Result<Command, String> {
     let path = json::text(params, "path")?;
     let found = json::held(params, "value")?;

@@ -18,7 +18,7 @@ enum Breaks {
 struct Paragraph<'a> {
     lines: Vec<&'a str>,
     wrapped: bool,
-    /// Two or more blank lines stand before it, as before headings.
+    /// Two or more preceding blank lines mark a heading.
     framed: bool,
 }
 

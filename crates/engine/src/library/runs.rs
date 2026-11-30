@@ -1,8 +1,6 @@
-//! The long jobs the library has going, and how far each has got.
+//! Progress and lifecycle state for long-running library jobs.
 //!
-//! A corner card shows one, but what a run is, the word its worker sends, and
-//! how long it waits before it may show are the library's own; the front end
-//! draws them and asks nothing back.
+//! The front end renders run summaries; scheduling and state stay here.
 
 /// Seconds a run waits before its card shows.
 pub const DELAY: f64 = 0.4;

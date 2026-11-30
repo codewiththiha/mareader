@@ -1,11 +1,7 @@
-//! The open dialog and dropped files; results arrive later as commands.
+//! File-dialog and dropped-file requests passed between UI and host.
 //!
-//! A dialog belongs to the machine, so a front end only asks for one:
-//! [`Dialogs`] is answered by `apps/mareader` over `rfd` on a helper thread, by
-//! [`Browser`] where a page has no paths to show, and by [`Quiet`] in a test,
-//! which refuses, so the toast that says so is what a reader gets. Law 6 keeps
-//! the engine out of all three: what comes back is a command with a path in it,
-//! and what crosses to the shell is a `Waker`, never a window.
+//! Native [`Dialogs`], web [`Browser`], and test [`Quiet`] ports return
+//! commands; only a [`Waker`] crosses the engine/UI boundary.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -75,11 +71,9 @@ pub type Done<T> = Box<dyn FnOnce(T) + Send>;
 /// The dialogs a shell runs, shared by the front end that asks them.
 pub type Runner = Arc<dyn Dialogs>;
 
-/// The machine's own dialogs, which a front end asks and never runs.
+/// Port for dialogs provided by the host platform.
 ///
-/// A shell answers over whatever its platform picks files with, off the frame
-/// that asked, and hands the pick back to `done`. False says the platform has
-/// no such dialog at all, which the front end then reports in its own words.
+/// The shell answers asynchronously through `done`; `false` means unsupported.
 pub trait Dialogs: Send + Sync {
     /// Asks `ask`, giving what comes back to `done`.
     fn ask(&self, ask: Ask, done: Done<Picked>) -> bool;

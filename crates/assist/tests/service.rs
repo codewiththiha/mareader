@@ -13,18 +13,7 @@ use mareader_assist::{
 use mareader_settings::{AiSettings, ModelPreset, Provider, TaskId};
 use mareader_study::mode::{Key, Wanted};
 use mareader_study::{Explainer, Why, WordInfo};
-use support::{Answer, QUICK, Server};
-
-/// A runtime for the loopback server, apart from the service's own.
-fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .unwrap();
-    let server = rt.block_on(Server::start(answers));
-    (rt, server)
-}
+use support::{Answer, QUICK, Server, server, until};
 
 fn assist(dir: &tempfile::TempDir) -> Assist {
     let assist = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
@@ -179,14 +168,6 @@ fn providers_that_cannot_answer_say_why() {
 fn explain_apart(e: &Arc<dyn Explainer>) -> std::thread::JoinHandle<Result<WordInfo, Why>> {
     let e = Arc::clone(e);
     std::thread::spawn(move || explain(e.as_ref()).0)
-}
-
-fn until(done: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !done() {
-        assert!(start.elapsed() < Duration::from_secs(10), "never happened");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }
 
 #[test]

@@ -1,9 +1,7 @@
-//! Words above the reader's level, gathered page by page; see
-//! `docs/study.md` section Vocabulary.
+//! Page-level vocabulary and role data for study shading.
 //!
-//! What the front end draws of this is the shading on its sheets:
-//! [`Vocab::page`] answers a page's hard words and the boxes each one runs
-//! over, and the front end places those boxes on the sheets it is showing.
+//! [`Vocab::page`] returns hard words and their text bounds; front ends place
+//! those bounds on rendered pages.
 
 use std::collections::HashMap;
 use std::ops::Range;

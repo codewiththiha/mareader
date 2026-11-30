@@ -1,12 +1,7 @@
-//! A pane's corner stack of the AI's work.
+//! Renders a pane's activity stack and its job controls.
 //!
-//! Folded, it is one ring in the pane's bottom left corner, level with
-//! the page counter's bottom edge, holding how many jobs it has: in the
-//! panes' glow while any works, red a moment once one fails, green once
-//! all are done. It glides up over the page bar while that is up, and
-//! over a low deck. A hover fans it out into a line a job, each
-//! saying what it does, its ring first and its buttons after its words.
-//! The corner is never the top, and toasts keep the right.
+//! The folded ring aggregates status; hovering expands job rows. The stack
+//! lifts above page bars and decks while remaining below toasts.
 
 use std::sync::Arc;
 

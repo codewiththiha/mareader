@@ -1,8 +1,7 @@
-//! Where the stacks go: one at the workspace's corner, or one a pane.
+//! Places global and pane-specific activity stacks.
 //!
-//! While only the app's own work shows, one stack sits at the workspace's
-//! corner. Once a pane's job needs the corner, every pane shows the app's
-//! work in its own corner, and the owning pane its job in front of it.
+//! Global-only work uses one workspace stack; pane work moves global lines to
+//! each pane and puts that pane's jobs in front.
 
 use mareader_workspace::PaneId;
 
@@ -59,7 +58,7 @@ mod tests {
         (ORGANIZE, Scope::Global)
     }
 
-    /// The owner's worked example, PROGRESS.md section 5, steps 1 to 5.
+    /// Global work shares one stack until pane work requires pane stacks.
     #[test]
     fn the_app_s_work_stacks_once_until_a_pane_needs_its_corner() {
         let one = place(&[A], &[organize()]);

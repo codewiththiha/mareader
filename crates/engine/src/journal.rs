@@ -1,10 +1,6 @@
-//! Bounded command journal with coalescing and deterministic replay.
+//! Bounded command history with coalescing and deterministic replay.
 //!
-//! Every journaled command executed against a [`Session`] appends an
-//! [`Entry`]. Consecutive commands carrying the same `coalesce` key update the
-//! last entry in place, so continuous drags collapse into one replayable step.
-//!
-//! [`Session`]: crate::session::Session
+//! Adjacent entries sharing a coalesce key update in place.
 
 use std::collections::VecDeque;
 
@@ -13,6 +9,8 @@ use serde_json::{Map, Value};
 
 /// Maximum entries retained in memory before the oldest are dropped.
 pub const MAX_ENTRIES: usize = 512;
+/// Maximum steps accepted by JSONL import or session replay.
+pub const MAX_REPLAY_STEPS: usize = MAX_ENTRIES;
 
 /// Maximum nesting depth allowed for `command.batch`.
 pub const MAX_BATCH_DEPTH: u32 = 4;
@@ -164,6 +162,9 @@ impl Journal {
                 continue;
             }
             let n = idx + 1;
+            if out.len() >= MAX_REPLAY_STEPS {
+                return Err(format!("script exceeds {MAX_REPLAY_STEPS} commands"));
+            }
             let step = serde_json::from_str(line).map_err(|e| format!("line {n}: {e}"))?;
             out.push(step);
         }
@@ -227,6 +228,14 @@ mod tests {
                 params: json!({}),
             }])
         );
+    }
+
+    #[test]
+    fn jsonl_import_rejects_more_than_the_journal_can_retain() {
+        let line = "{\"id\":\"page.first\",\"params\":{}}\n";
+        let text = line.repeat(MAX_REPLAY_STEPS + 1);
+        let err = Journal::from_jsonl(&text).expect_err("excessive scripts are bounded");
+        assert!(err.contains("commands"));
     }
 
     #[test]

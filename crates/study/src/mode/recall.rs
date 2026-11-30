@@ -1,9 +1,7 @@
-//! Recalling a word in Reactive mode: tries, a hint, and the outcome (D6).
+//! Reactive recall attempts, hints, and outcomes.
 //!
-//! The reader types what a shaded word means, in any language, and a judge
-//! answers correct, close or wrong. Up to [`MAX_TRIES`] answers are judged;
-//! after the first miss a hint shows; "I don't know" reveals the meaning and
-//! saves the word as missed. A judge that fails costs no try.
+//! Misses reveal a hint; “I don't know” saves a missed result. Judge failures
+//! do not consume one of [`MAX_TRIES`].
 
 use serde::{Deserialize, Serialize};
 

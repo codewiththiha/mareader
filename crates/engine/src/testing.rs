@@ -1,10 +1,7 @@
-//! What the engine's own tests drive a job with, where a window would be.
+//! Shared test helpers for driving asynchronous engine jobs.
 //!
-//! A job takes a [`Waker`] and gives back what it found over a channel, so a
-//! test answers the one and waits on the other. [`waited`] waits on a
-//! condition the way a frame would, five milliseconds at a time, rather than
-//! trusting a count of frames: the work below is a thread, and when it lands
-//! is not the test's to say.
+//! Tests answer the job's `Waker` and wait on conditions with bounded polls,
+//! avoiding assumptions about worker-thread scheduling.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

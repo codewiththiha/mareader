@@ -39,7 +39,7 @@ const COMMANDS: &[(&str, &str, Command)] = &[
     ),
     (
         "comments",
-        "Comment rule on Rust files changed from main (tools/comment_check.py)",
+        "Comment rule on supported source files changed from main (tools/comment_check.py)",
         gates::comments,
     ),
     (

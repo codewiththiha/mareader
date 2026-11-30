@@ -60,11 +60,9 @@ fn built(
     h
 }
 
-/// A host with a window's clipboard, as `apps/mareader`'s `Desk` has one.
+/// Host clipboard for tests that inspect copied window text.
 ///
-/// A suite reads what the app copied from the harness's own output, so the
-/// engine's fake, which records and reaches no window, is not enough where
-/// a menu copies text. Build the app inside `build_eframe` to get one.
+/// Use `build_eframe`; the engine fake has no window.
 pub(crate) struct Window {
     ctx: egui::Context,
     fake: Fake,
@@ -100,6 +98,21 @@ impl Host for Window {
     fn open_external(&self, path: &Path) -> bool {
         self.fake.open_external(path)
     }
+}
+
+pub(crate) fn select_text(h: &mut Harness<'static, MareaderApp>, text: &str) {
+    let pane = h.state().active_pane();
+    h.state_mut().queue(Sent::Engine(Command::SelectText {
+        pane,
+        page: 0,
+        text: text.to_owned(),
+    }));
+    h.run();
+}
+
+pub(crate) fn luma(image: &image::RgbaImage, x: u32, y: u32) -> i32 {
+    let [r, g, b, _] = image.get_pixel(x, y).0;
+    (i32::from(r) * 2126 + i32::from(g) * 7152 + i32::from(b) * 722) / 10_000
 }
 
 pub(crate) fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
@@ -219,12 +232,9 @@ pub(crate) fn go_to(h: &mut Harness<'static, MareaderApp>, page: usize) {
     h.run();
 }
 
-/// The settings window's door, as a fixture takes it.
+/// Edits settings through the same command path as the settings window.
 ///
-/// A suite edits a copy of the settings and sends the copy back as one
-/// command, which is what the window does when a reader changes a dial. No
-/// suite reaches the session's own settings, so the door stays the only way
-/// in, and what a fixture writes is what the settings write.
+/// Fixtures mutate a copy; they never access session settings directly.
 pub(crate) trait Dials {
     /// Edits a copy of the settings, sends it, and answers what the edit did.
     fn dial<R>(&mut self, change: impl FnOnce(&mut Settings) -> R) -> R;

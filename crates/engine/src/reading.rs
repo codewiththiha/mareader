@@ -1,9 +1,7 @@
-//! Where a pane is in its document: the reading half of a view.
+//! Durable reading position and per-pane document state.
 //!
-//! This is what a reopened window and a headless client both need: which
-//! page, how far through, the book it reads as, how it is turned. The
-//! geometry a front end needs to draw it (scroll offsets, laid-out rects,
-//! textures) and the ids of what is selected stay above the line.
+//! Page, progress, book, direction and selection persist here; frame geometry
+//! and rendering state remain in the front end.
 
 use mareader_library::BookId;
 use mareader_reflow::Anchor;

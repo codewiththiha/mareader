@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Usage: tools/check-installers.sh OUT_DIR (cargo-packager's output).
-# Installs, launches and removes this OS's installers.
+# Usage: tools/check-installers.sh OUT_DIR.
 
-# SMOKE=required fails a launch that dies. Linux needs a display (xvfb-run).
+# Smoke-tests installers from cargo-packager.
+
+# SMOKE=required fails on launch; Linux needs xvfb-run.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

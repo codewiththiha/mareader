@@ -110,6 +110,8 @@ pub struct Caps {
 pub enum Event {
     Started(u64),
     Finished(u64),
+    /// Synthesis failed before the sentence finished; id, then reason.
+    Failed(u64, String),
 }
 
 /// Where an engine is in the sentence it says.

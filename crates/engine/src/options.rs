@@ -1,17 +1,7 @@
-//! The headless knobs, parsed: one key, one command.
+//! Parses shared headless options into engine commands.
 //!
-//! `set_option`'s keys began as a private string channel into the front end
-//! (finding F7): a shot, an example or a query string named a dial and the
-//! window's own code turned it into state. What most of those keys set is the
-//! engine's (a setting by its dotted path, as `Command::SetField`), so the
-//! parsing lives here, where a front end, a command line and a test all meet
-//! the same answer. A key that reads what is set so far reads it here, from the
-//! session it arrives with; a key that reads the books asks the library, which
-//! answers when the ask lands. A front end keeps the keys that name its
-//! toolkit, its widgets, and the room its own window has.
-//!
-//! `None` is the answer for a key this module does not own, which is how a
-//! front end's own keys stay reachable: it asks here first and falls through.
+//! Keys are resolved against the current [`Session`]; unknown keys return
+//! `None` for the front end to handle. UI-only keys remain in the front end.
 
 mod appearance;
 mod library;
@@ -25,12 +15,9 @@ use crate::command::Command;
 use crate::documents::OpenRequest;
 use crate::session::Session;
 
-/// The commands a key asks for, in order; `None` when it is a front end's own.
+/// Parses a key into commands, or returns `None` when the front end owns it.
 ///
-/// A batch, because one key can ask for two writes: `sort=title:desc` sets the
-/// key and the way it runs, and the settings hold them apart. `at` is the
-/// session the key arrived at, which is what a key that reads the looks as they
-/// stand, or the panes as they are, reads.
+/// Resolution reads `at`; one key may produce multiple commands.
 pub fn parse(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Command>, String>> {
     appearance::set(key, value, at)
         .or_else(|| library::set(key, value, at))
@@ -39,11 +26,9 @@ pub fn parse(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Command>
         .or_else(|| updates::set(key, value, at))
 }
 
-/// Parses and applies an engine-owned option key against `session`.
+/// Parses and applies an engine-owned option, returning deferred commands.
 ///
-/// Setting writes, focus changes, and fixture-sized splits land at once so
-/// subsequent keys in the same option string read them; opens are aimed at
-/// the active pane and returned alongside any remaining queued commands.
+/// Writes and focus changes apply immediately so later keys see the new state.
 pub fn apply(
     session: &mut Session,
     key: &str,

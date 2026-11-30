@@ -16,7 +16,7 @@ use mareader_study::Why;
 use mareader_study::mode::{Attempt, Key, Wanted};
 use mareader_study::pending::{Answerers, Pending};
 use mareader_study::skill::SkillAsk;
-use support::{Answer, QUICK, Server};
+use support::{Answer, QUICK, Server, server};
 
 const BACKS: &str =
     r#"{"cards":[{"n":1,"meaning":"Hidden.","synonyms":[],"usage":"An arcane rule."}]}"#;
@@ -152,17 +152,6 @@ fn settings(url: &str) -> (AiSettings, PresetId) {
 fn chats(server: &Server) -> usize {
     let seen = server.seen();
     seen.iter().filter(|s| s.line.contains("chat")).count()
-}
-
-/// A loopback server giving `answers` in turn, on its own runtime.
-fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .unwrap();
-    let server = rt.block_on(Server::start(answers));
-    (rt, server)
 }
 
 fn assist(dir: &tempfile::TempDir) -> Assist {

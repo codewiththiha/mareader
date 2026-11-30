@@ -272,7 +272,14 @@ impl Kokoro {
 
     /// A full pass over padded ids `[0, …, 0]`, every step kept.
     pub fn trace(&self, ids: &[u32], style: &Tensor, speed: f32) -> Result<Trace> {
-        self.trace_noise(ids, style, speed, Noise::seed_for(ids), 1.0, false)
+        self.trace_noise(
+            ids,
+            style,
+            speed,
+            mareader_nn_core::noise::seed(ids),
+            1.0,
+            false,
+        )
     }
 
     /// As [`Self::trace`] with the source noise's seed and gain chosen.

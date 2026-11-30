@@ -1,10 +1,7 @@
-//! Study mode's card writer and judge, off the UI thread.
+//! Study-card writing and recall judgment through the AI dispatcher.
 //!
-//! A deck's backs come in requests of the cards' model's Cards per request
-//! (the engine cuts them), and a recall's verdict in another. Each goes
-//! through the dispatcher, which runs as many at once as the model takes:
-//! decks written ahead wait their turn as long as it takes, and the judge
-//! goes before them. Dropping a job frees its place.
+//! Deck requests respect model capacity; queued recall jobs take priority,
+//! and dropping either job releases its queue place.
 
 use std::sync::Arc;
 

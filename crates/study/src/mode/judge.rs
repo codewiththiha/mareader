@@ -1,8 +1,7 @@
-//! Who judges a recall: the reader's answer for a word in its sentence.
+//! Recall-judgment requests and scripted verdicts.
 //!
-//! The engine hands an [`Attempt`] to a [`Judge`] and polls the job it gets
-//! back; dropping the job cancels it. [`Practice`] judges from a script, for
-//! tests and shots: see [`practice_verdict`].
+//! The engine polls cancellable [`Judge`] jobs; [`Practice`] supplies test
+//! and shot behavior.
 
 use super::cards::Once;
 use super::{Practice, Verdict};

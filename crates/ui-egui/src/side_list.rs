@@ -1,11 +1,7 @@
-//! A row with a list beside it: Custom skills, and the Dictionary
-//! picker's AI languages.
+//! Searchable side-list widget used by skills and dictionary language menus.
 //!
-//! Hovered or pressed, the row opens a narrow list beside it. Typing
-//! while the list shows finds in it: the search field slides in on top,
-//! the first match lights, the arrows move the light and Enter picks it.
-//! Escape clears the search and folds the list; the next Escape is the
-//! menu's own.
+//! Hover/click opens it; typing filters, arrows move selection, Enter picks,
+//! and Escape clears before the host handles the next Escape.
 
 use egui::{
     Context, CornerRadius, EventFilter, Id, Key, LayerId, Modifiers, Rect, Response, ScrollArea,

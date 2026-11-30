@@ -6,7 +6,7 @@ use mareader_appearance::Rgb;
 use mareader_settings::PaperArea;
 use mareader_ui_egui::MareaderApp;
 
-use crate::common::scroll;
+use crate::common::{luma, scroll};
 
 type Out = Result<(), String>;
 
@@ -126,11 +126,6 @@ fn the_texture_runs_from_the_page_into_the_gutter() -> Out {
         outside.len()
     );
     Ok(())
-}
-
-fn luma(image: &RgbaImage, x: u32, y: u32) -> i32 {
-    let [r, g, b, _] = image.get_pixel(x, y).0;
-    (i32::from(r) * 2126 + i32::from(g) * 7152 + i32::from(b) * 722) / 10_000
 }
 
 #[test]

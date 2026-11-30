@@ -9,6 +9,8 @@ use mareader_reflow::{
 use super::{Decl, Len, ROOT_PX, Stylesheet, len, split_top, words};
 use crate::decor;
 
+const MAX_KEYFRAME_STOPS: usize = 4096;
+
 /// Parsed `animation*` declaration fields before resolving `@keyframes`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct AnimDecl {
@@ -96,24 +98,19 @@ pub(crate) fn parse_time(v: &str) -> Option<f32> {
 /// Parses a CSS angle (`45deg`, `0.25turn`, `1rad`, `100grad`) into degrees.
 pub(crate) fn parse_angle_deg(v: &str) -> Option<f32> {
     let s = v.trim().to_ascii_lowercase();
-    if let Some(d) = s.strip_suffix("deg") {
-        let n: f32 = d.trim().parse().ok()?;
-        return n.is_finite().then_some(n);
-    }
-    if let Some(t) = s.strip_suffix("turn") {
-        let n: f32 = t.trim().parse().ok()?;
-        return n.is_finite().then_some(n * 360.0);
-    }
-    if let Some(g) = s.strip_suffix("grad") {
-        let n: f32 = g.trim().parse().ok()?;
-        return n.is_finite().then_some(n * 0.9);
-    }
-    if let Some(r) = s.strip_suffix("rad") {
-        let n: f32 = r.trim().parse().ok()?;
-        return n.is_finite().then_some(n.to_degrees());
-    }
-    let n: f32 = s.parse().ok()?;
-    (n == 0.0).then_some(0.0)
+    let angle = if let Some(d) = s.strip_suffix("deg") {
+        d.trim().parse().ok()?
+    } else if let Some(t) = s.strip_suffix("turn") {
+        t.trim().parse::<f32>().ok()? * 360.0
+    } else if let Some(g) = s.strip_suffix("grad") {
+        g.trim().parse::<f32>().ok()? * 0.9
+    } else if let Some(r) = s.strip_suffix("rad") {
+        r.trim().parse::<f32>().ok()?.to_degrees()
+    } else {
+        let n: f32 = s.parse().ok()?;
+        return (n == 0.0).then_some(0.0);
+    };
+    angle.is_finite().then_some(angle)
 }
 
 /// Parses a CSS easing / timing function keyword or `cubic-bezier(...)`.
@@ -170,7 +167,9 @@ pub(crate) fn parse_transform(value: &str) -> Option<Transform2d> {
         let fname = raw_fn.trim().to_ascii_lowercase();
         let inner = rest.trim_end_matches(')').trim();
         let args: Vec<&str> = inner.split(',').map(str::trim).collect();
-        if apply_transform_fn(&mut out, &fname, &args).is_some() {
+        let mut next = out;
+        if apply_transform_fn(&mut next, &fname, &args).is_some() {
+            out = next;
             matched = true;
         }
     }
@@ -235,7 +234,16 @@ fn apply_transform_fn(out: &mut Transform2d, fname: &str, args: &[&str]) -> Opti
         }
         _ => return None,
     }
-    Some(())
+    let finite = out
+        .translate_em
+        .into_iter()
+        .chain(out.translate_pct)
+        .chain(out.scale)
+        .chain([out.rotate_deg])
+        .chain(out.skew_deg)
+        .chain(out.origin)
+        .all(f32::is_finite);
+    finite.then_some(())
 }
 
 /// Parses CSS `transform-origin` into `[ox, oy]` fractions in `0..=1`.
@@ -343,7 +351,13 @@ pub(crate) fn parse_keyframes(inner: &str) -> Vec<KeyframeStop> {
     const OPEN: char = '\u{7b}';
     let mut stops = Vec::new();
     let mut rest = inner;
-    while let Some(open) = rest.find(OPEN) {
+    loop {
+        if stops.len() >= MAX_KEYFRAME_STOPS {
+            break;
+        }
+        let Some(open) = rest.find(OPEN) else {
+            break;
+        };
         let selector = rest.get(..open).unwrap_or_default().trim();
         let after = rest.get(open + 1..).unwrap_or_default();
         let Some(close) = super::matching_brace(after) else {
@@ -375,8 +389,12 @@ pub(crate) fn parse_keyframes(inner: &str) -> Vec<KeyframeStop> {
                 s => s
                     .strip_suffix('%')
                     .and_then(|n| n.trim().parse::<f32>().ok())
+                    .filter(|n| n.is_finite())
                     .map(|n| (n / 100.0).clamp(0.0, 1.0)),
             };
+            if stops.len() >= MAX_KEYFRAME_STOPS {
+                break;
+            }
             if let Some(at) = at {
                 stops.push(KeyframeStop {
                     at,

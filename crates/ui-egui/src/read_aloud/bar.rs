@@ -15,7 +15,7 @@ use super::control::Fit;
 use super::edges::Resize;
 use super::orb::show_orb;
 use super::{APPEAR, GLIDE, HIDDEN, MORPH, ReadAloudUi, Shape, Stage, Tint, ask, card, control};
-use super::{ease_in_out, ease_out, edges};
+use super::{ease_out, edges};
 
 /// Per-frame animated morph, anchor, and colour state for the player bar.
 pub(super) struct Motion {
@@ -120,9 +120,11 @@ fn advance_motion(
     }
     shape.card = wanted && fits;
     let morph = motion::secs(ctx, MORPH);
-    let k = ease_in_out(ctx.animate_bool_with_time(Id::new("read-aloud-card"), shape.card, morph));
+    let card_k = ctx.animate_bool_with_time(Id::new("read-aloud-card"), shape.card, morph);
+    let k = crate::motion::smoothstep(card_k);
     let full = style == Look::Full && roomy;
-    let f = ease_in_out(ctx.animate_bool_with_time(Id::new("read-aloud-full"), full, morph));
+    let full_k = ctx.animate_bool_with_time(Id::new("read-aloud-full"), full, morph);
+    let f = crate::motion::smoothstep(full_k);
     let shown = advance_appear(ctx, shape, now);
     let at = advance_anchor(ctx, shape, pane, room, stage.reader, now);
     let colours = advance_tint(ctx, shape, stage.tint, now, morph);
@@ -247,7 +249,7 @@ fn render_bar(
             (stage, settings, out, cover),
         )
     } else if let Some(target) = shape.orb_target {
-        let k = ease_in_out(place.orb_k);
+        let k = crate::motion::smoothstep(place.orb_k);
         let orb_rect = Rect::from_min_max(
             place.rect.min.lerp(target.min, k),
             place.rect.max.lerp(target.max, k),

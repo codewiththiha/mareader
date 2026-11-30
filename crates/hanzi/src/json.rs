@@ -1,4 +1,6 @@
-//! Just enough JSON for pypinyin's two files: strings, lists, one object.
+//! Parses strings, lists, and objects used by pypinyin's dictionary files.
+
+const MAX_DEPTH: usize = 64;
 
 /// A value in those files.
 pub enum Json {
@@ -11,15 +13,16 @@ pub fn each(text: &str, mut member: impl FnMut(String, Json) -> Option<()>) -> O
     let mut reader = Reader { rest: text };
     reader.eat('{')?;
     if reader.peek()? == '}' {
-        return Some(());
+        reader.next()?;
+        return reader.finish();
     }
     loop {
         let key = reader.text()?;
         reader.eat(':')?;
-        member(key, reader.value()?)?;
+        member(key, reader.value(0)?)?;
         match reader.next()? {
             ',' => continue,
-            '}' => return Some(()),
+            '}' => return reader.finish(),
             _ => return None,
         }
     }
@@ -30,9 +33,16 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
+    fn finish(&mut self) -> Option<()> {
+        self.rest
+            .trim_matches([' ', '\t', '\r', '\n'])
+            .is_empty()
+            .then_some(())
+    }
+
     /// The next character that isn't white space, left unread.
     fn peek(&mut self) -> Option<char> {
-        self.rest = self.rest.trim_start();
+        self.rest = self.rest.trim_start_matches([' ', '\t', '\r', '\n']);
         self.rest.chars().next()
     }
 
@@ -46,7 +56,10 @@ impl Reader<'_> {
         (self.next()? == want).then_some(())
     }
 
-    fn value(&mut self) -> Option<Json> {
+    fn value(&mut self, depth: usize) -> Option<Json> {
+        if depth >= MAX_DEPTH {
+            return None;
+        }
         if self.peek()? == '"' {
             return self.text().map(Json::Text);
         }
@@ -57,7 +70,7 @@ impl Reader<'_> {
             return Some(Json::List(items));
         }
         loop {
-            items.push(self.value()?);
+            items.push(self.value(depth + 1)?);
             match self.next()? {
                 ',' => continue,
                 ']' => return Some(Json::List(items)),
@@ -78,14 +91,18 @@ impl Reader<'_> {
                     return Some(out);
                 }
                 '\\' => out.push(match chars.next()?.1 {
+                    '"' => '"',
+                    '\\' => '\\',
+                    '/' => '/',
                     'n' => '\n',
                     't' => '\t',
                     'r' => '\r',
                     'b' => '\u{8}',
                     'f' => '\u{c}',
                     'u' => unicode(&mut chars)?,
-                    c => c,
+                    _ => return None,
                 }),
+                c if c <= '\u{1f}' => return None,
                 c => out.push(c),
             }
         }
@@ -97,7 +114,9 @@ impl Reader<'_> {
 fn unicode(chars: &mut std::str::CharIndices<'_>) -> Option<char> {
     let hex = |chars: &mut std::str::CharIndices<'_>| {
         let digits: String = chars.by_ref().take(4).map(|(_, c)| c).collect();
-        u32::from_str_radix(&digits, 16).ok()
+        (digits.chars().count() == 4)
+            .then(|| u32::from_str_radix(&digits, 16).ok())
+            .flatten()
     };
     let high = hex(chars)?;
     if !(0xD800..0xDC00).contains(&high) {
@@ -107,5 +126,8 @@ fn unicode(chars: &mut std::str::CharIndices<'_>) -> Option<char> {
         return None;
     }
     let low = hex(chars)?;
-    char::from_u32(0x10000 + ((high - 0xD800) << 10) + (low.checked_sub(0xDC00)?))
+    if !(0xDC00..=0xDFFF).contains(&low) {
+        return None;
+    }
+    char::from_u32(0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00))
 }

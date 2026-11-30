@@ -1,15 +1,7 @@
-//! One batch's deck, gathered step by step: pages, levels, tags, meanings.
+//! Builds study decks through page reading, tagging and card writing.
 //!
-//! The pages are read on a thread (in the frame for a book, as word lists
-//! are); every later stage moves only when [`DeckJob::step`] is handed the
-//! services that answer it. A tagger that is missing, or stops answering
-//! for [`TAG_WAIT`] seconds, leaves the word classes unknown. Dictionary
-//! cards are only words a dictionary has, looked up a round at a time
-//! until the deck is full; a dictionary silent for [`MEANING_WAIT`] seconds
-//! ends the deck with those found. Cards from the AI are asked in requests
-//! of the writer's size (`writing`) and wait on them as long as it takes;
-//! the deck's waiting card offers the dictionary once that is slow. Each
-//! card's class is then settled by the one rule, in `classes`.
+//! Tagging and dictionary lookups have timeouts; AI backs stream and may fall
+//! back to dictionary answers while a slow model completes.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

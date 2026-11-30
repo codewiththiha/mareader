@@ -94,7 +94,7 @@ impl Picks {
         }
     }
 
-    /// Drops picks that no longer exist.
+    /// Keeps only picks accepted by `keep`.
     pub fn retain(&mut self, keep: impl Fn(Pick) -> bool) {
         self.set.retain(|&p| keep(p));
         self.anchor = self.anchor.filter(|&p| keep(p));

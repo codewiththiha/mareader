@@ -99,8 +99,9 @@ jobs:
         run: |
           status=0
           changed=$(git diff --name-only --diff-filter=AM "$BASE" -- \
-            '*.rs' '*.py' '*.sh' '*.toml' '*.yml' '*.ts' '*.tsx' \
-            '*.js' '*.mjs' '*.cjs' '*.css' ':!vendor/**')
+            '*.rs' '*.py' '*.sh' '*.ps1' '*.toml' '*.yml' '*.ts' '*.tsx' \
+            '*.wgsl' '*.html' '*.md' '*.svg' '*.js' '*.mjs' '*.cjs' '*.css' \
+            'tools/hooks/pre-push' ':!vendor/**')
           [ -z "$changed" ] || python3 tools/comment_check.py --diff-base "$BASE" $changed || status=1
           python3 tools/comment_check.py --self-test || status=1
           python3 tools/comment_budget.py "$BASE" || status=1

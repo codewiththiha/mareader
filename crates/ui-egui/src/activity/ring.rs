@@ -1,8 +1,7 @@
-//! The ring a job shows in the stack: it fills as far as the work is done,
-//! easing to each step, with a soft pulse at its head while the work goes
-//! on; a dot breathes at its top while it waits for its model, it turns red
-//! once the work failed, and holds a tick once done. Folded, the stack is
-//! one ring holding how many jobs it has, coloured by how they stand.
+//! Animated job-progress ring used by activity stacks.
+//!
+//! It shows progress, queued state, failure, or completion; folded stacks
+//! aggregate jobs into one status ring.
 
 use egui::{Align2, Color32, Context, Id, Painter, Pos2, Rect, Shape, Stroke, Vec2, vec2};
 

@@ -1,24 +1,10 @@
 //! A library card's counts: the notes and words Space shows for its book.
 
-use std::path::PathBuf;
-
-use mareader_library::{ContentId, DeviceId, Library, Measure, NewMark, NewWord, Opened, Spot};
+use mareader_library::{DeviceId, Library, NewMark, NewWord, Spot};
 
 use super::*;
 
-fn book(lib: &mut Library, title: &str, content: u128) -> BookId {
-    let opened = Opened {
-        path: PathBuf::from(format!("/{title}.epub")),
-        measure: Measure {
-            content: ContentId(content),
-            stamp: Default::default(),
-        },
-        format: Format::Epub,
-        title: title.to_owned(),
-        author: None,
-    };
-    lib.record_open(opened, 1_000)
-}
+use super::test_support::book;
 
 fn word(lemma: &str) -> NewWord {
     NewWord {

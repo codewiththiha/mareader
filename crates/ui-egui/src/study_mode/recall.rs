@@ -1,9 +1,6 @@
-//! Reactive mode's recall popover: what a shaded word means here, in the
-//! reader's own words, judged by the AI.
+//! Shows an AI-judged recall popover beside a shaded word.
 //!
-//! The engine holds the recall (`mareader_engine::study_mode::Recalling`);
-//! this card draws its phase beside the word and sends what the reader
-//! asks. Only the answer being typed lives here.
+//! The engine owns recall state; this card displays its phase and user actions.
 
 use std::ops::Range;
 

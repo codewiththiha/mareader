@@ -1,9 +1,7 @@
-//! Study mode's rules: batches, decks, keys, recall and what each mode needs.
+//! Pure rules for Proactive decks and Reactive word recall.
 //!
-//! Proactive mode shows a batch's hard words as cards before its pages
-//! unlock; Reactive mode asks the reader to recall a shaded word's meaning.
-//! Everything here is pure: the engine feeds it pages, levels and answers.
-//! See `docs/study.md` section Study mode.
+//! The engine supplies pages, levels, and answers; `docs/study.md` describes
+//! their user-facing behavior.
 
 mod batches;
 mod cards;

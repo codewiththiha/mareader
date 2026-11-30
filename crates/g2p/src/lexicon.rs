@@ -348,8 +348,7 @@ impl Lexicon {
                     } else {
                         parent_tag(tag).map(str::to_owned)
                     };
-                // `ps.get(tag, ps['DEFAULT'])`: a present key wins even
-                // when its value is null.
+                // A present tag beats DEFAULT, even when its value is null.
                 match key.as_deref().and_then(|k| m.get(k)) {
                     Some(v) => v.clone(),
                     None => m.get("DEFAULT").cloned().flatten(),

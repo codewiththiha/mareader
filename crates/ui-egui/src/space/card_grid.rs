@@ -15,3 +15,27 @@ pub(super) fn columns(width: f32, cards: usize) -> usize {
 pub(super) fn card_width(width: f32, columns: usize) -> f32 {
     (width / columns as f32 - GAP).max(1.0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{card_width, columns};
+
+    #[test]
+    fn adds_columns_at_minimum_card_width_and_caps_at_four() {
+        assert_eq!(columns(651.0, 8), 1);
+        assert_eq!(columns(652.0, 8), 2);
+        assert_eq!(columns(2000.0, 8), 4);
+    }
+
+    #[test]
+    fn does_not_make_more_columns_than_cards() {
+        assert_eq!(columns(2000.0, 2), 2);
+        assert_eq!(columns(2000.0, 0), 1);
+    }
+
+    #[test]
+    fn reserves_gutters_and_keeps_card_width_positive() {
+        assert_eq!(card_width(652.0, 2), 314.0);
+        assert_eq!(card_width(0.0, 1), 1.0);
+    }
+}

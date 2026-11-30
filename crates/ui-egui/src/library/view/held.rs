@@ -47,14 +47,14 @@ pub(super) fn cover(ui: &Ui, face_at: Rect, round: CornerRadius, id: BookId, cx:
     }
     let at = match cx.held.plan {
         // All at once, as the plan lands.
-        Some(_) if cx.held.settle < 1.0 => Some(ease(cx.held.settle)),
+        Some(_) if cx.held.settle < 1.0 => Some(motion::smoothstep(cx.held.settle)),
         Some(_) => None,
         None => {
             let order = cx.sequence.iter().position(|p| *p == Pick::Book(id));
             let order = order.unwrap_or(0) % WAVE;
             let now = ui.input(|i| i.time) - order as f64 * BEAT;
             let local = now.rem_euclid(PERIOD);
-            (local < PASS).then(|| ease((local / PASS) as f32))
+            (local < PASS).then(|| motion::smoothstep((local / PASS) as f32))
         }
     };
     if let Some(at) = at {
@@ -129,12 +129,6 @@ pub(super) fn tip(resp: &Response, id: BookId, cx: &Cx<'_>) {
     resp.clone().on_hover_text(why);
 }
 
-/// Slow in, slow out.
-fn ease(k: f32) -> f32 {
-    let k = k.clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
-}
-
 /// A list row's thumb gets the same pass, smaller.
 pub(super) fn thumb(ui: &Ui, face_at: Rect, id: BookId, cx: &Cx<'_>) {
     cover(ui, face_at, face::corners(true, cx.t), id, cx);
@@ -147,7 +141,11 @@ mod tests {
     #[test]
     fn a_pass_eases_from_spine_to_edge() {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
-        assert!(near(ease(-1.0), 0.0) && near(ease(0.5), 0.5) && near(ease(2.0), 1.0));
-        assert!(ease(0.1) < 0.1 && ease(0.9) > 0.9);
+        assert!(
+            near(motion::smoothstep(-1.0), 0.0)
+                && near(motion::smoothstep(0.5), 0.5)
+                && near(motion::smoothstep(2.0), 1.0)
+        );
+        assert!(motion::smoothstep(0.1) < 0.1 && motion::smoothstep(0.9) > 0.9);
     }
 }

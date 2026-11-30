@@ -1,8 +1,6 @@
 //! Space's rows: scopes, filters, tabs, groups, stats and the CSV.
 
-use std::path::PathBuf;
-
-use mareader_library::{ContentId, DeviceId, Library, Measure, NewWord, Opened};
+use mareader_library::{DeviceId, Library, NewWord};
 
 use super::*;
 
@@ -10,19 +8,7 @@ use super::*;
 const OCT: u64 = 1_792_225_800_000;
 const NOV: u64 = OCT + 30 * 86_400_000;
 
-fn book(lib: &mut Library, title: &str, content: u128) -> BookId {
-    let opened = Opened {
-        path: PathBuf::from(format!("/{title}.epub")),
-        measure: Measure {
-            content: ContentId(content),
-            stamp: Default::default(),
-        },
-        format: Format::Epub,
-        title: title.to_owned(),
-        author: None,
-    };
-    lib.record_open(opened, 1_000)
-}
+use super::test_support::book;
 
 fn noun(lemma: &str, band: u8) -> NewWord {
     NewWord {

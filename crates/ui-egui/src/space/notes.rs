@@ -1,8 +1,7 @@
-//! Space's notes: every highlight, note and bookmark, a sheet per book.
+//! Renders Space note groups, filters, and per-book mark cards.
 //!
-//! The engine reads the marks into groups (`mareader_engine::space::notes`);
-//! this draws the header, the chips, then each book's sheet. A row opens
-//! its book at the mark.
+//! Engine rows come from `mareader_engine::space::notes`; opening a row
+//! navigates to its mark.
 
 use egui::text::LayoutJob;
 use egui::{

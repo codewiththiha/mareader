@@ -1,5 +1,6 @@
-// One tinted quad per page or fill. `LINEAR` and `noise.wgsl` are
-// prepended; `LINEAR` is true when the target encodes sRGB itself.
+// Tinted page/fill quad; shaders prepend LINEAR and noise.wgsl.
+
+// LINEAR marks targets that encode sRGB.
 
 struct VsOut {
     @builtin(position) pos: vec4<f32>,
@@ -168,8 +169,7 @@ fn least(v: vec3<f32>) -> f32 {
     return min(min(v.x, v.y), v.z);
 }
 
-// A book's greys, black to its ink and white to its paper; colours keep
-// their hue around that grey, as much of it as fits.
+// Preserve hue within the book's ink-to-paper greys.
 fn recolour(s: vec3<f32>) -> vec3<f32> {
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
     let g = clamp(dot(s, luma), 0.0, 1.0);
@@ -231,8 +231,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
 
-// For the shrunk glass strip: a 4x4 average per pixel
-// stops scrolled text shimmering.
+// 4x4 pixel averaging limits shimmer in scrolled glass-strip text.
 @fragment
 fn fs_strip(in: VsOut) -> @location(0) vec4<f32> {
     let step = fwidth(in.uv) / 4.0;

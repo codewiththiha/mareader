@@ -25,7 +25,7 @@ mareader-audio = { workspace = true }
 mareader-memory = { workspace = true }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
-# The default voice comes back by the user's language: Apple's speech opens once.
+# Default voice follows language; Apple speech loads once.
 sys-locale = "0.3"
 # Asks which listed voices have their sound here (owner-approved unsafe).
 objc2 = "0.6.4"

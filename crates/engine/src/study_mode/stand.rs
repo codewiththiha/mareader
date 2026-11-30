@@ -1,11 +1,7 @@
-//! Where a studying pane's pages stand, as the page grid marks them.
+//! Maps study-run gates and decks to page-grid statuses.
 //!
-//! A page reads freely, or it is locked: shut while nothing is written for
-//! it, writing while the AI writes its cards, ready once they wait at the
-//! gate. A deck the AI waits in line for, or one that failed, is still
-//! shut. The dictionary writes a deck at once, so its locked pages are
-//! always ready. The pages before a locked start are shut, as they are
-//! never studied.
+//! Pages may be free, shut, writing, or ready; pages before the first locked
+//! batch are excluded from study.
 
 use std::ops::Range;
 

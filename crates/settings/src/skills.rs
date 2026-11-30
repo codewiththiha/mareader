@@ -1,9 +1,7 @@
-//! Skills: what the AI does with a selection, or with a page.
+//! Built-in and custom AI skills with per-skill model routing.
 //!
-//! Three are built in, Translate, Summarize and Simplify, their prompts fixed
-//! in code. The reader writes the rest: a name and a prompt each. Every skill
-//! asks Selection AI's models; one given a model of its own asks that first,
-//! then falls back along Selection AI's route and its backups.
+//! Custom skills store a name and prompt; skills without their own model use
+//! Selection AI's route and backups.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};

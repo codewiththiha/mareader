@@ -1,10 +1,7 @@
-//! Reactive study mode's judge: is the reader's answer what the word means
-//! in its sentence?
+//! Judges Reactive recall by meaning in the word's sentence.
 //!
-//! The answer may be in any language, a synonym, a short explanation or a
-//! translation; meaning is judged, not spelling. The word, its sentence and
-//! the answer are quoted as data. The verdict is read forgivingly: a field
-//! by another name, or a verdict word in another case.
+//! Answers may paraphrase or translate; the prompt quotes them as data, and
+//! response parsing accepts alternate field names and verdict casing.
 
 use mareader_study::mode::{Attempt, Judged, Verdict};
 use serde_json::{Map, Value, json};

@@ -1,5 +1,6 @@
 //! GPU tests for EPUB `theme_pictures` on fixed pages and thumbnails.
 
+use crate::common::luma;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -36,15 +37,10 @@ fn epub_harness(options: &[(&str, &str)], fixed: bool) -> Harness<'static, Marea
     h
 }
 
-fn brightness(image: &RgbaImage, x: u32, y: u32) -> i32 {
-    let [r, g, b, _] = image.get_pixel(x, y).0;
-    (i32::from(r) * 2126 + i32::from(g) * 7152 + i32::from(b) * 722) / 10_000
-}
-
 fn max_shift(a: &RgbaImage, b: &RgbaImage, points: &[(u32, u32)]) -> i32 {
     points
         .iter()
-        .map(|&(x, y)| (brightness(a, x, y) - brightness(b, x, y)).abs())
+        .map(|&(x, y)| (luma(a, x, y) - luma(b, x, y)).abs())
         .max()
         .unwrap_or(0)
 }

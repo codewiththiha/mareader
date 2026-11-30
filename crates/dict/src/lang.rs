@@ -11,11 +11,9 @@ enum Script {
     Latin,
 }
 
-/// A language the app names: its BCP-47 tag, English name, the code packs
-/// and the AI dictionary keep it under, and the scripts that write it.
+/// Language metadata shared by settings, packs, and the AI dictionary.
 ///
-/// The code is a pack's where one joins the language (`jp`, `zh`), else
-/// the tag; both Chinese scripts share `zh`.
+/// `code` is the pack key (`jp`, `zh`) or the tag; Chinese variants share `zh`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Language {
     pub tag: &'static str,

@@ -306,12 +306,10 @@ impl MareaderApp {
 }
 
 impl MareaderApp {
-    /// Headless knobs for `examples/shot.rs` and tests.
+    /// Applies headless shot and test options to app and session state.
     ///
-    /// The engine parses the keys that set what it holds, reading the session
-    /// they arrive at, so a shot, a query string and a command line all meet
-    /// one answer. What is left is each family's own: its widgets, its
-    /// popovers, and the splits its window has room for.
+    /// Engine-backed keys use the session parser; UI keys configure widgets,
+    /// popovers, and window layout.
     pub fn set_option(&mut self, key: &str, value: &str) -> Result<(), String> {
         self.reconcile_texts();
         if let Some(found) = mareader_engine::options::apply(&mut self.session, key, value) {

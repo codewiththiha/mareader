@@ -1,8 +1,6 @@
-//! The library's search: its field, what the page lists, and the card a choice
-//! lights.
+//! Query, suggestion-list, and selected-result state for library search.
 //!
-//! The bar draws the field and the suggestions; this is what they read and what
-//! a choice leaves behind, so a listing survives the frames that show it.
+//! The UI renders this listing and reports the reader's choice as an action.
 
 use std::rc::Rc;
 

@@ -41,9 +41,14 @@ impl Stretch {
             })
             .collect();
         let channels = channels.max(1);
+        let rate = if rate.is_finite() {
+            rate.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
         Self {
             channels,
-            rate: f64::from(rate).clamp(0.25, 4.0),
+            rate: f64::from(rate),
             window,
             hop,
             tolerance: (TOLERANCE * sr) as usize,
@@ -248,5 +253,15 @@ mod tests {
         let played = out.len() / 2;
         // Output frames times the speed is how far into the input it is.
         assert!((s.position() - played as f64 * 1.5).abs() < 1.0);
+    }
+
+    #[test]
+    fn non_finite_speed_uses_normal_rate() {
+        for rate in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut stretch = Stretch::new(8000, 1, rate);
+            assert_eq!(stretch.rate, 1.0);
+            let output = stretch.push(&vec![0.25; 8000]);
+            assert!(output.iter().all(|sample| sample.is_finite()));
+        }
     }
 }

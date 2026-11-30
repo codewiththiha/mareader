@@ -242,7 +242,7 @@ fn dodge_obstacles(
     let k = ctx.animate_bool_with_time(Id::new("dict-window-dodge"), dodging, secs);
     if let Some((home, aside)) = *f.evacuated {
         if k > 0.0 {
-            let e = k * k * (3.0 - 2.0 * k);
+            let e = crate::motion::smoothstep(k);
             *rect = Rect::from_min_max(home.min.lerp(aside.min, e), home.max.lerp(aside.max, e));
         } else if !dodging {
             *rect = home;

@@ -1,12 +1,7 @@
-//! A card's two faces, painted flat before the card turns them.
+//! Paints both flash-card faces before the card-turn animation.
 //!
-//! The front holds the word, as large as the card allows. The back holds
-//! all an AI wrote: the meaning, the word class, the synonyms and an
-//! example. When they crowd a small card, the text steps down in size and
-//! moves under the corner pills; past the smallest step it scrolls with the
-//! wheel, soft edges showing there is more. The band sits in the top right
-//! corner and, when the deck has no header, the time left in the top left
-//! and which card it is between.
+//! The front emphasizes the word; the back fits AI details by shrinking or
+//! scrolling text. Corner labels show deck and card status.
 
 use std::sync::Arc;
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds the Apple Intelligence helper into apps/mareader/helper (macOS 26).
-# Usage: SIGN_IDENTITY="Developer ID Application: …" tools/fm-helper.sh
+# Builds the macOS 26 Apple Intelligence helper.
+
+# Set SIGN_IDENTITY to the signing certificate before running.
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The helper must speak the protocol of the fm-bridge crate we link.

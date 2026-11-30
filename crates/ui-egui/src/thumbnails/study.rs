@@ -1,10 +1,7 @@
-//! Study mode in the page grid: how each locked page stands, and which
-//! batch's cards the reader faces.
+//! Shows study-lock and generation status in the page grid.
 //!
-//! A page whose cards are not ready is dimmed under a padlock; one whose
-//! cards the AI writes now glows too; one whose cards are ready keeps the
-//! padlock, undimmed. Pages that read freely show as they are. The batch
-//! whose deck the reader faces has an accent bar beside it.
+//! Pending pages dim, generating pages glow, and ready pages retain an
+//! undimmed lock; the active batch receives an accent bar.
 
 use std::f32::consts::PI;
 

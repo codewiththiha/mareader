@@ -1,9 +1,7 @@
-//! Study mode in the reader: batches gated by decks of their hard words, or
-//! in Reactive mode a recall of each shaded word clicked.
+//! Engine state for per-pane deck study and Reactive recalls.
 //!
-//! Each pane runs its own mode; a book's gate is saved with the book, so two
-//! panes on one book share it. Documents outside the library keep theirs for
-//! the session. See `docs/study-mode.md`.
+//! Library books persist their gates; external documents keep run state only
+//! for the session.
 
 pub mod backs;
 pub mod counts;

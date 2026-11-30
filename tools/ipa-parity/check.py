@@ -71,7 +71,10 @@ def ours(binary: str, tag: str, lines: list[str]) -> list[str]:
     text = "\n".join(lines) + "\n"
     run = subprocess.run([binary, tag], input=text, capture_output=True,
                          text=True, check=True)
-    return [normalise(line) for line in run.stdout.split("\n")[: len(lines)]]
+    output = run.stdout.splitlines()
+    if len(output) != len(lines):
+        raise RuntimeError(f"{tag}: expected {len(lines)} lines, got {len(output)}")
+    return [normalise(line) for line in output]
 
 
 def distance(a: str, b: str) -> int:

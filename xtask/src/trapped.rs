@@ -1,13 +1,7 @@
-//! `cargo xtask trapped`: no toolkit-free file hides in the front-end crate.
+//! `cargo xtask trapped` rejects toolkit-free files in the front end.
 //!
-//! A file belongs in the engine when it names no toolkit, and the gate says so
-//! outright: nothing may be left (`docs/architecture.md` section Layers). It
-//! counted against a committed number while the moves were still ahead; the
-//! number is gone with them. What may stay is allowlisted, and each of those
-//! is the front end's own: its root and its glyph table.
-//!
-//! Only `src/` counts. `tests/` and `examples/` are harnesses: a test binary's
-//! root names no toolkit and never will, and no engine should hold it.
+//! Only `src/` is scanned; tests and examples are harnesses. Explicitly
+//! allowlisted front-end files may remain outside the engine.
 
 use std::path::{Path, PathBuf};
 

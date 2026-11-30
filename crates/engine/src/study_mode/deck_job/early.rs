@@ -1,9 +1,7 @@
-//! An AI deck shown once half its backs are in ([`DeckJob::early`]).
+//! Publishes an AI deck once half its back-writing requests finish.
 //!
-//! The cards written so far go to the reader at once, their classes
-//! settled from the tagger and the AI only; the job writes on. Its whole
-//! deck comes later, and the open deck takes the cards it lacks
-//! (`Open::land`).
+//! Early cards use AI and tagger classes; the complete deck later fills gaps
+//! in the open run.
 
 use mareader_study::mode::Classes;
 

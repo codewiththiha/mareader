@@ -1,8 +1,6 @@
-//! What a walk's news lands: the books it found, the copies they owed, and the
-//! words for what changed.
+//! Applies worker results to the library model that started each scan.
 //!
-//! The worker walks and copies; this is what comes back, so a landing lands on
-//! a model that remembers the walk it came from.
+//! Results include discovered books, pending copies, and change notices.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

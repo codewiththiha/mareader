@@ -40,10 +40,19 @@ fn trimming_clips_and_drops_spans() {
     b.push("a", Emphasis::default());
     b.push(" b ", ITALIC);
     b.push("  ", ITALIC);
+    b.initial = 5;
+    b.ruby.push(Annotation {
+        range: 2..5,
+        text: "note".to_owned(),
+    });
+    b.combine.push(1..5);
     b.trim_end();
     assert_eq!(b.text, "a b");
     assert_eq!(b.spans.len(), 1);
     assert_eq!(b.spans.first().map(|s| s.range.clone()), Some(1..3));
+    assert_eq!(b.initial, 3);
+    assert_eq!(b.ruby.first().map(|a| a.range.clone()), Some(2..3));
+    assert_eq!(b.combine.first().cloned(), Some(1..3));
 }
 
 #[test]
@@ -93,6 +102,31 @@ fn cubic_bezier_matches_endpoints_and_monotonic_midpoint() {
     assert!((mid - 0.5).abs() < 0.02, "mid={mid}");
     assert!(Easing::EASE_IN.eval(0.5) < 0.4);
     assert!(Easing::EASE_OUT.eval(0.5) > 0.6);
+}
+
+#[test]
+fn non_finite_animation_time_is_inactive() {
+    use crate::anim::{AnimationSpec, Easing, KeyframeStop};
+    let anim = AnimationSpec {
+        duration_ms: 1000,
+        delay_ms: 0,
+        easing: Easing::Linear,
+        iterations: f32::INFINITY,
+        alternate: false,
+        reverse: false,
+        forwards: true,
+        stops: std::sync::Arc::from([KeyframeStop {
+            at: 0.0,
+            transform: None,
+            opacity: Some(0.5),
+            fill: None,
+        }]),
+    };
+    assert!(!anim.sample(f32::NAN).active);
+    assert!(!anim.sample(f32::INFINITY).active);
+    let distant = anim.sample(f32::MAX);
+    assert!(distant.active);
+    assert_eq!(distant.opacity, Some(0.5));
 }
 
 #[test]

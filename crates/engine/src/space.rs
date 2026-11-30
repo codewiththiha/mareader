@@ -1,9 +1,7 @@
-//! Space: every studied word across books, filtered, grouped and sorted.
+//! Filtered Space views of studied words and saved notes.
 //!
-//! [`view`] reads the library into rows for one [`Filter`]: the window keeps
-//! the filter, the session keeps the words. In [`Scope::Books`] a row is one
-//! book's sighting; [`Scope::Merged`] folds a word's sightings into one row.
-//! A word's status holds in every book, so each action acts on the word.
+//! [`view`] and [`notes`] turn library state into rows; [`Scope`] controls
+//! sighting grouping, while word status remains shared across books.
 
 mod csv;
 mod notes;
@@ -310,6 +308,10 @@ pub fn status_label(status: WordStatus) -> &'static str {
         WordStatus::Missed => "Missed",
     }
 }
+
+#[cfg(test)]
+#[path = "space/test_support.rs"]
+pub(super) mod test_support;
 
 #[cfg(test)]
 mod tests;

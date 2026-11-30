@@ -1,6 +1,4 @@
-# Usage: tools/exe-icons.ps1 PATH.exe
-# Fails unless the executable carries an icon resource. Without one,
-# Explorer, shortcuts and a pinned taskbar button show Windows' generic icon.
+# Usage: tools/exe-icons.ps1 PATH.exe; checks for an embedded Windows icon.
 param([Parameter(Mandatory)][string]$Exe)
 $ErrorActionPreference = 'Stop'
 Add-Type -Namespace Win32 -Name Shell -MemberDefinition @'

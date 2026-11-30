@@ -2,8 +2,9 @@ name: Installers
 # The id lets tools/ci.py find the run it dispatched.
 run-name: installers ${{ inputs.sha || github.ref_name }} ${{ inputs.id }}
 
-# Each platform's installers: built, installed, launched, removed there.
-# v* tags draft releases. See docs/packaging.md.
+# Build and smoke-test each platform's installers.
+
+# v* tags draft releases; see docs/packaging.md.
 on:
   workflow_dispatch:
     inputs:
@@ -103,8 +104,9 @@ jobs:
         run: |
           cargo packager --version 2>/dev/null | grep -q "$PACKAGER_VERSION" ||
             cargo install cargo-packager --locked --version "$PACKAGER_VERSION"
-      # Only Apple Silicon runs Apple Intelligence, and Xcode 26 builds it.
-      # ALSA's headers, for the narration's sound output.
+      # Apple Intelligence tests run only on Apple Silicon with Xcode 26.
+
+      # ALSA headers enable narration output on Linux.
       - name: Linux build headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libspeechd-dev libclang-dev

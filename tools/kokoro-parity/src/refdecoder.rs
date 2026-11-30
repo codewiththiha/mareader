@@ -64,9 +64,7 @@ fn scale_tensor(tensor: &Tensor, value: f32) -> Result<Tensor> {
     tensor.broadcast_mul(&scalar_like(tensor, value)?)
 }
 
-// ---------------------------------------------------------------------------
-// Upsample helper (for Metal compatibility)
-// ---------------------------------------------------------------------------
+// Metal-compatible nearest-neighbor upsampling helper.
 
 /// Repeats each step to `target_len`; nearest upsampling fails on Metal.
 fn upsample_1d_repeat(x: &Tensor, target_len: usize) -> Result<Tensor> {
@@ -221,9 +219,7 @@ fn istft_frame(magnitude: &[f32], phase: &[f32], n_fft: usize) -> Vec<f32> {
     frame
 }
 
-// ---------------------------------------------------------------------------
-// AdaINResBlock1 — ResBlock with AdaIN for the Generator
-// ---------------------------------------------------------------------------
+// Generator residual block with AdaIN.
 
 /// The generator's AdaIN ResBlock: two passes, each with its own alpha.
 struct AdaInResBlock1 {
@@ -315,8 +311,7 @@ impl AdaInResBlock1 {
 
     /// Snake1D activation: x + (1/α) * sin²(α * x)
     fn snake1d(x: &Tensor, alpha: &Tensor) -> Result<Tensor> {
-        // alpha: [1, channels, 1]
-        // x: [batch, channels, length]
+        // `alpha`: [1, channels, 1]; `x`: [batch, channels, length].
         let ax = x.broadcast_mul(alpha)?;
         let sin_sq = ax.sin()?.sqr()?;
         let one_over_alpha = alpha.recip()?;
@@ -342,9 +337,7 @@ impl AdaInResBlock1 {
     }
 }
 
-// ---------------------------------------------------------------------------
-// SineGen — Harmonic sine wave generation
-// ---------------------------------------------------------------------------
+// Harmonic sine-wave generation.
 
 /// Generates harmonic sine waves for excitation source.
 struct SineGen {
@@ -462,9 +455,7 @@ impl SineGen {
     }
 }
 
-// ---------------------------------------------------------------------------
-// SourceModuleHnNSF — Harmonic + noise source
-// ---------------------------------------------------------------------------
+// Harmonic and noise excitation source.
 
 /// Source module combining harmonic and noise sources.
 struct SourceModule {
@@ -512,9 +503,7 @@ impl SourceModule {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Cached Fourier transforms for harmonic processing
-// ---------------------------------------------------------------------------
+// Cached Fourier transforms for harmonic processing.
 
 /// Small-window STFT with cached bases and a reusable frame buffer.
 struct ConvStft {
@@ -687,9 +676,7 @@ impl ConvStft {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Generator — ISTFTNet generator with upsampling
-// ---------------------------------------------------------------------------
+// ISTFTNet generator with feature upsampling.
 
 /// ISTFTNet generator: upsamples features and applies iSTFT to produce audio.
 struct Generator {
@@ -938,9 +925,7 @@ impl Generator {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Decoder — Full ISTFTNet decoder
-// ---------------------------------------------------------------------------
+// Full ISTFTNet decoder.
 
 /// The full iSTFTNet decoder: aligned features, F0 and noise to audio.
 pub struct IstftDecoder {

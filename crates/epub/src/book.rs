@@ -172,6 +172,12 @@ impl Library for Shelf<'_> {
         bytes
     }
 
+    fn data_picture(&mut self, url: &str) -> Option<Arc<Picture>> {
+        let bytes = crate::href::data_url(url, self.read.budget)?;
+        self.read.budget -= bytes.len();
+        Picture::probe(bytes).ok().map(Arc::new)
+    }
+
     fn stylesheet(&mut self, path: &str) -> Option<Arc<Stylesheet>> {
         if let Some(known) = self.read.sheets.get(path) {
             return known.clone();

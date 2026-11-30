@@ -1,10 +1,7 @@
-//! The deck's place while it is made, and when it couldn't be.
+//! Shows AI deck-generation progress and recovery actions.
 //!
-//! While it is made, blank cards drift over the frost with the stage the
-//! deck is at beneath, and a line filled as far as the deck is made, as
-//! the corner toast's ring is. Once the AI has taken [`SLOW_SECS`] it says
-//! so and offers the dictionary. A failure offers the setup it lacks, or
-//! another try, then the dictionary and the pages before the gate.
+//! Slow jobs offer dictionary lookup; failures offer missing setup, retry,
+//! dictionary, or returning to pages before the gate.
 
 use egui::{Align, Id, Label, Rect, Response, RichText, Sense, Ui, Vec2, vec2};
 use mareader_engine::command::Command;

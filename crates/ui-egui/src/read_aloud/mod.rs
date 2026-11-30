@@ -85,7 +85,7 @@ impl Tint {
             true => ((now - self.since) / time).clamp(0.0, 1.0) as f32,
             false => 1.0,
         };
-        self.from.toward(&self.to, ease_in_out(k))
+        self.from.toward(&self.to, crate::motion::smoothstep(k))
     }
 }
 
@@ -287,12 +287,6 @@ impl ReadAloudUi {
             None => None,
         }
     }
-}
-
-/// Slow, quick, then slow: for things changing shape.
-fn ease_in_out(k: f32) -> f32 {
-    let k = k.clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
 }
 
 /// Fast at first, then settling: for things arriving.

@@ -1,8 +1,6 @@
-//! The looks, the page's geometry and the text's, one key each.
+//! Parses appearance options into commands, presets, and labels.
 //!
-//! Every key here writes a setting by its dotted path, so a new dial needs no
-//! new command. Two read the looks as they stand and write what they find:
-//! `save_preset` keeps them as a preset, `label` writes three fields at once.
+//! Options that save derived values read the current session.
 
 use mareader_appearance::{BaseMode, NoiseMode, TextureMode, builtin_presets};
 use mareader_settings::{

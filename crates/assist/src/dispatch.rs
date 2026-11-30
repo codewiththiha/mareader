@@ -1,16 +1,7 @@
-//! The one way every AI job runs: routed, queued, retried, reported.
+//! Routes AI jobs through ordered models, shared queues, and retry policy.
 //!
-//! A job names its task and the class the reader gave it, which sets its
-//! place in line and its retry. Its route is the models it may ask: its own,
-//! then the backups. Every job falls through to the next model:
-//!
-//! | Failure | More models left | Last model |
-//! |---|---|---|
-//! | Unreadable answer | Re-asked on the same model | Same |
-//! | Busy, offline, slow, keys rejected | Next model at once | Class's waits |
-//! | 15 s in line, Right away only | Next model | Waits its turn |
-//!
-//! Other classes wait their turn in line, however long.
+//! Unreadable answers retry on the same model; transient failures may advance
+//! to backups, with wait behavior selected by the task's class.
 
 use std::future::Future;
 use std::sync::{Arc, Mutex};
@@ -229,11 +220,10 @@ impl Dispatch<'_> {
         start(self.rt, self.waker, job)
     }
 
-    /// Many requests under one place on a model, as the organizer makes.
+    /// Runs multiple requests under one queued model seat.
     ///
-    /// The flow asks through a lane that steps aside between requests when
-    /// a job the reader waits on is in line, and moves down `route` when a
-    /// model fails. No route: no model is asked.
+    /// The lane yields between requests for waiting reader jobs and advances
+    /// through `route` on model failure; an empty route asks no model.
     pub fn flow<O, P, F, Fut>(
         &self,
         who: impl Into<Asker>,

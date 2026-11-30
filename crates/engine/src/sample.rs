@@ -1,8 +1,7 @@
-//! Documents made in memory, so a test can read one without a file.
+//! In-memory documents for tests that need an opened `DocId` or handle.
 //!
-//! A `DocId` comes only from opening, and opening is asynchronous; a test that
-//! needs a handle should not wait on a worker to get one. The sample itself is
-//! drawn by `mareader-pdf`, so nothing here makes a pixel.
+//! Samples come from `mareader-pdf`; opening is synchronous here and performs
+//! no rendering.
 
 use std::sync::Arc;
 

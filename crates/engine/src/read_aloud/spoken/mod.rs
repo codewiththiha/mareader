@@ -1,8 +1,7 @@
-//! One book said in one pane: its state, and how it is opened and set.
+//! Read-aloud state and controls for one book in one pane.
 //!
-//! The front end opens one, ticks it each frame, and asks what it shows. It
-//! names no window type: a `Waker` asks for frames from workers, `Stand` says
-//! where the book is open, and `Panes` turns and lights that pane.
+//! The front end supplies `Waker`, `Stand`, and `Panes` ports; this module
+//! ticks playback and reports its current view without naming a window.
 
 use std::collections::VecDeque;
 use std::sync::Arc;

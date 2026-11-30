@@ -1,9 +1,7 @@
-//! A skill's answer, in a card pointing at the text it was asked about.
+//! Displays an unsaved skill answer anchored to its source text.
 //!
-//! The card is plain: the skill's name, the answer, who gave it. It rides
-//! its page as AI cards do and hides while its place is scrolled away; it
-//! is never saved. Its width follows the text, so a short answer stays
-//! small and a long one reads in fewer lines. See `docs/selection-ai.md`.
+//! The card hides offscreen and sizes to its text; `docs/selection-ai.md`
+//! describes selection-skill behavior.
 
 use egui::{Align, Context, Id, Layout, Margin, Rect, RichText, ScrollArea, Ui, vec2};
 use mareader_engine::command::Command;

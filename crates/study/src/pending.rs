@@ -1,8 +1,7 @@
-//! An answer on its way, as the engine sees every AI job, and who answers.
+//! Engine-facing lifecycle contract shared by asynchronous AI jobs.
 //!
-//! The engine holds a [`Pending`] and asks it for news each frame: what has
-//! come so far, then the end. Dropping it cancels the job. The AI service
-//! implements it; the engine never names the service.
+//! Jobs yield partial and final news; dropping a [`Pending`] cancels work,
+//! keeping engine code independent of the AI service.
 
 use std::sync::Arc;
 

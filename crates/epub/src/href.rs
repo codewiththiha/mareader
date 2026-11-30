@@ -33,20 +33,45 @@ pub(crate) fn resolve(base: &str, href: &str) -> Option<String> {
     (!parts.is_empty()).then(|| format!("/{}", parts.join("/")))
 }
 
-/// The bytes a `data:` URL holds, base64 or percent-encoded.
-pub(crate) fn data_url(url: &str) -> Option<Vec<u8>> {
+/// The bytes a `data:` URL holds, bounded by the picture budget.
+pub(crate) fn data_url(url: &str, limit: usize) -> Option<Vec<u8>> {
     let rest = url.trim().strip_prefix("data:")?;
     let (meta, body) = rest.split_once(',')?;
     if meta.trim_end().to_ascii_lowercase().ends_with(";base64") {
-        base64(body)
+        base64(body, limit)
     } else {
-        Some(percent_decode(body).into_bytes())
+        percent_bytes(body, limit)
     }
 }
 
+fn percent_bytes(s: &str, limit: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len().min(limit));
+    let bytes = s.as_bytes();
+    let hex = |b: u8| (b as char).to_digit(16).and_then(|n| u8::try_from(n).ok());
+    let mut i = 0;
+    while let Some(&byte) = bytes.get(i) {
+        let decoded = if byte == b'%'
+            && let (Some(hi), Some(lo)) = (
+                bytes.get(i + 1).and_then(|b| hex(*b)),
+                bytes.get(i + 2).and_then(|b| hex(*b)),
+            ) {
+            i += 3;
+            (hi << 4) | lo
+        } else {
+            i += 1;
+            byte
+        };
+        if out.len() >= limit {
+            return None;
+        }
+        out.push(decoded);
+    }
+    Some(out)
+}
+
 /// Standard or URL-safe base64; whitespace is skipped, padding ends it.
-fn base64(s: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+fn base64(s: &str, limit: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity((s.len() / 4 * 3).min(limit));
     let (mut acc, mut bits) = (0u32, 0u32);
     for c in s.bytes() {
         let v = match c {
@@ -63,6 +88,9 @@ fn base64(s: &str) -> Option<Vec<u8>> {
         bits += 6;
         if bits >= 8 {
             bits -= 8;
+            if out.len() >= limit {
+                return None;
+            }
             out.push(((acc >> bits) & 0xff) as u8);
             acc &= (1 << bits) - 1;
         }
@@ -97,7 +125,7 @@ pub(crate) fn percent_decode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{data_url, resolve};
 
     #[test]
     fn relative_links_resolve_against_the_chapter() {
@@ -107,6 +135,20 @@ mod tests {
         assert_eq!(r("./b%20c.jpg#x").as_deref(), Some("/OEBPS/text/b c.jpg"));
         assert_eq!(r("/cover.jpg").as_deref(), Some("/cover.jpg"));
         assert_eq!(r("../../../../x.png").as_deref(), Some("/x.png"));
+    }
+
+    #[test]
+    fn data_pictures_preserve_bytes_and_obey_the_budget() {
+        assert_eq!(
+            data_url("data:image/png,%ff%00A", 3),
+            Some(vec![255, 0, b'A'])
+        );
+        assert_eq!(data_url("data:image/png,%ff%00A", 2), None);
+        assert_eq!(
+            data_url("data:image/png;base64,AQID", 3),
+            Some(vec![1, 2, 3])
+        );
+        assert_eq!(data_url("data:image/png;base64,AQID", 2), None);
     }
 
     #[test]

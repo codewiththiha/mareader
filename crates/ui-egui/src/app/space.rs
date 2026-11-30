@@ -37,12 +37,9 @@ impl MareaderApp {
     }
 }
 
-/// Space's keys a shot or a test sets by name.
+/// Shot/test keys for route, Space room, and card/list view.
 ///
-/// `route=space` (or `library`, `dictionary`, `reader`) shows that page;
-/// `space=hub|words|notes` shows Space at that room; `space_view=cards`
-/// draws the words as cards. Made-up words and notes to fill it come from
-/// the engine's `words=demo` and `marks=demo`.
+/// Seed demo content with `words=demo` and `marks=demo`.
 pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<Result<(), String>> {
     let route = match (key, value) {
         ("route", "space") => Route::Space,

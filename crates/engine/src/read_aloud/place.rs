@@ -1,8 +1,7 @@
-//! Where a book stands while it is read, and the panes that show it.
+//! Pane/document snapshots and navigation ports for read-aloud.
 //!
-//! A reader below the front end names no window type, so the pane a book is
-//! open in arrives as a value, and turning or lighting a pane is asked of
-//! whatever the front end offers.
+//! The UI supplies pane state and handles turn/highlight requests through
+//! `Panes`, keeping this reader toolkit-independent.
 
 use std::ops::Range;
 use std::sync::Arc;

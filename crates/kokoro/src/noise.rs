@@ -23,18 +23,6 @@ impl Noise {
         Self { gain, ..self }
     }
 
-    /// A seed drawn from token ids, so equal input gives equal sound.
-    pub(crate) fn seed_for(ids: &[u32]) -> u64 {
-        ids.iter().fold(0xCBF2_9CE4_8422_2325u64, |h, &id| {
-            (h ^ u64::from(id)).wrapping_mul(0x0100_0000_01B3)
-        })
-    }
-
-    /// Uniform in `(0, 1]`, never zero so the log stays finite.
-    fn unit(&mut self) -> f64 {
-        ((noise::next(&mut self.state) >> 11) as f64 + 1.0) / (1u64 << 53) as f64
-    }
-
     /// `out` filled as calls to `normal` would, the maths across cores.
     pub(crate) fn fill_normal(&mut self, out: &mut [f32]) {
         let gain = self.gain;
@@ -48,7 +36,7 @@ impl Noise {
             rest = tail;
         }
         let paired = rest.len() / 2 * 2;
-        let units: Vec<f64> = (0..paired).map(|_| self.unit()).collect();
+        let units: Vec<f64> = (0..paired).map(|_| noise::unit(&mut self.state)).collect();
         let (pairs, odd) = rest.split_at_mut(paired);
         crate::fast::by_rows(pairs, 2, |i, pair| {
             let (Some(u), Some(w), [cos, sin]) = (units.get(2 * i), units.get(2 * i + 1), pair)
@@ -70,8 +58,8 @@ impl Noise {
         if let Some(v) = self.spare.take() {
             return v * self.gain;
         }
-        let radius = (-2.0 * self.unit().ln()).sqrt();
-        let angle = std::f64::consts::TAU * self.unit();
+        let radius = (-2.0 * noise::unit(&mut self.state).ln()).sqrt();
+        let angle = std::f64::consts::TAU * noise::unit(&mut self.state);
         self.spare = Some((radius * angle.sin()) as f32);
         (radius * angle.cos()) as f32 * self.gain
     }
@@ -96,7 +84,7 @@ mod tests {
             })
             .collect();
         assert_eq!(a, b);
-        let mut n = Noise::new(Noise::seed_for(&[1, 2, 3]));
+        let mut n = Noise::new(noise::seed(&[1, 2, 3]));
         let draws: Vec<f64> = (0..20_000).map(|_| f64::from(n.normal())).collect();
         let mean = draws.iter().sum::<f64>() / draws.len() as f64;
         let var = draws.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / draws.len() as f64;

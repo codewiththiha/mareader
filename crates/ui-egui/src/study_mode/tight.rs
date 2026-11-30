@@ -1,10 +1,7 @@
-//! The deck in a short or narrow pane: how its height is shared.
+//! Chooses roomy or compact deck layout for constrained panes.
 //!
-//! A pane tall and wide enough keeps the roomy deck, its card shrinking a
-//! little first. Shorter or narrower, the deck turns compact: the row over
-//! the card goes, the time left and the count move onto the card, the steps
-//! onto its edges, and the card is as tall as its longest back wants, as
-//! far as the pane allows. Shorter still, the compact deck scrolls.
+//! Compact mode moves controls onto the card and bounds its height; very
+//! short panes scroll.
 
 use egui::{Context, Id};
 use mareader_workspace::PaneId;

@@ -1,8 +1,6 @@
-//! What a folder walk keeps between frames: the walk on its way, the work
-//! waiting on the worker, and the folders no walk enters.
+//! State for asynchronous folder scans and their queued work.
 //!
-//! The walking itself runs on the library's worker. This is the state that
-//! answers it, so a walk's news lands on a model that remembers the walk.
+//! Worker results return to the model that retains each walk's context.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;

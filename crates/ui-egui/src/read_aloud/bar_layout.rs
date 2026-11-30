@@ -8,7 +8,7 @@ use mareader_settings::ReadAloudSettings;
 use super::bar::{Motion, Placement};
 use super::control::Fit;
 use super::orb::orb_rect;
-use super::{Shape, Stage, card, control, ease_in_out};
+use super::{Shape, Stage, card, control};
 
 /// Computes the bar rect after toast dodging and bottom-only parking.
 pub(super) fn place_bar(
@@ -46,7 +46,7 @@ pub(super) fn place_bar(
     let dodging = toasts_in_way.is_some();
     let dodge_k = ctx.animate_bool_with_time(Id::new("read-aloud-toast-dodge"), dodging, m.morph);
     if let Some(dodged) = shape.dodge_toast {
-        width = card::lerp(width, dodged, ease_in_out(dodge_k));
+        width = card::lerp(width, dodged, crate::motion::smoothstep(dodge_k));
         rect = Rect::from_min_size(
             egui::pos2(m.at.x - width / 2.0, bottom - height),
             egui::vec2(width, height),

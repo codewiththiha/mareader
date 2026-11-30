@@ -1,5 +1,6 @@
 //! SVG pictures: sized from the root tag, drawn by resvg when shown.
 use std::borrow::Cow;
+use std::io::Read;
 use std::sync::{Arc, OnceLock};
 
 use resvg::tiny_skia;
@@ -14,6 +15,10 @@ pub type Links = Vec<(String, Arc<Vec<u8>>)>;
 const HEAD: usize = 64 << 10;
 /// What SVG sizes itself as when it says nothing, as HTML does.
 const DEFAULT_SIZE: (f32, f32) = (300.0, 150.0);
+/// Maximum linked images kept per SVG, matching EPUB capture's bound.
+const MAX_LINKS: usize = 64;
+/// Maximum SVG bytes after inflation, matching inline EPUB SVG capture.
+const MAX_SVG_BYTES: usize = 8 << 20;
 
 /// Whether `data` is SVG markup, plain or gzipped.
 pub fn is_svg(data: &[u8]) -> bool {
@@ -22,12 +27,11 @@ pub fn is_svg(data: &[u8]) -> bool {
 
 /// The CSS pixel size `data`'s root tag asks for; `None` if not SVG.
 pub fn size(data: &[u8]) -> Option<(f32, f32)> {
+    let data = bounded_svg(data)?;
     if data.starts_with(&[0x1f, 0x8b]) {
-        // Gzipped: only a full read knows its size.
-        let tree = usvg::Tree::from_data(data, &plain()).ok()?;
-        return Some((tree.size().width(), tree.size().height()));
+        return None;
     }
-    let text = head(data);
+    let text = head(data.as_ref());
     let tag = root(&text)?;
     let attrs = attributes(tag);
     let get = |name: &str| attrs.iter().find(|(n, _)| *n == name).map(|(_, v)| *v);
@@ -53,15 +57,72 @@ pub fn size(data: &[u8]) -> Option<(f32, f32)> {
 pub fn links(data: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(data);
     let mut out: Vec<String> = Vec::new();
-    for (name, value) in attributes(&text) {
-        let value = value.trim();
-        let outside = !value.starts_with('#') && !value.starts_with("data:");
-        let local = !value.contains("://");
-        if name.ends_with("href") && outside && local && !out.iter().any(|o| o == value) {
-            out.push(value.to_owned());
+    let mut rest = text.as_ref();
+    while out.len() < MAX_LINKS
+        && let Some(at) = rest.find('<')
+    {
+        rest = rest.get(at + 1..).unwrap_or_default();
+        if let Some(comment) = rest.strip_prefix("!--") {
+            rest = comment
+                .find("-->")
+                .and_then(|end| comment.get(end + 3..))
+                .unwrap_or_default();
+            continue;
         }
+        if rest.starts_with('/') || rest.starts_with('!') || rest.starts_with('?') {
+            continue;
+        }
+        let Some(end) = tag_end(rest) else {
+            break;
+        };
+        let Some(tag) = rest.get(..end) else {
+            break;
+        };
+        let name_end = tag.find(char::is_whitespace).unwrap_or(tag.len());
+        let name = tag.get(..name_end).unwrap_or_default();
+        if name.rsplit(':').next() == Some("image") {
+            for (attr, value) in attributes(tag.get(name_end..).unwrap_or_default()) {
+                let value = value.trim();
+                let outside = !value.starts_with('#') && !value.starts_with("data:");
+                let local = !value.contains("://");
+                if attr.ends_with("href") && outside && local && !out.iter().any(|o| o == value) {
+                    out.push(value.to_owned());
+                }
+            }
+        }
+        rest = rest.get(end + 1..).unwrap_or_default();
     }
     out
+}
+
+/// Bounds SVGZ expansion before any usvg parser sees the bytes.
+fn bounded_svg(data: &[u8]) -> Option<Cow<'_, [u8]>> {
+    if !data.starts_with(&[0x1f, 0x8b]) {
+        return (data.len() <= MAX_SVG_BYTES).then_some(Cow::Borrowed(data));
+    }
+    let decoder = flate2::read::GzDecoder::new(data);
+    let mut decoded = Vec::new();
+    decoder
+        .take((MAX_SVG_BYTES + 1) as u64)
+        .read_to_end(&mut decoded)
+        .ok()?;
+    if decoded.len() > MAX_SVG_BYTES || decoded.starts_with(&[0x1f, 0x8b]) {
+        return None;
+    }
+    Some(Cow::Owned(decoded))
+}
+
+/// Keeps data-URL images on the same bounded SVGZ path as top-level files.
+fn bounded_data_resolver() -> usvg::ImageHrefDataResolverFn<'static> {
+    let default = ImageHrefResolver::default_data_resolver();
+    Box::new(move |mime, data, options| {
+        let bounded = bounded_svg(&data)?;
+        let data = match bounded {
+            Cow::Borrowed(_) => data,
+            Cow::Owned(bytes) => Arc::new(bytes),
+        };
+        default(mime, data, options)
+    })
 }
 
 /// A standalone SVG fitted to `side` pixels on its long edge.
@@ -71,18 +132,19 @@ pub fn raster_svg(data: &[u8], side: u32) -> Option<image::RgbaImage> {
 
 /// `data` drawn to fit `side` pixels on its long edge, in straight alpha.
 pub(crate) fn render(data: &[u8], links: &Links, side: u32) -> Option<image::RgbaImage> {
+    let data = bounded_svg(data)?;
     let resolve_string = Box::new(|href: &str, _: &usvg::Options| {
         let (_, bytes) = links.iter().find(|(h, _)| h == href.trim())?;
         kind(bytes)
     });
     let opts = usvg::Options {
         image_href_resolver: ImageHrefResolver {
-            resolve_data: ImageHrefResolver::default_data_resolver(),
+            resolve_data: bounded_data_resolver(),
             resolve_string,
         },
         ..plain()
     };
-    let tree = usvg::Tree::from_data(&sized(data), &opts).ok()?;
+    let tree = usvg::Tree::from_data(&sized(data.as_ref()), &opts).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
     let scale = side as f32 / w.max(h).max(1e-3);
     let px = |v: f32| (v * scale).round().clamp(1.0, side.max(1) as f32) as u32;
@@ -154,9 +216,12 @@ fn kind(bytes: &Arc<Vec<u8>>) -> Option<ImageKind> {
         [0xff, 0xd8, ..] => Some(ImageKind::JPEG(data)),
         [b'G', b'I', b'F', _] => Some(ImageKind::GIF(data)),
         [b'R', b'I', b'F', b'F'] => Some(ImageKind::WEBP(data)),
-        _ if is_svg(bytes) => usvg::Tree::from_data(bytes, &plain())
-            .ok()
-            .map(ImageKind::SVG),
+        _ if is_svg(bytes) => {
+            let data = bounded_svg(bytes)?;
+            usvg::Tree::from_data(data.as_ref(), &plain())
+                .ok()
+                .map(ImageKind::SVG)
+        }
         _ => None,
     }
 }
@@ -289,6 +354,33 @@ mod tests {
         <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' width='8em'>\
         <circle cx='10' cy='10' r='8' fill='black'/></svg>";
 
+    fn gzip(bytes: &[u8]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(bytes).expect("write gzip");
+        encoder.finish().expect("finish gzip")
+    }
+
+    #[test]
+    fn svgz_is_inflated_with_a_hard_limit() {
+        let svg = b"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='4'/>";
+        assert_eq!(size(&gzip(svg)), Some((8.0, 4.0)));
+        let bomb = gzip(&vec![b'x'; MAX_SVG_BYTES + 1]);
+        assert!(bounded_svg(&bomb).is_none());
+        assert_eq!(size(&bomb), None);
+        assert!(render(&bomb, &Links::new(), 64).is_none());
+        let resolve = bounded_data_resolver();
+        assert!(resolve("image/svg+xml", Arc::new(gzip(svg)), &plain()).is_some());
+        assert!(resolve("image/svg+xml", Arc::new(bomb), &plain()).is_none());
+    }
+
+    #[test]
+    fn nested_svgz_is_rejected() {
+        let compressed = gzip(b"<svg width='1' height='1'/>");
+        let nested = gzip(&compressed);
+        assert!(bounded_svg(&nested).is_none());
+    }
+
     #[test]
     fn the_root_tag_sets_the_size() {
         assert!(is_svg(RING.as_bytes()));
@@ -303,10 +395,21 @@ mod tests {
 
     #[test]
     fn only_outside_images_are_links() {
-        let doc = b"<svg><use href='#a'/><image xlink:href=\"../i/a.png\"/>\
+        let doc =
+            b"<svg><!-- <image href='../comment.png'/> --><use href='#a'/><a href='../page.xhtml'/><image xlink:href=\"../i/a.png\"/>\
             <image href='data:image/png;base64,AA'/><image href='https://x/y.png'/>\
             <image href='../i/a.png'/></svg>";
         assert_eq!(links(doc), ["../i/a.png"]);
+    }
+
+    #[test]
+    fn linked_images_are_bounded() {
+        let mut doc = String::from("<svg>");
+        for n in 0..(MAX_LINKS + 10) {
+            doc.push_str(&format!("<image href='i{n}.png'/>"));
+        }
+        doc.push_str("</svg>");
+        assert_eq!(links(doc.as_bytes()).len(), MAX_LINKS);
     }
 
     #[test]

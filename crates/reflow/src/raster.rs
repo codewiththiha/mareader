@@ -103,7 +103,7 @@ impl Flow {
     pub fn render(&self, page: usize, scale: f32, region: Region) -> Option<Pixels> {
         let pieces = self.pages.get(page)?;
         let [_, _, w, h] = region;
-        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || scale.is_nan() || scale <= 0.0 {
+        if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE || !scale.is_finite() || scale <= 0.0 {
             return None;
         }
         let origin = self.origin(page);
@@ -113,6 +113,9 @@ impl Flow {
         let fixed = self.fixed(page);
         let layers = fixed.map_or(&[][..], |f| f.layers.as_slice());
         let scale = scale * self.fit(page);
+        if !scale.is_finite() || scale <= 0.0 {
+            return None;
+        }
         catch_unwind(AssertUnwindSafe(|| {
             let decos = self.decos.get(page).map_or(&[][..], Vec::as_slice);
             self.draw((pieces, decos, layers), (scale, origin, turn), region)
@@ -1570,6 +1573,7 @@ mod tests {
         assert!(f.render(9, 1.0, [0, 0, 10, 10]).is_none());
         assert!(f.render(0, 1.0, [0, 0, 0, 10]).is_none());
         assert!(f.render(0, f32::NAN, [0, 0, 10, 10]).is_none());
+        assert!(f.render(0, f32::INFINITY, [0, 0, 10, 10]).is_none());
     }
 
     #[test]

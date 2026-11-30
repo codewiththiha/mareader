@@ -143,3 +143,41 @@ async fn read(sock: &mut tokio::net::TcpStream) -> Option<Seen> {
 
 /// The answer `quick` gets, in JSON.
 pub const QUICK: &str = r#"{"pos":"adjective","meaning":"Fast.","synonyms":["swift","rapid"],"usages":["Be quick.","A quick look."]}"#;
+
+/// Starts the scripted server on a runtime kept alive by the caller.
+pub fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let server = rt.block_on(Server::start(answers));
+    (rt, server)
+}
+
+/// Polls a predicate for ten seconds, checking every ten milliseconds.
+pub fn until(done: impl Fn() -> bool) {
+    let start = std::time::Instant::now();
+    while !done() {
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(10),
+            "never happened"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Polls for a value for thirty seconds, checking every ten milliseconds.
+pub fn answer<T>(mut take: impl FnMut() -> Option<T>) -> T {
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(value) = take() {
+            return value;
+        }
+        assert!(
+            start.elapsed() < std::time::Duration::from_secs(30),
+            "no answer"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}

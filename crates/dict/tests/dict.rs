@@ -2,10 +2,13 @@
 #![cfg(not(target_arch = "wasm32"))]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod common;
+
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use common::ask;
 use mareader_dict::{
     Dictionaries, PACKS, Pack, Pair, Query, Reply, Saved, State, WordMatch, build, db_file,
 };
@@ -39,15 +42,6 @@ fn shelf() -> (tempfile::TempDir, Dictionaries) {
         .unwrap();
     dicts.set_inline(true);
     (dir, dicts)
-}
-
-fn ask(dicts: &mut Dictionaries, query: Query) -> Reply {
-    let ticket = dicts.ask(query);
-    let (_, mut replies) = dicts.poll();
-    assert_eq!(replies.len(), 1);
-    let reply = replies.remove(0);
-    assert_eq!(reply.ticket, ticket);
-    reply
 }
 
 fn look_up(word: &str, to: Option<&str>) -> Query {

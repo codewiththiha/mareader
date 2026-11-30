@@ -273,7 +273,7 @@ impl Ticker {
         let painter = ui.painter().with_clip_rect(area.expand2(vec2(0.0, 2.0)));
         let y = area.center().y - galley.size().y / 2.0;
         if let Some((old, x, since)) = &self.gone {
-            let k = ease(rise(*since));
+            let k = crate::motion::smoothstep(rise(*since));
             let at = pos2(area.left() - x, y - 10.0 * k);
             let fade = show * (1.0 - k);
             painter.add(TextShape::new(at, old.clone(), t.ink).with_opacity_factor(fade));
@@ -281,7 +281,7 @@ impl Ticker {
                 self.gone = None;
             }
         }
-        let k = ease(rise(self.since));
+        let k = crate::motion::smoothstep(rise(self.since));
         let at = pos2(area.left() - self.x, y + 10.0 * (1.0 - k));
         painter.add(TextShape::new(at, galley.clone(), t.ink).with_opacity_factor(show * k));
         // Words beyond the edges melt into the card.
@@ -353,12 +353,6 @@ fn side_fade(ui: &Ui, rect: Rect, fill: Color32, left: bool) {
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
     ui.painter().add(mesh);
-}
-
-/// Slow, quick, then slow.
-fn ease(k: f32) -> f32 {
-    let k = k.clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
 }
 
 /// A cover drawn for a book with none: the look's wash and headphones.

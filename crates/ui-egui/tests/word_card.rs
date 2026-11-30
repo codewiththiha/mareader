@@ -7,7 +7,6 @@ use std::sync::Arc;
 use egui::Pos2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use mareader_dict::{PACKS, build, db_file};
 use mareader_engine::command::Command;
 use mareader_engine::documents::OpenRequest;
 use mareader_settings::CefrLevel;
@@ -20,22 +19,9 @@ use parquet::file::properties::WriterProperties;
 use parquet::file::writer::SerializedFileWriter;
 use parquet::schema::parser::parse_message_type;
 
-use crate::common::{click_at, find, go_to, page};
+use crate::common::{click_at, find, go_to, page, select_text};
 
 type H = Harness<'static, MareaderApp>;
-
-fn shelf() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().expect("a temporary folder");
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dict/tests/fixtures");
-    for (file, id) in [
-        ("en-my.parquet", "mcfnlp-en-my"),
-        ("en-fr.parquet", "wiktionary-en-fr"),
-    ] {
-        let pack = PACKS.iter().find(|p| p.id == id).expect("a pack on offer");
-        build(&fixtures.join(file), &db_file(dir.path(), pack)).expect("a fixture converts");
-    }
-    dir
-}
 
 fn reader(dir: &Path) -> H {
     let mut app = MareaderApp::default();
@@ -59,21 +45,11 @@ fn reader(dir: &Path) -> H {
     h
 }
 
-fn select(h: &mut H, text: &str) {
-    let pane = h.state().active_pane();
-    h.state_mut().queue(Sent::Engine(Command::SelectText {
-        pane,
-        page: 0,
-        text: text.to_owned(),
-    }));
-    h.run();
-}
-
 #[test]
 fn card_switches_tabs_in_place_swaps_languages_and_opens_word_list() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     assert_eq!(h.state().dict().card_word(), Some("quick"));
@@ -120,13 +96,13 @@ fn card_switches_tabs_in_place_swaps_languages_and_opens_word_list() {
 
 #[test]
 fn multi_entry_card_pages_with_arrows() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
     let md = OpenRequest::bytes(b"Run fast in the light.".to_vec(), "note.md");
     h.state_mut().queue(Sent::Engine(Command::Open(md)));
     h.run_steps(4);
     h.run();
-    select(&mut h, "Run");
+    select_text(&mut h, "Run");
     h.get_by_label("Look up").click();
     h.run();
     assert_eq!(h.state().dict().card_word(), Some("Run"));
@@ -141,9 +117,9 @@ fn multi_entry_card_pages_with_arrows() {
 
 #[test]
 fn ai_card_switches_to_dictionary_and_pursues() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("AI Dictionary").click();
     h.run();
     assert_eq!(h.state().study().card_word(), Some("quick"));
@@ -234,11 +210,11 @@ fn cefr_shelf() -> tempfile::TempDir {
 
 #[test]
 fn card_hides_tabs_when_one_side_lacks_data_and_offers_empty_actions() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let path = dir.path().to_string_lossy().into_owned();
     // Without AI, Dictionary card hides the tab switcher.
     let mut no_ai = reader_with(&[("dictionaries", path.as_str()), ("explain", "none")]);
-    select(&mut no_ai, "quick");
+    select_text(&mut no_ai, "quick");
     no_ai.get_by_label("Look up").click();
     no_ai.run();
     assert_eq!(no_ai.state().dict().card_word(), Some("quick"));
@@ -246,7 +222,7 @@ fn card_hides_tabs_when_one_side_lacks_data_and_offers_empty_actions() {
 
     // With AI and two packs, a missing entry hides tabs and offers CTAs.
     let mut h = reader_with(&[("dictionaries", path.as_str()), ("explain", "canned")]);
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label("Look up").click();
     h.run();
     assert!(h.query_by_label("AI in context").is_none());
@@ -272,7 +248,7 @@ fn card_hides_tabs_when_one_side_lacks_data_and_offers_empty_actions() {
 
 #[test]
 fn hover_card_switched_to_ai_tracks_scroll_and_aligns_meta_row() {
-    let packs = shelf();
+    let packs = crate::dictionary::shelf();
     let words = cefr_shelf();
     let packs_s = packs.path().to_string_lossy().into_owned();
     let words_s = words.path().to_string_lossy().into_owned();
@@ -328,9 +304,9 @@ fn hover_card_switched_to_ai_tracks_scroll_and_aligns_meta_row() {
 
 #[test]
 fn selected_dictionary_tracks_scroll_and_closes_offscreen() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick brown");
+    select_text(&mut h, "quick brown");
     h.get_by_label("Look up").click();
     h.run();
     let (card, anchor) = h.state().dict().card_place().expect("lookup shown");
@@ -355,9 +331,9 @@ fn selected_dictionary_tracks_scroll_and_closes_offscreen() {
 
 #[test]
 fn dictionary_anchor_survives_round_trip_through_ai_tab() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     h.get_by_label("AI in context").click();
@@ -384,9 +360,9 @@ fn dictionary_anchor_survives_round_trip_through_ai_tab() {
 
 #[test]
 fn ai_origin_dictionary_tracks_its_mark() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("AI Dictionary").click();
     h.run();
     let tab = h
@@ -416,7 +392,7 @@ fn ai_origin_dictionary_tracks_its_mark() {
 
 #[test]
 fn selected_book_word_tracks_reflow() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let path = dir.path().to_string_lossy().into_owned();
     let mut h = reader_with(&[("dictionaries", &path), ("epub", "sample:2")]);
     let pane = h.state().active_pane();
@@ -453,7 +429,7 @@ fn selected_book_word_tracks_reflow() {
 
 #[test]
 fn word_card_fits_a_narrow_pane_in_both_tabs() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
     h.set_size(egui::vec2(320.0, 700.0));
     h.run_steps(5);
@@ -461,7 +437,7 @@ fn word_card_fits_a_narrow_pane_in_both_tabs() {
     h.state_mut().queue(Sent::Engine(Command::Open(md)));
     h.run_steps(5);
     h.run();
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     let card = h.state().dict().card_place().expect("narrow card").0;
@@ -478,9 +454,9 @@ fn word_card_fits_a_narrow_pane_in_both_tabs() {
 
 #[test]
 fn replacing_a_document_does_not_attach_the_old_lookup() {
-    let dir = shelf();
+    let dir = crate::dictionary::shelf();
     let mut h = reader(dir.path());
-    select(&mut h, "quick");
+    select_text(&mut h, "quick");
     h.get_by_label("Look up").click();
     h.run();
     let md = OpenRequest::bytes(b"Another quick sentence.".to_vec(), "new.md");

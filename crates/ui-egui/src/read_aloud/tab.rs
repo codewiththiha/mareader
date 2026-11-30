@@ -1,14 +1,11 @@
-//! The player's tab: a toast's words grown out of the pill's top in egui.
+//! Paints the read-aloud tab joined visually to its toast pill.
 //!
-//! It is one body with the pill: the same fill and edge, a concave curve
-//! where the two meet, the pill's top edge hidden under the join, and its
-//! shadow cast before the pill's fill so none falls across the seam.
+//! Shared fill, a concave seam, and shadow ordering make them read as one body.
 
 use std::f32::consts::FRAC_PI_2;
 
 use egui::{Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Shadow, Shape, Stroke, pos2};
 
-use super::ease_in_out;
 use crate::theme::Tokens;
 use crate::toast::{IslandNote, island_font};
 
@@ -23,7 +20,7 @@ const WORDS_FROM: f32 = 0.55;
 
 /// Where the tab stands on `body`'s top as `note` grows; none while flat.
 pub(super) fn rect(body: Rect, note: &IslandNote) -> Option<Rect> {
-    let k = ease_in_out(note.shown);
+    let k = crate::motion::smoothstep(note.shown);
     let tall = note.size.y * k;
     if tall < 1.0 {
         return None;

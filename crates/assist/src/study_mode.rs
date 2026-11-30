@@ -1,10 +1,7 @@
-//! Study mode's cards: one request writes the backs of a deck's words.
+//! Builds and parses study-card requests for deck writing.
 //!
-//! A deck with more words than the model's Cards per request is cut into
-//! several requests before it gets here. Each word is numbered and quoted
-//! with the sentence the book used it in; the answer names cards by
-//! number, and is read forgivingly: drifting field names, a bare list, or
-//! cards by word instead of by number.
+//! Words include book sentences; responses accept numbered or word-keyed
+//! cards and tolerate common field-name variants.
 
 use mareader_study::mode::{PER_REQUEST_MAX, Wanted, Written};
 use mareader_study::{Pos, fresh_synonyms, shows_word};

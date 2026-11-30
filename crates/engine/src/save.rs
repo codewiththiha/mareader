@@ -1,10 +1,7 @@
-//! The engine's own files: what it writes, where, and how often.
+//! Persists session settings and reopen state in the engine's file format.
 //!
-//! A front end hands the session a directory and never writes to it. What
-//! outlives a launch is the engine's, so a headless client keeps the same two
-//! files and the same repair notes (`docs/architecture.md` section Layers). A
-//! platform with no files keeps the same two, by the same names and in the same
-//! bytes: [`blobs`] hands them over, and [`parse`] reads them back.
+//! Front ends provide the directory; [`blobs`] serializes and [`parse`] loads
+//! the same files for windowed and headless clients.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

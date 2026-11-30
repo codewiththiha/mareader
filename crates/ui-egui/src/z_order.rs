@@ -1,8 +1,7 @@
-//! Explicit z-order tiers for every floating surface in the UI.
+//! Semantic z-order tiers for floating UI surfaces.
 //!
-//! No module outside `z_order` chooses a raw [`Order`]. Surfaces declare a
-//! semantic [`Tier`]; [`enforce`] keeps layers sharing an [`Order`] bucket in
-//! strict back-to-front tier order at the end of every frame.
+//! Surfaces declare [`Tier`]; [`enforce`] orders shared [`Order`] buckets
+//! back to front each frame.
 
 use std::collections::{HashMap, HashSet};
 

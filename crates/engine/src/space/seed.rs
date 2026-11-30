@@ -230,11 +230,9 @@ const MASONRY_WORDS: [(&str, &str, u8, &str); 24] = [
     ),
 ];
 
-/// Studies the words in the first three books; how many were kept.
+/// Seeds varied word statuses and repeat sightings across three books.
 ///
-/// Statuses take turns, every other word was recalled, and the first two
-/// are met again in a second book, so every tab, scope and stat has rows.
-/// With no book there is nowhere to keep them.
+/// Returns the number kept; with no books, inserts nothing.
 pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
     let books: Vec<BookId> = model.books().take(3).map(|b| b.id).collect();
     let mut kept = 0;

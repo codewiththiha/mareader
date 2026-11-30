@@ -1,9 +1,7 @@
-//! One pane's study mode: its batches, its gate and the deck before it.
+//! Per-pane study batches, gate and pending deck.
 //!
-//! Batches start at the page shown when the mode turned on; the pages
-//! before it are not studied. Pages before `unlocked` read freely; the batch
-//! starting there waits on its deck. Until the pages are measured on the
-//! current layout the pane is held at the page it showed when planning began.
+//! Planning starts at the current page; pages before `unlocked` remain free.
+//! Layout changes hold the pane at its planning position until remeasured.
 
 use std::ops::Range;
 use std::sync::Arc;

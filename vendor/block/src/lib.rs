@@ -1,49 +1,7 @@
-/*!
-A Rust interface for Objective-C blocks.
-
-For more information on the specifics of the block implementation, see
-Clang's documentation: http://clang.llvm.org/docs/Block-ABI-Apple.html
-
-# Invoking blocks
-
-The `Block` struct is used for invoking blocks from Objective-C. For example,
-consider this Objective-C function:
-
-``` objc
-int32_t sum(int32_t (^block)(int32_t, int32_t)) {
-    return block(5, 8);
-}
-```
-
-We could write it in Rust as the following:
-
-```
-# use block::Block;
-unsafe fn sum(block: &Block<(i32, i32), i32>) -> i32 {
-    block.call((5, 8))
-}
-```
-
-Note the extra parentheses in the `call` method, since the arguments must be
-passed as a tuple.
-
-# Creating blocks
-
-Creating a block to pass to Objective-C can be done with the `ConcreteBlock`
-struct. For example, to create a block that adds two `i32`s, we could write:
-
-```
-# use block::ConcreteBlock;
-let block = ConcreteBlock::new(|a: i32, b: i32| a + b);
-let block = block.copy();
-assert!(unsafe { block.call((5, 8)) } == 13);
-```
-
-It is important to copy your block to the heap (with the `copy` method) before
-passing it to Objective-C; this is because our `ConcreteBlock` is only meant
-to be copied once, and we can enforce this in Rust, but if Objective-C code
-were to copy it twice we could have a double free.
-*/
+//! Rust interface for invoking and creating Objective-C blocks.
+//!
+//! Copy `ConcreteBlock` to the heap before passing it to Objective-C; copying
+//! it more than once can double-free captured state. See Clang's Block ABI.
 
 use std::marker::PhantomData;
 use std::mem;
@@ -121,12 +79,7 @@ pub struct Block<A, R> {
 }
 
 impl<A: BlockArguments, R> Block<A, R> where A: BlockArguments {
-    /// Call self with the given arguments.
-    ///
-    /// Unsafe because this invokes foreign code that the caller must verify
-    /// doesn't violate any of Rust's safety rules. For example, if this block
-    /// is shared with multiple references, the caller must ensure that calling
-    /// it will not cause a data race.
+    /// Calls foreign code; caller upholds aliasing and thread-safety.
     pub unsafe fn call(&self, args: A) -> R {
         unsafe { args.call_block(self as *const _ as *mut _) }
     }
@@ -138,12 +91,10 @@ pub struct RcBlock<A, R> {
 }
 
 impl<A, R> RcBlock<A, R> {
-    /// Construct an `RcBlock` for the given block without copying it.
-    /// The caller must ensure the block has a +1 reference count.
+    /// Wraps a block pointer without copying.
     ///
-    /// Unsafe because `ptr` must point to a valid `Block` and must have a +1
-    /// reference count or it will be overreleased when the `RcBlock` is
-    /// dropped.
+    /// Caller guarantees `ptr` is a valid block with +1 reference count.
+    /// Otherwise drop overreleases it.
     pub unsafe fn new(ptr: *mut Block<A, R>) -> Self {
         RcBlock { ptr: ptr }
     }
@@ -276,9 +227,7 @@ impl<A, R, F> ConcreteBlock<A, R, F> where F: 'static {
         unsafe {
             let mut block = self;
             let copied = RcBlock::copy(&mut *block);
-            // At this point, our copy helper has been run so the block will
-            // be moved to the heap and we can forget the original block
-            // because the heap block will drop in our dispose helper.
+            // The copied heap block owns disposal; do not drop the original.
             mem::forget(block);
             copied
         }

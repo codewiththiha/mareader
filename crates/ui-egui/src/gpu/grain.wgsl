@@ -1,5 +1,6 @@
-// Film grain over the window or a preset card, as `FilmGrain::over`.
-// `LINEAR` and `noise.wgsl` are prepended.
+// Film grain for the window and preset cards (`FilmGrain::over`).
+
+// Source includes LINEAR and noise.wgsl prefixes.
 
 struct Grain {
     // The crawl's offset in points, the layer's opacity, pixels per point.

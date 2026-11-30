@@ -1,8 +1,7 @@
-//! Study mode in the session: each pane's plan, its deck and its gate.
+//! Per-pane study plans, gates and deck state.
 //!
-//! A frame plans every run on its pane's layout, makes the deck at the gate
-//! and saves the gate where the book keeps it. A run whose document went, or
-//! whose needs are unmet, turns itself off with a toast.
+//! Each frame reconciles runs with layout and settings; invalid runs stop with
+//! a toast.
 
 use std::sync::Arc;
 

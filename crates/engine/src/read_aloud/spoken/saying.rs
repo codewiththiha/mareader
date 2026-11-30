@@ -34,13 +34,22 @@ impl Spoken {
         self.apply((settings, shelf));
         let events = self.voicer.as_mut().map(|v| v.events()).unwrap_or_default();
         for event in events {
-            if event == Event::Finished(self.id) && self.saying {
-                self.saying = false;
-                let bytes = self.current.as_ref().map_or(0, |s| s.sentence.text.len());
-                self.pace.learn(bytes, self.clock.seconds(), self.tone.rate);
-                self.steady
-                    .learn(bytes, self.clock.seconds(), self.tone.rate);
-                self.pass();
+            match event {
+                Event::Finished(id) if id == self.id && self.saying => {
+                    self.saying = false;
+                    let bytes = self.current.as_ref().map_or(0, |s| s.sentence.text.len());
+                    self.pace.learn(bytes, self.clock.seconds(), self.tone.rate);
+                    self.steady
+                        .learn(bytes, self.clock.seconds(), self.tone.rate);
+                    self.pass();
+                }
+                Event::Failed(id, why) if id == self.id && self.saying => {
+                    self.saying = false;
+                    self.paused = true;
+                    self.clock.stop();
+                    self.fault = Some(why);
+                }
+                _ => {}
             }
         }
         let heard = self.voicer.as_ref().and_then(|v| v.heard());

@@ -30,8 +30,13 @@ LANGS = {
     ".mjs": {"line": ["//"], "block": [("/*", "*/")], "nesting": False},
     ".cjs": {"line": ["//"], "block": [("/*", "*/")], "nesting": False},
     ".css": {"line": [], "block": [("/*", "*/")], "nesting": False},
+    ".html": {"line": [], "block": [("<!--", "-->")], "nesting": False},
+    ".md": {"line": [], "block": [("<!--", "-->")], "nesting": False},
     ".py": {"line": ["#"], "block": [], "nesting": False},
+    ".ps1": {"line": ["#"], "block": [], "nesting": False},
     ".sh": {"line": ["#"], "block": [], "nesting": False},
+    ".svg": {"line": [], "block": [("<!--", "-->")], "nesting": False},
+    ".wgsl": {"line": ["//"], "block": [], "nesting": False},
     ".toml": {"line": ["#"], "block": [], "nesting": False},
     ".yml": {"line": ["#"], "block": [], "nesting": False},
 }
@@ -61,6 +66,8 @@ class Comment:
         out = []
         for line in self.raw.splitlines():
             text = line.strip()
+            text = re.sub(r"^<!--", "", text)
+            text = re.sub(r"-->$", "", text)
             text = re.sub(r"^//[/!]?/?", "", text)
             text = re.sub(r"^/\*+", "", text)
             text = re.sub(r"\*+/$", "", text)
@@ -186,6 +193,8 @@ def scan(text: str, lang: dict) -> list[Comment]:
             if opened:
                 continue
             if ch == "\\":
+                if i + 1 < n and text[i + 1] == "\n":
+                    line += 1
                 i += 2
                 continue
             if text[i] in "\"'`":
@@ -207,14 +216,16 @@ def scan(text: str, lang: dict) -> list[Comment]:
 
 def _skip_string(text: str, i: int) -> int:
     quote = text[i]
-    i += 1
+    triple = quote in "\"'" and text.startswith(quote * 3, i)
+    delimiter = quote * (3 if triple else 1)
+    i += len(delimiter)
     n = len(text)
     while i < n:
         if text[i] == "\\":
             i += 2
             continue
-        if text[i] == quote:
-            return i + 1
+        if text.startswith(delimiter, i):
+            return i + len(delimiter)
         if quote == "`" and text.startswith("${", i):
             end = text.find("}", i)
             i = n if end == -1 else end + 1
@@ -270,7 +281,7 @@ def _owns_its_lines(text: str, start_byte: int, end_byte: int) -> bool:
 
 
 def _style(stripped: str) -> str:
-    for marker in ("///", "//!", "//", "/*", "#"):
+    for marker in ("///", "//!", "//", "/*", "<!--", "#"):
         if stripped.startswith(marker):
             return marker
     return ""
@@ -309,13 +320,23 @@ def offending(comments: list[Comment], max_line: int, max_words: int,
     return hits
 
 
-def files_for(targets: list[str], exts: set[str]) -> list[str]:
+def language_for(path: str) -> dict | None:
+    ext = os.path.splitext(path)[1]
+    if ext in LANGS:
+        return LANGS[ext]
+    normalized = path.replace(os.sep, "/")
+    if normalized == "tools/hooks/pre-push" or normalized.endswith("/tools/hooks/pre-push"):
+        return LANGS[".sh"]
+    return None
+
+
+def files_for(targets: list[str]) -> list[str]:
     """Track files through git when the target is inside a repository: generated
     output is untracked, so it drops out without a list of names to maintain."""
     out: list[str] = []
     for target in targets:
         if os.path.isfile(target):
-            if os.path.splitext(target)[1] not in exts:
+            if language_for(target) is None:
                 print(f"{target}: no comment grammar for it, skipped",
                       file=sys.stderr)
                 continue
@@ -325,7 +346,8 @@ def files_for(targets: list[str], exts: set[str]) -> list[str]:
         if listing is None:
             listing = _walk(target)
         for path in listing:
-            if os.path.splitext(path)[1] in exts:
+            # Skip tracked paths removed from the working tree.
+            if os.path.isfile(path) and language_for(path) is not None:
                 out.append(path)
     seen, ordered = set(), []
     for path in out:
@@ -388,59 +410,6 @@ def strip(path: str, hits: list[dict]) -> int:
     return len(kill)
 
 
-RUST_FIXTURE = '''
-fn process_data(data: Vec<i32>) {
-    // NOTE: We are looping through the entire vector here to calculate the values,
-    // and we need to make sure that we filter out anything that is below zero
-    // because negative values will completely break the analytical pipeline.
-    let filtered: Vec<i32> = data.into_iter().filter(|&x| x >= 0).collect();
-
-    // Fast clear
-    let result = filtered.len();
-    let url = "https://example.com/a//b";  // not a comment inside the string
-    /* nested /* rust */ block */
-}
-'''
-
-
-def self_test() -> int:
-    lang = LANGS[".rs"]
-    comments = scan(RUST_FIXTURE, lang)
-    texts = " ".join(c.raw for c in comments)
-    assert "example.com" not in texts, "a URL inside a string read as a comment"
-    assert any(c.raw.startswith("/* nested") for c in comments), "nested block missed"
-    short = [c for c in comments if c.words() <= 3]
-    assert any(c.raw.strip() == "// Fast clear" for c in short), "short comment mis-measured"
-    hits = offending(comments, 80, 15, 3)
-    assert len(hits) == 1, f"expected one offending block, got {[h[1]['reasons'] for h in hits]}"
-    why = hits[0][1]["reasons"]
-    assert any("words" in r for r in why) or any("lines" in r for r in why), why
-    assert ".md" not in LANGS, "markdown has no grammar, and must not be read"
-    sh = scan("#!/usr/bin/env sh\n# one short line\n", LANGS[".sh"])
-    assert [c.start_line for c in sh] == [2], "a shebang was read as a comment"
-    doc = scan("/// comment-check: allow\n/// " + "word " * 150 + "\n", lang)
-    assert not offending(doc, 80, 15, 1), "doc allow marker did not exempt"
-    long_doc = scan("/// first\n/// second\n/// third\n/// fourth\n/// fifth\n", lang)
-    assert offending(long_doc, 80, 15, 1), "doc blocks must stop at four lines"
-    module_doc = scan("//! first\n//! second\n//! third\n//! fourth\n//! fifth\n", lang)
-    assert offending(module_doc, 80, 15, 1), "module docs must stop at four lines"
-    assert not offending(long_doc, 80, 15, 1, [(6, 6)]), "an unchanged block was checked"
-    assert offending(long_doc, 80, 15, 1, [(2, 2)]), "a changed line in a block was skipped"
-    ordinary = scan("// comment-check: allow\n// " + "word " * 20 + "\n", lang)
-    assert offending(ordinary, 80, 15, 1), "ordinary comment was exempted"
-    split = scan("/// documentation\n// ordinary\n", lang)
-    assert len(split) == 2, "docs and comments were grouped"
-    pad, mark = " " * 8, "/// "
-    edge = pad + mark + "x" * (80 - len(pad) - len(mark))
-    deep = scan(f"fn f() {{\n{edge}\n{pad}{mark}short\n{pad}let y = 1;\n}}\n",
-                LANGS[".rs"])
-    assert len(edge) == 80 and offending(deep, 80, 15, 3) == [], "80 col flagged"
-    assert offending(deep, 79, 15, 3), "indent did not count toward the width"
-    print(f"self-test passed: {len(comments)} blocks, {len(hits)} flagged, "
-          "strings, nested blocks and the allow marker all handled")
-    return 0
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -457,21 +426,26 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.self_test:
+        from comment_check_selftest import self_test
         return self_test()
-    exts = set(LANGS)
-    paths = files_for(args.targets or ["."], exts)
+    paths = files_for(args.targets or ["."])
     if not paths:
         print("no files with a comment grammar matched", file=sys.stderr)
         return 1
     results: list[dict] = []
     per_file: dict[str, list[dict]] = {}
+    read_errors = 0
     for path in paths:
         try:
             text = open(path, encoding="utf-8").read()
         except (OSError, UnicodeDecodeError) as exc:
             print(f"{path}: unreadable: {exc}", file=sys.stderr)
+            read_errors += 1
             continue
-        comments = scan(text, LANGS[os.path.splitext(path)[1]])
+        grammar = language_for(path)
+        if grammar is None:
+            continue
+        comments = scan(text, grammar)
         changed = changed_lines(path, args.diff_base) if args.diff_base else None
         hits = offending(comments, args.max_line, args.max_words, args.max_lines, changed)
         for _, info in hits:
@@ -485,14 +459,14 @@ def main() -> int:
             removed += strip(path, hits)
     report(results, args.json)
     if args.json:
-        return 0 if (args.strip or not results) else 1
+        return 1 if read_errors else (0 if (args.strip or not results) else 1)
     if args.strip:
         print(f"stripped {removed} lines across {len(per_file)} file(s).")
     else:
         print(f"{len(paths)} file(s) read, {len(results)} comment block(s) over the limit "
               f"(--max-line {args.max_line}, --max-words {args.max_words}, "
               f"--max-lines {args.max_lines}).")
-    return 0 if (args.strip or not results) else 1
+    return 1 if read_errors else (0 if (args.strip or not results) else 1)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,7 @@
-//! The batch planner: a book's pages as study batches (decision D3).
+//! Plans study batches from whole pages in page or word mode.
 //!
-//! A batch is whole pages. Pages mode counts pages that carry text, 1 to
-//! [`MAX_PAGES`]; light pages (a blank leaf, a lone heading) use no quota and
-//! ride with a neighbour, and a short tail joins the batch before it while
-//! that stays within [`MAX_PAGES`].
-//!
-//! Words mode counts the hard words each page holds and breaks the pages so
-//! every batch's deck comes as near Words per deck as whole pages allow
-//! ([`even`]). A word never moves to another batch's deck: studied later, it
-//! would be read first.
+//! Light pages use no page quota; word-mode boundaries minimize distance to
+//! the target while keeping words with their source pages.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -114,14 +107,10 @@ pub fn plan(sizes: &[usize], size: Size) -> Vec<Batch> {
     out
 }
 
-/// Page breaks whose batches each hold near `target` distinct words, as
-/// line breaking spaces words in a paragraph (after Knuth and Plass).
+/// Breaks pages to minimize squared distance from `target` distinct words.
 ///
-/// `words` holds each page's hard words. The breaks keep the sum of
-/// (words − target)² least over all the pages, not just the next batch,
-/// so no batch is left with a few words at the end. A batch of several
-/// pages stays one deck ([`chunks`] leaves it whole, under 1.5× the
-/// target); a page with more stands alone, as a page is never split.
+/// Each page stays whole; multi-page batches fit one deck, while an oversized
+/// single page stands alone.
 pub fn even(words: &[Vec<u32>], target: usize) -> Vec<Range<usize>> {
     let target = target.max(1);
     // Per end page: least cost, fewest batches, last batch's start.

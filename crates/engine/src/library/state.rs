@@ -159,11 +159,10 @@ impl State {
         self.load(Folder::new(root));
     }
 
-    /// Disk work on the frame instead of a worker, asked for at any time.
+    /// Runs disk work on the caller's frame rather than a worker.
     ///
-    /// A library already reading its folder builds its worker again and reads
-    /// it once more, so the mode a client asked for is the mode it gets
-    /// whichever way round the two calls come.
+    /// Changing modes reloads an attached folder so existing reads use the
+    /// requested execution mode.
     pub fn set_inline(&mut self, inline: bool) {
         self.inline = inline;
         if let Some(folder) = self.folder.clone() {

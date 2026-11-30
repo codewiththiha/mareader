@@ -1,9 +1,7 @@
-//! An AI deck's backs the AI dictionary already keeps.
+//! Reuses saved AI-dictionary meanings as study-card backs.
 //!
-//! A card whose lemma and class were saved before, in the study language,
-//! takes that entry and costs no request; the verb "book" never stands in
-//! for the noun. A card with no class is written as usual, and so is
-//! every card when the AI dictionary doesn't answer in time.
+//! Matching lemma, class and language avoids a writer request; missing or
+//! unavailable entries follow the normal writing path.
 
 use mareader_dict::{Saved, fold, language_code};
 use mareader_study::mode::{Pos, Written};

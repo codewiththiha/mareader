@@ -1,8 +1,7 @@
-//! The machine a desktop launch runs on.
+//! Desktop `Host` implementation and OS service wiring.
 //!
-//! It names the two folders this platform says to use, lends the window's
-//! clipboard, and hands the file manager and the system's own opener to
-//! `system.rs`, which runs them off this thread.
+//! Paths and clipboard come from the platform; file manager and opener work
+//! is delegated to `system.rs` off the UI thread.
 
 use std::path::{Path, PathBuf};
 

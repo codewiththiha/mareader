@@ -11,9 +11,12 @@ const MIN_LETTERS: usize = 5;
 
 /// A BCP 47 tag's patterns; an unknown language falls back to English.
 pub(crate) fn lang(tag: &str) -> Lang {
-    let mut code = tag.bytes().map(|b| b.to_ascii_lowercase());
-    match (code.next(), code.next()) {
-        (Some(a), Some(b)) => Lang::from_iso([a, b]).unwrap_or(Lang::English),
+    let primary = tag.split(['-', '_']).next().unwrap_or_default().as_bytes();
+    match primary {
+        [a, b] if a.is_ascii_alphabetic() && b.is_ascii_alphabetic() => {
+            Lang::from_iso([a.to_ascii_lowercase(), b.to_ascii_lowercase()])
+                .unwrap_or(Lang::English)
+        }
         _ => Lang::English,
     }
 }
@@ -223,6 +226,7 @@ mod tests {
         assert_eq!(lang("de-AT"), Lang::German);
         assert_eq!(lang("FR"), Lang::French);
         assert_eq!(lang("zz"), Lang::English);
+        assert_eq!(lang("fil-PH"), Lang::English);
         assert_eq!(lang(""), Lang::English);
     }
 }

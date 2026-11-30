@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds the browser preview into $OUT (default target/web) and optionally serves it.
+# Builds to $OUT (default target/web) and can serve the preview.
+
 # Usage: tools/web.sh [--serve PORT] [--debug]
+
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target="${CARGO_TARGET_DIR:-target}"

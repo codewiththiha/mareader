@@ -1,6 +1,9 @@
 //! Synchronous stdio JSON-RPC 2.0 Model Context Protocol server.
 
-use std::io::{self, BufRead, Write};
+use std::io;
+
+mod input;
+use input::{read_bounded_line, write_reply};
 
 use mareader_engine::journal::Step;
 use serde_json::{Value, json};
@@ -10,6 +13,10 @@ use crate::tools::{resource_definitions, tool_definitions};
 
 const PROTOCOL_VERSION: &str = "2024-11-05";
 const MAX_RPC_BYTES: usize = 1024 * 1024;
+
+#[cfg(test)]
+#[path = "server/limits.rs"]
+mod limit_tests;
 
 /// Stateful MCP JSON-RPC 2.0 handler backed by [`Backend`].
 pub struct Server {
@@ -24,6 +31,9 @@ impl Server {
 
     /// Handles one JSON-RPC line; returns `None` for notifications.
     pub fn handle_line(&mut self, line: &str) -> Option<String> {
+        if line.len() > MAX_RPC_BYTES {
+            return encode(err_response(Value::Null, -32600, "JSON-RPC line too large"));
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
             return None;
@@ -234,26 +244,23 @@ pub fn run_stdio(backend: Backend) -> Result<(), String> {
     let stdout = io::stdout();
     let mut reader = io::BufReader::new(stdin.lock());
     let mut writer = stdout.lock();
-    let mut line = String::new();
+    let mut line = Vec::new();
     loop {
-        line.clear();
-        let read = reader
-            .read_line(&mut line)
-            .map_err(|e| format!("stdin read: {e}"))?;
-        if read == 0 {
+        let within_limit =
+            read_bounded_line(&mut reader, &mut line).map_err(|e| format!("stdin read: {e}"))?;
+        let Some(within_limit) = within_limit else {
             return Ok(());
-        }
-        if line.len() > MAX_RPC_BYTES {
-            let reply = err_response(Value::Null, -32600, "JSON-RPC line too large");
-            if let Some(encoded) = encode(reply) {
-                writeln!(writer, "{encoded}").map_err(|e| format!("stdout write: {e}"))?;
-                writer.flush().map_err(|e| format!("stdout flush: {e}"))?;
-            }
+        };
+        if !within_limit {
+            write_reply(
+                &mut writer,
+                encode(err_response(Value::Null, -32600, "JSON-RPC line too large")),
+            )?;
             continue;
         }
+        let line = String::from_utf8_lossy(&line);
         if let Some(reply) = server.handle_line(&line) {
-            writeln!(writer, "{reply}").map_err(|e| format!("stdout write: {e}"))?;
-            writer.flush().map_err(|e| format!("stdout flush: {e}"))?;
+            write_reply(&mut writer, Some(reply))?;
         }
     }
 }

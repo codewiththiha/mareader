@@ -11,26 +11,19 @@ pub(crate) struct Noise {
 impl Noise {
     /// A seed drawn from the ids, so equal input gives equal sound.
     pub(crate) fn for_ids(ids: &[u32]) -> Self {
-        let seed = ids.iter().fold(0xCBF2_9CE4_8422_2325u64, |h, &id| {
-            (h ^ u64::from(id)).wrapping_mul(0x0100_0000_01B3)
-        });
+        let seed = noise::seed(ids);
         Self {
             state: seed,
             spare: None,
         }
     }
 
-    /// Uniform in `(0, 1]`, never zero so the log stays finite.
-    fn unit(&mut self) -> f64 {
-        ((noise::next(&mut self.state) >> 11) as f64 + 1.0) / (1u64 << 53) as f64
-    }
-
     fn normal(&mut self) -> f32 {
         if let Some(v) = self.spare.take() {
             return v;
         }
-        let radius = (-2.0 * self.unit().ln()).sqrt();
-        let angle = std::f64::consts::TAU * self.unit();
+        let radius = (-2.0 * noise::unit(&mut self.state).ln()).sqrt();
+        let angle = std::f64::consts::TAU * noise::unit(&mut self.state);
         self.spare = Some((radius * angle.sin()) as f32);
         (radius * angle.cos()) as f32
     }

@@ -264,7 +264,7 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     };
     ui.painter().circle_filled(rect.center(), radius, fill);
     let ink = theme::ink_on(t.accent);
-    for quad in morph_quads(rect.center(), 13.0 * scale, ease(morph)) {
+    for quad in morph_quads(rect.center(), 13.0 * scale, motion::smoothstep(morph)) {
         ui.painter()
             .add(Shape::convex_polygon(quad.to_vec(), ink, Stroke::NONE));
     }
@@ -316,11 +316,6 @@ fn morph_quads(c: Pos2, size: f32, k: f32) -> [[Pos2; 4]; 2] {
         *o = o.lerp(*p, k);
     }
     out
-}
-
-/// Ease in and out, so the fold starts and lands softly.
-fn ease(k: f32) -> f32 {
-    k * k * (3.0 - 2.0 * k)
 }
 
 /// A quarter arc running round `c`, while the voice loads.
@@ -872,6 +867,8 @@ mod tests {
         // Play's tip meets at one point; pause's bars stand apart.
         assert_eq!(play[1][1], play[1][2]);
         assert!(pause[0][1].x < pause[1][0].x);
-        assert!(ease(0.5) == 0.5 && ease(0.0) == 0.0 && ease(1.0) == 1.0);
+        assert_eq!(motion::smoothstep(0.5), 0.5);
+        assert_eq!(motion::smoothstep(0.0), 0.0);
+        assert_eq!(motion::smoothstep(1.0), 1.0);
     }
 }

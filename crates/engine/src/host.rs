@@ -1,14 +1,7 @@
-//! The machine the engine runs on, and the places it has.
+//! Platform capability seam for storage, cache, clipboard and external actions.
 //!
-//! [`Host`] is all the engine asks of a machine: where its own two files live,
-//! where files that can be built again live, the clipboard, the file manager,
-//! and the system's own opener. An app answers it: the platform on a desktop,
-//! a browser's own table on the web, [`Fake`] in a test. Nothing here names a
-//! toolkit and nothing here starts a thread: how a machine does a thing is
-//! that machine's business (`docs/architecture.md` section Layers, Law 6).
-//!
-//! [`Machine`] is what a front end reads back: the places the services it
-//! still holds are wired to, each a child of one of the host's two folders.
+//! Clients implement [`Host`]; [`Machine`] describes attached service paths.
+//! The engine names no toolkit and starts no platform threads.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -110,12 +103,10 @@ fn note<T>(held: &Mutex<Vec<T>>, value: T) {
 /// A host shared by a session and whatever else asks the machine.
 pub type Shared = Arc<dyn Host>;
 
-/// The places a machine has, and what may run beside them.
+/// Optional directories and capabilities supplied by a host.
 ///
-/// Every path is a directory the host chose; the engine never asks a system
-/// where things go, so a browser has an empty machine and a headless client
-/// has a temporary one. A place left unnamed stays unattached, and the
-/// controller that would have used it keeps its state in memory.
+/// The engine does not discover paths: hosts choose them. Unset locations
+/// leave their controllers in memory.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Machine {
     /// The library's rows.

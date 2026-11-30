@@ -1,15 +1,16 @@
-//! Every AI task against a model that is busy once, then answers.
+//! Verifies retry budgets across AI task classes against a busy model.
 //!
-//! Each task waits and asks again: Explain and the judge once, after 2 s;
-//! study cards, the organizer and a page rewrite after 3 s, then 12 s. See
-//! `docs/assist.md`.
+//! Expected delays and attempt counts are documented in `docs/assist.md`.
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+mod support;
+use support::answer;
 
 use fm_bridge::Bridge;
 use mareader_assist::{
@@ -72,18 +73,6 @@ fn settings() -> AiSettings {
     let id = ai.add_preset(Provider::Apple, "m");
     ai.tasks.choose(TaskId::Explain, Some(id));
     ai
-}
-
-/// Polls `take` until it answers, or fails after thirty seconds.
-fn answer<T>(mut take: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
-    loop {
-        if let Some(got) = take() {
-            return got;
-        }
-        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
-        std::thread::sleep(Duration::from_millis(10));
-    }
 }
 
 fn wanted(lemma: &str) -> Wanted {

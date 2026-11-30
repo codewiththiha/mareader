@@ -1,12 +1,7 @@
-//! AI answers as the AI dictionary keeps them, and the replace offers
-//! an Explain answer can raise.
+//! Converts study and Explain answers into AI-dictionary entries.
 //!
-//! A deck's backs go in quietly: a meaning kept before stays. An Explain
-//! answer goes in the same way, but when a different meaning was kept
-//! for its word, class and language, the card offers to replace it, and
-//! nothing changes without that click. Words only their book uses, as
-//! names are, stay out, and so do Explain words not in Latin letters:
-//! lookups start from English, so nothing would read them.
+//! Existing meanings require explicit replacement; book-only terms and
+//! non-Latin Explain words are excluded from English lookup.
 
 use std::collections::HashMap;
 

@@ -1,11 +1,7 @@
-//! Every command, named and described once, so a window and a terminal can
-//! list the same set.
+//! Registry of command ids, UI metadata, enablement and JSON parsers.
 //!
-//! The table is the registry `mareader-cli commands` prints and the parity
-//! ledger cites by id. A row is a script's contract too: the keys its params
-//! hold, the pages that take the command, and the form that builds it from
-//! those params (`command_spec/rows.rs` holds the table, and each family's
-//! forms are beside the keys they read).
+//! `SPECS` feeds the CLI and parity ledger; family modules define each row's
+//! parameter keys and parser.
 
 mod acts;
 mod json;
@@ -39,11 +35,10 @@ pub struct CommandSpec {
     pub menu: Option<&'static str>,
     /// Optional default keyboard shortcut label (e.g. `Mod+D`, `Home`).
     pub shortcut: Option<&'static str>,
-    /// The keys a script's params hold, each beside the kind of value it takes.
+    /// Parameters accepted by this command.
     ///
-    /// A kind ending in `?` may be left out, `a|b` is one of those names, and
-    /// `x,y,w,h` is an object of those four numbers. The key `pane` means the
-    /// pane in focus when a script leaves it out.
+    /// `?` marks optional keys, `a|b` alternatives, and `x,y,w,h` a numeric
+    /// object; omitted `pane` means the focused pane.
     pub params: &'static [(&'static str, &'static str)],
     /// Whether a page takes the command: `Route::takes` asked of the row,
     /// instead of of a command built to ask it.

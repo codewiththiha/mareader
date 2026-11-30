@@ -1,10 +1,7 @@
-//! The keys `set_option` keeps, and what each of them may touch.
+//! Documents which state each `set_option` key may modify.
 //!
-//! A key that sets the engine's state asks the engine for it, so a shot, a
-//! query string and a command line all mean one thing by it. Two lines are
-//! held here: an option handler reaches neither the settings nor the pane tree
-//! through a mutable accessor, and the three keys that write the engine's own
-//! state land through its door.
+//! Engine state uses engine APIs; option handlers cannot mutate settings or
+//! pane trees directly.
 
 use egui_kittest::Harness;
 use mareader_settings::Bar;

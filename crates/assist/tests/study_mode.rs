@@ -11,17 +11,7 @@ use mareader_settings::{AiSettings, Provider, TaskId};
 use mareader_study::Why;
 use mareader_study::mode::{Answer as Backs, Attempt, CardJob, Key, Verdict, Wanted};
 use mareader_study::pending::News;
-use support::{Answer, Server};
-
-fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .unwrap();
-    let server = rt.block_on(Server::start(answers));
-    (rt, server)
-}
+use support::{Answer, answer, server, until};
 
 fn assist(dir: &tempfile::TempDir) -> Assist {
     let assist = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
@@ -62,32 +52,12 @@ fn finish(job: &mut CardJob) -> Backs {
     }
 }
 
-/// Polls `take` until it answers, or fails after thirty seconds.
-fn slowly<T>(mut take: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
-    loop {
-        if let Some(got) = take() {
-            return got;
-        }
-        assert!(start.elapsed() < Duration::from_secs(30), "no answer");
-        std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
 fn attempt() -> Attempt {
     Attempt {
         form: "wandered".to_owned(),
         lemma: "wander".to_owned(),
         sentence: "He wandered off.".to_owned(),
         answer: "walked".to_owned(),
-    }
-}
-
-fn until(done: impl Fn() -> bool) {
-    let start = Instant::now();
-    while !done() {
-        assert!(start.elapsed() < Duration::from_secs(10), "never happened");
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -161,7 +131,7 @@ fn a_deck_s_backs_come_card_by_card_as_they_are_written() {
     let _explainer = a.configure(&settings(&server.url));
     let mut job = a.cards().write(vec![wanted("arcane"), wanted("brisk")]);
     let mut counts = Vec::new();
-    let done = slowly(|| {
+    let done = answer(|| {
         let news = job.news().into_iter();
         news.fold(None, |done, news| match news {
             News::Partial(backs) => {
@@ -241,7 +211,7 @@ fn a_deck_and_a_judge_wait_their_turn_and_the_judge_goes_first() {
     assert!(verdict.take().is_none(), "the judge waits");
     assert!(server.seen().is_empty(), "nothing is sent while busy");
     drop(held);
-    let judged = slowly(|| verdict.take()).unwrap();
+    let judged = answer(|| verdict.take()).unwrap();
     assert_eq!(judged.verdict, Verdict::Close);
     assert!(finish(deck.as_mut()).is_ok(), "the deck is written next");
     let first = server.seen()[0].body.to_string();

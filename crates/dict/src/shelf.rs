@@ -174,11 +174,10 @@ impl Shelf {
         reply
     }
 
-    /// A card's ask: from the word's language to `to`, else another.
+    /// Looks up `word` from its detected language in target `to`.
     ///
-    /// For an English word the AI dictionary is one more dictionary: its
-    /// entries in `to` follow the packs' rows, and a language only it
-    /// keeps, English included, is asked like a pack's.
+    /// For English, saved AI entries follow pack results and may supply
+    /// targets unavailable from installed packs.
     pub fn look_up(&mut self, word: &str, to: Option<&str>) -> Reply {
         let ready = self.ready();
         let langs = languages(&ready);

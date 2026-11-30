@@ -32,6 +32,9 @@ impl TryFrom<String> for Stamp {
         let ms = u64::try_from(next(13)?).map_err(|e| e.to_string())?;
         let counter = u32::try_from(next(8)?).map_err(|e| e.to_string())?;
         let device = u64::try_from(next(16)?).map_err(|e| e.to_string())?;
+        if parts.next().is_some() {
+            return Err("a long stamp".into());
+        }
         Ok(Self {
             ms,
             counter,
@@ -196,6 +199,9 @@ mod tests {
         assert!(e < l, "{e} {l}");
         assert_eq!(Stamp::try_from(l).unwrap(), late);
         assert!(Stamp::try_from("12-3".to_owned()).is_err());
+        assert!(
+            Stamp::try_from("0000000000001-00000000-0000000000000001-extra".to_owned()).is_err()
+        );
     }
 
     #[test]

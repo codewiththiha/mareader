@@ -321,9 +321,21 @@ pub struct AnimationSample {
 impl AnimationSpec {
     /// Evaluates the animation at `elapsed_s` seconds after mount.
     pub fn sample(&self, elapsed_s: f32) -> AnimationSample {
+        if !elapsed_s.is_finite() {
+            return AnimationSample {
+                transform: None,
+                opacity: None,
+                fill: None,
+                active: false,
+            };
+        }
         let dur = self.duration_ms as f32 / 1000.0;
         let delay = self.delay_ms as f32 / 1000.0;
-        if dur <= 1e-4 || self.stops.is_empty() || self.iterations <= 0.0 {
+        if dur <= 1e-4
+            || self.stops.is_empty()
+            || self.iterations.is_nan()
+            || self.iterations <= 0.0
+        {
             return AnimationSample {
                 transform: None,
                 opacity: None,
@@ -340,8 +352,9 @@ impl AnimationSpec {
                 active: true,
             };
         }
-        let total = dur * self.iterations;
-        let done = self.iterations.is_finite() && t >= total;
+        let progress = f64::from(t) / f64::from(dur);
+        let total = f64::from(dur) * f64::from(self.iterations);
+        let done = self.iterations.is_finite() && f64::from(t) >= total;
         if done && !self.forwards {
             return AnimationSample {
                 transform: None,
@@ -350,15 +363,16 @@ impl AnimationSpec {
                 active: false,
             };
         }
-        let progress = if done { self.iterations } else { t / dur };
-        let cycle =
-            (progress.floor() as u32).saturating_sub(u32::from(done && progress.fract() == 0.0));
-        let mut frac = if done && progress.fract() == 0.0 {
-            1.0
+        let progress = if done {
+            f64::from(self.iterations)
         } else {
-            progress.fract()
+            progress
         };
-        let backwards = self.reverse ^ (self.alternate && cycle % 2 == 1);
+        let at_end = done && progress.fract() == 0.0;
+        let mut frac = if at_end { 1.0 } else { progress.fract() as f32 };
+        let cycle = progress.floor() - f64::from(at_end);
+        let odd_cycle = cycle.rem_euclid(2.0) >= 1.0;
+        let backwards = self.reverse ^ (self.alternate && odd_cycle);
         if backwards {
             frac = 1.0 - frac;
         }

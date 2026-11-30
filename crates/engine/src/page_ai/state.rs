@@ -1,9 +1,7 @@
-//! What a run keeps: the pages asked, what came, and who asked them.
+//! Page-AI run state: requested pages, results, and their owner.
 //!
-//! A run's writer lives above, because the service that talks to a model
-//! cannot build for a browser, so [`Handle::Live`] holds a [`Writing`] and
-//! the front end answers it. The rest is what a page's AI keeps between
-//! frames.
+//! Live model writing is supplied through the front-end `Handle`; all other
+//! run data stays engine-owned.
 
 use std::collections::HashMap;
 use std::sync::Arc;

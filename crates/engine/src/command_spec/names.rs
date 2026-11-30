@@ -1,9 +1,7 @@
-//! The names a script spells an enum with, one table each.
+//! Canonical names accepted for command enum parameters.
 //!
-//! A table is the whole vocabulary of one field: what `json::one_of` reads,
-//! and what a refusal lists when the name a script sent is not in it. The
-//! names are the ids' case (dotted and kebab), so a script reads the same
-//! words in an id, in a param's kind and in the answer to a mistake.
+//! `json::one_of` validates against these tables and lists them in errors;
+//! ids, parameter kinds and refusals use the same spellings.
 
 use mareader_library::Pen;
 use mareader_workspace::{Edge, SplitAxis};

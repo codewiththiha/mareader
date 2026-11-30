@@ -1,8 +1,7 @@
-//! The background work the AI settings ask for.
+//! Data-only AI settings jobs shared by engine commands and providers.
 //!
-//! Plain data that names only settings types, so it can sit below the crate
-//! that runs the work and the one that commands it. A command has to be able
-//! to carry a job, and a windowless build has to be able to say what it is.
+//! The enum depends on settings types only, keeping command and service
+//! crates independent.
 
 use crate::{ModelPreset, Provider};
 

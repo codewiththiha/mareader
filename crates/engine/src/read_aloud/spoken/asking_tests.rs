@@ -1,9 +1,7 @@
-//! A table asked about, in the engine: the question, and both its answers.
+//! Tests table questions against a threaded read-aloud feed.
 //!
-//! The book is the epub sample's first chapter, which holds a table part way
-//! in, so a reading starts at its beginning and frames until the reader holds
-//! at that table. The feed below is a thread, and when a sentence lands is not
-//! the test's to say.
+//! The EPUB fixture reaches a table mid-chapter; assertions wait for the
+//! relevant sentence instead of assuming when the worker delivers it.
 
 use std::ops::Range;
 use std::sync::Arc;
