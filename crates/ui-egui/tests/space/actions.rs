@@ -90,7 +90,11 @@ fn cards_and_list_have_context_selection() {
         h.get_by_label("Select").click();
         h.run();
         let selected = h.get_by_label("Details for gaunt").rect();
-        assert_eq!(before.size(), selected.size(), "selection keeps row geometry");
+        assert_eq!(
+            before.size(),
+            selected.size(),
+            "selection keeps row geometry"
+        );
         assert!(h.query_by_label("1 selected").is_some());
         h.get_by_label("Clear selection").click();
         h.run();
