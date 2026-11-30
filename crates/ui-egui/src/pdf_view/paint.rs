@@ -148,7 +148,12 @@ fn under(cx: &mut ShowContext<'_>, ui: &mut Ui) {
             });
         }
     }
-    study::marks::add(placed, view_cx.highlights.opacity, &mut under);
+    study::marks::add(
+        placed,
+        view_cx.highlights.opacity,
+        view_cx.highlight_reveal,
+        &mut under,
+    );
     under.show(ui, pass, ui.clip_rect(), &cx.paint.quads);
 }
 

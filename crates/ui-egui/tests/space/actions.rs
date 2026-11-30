@@ -81,9 +81,20 @@ fn cards_and_list_have_context_selection() {
         ]);
         h.get_by_label("Merged").click();
         h.run();
+        let before = h.get_by_label("Details for gaunt").rect();
+        h.hover_at(before.center());
+        h.run();
+        let hovered = h.get_by_label("Details for gaunt").rect();
+        assert_eq!(before.size(), hovered.size(), "hover keeps row geometry");
         right_click(&mut h, "Details for gaunt");
         h.get_by_label("Select").click();
         h.run();
+        let selected = h.get_by_label("Details for gaunt").rect();
+        assert_eq!(
+            before.size(),
+            selected.size(),
+            "selection keeps row geometry"
+        );
         assert!(h.query_by_label("1 selected").is_some());
         h.get_by_label("Clear selection").click();
         h.run();
@@ -108,7 +119,7 @@ fn context_navigation_can_return_to_its_word() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
     h.run_steps(3);
     right_click(&mut h, "Details for lintel");
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(
@@ -239,7 +250,7 @@ fn return_rises_above_an_expanding_ai_stack() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
     h.run_steps(3);
     right_click(&mut h, "Details for lintel");
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     let pane = h.state().active_pane();
     let rect = h

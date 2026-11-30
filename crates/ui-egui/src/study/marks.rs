@@ -165,10 +165,19 @@ pub fn chars(from: [usize; 2], to: [usize; 2]) -> Selection {
 }
 
 /// Each mark's boxes in its pen, at `opacity`.
-pub fn add(placed: &[Placed], opacity: f32, under: &mut Under) {
+pub fn add(placed: &[Placed], opacity: f32, reveal: Option<(MarkId, f32)>, under: &mut Under) {
     for mark in placed {
-        for r in &mark.rects {
-            under.add(*r, mark.ink.pen, mark.ink.color, opacity);
+        let progress = reveal
+            .filter(|(id, _)| *id == mark.id)
+            .map_or(1.0, |(_, fraction)| fraction.clamp(0.0, 1.0));
+        for rect in &mark.rects {
+            let visible = Rect::from_min_max(
+                rect.min,
+                pos2(rect.left() + rect.width() * progress, rect.bottom()),
+            );
+            if visible.is_positive() {
+                under.add(visible, mark.ink.pen, mark.ink.color, opacity);
+            }
         }
     }
 }

@@ -26,7 +26,7 @@ pub(super) fn grid(
     );
     let cell_width = width / across as f32;
     let card_width = (cell_width - GAP - CARD_EDGES).max(1.0);
-    let packed = crate::layout::masonry::pack(source_rows, across, GAP, |row| {
+    let packed = mareader_engine::layout::masonry::pack(source_rows, across, GAP, |row| {
         card_height(ui, row, card_width, t)
     });
     ui.set_max_width(width);
@@ -111,7 +111,14 @@ fn card(
         } else {
             t.card
         })
-        .stroke(Stroke::new(1.0, t.line))
+        .stroke(Stroke::new(
+            1.0,
+            if selection.is_selected(row) {
+                t.accent
+            } else {
+                t.line
+            },
+        ))
         .corner_radius(look::ROUND)
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
@@ -195,6 +202,7 @@ fn actions(
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
+    ui.spacing_mut().item_spacing.x = 8.0;
     look::quiet(ui, &space::day(row.seen), t.text_small, t);
     via(ui, row, t);
     if row.first_try {

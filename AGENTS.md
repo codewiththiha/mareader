@@ -190,19 +190,21 @@ records the engine-first decision.
 ### Docs and comments
 
 Docs (`///` items and `//!` modules) state contracts. The first line is one
-sentence within 80 columns; after a blank doc line, item docs may use 12 lines
-and module docs 20. State invariants, units, failure cases, ordering and at most
-one example. Public core items need a first line; a private function under ten
+sentence within 80 columns; a doc block is at most four lines, including
+module docs. State invariants, units, failure cases, ordering and at most one
+example. Public core items need a first line; a private function under ten
 lines gets at most one. Docs must not exceed the item they document. A
 `comment-check: allow` marker on a doc is a reviewer-visible claim.
 
-Ordinary comments are one line, at most 80 columns and 15 words, with no allow
+Ordinary comments are at most one line, 80 columns and 15 words, with no allow
 marker. A diff earns one `//` line per 25 added code lines, with a floor of two;
 a function has at most three. Comments state constraints code cannot show.
 Remove narration, history, justification, restatement, filler, dividers,
 commented-out code, TODOs and FIXMEs. Put reasoning in docs or commit bodies.
-`tools/comment_check.py` checks blocks and `tools/comment_budget.py` checks a
-diff; pass changed files explicitly. Review the rules the tools do not enforce.
+`tools/comment_check.py` checks comment blocks intersecting added lines in a
+diff; `tools/comment_budget.py` checks added Rust line comments. CI applies the
+new four-line cap to each push, grandfathering older branch content. Run `comment_check.py --self-test` when changing
+its rules and review any scanner limitations.
 
 ## Resource rules
 

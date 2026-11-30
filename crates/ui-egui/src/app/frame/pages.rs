@@ -301,7 +301,6 @@ impl MareaderApp {
         commands: &mut Commands,
     ) {
         let view = &context.view;
-        // Every setting is read before any field of `self` is borrowed below.
         let layout = self.settings().layout.clone();
         let (window, library_look) = (self.settings().text.clone(), self.settings().library);
         let highlight_look = self.settings().study.highlights.clone();
@@ -309,11 +308,11 @@ impl MareaderApp {
         let lift = self.tree().len() > 1;
         let tree = self.tree().clone();
         let pane_texts = self.pane_texts(&tree.panes());
+        let highlight_reveal = self.highlight_reveal(ctx);
         let lifted = self.ui.lifting.map(|l| l.pane);
         let pinned = self.settings().chrome.pinned(route.bar());
         let page_top = self.ui.titlebar.page_top(ctx, route.bar(), pinned);
         let menu_shot = self.ui.menu_shot;
-        let (highlights, dictionary) = (&highlight_look, &dictionary_look);
         let documents = &mut self.ui.documents;
         let (library, library_view) = (&mut self.ui.library, &library_look);
         let study = &mut self.ui.study;
@@ -326,7 +325,7 @@ impl MareaderApp {
             self.ui.pane_rects.clear();
             self.ui
                 .dict
-                .page(ui, session, dictionary, page_top, commands);
+                .page(ui, session, &dictionary_look, page_top, commands);
             return;
         }
         let mut library_rect = None;
@@ -339,7 +338,7 @@ impl MareaderApp {
             ui_panes::show(ui, &tree, lifted, view, commands, |ui, id| {
                 let style = view.style(id);
                 let pane_text = text_for(&pane_texts, id, &window);
-                let marks = pane_marks(session, study, id, highlights);
+                let marks = pane_marks(session, study, id, &highlight_look);
                 let bookmarks = pane_bookmarks(session, study, id);
                 let mut ai = page_ai.overlays(ctx, session, id);
                 let reserve = ui_panes::close_reserve(lift, context.tokens.control);
@@ -356,7 +355,8 @@ impl MareaderApp {
                     sample: context.blend && (context.every || Some(id) == context.source),
                     marks,
                     bookmarks,
-                    highlights: highlights.clone(),
+                    highlights: highlight_look.clone(),
+                    highlight_reveal: reveal_for_pane(highlight_reveal, id),
                     selection_restricted: session.study_mode().on(id),
                     card: study.card_mark(id),
                     picked: study.picked(id),
@@ -382,12 +382,27 @@ impl MareaderApp {
     }
 
     /// Snapshots each pane's text settings before borrowing `session`.
+    fn highlight_reveal(&self, ctx: &Context) -> Option<(PaneId, mareader_library::MarkId, f32)> {
+        self.ui
+            .vocab_location
+            .as_ref()?
+            .highlight_reveal(ctx.input(|i| i.time), crate::motion::enabled(ctx))
+    }
+
     fn pane_texts(&self, panes: &[PaneId]) -> Vec<(PaneId, TextSettings)> {
         panes
             .iter()
             .map(|&id| (id, self.session.text(id).clone()))
             .collect()
     }
+}
+
+fn reveal_for_pane(
+    reveal: Option<(PaneId, mareader_library::MarkId, f32)>,
+    pane: PaneId,
+) -> Option<(mareader_library::MarkId, f32)> {
+    let (owner, mark, progress) = reveal?;
+    (owner == pane).then_some((mark, progress))
 }
 
 fn text_for<'a>(

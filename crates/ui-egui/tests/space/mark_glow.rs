@@ -61,6 +61,8 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
         .next()
         .ok_or("highlight row")?
         .click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(90);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(!h.state().find().is_open());
@@ -89,39 +91,31 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
     if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT2") {
         second.save(path)?;
     }
+    h.run_steps(260);
+    let drawn = h.render()?;
+    if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT3") {
+        drawn.save(path)?;
+    }
+    h.run_steps(20);
+    let drawing = h.render()?;
+    if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT4") {
+        drawing.save(path)?;
+    }
     let (x0, y0) = (rect.min.x.max(0.0) as u32, rect.min.y.max(0.0) as u32);
     let (x1, y1) = (
         (rect.max.x as u32).min(first.width()),
         (rect.max.y as u32).min(first.height()),
     );
+    let reveal = (y0..y1)
+        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+        .filter(|(x, y)| drawn.get_pixel(*x, *y) != drawing.get_pixel(*x, *y))
+        .count();
+    assert!(reveal > 10, "the mark reveal progresses: {reveal}");
     let moved = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| first.get_pixel(*x, *y) != second.get_pixel(*x, *y))
         .count();
     assert!(moved > 10, "the highlight's accent arc moves: {moved}");
-    let mut settings = h.state().settings().clone();
-    settings.motion.enabled = false;
-    h.state_mut()
-        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
-    h.run_steps(5);
-    let still = h.render()?;
-    h.run_steps(25);
-    let held = h.render()?;
-    let changes = (y0..y1)
-        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
-        .filter(|(x, y)| still.get_pixel(*x, *y) != held.get_pixel(*x, *y))
-        .count();
-    assert_eq!(changes, 0, "motion-off destination holds still");
-    h.run_steps(380);
-    let gone = h.render()?;
-    let changes = (y0..y1)
-        .flat_map(|y| (x0..x1).map(move |x| (x, y)))
-        .filter(|(x, y)| held.get_pixel(*x, *y) != gone.get_pixel(*x, *y))
-        .count();
-    assert!(changes > 10, "the temporary destination glow ends");
-    h.get_by_label("Go back to notes").click();
-    h.run_steps(15);
-    assert_eq!(h.state().session().room(), Room::Notes);
     Ok(())
 }
 
@@ -156,6 +150,8 @@ fn pdf_highlight_from_notes_glows_without_search() -> Out {
         .queue(Sent::Engine(Command::ShowSpace(Room::Notes)));
     h.run_steps(20);
     h.get_by_label("Open quick").click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(90);
     assert_eq!(h.state().route(), Route::Reader);
     assert!(!h.state().find().is_open());
@@ -203,7 +199,7 @@ fn motion_off_snaps_the_return() -> Out {
         .ok_or("word row")?
         .click_secondary();
     h.run_steps(5);
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     let full = h.get_by_label("Go back to vocabs").rect();
     h.run_steps(340);

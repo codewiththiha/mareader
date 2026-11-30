@@ -30,6 +30,7 @@ pub mod guard;
 pub mod host;
 pub mod inspect;
 pub mod journal;
+pub mod layout;
 pub mod library;
 pub mod lru;
 pub mod memory;

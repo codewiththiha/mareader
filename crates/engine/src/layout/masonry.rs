@@ -19,11 +19,13 @@ pub fn pack<T>(
             .enumerate()
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .map_or(0, |(column, _)| column);
-        if !packed[column].is_empty() {
-            heights[column] += gap;
+        if let (Some(items), Some(total)) = (packed.get_mut(column), heights.get_mut(column)) {
+            if !items.is_empty() {
+                *total += gap;
+            }
+            items.push(index);
+            *total += height(item).max(0.0);
         }
-        packed[column].push(index);
-        heights[column] += height(item).max(0.0);
     }
     packed
 }

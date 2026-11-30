@@ -169,10 +169,13 @@ fn a_library_cards_counts_open_space_on_that_book() -> Out {
 }
 
 #[test]
-fn word_details_open_from_list_and_escape_returns_to_words() {
+fn word_details_open_from_list_and_escape_returns_to_words() -> Out {
     let mut h = words();
     h.get_by_label("Details for arcane").click();
     h.run_steps(30);
+    if let Ok(path) = std::env::var("MAREADER_DETAIL_SHOT") {
+        h.render()?.save(path)?;
+    }
     assert!(h.query_by_label("Close word details").is_some());
     assert!(h.query_by_label("Correct").is_some());
     assert!(h.query_by_label("known by very few").is_some());
@@ -182,16 +185,72 @@ fn word_details_open_from_list_and_escape_returns_to_words() {
     assert!(h.query_by_label("Close word details").is_none());
     assert_eq!(h.state().session().room(), Room::Words);
     assert_eq!(h.state().route(), Route::Space);
+    if let Ok(path) = std::env::var("MAREADER_DETAIL_SPARSE_SHOT") {
+        h.get_by_label("Details for brusquely").click();
+        h.run_steps(30);
+        h.render()?.save(path)?;
+    }
+    Ok(())
 }
 
 #[test]
-fn normal_word_detail_fits_without_outer_scroll() {
+fn a_word_without_recall_uses_one_full_width_flow() {
+    let mut h = words();
+    h.get_by_label("Details for brusquely").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("Correct").is_none());
+    assert!(
+        h.query_by_label("No synonyms or examples available.")
+            .is_none()
+    );
+    assert!(h.query_by_label("Show in book").is_some());
+}
+
+#[test]
+fn synonyms_reclaim_the_width_below_a_short_recall_card() {
+    let mut h = words();
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+
+    let first = h.get_by_label("obscure").rect();
+    let words = [
+        "obscure",
+        "esoteric",
+        "mysterious",
+        "enigmatic",
+        "recondite",
+        "abstruse",
+        "specialized",
+        "cryptic",
+        "secretive",
+        "opaque",
+        "mystifying",
+        "little-known",
+    ];
+    let first_row = words
+        .iter()
+        .map(|word| h.get_by_label(word).rect())
+        .filter(|rect| (rect.top() - first.top()).abs() < 1.0)
+        .count();
+    assert!(first_row > 3, "chips use the full width below recall");
+    assert!(
+        first.top() > h.get_by_label("That fits the sentence.").rect().bottom(),
+        "the synonym flow begins after the parked recall note"
+    );
+}
+
+#[test]
+fn word_detail_footer_stays_put_when_long_recall_scrolls() -> Out {
     let mut h = words();
     h.get_by_label("Merged").click();
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
+    if let Ok(path) = std::env::var("MAREADER_LONG_RECALL_SHOT") {
+        h.render()?.save(path)?;
+    }
     let before = h.get_by_label("haggard").rect();
+    let footer = h.get_by_label("Show in book").rect();
     h.hover_at(h.get_by_label("Close word details").rect().center() + egui::vec2(-30.0, 45.0));
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
@@ -200,7 +259,32 @@ fn normal_word_detail_fits_without_outer_scroll() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(30);
-    assert_eq!(h.get_by_label("haggard").rect(), before);
+    assert_ne!(h.get_by_label("haggard").rect(), before);
+    assert_eq!(h.get_by_label("Show in book").rect(), footer);
+    Ok(())
+}
+
+#[test]
+fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
+    let mut h = words();
+    h.get_by_label("Merged").click();
+    h.run();
+    h.set_size(egui::vec2(600.0, 850.0));
+    h.run();
+    h.get_by_label("Details for arcane").click();
+    h.run_steps(30);
+
+    let first = h.get_by_label("obscure").rect();
+    let last = h.get_by_label("little-known").rect();
+    assert!(
+        last.top() > first.top(),
+        "synonym chips wrap to another line"
+    );
+
+    let cancel = h.get_by_label("Cancel").rect();
+    let show = h.get_by_label("Show in book").rect();
+    assert!((cancel.center().y - show.center().y).abs() < 1.0);
+    assert!(show.top() > last.bottom(), "footer follows the content");
 }
 
 #[test]
@@ -306,12 +390,17 @@ fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
 }
 
 #[test]
-fn long_context_scrolls_without_moving_recall() {
+fn long_context_scrolls_without_moving_recall() -> Out {
     let mut h = words();
     h.get_by_label("Merged").click();
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
+    h.set_size(egui::vec2(420.0, 500.0));
+    h.run_steps(15);
+    if let Ok(path) = std::env::var("MAREADER_LONG_CONTEXT_SHOT") {
+        h.render()?.save(path)?;
+    }
     let text = "The gaunt hound watched from the porch, its ears raised toward the distant road";
     let before = h.get_by_label_contains(text).rect();
     let recall = h
@@ -336,6 +425,7 @@ fn long_context_scrolls_without_moving_recall() {
             .rect(),
         recall
     );
+    Ok(())
 }
 
 #[test]

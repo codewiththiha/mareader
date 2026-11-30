@@ -49,7 +49,7 @@ pub fn ci(_: &[String]) -> Result<(), String> {
     comments(&[])
 }
 
-/// `tools/comment_check.py` on the Rust files that differ from `base`.
+/// `tools/comment_check.py` on supported source files that differ from `base`.
 pub fn comments(args: &[String]) -> Result<(), String> {
     let base = args.first().map_or("origin/main", String::as_str);
     let out = Command::new("git")
@@ -60,6 +60,17 @@ pub fn comments(args: &[String]) -> Result<(), String> {
             base,
             "--",
             "*.rs",
+            "*.py",
+            "*.sh",
+            "*.toml",
+            "*.yml",
+            "*.ts",
+            "*.tsx",
+            "*.js",
+            "*.mjs",
+            "*.cjs",
+            "*.css",
+            ":!vendor/**",
         ])
         .current_dir(crate::root())
         .output()
@@ -69,10 +80,14 @@ pub fn comments(args: &[String]) -> Result<(), String> {
         .map(str::to_owned)
         .collect();
     if !out.status.success() || changed.is_empty() {
-        println!("comments: no changed Rust files against {base}");
+        println!("comments: no changed supported files against {base}");
         return Ok(());
     }
-    let mut args = vec!["tools/comment_check.py".to_owned()];
+    let mut args = vec![
+        "tools/comment_check.py".to_owned(),
+        "--diff-base".to_owned(),
+        base.to_owned(),
+    ];
     args.extend(changed);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     run_step("comments", "python3", &args)

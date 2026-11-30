@@ -12,6 +12,7 @@ name the owning modules for shared primitives across the workspace.
 | tests/common | `crates/ui-egui/tests/common/mod.rs`; `crates/epub/tests/common/mod.rs` | Shared integration drivers; suite-specific fixtures and reader aliases retain their original settings. |
 | test_support | `crates/library/src/test_support.rs` | cfg(test)-only opened-book, page, unsent-book and measurement fixtures for library tests. |
 | masonry packing | `crates/ui-egui/src/layout/masonry.rs` | `pack(items, columns, gap, height)` returns ordered item indices per shortest-height column. Presentation-only; callers measure their own cards and draw them. |
+| Space card grid | `crates/ui-egui/src/space/card_grid.rs` | Shared 320-point minimum, 12-point gutter and four-column cap for Notes and saved AI note cards; uses the common masonry packer. |
 | help_dot | `crates/ui-egui/src/help_dot.rs` | The "?" beside a heading: hover shows its card, a click pins it; paragraphs are (bold lead, words). Settings uses it through `section_help`. |
 | counted | `crates/engine/src/library/mod.rs` | Sole counted-book label helper shared across library views. |
 | preset labels | `crates/ui-egui/src/dial_deck/presets.rs` | Shared `mode_icon`, `noise_label` and `strength_percent` formatting for appearance and dial widgets. |

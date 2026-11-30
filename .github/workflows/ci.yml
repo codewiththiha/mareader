@@ -98,12 +98,15 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
         run: |
           status=0
-          changed=$(git diff --name-only --diff-filter=AM "$BASE" -- '*.rs' ':!vendor/**')
-          [ -z "$changed" ] || python3 tools/comment_check.py $changed || status=1
+          changed=$(git diff --name-only --diff-filter=AM "$BASE" -- \
+            '*.rs' '*.py' '*.sh' '*.toml' '*.yml' '*.ts' '*.tsx' \
+            '*.js' '*.mjs' '*.cjs' '*.css' ':!vendor/**')
+          [ -z "$changed" ] || python3 tools/comment_check.py --diff-base "$BASE" $changed || status=1
+          python3 tools/comment_check.py --self-test || status=1
           python3 tools/comment_budget.py "$BASE" || status=1
           python3 tools/commit_check.py --range "$BASE..HEAD" || status=1
           exit $status
-      # mold links the ~50 test binaries faster; rust-cache's key ignores it.
+      # mold speeds test linking; rust-cache's key ignores it.
       - uses: rui314/setup-mold@v1
         if: ${{ !cancelled() }}
       # Branches save too, red runs included: a cache has to start somewhere.

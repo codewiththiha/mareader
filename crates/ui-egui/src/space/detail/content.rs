@@ -1,6 +1,6 @@
 //! The shared expanded vocabulary card, whatever opened it.
 
-use egui::{Align, Frame, Label, Layout, Margin, RichText, Ui, vec2};
+use egui::{Align, Frame, Label, Layout, Margin, Pos2, Rect, RichText, Ui, UiBuilder, vec2};
 use mareader_engine::space::{self, History};
 use mareader_library::{LearnedBy, RecallAnswer};
 
@@ -8,27 +8,80 @@ use super::Detail;
 use crate::icons::Icon;
 use crate::space::{look, sentence};
 use crate::theme::{self, Tokens};
-use crate::widgets;
+use crate::ui_command::{Commands, Sent, UiCommand};
+use crate::{modal, widgets};
 
-const SPLIT_FROM: f32 = 470.0;
+mod flow;
 
-pub(super) fn show(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) -> bool {
+pub(super) struct Shown {
+    pub close: bool,
+    pub height: f32,
+}
+
+pub(super) fn show(
+    ui: &mut Ui,
+    detail: &Detail,
+    t: &Tokens,
+    height: f32,
+    height_limit: f32,
+    out: &mut Commands,
+) -> Shown {
     ui.set_width(ui.available_width());
-    let before = ui.cursor().top();
-    let close = header(ui, detail, t);
+    let top = ui.cursor().top();
+    let mut close = header(ui, detail, t);
     ui.add_space(16.0);
-    let used = ui.cursor().top() - before;
-    let compact = height < 460.0;
-    let footer = if compact { 19.0 } else { 0.0 };
+    let used = ui.cursor().top() - top;
+    let compact = height_limit < 460.0;
+    let maxed = height >= height_limit - 1.0;
+    let button_row = ui.spacing().interact_size.y.max(30.0);
+    let hint_reserve = if compact && maxed {
+        t.text_small + ui.spacing().item_spacing.y + 3.0
+    } else {
+        0.0
+    };
+    let footer = button_row + 6.0 + hint_reserve + 8.0;
     let scrolled = egui::ScrollArea::vertical()
         .id_salt("word-detail-scroll")
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+        .auto_shrink([false, true])
         .max_height((height - used - footer).max(0.0))
         .show(ui, |ui| body(ui, detail, t, height));
     widgets::scroll_fades(ui, &scrolled, t.card);
-    if compact && scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
-        look::quiet(ui, "Scroll to browse details", t.text_small, t);
+    let body_overflows = scrolled.content_size.y > scrolled.inner_rect.height() + 8.0;
+    let show_scroll_hint = compact && maxed && body_overflows;
+    let mut hint_height = 0.0;
+    if show_scroll_hint {
+        let hint = look::quiet(ui, "Scroll to browse details", t.text_small, t);
+        hint_height = hint.rect.height() + ui.spacing().item_spacing.y;
     }
-    close
+    ui.add_space(6.0);
+    modal::buttons(ui, |ui| {
+        let book = detail
+            .row
+            .met_at
+            .as_ref()
+            .map(|at| at.book)
+            .or_else(|| detail.row.book_ids.first().copied());
+        let show = modal::primary(ui, "Show in book", t.accent, t);
+        if show.clicked()
+            && let Some(book) = book
+        {
+            out.push(Sent::Ui(UiCommand::FindVocabInBook {
+                book,
+                word: detail.row.word,
+                row: detail.row.key,
+            }));
+            close = true;
+        }
+        if modal::quiet(ui, "Cancel", t).clicked() {
+            close = true;
+        }
+    });
+    let body_height = scrolled.content_size.y;
+    Shown {
+        close,
+        height: (used + body_height + hint_height + 6.0 + button_row).max(0.0),
+    }
 }
 
 fn header(ui: &mut Ui, detail: &Detail, t: &Tokens) -> bool {
@@ -92,33 +145,40 @@ fn body(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
         t,
     );
     ui.add_space(9.0);
-    if ui.available_width() >= SPLIT_FROM {
-        ui.columns(2, |columns| {
-            if let [left, right] = columns {
-                left.with_layout(Layout::top_down(Align::Min), |ui| {
-                    core(ui, detail, t, height);
-                    if has_recall(detail) {
-                        ui.add_space(14.0);
-                        extra(ui, detail, t);
-                    }
-                });
-                right.with_layout(Layout::top_down(Align::Min), |ui| {
-                    if has_recall(detail) {
-                        recall(ui, detail, t, height);
-                    } else {
-                        extra(ui, detail, t);
-                    }
-                });
-            }
-        });
+
+    let width = ui.available_width();
+    if let Some(plan) = flow::recall_plan(ui, detail, t, width, height) {
+        let top = ui.cursor().min;
+        let recall_rect = Rect::from_min_size(
+            Pos2::new(top.x + width - plan.recall_width, top.y),
+            vec2(plan.recall_width, plan.recall_height),
+        );
+        let mut recall_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(recall_rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        recall_ui.set_width(plan.recall_width);
+        recall(&mut recall_ui, detail, t, height);
+        let recall_height = recall_ui.min_rect().height();
+        let core = ui.allocate_ui_with_layout(
+            vec2(plan.core_width, 0.0),
+            Layout::top_down(Align::Min),
+            |ui| {
+                ui.set_width(plan.core_width);
+                core(ui, detail, t, height);
+            },
+        );
+        ui.add_space((recall_height - core.response.rect.height()).max(0.0));
     } else {
         core(ui, detail, t, height);
-        ui.add_space(12.0);
-        recall(ui, detail, t, height);
-        ui.add_space(12.0);
-        extra(ui, detail, t);
+        if has_recall(detail) {
+            ui.add_space(14.0);
+            recall(ui, detail, t, height);
+        }
     }
-    ui.add_space(10.0);
+    extra(ui, detail, t);
+    ui.add_space(6.0);
 }
 
 fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
@@ -145,7 +205,6 @@ fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                     .id_salt(("word-detail-context", detail.row.key))
                     .auto_shrink([false, true])
                     .max_height(limit)
-                    .min_scrolled_height(limit)
                     .show(ui, |ui| {
                         ui.add(
                             Label::new(sentence::highlight(
@@ -193,12 +252,7 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
     }
     if !synonyms.is_empty() {
         look::caption(ui, "Synonyms", t);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for word in &synonyms {
-                synonym(ui, word, t);
-            }
-        });
+        synonym_rows(ui, &synonyms, t);
     }
     if !examples.is_empty() {
         if !synonyms.is_empty() {
@@ -227,15 +281,6 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
             ui.add(Label::new(value).wrap());
         }
     }
-    if synonyms.is_empty() && examples.is_empty() && !has_definitions && detail.entries.is_some() {
-        look::caption(ui, "More details", t);
-        look::quiet(
-            ui,
-            "No synonyms or examples available.",
-            t.text_small + 1.0,
-            t,
-        );
-    }
     if detail.entries.is_none() {
         look::quiet(ui, "Checking dictionaries…", t.text_small, t);
     } else if let Some(why) = &detail.failure {
@@ -243,20 +288,68 @@ fn extra(ui: &mut Ui, detail: &Detail, t: &Tokens) {
     }
 }
 
+fn synonym_rows(ui: &mut Ui, words: &[String], t: &Tokens) {
+    let width = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let mut lines: Vec<Vec<&str>> = vec![Vec::new()];
+    let mut used = 0.0;
+    for word in words {
+        let chip = synonym_width(ui, word, t);
+        let needed = if lines.last().is_some_and(|line| !line.is_empty()) {
+            gap + chip
+        } else {
+            chip
+        };
+        if used + needed > width && lines.last().is_some_and(|line| !line.is_empty()) {
+            lines.push(Vec::new());
+            used = 0.0;
+        }
+        if let Some(line) = lines.last_mut() {
+            line.push(word);
+        }
+        used += if used == 0.0 { chip } else { gap + chip };
+    }
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = gap;
+        for line in lines.into_iter().filter(|line| !line.is_empty()) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for word in line {
+                    synonym(ui, word, t);
+                }
+            });
+        }
+    });
+}
+
+fn synonym_width(ui: &Ui, word: &str, t: &Tokens) -> f32 {
+    let font = theme::medium(t.text_small + 1.0);
+    ui.painter()
+        .layout_no_wrap(word.to_owned(), font, t.accent)
+        .size()
+        .x
+        + 18.0
+}
+
 fn synonym(ui: &mut Ui, word: &str, t: &Tokens) {
+    let font = theme::medium(t.text_small + 1.0);
+    let width = synonym_width(ui, word, t) - 18.0;
     Frame::new()
         .fill(t.accent_soft)
         .corner_radius(7)
         .inner_margin(Margin::symmetric(9, 5))
         .show(ui, |ui| {
-            let text = RichText::new(word)
-                .font(theme::medium(t.text_small + 1.0))
-                .color(t.accent);
-            ui.add(Label::new(text).extend().selectable(false));
+            ui.set_width(width);
+            let text = RichText::new(word).font(font).color(t.accent);
+            ui.add(
+                Label::new(text)
+                    .wrap_mode(egui::TextWrapMode::Extend)
+                    .selectable(false),
+            );
         });
 }
 
-fn has_recall(detail: &Detail) -> bool {
+pub(super) fn has_recall(detail: &Detail) -> bool {
     !detail.history.is_empty() || detail.row.by == LearnedBy::Reactive
 }
 
@@ -282,11 +375,17 @@ fn recall(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                 return;
             }
             let limit = (height * 0.42).clamp(80.0, 200.0);
+            let attempts = detail
+                .history
+                .iter()
+                .map(|run| run.answers.len())
+                .sum::<usize>();
+            let minimum = (ui.spacing().interact_size.y * attempts as f32 * 3.0).min(limit);
             let scrolled = egui::ScrollArea::vertical()
                 .id_salt(("word-detail-recall", detail.row.key))
                 .auto_shrink([false, true])
                 .max_height(limit)
-                .min_scrolled_height(limit)
+                .min_scrolled_height(minimum)
                 .show(ui, |ui| {
                     for run in &detail.history {
                         let title = session_title(detail, run);

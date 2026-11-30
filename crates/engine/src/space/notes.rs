@@ -16,17 +16,25 @@ use crate::notes_panel::{query, reading_order};
 pub enum Kept {
     #[default]
     All,
+    Highlights,
     Notes,
     Bookmarks,
     Ai,
 }
 
 impl Kept {
-    pub const ALL: [Kept; 4] = [Kept::All, Kept::Notes, Kept::Bookmarks, Kept::Ai];
+    pub const ALL: [Kept; 5] = [
+        Kept::All,
+        Kept::Highlights,
+        Kept::Notes,
+        Kept::Bookmarks,
+        Kept::Ai,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Kept::All => "All",
+            Kept::Highlights => "Highlights",
             Kept::Notes => "Notes",
             Kept::Bookmarks => "Bookmarks",
             Kept::Ai => "AI selection results",
@@ -36,6 +44,7 @@ impl Kept {
     fn holds(self, mark: &Mark) -> bool {
         match self {
             Kept::All => true,
+            Kept::Highlights => mark.kind == MarkKind::Highlight,
             Kept::Notes => mark.note.value.is_some(),
             Kept::Bookmarks => mark.kind == MarkKind::Bookmark,
             Kept::Ai => false,
@@ -93,7 +102,7 @@ pub struct NotesView {
     /// Every note in every book, for the rail's first row.
     pub total: usize,
     /// The chips' counts in the picked book, ignoring the search.
-    pub counts: [usize; 4],
+    pub counts: [usize; 5],
     /// The rows shown, after the chips and the search.
     pub shown: usize,
 }

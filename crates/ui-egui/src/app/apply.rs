@@ -342,27 +342,7 @@ impl MareaderApp {
                 self.ui.find_on_open = Some((book, quote, ctx.input(|i| i.time)));
             }
             UiCommand::FindVocabInBook { book, word, row } => {
-                self.ui
-                    .space
-                    .remember_return(book, row, ctx.input(|i| i.time));
-                let sighting = self
-                    .session
-                    .library_model()
-                    .sightings_of(word)
-                    .into_iter()
-                    .find(|s| s.book.value == book)
-                    .and_then(|s| s.location().map(|spot| (spot, s.form.value.clone())));
-                self.ui.find.close();
-                self.ui.find_on_open = None;
-                self.ui.vocab_location = sighting.map(|(spot, source)| {
-                    super::vocab_location::Location::new(book, spot, source, ctx.input(|i| i.time))
-                });
-                if self.ui.vocab_location.is_none() {
-                    self.ui.toasts.push(Toast::warning(
-                        "This word has no reliable saved location. Study it again to save one.",
-                    ));
-                }
-                self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
+                self.find_vocab_in_book(ctx, book, word, row);
             }
             UiCommand::OpenSpaceNote { book, mark } => {
                 self.ui.space.remember_note_return(book, mark.0);
@@ -391,6 +371,44 @@ impl MareaderApp {
             UiCommand::ShowLibrary => self.show_library(),
             _ => {}
         }
+    }
+
+    fn find_vocab_in_book(
+        &mut self,
+        ctx: &Context,
+        book: mareader_library::BookId,
+        word: mareader_library::WordId,
+        row: u128,
+    ) {
+        self.ui
+            .space
+            .remember_return(book, row, ctx.input(|i| i.time));
+        let sighting = self
+            .session
+            .library_model()
+            .sightings_of(word)
+            .into_iter()
+            .find(|s| s.book.value == book)
+            .and_then(|s| s.location().map(|spot| (spot, s.form.value.clone())));
+        let mark = sighting.as_ref().and_then(|(spot, _)| {
+            self.session
+                .library_model()
+                .marks(book)
+                .into_iter()
+                .find(|m| m.kind == mareader_library::MarkKind::Highlight && m.spot == *spot)
+                .map(|m| m.id)
+        });
+        self.ui.find.close();
+        self.ui.find_on_open = None;
+        self.ui.vocab_location = sighting.map(|(spot, source)| {
+            super::vocab_location::Location::new(mark, book, spot, source, ctx.input(|i| i.time))
+        });
+        if self.ui.vocab_location.is_none() {
+            self.ui.toasts.push(Toast::warning(
+                "This word has no reliable saved location. Study it again to save one.",
+            ));
+        }
+        self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
     }
 
     fn toggle_chromeless(&mut self) {

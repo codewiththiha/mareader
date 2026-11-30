@@ -26,6 +26,7 @@ fn the_notes_card_opens_every_highlight_note_and_bookmark() {
     h.run();
     assert_eq!(h.state().session().room(), Room::Notes);
     assert!(h.query_by_label("All 9").is_some());
+    assert!(h.query_by_label("Highlights 7").is_some());
     assert!(h.query_by_label("Notes 4").is_some());
     assert!(h.query_by_label("Bookmarks 2").is_some());
     assert!(h.query_by_label("AI selection results 0").is_some());
@@ -93,6 +94,24 @@ fn note_context_selection_and_two_step_delete() {
 }
 
 #[test]
+fn notes_can_switch_between_cards_and_list() {
+    let mut h = marked("notes");
+    assert!(h.query_by_label("Cards").is_some());
+    h.get_by_label("List").click();
+    h.run();
+    assert!(
+        h.query_by_label("Open The mind is its own place.")
+            .is_some()
+    );
+    h.get_by_label("Cards").click();
+    h.run();
+    assert!(
+        h.query_by_label("Open The mind is its own place.")
+            .is_some()
+    );
+}
+
+#[test]
 fn ai_selection_answers_can_be_selected_and_deleted() {
     let mut h = reader(&[("books", "3"), ("ai_notes", "demo"), ("space", "notes")]);
     h.set_size(egui::vec2(1100.0, 900.0));
@@ -134,6 +153,8 @@ fn note_navigation_returns_to_filtered_notes() -> Result<(), Box<dyn std::error:
     h.run_steps(5);
     h.get_by_label("Open Nothing that we despise in other men is inherently absurd.")
         .click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Reader);
     h.get_by_label("Go back to notes").click();
@@ -211,15 +232,29 @@ fn narrow_room_back_control_still_reaches_the_hub() {
 }
 
 #[test]
-fn narrow_notes_expose_all_four_tabs() {
-    let mut h = reader(&[("books", "3"), ("ai_notes", "demo"), ("space", "notes")]);
+fn narrow_notes_expose_all_five_tabs() {
+    let mut h = reader(&[
+        ("books", "3"),
+        ("marks", "demo"),
+        ("ai_notes", "demo"),
+        ("space", "notes"),
+    ]);
     h.set_size(egui::vec2(320.0, 650.0));
     h.run_steps(8);
-    let tab = h.get_by_label("AI selection results 1");
-    assert!(tab.rect().right() < 320.0, "the fourth tab is not clipped");
-    tab.click();
+    h.get_by_label("All 10").click();
+    h.run_steps(3);
+    h.get_by_label("AI selection results 1").click();
     h.run_steps(5);
     assert!(h.query_by_label("A selected passage").is_some());
+    h.get_by_label("AI selection results 1").click();
+    h.run_steps(3);
+    h.get_by_label("Highlights 7").click();
+    h.run_steps(5);
+    assert!(
+        h.query_by_label("Open The mind is its own place.")
+            .is_some()
+    );
+    assert!(h.query_by_label("A selected passage").is_none());
 }
 
 #[test]
@@ -245,6 +280,8 @@ fn highlight_and_bookmark_clicks_offer_the_reader_return() -> Result<(), Box<dyn
         h.get_by_label(tab).click();
         h.run_steps(4);
         h.get_by_label(label).click();
+        h.run_steps(3);
+        h.get_by_label("Show in book").click();
         h.run_steps(30);
         assert_eq!(h.state().route(), Route::Reader);
         h.get_by_label("Go back to notes").click();
@@ -312,6 +349,8 @@ fn saved_ai_selection_opens_and_returns_to_its_tab() -> Result<(), Box<dyn std::
     h.get_by_label("AI selection results 1").click();
     h.run_steps(5);
     h.get_by_label(&source).click();
+    h.run_steps(3);
+    h.get_by_label("Show in book").click();
     h.run_steps(80);
     assert_eq!(h.state().route(), Route::Reader);
     assert_eq!(

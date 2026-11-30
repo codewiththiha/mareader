@@ -51,7 +51,12 @@ pub(super) fn pick(
         *pending = false;
     }
     selection.menu(&hit, row, scope, out);
-    if hit.clicked() {
+    let press = super::super::press::long_press(ui, &hit, row.key);
+    if press.selected {
+        selection.toggle(row);
+        ui.ctx().request_repaint();
+    }
+    if hit.clicked() && !press.consume_click {
         if selection.active() {
             selection.toggle(row);
         } else {

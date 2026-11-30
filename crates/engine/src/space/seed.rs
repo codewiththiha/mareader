@@ -71,6 +71,20 @@ const WORDS: [(&str, &str, u8, &str, &str); 8] = [
 ];
 
 /// Who wrote the meanings, in turn; older rows don't say.
+const ARCANE_SYNONYMS: [&str; 12] = [
+    "obscure",
+    "esoteric",
+    "mysterious",
+    "enigmatic",
+    "recondite",
+    "abstruse",
+    "specialized",
+    "cryptic",
+    "secretive",
+    "opaque",
+    "mystifying",
+    "little-known",
+];
 const WRITERS: [Option<MeaningBy>; 3] = [Some(MeaningBy::Dictionary), Some(MeaningBy::Ai), None];
 
 /// Terms with varied labels and definition lengths for masonry screenshots.
@@ -278,7 +292,7 @@ pub(crate) fn seed(model: &mut Library, now_ms: u64) -> usize {
                 _ => Vec::new(),
             },
             synonyms: match lemma {
-                "arcane" => vec!["obscure".into()],
+                "arcane" => ARCANE_SYNONYMS.iter().map(|word| (*word).into()).collect(),
                 "gaunt" => vec!["haggard".into(), "lean".into()],
                 _ => Vec::new(),
             },

@@ -81,7 +81,7 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
     h.get_by_label(&format!("Details for {lemma}"))
         .click_secondary();
     h.run_steps(5);
-    h.get_by_label("Go to word in book").click();
+    h.get_by_label("Show in book").click();
     h.run_steps(90);
     assert_eq!(h.state().route(), Route::Reader);
     assert_eq!(

@@ -36,8 +36,8 @@ LANGS = {
     ".yml": {"line": ["#"], "block": [], "nesting": False},
 }
 ALLOW = "comment-check: allow"
-DOC_ITEM = (12, 140)
-DOC_MODULE = (20, 240)
+DOC_ITEM = (4, 140)
+DOC_MODULE = (4, 240)
 NARRATION = re.compile(r"\b(no longer|previously|used to|this round|as before|note that|simply|basically|todo|fixme)\b|^(now|we|just)\b", re.I)
 SKIP_DIRS = {".git", "node_modules", "target", "dist", "build", "__pycache__",
              ".venv", "coverage", "out"}
@@ -276,10 +276,31 @@ def _style(stripped: str) -> str:
     return ""
 
 
+def changed_lines(path: str, base: str) -> list[tuple[int, int]]:
+    """New-line ranges in a file's diff; legacy comments stay out of scope."""
+    diff = subprocess.run(
+        ["git", "diff", "--unified=0", base, "--", path],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    ranges = []
+    for line in diff.splitlines():
+        match = re.match(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", line)
+        if match:
+            start, count = int(match.group(1)), int(match.group(2) or "1")
+            if count:
+                ranges.append((start, start + count - 1))
+    return ranges
+
+
 def offending(comments: list[Comment], max_line: int, max_words: int,
-              max_lines: int) -> list[dict]:
+              max_lines: int,
+              changed: list[tuple[int, int]] | None = None) -> list[dict]:
     hits = []
     for c in comments:
+        if changed is not None and not any(
+            c.start_line <= end and start <= c.end_line for start, end in changed
+        ):
+            continue
         if ALLOW in c.raw and c.kind() != "comment":
             continue
         info = c.to_dict("", max_line, max_words, max_lines)
@@ -399,6 +420,12 @@ def self_test() -> int:
     assert [c.start_line for c in sh] == [2], "a shebang was read as a comment"
     doc = scan("/// comment-check: allow\n/// " + "word " * 150 + "\n", lang)
     assert not offending(doc, 80, 15, 1), "doc allow marker did not exempt"
+    long_doc = scan("/// first\n/// second\n/// third\n/// fourth\n/// fifth\n", lang)
+    assert offending(long_doc, 80, 15, 1), "doc blocks must stop at four lines"
+    module_doc = scan("//! first\n//! second\n//! third\n//! fourth\n//! fifth\n", lang)
+    assert offending(module_doc, 80, 15, 1), "module docs must stop at four lines"
+    assert not offending(long_doc, 80, 15, 1, [(6, 6)]), "an unchanged block was checked"
+    assert offending(long_doc, 80, 15, 1, [(2, 2)]), "a changed line in a block was skipped"
     ordinary = scan("// comment-check: allow\n// " + "word " * 20 + "\n", lang)
     assert offending(ordinary, 80, 15, 1), "ordinary comment was exempted"
     split = scan("/// documentation\n// ordinary\n", lang)
@@ -422,6 +449,7 @@ def main() -> int:
     ap.add_argument("--max-line", type=int, default=80, help="widest comment line")
     ap.add_argument("--max-words", type=int, default=15, help="words per block")
     ap.add_argument("--max-lines", type=int, default=1, help="lines per ordinary comment")
+    ap.add_argument("--diff-base", help="only check comment blocks touched by added diff lines")
     ap.add_argument("--json", action="store_true", help="emit the payload instead of prose")
     ap.add_argument("--strip", action="store_true",
                     help="delete the flagged blocks that own their lines")
@@ -444,7 +472,8 @@ def main() -> int:
             print(f"{path}: unreadable: {exc}", file=sys.stderr)
             continue
         comments = scan(text, LANGS[os.path.splitext(path)[1]])
-        hits = offending(comments, args.max_line, args.max_words, args.max_lines)
+        changed = changed_lines(path, args.diff_base) if args.diff_base else None
+        hits = offending(comments, args.max_line, args.max_words, args.max_lines, changed)
         for _, info in hits:
             info["file"] = path
             results.append(info)

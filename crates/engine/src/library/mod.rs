@@ -459,6 +459,8 @@ pub enum Action {
     SeedMarks,
     /// A fixture's saved selection AI answers, for Space.
     SeedAiNotes,
+    /// A large mixed Notes shelf with long AI selections, for stress tests.
+    SeedNotesStress,
     /// Opens a saved AI selection at its passage.
     OpenAiSelection(mareader_library::AiSelectionId),
     /// A fixture's made-up AI run; `review` shows the plan it came to.

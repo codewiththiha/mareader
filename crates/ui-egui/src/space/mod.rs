@@ -1,18 +1,18 @@
-//! Space: the hub of study tools beside the library, and each tool's page.
+//! Space: the library's hub and study pages.
 //!
-//! The engine reads the words and the marks into rows
-//! (`mareader_engine::space`) and keeps which room shows; this module keeps
-//! each page's filter and draws the hub's cards, or a tool's rail down the
-//! left side, its header and its rows. What a row asks goes back as a
-//! command.
+//! The engine reads words and marks into rows and tracks the active room;
+//! this module draws the hub and each tool's page.
 
 mod ai_notes;
+mod card_grid;
 mod detail;
 mod hub;
 mod locateglow;
 mod look;
 mod note_selection;
 mod notes;
+mod notes_list;
+mod press;
 mod rail;
 mod returning;
 mod rows;
@@ -46,16 +46,17 @@ const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
 const HUB_W: f32 = 980.0;
 
-/// Which words and notes show, and how; a window keeps it while the page
-/// is away.
+/// Which words and notes show, and how; kept while the page is away.
 #[derive(Default)]
 pub struct SpaceUi {
     pub filter: Filter,
     pub notes: NotesFilter,
     notes_selection: note_selection::Selection,
     notes_selection_filter: Option<NotesFilter>,
-    /// Cards in a grid instead of the list.
+    /// Cards in a grid instead of the list, on the Words room.
     pub cards: bool,
+    /// Notes keeps its own view choice; defaults to the card redesign.
+    pub(crate) notes_cards: Option<bool>,
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
     detail: Option<detail::Detail>,
@@ -116,7 +117,7 @@ impl SpaceUi {
             self.lookup = None;
         }
         if let Some(detail) = &mut self.detail
-            && !detail.show(ui.ctx(), &t)
+            && !detail.show(ui.ctx(), &t, out)
         {
             self.detail = None;
         }
@@ -180,7 +181,13 @@ impl SpaceUi {
         }
     }
 
-    pub fn escape(&mut self, _ctx: &egui::Context) -> bool {
+    pub fn escape(&mut self, _ctx: &egui::Context, room: Room) -> bool {
+        if room == Room::Notes {
+            return self.notes_selection.escape();
+        }
+        if self.selection.deleting() {
+            return self.selection.escape();
+        }
         if let Some(detail) = &mut self.detail {
             detail.close();
             true
@@ -303,7 +310,10 @@ impl SpaceUi {
         let narrow = main == page;
         let col = column(page, main, MAX_W);
         let filter = &mut self.notes;
+        let cards_mode = self.notes_cards.get_or_insert(true);
         ui.scope_builder(down(col), |ui| {
+            notes::controls(ui, &view, filter, narrow, cards_mode, t, out);
+            ui.add_space(4.0);
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("space-notes")
                 .auto_shrink([false, false]);
@@ -311,7 +321,7 @@ impl SpaceUi {
                 notes::column(
                     ui,
                     (&view, filter),
-                    (from.look, narrow),
+                    (from.look, *cards_mode),
                     &mut self.notes_selection,
                     &mut self.note_reveal,
                     t,
@@ -440,8 +450,7 @@ impl SpaceUi {
     }
 }
 
-/// The rail down `page`'s left, when wide enough, drawn by `draw`; what is
-/// left of the page.
+/// The rail down `page`'s left when wide enough; what remains of the page.
 fn rail(
     ui: &mut Ui,
     page: Rect,

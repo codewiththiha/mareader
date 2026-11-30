@@ -7,12 +7,14 @@ use mareader_dict::{Entry, Reply, Ticket};
 use mareader_engine::space::{History, Row};
 
 use crate::theme::Tokens;
+use crate::ui_command::Commands;
 use crate::z_order::{self, Tier};
 
 pub(super) struct Detail {
     row: Row,
     history: Vec<History>,
     closing: bool,
+    content_height: Option<f32>,
     ticket: Option<Ticket>,
     entries: Option<Vec<Entry>>,
     failure: Option<String>,
@@ -24,6 +26,7 @@ impl Detail {
             row,
             history,
             closing: false,
+            content_height: None,
             ticket: None,
             entries: None,
             failure: None,
@@ -59,15 +62,16 @@ impl Detail {
     }
 
     /// Draws at its final size; dismissals are immediate, with no morph.
-    pub fn show(&mut self, ctx: &Context, t: &Tokens) -> bool {
+    pub fn show(&mut self, ctx: &Context, t: &Tokens, out: &mut Commands) -> bool {
         if self.closing {
             return false;
         }
         let screen = ctx.content_rect();
-        let size = vec2(
+        let limit = vec2(
             (screen.width() - 32.0).clamp(0.0, 680.0),
-            (screen.height() - 32.0).clamp(0.0, 640.0),
+            (screen.height() - 32.0).max(0.0),
         );
+        let size = vec2(limit.x, self.content_height.unwrap_or(limit.y).min(limit.y));
         let rect = Rect::from_center_size(screen.center(), size);
         let area =
             z_order::area(ctx, Tier::Modal, Id::new("space-word-detail")).fixed_pos(screen.min);
@@ -92,15 +96,22 @@ impl Detail {
             );
             if rect.width() > 40.0 && rect.height() > 40.0 {
                 let margin = if screen.width() < 500.0 { 12.0 } else { 20.0 };
-                let inner = rect.shrink(margin);
+                let bottom_margin = if screen.width() < 500.0 { 10.0 } else { 14.0 };
+                let inner = Rect::from_min_max(
+                    rect.min + vec2(margin, margin),
+                    rect.max - vec2(margin, bottom_margin),
+                );
                 ui.scope_builder(
                     UiBuilder::new()
                         .max_rect(inner)
                         .layout(Layout::top_down(Align::Min)),
                     |ui| {
                         ui.set_clip_rect(inner);
-                        let pressed = content::show(ui, self, t, inner.height());
-                        close |= pressed;
+                        let height_limit = (limit.y - margin - bottom_margin).max(0.0);
+                        let shown = content::show(ui, self, t, inner.height(), height_limit, out);
+                        close |= shown.close;
+                        self.content_height =
+                            Some((shown.height + margin + bottom_margin).min(limit.y));
                     },
                 );
             }
