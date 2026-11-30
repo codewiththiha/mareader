@@ -91,6 +91,16 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
     if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT2") {
         second.save(path)?;
     }
+    h.run_steps(260);
+    let drawn = h.render()?;
+    if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT3") {
+        drawn.save(path)?;
+    }
+    h.run_steps(20);
+    let drawing = h.render()?;
+    if let Ok(path) = std::env::var("MAREADER_NOTE_SHOT4") {
+        drawing.save(path)?;
+    }
     let (x0, y0) = (rect.min.x.max(0.0) as u32, rect.min.y.max(0.0) as u32);
     let (x1, y1) = (
         (rect.max.x as u32).min(first.width()),
