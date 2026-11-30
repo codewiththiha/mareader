@@ -238,7 +238,9 @@ fn main() -> Result<(), String> {
             }
             // Frames to run before the shot, at 60 a second: `wait=90`.
             "wait" => wait = v.parse().map_err(|_| "wait=frames")?,
-            "wait_after_clicks" => wait_after_clicks = v.parse().map_err(|_| "wait_after_clicks=frames")?,
+            "wait_after_clicks" => {
+                wait_after_clicks = v.parse().map_err(|_| "wait_after_clicks=frames")?
+            }
             "wait_for_opening" => match v {
                 "true" => wait_for_opening = true,
                 "false" => wait_for_opening = false,
@@ -615,7 +617,6 @@ fn main() -> Result<(), String> {
     Ok(())
 }
 
-/// Finds a phrase on a page and makes it the starting point for reading.
 fn read_from_text(
     app: &MareaderApp,
     page: usize,
@@ -827,7 +828,6 @@ fn wait_for_words(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> 
     Ok(())
 }
 
-/// A fresh models folder; if `ready`, sparse files of the listed sizes.
 fn voice_models(ready: bool) -> Result<std::path::PathBuf, String> {
     let dir = std::env::temp_dir().join("mareader-shot-voice-models");
     let _ = std::fs::remove_dir_all(&dir);
