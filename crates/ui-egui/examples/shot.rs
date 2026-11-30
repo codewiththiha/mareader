@@ -238,9 +238,7 @@ fn main() -> Result<(), String> {
             }
             // Frames to run before the shot, at 60 a second: `wait=90`.
             "wait" => wait = v.parse().map_err(|_| "wait=frames")?,
-            "wait_after_clicks" => {
-                wait_after_clicks = v.parse().map_err(|_| "wait_after_clicks=frames")?;
-            }
+            "wait_after_clicks" => wait_after_clicks = v.parse().map_err(|_| "wait_after_clicks=frames")?,
             "wait_for_opening" => match v {
                 "true" => wait_for_opening = true,
                 "false" => wait_for_opening = false,
@@ -659,7 +657,6 @@ fn read_from_text(
     })
 }
 
-/// Whether the player's current phrase covers the requested reading spot.
 fn read_at_visible(harness: &Harness<'_, MareaderApp>, target: mareader_speech::Spot) -> bool {
     harness
         .state()
@@ -670,7 +667,6 @@ fn read_at_visible(harness: &Harness<'_, MareaderApp>, target: mareader_speech::
         })
 }
 
-/// `url` saved under the temporary folder, by its last part.
 fn download(url: &str) -> Result<std::path::PathBuf, String> {
     let name = url.rsplit('/').next().filter(|n| !n.is_empty());
     let dir = std::env::temp_dir().join("mareader-shot-books");
@@ -689,7 +685,6 @@ fn download(url: &str) -> Result<std::path::PathBuf, String> {
     }
 }
 
-/// Downloads and converts the pinned English-to-French pack.
 fn download_dictionary() -> Result<std::path::PathBuf, String> {
     let pack = mareader_dict::PACKS
         .iter()
