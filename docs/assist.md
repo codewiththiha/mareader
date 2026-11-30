@@ -105,7 +105,7 @@ Keys), so every saved model on one provider shares them.
 | Provider | Answers through | Keys | Blank model means |
 |---|---|---|---|
 | Apple Intelligence | the fm-bridge helper (macOS only) | — | the system model |
-| OpenAI, Gemini, OpenRouter | their OpenAI-compatible APIs | required | a set default, e.g. `gpt-4.1-mini` |
+| OpenAI, Gemini, OpenRouter | their OpenAI-compatible APIs | required | a set default, e.g. `gpt-6-luna` |
 | Ollama, LM Studio | the local server | — | the server's first model |
 | Custom | any OpenAI-compatible address | optional | the server's first model |
 
