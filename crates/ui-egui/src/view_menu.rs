@@ -8,9 +8,9 @@ use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
 use crate::keymap;
 use crate::platform::Platform;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
-use crate::widgets;
 use crate::zoom::ZoomState;
 use mareader_engine::command::Command;
 use mareader_engine::pane::ViewMode;
@@ -46,10 +46,10 @@ pub struct MenuContext<'a> {
 pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let id = Id::new(VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
-    let r = widgets::icon_button(ui, Icon::Menu, "View & tools", open);
+    let r = shared::icon_button(ui, Icon::Menu, "View & tools", open);
     Popup::from_toggle_button_response(&r)
         .id(id)
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
@@ -60,17 +60,17 @@ pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
 fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     // Menus animate on hover, before a selection can close them.
     let _act = anim::announce(ui, Act::Hover);
-    widgets::menu_style(ui, WIDTH);
+    shared::menu_style(ui, WIDTH);
     // Layout, zoom and reading each under a name of their own.
     if let Some(mode) = cx.mode {
-        widgets::menu_section(ui, None, "Layout");
+        shared::menu_section(ui, None, "Layout");
         view_row(ui, mode, cx.platform, out);
     }
     if let Some(zoom) = cx.zoom {
-        widgets::menu_section(ui, None, "Zoom");
+        shared::menu_section(ui, None, "Zoom");
         zoom_row(ui, zoom, cx.platform, out);
     }
-    widgets::menu_section(ui, None, "Reading");
+    shared::menu_section(ui, None, "Reading");
     if let (Some(on), Some(mode)) = (cx.auto_scroll, cx.mode) {
         auto_scroll_row(ui, on, !mode.paged(), cx.platform, out);
     }
@@ -84,7 +84,7 @@ fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
         (Icon::Fullscreen, "Full screen")
     };
     let keys = keymap::hint(cx.platform, &full);
-    if widgets::menu_row(ui, icon, label, keys.as_deref(), false).clicked() {
+    if shared::menu_row(ui, icon, label, keys.as_deref(), false).clicked() {
         out.push(full);
         ui.close();
     }
@@ -92,7 +92,7 @@ fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let keys = keymap::hint(cx.platform, &Sent::Ui(UiCommand::Chromeless));
     let label = "Distraction-free";
     let mut chromeless = false;
-    if widgets::menu_switch_keyed(
+    if shared::menu_switch_keyed(
         ui,
         Icon::Chromeless,
         label,
@@ -106,25 +106,25 @@ fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     }
     pin_row(ui, cx.pinned, out);
     palette_row(ui, cx.platform, out);
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     for tool in cx.folded {
         let keys = keymap::hint(cx.platform, &tool.command);
-        if widgets::menu_row(ui, tool.icon, tool.label, keys.as_deref(), false).clicked() {
+        if shared::menu_row(ui, tool.icon, tool.label, keys.as_deref(), false).clicked() {
             out.push(tool.command.clone());
             ui.close();
         }
     }
     footer_actions(ui, cx.platform, out);
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     let version = format!("Mareader {}", env!("CARGO_PKG_VERSION"));
-    widgets::menu_note(ui, &version);
+    shared::menu_note(ui, &version);
 }
 
 /// Keeps the title bar shown; every route's menu offers it.
 pub fn pin_row(ui: &mut Ui, pinned: bool, out: &mut Commands) {
     let label = "Keep title bar shown";
     let mut on = pinned;
-    if widgets::menu_switch(ui, Icon::Pin, label, &mut on).changed() {
+    if shared::menu_switch(ui, Icon::Pin, label, &mut on).changed() {
         out.push(Sent::Engine(Command::SetTitlebarPinned(on)));
     }
 }
@@ -136,7 +136,7 @@ fn palette_row(ui: &mut Ui, platform: Platform, out: &mut Commands) {
         .map(|spec| spec.title)
         .unwrap_or("Command Palette");
     let keys = keymap::hint(platform, &command);
-    if widgets::menu_row(ui, Icon::Search, label, keys.as_deref(), false).clicked() {
+    if shared::menu_row(ui, Icon::Search, label, keys.as_deref(), false).clicked() {
         out.push(command);
         ui.close();
     }
@@ -209,7 +209,7 @@ fn footer_icon_rect(button: Rect, pad: f32, size: f32) -> Rect {
 fn auto_scroll_row(ui: &mut Ui, on: bool, can: bool, platform: Platform, out: &mut Commands) {
     let keys = keymap::hint(platform, &Sent::Engine(Command::AutoScroll));
     ui.add_enabled_ui(can, |ui| {
-        let row = widgets::menu_row(ui, Icon::AutoScroll, "Auto-scroll", keys.as_deref(), on);
+        let row = shared::menu_row(ui, Icon::AutoScroll, "Auto-scroll", keys.as_deref(), on);
         if row.clicked() {
             out.push(Sent::Engine(Command::AutoScroll));
             ui.close();
@@ -224,7 +224,7 @@ fn read_aloud_row(ui: &mut Ui, on: bool, platform: Platform, out: &mut Commands)
         true => ("Stop reading aloud", Sent::Engine(Command::StopReadAloud)),
         false => ("Read aloud", Sent::Engine(Command::ToggleReadAloud)),
     };
-    if widgets::menu_row(ui, Icon::ReadAloud, label, keys.as_deref(), on).clicked() {
+    if shared::menu_row(ui, Icon::ReadAloud, label, keys.as_deref(), on).clicked() {
         out.push(command);
         ui.close();
     }
@@ -258,7 +258,7 @@ fn view_row(ui: &mut Ui, current: ViewMode, platform: Platform, out: &mut Comman
         r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
         let command = Sent::Engine(Command::View(mode));
         let keys = keymap::hint(platform, &command);
-        widgets::tip(&r, label, keys.as_deref());
+        shared::tip(&r, label, keys.as_deref());
         let fill = if on {
             t.selected
         } else if r.hovered() {
@@ -299,7 +299,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
             let command = Sent::Engine(Command::Zoom(ZoomCommand::Step(step)));
             let keys = keymap::hint(platform, &command);
             let r = ui.add_enabled_ui(zoom.can_step(step), |ui| {
-                widgets::icon_button_keyed(ui, icon, label, false, keys.as_deref())
+                shared::icon_button_keyed(ui, icon, label, false, keys.as_deref())
             });
             if r.inner.clicked() {
                 out.push(command);
@@ -315,7 +315,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
                 let command = Sent::Engine(Command::Zoom(ZoomCommand::Fit(fit)));
                 let keys = keymap::hint(platform, &command);
                 let on = zoom.fit == Some(fit);
-                if widgets::icon_button_keyed(ui, icon, label, on, keys.as_deref()).clicked() {
+                if shared::icon_button_keyed(ui, icon, label, on, keys.as_deref()).clicked() {
                     out.push(command);
                 }
             }
@@ -327,7 +327,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
 pub fn shortcuts_row(ui: &mut Ui, platform: Platform, out: &mut Commands) {
     let keys = keymap::hint(platform, &Sent::Ui(UiCommand::ShowShortcuts));
     let label = "Keyboard shortcuts";
-    if widgets::menu_row(ui, Icon::Keyboard, label, keys.as_deref(), false).clicked() {
+    if shared::menu_row(ui, Icon::Keyboard, label, keys.as_deref(), false).clicked() {
         out.push(Sent::Ui(UiCommand::ShowShortcuts));
         ui.close();
     }

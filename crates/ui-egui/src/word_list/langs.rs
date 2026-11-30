@@ -7,9 +7,9 @@ use mareader_engine::{command::Command, dict::Service as Dict, settings::Tab};
 use mareader_settings::{WORD_LANGUAGES, WordList};
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 /// Languages a list can add: every pack's, then those only the AI
 /// dictionary keeps, less the list's own.
@@ -44,18 +44,17 @@ pub(super) fn languages(
                 );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::small_icon_button(ui, Icon::Close, &format!("Remove {name}")).clicked()
-                {
+                if shared::small_icon_button(ui, Icon::Close, &format!("Remove {name}")).clicked() {
                     act = Some((i, None));
                 }
                 let down = ui.add_enabled_ui(i + 1 < n, |ui| {
-                    widgets::small_icon_button(ui, Icon::MoveDown, &format!("Move {name} down"))
+                    shared::small_icon_button(ui, Icon::MoveDown, &format!("Move {name} down"))
                 });
                 if down.inner.clicked() {
                     act = Some((i, Some(i + 1)));
                 }
                 let up = ui.add_enabled_ui(i > 0, |ui| {
-                    widgets::small_icon_button(ui, Icon::MoveUp, &format!("Move {name} up"))
+                    shared::small_icon_button(ui, Icon::MoveUp, &format!("Move {name} up"))
                 });
                 if up.inner.clicked() {
                     act = Some((i, Some(i.saturating_sub(1))));

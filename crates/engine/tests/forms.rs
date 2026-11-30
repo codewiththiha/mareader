@@ -39,6 +39,16 @@ fn session() -> Session {
     Session::new(Arc::new(Fake::default()), Arc::new(|| {}))
 }
 
+/// Returns one parsed `Command` per unique command id covered by `cases`.
+pub(crate) fn scripted_commands() -> Vec<Command> {
+    let at = session();
+    let mut seen = std::collections::BTreeSet::new();
+    cases(&at)
+        .into_iter()
+        .filter_map(|(id, _, cmd)| seen.insert(id).then_some(cmd))
+        .collect()
+}
+
 #[test]
 fn the_params_a_script_sends_build_the_command_it_names() {
     let at = session();

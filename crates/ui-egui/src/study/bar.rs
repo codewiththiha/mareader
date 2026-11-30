@@ -4,8 +4,8 @@ mod skills;
 use crate::bubble::{Bubble, Side};
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
+use crate::shared;
 use crate::theme::{Tokens, color};
-use crate::widgets;
 use egui::{Context, CornerRadius, Id, Margin, Rect, ScrollArea, Sense, Stroke, Ui, vec2};
 use mareader_appearance::Rgb;
 use mareader_library::Pen;
@@ -139,12 +139,12 @@ fn contents(
     let mut pressed = None;
     if side == Side::Below {
         pressed = common(ui, look, pen, t, restricted, true);
-        widgets::menu_rule(ui);
+        shared::menu_rule(ui);
     }
     let skill = skills_body(ui, custom, t, body, restricted, parent);
     pressed = pressed.or(skill);
     if side == Side::Above {
-        widgets::menu_rule(ui);
+        shared::menu_rule(ui);
         pressed = pressed.or(common(ui, look, pen, t, restricted, false));
     }
     pressed
@@ -226,7 +226,7 @@ fn action_row(ui: &mut Ui, restricted: bool) -> Option<BarPress> {
                 vec2(note_width, 36.0),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    if widgets::menu_row(ui, Icon::Note, "Note", None, false).clicked() {
+                    if shared::menu_row(ui, Icon::Note, "Note", None, false).clicked() {
                         *pressed = Some(BarPress::Note);
                     }
                 },
@@ -338,9 +338,9 @@ fn distributed(ui: &mut Ui, count: usize, mut draw: impl FnMut(&mut Ui, usize)) 
 
 fn compact_icon(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> egui::Response {
     if ui.available_width() < 36.0 {
-        widgets::small_icon_button(ui, icon, label)
+        shared::small_icon_button(ui, icon, label)
     } else {
-        widgets::icon_button(ui, icon, label, selected)
+        shared::icon_button(ui, icon, label, selected)
     }
 }
 

@@ -9,8 +9,8 @@ use egui::{
 };
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 const LIST_H: f32 = 240.0;
 /// How long the list stays once the pointer leaves the row.
@@ -124,7 +124,7 @@ pub fn show_beside_with<T: Clone>(
     let (popup, list_h) = popup(&resp, id.with("list"), open, spec.width, parent);
     let shown = popup.show(|ui| {
         crate::z_order::register_popup(ui.ctx(), ui.layer_id());
-        widgets::menu_style(ui, spec.width);
+        shared::menu_style(ui, spec.width);
         let top = ui.cursor().top();
         let control = header.as_mut().map(|draw| draw(ui));
         let list_h = (list_h - (ui.cursor().top() - top)).max(40.0);
@@ -270,7 +270,7 @@ fn popup<'a>(
     let mut popup = egui::Popup::from_response(resp)
         .id(popup_id)
         .open(open)
-        .sense(widgets::POPUP_SENSE)
+        .sense(shared::POPUP_SENSE)
         .align(egui::RectAlign::RIGHT_START)
         .gap(4.0)
         .width(width);
@@ -332,7 +332,7 @@ fn contents<T: Clone>(
     cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> Option<T> {
     crate::z_order::register_popup(ui.ctx(), ui.layer_id());
-    widgets::menu_style(ui, spec.width);
+    shared::menu_style(ui, spec.width);
     let step = arrows(ui);
     state.keyboard |= step != 0;
     let typed = state.query.clone();
@@ -393,7 +393,7 @@ fn find(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, focus: bool) ->
         vertical_arrows: true,
         ..EventFilter::default()
     };
-    let input = widgets::input(query)
+    let input = shared::input(query)
         .event_filter(keep)
         .id(id.with("find"))
         .icon(Icon::Search)
@@ -460,7 +460,7 @@ fn list<T: Clone>(
             }
         }
         if found.is_empty() {
-            widgets::menu_note(ui, spec.none);
+            shared::menu_note(ui, spec.none);
         }
     });
     picked

@@ -10,9 +10,9 @@ use egui::{
 
 use super::Live;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use mareader_engine::toast::Tone;
 
 const PAD_X: f32 = 8.0;
@@ -255,7 +255,7 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
     if live.going() {
         return;
     }
-    let dismiss = |ui: &mut Ui| widgets::small_icon_button(ui, Icon::Close, "Dismiss");
+    let dismiss = |ui: &mut Ui| shared::small_icon_button(ui, Icon::Close, "Dismiss");
     let dismissed = ui.put(close_at(rect), dismiss);
     if dismissed
         .on_hover_cursor(CursorIcon::PointingHand)

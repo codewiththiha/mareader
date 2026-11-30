@@ -73,14 +73,7 @@ pub fn carried(lift: &Lift, pointer: Pos2, scale: f32) -> Rect {
 
 /// How far the card has shrunk, eased; at once without motion.
 fn shrink(ctx: &Context, since: f64) -> f32 {
-    if !crate::motion::enabled(ctx) {
-        return 1.0;
-    }
-    let x = ((ctx.input(|i| i.time) - since) / SHRINK_SECS).clamp(0.0, 1.0) as f32;
-    if x < 1.0 {
-        ctx.request_repaint();
-    }
-    1.0 - (1.0 - x).powi(3)
+    crate::motion::entrance(ctx, since, ctx.input(|i| i.time), SHRINK_SECS as f32)
 }
 
 /// The carried pane: its paper, an accent ring, and what it holds.

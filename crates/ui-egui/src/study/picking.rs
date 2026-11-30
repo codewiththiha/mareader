@@ -116,7 +116,7 @@ fn style(
     };
     egui::Popup::from_toggle_button_response(&button)
         .id(Id::new(STYLE_ID))
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::BOTTOM_START)
         .gap(6.0)
@@ -129,6 +129,6 @@ fn style(
             ui.label(RichText::new(what).size(t.text_small).color(t.muted));
             ui.add_space(4.0);
             restyle::group(ui, looks, pens, t, out);
-            crate::widgets::close_on_key(ui);
+            crate::shared::close_on_key(ui);
         });
 }

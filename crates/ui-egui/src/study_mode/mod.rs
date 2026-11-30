@@ -4,7 +4,6 @@
 //! [`crate::activity`] shows AI progress when the deck is out of view.
 
 pub mod confirm;
-mod controls;
 pub mod deck;
 pub mod flip_card;
 pub mod gate;
@@ -13,6 +12,7 @@ pub mod menu;
 pub mod recall;
 pub mod rest;
 mod rows;
+mod shared;
 mod tight;
 pub mod waiting;
 

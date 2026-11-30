@@ -1,9 +1,9 @@
 //! Right-click menus on the page, the selection bar, and picked marks.
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use egui::{
     Button, Color32, Id, Popup, PopupCloseBehavior, Rect, RectAlign, RichText, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
@@ -42,18 +42,18 @@ fn file_manager() -> &'static str {
 pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
     let (id, missing) = (b.id, b.missing());
     let open = ui.add_enabled_ui(!missing, |ui| {
-        widgets::menu_row(ui, Icon::Book, "Open", None, false)
+        shared::menu_row(ui, Icon::Book, "Open", None, false)
     });
     if open.inner.clicked() {
         out.push(Sent::Engine(Command::OpenBook(id)));
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
+    if shared::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
         act(out, Action::Pick(PickAction::Toggle(Pick::Book(id))));
         ui.close();
     }
-    widgets::menu_rule(ui);
-    let rename = widgets::menu_row(ui, Icon::Rename, "Rename…", None, false)
+    shared::menu_rule(ui);
+    let rename = shared::menu_row(ui, Icon::Rename, "Rename…", None, false)
         .on_hover_text("The name the library shows — the file on disk keeps its own");
     if rename.clicked() {
         act(out, Action::AskRename(Named::Book(id)));
@@ -61,7 +61,7 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
     }
     let copy = ui
         .add_enabled_ui(!missing, |ui| {
-            widgets::menu_row(ui, Icon::Copy, "Duplicate", None, false)
+            shared::menu_row(ui, Icon::Copy, "Duplicate", None, false)
         })
         .inner
         .on_hover_text(
@@ -71,26 +71,25 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Duplicate(vec![Pick::Book(id)]));
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::SplitRight, "Read separately", None, false).clicked() {
+    if shared::menu_row(ui, Icon::SplitRight, "Read separately", None, false).clicked() {
         book(out, BookAction::Twin(id));
         ui.close();
     }
     if b.path().is_some() {
         let reveal = ui.add_enabled_ui(!missing, |ui| {
-            widgets::menu_row(ui, Icon::Folder, file_manager(), None, false)
+            shared::menu_row(ui, Icon::Folder, file_manager(), None, false)
         });
         if reveal.inner.clicked() {
             book(out, BookAction::Reveal(id));
             ui.close();
         }
     }
-    if missing && widgets::menu_row(ui, Icon::SearchFolder, "Find again…", None, false).clicked()
-    {
+    if missing && shared::menu_row(ui, Icon::SearchFolder, "Find again…", None, false).clicked() {
         act(out, Action::FindAgain(id));
         ui.close();
     }
-    widgets::menu_rule(ui);
-    if widgets::menu_row_danger(ui, Icon::Remove, "Remove from library").clicked() {
+    shared::menu_rule(ui);
+    if shared::menu_row_danger(ui, Icon::Remove, "Remove from library").clicked() {
         ask_remove(&[Pick::Book(id)], out);
         ui.close();
     }
@@ -99,18 +98,18 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
 /// One link's menu: what it points at stays whatever is done here.
 pub fn link_menu(ui: &mut Ui, link: &Link, _t: &Tokens, out: &mut Commands) {
     let pick = Pick::Link(link.id);
-    let open = widgets::menu_row(ui, Icon::Open, "Open", None, false)
+    let open = shared::menu_row(ui, Icon::Open, "Open", None, false)
         .on_hover_text("Show what it points at");
     if open.clicked() {
         act(out, Action::Reveal(super::view::links::target(link)));
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
+    if shared::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
         act(out, Action::Pick(PickAction::Toggle(pick)));
         ui.close();
     }
-    widgets::menu_rule(ui);
-    let rename = widgets::menu_row(ui, Icon::Rename, "Rename…", None, false);
+    shared::menu_rule(ui);
+    let rename = shared::menu_row(ui, Icon::Rename, "Rename…", None, false);
     let tip = match link.target {
         LinkTo::Book(_) => "The name the pointer wears — the book it points at keeps its own",
         LinkTo::Shelf(_) => "The name the pointer wears — the shelf it points at keeps its own",
@@ -123,15 +122,15 @@ pub fn link_menu(ui: &mut Ui, link: &Link, _t: &Tokens, out: &mut Commands) {
         LinkTo::Book(_) => "A second copy of the book it points at, filed where the link is",
         LinkTo::Shelf(_) => "A second pointer at the same shelf",
     };
-    if widgets::menu_row(ui, Icon::Copy, "Duplicate", None, false)
+    if shared::menu_row(ui, Icon::Copy, "Duplicate", None, false)
         .on_hover_text(tip)
         .clicked()
     {
         book(out, BookAction::Duplicate(vec![pick]));
         ui.close();
     }
-    widgets::menu_rule(ui);
-    if widgets::menu_row_danger(ui, Icon::Remove, "Remove this link").clicked() {
+    shared::menu_rule(ui);
+    if shared::menu_row_danger(ui, Icon::Remove, "Remove this link").clicked() {
         ask_remove(&[pick], out);
         ui.close();
     }
@@ -140,20 +139,20 @@ pub fn link_menu(ui: &mut Ui, link: &Link, _t: &Tokens, out: &mut Commands) {
 /// One shelf's menu.
 pub fn shelf_menu(ui: &mut Ui, model: &Library, s: &Shelf, _t: &Tokens, out: &mut Commands) {
     let id = s.id;
-    if widgets::menu_row(ui, Icon::Shelf, "Open shelf", None, false).clicked() {
+    if shared::menu_row(ui, Icon::Shelf, "Open shelf", None, false).clicked() {
         shelf(out, ShelfAction::GoTo(Some(id)));
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
+    if shared::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
         act(out, Action::Pick(PickAction::Toggle(Pick::Shelf(id))));
         ui.close();
     }
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     let tip = match s.kind.value.rung() {
         Some(_) => "The name the library shows — a folder on disk keeps its own",
         None => "The name the library shows",
     };
-    if widgets::menu_row(ui, Icon::Rename, "Rename…", None, false)
+    if shared::menu_row(ui, Icon::Rename, "Rename…", None, false)
         .on_hover_text(tip)
         .clicked()
     {
@@ -162,20 +161,20 @@ pub fn shelf_menu(ui: &mut Ui, model: &Library, s: &Shelf, _t: &Tokens, out: &mu
     }
     duplicate_shelf(ui, id, out);
     if model.shelf_dir(id).is_some()
-        && widgets::menu_row(ui, Icon::Folder, file_manager(), None, false).clicked()
+        && shared::menu_row(ui, Icon::Folder, file_manager(), None, false).clicked()
     {
         shelf(out, ShelfAction::Reveal(id));
         ui.close();
     }
     watch_entry(ui, model, id, out);
     // Made inside this shelf, which opens on it.
-    if widgets::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
+    if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
         shelf(out, ShelfAction::GoTo(Some(id)));
         shelf(out, ShelfAction::New);
         ui.close();
     }
-    widgets::menu_rule(ui);
-    if widgets::menu_row_danger(ui, Icon::Remove, "Take shelf apart").clicked() {
+    shared::menu_rule(ui);
+    if shared::menu_row_danger(ui, Icon::Remove, "Take shelf apart").clicked() {
         shelf(out, ShelfAction::Apart(id));
         ui.close();
     }
@@ -184,7 +183,7 @@ pub fn shelf_menu(ui: &mut Ui, model: &Library, s: &Shelf, _t: &Tokens, out: &mu
 /// A shelf's Duplicate entry, in its card menu and its crumb.
 pub fn duplicate_shelf(ui: &mut Ui, id: ShelfId, out: &mut Commands) {
     let tip = "A second shelf of your own, holding fresh copies of its books";
-    if widgets::menu_row(ui, Icon::Copy, "Duplicate", None, false)
+    if shared::menu_row(ui, Icon::Copy, "Duplicate", None, false)
         .on_hover_text(tip)
         .clicked()
     {
@@ -222,35 +221,35 @@ fn watch_entry(ui: &mut Ui, model: &Library, id: ShelfId, out: &mut Commands) {
     } else {
         Icon::SearchFolder
     };
-    if widgets::menu_row(ui, icon, label, None, false)
+    if shared::menu_row(ui, icon, label, None, false)
         .on_hover_text(tip)
         .clicked()
     {
         shelf(out, ShelfAction::Watch(id, !watch.on));
         ui.close();
     }
-    widgets::menu_note(ui, &under);
+    shared::menu_note(ui, &under);
 }
 
 /// The selection's menu, on any picked card.
 pub fn picks_menu(ui: &mut Ui, picks: &Picks, _t: &Tokens, out: &mut Commands) {
     let n = picks.len();
-    widgets::menu_section(ui, None, &format!("{n} selected"));
-    if widgets::menu_row(ui, Icon::FolderPlus, "New shelf from these", None, false).clicked() {
+    shared::menu_section(ui, None, &format!("{n} selected"));
+    if shared::menu_row(ui, Icon::FolderPlus, "New shelf from these", None, false).clicked() {
         shelve_together(picks, out);
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::Copy, &format!("Duplicate ({n})"), None, false).clicked() {
+    if shared::menu_row(ui, Icon::Copy, &format!("Duplicate ({n})"), None, false).clicked() {
         book(out, BookAction::Duplicate(picks.items()));
         act(out, Action::Pick(PickAction::Clear));
         ui.close();
     }
-    if widgets::menu_row(ui, Icon::Close, "Clear selection", None, false).clicked() {
+    if shared::menu_row(ui, Icon::Close, "Clear selection", None, false).clicked() {
         act(out, Action::Pick(PickAction::Clear));
         ui.close();
     }
-    widgets::menu_rule(ui);
-    if widgets::menu_row_danger(ui, Icon::Remove, &format!("Remove ({n})")).clicked() {
+    shared::menu_rule(ui);
+    if shared::menu_row_danger(ui, Icon::Remove, &format!("Remove ({n})")).clicked() {
         ask_remove(&picks.items(), out);
         ui.close();
     }
@@ -292,27 +291,27 @@ pub fn page_menu(
     organizer: Organizer<'_>,
     out: &mut Commands,
 ) {
-    if widgets::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
+    if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
         shelf(out, ShelfAction::New);
         ui.close();
     }
     organize_rows(ui, organizer, out);
-    super::missing::menu_row(ui, missing, out);
+    super::shared::missing::menu_row(ui, missing, out);
     if sequence.is_empty() {
         return;
     }
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     let select_all_keys = if cfg!(target_os = "macos") {
         "⌘A"
     } else {
         "Ctrl+A"
     };
     if selecting {
-        if widgets::menu_row(ui, Icon::Close, "Clear selection", Some("Esc"), false).clicked() {
+        if shared::menu_row(ui, Icon::Close, "Clear selection", Some("Esc"), false).clicked() {
             act(out, Action::Pick(PickAction::Clear));
             ui.close();
         }
-    } else if widgets::menu_row(
+    } else if shared::menu_row(
         ui,
         Icon::SelectSeveral,
         "Select all",
@@ -351,7 +350,7 @@ pub const ANEW_TIP: &str = "Drop the stopped run and ask the AI again";
 pub fn organize_rows(ui: &mut Ui, organizer: Organizer<'_>, out: &mut Commands) {
     let busy = organizer.busy;
     let mut row = |ui: &mut Ui, icon, label, keys: Option<&str>, tip, action| {
-        let r = ui.add_enabled_ui(!busy, |ui| widgets::menu_row(ui, icon, label, keys, false));
+        let r = ui.add_enabled_ui(!busy, |ui| shared::menu_row(ui, icon, label, keys, false));
         if r.inner
             .on_hover_text(tip)
             .on_disabled_hover_text(ORGANIZING)
@@ -457,7 +456,7 @@ fn organize_picks(ui: &mut Ui, bar: &Bar<'_>, out: &mut Commands) {
         .collect();
     let on = !bar.busy && !books.is_empty();
     let r = ui.add_enabled_ui(on, |ui| {
-        widgets::icon_button(ui, Icon::Ai, "Organize these with AI", false)
+        shared::icon_button(ui, Icon::Ai, "Organize these with AI", false)
     });
     let tip = match () {
         _ if bar.busy => ORGANIZING,
@@ -486,19 +485,19 @@ fn add_to_shelf(ui: &mut Ui, bar: &Bar<'_>, out: &mut Commands) {
     choices.sort_by(|a, b| natural(&a.name.value, &b.name.value));
     Popup::from_toggle_button_response(&r)
         .id(Id::new(ADD_TO_SHELF))
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .align(RectAlign::TOP_START)
         .gap(6.0)
-        .width(widgets::MENU_W)
+        .width(shared::MENU_W)
         .show(|ui| {
-            widgets::menu_style(ui, widgets::MENU_W);
-            widgets::menu_section(ui, None, "Add to shelf");
+            shared::menu_style(ui, shared::MENU_W);
+            shared::menu_section(ui, None, "Add to shelf");
             egui::ScrollArea::vertical()
                 .max_height(260.0)
                 .show(ui, |ui| {
                     for s in &choices {
-                        let row = widgets::menu_row(ui, Icon::Shelf, &s.name.value, None, false);
+                        let row = shared::menu_row(ui, Icon::Shelf, &s.name.value, None, false);
                         if row.clicked() {
                             let mv = Move {
                                 from: bar.at,
@@ -511,11 +510,11 @@ fn add_to_shelf(ui: &mut Ui, bar: &Bar<'_>, out: &mut Commands) {
                         }
                     }
                 });
-            widgets::menu_rule(ui);
-            if widgets::menu_row(ui, Icon::Plus, "New shelf", None, false).clicked() {
+            shared::menu_rule(ui);
+            if shared::menu_row(ui, Icon::Plus, "New shelf", None, false).clicked() {
                 shelve_together(picks, out);
             }
-            widgets::close_on_key(ui);
+            shared::close_on_key(ui);
         });
 }
 

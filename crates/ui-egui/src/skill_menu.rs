@@ -8,9 +8,9 @@ use egui::{
 use mareader_settings::{PageTask, Skill};
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::side_list::{self, Spec};
 use crate::theme::Tokens;
-use crate::widgets;
 
 /// The folded row's name.
 pub const ROW: &str = "Custom skills";
@@ -83,9 +83,9 @@ pub fn custom(ui: &mut Ui, skills: &[(Skill, String)]) -> Option<Skill> {
         return None;
     }
     let count = skills.len().to_string();
-    let row = |ui: &mut Ui| widgets::menu_row_chevron(ui, Icon::Ai, ROW, Some(&count));
+    let row = |ui: &mut Ui| shared::menu_row_chevron(ui, Icon::Ai, ROW, Some(&count));
     let cell = |ui: &mut Ui, _: &Skill, name: &str| {
-        widgets::menu_row(ui, Icon::Ai, name, None, false).clicked()
+        shared::menu_row(ui, Icon::Ai, name, None, false).clicked()
     };
     let spec = Spec {
         items: skills,

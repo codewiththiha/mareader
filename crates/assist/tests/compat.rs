@@ -1,14 +1,12 @@
 //! The OpenAI-compatible backend against a loopback server.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
-mod support;
 
 use std::sync::{Arc, Mutex};
 
 use ai_pool::AiClient;
 use mareader_assist::{Compat, Explain, run};
 use mareader_study::{Why, WordInfo};
-use support::{Answer, QUICK, Server};
+
+use crate::support::{Answer, QUICK, Server};
 
 const FOX: Explain<'static> = Explain {
     word: "quick",

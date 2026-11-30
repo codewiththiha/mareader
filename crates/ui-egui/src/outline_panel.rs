@@ -11,9 +11,9 @@ use mareader_workspace::PaneId;
 
 use crate::documents::Reading;
 use crate::motion;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 
 const ROW_H: f32 = 28.0;
@@ -58,7 +58,7 @@ pub fn show(
     let t = Tokens::get(ui.ctx());
     if entries.is_empty() {
         let hint = "This document has no table of contents.";
-        widgets::panel_empty(ui, None, "No outline", hint);
+        shared::panel_empty(ui, None, "No outline", hint);
         return;
     }
     let active = state.active(reading, entries);

@@ -9,13 +9,15 @@ mod import_sheet;
 mod living;
 pub(crate) mod menu;
 mod menus;
-mod missing;
 mod remove_alert;
 mod review;
 pub mod runs;
 pub mod search;
+mod shared;
 pub mod sheets;
 pub mod view;
+
+use shared::missing;
 
 use std::collections::BTreeSet;
 use std::path::Path;

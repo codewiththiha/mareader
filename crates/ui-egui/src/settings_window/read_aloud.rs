@@ -9,7 +9,7 @@ use crate::icons::Icon;
 use crate::platform::Platform;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::{keymap, widgets};
+use crate::{keymap, shared};
 use egui::{Align, Id, Layout, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
 use mareader_dict::LANGUAGES;
 use mareader_engine::command::Command;
@@ -409,7 +409,7 @@ fn voice_row(
             ),
         };
         let label = format!("{verb} {name}");
-        if widgets::small_icon_button(&mut slot, icon, &label).clicked() {
+        if shared::small_icon_button(&mut slot, icon, &label).clicked() {
             out.push(command);
         }
     }
@@ -565,7 +565,7 @@ fn skip_row(ui: &mut Ui, label: &str, hint: &str, skip: &mut Skip) {
             ui.add_space(14.0);
             let r = ui.label(RichText::new("Each time").color(t.muted));
             let hint = "Ask first, holding until you answer, or always pass over";
-            widgets::tip(&r, hint, None);
+            shared::tip(&r, hint, None);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Added right to left, so they read left to right.
                 ui.selectable_value(&mut skip.ask, false, "Skip");
@@ -593,7 +593,7 @@ fn highlight(ui: &mut Ui, s: &mut ReadAloudSettings) {
         let mut n = f32::from(s.highlight_words);
         let most = f32::from(ReadAloudSettings::WORDS_MOST);
         let show = |n: f32| format!("{n:.0}");
-        widgets::stepper(ui, &mut n, 1.0..=most, 1.0, show, "words at a time");
+        shared::stepper(ui, &mut n, 1.0..=most, 1.0, show, "words at a time");
         s.highlight_words = n as u8;
     });
 }

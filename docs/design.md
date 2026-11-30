@@ -153,8 +153,8 @@ switch on and off and kept the ones that changed nothing visible:
   split.
 
 **One source per control (2026-10-22).** Shots showed the same control drawn
-several ways; each now has one helper in `widgets.rs`:
-- **Dropdowns** come from `widgets::combo`, with the Lucide chevron. Clippy's
+several ways; each now has one helper under `crates/ui-egui/src/shared/`:
+- **Dropdowns** come from `shared::combo`, with the Lucide chevron. Clippy's
   `disallowed-methods` refuses a raw `egui::ComboBox`, so egui's triangle
   can't come back.
 - **Filled buttons** (accent or danger) come from `primary_button`. The
@@ -354,7 +354,7 @@ its menu when enabled; Escape or its shortcut returns it. Settings and Keyboard
 shortcuts share a two-up footer. The version remains factual: no update status is
 shown without an update check.
 
-- **Tooltips.** `widgets::tip`: a chip on `surface` with a `line` edge,
+- **Tooltips.** `shared::tip`: a chip on `surface` with a `line` edge,
   radius 6, 12 pt text, the shortcut beside it in `muted`. 350 ms delay.
 - **Toasts.** `crates/ui-egui/src/toast.rs` and `toast/`. They stack in the
   bottom-right corner of the panes, 12 pt in, above the page bar in the

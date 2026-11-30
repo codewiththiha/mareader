@@ -1,35 +1,16 @@
 //! Study mode's card writer and judge end to end, against a loopback server.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-mod support;
-
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mareader_assist::Assist;
 use mareader_settings::{AiSettings, Provider, TaskId};
 use mareader_study::Why;
-use mareader_study::mode::{Answer as Backs, Attempt, CardJob, Key, Verdict, Wanted};
+use mareader_study::mode::{Answer as Backs, CardJob, Key, Verdict, Wanted};
 use mareader_study::pending::News;
-use support::{Answer, answer, server, until};
 
-fn assist(dir: &tempfile::TempDir) -> Assist {
-    let assist = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
-    assist.without_keychain()
-}
+use crate::support::{Answer, answer, assist, attempt, server, settings_for, until};
 
-/// One saved model, `m` on Ollama at `url`; study follows Explain's.
 fn settings(url: &str) -> AiSettings {
-    let mut ai = AiSettings {
-        presets: Vec::new(),
-        ..AiSettings::default()
-    };
-    let id = ai.add_preset(Provider::Ollama, "m");
-    ai.tasks.choose(TaskId::Explain, Some(id));
-    if let Some(e) = ai.endpoint_mut(Provider::Ollama) {
-        e.url = url.to_owned();
-    }
-    ai
+    settings_for(Provider::Ollama, url).0
 }
 
 fn wanted(lemma: &str) -> Wanted {
@@ -49,15 +30,6 @@ fn finish(job: &mut CardJob) -> Backs {
         }
         assert!(start.elapsed() < Duration::from_secs(10), "no answer");
         std::thread::sleep(Duration::from_millis(10));
-    }
-}
-
-fn attempt() -> Attempt {
-    Attempt {
-        form: "wandered".to_owned(),
-        lemma: "wander".to_owned(),
-        sentence: "He wandered off.".to_owned(),
-        answer: "walked".to_owned(),
     }
 }
 

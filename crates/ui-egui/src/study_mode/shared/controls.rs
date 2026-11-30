@@ -6,8 +6,8 @@ use std::sync::Arc;
 use egui::{Align2, Color32, FontId, Galley, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 /// How a chip stands out, most to least.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,7 +146,7 @@ impl<'a> Chip<'a> {
         let (label, enabled) = (self.label, self.enabled);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
         if self.icon_only {
-            widgets::tip(&resp, label, self.key);
+            shared::tip(&resp, label, self.key);
         }
         if hot {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -253,7 +253,7 @@ pub fn round(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, t: &Tokens) -> Re
     let mark = Rect::from_center_size(rect.center(), vec2(ICON, ICON));
     icon.paint(ui, mark, ink);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    widgets::tip(&resp, label, None);
+    shared::tip(&resp, label, None);
     resp
 }
 

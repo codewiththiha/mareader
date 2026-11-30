@@ -16,9 +16,9 @@ use mareader_workspace::PaneId;
 
 use crate::documents::Reading;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 mod ask;
 mod bar;
@@ -314,7 +314,7 @@ pub fn say_button(
         if saying {
             ui.visuals_mut().override_text_color = Some(accent);
         }
-        widgets::small_icon_button(ui, Icon::Speak, label)
+        shared::small_icon_button(ui, Icon::Speak, label)
     });
     if r.inner.clicked() {
         out.push(command);

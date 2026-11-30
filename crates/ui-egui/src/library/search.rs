@@ -3,9 +3,9 @@
 use super::Covers;
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
@@ -65,7 +65,7 @@ pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
     };
     let res = ui
         .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-            widgets::input(&mut text)
+            shared::input(&mut text)
                 .id(id)
                 .icon(Icon::Search)
                 .hint(&field.placeholder)

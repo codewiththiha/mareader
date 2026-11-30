@@ -224,7 +224,7 @@ fn more_button(
             let r = draw(ui, rect.size(), "More…", &label, t);
             egui::Popup::from_toggle_button_response(&r)
                 .id(id.with("list"))
-                .sense(crate::widgets::POPUP_SENSE)
+                .sense(crate::shared::POPUP_SENSE)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .width(180.0)
                 .show(|ui| {

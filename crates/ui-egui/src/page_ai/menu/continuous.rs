@@ -5,9 +5,9 @@ use mareader_settings::PageTask;
 
 use crate::icons::Icon;
 use crate::language_menu::{self, Choices};
+use crate::shared;
 use crate::side_list::{self, Shown, Spec};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 
 fn toggle(ui: &mut Ui, task: PageTask, on: &mut bool, out: &mut Commands) -> Response {
     let label = match task {
@@ -15,7 +15,7 @@ fn toggle(ui: &mut Ui, task: PageTask, on: &mut bool, out: &mut Commands) -> Res
         PageTask::Simplify => "Simplify continuously",
         PageTask::Summarize => "Summarize continuously",
     };
-    let response = widgets::menu_switch(ui, Icon::Repeat, "Continuous", on);
+    let response = shared::menu_switch(ui, Icon::Repeat, "Continuous", on);
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, label)
     });
@@ -36,14 +36,14 @@ pub(super) fn translate(
 ) -> Shown<String> {
     let mut header = |ui: &mut Ui| {
         let response = toggle(ui, PageTask::Translate, on, out);
-        widgets::menu_rule(ui);
+        shared::menu_rule(ui);
         response
     };
     language_menu::show_beside_with(
         ui,
         choices,
         parent,
-        |ui| widgets::menu_row_chevron(ui, Icon::Translate, label, current),
+        |ui| shared::menu_row_chevron(ui, Icon::Translate, label, current),
         if group { None } else { Some(&mut header) },
     )
 }
@@ -57,7 +57,7 @@ pub(super) fn simplify(
     out: &mut Commands,
 ) -> Response {
     if group {
-        return widgets::menu_row(ui, Icon::Simplify, label, None, false);
+        return shared::menu_row(ui, Icon::Simplify, label, None, false);
     }
     let spec = Spec::<()> {
         items: &[],
@@ -72,7 +72,7 @@ pub(super) fn simplify(
         spec,
         parent,
         |ui| {
-            widgets::menu_row_chevron(ui, Icon::Simplify, label, None)
+            shared::menu_row_chevron(ui, Icon::Simplify, label, None)
                 .on_hover_text("Rewrites the text in plain English")
         },
         Some(&mut header),

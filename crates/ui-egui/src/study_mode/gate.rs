@@ -13,9 +13,9 @@ use mareader_workspace::PaneId;
 
 use crate::icons::Icon;
 use crate::selection::Sheet;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 /// The share of a strip the locked pages fill once the gate is reached.
@@ -148,7 +148,7 @@ pub fn prompt(ui: &mut Ui, pane: PaneId, (range, away): (&str, bool), out: &mut 
         ui.label(RichText::new(why).size(t.text_small).color(t.muted));
         ui.add_space(6.0);
     }
-    let button = widgets::primary_button(ui, None, label, t.accent, &t);
+    let button = shared::primary_button(ui, None, label, t.accent, &t);
     if ui.add(button).clicked() {
         out.push(Sent::Engine(Command::StudyMode(Action::NextBatch(pane))));
     }

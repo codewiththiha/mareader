@@ -12,9 +12,9 @@ use egui::{
 use mareader_engine::read_aloud::player::Lyrics;
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::toast::IslandNote;
-use crate::widgets;
 
 pub(super) const HEIGHT: f32 = 224.0;
 /// The full card's least width; it keeps the bar's if wider.
@@ -170,7 +170,7 @@ fn reveal(ui: &Ui, rect: Rect, id: &str) -> egui::Response {
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    widgets::tip(&r, LABEL, None);
+    shared::tip(&r, LABEL, None);
     r
 }
 

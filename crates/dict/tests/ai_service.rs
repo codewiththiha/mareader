@@ -1,31 +1,13 @@
 //! AI dictionary mutations through the public lookup service.
-#![cfg(not(target_arch = "wasm32"))]
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod common;
-
-use std::path::Path;
 use std::sync::Arc;
 
-use common::ask;
-use mareader_dict::{Dictionaries, PACKS, Query, Saved, build, db_file};
+use mareader_dict::{Dictionaries, Query, Saved};
 
-fn fixture(name: &str) -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name)
-}
+use crate::common::ask;
 
-fn shelf() -> (tempfile::TempDir, Dictionaries) {
+fn bare_shelf() -> (tempfile::TempDir, Dictionaries) {
     let dir = tempfile::tempdir().unwrap();
-    let packs = [
-        ("en-my.parquet", "mcfnlp-en-my"),
-        ("en-fr.parquet", "wiktionary-en-fr"),
-    ];
-    for (file, id) in packs {
-        let pack = PACKS.iter().find(|p| p.id == id).unwrap();
-        build(&fixture(file), &db_file(dir.path(), pack)).unwrap();
-    }
     let mut dicts = Dictionaries::default();
     dicts
         .attach(dir.path().to_owned(), Arc::new(|| {}))
@@ -46,7 +28,7 @@ fn saved(word: &str, pos: &str, lang: &str, meaning: &str) -> Saved {
 
 #[test]
 fn ai_edits_and_removals_update_the_service_languages() {
-    let (_dir, mut dicts) = shelf();
+    let (_dir, mut dicts) = bare_shelf();
     let my = saved("run", "verb", "my", "ပြေး");
     let ru = saved("run", "verb", "ru", "бежать");
     let book = saved("book", "noun", "en", "pages bound together");

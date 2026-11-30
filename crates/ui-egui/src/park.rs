@@ -2,6 +2,7 @@
 
 use egui::{Context, CursorIcon, Id, Rect, Sense, Vec2, pos2};
 
+use crate::motion::ease_out;
 use crate::z_order::{self, Tier};
 
 /// The visible part of a panel left at rest, in points.
@@ -31,10 +32,6 @@ impl Motion {
     fn moving(self, now: f64) -> bool {
         self.duration > 0.0 && self.from != self.to && now < self.started + self.duration
     }
-}
-
-fn ease_out(k: f32) -> f32 {
-    1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3)
 }
 
 fn animate(ctx: &Context, id: Id, to: f32, seconds: f32) -> f32 {

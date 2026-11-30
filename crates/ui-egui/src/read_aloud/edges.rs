@@ -3,8 +3,8 @@
 use egui::{CornerRadius, CursorIcon, Rect, Sense, Ui, pos2, vec2};
 
 use crate::motion;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 /// Points either side of an edge that take the pointer.
 const GRAB: f32 = 5.0;
@@ -39,7 +39,7 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
         if !held {
-            widgets::tip(&r, TIP, None);
+            shared::tip(&r, TIP, None);
         }
         if r.double_clicked() {
             asked = Some(Resize::Reset);

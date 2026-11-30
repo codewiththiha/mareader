@@ -3,10 +3,10 @@
 use super::{BubbleMenu, Menu, PageAiUi, Step, label};
 use crate::documents::DocumentsView;
 use crate::icons::Icon;
+use crate::shared;
 use crate::study_mode;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 use egui::{
     Context, Frame, Id, Key, Margin, Modifiers, Pos2, Rect, RichText, ScrollArea, Stroke, Ui, Vec2,
@@ -28,8 +28,8 @@ pub use rows::offer_accent;
 
 pub const FIND: &str = crate::language_menu::FIND;
 
-const WIDTH: f32 = widgets::GROUPED_MENU_W;
-const BUBBLE_WIDTH: f32 = widgets::MENU_W;
+const WIDTH: f32 = shared::GROUPED_MENU_W;
+const BUBBLE_WIDTH: f32 = shared::MENU_W;
 /// The language list's height before it scrolls.
 const LIST_H: f32 = 260.0;
 
@@ -232,7 +232,7 @@ impl PageAiUi {
                 }));
                 return true;
             }
-            widgets::menu_rule(ui);
+            shared::menu_rule(ui);
         }
         let mut heading = match m.pages.len() {
             0 => format!("Ask AI · Page {}", m.page + 1),
@@ -246,9 +246,9 @@ impl PageAiUi {
             heading = format!("Ask AI · {}", study_mode::menu::KEEPS);
             ui.disable();
         }
-        widgets::menu_section(ui, Some(Icon::Ai), &heading);
+        shared::menu_section(ui, Some(Icon::Ai), &heading);
         if !PageTask::ALL.iter().any(|t| ai.page_model(*t).is_some()) {
-            if widgets::menu_row(ui, Icon::Settings, "Set up AI…", None, false).clicked() {
+            if shared::menu_row(ui, Icon::Settings, "Set up AI…", None, false).clicked() {
                 // With no model saved, adding one comes first.
                 let tab = if ai.presets.is_empty() {
                     Tab::Models
@@ -267,7 +267,7 @@ impl PageAiUi {
             n => format!("{n} pages"),
         };
         let summarize = format!("Summarize {what}");
-        if widgets::menu_row(ui, Icon::Summarize, &summarize, None, false).clicked() {
+        if shared::menu_row(ui, Icon::Summarize, &summarize, None, false).clicked() {
             return Self::ask(m, PageTask::Summarize, None, false, false, out);
         }
         let choices = crate::language_menu::offered(ui.ctx());
@@ -309,9 +309,9 @@ impl PageAiUi {
         let shown = ledger.showing_on(pane, page).is_some();
         let following = ledger.following(pane);
         if shown || following.is_some() {
-            widgets::menu_rule(ui);
+            shared::menu_rule(ui);
         }
-        if shown && widgets::menu_row(ui, Icon::Book, "Show original page", None, false).clicked() {
+        if shown && shared::menu_row(ui, Icon::Book, "Show original page", None, false).clicked() {
             out.push(Sent::Engine(Command::PageAi(Action::Show {
                 pane,
                 page,
@@ -320,7 +320,7 @@ impl PageAiUi {
             return true;
         }
         if following.is_some()
-            && widgets::menu_row(ui, Icon::Stop, "Stop continuous mode", None, false).clicked()
+            && shared::menu_row(ui, Icon::Stop, "Stop continuous mode", None, false).clicked()
         {
             out.push(Sent::Engine(Command::PageAi(Action::StopFollow(pane))));
             return true;
@@ -337,11 +337,11 @@ impl PageAiUi {
         step: &mut Step,
         out: &mut Commands,
     ) -> bool {
-        if widgets::menu_row(ui, Icon::ChevronLeft, "Translate to…", None, false).clicked() {
+        if shared::menu_row(ui, Icon::ChevronLeft, "Translate to…", None, false).clicked() {
             *step = Step::Tasks;
             return false;
         }
-        let input = widgets::input(&mut self.filter)
+        let input = shared::input(&mut self.filter)
             .id(Id::new("page-ai-language-filter"))
             .icon(Icon::Search)
             .hint("Find a language")
@@ -368,14 +368,13 @@ impl PageAiUi {
         }
         ScrollArea::vertical().max_height(LIST_H).show(ui, |ui| {
             for (tag, name) in &all {
-                if widgets::menu_check_row(ui, name, choices.current.as_ref() == Some(tag))
-                    .clicked()
+                if shared::menu_check_row(ui, name, choices.current.as_ref() == Some(tag)).clicked()
                 {
                     picked = Some(tag.clone());
                 }
             }
             if all.is_empty() {
-                widgets::menu_note(ui, "No language matches");
+                shared::menu_note(ui, "No language matches");
             }
         });
         let Some(tag) = picked else {
@@ -433,7 +432,7 @@ impl PageAiUi {
         let mut close = false;
         let rect = popup(ctx, Id::new("page-ai-bubble-menu"), m.at, t, |ui| {
             let mut act = |ui: &mut Ui, icon, text: &str, action| {
-                if widgets::menu_row(ui, icon, text, None, false).clicked() {
+                if shared::menu_row(ui, icon, text, None, false).clicked() {
                     out.push(Sent::Engine(Command::PageAi(action)));
                     close = true;
                 }
@@ -498,12 +497,12 @@ impl PageAiUi {
                 }
                 act(ui, Icon::Rescan, "Redo", Action::Redo { pane, page, slot });
                 act(ui, Icon::Copy, "Copy text", Action::Copy(slot));
-                if widgets::menu_row_danger(ui, Icon::Remove, "Delete").clicked() {
+                if shared::menu_row_danger(ui, Icon::Remove, "Delete").clicked() {
                     out.push(Sent::Engine(Command::PageAi(Action::Delete(slot))));
                     close = true;
                 }
             }
-            widgets::menu_rule(ui);
+            shared::menu_rule(ui);
             let small = |s: String| RichText::new(s).size(t.text_small).color(t.muted);
             ui.add_space(2.0);
             ui.horizontal(|ui| {
@@ -539,9 +538,9 @@ fn popup(ctx: &Context, id: Id, at: egui::Pos2, t: &Tokens, add: impl FnOnce(&mu
                 .corner_radius(t.radius_lg)
                 .inner_margin(Margin::same(6))
                 .show(ui, |ui| {
-                    widgets::menu_style(ui, BUBBLE_WIDTH);
+                    shared::menu_style(ui, BUBBLE_WIDTH);
                     add(ui);
-                    widgets::close_on_key(ui);
+                    shared::close_on_key(ui);
                 });
         })
         .response
@@ -604,7 +603,7 @@ fn page_popup(
     t: &Tokens,
     add: impl FnOnce(&mut Ui),
 ) -> Rect {
-    let ease = 1.0 - (1.0 - k).powi(3);
+    let ease = crate::motion::ease_out(k);
     let rise = (1.0 - ease) * 6.0 * if below { -1.0 } else { 1.0 };
     let rect = z_order::area(ctx, Tier::PageCard, id)
         .fixed_pos(pos + vec2(0.0, rise))
@@ -618,9 +617,9 @@ fn page_popup(
                 .corner_radius(t.radius_lg)
                 .inner_margin(Margin::same(6))
                 .show(ui, |ui| {
-                    widgets::menu_style(ui, WIDTH);
+                    shared::menu_style(ui, WIDTH);
                     add(ui);
-                    widgets::close_on_key(ui);
+                    shared::close_on_key(ui);
                 });
         })
         .response

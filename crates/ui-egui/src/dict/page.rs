@@ -13,7 +13,7 @@ use super::{Voice, entry, look};
 use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{shaped, widgets};
+use crate::{shaped, shared};
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_engine::toast::Toast;
@@ -376,7 +376,7 @@ impl Page {
                     clear_of_bar(ui);
                     column(ui, t, &heard, asked, out);
                 });
-            widgets::scroll_fades(ui, &body, t.paper);
+            shared::scroll_fades(ui, &body, t.paper);
             return None;
         }
         let gap = 24.0;
@@ -534,7 +534,7 @@ fn mode(ui: &mut Ui, s: &mut DictionarySettings, height: f32) {
         false => (Some(Icon::Dictionary), "Dictionaries"),
         true => (Some(Icon::Translate), "Languages"),
     };
-    widgets::segments_of(ui, height, &mut s.pair, &[false, true], 2, face);
+    shared::segments_of(ui, height, &mut s.pair, &[false, true], 2, face);
 }
 
 /// How tall the choices' controls stand.
@@ -662,7 +662,7 @@ fn results_list(
                 }
             }
         });
-    widgets::scroll_fades(ui, &body, Tokens::get(ui.ctx()).paper);
+    shared::scroll_fades(ui, &body, Tokens::get(ui.ctx()).paper);
     act
 }
 
@@ -779,7 +779,7 @@ fn full_entry(
                 }
             }
         });
-    widgets::scroll_fades(ui, &body, Tokens::get(ui.ctx()).paper);
+    shared::scroll_fades(ui, &body, Tokens::get(ui.ctx()).paper);
     act
 }
 
@@ -986,7 +986,7 @@ fn empty(ui: &mut Ui, t: &Tokens, title: &str, line: &str, action: Option<&str>)
         ui.label(RichText::new(line).color(t.muted));
         if let Some(action) = action {
             ui.add_space(6.0);
-            let button = widgets::primary_button(ui, Some(Icon::Download), action, t.accent, t);
+            let button = shared::primary_button(ui, Some(Icon::Download), action, t.accent, t);
             clicked = ui.add(button.min_size(vec2(0.0, 32.0))).clicked();
         }
     });

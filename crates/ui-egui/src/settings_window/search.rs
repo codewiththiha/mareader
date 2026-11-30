@@ -4,8 +4,8 @@ use egui::{Align, Frame, Id, Margin, RichText, Ui, vec2};
 use mareader_engine::settings::Tab;
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 pub(super) use mareader_engine::settings::search::Entry;
 
@@ -15,7 +15,7 @@ pub(super) fn find(query: &str, allowed: impl Fn(Tab) -> bool) -> Vec<Entry> {
 }
 
 pub(super) fn field(ui: &mut Ui, query: &mut String) -> egui::Response {
-    widgets::input(query)
+    shared::input(query)
         .id(Id::new("settings-search-field"))
         .icon(Icon::Search)
         .hint("Search settings")

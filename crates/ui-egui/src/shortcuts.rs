@@ -9,9 +9,9 @@ use crate::icons::Icon;
 use crate::keymap::{self, Entry, Section};
 use crate::modal::Dialog;
 use crate::platform::Platform;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Sent, UiCommand};
-use crate::widgets;
 
 const OPEN: &str = "shortcut-sheet-open";
 const MODAL: &str = "shortcut-sheet";
@@ -75,7 +75,7 @@ pub fn show(ctx: &Context, platform: Platform) {
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 12.0;
         shut = header(ui, platform);
-        let field = widgets::input(&mut typed.text)
+        let field = shared::input(&mut typed.text)
             .id(Id::new((MODAL, "filter")))
             .icon(Icon::Search)
             .hint("Filter shortcuts")
@@ -100,7 +100,7 @@ pub fn show(ctx: &Context, platform: Platform) {
                     columns(ui, &sections, width >= TWO_UP);
                 }
             });
-        widgets::scroll_fades(ui, &body, t.surface);
+        shared::scroll_fades(ui, &body, t.surface);
     });
     if shut || modal.should_close() {
         close(ctx);
@@ -118,7 +118,7 @@ fn header(ui: &mut Ui, platform: Platform) -> bool {
         ui.label(title.color(t.ink).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let label = "Close keyboard shortcuts";
-            let shut = widgets::small_icon_button(ui, Icon::Close, label).clicked();
+            let shut = shared::small_icon_button(ui, Icon::Close, label).clicked();
             if let Some(keys) = keymap::hint(platform, &Sent::Ui(UiCommand::ShowShortcuts)) {
                 let hint = format!("{keys} opens this anywhere");
                 ui.label(RichText::new(hint).size(t.text_small).color(t.muted));

@@ -10,8 +10,8 @@ use mareader_engine::study_mode::{Action, DeckJob, Doing, Setup};
 use mareader_study::mode::{SLOW_SECS, Via};
 use mareader_workspace::PaneId;
 
-use super::controls::{self, Chip, Look};
 use super::deck::{self, send};
+use super::shared::{Chip, Look, controls};
 use super::{Pane, making};
 use crate::activity::ring;
 use crate::icons::Icon;

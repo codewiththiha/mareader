@@ -1,0 +1,250 @@
+//! Shared egui icon buttons, primary action buttons, tooltips, and labels.
+
+use egui::{
+    Button, Color32, CornerRadius, Frame, Margin, Rect, Response, RichText, Shadow, Stroke, Ui,
+    Vec2, pos2, vec2,
+};
+
+use crate::icons::Icon;
+use crate::icons::anim::{self, Act};
+use crate::theme::Tokens;
+
+/// A borderless icon button; `selected` marks a toggle that is on.
+pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Response {
+    icon_button_keyed(ui, icon, label, selected, None)
+}
+
+/// [`icon_button`] whose tooltip also names its shortcut.
+pub fn icon_button_keyed(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    selected: bool,
+    keys: Option<&str>,
+) -> Response {
+    icon_button_tagged(ui, icon, label, label, selected, keys)
+}
+
+/// A keyed icon button whose animation survives label changes.
+pub fn icon_button_tagged(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tag: &str,
+    selected: bool,
+    keys: Option<&str>,
+) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let resp = ui
+        .push_id(("icon-button", tag), |ui| {
+            let _act = anim::assume(ui, Act::Click);
+            let button = Button::image(anim::glyph(ui, icon, t.icon, tag))
+                .image_tint_follows_text_color(true)
+                .frame_when_inactive(false)
+                .selected(selected)
+                .min_size(Vec2::splat(t.control));
+            let resp = ui.add(button);
+            anim::play(ui, &resp, icon, tag, t.icon, selected);
+            resp
+        })
+        .inner;
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label)
+    });
+    tip(&resp, label, keys);
+    resp
+}
+
+/// A 24 pt icon button for rows and toasts.
+pub fn small_icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
+    let resp = ui
+        .push_id(("small-icon-button", label), |ui| {
+            let _act = anim::assume(ui, Act::Click);
+            let button = Button::image(anim::glyph(ui, icon, 14.0, label))
+                .image_tint_follows_text_color(true)
+                .frame_when_inactive(false)
+                .min_size(Vec2::splat(24.0));
+            let resp = ui.add(button);
+            anim::play(ui, &resp, icon, label, 14.0, false);
+            resp
+        })
+        .inner;
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    tip(&resp, label, None);
+    resp
+}
+
+/// The one filled button, its words in the ink that reads on `fill`.
+pub fn primary_button(
+    ui: &Ui,
+    icon: Option<Icon>,
+    label: &str,
+    fill: Color32,
+    t: &Tokens,
+) -> Button<'static> {
+    let ink = crate::theme::ink_on(fill);
+    let text = RichText::new(label).color(ink);
+    let button = match icon {
+        Some(icon) => Button::image_and_text(icon.image(ui, 16.0).tint(ink), text),
+        None => Button::new(text),
+    };
+    button.fill(fill).corner_radius(t.radius)
+}
+
+/// Names a control with no visible label, for screen readers.
+pub fn name(resp: &Response, label: &str) {
+    resp.ctx
+        .accesskit_node_builder(resp.id, |n| n.set_label(label));
+}
+
+/// Runs `add`, naming its nameless controls by `label` for screen readers.
+pub fn labelled<R>(ui: &mut Ui, label: egui::Id, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let layer = ui.layer_id();
+    let count = |ui: &Ui| {
+        ui.ctx()
+            .viewport(|v| v.this_pass.widgets.get_layer(layer).count())
+    };
+    let before = count(ui);
+    let out = add(ui);
+    let added: Vec<egui::Id> = ui.ctx().viewport(|v| {
+        let all = v.this_pass.widgets.get_layer(layer).skip(before);
+        all.filter(|w| w.sense.interactive())
+            .map(|w| w.id)
+            .collect()
+    });
+    for id in added {
+        ui.ctx().accesskit_node_builder(id, |n| {
+            if n.label().is_none() && n.labelled_by().is_empty() {
+                n.push_labelled_by(label.accesskit_id());
+            }
+        });
+    }
+    out
+}
+
+pub(super) fn is_shortcut_hint(text: &str) -> bool {
+    text.contains('⌘')
+        || text.contains('⌃')
+        || text.contains('⇧')
+        || text.contains('⌥')
+        || text.contains("Ctrl")
+        || text.contains("Alt")
+        || text.contains("Shift")
+        || text == "Esc"
+        || (text.starts_with('F')
+            && text.len() > 1
+            && text.len() <= 3
+            && text[1..].chars().all(|c| c.is_ascii_digit()))
+}
+
+/// Paints a small bordered keycap ending at `right`, centred on `y`.
+pub fn paint_keycap(ui: &Ui, right: f32, y: f32, keys: &str, t: &Tokens) -> f32 {
+    let font = egui::FontId::proportional(10.5);
+    let text = ui.painter().layout_no_wrap(keys.to_owned(), font, t.muted);
+    let size = text.size() + vec2(10.0, 4.0);
+    let cap = Rect::from_min_size(pos2(right - size.x, y - size.y * 0.5), size);
+    let fill = t
+        .paper
+        .lerp_to_gamma(t.ink, if t.dark { 0.05 } else { 0.025 });
+    ui.painter().rect(
+        cap,
+        CornerRadius::same(4),
+        fill,
+        Stroke::new(1.0, t.line.gamma_multiply(0.85)),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(cap.min + vec2(5.0, 2.0), text, t.muted);
+    cap.left()
+}
+
+/// The app's tooltip: a small chip, the shortcut beside the words.
+pub fn tip(resp: &Response, label: &str, keys: Option<&str>) {
+    let t = Tokens::get(&resp.ctx);
+    let mut tooltip = egui::Tooltip::for_enabled(resp);
+    let frame = Frame::new()
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(6)
+        .inner_margin(Margin::symmetric(8, 4))
+        .shadow(Shadow {
+            offset: [0, 2],
+            blur: 8,
+            spread: 0,
+            color: t.shadow.gamma_multiply(0.6),
+        });
+    tooltip.popup = tooltip.popup.frame(frame).gap(6.0);
+    tooltip.show(|ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            ui.label(RichText::new(label).size(t.text_small).color(t.ink));
+            if let Some(keys) = keys {
+                ui.label(RichText::new(keys).size(t.text_small).color(t.muted));
+            }
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tagged_toggle_keeps_the_run_its_old_label_started() {
+        use egui::{Event, Modifiers, PointerButton, pos2};
+
+        const TAG: &str = "Page bookmark";
+        let ctx = egui::Context::default();
+        let mut at = pos2(20.0, 20.0);
+        let mut clicked = Vec::new();
+        let mut runs = Vec::new();
+        for (n, time) in [0.0, 0.02, 0.04].into_iter().enumerate() {
+            let events = match n {
+                1 => vec![
+                    Event::PointerMoved(at),
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::default(),
+                    },
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::default(),
+                    },
+                ],
+                _ => vec![Event::PointerMoved(pos2(190.0, 190.0))],
+            };
+            let raw = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::splat(200.0))),
+                events,
+                ..Default::default()
+            };
+            let label = if n < 2 {
+                "Bookmark this page"
+            } else {
+                "Remove bookmark"
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let resp = icon_button_tagged(ui, Icon::Bookmark, label, TAG, n > 1, None);
+                at = resp.rect.center();
+                clicked.push(resp.clicked());
+                runs.push(
+                    ui.push_id(("icon-button", TAG), |ui| {
+                        crate::icons::anim::run_started(ui, Icon::Bookmark, TAG)
+                    })
+                    .inner,
+                );
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(clicked, [false, true, false]);
+        assert_eq!(
+            runs,
+            [false, true, true],
+            "the changed label should keep the click's run"
+        );
+    }
+}

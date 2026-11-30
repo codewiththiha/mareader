@@ -1,5 +1,4 @@
-//! The segmented control, drawn with egui: a soft well whose raised thumb
-//! slides to the pick, with thin seams between the other choices.
+//! Segmented egui control with a sliding raised thumb and neighbour seams.
 
 use egui::{Color32, CornerRadius, FontId, Id, Rect, Response, Sense, Shadow, Stroke, Ui, Vec2};
 use egui::{pos2, vec2};
@@ -8,13 +7,9 @@ use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
 use crate::theme::{self, Tokens};
 
-/// A track's row height where none is asked: compact, for menus.
 const SEGMENT: f32 = 24.0;
-/// The well's rim around the thumb.
 const INSET: f32 = 2.0;
-/// Room beside a choice's words, each side, when a track fits its words.
 const PAD: f32 = 14.0;
-/// An icon's room before its words.
 const ICON_W: f32 = 18.0;
 
 /// Choices as one segmented track, `cols` equal cells to a row.
@@ -54,7 +49,6 @@ pub fn segments_of<T: Copy + PartialEq>(
     face: impl Fn(T) -> (Option<Icon>, &'static str),
 ) {
     let t = Tokens::get(ui.ctx());
-    // A segment animates on selection because its track stays visible.
     let _act = anim::announce(ui, Act::Click);
     let cols = cols.max(1);
     let rows = all.len().div_ceil(cols);
@@ -68,7 +62,6 @@ pub fn segments_of<T: Copy + PartialEq>(
     };
     let base = track_resp.id;
     ui.painter().rect_filled(track, grid.round(0.0), well(&t));
-    // The thumb slides to a new pick instead of jumping.
     let thumb = all.iter().position(|v| v == value).map(|i| {
         let ctx = ui.ctx();
         let x = ctx.animate_value_with_time(base.with("thumb-x"), (i % cols) as f32, 0.16);
@@ -87,7 +80,6 @@ pub fn segments_of<T: Copy + PartialEq>(
     }
 }
 
-/// Where a track's cells sit.
 struct Grid {
     track: Rect,
     cols: usize,
@@ -100,27 +92,21 @@ impl Grid {
         self.track.width() / self.cols as f32
     }
 
-    /// The cell at column `x`, row `y`, inside the well's rim; fractions
-    /// land between cells, for the sliding thumb.
     fn cell(&self, x: f32, y: f32) -> Rect {
         let min = self.track.min + vec2(x * self.width(), y * self.row);
         Rect::from_min_size(min, vec2(self.width(), self.row)).shrink(INSET)
     }
 
-    /// The well's corners, or a thumb's `inset` inside them.
     fn round(&self, inset: f32) -> CornerRadius {
         let r = (self.row * 0.3).min(9.0) - inset;
         CornerRadius::same(r.max(2.0) as u8)
     }
 }
 
-/// The well: a faint wash of ink over whatever the track sits on.
 fn well(t: &Tokens) -> Color32 {
     t.ink.gamma_multiply(if t.dark { 0.09 } else { 0.065 })
 }
 
-/// The thumb: lifted off the well; white in light looks, a brighter wash
-/// of ink in dark ones, so it reads on any ground.
 fn raised(ui: &Ui, grid: &Grid, cell: Rect, t: &Tokens) {
     let round = grid.round(INSET);
     let (fill, rim) = match t.dark {
@@ -142,7 +128,6 @@ fn raised(ui: &Ui, grid: &Grid, cell: Rect, t: &Tokens) {
     painter.rect_stroke(cell, round, Stroke::new(1.0, rim), egui::StrokeKind::Inside);
 }
 
-/// Hairlines between neighbours, fading where the thumb is near.
 fn seams(ui: &Ui, grid: &Grid, thumb: Option<(f32, f32)>, t: &Tokens) {
     let half = grid.row * 0.26;
     for i in 1..grid.n {
@@ -163,7 +148,6 @@ fn seams(ui: &Ui, grid: &Grid, thumb: Option<(f32, f32)>, t: &Tokens) {
     }
 }
 
-/// The `i`th choice's words (and icon) over its cell; its response.
 fn choice(
     ui: &mut Ui,
     (grid, base): (&Grid, Id),
@@ -197,7 +181,6 @@ fn choice(
     let y = cell.center().y;
     if let Some(icon) = icon {
         let at = Rect::from_min_size(pos2(x, y - 7.0), Vec2::splat(14.0));
-        // Stable cell names preserve runs when earlier controls change.
         ui.push_id(("segment-icon", base, label), |ui| {
             anim::paint(ui, at, icon, ink, label, &resp);
         });

@@ -1,47 +1,21 @@
 //! What a server that keeps failing costs: the bounded number of requests
 //! written down in `docs/assist.md`.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-mod support;
-
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mareader_assist::{Assist, Loose, Organized, Request, WAITED};
-use mareader_settings::{AiSettings, Provider, TaskId};
+use mareader_settings::{AiSettings, Provider};
 use mareader_study::Why;
-use support::{Answer, Server};
 
-/// A loopback server giving `answer` to everything, on its own runtime.
-fn server(answer: Answer) -> (tokio::runtime::Runtime, Server) {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .unwrap();
-    let server = rt.block_on(Server::start(vec![answer]));
-    (rt, server)
+use crate::support::{Answer, assist as raw_assist, chats, server as start_server, settings_for};
+
+fn server(answer: Answer) -> (tokio::runtime::Runtime, crate::support::Server) {
+    start_server(vec![answer])
 }
 
-/// The service, every task on model `m` of a keyless server at `url`.
 fn assist(dir: &tempfile::TempDir, url: &str) -> (Assist, AiSettings) {
-    let assist = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
-    let mut ai = AiSettings {
-        presets: Vec::new(),
-        ..AiSettings::default()
-    };
-    let id = ai.add_preset(Provider::Ollama, "m");
-    ai.tasks.choose(TaskId::Explain, Some(id));
-    if let Some(e) = ai.endpoint_mut(Provider::Ollama) {
-        e.url = url.to_owned();
-    }
-    (assist.without_keychain(), ai)
-}
-
-/// Chat requests that reached `server`.
-fn chats(server: &Server) -> usize {
-    let seen = server.seen();
-    seen.iter().filter(|s| s.line.contains("chat")).count()
+    let (ai, _) = settings_for(Provider::Ollama, url);
+    (raw_assist(dir), ai)
 }
 
 fn explain(a: &mut Assist, ai: &AiSettings) -> Option<Why> {

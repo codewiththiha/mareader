@@ -1,7 +1,6 @@
 //! Study mode through the one door, on a machine without word levels.
 //!
 //! The full flow, levels and all, runs in `mareader-cli`'s script 6.
-#![cfg(not(target_arch = "wasm32"))]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

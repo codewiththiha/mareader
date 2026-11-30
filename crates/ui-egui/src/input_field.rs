@@ -7,8 +7,8 @@ use egui::{
 };
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 const REGULAR_H: f32 = 36.0;
 const LARGE_H: f32 = 42.0;
@@ -293,7 +293,7 @@ impl<'a> InputField<'a> {
             ui.painter().set(halo_slot, shape);
         }
         if let Some(label) = &self.label {
-            widgets::name(&shown.inner, label);
+            shared::name(&shown.inner, label);
         }
         InputResponse {
             response: shown.inner,
@@ -338,7 +338,7 @@ fn run_singleline(
     let mut child = ui.new_child(builder);
     let response = child.add(edit);
     if let Some(label) = &cfg.label {
-        widgets::name(&response, label);
+        shared::name(&response, label);
     }
     response
 }
@@ -355,14 +355,11 @@ fn horizontal_pad(height: f32, pill: bool) -> f32 {
     }
 }
 
-fn ease_out(k: f32) -> f32 {
-    1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3)
-}
-
 fn animate_state(ctx: &egui::Context, id: Id, focused: bool, hovered: bool) -> (f32, f32) {
     let focus_secs = crate::motion::secs(ctx, FOCUS_TIME);
     let hover_secs = crate::motion::secs(ctx, HOVER_TIME);
-    let lit = ease_out(ctx.animate_bool_with_time(id.with("lit"), focused, focus_secs));
+    let raw = ctx.animate_bool_with_time(id.with("lit"), focused, focus_secs);
+    let lit = crate::motion::ease_out(raw);
     let hov = ctx.animate_bool_with_time(id.with("hov"), hovered && !focused, hover_secs);
     (lit, hov)
 }

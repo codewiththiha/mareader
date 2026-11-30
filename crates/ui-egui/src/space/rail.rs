@@ -1,15 +1,14 @@
 //! The rail down Space's left side: the books, levels, learner, who wrote
 //! the meaning and word class that narrow the rows.
 
-use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align2, Color32, CursorIcon, FontId, Rect, Sense, Ui, WidgetInfo, WidgetType, vec2};
 use mareader_engine::space::{BANDS, Filter, Shelf as Book, View};
 use mareader_library::{BookId, LearnedBy, MeaningBy};
 
 use super::look;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 const CARDS: Option<LearnedBy> = Some(LearnedBy::Proactive);
 const RECALL: Option<LearnedBy> = Some(LearnedBy::Reactive);
@@ -43,11 +42,11 @@ pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
     ui.add_space(14.0);
     look::caption(ui, "Learned by", t);
     let by = &mut filter.by;
-    widgets::segments_of(ui, 34.0, by, &LEARNERS, 3, |by| (None, learner(by)));
+    shared::segments_of(ui, 34.0, by, &LEARNERS, 3, |by| (None, learner(by)));
     ui.add_space(14.0);
     look::caption(ui, "Meaning from", t);
     let wrote = &mut filter.meaning_by;
-    widgets::segments_of(ui, 34.0, wrote, &WRITERS, 3, |w| (None, writer(w)));
+    shared::segments_of(ui, 34.0, wrote, &WRITERS, 3, |w| (None, writer(w)));
     ui.add_space(14.0);
     look::caption(ui, "Part of speech", t);
     class(ui, &view.poses, &mut filter.pos);
@@ -125,24 +124,12 @@ fn shelf(ui: &mut Ui, on: bool, row: Shelf<'_>, t: &Tokens) -> bool {
         let drawn = painter.text(at, Align2::RIGHT_CENTER, row.kind, font, t.muted);
         end = drawn.left();
     }
-    let galley = painter.layout_job(fitted(row.title, font, t.ink, end - 10.0 - x));
+    let galley = painter.layout_job(shared::one_line(row.title, font, t.ink, end - 10.0 - x));
     let top = egui::pos2(x, left.y - galley.size().y / 2.0);
     painter.galley(top, galley, t.ink);
     let title = row.title;
     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, title));
     r.clicked()
-}
-
-/// `text` on one line `width` wide at most, cut short with an ellipsis.
-fn fitted(text: &str, font: FontId, color: Color32, width: f32) -> LayoutJob {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap = TextWrapping {
-        max_width: width.max(0.0),
-        max_rows: 1,
-        break_anywhere: true,
-        overflow_character: Some('…'),
-    };
-    job
 }
 
 /// `title`, cut to fit the rail.

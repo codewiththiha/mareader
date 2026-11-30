@@ -6,8 +6,8 @@ use egui::{Label, RichText, Ui};
 use mareader_engine::study_mode::{Action, Open, Rest};
 use mareader_workspace::PaneId;
 
-use super::controls::{self, Chip, Look};
 use super::deck::send;
+use super::shared::{Chip, Look, controls};
 use super::waiting::RETRY;
 use crate::icons::Icon;
 use crate::theme::Tokens;

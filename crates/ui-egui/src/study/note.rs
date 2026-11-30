@@ -1,6 +1,6 @@
 //! A highlight's note beside it: read, or written in place.
 
-use egui::text::{LayoutJob, TextWrapping};
+use egui::text::LayoutJob;
 use egui::{
     Align, Context, Id, Key, Layout, Margin, Modifiers, Rect, RichText, ScrollArea, Sense,
     TextFormat, Ui, vec2,
@@ -10,9 +10,9 @@ use mareader_library::MarkId;
 
 use crate::bubble::{Bubble, Side};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{Tokens, color};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::study::Action;
 
@@ -84,7 +84,7 @@ fn read(ui: &mut Ui, mark: MarkId, note: &str, cap: f32, t: &Tokens, out: &mut C
             out.push(Sent::Engine(Command::Study(Action::EditNote)));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::small_icon_button(ui, Icon::Remove, "Delete note").clicked() {
+            if shared::small_icon_button(ui, Icon::Remove, "Delete note").clicked() {
                 out.push(Sent::Engine(Command::Study(Action::DeleteNote(mark))));
             }
         });
@@ -122,7 +122,7 @@ fn write(
         .max_height((cap - 96.0).max(80.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            widgets::input_multiline(draft)
+            shared::input_multiline(draft)
                 .id(Id::new("study-note-field"))
                 .hint("Write a note…")
                 .rows(4)
@@ -144,9 +144,9 @@ fn write(
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let save = widgets::primary_button(ui, None, "Save", t.accent, t);
+            let save = shared::primary_button(ui, None, "Save", t.accent, t);
             let r = ui.add(save);
-            widgets::tip(&r, "Save", Some(save_hint()));
+            shared::tip(&r, "Save", Some(save_hint()));
             if r.clicked() || save_keys {
                 out.push(Sent::Engine(Command::Study(Action::SaveNote(mark))));
             }
@@ -173,12 +173,7 @@ fn quoted(ui: &mut Ui, quote: &str, ink: Rgb, t: &Tokens) {
         quote.split_whitespace().collect::<Vec<_>>().join(" "),
         TextFormat::simple(egui::FontId::proportional(t.text_small), t.muted),
     );
-    job.wrap = TextWrapping {
-        max_width: width.max(40.0),
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
+    job.wrap = shared::wrap_elided(width.max(40.0), 2, false);
     let galley = ui.painter().layout_job(job);
     let size = vec2(ui.available_width(), galley.size().y);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());

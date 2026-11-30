@@ -9,9 +9,9 @@ use egui::{
 use super::card::{self, Body, Card};
 use super::{Exit, Live, Toasts};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 /// Where the stack sits and the clock it runs on.
@@ -81,18 +81,14 @@ fn progress(now: f64, at: f64, fade: f64) -> f32 {
     }
 }
 
-fn ease(p: f32) -> f32 {
-    1.0 - (1.0 - p).powi(3)
-}
-
 /// A card's shift and opacity as it comes or goes.
 fn travel(live: &Live, place: &Place) -> (Vec2, f32) {
     let born = live.born.unwrap_or(place.now);
-    let came = ease(progress(place.now, born, place.fade));
+    let came = crate::motion::ease_out(progress(place.now, born, place.fade));
     let mut shift = vec2(0.0, (1.0 - came) * 14.0);
     let mut alpha = came;
     if let Some((at, exit)) = live.gone {
-        let p = ease(progress(place.now, at, place.fade));
+        let p = crate::motion::ease_out(progress(place.now, at, place.fade));
         alpha *= 1.0 - p;
         match exit {
             Exit::Fade => shift.y += p * 6.0,
@@ -426,7 +422,7 @@ fn header(ui: &mut Ui, up: usize, toasts: &mut Toasts, t: &Tokens, out: &mut Com
                 .color(t.muted),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if widgets::small_icon_button(ui, Icon::ChevronDown, "Show less").clicked() {
+            if shared::small_icon_button(ui, Icon::ChevronDown, "Show less").clicked() {
                 toasts.open = false;
             }
             let clear = Button::new(

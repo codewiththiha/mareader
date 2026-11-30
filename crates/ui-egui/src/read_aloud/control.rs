@@ -5,7 +5,7 @@ use crate::icons::anim::{self, Act as IconAct};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
-use crate::{icons::Icon, motion, widgets};
+use crate::{icons::Icon, motion, shared};
 use egui::{
     Color32, CornerRadius, Id, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui, UiBuilder, pos2,
     vec2,
@@ -209,7 +209,7 @@ fn icon_button(ui: &mut Ui, slot: Rect, icon: Icon, label: &str, enabled: bool) 
     } else {
         icon.paint(ui, mark, ink);
     }
-    widgets::tip(&r, label, None);
+    shared::tip(&r, label, None);
     enabled && r.clicked()
 }
 
@@ -233,7 +233,7 @@ fn card_button(ui: &mut Ui, slot: Rect, card: f32) -> Option<bool> {
         .tint(t.ink)
         .rotate(turn, egui::Vec2::splat(0.5))
         .paint_at(ui, mark);
-    widgets::tip(&r, label, None);
+    shared::tip(&r, label, None);
     r.clicked().then_some(!open)
 }
 
@@ -271,7 +271,7 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     if view.loading {
         spinner(ui, rect.center(), radius + 3.5, t.accent);
     }
-    widgets::tip(&r, label, None);
+    shared::tip(&r, label, None);
     view.ready && r.clicked()
 }
 
@@ -480,7 +480,7 @@ fn time_label(ui: &mut Ui, rect: Rect, view: &View<'_>) {
         true => (said, "Click for the time left"),
         false => (said, "Click for how much is read"),
     };
-    widgets::tip(&r, &tip, Some(swap));
+    shared::tip(&r, &tip, Some(swap));
     if r.clicked() {
         ui.data_mut(|d| d.insert_persisted(id, !share));
     }
@@ -562,7 +562,7 @@ fn note(ui: &mut Ui, rect: Rect, text: &str, bad: bool, fixable: bool) -> bool {
     } else {
         r
     };
-    widgets::tip(&r, text, fixable.then_some("Click to fix it"));
+    shared::tip(&r, text, fixable.then_some("Click to fix it"));
     fixable && r.clicked()
 }
 
@@ -640,7 +640,7 @@ fn speed(ui: &mut Ui, slot: Rect, settings: &mut ReadAloudSettings, out: &mut Co
                 }
             }
         });
-        widgets::tip(&r, "Speed", None);
+        shared::tip(&r, "Speed", None);
     });
 }
 
@@ -668,7 +668,7 @@ fn options(
         });
         let name = "Read-aloud options";
         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
-        widgets::tip(&r, name, None);
+        shared::tip(&r, name, None);
     });
 }
 
@@ -705,15 +705,15 @@ fn choices(
 ) {
     ui.spacing_mut().item_spacing.y = 2.0;
     if narrated {
-        widgets::menu_switch(ui, Icon::Note, "Skip notes", &mut s.skip_notes);
+        shared::menu_switch(ui, Icon::Note, "Skip notes", &mut s.skip_notes);
     }
     let skip = &mut s.skip_page_numbers;
-    widgets::menu_switch(ui, Icon::PageNumber, "Skip page numbers", skip);
-    widgets::menu_switch(ui, Icon::Follow, "Turn pages to follow", &mut s.follow);
+    shared::menu_switch(ui, Icon::PageNumber, "Skip page numbers", skip);
+    shared::menu_switch(ui, Icon::Follow, "Turn pages to follow", &mut s.follow);
     if !narrated {
         heading(ui, "Highlight");
         let all = [Highlight::Sentence, Highlight::Phrases, Highlight::Words];
-        widgets::segments(ui, &mut s.highlight, &all, 3, |h| {
+        shared::segments(ui, &mut s.highlight, &all, 3, |h| {
             let label = match h {
                 Highlight::Sentence => "Sentence",
                 Highlight::Phrases => "Phrases",
@@ -732,7 +732,7 @@ fn choices(
             }
             let mut on = true;
             let label = format!("Skip {}s", kind.name().to_lowercase());
-            if widgets::menu_switch(ui, super::ask::sign(kind), &label, &mut on).changed() && !on {
+            if shared::menu_switch(ui, super::ask::sign(kind), &label, &mut on).changed() && !on {
                 mask &= !kind.bit();
             }
         }
@@ -744,7 +744,7 @@ fn choices(
     }
     heading(ui, "Player");
     let all = [Player::Bar, Player::Compact, Player::Full];
-    widgets::segments(ui, &mut s.player, &all, 3, |p| {
+    shared::segments(ui, &mut s.player, &all, 3, |p| {
         let label = match p {
             Player::Bar => "Bar",
             Player::Compact => "Compact",
@@ -754,7 +754,7 @@ fn choices(
     });
     ui.add_space(6.0);
     ui.separator();
-    let row = widgets::menu_row(ui, Icon::Settings, "Voice settings…", None, false);
+    let row = shared::menu_row(ui, Icon::Settings, "Voice settings…", None, false);
     let t = Tokens::get(ui.ctx());
     let at = Rect::from_center_size(row.rect.right_center() - vec2(18.0, 0.0), vec2(14.0, 14.0));
     Icon::ChevronRight
@@ -772,7 +772,7 @@ fn choices(
 /// A group's small name, a breath above it.
 fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
-    widgets::menu_note(ui, text);
+    shared::menu_note(ui, text);
     ui.add_space(2.0);
 }
 

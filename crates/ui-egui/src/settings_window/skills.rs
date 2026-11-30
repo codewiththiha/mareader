@@ -10,9 +10,9 @@ use super::ai::{model_row, no_models, preset_picker};
 use super::{ROW_H, divider, group, note, row, section, switch_row};
 use crate::icons::Icon;
 use crate::input_field::{input, input_multiline};
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
-use crate::widgets;
 
 /// What a skill with no model of its own asks.
 const SHARED: &str = "Same as Selection AI";
@@ -94,7 +94,7 @@ fn custom(ui: &mut Ui, ai: &mut AiSettings) {
     ui.add_space(10.0);
     let t = Tokens::get(ui.ctx());
     let room = count < Skills::MAX;
-    let button = widgets::primary_button(ui, Some(Icon::Plus), "Add a skill", t.accent, &t);
+    let button = shared::primary_button(ui, Some(Icon::Plus), "Add a skill", t.accent, &t);
     if ui.add_enabled(room, button).clicked() {
         ai.tasks.skills.add();
     }
@@ -142,7 +142,7 @@ fn name_row(ui: &mut Ui, skill: &mut CustomSkill) -> bool {
         |ui| {
             ui.set_min_height(ROW_H + 4.0);
             let label = format!("Remove {}", skill.title());
-            gone = widgets::icon_button(ui, Icon::Remove, &label, false).clicked();
+            gone = shared::icon_button(ui, Icon::Remove, &label, false).clicked();
             ui.add_space(6.0);
             let limit = CustomSkill::NEW_NAME_MAX.max(skill.name.chars().count());
             input(&mut skill.name)

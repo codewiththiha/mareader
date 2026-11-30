@@ -1,10 +1,9 @@
 //! Searchable model-provider selection.
 
-use egui::{CornerRadius, Id, Ui};
+use egui::{Id, Ui};
 use mareader_settings::{ModelPreset, Provider};
 
-use crate::side_list::{self, Spec};
-use crate::widgets;
+use crate::dropdown::{self, ComboSpec};
 
 /// Apple only where it runs; a switch forgets the old provider's model.
 pub(super) fn show(ui: &mut Ui, p: &mut ModelPreset) {
@@ -15,29 +14,28 @@ pub(super) fn show(ui: &mut Ui, p: &mut ModelPreset) {
         .map(|q| (q, q.label().to_owned()))
         .collect();
     let id = Id::new(("ai-provider", p.id.0));
-    widgets::combo(id)
-        .width(super::PICK_W)
-        .selected_text(before.label())
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show_ui(ui, |ui| {
-            let spec = Spec {
-                items: &items,
-                find: "Find a provider",
-                none: "No providers match",
-                width: super::PICK_W,
-                corners: CornerRadius::same(6),
-            };
-            let picked =
-                side_list::dropdown(ui, id.with("search"), spec, &|_| true, |ui, q, label| {
-                    ui.selectable_label(before == *q, label)
-                        .on_hover_text(q.detail())
-                        .clicked()
-                });
-            if let Some(q) = picked {
-                p.provider = q;
-                ui.close();
-            }
-        });
+    let spec = ComboSpec::new(
+        &items,
+        "Find a provider",
+        "No providers match",
+        super::PICK_W,
+    );
+    let (picked, _) = dropdown::select_with(
+        ui,
+        id,
+        id.with("search"),
+        before.label(),
+        spec,
+        &|_| true,
+        |ui, q, label| {
+            ui.selectable_label(before == *q, label)
+                .on_hover_text(q.detail())
+                .clicked()
+        },
+    );
+    if let Some(q) = picked {
+        p.provider = q;
+    }
     if p.provider != before {
         p.model.clear();
     }

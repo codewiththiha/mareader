@@ -6,9 +6,9 @@ mod presets;
 use crate::appearance_menu::MenuContext;
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 pub use dials::{HUES, KnobSpec, WHEEL_SIZE, color_wheel, rotary_knob};
 use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
@@ -445,7 +445,7 @@ fn clear_tint_icon(ui: &mut Ui, rect: Rect, t: &Tokens) -> Response {
     let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(10.0));
     Icon::Close.image(ui, 10.0).tint(fg).paint_at(ui, icon_rect);
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset tint"));
-    widgets::tip(&resp, "Reset tint", None);
+    shared::tip(&resp, "Reset tint", None);
     resp
 }
 
@@ -556,7 +556,7 @@ fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
         };
         section_caption(ui, "Page texture", &tex_summary, t);
         ui.add_space(5.0);
-        widgets::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
+        shared::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
             (None, m.label())
         });
         ui.add_space(10.0);
@@ -570,7 +570,7 @@ fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
     ui.add_space(5.0);
     let before = a.noise;
     let grain_modes = [NoiseMode::Off, NoiseMode::Static, NoiseMode::Animated];
-    widgets::segments(ui, &mut a.noise, &grain_modes, 3, |n| {
+    shared::segments(ui, &mut a.noise, &grain_modes, 3, |n| {
         (None, noise_label(n))
     });
     if a.noise != before && a.noise != NoiseMode::Off && a.noise_intensity == 0 {
@@ -713,10 +713,10 @@ fn switch_line(ui: &mut Ui, title: &str, hint: &str, on: &mut bool) {
     ui.horizontal(|ui| {
         ui.set_min_height(22.0);
         let r = ui.label(title);
-        widgets::tip(&r, hint, None);
+        shared::tip(&r, hint, None);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let sw = widgets::switch(ui, on, title);
-            widgets::tip(&sw, hint, None);
+            let sw = shared::switch(ui, on, title);
+            shared::tip(&sw, hint, None);
         });
     });
 }

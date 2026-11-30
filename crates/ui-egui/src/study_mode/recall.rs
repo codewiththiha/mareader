@@ -12,9 +12,9 @@ use mareader_workspace::PaneId;
 use super::deck::send;
 use crate::bubble::{Bubble, Side};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::Commands;
-use crate::widgets;
 
 /// The buttons' labels, for screen readers and tests.
 pub const CHECK: &str = "Check";
@@ -111,7 +111,7 @@ fn header(ui: &mut Ui, recalling: &Recalling, out: &mut Commands) {
         }
         tries(ui, recalling.recall.attempts, &t);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::small_icon_button(ui, Icon::Close, CLOSE).clicked() {
+            if shared::small_icon_button(ui, Icon::Close, CLOSE).clicked() {
                 send(out, recall(recalling.pane, Ask::Close));
             }
         });
@@ -157,7 +157,7 @@ fn input(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, out: &mut Comman
         .size(t.text_small)
         .color(t.muted);
     ui.label(sentence.italics());
-    let field = widgets::input_multiline(&mut draft.text)
+    let field = shared::input_multiline(&mut draft.text)
         .id(Id::new(("study-recall-field", pane)))
         .hint(HINT)
         .rows(2)
@@ -180,7 +180,7 @@ fn input(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, out: &mut Comman
             send(out, recall(pane, Ask::Reveal));
         }
         let ready = !draft.text.trim().is_empty();
-        let check = widgets::primary_button(ui, None, CHECK, t.accent, &t);
+        let check = shared::primary_button(ui, None, CHECK, t.accent, &t);
         sent |= ui.add_enabled(ready, check).clicked();
     });
     if sent && !draft.text.trim().is_empty() {
@@ -221,7 +221,7 @@ fn result(ui: &mut Ui, recalling: &Recalling, out: &mut Commands) {
             send(out, recall(pane, Ask::Reveal));
         }
         if recalling.recall.can_try() {
-            let again = widgets::primary_button(ui, None, AGAIN, t.accent, &t);
+            let again = shared::primary_button(ui, None, AGAIN, t.accent, &t);
             if ui.add(again).clicked() {
                 send(out, recall(pane, Ask::Again));
             }
@@ -257,7 +257,7 @@ You can undo this in Space.";
         if ui.button(KEEP).clicked() {
             send(out, recall(pane, Ask::Finish(Outcome::Learning)));
         }
-        let memorized = widgets::primary_button(ui, Some(Icon::Check), MEMORIZED, t.accent, &t);
+        let memorized = shared::primary_button(ui, Some(Icon::Check), MEMORIZED, t.accent, &t);
         if ui.add(memorized).clicked() {
             send(out, recall(pane, Ask::Finish(Outcome::Memorized)));
         }
@@ -294,7 +294,7 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, out: &mut Commands) {
     let saved = "Saved as missed. It will come back in Space.";
     ui.label(RichText::new(saved).size(t.text_small).color(t.muted));
     ui.add_space(t.gap);
-    let done = widgets::primary_button(ui, None, GOT_IT, t.accent, &t);
+    let done = shared::primary_button(ui, None, GOT_IT, t.accent, &t);
     if ui.add(done).clicked() {
         send(out, recall(recalling.pane, Ask::Finish(Outcome::Missed)));
     }
@@ -313,7 +313,7 @@ fn failed(ui: &mut Ui, recalling: &Recalling, out: &mut Commands) {
         if ui.button(CANCEL).clicked() {
             send(out, recall(pane, Ask::Close));
         }
-        let retry = widgets::primary_button(ui, Some(Icon::Rescan), RETRY, t.accent, &t);
+        let retry = shared::primary_button(ui, Some(Icon::Rescan), RETRY, t.accent, &t);
         if ui.add(retry).clicked() {
             send(out, recall(pane, Ask::Again));
             send(out, recall(pane, Ask::Answer(recalling.answer.clone())));

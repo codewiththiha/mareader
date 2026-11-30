@@ -2,14 +2,13 @@
 
 use std::sync::Arc;
 
-use egui::{Button, CornerRadius, Id, RichText, Ui};
+use egui::{Button, Id, RichText, Ui};
 use mareader_session::{FACES, Kind, bundled, has_family};
 use mareader_settings::{FontChoice, FontFamily, SystemFont};
 
 use super::super::row;
-use crate::side_list::{self, Spec};
+use crate::dropdown::{self, ComboSpec};
 use crate::theme::Tokens;
-use crate::widgets;
 
 const WIDTH: f32 = 180.0;
 
@@ -49,39 +48,28 @@ pub(super) fn picker(
             FontChoice::System(f) => installed.contains(f),
             _ => true,
         };
-        widgets::combo(name)
-            .width(WIDTH)
-            .selected_text(shown)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show_ui(ui, |ui| {
-                let spec = Spec {
-                    items: &items,
-                    find: "Find a font",
-                    none: "No fonts match",
-                    width: WIDTH,
-                    corners: CornerRadius::same(6),
-                };
-                let mut group = 0;
-                let picked = side_list::dropdown(
-                    ui,
-                    Id::new((name, "font-search")),
-                    spec,
-                    &enabled,
-                    |ui, font, label| {
-                        heading(ui, font, &mut group);
-                        ui.add_enabled(
-                            enabled(font),
-                            Button::selectable(*choice == *font, label).truncate(),
-                        )
-                        .on_disabled_hover_text("Not installed")
-                        .clicked()
-                    },
-                );
-                if let Some(font) = picked {
-                    *choice = font;
-                    ui.close();
-                }
-            });
+        let mut group = 0;
+        let spec = ComboSpec::new(&items, "Find a font", "No fonts match", WIDTH);
+        let (picked, _) = dropdown::select_with(
+            ui,
+            name,
+            Id::new((name, "font-search")),
+            shown,
+            spec,
+            &enabled,
+            |ui, font, label| {
+                heading(ui, font, &mut group);
+                ui.add_enabled(
+                    enabled(font),
+                    Button::selectable(*choice == *font, label).truncate(),
+                )
+                .on_disabled_hover_text("Not installed")
+                .clicked()
+            },
+        );
+        if let Some(font) = picked {
+            *choice = font;
+        }
     });
 }
 

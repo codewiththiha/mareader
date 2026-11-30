@@ -9,9 +9,9 @@ use mareader_pdf::active_entry;
 use super::Row;
 use crate::documents::Reading;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 
 /// Export, then Copy all: the list as shown, so a filter narrows both.
 pub(super) fn share(
@@ -49,21 +49,21 @@ pub(super) fn share(
     };
     let menu = Id::new(("notes-export", reading.doc));
     let open = egui::Popup::is_id_open(ui.ctx(), menu);
-    let r = widgets::icon_button(ui, Icon::Download, "Export…", open);
+    let r = shared::icon_button(ui, Icon::Download, "Export…", open);
     egui::Popup::from_toggle_button_response(&r)
         .id(menu)
-        .sense(widgets::POPUP_SENSE)
+        .sense(shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::BOTTOM_END)
-        .width(widgets::MENU_W)
+        .width(shared::MENU_W)
         .gap(4.0)
         .show(|ui| {
-            widgets::menu_style(ui, widgets::MENU_W);
+            shared::menu_style(ui, shared::MENU_W);
             let what = format!("Export {}", tally());
-            widgets::menu_section(ui, None, &what);
+            shared::menu_section(ui, None, &what);
             for format in Format::ALL {
                 let label = format!("{} (.{})", format.label(), format.extension());
-                if widgets::menu_row(ui, Icon::Download, &label, None, false).clicked() {
+                if shared::menu_row(ui, Icon::Download, &label, None, false).clicked() {
                     out.push(Sent::Engine(Command::Export {
                         name: export::file_name(&reading.name, format),
                         format,
@@ -72,9 +72,9 @@ pub(super) fn share(
                     ui.close();
                 }
             }
-            widgets::close_on_key(ui);
+            shared::close_on_key(ui);
         });
-    if widgets::icon_button(ui, Icon::Copy, "Copy all as Markdown", false).clicked() {
+    if shared::icon_button(ui, Icon::Copy, "Copy all as Markdown", false).clicked() {
         ui.ctx().copy_text(render(Format::Markdown));
         let copied = format!("Copied {}", tally());
         out.push(Sent::Ui(UiCommand::Notify(

@@ -10,9 +10,9 @@ use super::dials::blend;
 use crate::appearance_menu::MenuContext;
 use crate::icons::Icon;
 use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle, PreviewStyle};
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 
 const DRAFT_ID: &str = "dial-deck-preset-draft";
@@ -163,7 +163,7 @@ fn save_trigger(ui: &mut Ui, open: bool, t: &Tokens) -> Response {
             "Save current look as preset",
         )
     });
-    widgets::tip(&resp, "Save current look as preset", None);
+    shared::tip(&resp, "Save current look as preset", None);
     resp
 }
 
@@ -273,7 +273,7 @@ fn preset_card(
     if resp.clicked() {
         *a = p.appearance;
     }
-    widgets::tip(&resp, &p.name, None);
+    shared::tip(&resp, &p.name, None);
 }
 
 pub(crate) fn noise_label(n: NoiseMode) -> &'static str {

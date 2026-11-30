@@ -1,77 +1,76 @@
 //! Selection and confirmation for Space's notes and bookmarks.
 
+use egui::{Context, Ui};
+use mareader_engine::command::Command;
+use mareader_engine::study::Action;
+use mareader_library::{AiSelectionId, MarkId};
+
+use super::shared::selection::{
+    BarPick, MenuPick, MultiSelect, selection_menu, selection_toolbar, two_step_delete_dialog,
+};
 use crate::icons::Icon;
 use crate::modal::{self, Dialog};
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
-use egui::{Context, RichText, Ui};
-use mareader_engine::command::Command;
-use mareader_engine::study::Action;
-use mareader_library::{AiSelectionId, MarkId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Item {
     Mark(MarkId),
     Ai(AiSelectionId),
 }
-use std::collections::BTreeSet;
 
 #[derive(Default)]
 pub(super) struct Selection {
-    picked: BTreeSet<Item>,
-    visible: Vec<Item>,
-    all: bool,
+    picked: MultiSelect<Item, Item>,
     open: Option<(Item, mareader_library::BookId)>,
     delete: Option<(Vec<Item>, bool)>,
 }
 
 impl Selection {
     pub fn begin(&mut self) {
-        self.visible.clear();
-        self.all = false;
+        self.picked.begin();
     }
+
     pub fn visible(&mut self, id: Item) {
-        self.visible.push(id);
+        self.picked.see(id, id);
     }
+
     pub fn finish(&mut self) {
-        if self.all {
-            self.picked.extend(self.visible.iter().copied());
-        }
+        self.picked.finish();
     }
+
     pub fn selected(&self, id: Item) -> bool {
         self.picked.contains(&id)
     }
+
     pub fn active(&self) -> bool {
-        !self.picked.is_empty()
+        self.picked.active()
     }
+
     pub fn toggle(&mut self, id: Item) {
-        if !self.picked.remove(&id) {
-            self.picked.insert(id);
-        }
+        self.picked.toggle(id, id);
     }
+
     pub fn ask_open(&mut self, id: Item, book: mareader_library::BookId) {
         self.open = Some((id, book));
     }
+
     pub fn escape(&mut self) -> bool {
         if self.open.take().is_some() || self.delete.take().is_some() {
             return true;
         }
-        if self.picked.is_empty() {
-            false
-        } else {
-            self.picked.clear();
-            true
-        }
+        self.picked.clear()
     }
+
     fn ask(&mut self, id: Item) {
         let ids = if self.selected(id) {
-            self.picked.iter().copied().collect()
+            self.picked.values()
         } else {
             vec![id]
         };
         self.delete = Some((ids, false));
     }
+
     pub fn menu(
         &mut self,
         hit: &egui::Response,
@@ -79,70 +78,36 @@ impl Selection {
         book: mareader_library::BookId,
         out: &mut Commands,
     ) {
-        widgets::context_menu(hit, |ui| {
-            if widgets::menu_row(ui, Icon::Book, "Show in book", None, false).clicked() {
+        match selection_menu(hit, self.selected(id), self.active(), true) {
+            Some(MenuPick::ShowInBook) => {
                 let command = match id {
                     Item::Mark(mark) => UiCommand::OpenSpaceNote { book, mark },
                     Item::Ai(id) => UiCommand::OpenSpaceAi { book, id },
                 };
                 out.push(Sent::Ui(command));
             }
-            let label = if self.selected(id) {
-                "Deselect"
-            } else {
-                "Select"
-            };
-            if widgets::menu_row(ui, Icon::Check, label, None, false).clicked() {
-                self.toggle(id);
-            }
-            if widgets::menu_row(ui, Icon::List, "Select all visible", None, false).clicked() {
-                self.all = true;
-            }
-            if self.active()
-                && widgets::menu_row(ui, Icon::Close, "Clear selection", None, false).clicked()
-            {
+            Some(MenuPick::Toggle) => self.toggle(id),
+            Some(MenuPick::SelectAll) => self.picked.select_all_visible(),
+            Some(MenuPick::Clear) => {
                 self.picked.clear();
             }
-            widgets::menu_rule(ui);
-            if widgets::menu_row_danger(ui, Icon::Remove, "Delete…").clicked() {
-                self.ask(id);
-            }
-        });
-    }
-    pub fn toolbar(&mut self, ui: &mut Ui, t: &Tokens) {
-        if self.picked.is_empty() {
-            return;
+            Some(MenuPick::Delete) => self.ask(id),
+            None => {}
         }
-        egui::Frame::new()
-            .fill(t.accent_soft)
-            .corner_radius(t.radius)
-            .inner_margin(egui::Margin::symmetric(12, 6))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("{} selected", self.picked.len())).color(t.ink));
-                    if super::look::text_button(
-                        ui,
-                        (Icon::Close, "Clear"),
-                        "Clear selection",
-                        t.ink,
-                    )
-                    .clicked()
-                    {
-                        self.picked.clear();
-                    }
-                    if super::look::text_button(
-                        ui,
-                        (Icon::Remove, "Delete selected"),
-                        "Delete selected…",
-                        t.danger,
-                    )
-                    .clicked()
-                    {
-                        self.delete = Some((self.picked.iter().copied().collect(), false));
-                    }
-                });
-            });
     }
+
+    pub fn toolbar(&mut self, ui: &mut Ui, t: &Tokens) {
+        match selection_toolbar(ui, self.picked.len(), t) {
+            Some(BarPick::Clear) => {
+                self.picked.clear();
+            }
+            Some(BarPick::Delete) => {
+                self.delete = Some((self.picked.values(), false));
+            }
+            None => {}
+        }
+    }
+
     pub fn dialog(&mut self, ctx: &Context, t: &Tokens, out: &mut Commands) {
         if let Some((item, book)) = self.open
             && show_in_book(ctx, item, book, t, out)
@@ -156,22 +121,34 @@ impl Selection {
         let Some((ids, sure)) = &mut self.delete else {
             return;
         };
-        let (cancel, confirm) = draw_delete(ctx, ids.len(), sure, t);
+        let count = ids.len();
+        let (cancel, confirm) = two_step_delete_dialog(
+            ctx,
+            "space-delete-notes",
+            "Delete selected notes?",
+            sure,
+            t,
+            |ui, _| {
+                ui.label(format!(
+                    "Remove {count} selected highlights, notes, bookmarks or saved AI results from their books?"
+                ));
+            },
+        );
         if confirm {
-            let marks = ids
+            let marks: Vec<_> = ids
                 .iter()
                 .filter_map(|id| match id {
                     Item::Mark(id) => Some(*id),
                     _ => None,
                 })
-                .collect::<Vec<_>>();
-            let ai = ids
+                .collect();
+            let ai: Vec<_> = ids
                 .iter()
                 .filter_map(|id| match id {
                     Item::Ai(id) => Some(*id),
                     _ => None,
                 })
-                .collect::<Vec<_>>();
+                .collect();
             if !marks.is_empty() {
                 out.push(Sent::Engine(Command::Study(Action::Remove(marks))));
             }
@@ -186,37 +163,6 @@ impl Selection {
             self.delete = None;
         }
     }
-}
-
-fn draw_delete(ctx: &Context, count: usize, sure: &mut bool, t: &Tokens) -> (bool, bool) {
-    let mut confirm = false;
-    let mut cancel = false;
-    let dialog = Dialog::new("space-delete-notes").show(ctx, |ui| {
-        ui.set_width((ctx.content_rect().width() - 64.0).clamp(180.0, 390.0));
-        modal::heading(
-            ui,
-            Some((Icon::Alert, t.danger)),
-            "Delete selected notes?",
-            None,
-            t,
-        );
-        ui.add_space(10.0);
-        ui.label(format!(
-            "Remove {count} selected highlights, notes, bookmarks or saved AI results from their books?"
-        ));
-        ui.add_space(12.0);
-        modal::buttons(ui, |ui| {
-            let label = if *sure { "Are you sure?" } else { "Delete" };
-            if modal::primary(ui, label, t.danger, t).clicked() {
-                if *sure { confirm = true } else { *sure = true }
-            }
-            cancel = modal::quiet(ui, "Cancel", t).clicked();
-        });
-    });
-    if dialog.should_close() {
-        cancel = true;
-    }
-    (cancel, confirm)
 }
 
 fn show_in_book(
@@ -275,7 +221,7 @@ mod tests {
     fn escape_cancels_delete_but_keeps_the_selection() {
         let mut selection = Selection::default();
         let item = Item::Mark(MarkId(7));
-        selection.picked.insert(item);
+        selection.toggle(item);
         selection.delete = Some((vec![item], true));
 
         assert!(selection.escape());

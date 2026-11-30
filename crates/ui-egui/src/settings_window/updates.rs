@@ -5,9 +5,9 @@ use mareader_engine::command::Command;
 use mareader_engine::updates::{Action, State, Status, UpdatePlatform};
 use mareader_settings::UpdateSettings;
 
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 use super::{detail_row, divider, group, note, section, switch_row};
 
@@ -98,7 +98,7 @@ fn version_section(ui: &mut Ui, updates: &State, out: &mut Commands) {
             let head = format!("Version {version} ready");
             let sub = "Verified and staged — installs on exit, or restart now";
             detail_row(ui, &head, sub, |ui| {
-                let btn = widgets::primary_button(ui, None, "Restart to update", t.accent, &t)
+                let btn = shared::primary_button(ui, None, "Restart to update", t.accent, &t)
                     .min_size(vec2(124.0, 28.0));
                 if ui.add(btn).clicked() {
                     out.push(Sent::Engine(Command::Update(Action::Restart)));

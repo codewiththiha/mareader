@@ -1,16 +1,14 @@
 //! Searchable choices in Read aloud settings.
 
-use egui::{CornerRadius, Id, Ui};
+use egui::{Id, Ui};
 use mareader_settings::ReadAloudSettings;
 use mareader_speech::{Build, Model};
 
 use super::{ALL, idle_label, language_name};
-use crate::side_list::{self, Spec};
-use crate::widgets;
+use crate::dropdown::{self, ComboSpec};
 
 /// Which build a first download brings; keeps its explanatory tooltips.
 pub(super) fn build_pick(ui: &mut Ui, model: &'static Model, on: &Build) -> Option<&'static str> {
-    let mut pick = None;
     let items: Vec<_> = model
         .builds
         .iter()
@@ -19,44 +17,28 @@ pub(super) fn build_pick(ui: &mut Ui, model: &'static Model, on: &Build) -> Opti
             (b.id, format!("{} · {size}", b.name))
         })
         .collect();
-    let shown = widgets::combo(("first build", model.id))
-        .selected_text(on.name)
-        .width(72.0)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show_ui(ui, |ui| {
-            let spec = Spec {
-                items: &items,
-                find: "Find a build",
-                none: "No builds match",
-                width: 200.0,
-                corners: CornerRadius::same(6),
-            };
-            pick = side_list::dropdown(
-                ui,
-                Id::new(("first-build-search", model.id)),
-                spec,
-                &|_| true,
-                |ui, id, name| {
-                    ui.selectable_label(*id == on.id, name)
-                        .on_hover_text(
-                            model
-                                .builds
-                                .iter()
-                                .find(|b| b.id == *id)
-                                .map_or("", |b| b.about),
-                        )
-                        .clicked()
-                },
-            );
-            if pick.is_some() {
-                ui.close();
-            }
-        });
+    let spec = ComboSpec::new(&items, "Find a build", "No builds match", 72.0).list_width(200.0);
+    let (pick, response) = dropdown::select_with(
+        ui,
+        ("first build", model.id),
+        Id::new(("first-build-search", model.id)),
+        on.name,
+        spec,
+        &|_| true,
+        |ui, id, name| {
+            let about = model
+                .builds
+                .iter()
+                .find(|b| b.id == *id)
+                .map_or("", |b| b.about);
+            ui.selectable_label(*id == on.id, name)
+                .on_hover_text(about)
+                .clicked()
+        },
+    );
     let label = format!("{} build", model.name);
-    shown
-        .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &label));
-    shown.response.on_hover_text(on.about);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &label));
+    response.on_hover_text(on.about);
     pick.filter(|id| *id != on.id)
 }
 

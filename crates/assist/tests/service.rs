@@ -1,7 +1,4 @@
 //! The app's service end to end: settings in, answers and key jobs out.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
-mod support;
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,12 +10,8 @@ use mareader_assist::{
 use mareader_settings::{AiSettings, ModelPreset, Provider, TaskId};
 use mareader_study::mode::{Key, Wanted};
 use mareader_study::{Explainer, Why, WordInfo};
-use support::{Answer, QUICK, Server, server, until};
 
-fn assist(dir: &tempfile::TempDir) -> Assist {
-    let assist = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
-    assist.without_keychain()
-}
+use crate::support::{Answer, QUICK, Server, assist, server, settings_for, until};
 
 /// Polls until `done` holds for the board, or fails after ten seconds.
 fn wait(a: &mut Assist, done: impl Fn(&Board) -> bool) {
@@ -41,16 +34,7 @@ fn explain(e: &dyn Explainer) -> (Result<WordInfo, Why>, Vec<WordInfo>) {
 
 /// One saved model, `m` on `p` at `url`, explaining words.
 fn settings(p: Provider, url: &str) -> AiSettings {
-    let mut ai = AiSettings {
-        presets: Vec::new(),
-        ..AiSettings::default()
-    };
-    let id = ai.add_preset(p, "m");
-    ai.tasks.choose(TaskId::Explain, Some(id));
-    if let Some(e) = ai.endpoint_mut(p) {
-        e.url = url.to_owned();
-    }
-    ai
+    settings_for(p, url).0
 }
 
 fn preset(ai: &AiSettings) -> ModelPreset {

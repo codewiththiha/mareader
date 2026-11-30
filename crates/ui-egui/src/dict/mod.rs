@@ -3,15 +3,15 @@
 pub mod ai_edit;
 pub mod card;
 mod card_state;
-mod entry;
-mod look;
 pub mod page;
 mod pickers;
-mod sense;
+mod shared;
 pub mod window;
 mod window_chrome;
 mod window_geom;
 mod window_tab;
+
+use shared::{entry, look, sense};
 
 use egui::{Context, Rect, Vec2};
 use mareader_cefr::Role;

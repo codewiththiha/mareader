@@ -143,6 +143,74 @@ async fn read(sock: &mut tokio::net::TcpStream) -> Option<Seen> {
 
 /// The answer `quick` gets, in JSON.
 pub const QUICK: &str = r#"{"pos":"adjective","meaning":"Fast.","synonyms":["swift","rapid"],"usages":["Be quick.","A quick look."]}"#;
+pub const ONE_BACK: &str =
+    r#"{"cards":[{"n":1,"meaning":"Hidden.","synonyms":[],"usage":"An arcane rule."}]}"#;
+pub const VERDICT: &str = r#"{"verdict":"close","feedback":"Nearly: here it means roamed."}"#;
+pub const SHELVING: &str = r#"{"shelves":["Poetry"]}"#;
+pub const FILING: &str = r#"{"placements":[{"book":"b1","shelf":1},{"book":"b2","shelf":0}]}"#;
+pub const SUMMARY: &str = r#"{"paragraphs":["The fox ran home before the rain."]}"#;
+
+pub fn assist(dir: &tempfile::TempDir) -> mareader_assist::Assist {
+    let a = mareader_assist::Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
+    a.without_keychain()
+}
+
+pub fn settings_for(
+    provider: mareader_settings::Provider,
+    url: &str,
+) -> (mareader_settings::AiSettings, mareader_settings::PresetId) {
+    let mut ai = mareader_settings::AiSettings {
+        presets: Vec::new(),
+        ..mareader_settings::AiSettings::default()
+    };
+    ai.tasks.models.clear();
+    let id = ai.add_preset(provider, "m");
+    ai.tasks
+        .choose(mareader_settings::TaskId::Explain, Some(id));
+    if let Some(e) = ai.endpoint_mut(provider) {
+        e.url = url.to_owned();
+    }
+    (ai, id)
+}
+
+pub fn chats(server: &Server) -> usize {
+    server
+        .seen()
+        .iter()
+        .filter(|s| s.line.contains("chat"))
+        .count()
+}
+
+pub fn books() -> mareader_assist::Request {
+    let loose = |(key, title): (u128, &str)| mareader_assist::Loose {
+        key,
+        title: title.to_owned(),
+        author: String::new(),
+    };
+    mareader_assist::Request {
+        books: [(1, "Odes"), (2, "Taxes")].into_iter().map(loose).collect(),
+        shelves: Vec::new(),
+        batch: 50,
+        whole: true,
+    }
+}
+
+pub fn rule_wanted(lemma: &str) -> mareader_study::mode::Wanted {
+    mareader_study::mode::Wanted {
+        key: mareader_study::mode::Key::new(lemma, None),
+        form: lemma.to_owned(),
+        sentence: format!("An {lemma} rule."),
+    }
+}
+
+pub fn attempt() -> mareader_study::mode::Attempt {
+    mareader_study::mode::Attempt {
+        form: "wandered".to_owned(),
+        lemma: "wander".to_owned(),
+        sentence: "He wandered off.".to_owned(),
+        answer: "walked".to_owned(),
+    }
+}
 
 /// Starts the scripted server on a runtime kept alive by the caller.
 pub fn server(answers: Vec<Answer>) -> (tokio::runtime::Runtime, Server) {

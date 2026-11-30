@@ -1,6 +1,6 @@
 //! Which desktop's window conventions to follow; tests can override it.
 
-use crate::widgets::CaptionStyle;
+use crate::shared::CaptionStyle;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {

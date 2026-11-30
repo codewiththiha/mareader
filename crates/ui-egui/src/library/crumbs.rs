@@ -10,9 +10,9 @@ use mareader_library::{NAME_MAX, ShelfId};
 
 use super::living::OPEN_DWELL;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, BookAction, Carry, Crumb, Named, ShelfAction};
 
@@ -152,7 +152,7 @@ fn crumb_button(ui: &mut Ui, crumb: &Crumb, current: bool) -> Response {
 /// A level above the open one: a way back up, and a drop target.
 fn level_crumb(ui: &mut Ui, crumb: &Crumb, out: &mut Commands) {
     let r = crumb_button(ui, crumb, false).on_hover_text(&crumb.name);
-    widgets::name(&r, &format!("Go back to {}", crumb.name));
+    shared::name(&r, &format!("Go back to {}", crumb.name));
     if r.clicked() {
         out.push(go(crumb.id));
     }
@@ -226,7 +226,7 @@ fn folded(ui: &mut Ui, elided: &[Crumb], out: &mut Commands) {
             .selected(open_before),
     );
     let r = r.on_hover_text(&tip);
-    widgets::name(&r, &tip);
+    shared::name(&r, &tip);
     if r.contains_pointer() {
         fold.over = now;
     }
@@ -299,7 +299,7 @@ fn current_menu(ui: &mut Ui, current: &Crumb, out: &mut Commands) {
         })
         .inner
         .on_hover_text(&current.name);
-    widgets::name(&r, &format!("{} shelf options", current.name));
+    shared::name(&r, &format!("{} shelf options", current.name));
     take_drops(ui, &r, current.id, out);
     let Some(id) = current.id else {
         return;
@@ -307,17 +307,17 @@ fn current_menu(ui: &mut Ui, current: &Crumb, out: &mut Commands) {
     let act = |a: ShelfAction| Sent::Engine(Command::Library(Action::Shelf(a)));
     Popup::from_toggle_button_response(&r)
         .id(menu)
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .align(RectAlign::BOTTOM_START)
         .gap(6.0)
         .width(MENU_WIDTH)
         .show(|ui| {
-            widgets::menu_style(ui, MENU_WIDTH);
-            if widgets::menu_row(ui, Icon::Rename, "Rename…", None, false).clicked() {
+            shared::menu_style(ui, MENU_WIDTH);
+            if shared::menu_row(ui, Icon::Rename, "Rename…", None, false).clicked() {
                 out.push(act(ShelfAction::StartRename(id)));
             }
-            let copy = widgets::menu_row(ui, Icon::Copy, "Duplicate", None, false);
+            let copy = shared::menu_row(ui, Icon::Copy, "Duplicate", None, false);
             let tip = "A second shelf of your own, holding the same books";
             if copy.on_hover_text(tip).clicked() {
                 let picks = vec![mareader_library::picks::Pick::Shelf(id)];
@@ -325,16 +325,16 @@ fn current_menu(ui: &mut Ui, current: &Crumb, out: &mut Commands) {
                     BookAction::Duplicate(picks),
                 ))));
             }
-            widgets::menu_rule(ui);
-            if widgets::menu_row_danger(ui, Icon::Remove, "Remove shelf").clicked() {
+            shared::menu_rule(ui);
+            if shared::menu_row_danger(ui, Icon::Remove, "Remove shelf").clicked() {
                 out.push(act(ShelfAction::Apart(id)));
             }
             if current.watched {
                 let note = "Cut from a watched folder: removing takes it off the list, and it \
                             returns if the folder places a book here again.";
-                widgets::menu_note(ui, note);
+                shared::menu_note(ui, note);
             }
-            widgets::close_on_key(ui);
+            shared::close_on_key(ui);
         });
 }
 
@@ -353,7 +353,7 @@ fn rename(ui: &mut Ui, id: ShelfId, name: &str, out: &mut Commands) {
     let draft = ui.data(|d| d.get_temp::<String>(field));
     let fresh = draft.is_none();
     let mut text = draft.unwrap_or_else(|| name.to_owned());
-    let r = widgets::input(&mut text)
+    let r = shared::input(&mut text)
         .id(field)
         .label("Shelf name")
         .char_limit(NAME_MAX)

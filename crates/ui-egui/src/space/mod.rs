@@ -18,6 +18,7 @@ mod returning;
 mod rows;
 mod selection;
 mod sentence;
+mod shared;
 mod top;
 
 use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2, vec2};
@@ -329,7 +330,7 @@ impl SpaceUi {
                 );
                 ui.add_space(MARGIN);
             });
-            crate::widgets::scroll_fades(ui, &scrolled, t.paper);
+            crate::shared::scroll_fades(ui, &scrolled, t.paper);
         });
     }
 
@@ -346,7 +347,7 @@ impl SpaceUi {
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
             if narrow
-                && crate::widgets::small_icon_button(ui, Icon::ChevronLeft, "Back to Space")
+                && crate::shared::small_icon_button(ui, Icon::ChevronLeft, "Back to Space")
                     .clicked()
             {
                 out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
@@ -437,7 +438,7 @@ impl SpaceUi {
             rows::show(ui, view, shown, t, out);
             ui.add_space(12.0);
         });
-        crate::widgets::scroll_fades(ui, &scrolled, t.paper);
+        crate::shared::scroll_fades(ui, &scrolled, t.paper);
         if let Some((row, _rect)) = picked {
             let row = space::detail_row(lib, row);
             let history = space::history(lib, &row);

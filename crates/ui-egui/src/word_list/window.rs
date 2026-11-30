@@ -4,7 +4,7 @@ use super::deliver;
 use super::preview::{self, Block};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{files::Files, icons::Icon, modal::Dialog, widgets};
+use crate::{files::Files, icons::Icon, modal::Dialog, shared};
 use egui::{Frame, RichText, ScrollArea, Ui, Vec2, vec2};
 use mareader_engine::word_list::{Ask, Gather, Made, Progress};
 use mareader_engine::{command::Command, dict::Service as Dict, session::Session};
@@ -184,7 +184,7 @@ impl Open {
             };
             ui.label(RichText::new(what).color(t.muted));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                close = widgets::small_icon_button(ui, Icon::Close, "Close").clicked();
+                close = shared::small_icon_button(ui, Icon::Close, "Close").clicked();
             });
         });
         ui.separator();
@@ -224,7 +224,7 @@ impl Open {
             WordSort::ZToA,
             WordSort::Level,
         ];
-        widgets::choices(ui, &mut list.sort, &sorts, sort_label, 2);
+        shared::choices(ui, &mut list.sort, &sorts, sort_label, 2);
         section(ui, "Group by", "");
         let mut group = match (self.chapters, list.group) {
             (false, WordGroup::Chapter) => WordGroup::None,
@@ -235,20 +235,20 @@ impl Open {
             true => &[WordGroup::Chapter, WordGroup::Page, WordGroup::None],
             false => &[WordGroup::Page, WordGroup::None],
         };
-        widgets::choices(ui, &mut group, groups, group_label, groups.len());
+        shared::choices(ui, &mut group, groups, group_label, groups.len());
         if group != before {
             list.group = group;
         }
         section(ui, "Layout", "");
         let layouts = [WordLayout::Table, WordLayout::List];
-        widgets::choices(ui, &mut list.layout, &layouts, layout_label, 2);
+        shared::choices(ui, &mut list.layout, &layouts, layout_label, 2);
         section(
             ui,
             "Quick export",
             "What the thumbnails menu's quick row does",
         );
         let outputs = [WordOutput::Copy, WordOutput::Markdown, WordOutput::Epub];
-        widgets::choices(ui, &mut list.output, &outputs, output_label, 3);
+        shared::choices(ui, &mut list.output, &outputs, output_label, 3);
         ui.add_space(8.0);
     }
 
@@ -268,7 +268,7 @@ impl Open {
             self.naming = None;
         }
         if let Some((name, renaming)) = &mut self.naming {
-            let input = widgets::input(name).hint("Preset name");
+            let input = shared::input(name).hint("Preset name");
             let field = input.label("Preset name").compact().show(ui).response;
             if !field.has_focus() && name.is_empty() {
                 field.request_focus();
@@ -328,7 +328,7 @@ impl Open {
             }
             let mut quick = words.instant.as_ref() == Some(&name);
             ui.horizontal(|ui| {
-                widgets::switch(ui, &mut quick, "Use for quick export");
+                shared::switch(ui, &mut quick, "Use for quick export");
                 ui.label("Use for quick export");
             });
             let was = words.instant.as_ref() == Some(&name);
@@ -389,7 +389,7 @@ impl Open {
                 let ctx = ui.ctx().clone();
                 let t = Tokens::get(&ctx);
                 // Disabled, it fades like the buttons beside it.
-                let primary = widgets::primary_button(ui, None, "Copy", t.accent, &t)
+                let primary = shared::primary_button(ui, None, "Copy", t.accent, &t)
                     .min_size(vec2(84.0, 30.0));
                 let copy = ui.add_enabled(ready, primary);
                 let md = ui.add_enabled(
@@ -468,7 +468,7 @@ fn row(ui: &mut Ui, label: &str, on: &mut bool) {
     ui.horizontal(|ui| {
         ui.label(label);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            widgets::switch(ui, on, label);
+            shared::switch(ui, on, label);
         });
     });
 }

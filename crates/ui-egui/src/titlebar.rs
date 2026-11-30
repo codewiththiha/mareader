@@ -16,10 +16,10 @@ use crate::library::menu as library_menu;
 use crate::library::{crumbs, search};
 use crate::motion;
 use crate::platform::Platform;
+use crate::shared::{self, CaptionStyle};
 use crate::theme::{self, TITLE_BAR_H, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
 use crate::view_menu::{self, MenuContext, Tool};
-use crate::widgets::{self, CaptionStyle};
 use crate::z_order::{self, Tier};
 use crate::zoom::ZoomState;
 use mareader_engine::command::Independence;
@@ -215,7 +215,7 @@ impl TitleBar {
     fn update_hover(&mut self, ctx: &Context, band: Rect) {
         let now = ctx.input(|i| i.time);
         let own = z_order::layer(Tier::WindowChrome, Id::new("titlebar"));
-        let at = crate::widgets::bare_pointer(ctx, own);
+        let at = crate::shared::bare_pointer(ctx, own);
         let calm = at.is_some_and(|p| self.quiet.is_some_and(|q| q.contains(p)));
         let inside = !calm && at.is_some_and(|p| band.contains(p));
         let held = self.hold
@@ -347,29 +347,29 @@ fn leading(
     let mut out = Commands::new();
     let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowDictionary));
     let dictionary = |ui: &mut egui::Ui, label: &str, on: bool| {
-        let r = widgets::icon_button_keyed(ui, Icon::Dictionary, label, on, keys.as_deref());
+        let r = shared::icon_button_keyed(ui, Icon::Dictionary, label, on, keys.as_deref());
         clicked(r, Sent::Ui(UiCommand::ShowDictionary))
     };
     match &bar.page {
         BarPage::Reader(reader) => {
             if reader.sidebar_toggle {
-                let r = widgets::icon_button(ui, Icon::Sidebar, "Toggle sidebar", false);
+                let r = shared::icon_button(ui, Icon::Sidebar, "Toggle sidebar", false);
                 out.extend(clicked(r, Sent::Ui(UiCommand::ToggleSidebar)));
             }
-            let r = widgets::icon_button(ui, Icon::Library, "Library", false);
+            let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             if fitting(bar, reader, width).0 {
                 out.extend(dictionary(ui, "Dictionary", reader.dictionary));
             }
         }
         BarPage::Dictionary(page) => {
-            let r = widgets::icon_button(ui, Icon::Library, "Library", false);
+            let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             // Pressed, it undoes itself, as the library's does.
             out.extend(dictionary(ui, page.back, true));
         }
         BarPage::Space => {
-            let r = widgets::icon_button(ui, Icon::Library, "Library", false);
+            let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             out.extend(dictionary(ui, "Dictionary", false));
             out.extend(page_menu::space(ui, page_menu::BACK, true, Route::Library));
@@ -377,7 +377,7 @@ fn leading(
         BarPage::Library(library) => {
             // Pressed, it undoes itself; with nothing open there's no way back.
             if library.can_return {
-                let r = widgets::icon_button(ui, Icon::Library, "Back to reading", true);
+                let r = shared::icon_button(ui, Icon::Library, "Back to reading", true);
                 out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             }
             out.extend(dictionary(ui, "Dictionary", false));
@@ -403,7 +403,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
         let caption =
             ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                widgets::captions(ui, style, bar.maximized)
+                shared::captions(ui, style, bar.maximized)
             });
         out.extend(caption.inner.map(|w| Sent::Ui(UiCommand::Window(w))));
         ui.add_space(4.0);
@@ -448,13 +448,13 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     if !matches!(bar.page, BarPage::Reader(_)) {
         // The reader's sits in its menu; these pages have no other way.
         let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowSettings));
-        let r = widgets::icon_button_keyed(ui, Icon::Settings, "Settings", false, keys.as_deref());
+        let r = shared::icon_button_keyed(ui, Icon::Settings, "Settings", false, keys.as_deref());
         out.extend(clicked(r, Sent::Ui(UiCommand::ShowSettings)));
         return (ui.min_rect().left(), out);
     }
     for tool in shown {
         let keys = keymap::hint(bar.platform, &tool.command);
-        let r = widgets::icon_button_keyed(ui, tool.icon, tool.label, false, keys.as_deref());
+        let r = shared::icon_button_keyed(ui, tool.icon, tool.label, false, keys.as_deref());
         out.extend(clicked(r, tool.command.clone()));
     }
     (ui.min_rect().left(), out)
@@ -464,7 +464,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
 fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
     let id = Id::new(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
-    let r = widgets::icon_button(ui, Icon::Appearance, "Appearance", open);
+    let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
     // The flyout hugs the bar and window edge without casting a shadow.
     let screen = ui.ctx().content_rect();
     let hang = pos2(screen.right() - FLYOUT_MARGIN, screen.top() + TITLE_BAR_H);
@@ -472,7 +472,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     frame.shadow = egui::Shadow::NONE;
     egui::Popup::from_toggle_button_response(&r)
         .id(id)
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .at_position(hang)
         .align(egui::RectAlign::BOTTOM_END)

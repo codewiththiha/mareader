@@ -10,9 +10,9 @@ use mareader_library::{Format, Library, MIN_SIZE_MAX, Options};
 
 use crate::icons::Icon;
 use crate::modal::{buttons, primary, title};
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{LibraryDialog, Sent, UiCommand};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, State as LibraryState};
 
@@ -187,7 +187,7 @@ fn formats(ui: &mut Ui, opts: &mut Options, t: &Tokens) {
         for format in Format::ALL {
             let mut on = taken.contains(&format);
             let text = RichText::new(format.label()).color(t.ink);
-            if widgets::checkbox(ui, &mut on, text).changed() {
+            if shared::checkbox(ui, &mut on, text).changed() {
                 match on {
                     true => taken.push(format),
                     false => taken.retain(|f| *f != format),
@@ -209,12 +209,12 @@ fn min_size(ui: &mut Ui, opts: &mut Options, t: &Tokens) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             let more = ui.add_enabled_ui(opts.min_size < MIN_SIZE_MAX, |ui| {
-                widgets::small_icon_button(ui, Icon::Plus, "Only larger files")
+                shared::small_icon_button(ui, Icon::Plus, "Only larger files")
             });
             let value = RichText::new(opts.min_size_label()).color(t.ink);
             ui.add_sized([56.0, 24.0], Label::new(value));
             let less = ui.add_enabled_ui(opts.min_size > 0, |ui| {
-                widgets::small_icon_button(ui, Icon::Minus, "Smaller files count too")
+                shared::small_icon_button(ui, Icon::Minus, "Smaller files count too")
             });
             if more.inner.clicked() {
                 opts.step_min_size(1);
@@ -233,7 +233,7 @@ fn held(ui: &mut Ui, opts: &mut Options, inside: bool, t: &Tokens) {
     hinted(
         ui,
         0,
-        |ui| widgets::checkbox(ui, &mut opts.in_place, text),
+        |ui| shared::checkbox(ui, &mut opts.in_place, text),
         hint,
         t,
     );
@@ -249,7 +249,7 @@ fn held(ui: &mut Ui, opts: &mut Options, inside: bool, t: &Tokens) {
     hinted(
         ui,
         NEST,
-        |ui| widgets::checkbox(ui, &mut opts.watch, text),
+        |ui| shared::checkbox(ui, &mut opts.watch, text),
         hint,
         t,
     );
@@ -265,7 +265,7 @@ fn hinted(ui: &mut Ui, indent: i8, add: impl FnOnce(&mut Ui) -> Response, hint: 
         ui.spacing_mut().item_spacing.y = 1.0;
         add(ui);
         let under = Margin {
-            left: widgets::CHECKBOX_INDENT.round() as i8,
+            left: shared::CHECKBOX_INDENT.round() as i8,
             ..Margin::ZERO
         };
         Frame::new()

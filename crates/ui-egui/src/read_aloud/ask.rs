@@ -150,7 +150,7 @@ fn pill(
         let builder = egui::UiBuilder::new().max_rect(foot).layout(layout);
         ui.scope_builder(builder, |ui| {
             let text = egui::RichText::new(rem_label).size(t.text_small);
-            crate::widgets::checkbox(ui, remember, text.color(t.muted));
+            crate::shared::checkbox(ui, remember, text.color(t.muted));
         });
     }
     answer

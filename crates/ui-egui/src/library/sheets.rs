@@ -216,7 +216,7 @@ fn rename(ui: &mut Ui, library: &LibraryState, named: Named, t: &Tokens) -> Opti
     let key = Id::new(("library-rename", named));
     let first = ui.data(|d| d.get_temp::<String>(key).is_none());
     let mut draft = ui.data_mut(|d| d.get_temp_mut_or_insert_with(key, || name.clone()).clone());
-    let resp = crate::widgets::input(&mut draft)
+    let resp = crate::shared::input(&mut draft)
         .id(key)
         .label("New name")
         .char_limit(mareader_library::NAME_MAX)

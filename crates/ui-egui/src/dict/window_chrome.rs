@@ -8,9 +8,9 @@ use mareader_engine::command::Command;
 use mareader_engine::dict::{Action, Window};
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 use super::window::{CLOSE, EXPAND, Frame, MINIMIZE, RESTORE};
@@ -210,17 +210,17 @@ fn header(ui: &mut Ui, head: Rect, folded: bool, n: &Named<'_>, t: &Tokens, out:
         // The title is part of the handle, not text to select.
         ui.style_mut().interaction.selectable_labels = false;
         let send = |w: Window| Sent::Engine(Command::Dict(Action::Window(w)));
-        if widgets::small_icon_button(ui, Icon::Close, CLOSE).clicked() {
+        if shared::small_icon_button(ui, Icon::Close, CLOSE).clicked() {
             out.push(send(Window::Close));
         }
         let (icon, label) = match folded {
             true => (Icon::ChevronUp, RESTORE),
             false => (Icon::Minus, MINIMIZE),
         };
-        if widgets::small_icon_button(ui, icon, label).clicked() {
+        if shared::small_icon_button(ui, icon, label).clicked() {
             out.push(send(Window::Minimize(!folded)));
         }
-        if !folded && widgets::small_icon_button(ui, Icon::Fullscreen, EXPAND).clicked() {
+        if !folded && shared::small_icon_button(ui, Icon::Fullscreen, EXPAND).clicked() {
             out.push(send(Window::Expand));
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

@@ -1,7 +1,8 @@
 //! Search result snippet formatting.
 
+use crate::shared;
 use crate::theme::{self, Tokens};
-use egui::text::{LayoutJob, TextWrapping};
+use egui::text::LayoutJob;
 use egui::{FontId, TextFormat};
 use std::ops::Range;
 
@@ -31,12 +32,7 @@ pub(super) fn snippet(
         }
         None => job.append(text, 0.0, plain),
     }
-    job.wrap = TextWrapping {
-        max_width: width.max(40.0),
-        max_rows: 2,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
+    job.wrap = shared::wrap_elided(width.max(40.0), 2, false);
     job
 }
 

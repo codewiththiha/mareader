@@ -1,6 +1,5 @@
 //! Explain answers go to the AI dictionary through `Session::tick`; a
 //! differing kept meaning waits for the card's Replace.
-#![cfg(not(target_arch = "wasm32"))]
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

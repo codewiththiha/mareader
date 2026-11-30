@@ -5,10 +5,10 @@ mod share;
 
 use crate::documents::Reading;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens, color};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
-use egui::text::{LayoutJob, TextWrapping};
+use egui::text::LayoutJob;
 use egui::{
     Align, Color32, FontId, Galley, Id, Key, Rect, RichText, ScrollArea, Sense, TextFormat, Ui,
     vec2,
@@ -154,7 +154,7 @@ pub fn show(
     let kept = rows.iter().filter(|r| r.bookmark).count();
     if rows.is_empty() && ai.is_empty() {
         let hint = "Select text, then highlight it or add a note.";
-        widgets::panel_empty(ui, Some(Icon::Note), "No highlights yet", hint);
+        shared::panel_empty(ui, Some(Icon::Note), "No highlights yet", hint);
         return;
     }
     // The last bookmark gone, its filter goes too.
@@ -210,7 +210,7 @@ pub fn show(
     ui.data_mut(|d| d.insert_temp(query_id, typed));
     ui.add_space(4.0);
     if placed.is_empty() && shown_ai.is_empty() && !words.is_empty() {
-        widgets::panel_empty(
+        shared::panel_empty(
             ui,
             Some(Icon::Note),
             "No matches",
@@ -219,7 +219,7 @@ pub fn show(
         return;
     }
     if placed.is_empty() && shown_ai.is_empty() {
-        widgets::panel_empty(
+        shared::panel_empty(
             ui,
             Some(Icon::Note),
             "No notes yet",
@@ -289,7 +289,7 @@ fn filters(
 fn search(ui: &mut Ui, typed: &mut String) {
     let pad = egui::Margin::symmetric(PAD_X as i8, 0);
     egui::Frame::NONE.inner_margin(pad).show(ui, |ui| {
-        let res = widgets::input(typed)
+        let res = shared::input(typed)
             .id(Id::new("notes-search"))
             .icon(Icon::Search)
             .hint("Search highlights and notes")
@@ -410,9 +410,9 @@ fn entry(
         }));
     }
     let noted = row.note.is_some();
-    widgets::context_menu(&resp, |ui| {
+    shared::context_menu(&resp, |ui| {
         let write = if noted { "Edit note" } else { "Add note" };
-        if widgets::menu_row(ui, Icon::Note, write, None, false).clicked() {
+        if shared::menu_row(ui, Icon::Note, write, None, false).clicked() {
             if let Some(page) = page {
                 out.push(Sent::Engine(Command::GoTo {
                     pane: reading.pane,
@@ -425,12 +425,12 @@ fn entry(
             ))));
             ui.close();
         }
-        if noted && widgets::menu_row(ui, Icon::Remove, "Delete note", None, false).clicked() {
+        if noted && shared::menu_row(ui, Icon::Remove, "Delete note", None, false).clicked() {
             out.push(Sent::Engine(Command::Study(Action::DeleteNote(row.id))));
             ui.close();
         }
-        widgets::menu_rule(ui);
-        if widgets::menu_row_danger(ui, Icon::Remove, "Remove highlight").clicked() {
+        shared::menu_rule(ui);
+        if shared::menu_row_danger(ui, Icon::Remove, "Remove highlight").clicked() {
             out.push(Sent::Engine(Command::Study(Action::Remove(vec![row.id]))));
             ui.close();
         }
@@ -523,9 +523,9 @@ fn bookmark(
         go(out);
     }
     let noted = row.note.is_some();
-    widgets::context_menu(&resp, |ui| {
+    shared::context_menu(&resp, |ui| {
         let write = if noted { "Edit note" } else { "Add note" };
-        if widgets::menu_row(ui, Icon::Note, write, None, false).clicked() {
+        if shared::menu_row(ui, Icon::Note, write, None, false).clicked() {
             go(out);
             out.push(Sent::Engine(Command::Study(Action::WriteNoteIn(
                 reading.pane,
@@ -533,12 +533,12 @@ fn bookmark(
             ))));
             ui.close();
         }
-        if noted && widgets::menu_row(ui, Icon::Remove, "Delete note", None, false).clicked() {
+        if noted && shared::menu_row(ui, Icon::Remove, "Delete note", None, false).clicked() {
             out.push(Sent::Engine(Command::Study(Action::DeleteNote(row.id))));
             ui.close();
         }
-        widgets::menu_rule(ui);
-        if widgets::menu_row_danger(ui, Icon::Remove, "Remove bookmark").clicked() {
+        shared::menu_rule(ui);
+        if shared::menu_row_danger(ui, Icon::Remove, "Remove bookmark").clicked() {
             out.push(Sent::Engine(Command::Study(Action::Remove(vec![row.id]))));
             ui.close();
         }
@@ -686,12 +686,7 @@ fn more_toggle(ui: &Ui, id: MarkId, at: egui::Pos2, open: bool, t: &Tokens) {
 
 /// A laid-out `job` wrapped to `rows` at most.
 fn clamp(ui: &Ui, mut job: LayoutJob, w: f32, rows: usize) -> Arc<Galley> {
-    job.wrap = TextWrapping {
-        max_width: w,
-        max_rows: rows,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
+    job.wrap = shared::wrap_elided(w, rows, false);
     ui.painter().layout_job(job)
 }
 

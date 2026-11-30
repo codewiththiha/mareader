@@ -10,9 +10,9 @@ use mareader_study::Pos;
 use super::{DictUi, entry};
 use crate::icons::Icon;
 use crate::modal::{self, Dialog};
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 
 /// The names screen readers and tests find the editor's parts by.
 pub const EDIT: &str = "Edit this AI entry";
@@ -134,7 +134,7 @@ pub fn pin(ui: &mut Ui, slot: Rect, (saved, at): (&Saved, usize), out: &mut Comm
 }
 
 fn pencil(ui: &mut Ui, saved: &Saved, out: &mut Commands) {
-    if widgets::small_icon_button(ui, Icon::Rename, EDIT).clicked() {
+    if shared::small_icon_button(ui, Icon::Rename, EDIT).clicked() {
         out.push(Sent::Ui(UiCommand::EditAi(Box::new(saved.clone()))));
     }
 }
@@ -250,8 +250,8 @@ fn pick(
 fn field(ui: &mut Ui, (name, hint): (&str, &str), text: &mut String, rows: usize, t: &Tokens) {
     ui.label(RichText::new(name).size(t.text_small).color(t.muted));
     let edit = match rows {
-        1 => widgets::input(text),
-        _ => widgets::input_multiline(text).rows(rows),
+        1 => shared::input(text),
+        _ => shared::input_multiline(text).rows(rows),
     };
     edit.hint(hint).label(name).show(ui);
     ui.add_space(4.0);

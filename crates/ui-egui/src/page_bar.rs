@@ -12,10 +12,10 @@ use crate::documents::Reading;
 use crate::gpu::{Look, Reach};
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::titlebar::{FADE, HIDE_GRACE};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 use mareader_engine::command::Command;
 
@@ -55,7 +55,7 @@ impl PageBar {
         let now = ctx.input(|i| i.time);
         let reach = if self.shown { BAR_H } else { EDGE };
         let band = Rect::from_min_max(pos2(pane.left(), pane.bottom() - reach), pane.max);
-        let on = widgets::bare_pointer(ctx, own).filter(|&p| band.contains(p));
+        let on = shared::bare_pointer(ctx, own).filter(|&p| band.contains(p));
         let inside = match on {
             Some(p) if !self.shown => crate::hover_guard::rested(
                 ctx,
@@ -213,7 +213,7 @@ fn contents(
     let t = Tokens::get(ui.ctx());
     let pane: PaneId = reading.pane;
     let count = reading.count();
-    if widgets::icon_button(ui, Icon::ChevronLeft, "Previous page", false).clicked() {
+    if shared::icon_button(ui, Icon::ChevronLeft, "Previous page", false).clicked() {
         out.push(Sent::Engine(Command::Turn {
             pane,
             forward: false,
@@ -230,7 +230,7 @@ fn contents(
         .font(FontId::proportional(t.text))
         .frame(egui::Frame::NONE);
     let r = ui.add(entry);
-    widgets::name(&r, "Page number");
+    shared::name(&r, "Page number");
     // A bordered field, as on the bar's glass egui's own frame vanishes.
     let edge = if r.has_focus() { t.accent } else { t.line };
     ui.painter().rect_stroke(
@@ -264,7 +264,7 @@ fn contents(
         format!("/ {count}+")
     };
     ui.label(RichText::new(total).color(t.muted));
-    if widgets::icon_button(ui, Icon::ChevronRight, "Next page", false).clicked() {
+    if shared::icon_button(ui, Icon::ChevronRight, "Next page", false).clicked() {
         out.push(Sent::Engine(Command::Turn {
             pane,
             forward: true,
@@ -279,7 +279,7 @@ fn contents(
             .show_value(false)
             .trailing_fill(true);
         let r = ui.add(slider);
-        widgets::name(&r, "Page");
+        shared::name(&r, "Page");
         if r.changed() {
             out.push(Sent::Engine(Command::GoTo {
                 pane,
@@ -294,7 +294,7 @@ fn contents(
     };
     let platform = crate::platform::Platform::current();
     let keys = crate::keymap::hint(platform, &Sent::Engine(Command::Bookmark(None)));
-    let r = widgets::icon_button_tagged(
+    let r = shared::icon_button_tagged(
         ui,
         Icon::Bookmark,
         tip,

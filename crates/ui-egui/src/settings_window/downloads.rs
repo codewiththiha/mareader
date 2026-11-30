@@ -5,9 +5,9 @@ use mareader_speech::Stage;
 
 use crate::dict::megabytes;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::dict::Download;
 
 /// One download's buttons: labelled "{verb} {name}", each asking `ask`.
@@ -25,7 +25,7 @@ impl<F: Fn(Download) -> Sent> Buttons<'_, F> {
         out: &mut Commands,
     ) {
         let label = format!("{verb} {}", self.name);
-        if widgets::icon_button(ui, icon, &label, false).clicked() {
+        if shared::icon_button(ui, icon, &label, false).clicked() {
             out.push((self.ask)(what));
         }
     }
@@ -50,7 +50,7 @@ impl<F: Fn(Download) -> Sent> Buttons<'_, F> {
         self.press(ui, (Icon::Rescan, "Try again"), Download::Start, out);
         let danger = Tokens::get(ui.ctx()).danger;
         let r = ui.label(RichText::new("Couldn't download").color(danger));
-        widgets::tip(&r, why, None);
+        shared::tip(&r, why, None);
     }
 
     /// Buttons and progress for `stage`, right to left; `bytes` is its size.

@@ -101,7 +101,7 @@ fn pronunciation(ui: &mut Ui, p: &mut PronunciationSettings, english: Option<&En
     let flag = warn.then(|| (Icon::Alert, crate::theme::caution(&t)));
     let title = "Match the reading voice";
     flagged_row(ui, (title, &detail), &tip, flag, |ui| {
-        crate::widgets::switch(ui, &mut p.follow_voice, title);
+        crate::shared::switch(ui, &mut p.follow_voice, title);
     });
     divider(ui);
     // While the voice decides, the picker shows its choice, greyed.

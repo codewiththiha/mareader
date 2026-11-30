@@ -8,10 +8,10 @@ use mareader_engine::library::{Action, BookAction, offline};
 use mareader_library::{BookId, FolderId, Library, Pick, ShelfId};
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
-pub(super) fn books(
+pub(in crate::library) fn books(
     model: &Library,
     sequence: &[Pick],
     offline_folders: &BTreeSet<FolderId>,
@@ -33,10 +33,10 @@ pub(super) fn books(
         .collect()
 }
 
-pub(super) fn menu_row(ui: &mut Ui, missing: &[BookId], out: &mut Commands) {
+pub(in crate::library) fn menu_row(ui: &mut Ui, missing: &[BookId], out: &mut Commands) {
     if missing.len() > 1 {
-        widgets::menu_rule(ui);
-        let row = widgets::menu_row_danger(ui, Icon::Remove, "Remove all missing books…")
+        shared::menu_rule(ui);
+        let row = shared::menu_row_danger(ui, Icon::Remove, "Remove all missing books…")
             .on_hover_text("In this shelf, or unshelved at library home");
         if row.clicked() {
             let action = Action::Book(BookAction::AskRemoveMissing(missing.to_vec()));

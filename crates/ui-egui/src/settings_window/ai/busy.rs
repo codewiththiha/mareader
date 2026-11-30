@@ -8,8 +8,8 @@ use super::super::models::badge;
 use super::super::{ROW_H, divider, group, row, section_help};
 use super::PICK_W;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 /// A backup's row: its name over its small print.
@@ -283,8 +283,8 @@ fn hole(ui: &Ui, rect: Rect) {
 
 /// A small icon button, greyed when `on` is false; true when clicked.
 fn tool(ui: &mut Ui, icon: Icon, (tip, name): (&str, &str), on: bool) -> bool {
-    let r = ui.add_enabled_ui(on, |ui| widgets::small_icon_button(ui, icon, tip));
-    widgets::name(&r.inner, name);
+    let r = ui.add_enabled_ui(on, |ui| shared::small_icon_button(ui, icon, tip));
+    shared::name(&r.inner, name);
     r.inner.clicked()
 }
 
@@ -425,7 +425,7 @@ fn footer(ui: &mut Ui, backups: &mut Backups) {
 /// Which tasks a busy model takes first: one class picker per task.
 fn priority(ui: &mut Ui, ai: &mut AiSettings) {
     section_help(ui, "Who goes first", &PRIORITY_HELP);
-    let wide = widgets::segments_width(ui, &Class::ALL.map(Class::label));
+    let wide = shared::segments_width(ui, &Class::ALL.map(Class::label));
     group(ui, |ui| {
         for (i, task) in TaskId::ALL.into_iter().enumerate() {
             if i > 0 {
@@ -437,7 +437,7 @@ fn priority(ui: &mut Ui, ai: &mut AiSettings) {
                 let mut class = ai.class(task);
                 let named = |c: Class| (None, c.label());
                 ui.allocate_ui(vec2(wide, CLASS_H), |ui| {
-                    widgets::segments_of(ui, CLASS_H, &mut class, &Class::ALL, 3, named);
+                    shared::segments_of(ui, CLASS_H, &mut class, &Class::ALL, 3, named);
                 });
                 if class != ai.class(task) {
                     ai.set_class(task, class);

@@ -10,9 +10,9 @@ use mareader_workspace::PaneId;
 
 use super::super::Menu;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 /// The reader's skills, folded into one row; none, no row. True once one
 /// is picked: it runs on the page, its card pointing where the menu opened.
@@ -23,7 +23,7 @@ pub(super) fn custom(ui: &mut Ui, m: &Menu, ai: &AiSettings, out: &mut Commands)
     if skills.is_empty() {
         return false;
     }
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     let Some(skill) = crate::skill_menu::custom(ui, &skills) else {
         return false;
     };

@@ -9,7 +9,7 @@ use crate::icons::Icon;
 use crate::space::{look, sentence};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{modal, widgets};
+use crate::{modal, shared};
 
 mod flow;
 
@@ -46,7 +46,7 @@ pub(super) fn show(
         .auto_shrink([false, true])
         .max_height((height - used - footer).max(0.0))
         .show(ui, |ui| body(ui, detail, t, height));
-    widgets::scroll_fades(ui, &scrolled, t.card);
+    shared::scroll_fades(ui, &scrolled, t.card);
     let body_overflows = scrolled.content_size.y > scrolled.inner_rect.height() + 8.0;
     let show_scroll_hint = compact && maxed && body_overflows;
     let mut hint_height = 0.0;
@@ -106,7 +106,7 @@ fn header(ui: &mut Ui, detail: &Detail, t: &Tokens) -> bool {
             },
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            close = widgets::small_icon_button(ui, Icon::Close, "Close word details").clicked();
+            close = shared::small_icon_button(ui, Icon::Close, "Close word details").clicked();
         });
     });
     close
@@ -215,7 +215,7 @@ fn core(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                             .wrap(),
                         );
                     });
-                widgets::scroll_fades(ui, &scrolled, t.paper);
+                shared::scroll_fades(ui, &scrolled, t.paper);
                 keep_wheel_inside(ui, &scrolled);
                 if scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
                     look::quiet(ui, "Scroll to read", t.text_small, t);
@@ -398,7 +398,7 @@ fn recall(ui: &mut Ui, detail: &Detail, t: &Tokens, height: f32) {
                         ui.add_space(4.0);
                     }
                 });
-            widgets::scroll_fades(ui, &scrolled, t.paper);
+            shared::scroll_fades(ui, &scrolled, t.paper);
             keep_wheel_inside(ui, &scrolled);
             if scrolled.content_size.y > scrolled.inner_rect.height() + 1.0 {
                 look::quiet(ui, "Scroll to browse attempts", t.text_small, t);

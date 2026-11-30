@@ -6,9 +6,9 @@ use mareader_settings::{CefrLevel, Settings, StudyModeSettings};
 use mareader_study::mode::{MAX_PAGES, Mode, Source, Unit};
 
 use super::{choices, divider, group, row, section, section_help, switch_row};
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use mareader_engine::command::Command;
 
 /// The button that leaves for Space, for screen readers and tests.
@@ -183,7 +183,7 @@ pub(super) fn count_row(
             let unit = if (v - 1.0).abs() < 0.5 { one } else { many };
             format!("{v:.0}{unit}")
         };
-        widgets::stepper(ui, &mut value, range, 1.0, show, label);
+        shared::stepper(ui, &mut value, range, 1.0, show, label);
         *n = value.round().clamp(f32::from(lo), f32::from(hi)) as u8;
     });
 }

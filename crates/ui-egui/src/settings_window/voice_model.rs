@@ -11,8 +11,8 @@ use super::{
 };
 use crate::dict::megabytes;
 use crate::icons::Icon;
+use crate::shared;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::dict::Download;
 use mareader_engine::read_aloud::booth::Booth;
@@ -250,7 +250,7 @@ fn every_voice(
             return;
         }
         let label = "Download every voice";
-        if widgets::icon_button(ui, Icon::Download, label, false).clicked() {
+        if shared::icon_button(ui, Icon::Download, label, false).clicked() {
             for v in &missing {
                 let item = Item::Voice(model.id, v.id);
                 out.push(Sent::Engine(Command::VoiceModel(item, Download::Start)));
@@ -310,7 +310,7 @@ fn preview(ui: &mut Ui, room: &Room<'_>, voice: &'static ModelVoice, out: &mut C
     };
     let label = format!("{verb} {}", voice.name);
     let r = ui.add_enabled_ui(here && booth.ready(), |ui| {
-        widgets::icon_button(ui, icon, &label, saying)
+        shared::icon_button(ui, icon, &label, saying)
     });
     if r.inner.clicked() {
         out.push(command);

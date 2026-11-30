@@ -50,7 +50,7 @@ pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
     Popup::from_toggle_button_response(&resp)
         .id(id)
         .frame(frame)
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_START)
         .gap(6.0)

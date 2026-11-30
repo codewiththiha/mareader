@@ -10,9 +10,9 @@ use mareader_settings::{
 use super::highlights::{palette, preview};
 use super::{ROW_H, choices, divider, group, note, row, section, section_help};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 
@@ -121,7 +121,7 @@ pub(super) fn no_models(ui: &mut Ui, out: &mut Commands) {
     group(ui, |ui| {
         let hint = "Every task below asks a model you save there";
         row(ui, "No AI models yet", hint, |ui| {
-            let button = widgets::primary_button(ui, Some(Icon::Chip), "Add a model", t.accent, &t);
+            let button = shared::primary_button(ui, Some(Icon::Chip), "Add a model", t.accent, &t);
             if ui.add(button).clicked() {
                 out.push(Sent::Engine(Command::OpenSettings(Tab::Models)));
             }
@@ -205,7 +205,7 @@ fn dictionary_row(
         } else {
             "How its words are marked"
         };
-        widgets::tip(&r, tip, None);
+        shared::tip(&r, tip, None);
         if r.clicked() {
             *open = !*open;
         }
@@ -230,7 +230,7 @@ fn dictionary_row(
                 preview(ui, pen, color, opacity);
             });
         });
-        widgets::labelled(ui, r.id, |ui| {
+        shared::labelled(ui, r.id, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), picker);
         });
     });
@@ -272,7 +272,7 @@ fn library(ui: &mut Ui, ai: &mut AiSettings) {
             let mut n = f32::from(task.batch);
             let lo = f32::from(OrganizeTask::BATCH_MIN);
             let hi = f32::from(OrganizeTask::BATCH_MAX);
-            widgets::stepper(ui, &mut n, lo..=hi, 10.0, |v| format!("{v:.0}"), "books");
+            shared::stepper(ui, &mut n, lo..=hi, 10.0, |v| format!("{v:.0}"), "books");
             let n = n.round().clamp(lo, hi) as u16;
             task.batch = n;
         });
@@ -334,7 +334,7 @@ fn pages(ui: &mut Ui, ai: &mut AiSettings) {
             let run = &mut ai.tasks.pages;
             let mut n = f32::from(run.dwell);
             let (lo, hi) = (f32::from(PageRun::DWELL_MIN), f32::from(PageRun::DWELL_MAX));
-            widgets::stepper(ui, &mut n, lo..=hi, 5.0, |v| format!("{v:.0} s"), "seconds");
+            shared::stepper(ui, &mut n, lo..=hi, 5.0, |v| format!("{v:.0} s"), "seconds");
             run.dwell = n.round().clamp(lo, hi) as u16;
         });
         divider(ui);
@@ -343,7 +343,7 @@ fn pages(ui: &mut Ui, ai: &mut AiSettings) {
             let run = &mut ai.tasks.pages;
             let mut n = f32::from(run.at_once);
             let hi = f32::from(PageRun::AT_ONCE_MAX);
-            widgets::stepper(ui, &mut n, 1.0..=hi, 1.0, |v| format!("{v:.0}"), "pages");
+            shared::stepper(ui, &mut n, 1.0..=hi, 1.0, |v| format!("{v:.0}"), "pages");
             run.at_once = n.round().clamp(1.0, hi) as u8;
         });
         divider(ui);
@@ -352,7 +352,7 @@ fn pages(ui: &mut Ui, ai: &mut AiSettings) {
             let run = &mut ai.tasks.pages;
             let mut n = f32::from(run.per_request);
             let hi = f32::from(PageRun::PER_REQUEST_MAX);
-            widgets::stepper(ui, &mut n, 1.0..=hi, 1.0, |v| format!("{v:.0}"), "pages");
+            shared::stepper(ui, &mut n, 1.0..=hi, 1.0, |v| format!("{v:.0}"), "pages");
             run.per_request = n.round().clamp(1.0, hi) as u8;
         });
     });

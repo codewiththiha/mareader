@@ -248,7 +248,7 @@ pub struct Wash {
 
 /// Washes each page's text, first line to last, with a rule beside it.
 pub fn wash(ui: &Ui, pages: &Pages<'_>, wash: &Wash, t: &Tokens) {
-    let k = ease(wash.alpha.clamp(0.0, 1.0));
+    let k = crate::motion::ease_out(wash.alpha);
     if k <= 0.0 {
         return;
     }
@@ -318,9 +318,4 @@ fn word(ui: &Ui, pages: &Pages<'_>, spot: mareader_speech::Spot, (k, hot): (f32,
     painter.rect_filled(r, 4.0, warm.gamma_multiply((0.28 + 0.2 * hot) * k));
     let edge = Stroke::new(1.5 + 0.5 * hot, warm.gamma_multiply(0.9 * k));
     painter.rect_stroke(r, 4.0, edge, StrokeKind::Outside);
-}
-
-/// Ease out: quick to come, gentle to settle.
-fn ease(x: f32) -> f32 {
-    1.0 - (1.0 - x).powi(3)
 }

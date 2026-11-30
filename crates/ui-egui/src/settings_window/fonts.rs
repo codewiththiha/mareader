@@ -5,8 +5,8 @@ use mareader_settings::{AppearanceMenuStyle, BookDesign, ColumnAlign, FontFamily
 use mareader_library::{BookId, Design};
 
 use super::{disclosure, divider, group, row, section, section_help, switch_row};
+use crate::shared;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::library::Action;
 use mareader_engine::scope::{Scope, Shown};
@@ -357,6 +357,6 @@ fn stepped(
 ) {
     row(ui, label, hint, |ui| {
         let name = label.to_lowercase();
-        widgets::stepper(ui, value, lo..=hi, step, show, &name);
+        shared::stepper(ui, value, lo..=hi, step, show, &name);
     });
 }

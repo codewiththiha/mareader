@@ -1,17 +1,14 @@
 //! The service over fixture packs: cards, bridges, searches, start.
-#![cfg(not(target_arch = "wasm32"))]
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
-mod common;
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::ask;
 use mareader_dict::{
     Dictionaries, PACKS, Pack, Pair, Query, Reply, Saved, State, WordMatch, build, db_file,
 };
+
+use crate::common::ask;
 
 fn pack(id: &str) -> &'static Pack {
     PACKS.iter().find(|p| p.id == id).unwrap()

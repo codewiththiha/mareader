@@ -7,8 +7,8 @@ use mareader_engine::space::{Filter, Group, Scope, Sort, Tab, View};
 
 use super::{EXPORT, look};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 /// A merged row has many books, so it is never grouped by one.
 const MERGED_GROUPS: [Group; 5] = [
@@ -28,7 +28,7 @@ pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: 
     ui.spacing_mut().item_spacing.x = 8.0;
     let reserve = if narrow { 48.0 } else { 140.0 };
     let width = (ui.available_width() - reserve).clamp(120.0, 420.0);
-    widgets::input(&mut filter.text)
+    shared::input(&mut filter.text)
         .id(Id::new("space-search"))
         .icon(Icon::Search)
         .hint("Search words, meanings, sentences")
@@ -37,7 +37,7 @@ pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: 
         .width(width)
         .show(ui);
     if narrow {
-        widgets::small_icon_button(ui, Icon::Download, EXPORT).clicked()
+        shared::small_icon_button(ui, Icon::Download, EXPORT).clicked()
     } else {
         export(ui, t)
     }
@@ -166,7 +166,7 @@ pub(super) fn toolbar(ui: &mut Ui, filter: &mut Filter, cards: &mut bool, t: &To
         ui.spacing_mut().item_spacing.x = 10.0;
         ui.allocate_ui(vec2(220.0, TOOL_H), |ui| {
             let scope = &mut filter.scope;
-            widgets::segments_of(ui, TOOL_H, scope, &Scope::ALL, 2, |s| (None, s.label()));
+            shared::segments_of(ui, TOOL_H, scope, &Scope::ALL, 2, |s| (None, s.label()));
         });
         if one_line {
             ui.add_space(8.0);
@@ -174,7 +174,7 @@ pub(super) fn toolbar(ui: &mut Ui, filter: &mut Filter, cards: &mut bool, t: &To
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.allocate_ui(vec2(170.0, TOOL_H), |ui| {
-                widgets::segments_of(ui, TOOL_H, cards, &[false, true], 2, view_face);
+                shared::segments_of(ui, TOOL_H, cards, &[false, true], 2, view_face);
             });
         });
     });

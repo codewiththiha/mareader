@@ -6,8 +6,8 @@ use egui::{
 };
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 /// Room for the switch beside a switch card's words.
 const SWITCH_ROOM: f32 = 48.0;
@@ -95,7 +95,7 @@ pub fn buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 
 /// The filled button that does the thing.
 pub fn primary(ui: &mut Ui, label: &str, fill: Color32, t: &Tokens) -> egui::Response {
-    let button = widgets::primary_button(ui, None, label, fill, t).min_size(vec2(84.0, 30.0));
+    let button = shared::primary_button(ui, None, label, fill, t).min_size(vec2(84.0, 30.0));
     ui.add(button)
 }
 
@@ -139,7 +139,7 @@ pub fn switch_card(
             });
             let mid = pos2(ui.max_rect().right() - 18.0, words.response.rect.center().y);
             let at = Rect::from_center_size(mid, vec2(36.0, 20.0));
-            ui.put(at, |ui: &mut Ui| widgets::switch(ui, on, label));
+            ui.put(at, |ui: &mut Ui| shared::switch(ui, on, label));
         });
 }
 

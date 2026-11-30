@@ -4,8 +4,8 @@ use egui::{Context, CornerRadius, Id, Rect, Response, Ui};
 use mareader_dict::LANGUAGES;
 use mareader_settings::{AiSettings, PageTask, Provider, Skill, language_name};
 
+use crate::shared;
 use crate::side_list::{self, Shown, Spec};
-use crate::widgets;
 
 pub const FIND: &str = "Find a language";
 
@@ -118,7 +118,7 @@ pub fn show_beside_with(
         corners: CornerRadius::same(8),
     };
     side_list::show_beside_with(ui, spec, parent, row, header, |ui, tag, name| {
-        widgets::menu_check_row(ui, name, choices.current.as_ref() == Some(tag)).clicked()
+        shared::menu_check_row(ui, name, choices.current.as_ref() == Some(tag)).clicked()
     })
 }
 

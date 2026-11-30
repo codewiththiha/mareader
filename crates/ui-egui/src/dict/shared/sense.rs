@@ -1,7 +1,8 @@
 //! A dictionary sense as a card: its tags, the answer, gloss and AI parts.
 
+use super::super::{Voice, ai_edit};
+use super::entry;
 use super::look::{chip, say, tag};
-use super::{Voice, ai_edit, entry};
 use crate::shaped;
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
@@ -28,7 +29,7 @@ pub struct Said<'a> {
 /// AI mark; a card that is all one button (`click`) keeps the pencil's spot.
 ///
 /// The one tag row: sense cards and the page's entry both draw it.
-pub(super) fn tag_row(
+pub(in crate::dict) fn tag_row(
     ui: &mut Ui,
     e: &Entry,
     (way, click): (bool, bool),
@@ -66,7 +67,7 @@ pub(super) fn tag_row(
 }
 
 /// Where a clickable card's pencil goes, drawn after its click.
-pub(super) type Slot = Option<Rect>;
+pub(in crate::dict) type Slot = Option<Rect>;
 
 /// One sense: its tags, the answer large with its voice, then the gloss.
 pub fn sense(ui: &mut Ui, e: &Entry, s: &Said<'_>, t: &Tokens, out: &mut Commands) -> Response {

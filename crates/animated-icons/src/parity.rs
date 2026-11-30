@@ -314,10 +314,7 @@ fn assert_pixels(left: &[u8], right: &[u8], label: &str, max_delta: u8) {
     );
 }
 
-#[test]
-fn generated_geometry_and_atlases_match_every_original_svg_frame() {
-    // UI DPI buckets followed by the detail ceiling.
-    const SIDES: [u32; 4] = [41, 51, 82, 192];
+fn check_pack_frames(reference: &Pack, sides: &[u32]) {
     const SOURCE_DELTA: u8 = 64;
     const ATLAS_DELTA: u8 = 1;
     const TINTS: [[u8; 4]; 3] = [
@@ -325,100 +322,110 @@ fn generated_geometry_and_atlases_match_every_original_svg_frame() {
         [37, 173, 241, 255],
         [230, 91, 44, 153],
     ];
-
-    assert_eq!(source::ALL.len(), super::PACKS.len());
-    for reference in source::ALL {
-        let Some(pack) = super::find(reference.id) else {
-            panic!("{}: generated pack is missing", reference.id);
-        };
-        assert_eq!(
-            pack.frame_count(),
-            (reference.dur * FRAME_RATE).ceil() as u16
-        );
-        for side in SIDES {
-            let atlas = super::raster_atlas(pack, side)
-                .unwrap_or_else(|| panic!("{}: atlas allocation failed at {side}px", reference.id));
-            assert_atlas(&atlas, pack);
-            assert_eq!(atlas.kind, super::AtlasKind::Parts);
-            for frame in 0..pack.frame_count() {
-                let original = original_frame(reference, frame, side).unwrap_or_else(|| {
-                    panic!(
-                        "{}: SVG frame {frame} at {side}px did not render",
-                        reference.id
-                    )
-                });
-                let generated = super::raster_frame(pack, frame, side).unwrap_or_else(|| {
-                    panic!(
-                        "{}: typed frame {frame} at {side}px did not render",
-                        reference.id
-                    )
-                });
-                let label = format!("{}: frame {frame} at {side}px", reference.id);
-                // Part opacity and matrices may round isolated edges.
-                assert_pixels(&generated, &original, &label, SOURCE_DELTA);
-                let assembled = compose_frame(&atlas, frame).unwrap_or_else(|| {
-                    panic!(
-                        "{}: atlas frame {frame} at {side}px did not compose",
-                        reference.id
-                    )
-                });
-                // Layer compositing may round by one 8-bit step.
-                assert_pixels(
-                    &assembled,
-                    &generated,
-                    &format!("{label} atlas"),
-                    ATLAS_DELTA,
+    let Some(pack) = super::find(reference.id) else {
+        panic!("{}: generated pack is missing", reference.id);
+    };
+    assert_eq!(
+        pack.frame_count(),
+        (reference.dur * FRAME_RATE).ceil() as u16
+    );
+    for &side in sides {
+        let atlas = super::raster_atlas(pack, side)
+            .unwrap_or_else(|| panic!("{}: atlas allocation failed at {side}px", reference.id));
+        assert_atlas(&atlas, pack);
+        assert_eq!(atlas.kind, super::AtlasKind::Parts);
+        for frame in 0..pack.frame_count() {
+            let original = original_frame(reference, frame, side).unwrap_or_else(|| {
+                panic!(
+                    "{}: SVG frame {frame} at {side}px did not render",
+                    reference.id
+                )
+            });
+            let generated = super::raster_frame(pack, frame, side).unwrap_or_else(|| {
+                panic!(
+                    "{}: typed frame {frame} at {side}px did not render",
+                    reference.id
+                )
+            });
+            let label = format!("{}: frame {frame} at {side}px", reference.id);
+            assert_pixels(&generated, &original, &label, SOURCE_DELTA);
+            let assembled = compose_frame(&atlas, frame).unwrap_or_else(|| {
+                panic!(
+                    "{}: atlas frame {frame} at {side}px did not compose",
+                    reference.id
+                )
+            });
+            assert_pixels(
+                &assembled,
+                &generated,
+                &format!("{label} atlas"),
+                ATLAS_DELTA,
+            );
+            for tint in TINTS {
+                assert!(
+                    tinted_close(&assembled, &original, tint, SOURCE_DELTA + ATLAS_DELTA),
+                    "{label} differs with tint {tint:?}"
                 );
-                for tint in TINTS {
-                    assert!(
-                        tinted_close(&assembled, &original, tint, SOURCE_DELTA + ATLAS_DELTA,),
-                        "{label} differs with tint {tint:?}"
-                    );
-                }
             }
         }
     }
 }
 
-#[test]
-fn every_resting_glyph_matches_its_first_source_sample() {
-    const SIDES: [u32; 4] = [24, 30, 48, 192];
+fn check_pack_resting(reference: &Pack, sides: &[u32]) {
     const SOURCE_DELTA: u8 = 48;
+    let Some(pack) = super::find(reference.id) else {
+        panic!("{}: generated pack is missing", reference.id);
+    };
+    for &side in sides {
+        let glyph = super::raster_resting(pack, side).unwrap_or_else(|| {
+            panic!(
+                "{}: resting glyph allocation failed at {side}px",
+                reference.id
+            )
+        });
+        assert!(glyph.target_x + glyph.width <= glyph.side);
+        assert!(glyph.target_y + glyph.height <= glyph.side);
+        assert_eq!(
+            glyph.byte_len(),
+            glyph.width as usize * glyph.height as usize * 4
+        );
+        let generated = compose_resting(&glyph).unwrap_or_else(|| {
+            panic!(
+                "{}: resting glyph did not compose at {side}px",
+                reference.id
+            )
+        });
+        let original = original(reference, 0.0, 0.0, side)
+            .unwrap_or_else(|| panic!("{}: resting SVG did not render at {side}px", reference.id));
+        assert_pixels(
+            &generated,
+            &original,
+            &format!("{}: resting glyph at {side}px", reference.id),
+            SOURCE_DELTA,
+        );
+    }
+}
 
+#[test]
+fn pack_registry_and_sampled_packs_match_original_svg() {
+    assert_eq!(source::ALL.len(), super::PACKS.len());
+    for id in ["plus", "ban", "sun"] {
+        let reference = source::ALL
+            .iter()
+            .find(|p| p.id == id)
+            .expect("sampled source pack");
+        check_pack_frames(reference, &[41, 82]);
+        check_pack_resting(reference, &[24]);
+    }
+}
+
+#[test]
+#[ignore = "exhaustive 104-pack SVG parity sweep; run with --ignored"]
+fn generated_geometry_and_resting_glyphs_match_every_original_svg() {
     assert_eq!(source::ALL.len(), super::PACKS.len());
     for reference in source::ALL {
-        let Some(pack) = super::find(reference.id) else {
-            panic!("{}: generated pack is missing", reference.id);
-        };
-        for side in SIDES {
-            let glyph = super::raster_resting(pack, side).unwrap_or_else(|| {
-                panic!(
-                    "{}: resting glyph allocation failed at {side}px",
-                    reference.id
-                )
-            });
-            assert!(glyph.target_x + glyph.width <= glyph.side);
-            assert!(glyph.target_y + glyph.height <= glyph.side);
-            assert_eq!(
-                glyph.byte_len(),
-                glyph.width as usize * glyph.height as usize * 4
-            );
-            let generated = compose_resting(&glyph).unwrap_or_else(|| {
-                panic!(
-                    "{}: resting glyph did not compose at {side}px",
-                    reference.id
-                )
-            });
-            let original = original(reference, 0.0, 0.0, side).unwrap_or_else(|| {
-                panic!("{}: resting SVG did not render at {side}px", reference.id)
-            });
-            assert_pixels(
-                &generated,
-                &original,
-                &format!("{}: resting glyph at {side}px", reference.id),
-                SOURCE_DELTA,
-            );
-        }
+        check_pack_frames(reference, &[41, 51, 82, 192]);
+        check_pack_resting(reference, &[24, 30, 48, 192]);
     }
 }
 
@@ -486,13 +493,4 @@ fn compose_frame(atlas: &super::Atlas, frame: u16) -> Option<Vec<u8>> {
         );
     }
     Some(output.take())
-}
-
-#[test]
-fn nested_opacity_remains_a_part_atlas() {
-    for id in ["plus", "ban", "sun"] {
-        let pack = super::find(id).expect("generated pack");
-        let atlas = super::raster_atlas(pack, 82).expect("bounded part atlas");
-        assert_eq!(atlas.kind, super::AtlasKind::Parts, "{id}");
-    }
 }

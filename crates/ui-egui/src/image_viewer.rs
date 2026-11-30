@@ -13,8 +13,8 @@ use mareader_reflow::Picture;
 use mareader_session::Document;
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 /// Decoded no larger than this on its long edge.
@@ -306,7 +306,7 @@ fn bar_ui(ui: &mut egui::Ui, bar: Rect, scale: f32, fitted: bool, t: &Tokens) ->
         .max_rect(bar.shrink2(vec2(10.0, 6.0)))
         .layout(Layout::left_to_right(Align::Center));
     ui.scope_builder(inner, |ui| {
-        if widgets::icon_button(ui, Icon::ZoomOut, "Zoom out", false).clicked() {
+        if shared::icon_button(ui, Icon::ZoomOut, "Zoom out", false).clicked() {
             press = Some(Press::By(1.0 / STEP));
         }
         // The zoom, which goes back to one pixel a point when pressed.
@@ -315,14 +315,14 @@ fn bar_ui(ui: &mut egui::Ui, bar: Rect, scale: f32, fitted: bool, t: &Tokens) ->
         if zoom.on_hover_text("Actual size").clicked() {
             press = Some(Press::Actual);
         }
-        if widgets::icon_button(ui, Icon::ZoomIn, "Zoom in", false).clicked() {
+        if shared::icon_button(ui, Icon::ZoomIn, "Zoom in", false).clicked() {
             press = Some(Press::By(STEP));
         }
-        if widgets::icon_button(ui, Icon::FitPage, "Fit to window", fitted).clicked() {
+        if shared::icon_button(ui, Icon::FitPage, "Fit to window", fitted).clicked() {
             press = Some(Press::Fit);
         }
         ui.separator();
-        if widgets::icon_button(ui, Icon::Close, "Close picture", false).clicked() {
+        if shared::icon_button(ui, Icon::Close, "Close picture", false).clicked() {
             press = Some(Press::Close);
         }
     });

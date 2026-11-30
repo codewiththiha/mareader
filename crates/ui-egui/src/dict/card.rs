@@ -17,7 +17,7 @@ use crate::bubble::{Bubble, Side};
 use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{widgets, word_card};
+use crate::{shared, word_card};
 
 pub use crate::word_card::PURSUE;
 
@@ -275,7 +275,7 @@ fn lang_swap_pill(ui: &mut Ui, from: &str, to: &str, t: &Tokens, out: &mut Comma
     let way = format!("{} → {}", language(from), language(to));
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &way));
     let tip = format!("{way} — swap languages");
-    widgets::tip(&resp, &tip, None);
+    shared::tip(&resp, &tip, None);
     if resp.clicked() {
         out.push(Sent::Ui(UiCommand::WordCardSwapLang));
     }
@@ -321,7 +321,7 @@ fn footer(
 /// Compact `< 1 of N >` numeric pager.
 fn pager(ui: &mut Ui, p: &mut Pager, n: usize, t: &Tokens) {
     let back = ui.add_enabled_ui(p.at > 0, |ui| {
-        widgets::small_icon_button(ui, Icon::ChevronLeft, "Previous entry").clicked()
+        shared::small_icon_button(ui, Icon::ChevronLeft, "Previous entry").clicked()
     });
     let text = format!("{} of {n}", p.at + 1);
     let r = ui.add(
@@ -329,9 +329,9 @@ fn pager(ui: &mut Ui, p: &mut Pager, n: usize, t: &Tokens) {
     );
     let accessible = format!("Entry {} of {n}", p.at + 1);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &accessible));
-    widgets::tip(&r, "Use ← / → or scroll to switch entries", None);
+    shared::tip(&r, "Use ← / → or scroll to switch entries", None);
     let next = ui.add_enabled_ui(p.at + 1 < n, |ui| {
-        widgets::small_icon_button(ui, Icon::ChevronRight, "Next entry").clicked()
+        shared::small_icon_button(ui, Icon::ChevronRight, "Next entry").clicked()
     });
     if back.inner {
         p.at = p.at.saturating_sub(1);

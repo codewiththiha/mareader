@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Button, Color32, CornerRadius, CursorIcon, FontId, Galley, Key, Rect, Response, RichText,
     Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -12,9 +11,9 @@ use mareader_engine::command::Command;
 
 use crate::gpu::{Anchor, Gpu, GrainCallback, PagesCallback, Quad, crawl_offset};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 /// A preset card's texture against a page's, as mareader's preview.
 const CARD_ZOOM: f32 = 0.34;
@@ -110,14 +109,7 @@ pub(crate) fn paint_page(
 
 /// Lays out a single-line elided label fitting within `width`.
 pub(crate) fn elided(ui: &Ui, text: &str, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap = TextWrapping {
-        max_width: width.max(8.0),
-        max_rows: 1,
-        break_anywhere: true,
-        overflow_character: Some('…'),
-    };
-    ui.painter().layout_job(job)
+    shared::elided(ui, text, font, color, width)
 }
 
 /// Paints and interacts with a user preset's corner delete badge.
@@ -154,7 +146,7 @@ pub(crate) fn delete_badge(
     let label = format!("Delete {}", preset.name);
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
     if style.tooltip {
-        widgets::tip(&resp, &label, None);
+        shared::tip(&resp, &label, None);
     }
     resp
 }
@@ -178,7 +170,7 @@ pub(crate) fn draft_form(
     }
     frame.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        let name = widgets::input(&mut draft.name)
+        let name = shared::input(&mut draft.name)
             .hint("Preset name")
             .label("Preset name")
             .compact()
@@ -187,7 +179,7 @@ pub(crate) fn draft_form(
         if std::mem::take(&mut draft.focus) {
             name.request_focus();
         }
-        let group = widgets::input(&mut draft.group)
+        let group = shared::input(&mut draft.group)
             .hint("Section (optional)")
             .label("Section")
             .compact()
@@ -209,7 +201,7 @@ pub(crate) fn draft_form(
         let escape = ui.input(|i| i.key_pressed(Key::Escape));
         let (mut save, mut cancel) = (false, false);
         let primary = if named || !style.muted_when_empty {
-            widgets::primary_button(ui, None, "Save", t.accent, t)
+            shared::primary_button(ui, None, "Save", t.accent, t)
         } else {
             Button::new(RichText::new("Save").color(t.ink))
                 .fill(t.surface)

@@ -160,7 +160,7 @@ pub fn show(
         busy,
         paused: paused.as_deref(),
     };
-    crate::widgets::context_menu(&back, |ui| {
+    crate::shared::context_menu(&back, |ui| {
         let missing = super::missing::books(model, sequence, offline, searched.is_some(), at);
         menus::page_menu(ui, picks.active(), sequence, &missing, organizer, out)
     });
@@ -428,7 +428,7 @@ fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response 
     if held && resp.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
     }
-    crate::widgets::context_menu(&resp, |ui| match picked {
+    crate::shared::context_menu(&resp, |ui| match picked {
         true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
         false => menus::book_menu(ui, book, cx.t, cx.out),
     });
@@ -588,7 +588,7 @@ fn shelf_hit(
         *files = Some(id);
         target = true;
     }
-    crate::widgets::context_menu(&resp, |ui| match picked {
+    crate::shared::context_menu(&resp, |ui| match picked {
         true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
         false => menus::shelf_menu(ui, cx.model, shelf, cx.t, cx.out),
     });

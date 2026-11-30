@@ -8,9 +8,9 @@ use mareader_settings::{Endpoint, Provider};
 use super::models::FIELD_W;
 use super::{ROW_H, divider, row};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 const KEY_BTN_H: f32 = 32.0;
 const KEY_BTN_W: f32 = 64.0;
@@ -30,7 +30,7 @@ pub(super) fn provider_address(ui: &mut Ui, p: Provider, e: &mut Endpoint) {
     let mut use_default = !custom_open;
     let tip = format!("Uses {default_url}");
     row(ui, "Use default address", &tip, |ui| {
-        let r = widgets::checkbox_labeled(ui, &mut use_default, "Use default address");
+        let r = shared::checkbox_labeled(ui, &mut use_default, "Use default address");
         if r.changed() {
             if use_default {
                 e.url.clear();
@@ -55,7 +55,7 @@ fn address_row(ui: &mut Ui, p: Provider, e: &mut Endpoint) {
         url => url,
     };
     row(ui, "Address", tip, |ui| {
-        widgets::input(&mut e.url)
+        shared::input(&mut e.url)
             .hint(hint)
             .width(FIELD_W)
             .compact()
@@ -76,7 +76,7 @@ pub(super) fn add_key(ui: &mut Ui, p: Provider, out: &mut Commands) {
         |ui| {
             ui.set_min_height(ROW_H);
             ui.spacing_mut().item_spacing.x = KEY_GAP;
-            let field = widgets::input(&mut text)
+            let field = shared::input(&mut text)
                 .id(id.with("field"))
                 .icon(Icon::Key)
                 .password(true)
@@ -142,7 +142,7 @@ mod tests {
                     |ui| {
                         ui.set_min_height(ROW_H);
                         ui.spacing_mut().item_spacing.x = KEY_GAP;
-                        let shown = widgets::input(&mut state.0)
+                        let shown = shared::input(&mut state.0)
                             .icon(Icon::Key)
                             .width(field_w)
                             .compact()

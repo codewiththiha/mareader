@@ -5,10 +5,10 @@ use mareader_appearance::Rgb;
 use mareader_settings::{HighlightSettings, Pen, PickColor, Reserved};
 
 use super::{choice_row, divider, group, row, section, section_help};
+use crate::shared;
 use crate::study::marks::pen_area;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 
@@ -186,7 +186,7 @@ pub(super) fn palette(
     if custom != *value && free(custom) {
         *value = custom;
     }
-    widgets::tip(&picker, "Custom", None);
+    shared::tip(&picker, "Custom", None);
     for c in HighlightSettings::PALETTE.into_iter().rev() {
         let (rect, r) = ui.allocate_exact_size(Vec2::splat(DOT), Sense::click());
         let (open, on) = (free(c), *value == c);
@@ -205,7 +205,7 @@ pub(super) fn palette(
         let label = format!("{name} {}", c.to_hex());
         r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, open, on, &label));
         let tip = if open { c.to_hex() } else { kept.to_owned() };
-        widgets::tip(&r, &tip, None);
+        shared::tip(&r, &tip, None);
         if open && r.clicked() {
             *value = c;
         }

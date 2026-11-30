@@ -28,7 +28,7 @@ pub fn show_inline(ui: &mut Ui, lines: &[Line], t: &Tokens) {
 pub fn show_one(ui: &mut Ui, line: &Line, t: &Tokens) {
     let label = ui.add(egui::Label::new(layout(line, t)).selectable(false));
     if let Some(why) = &line.why {
-        crate::widgets::tip(&label, why, None);
+        crate::shared::tip(&label, why, None);
     }
 }
 

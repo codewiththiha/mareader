@@ -9,8 +9,8 @@ use egui::epaint::{Mesh, Tessellator};
 use egui::{CursorIcon, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, vec2};
 
 use crate::motion;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 #[path = "card_face.rs"]
 mod face;
@@ -187,7 +187,7 @@ pub fn show(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
     let used = gesture.is_some() || turned || s.shown.is_some_and(|was| was != at);
     if !taught(&ctx, used) {
-        widgets::tip(&resp, "Click to turn, drag to move on", Some("Space · ← →"));
+        shared::tip(&resp, "Click to turn, drag to move on", Some("Space · ← →"));
     }
     s.shown = Some(at);
     ctx.data_mut(|d| d.insert_temp(id, s));

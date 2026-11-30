@@ -66,8 +66,7 @@ impl Morph {
 
 /// Fast out, soft landing.
 pub(super) fn ease(x: f32) -> f32 {
-    let x = x.clamp(0.0, 1.0);
-    1.0 - (1.0 - x).powi(3)
+    crate::motion::ease_out(x)
 }
 
 /// `r` with the named sides moved by `d`, kept at least the minimum.

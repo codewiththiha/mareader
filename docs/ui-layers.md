@@ -42,7 +42,7 @@ pick raw orders ad hoc:
    surfaces with no frame-0 sizing pass.
 4. **Hover-reveal hit-testing must respect floating surfaces.** Edge-triggered
    chrome (`titlebar`, `page-bar`, closed overlay `sidebar-float`) queries
-   `widgets::bare_pointer(ctx, own)` (or `z_order::is_above_tier` for the
+   `shared::bare_pointer(ctx, own)` (or `z_order::is_above_tier` for the
    closed sidebar edge strip so hovering the title bar still runs the edge
    dwell timer). Any floating tool or modal above a split seam blocks
    hover-reveal beneath it.
@@ -63,7 +63,7 @@ order:
 | 6 | `PageCard` | `Foreground` | Interactable `Area` | Page-anchored `Bubble` cards (`dict/card` hover lookup, `study/bar` selection toolbar, `study/card` & `study/note` cards, `footnote`, `link-peek`, `scripts`), `page_ai/menu` popups (`popup`, `page_popup`), study mode's `("study-veil", pane)` frosted veil over locked pages, which holds the deck at the gate, the `("activity-stack", pane)` corner stacks of the AI's work (the workspace's borrows the corner pane's id, or is `"activity-stack-workspace"` off the reader) and Reactive mode's `("study-recall", pane)` recall popover — above page chrome, strictly below floating tools |
 | 7 | `FloatingTool` | `Foreground` | Interactable `Area` | `dict-window`, `dict-edge-tab`, `park::reveal` (`dict-window-edge-reveal`, `read-aloud-edge-reveal`), `read-aloud-bar`, `read-aloud-orb`, `read-aloud-ask`, `find-bar`, `study-picking`, `lift-card` |
 | 8 | `Sidebar` | `Foreground` | Interactable `Area` | Floating overlay `sidebar-float` — slides cleanly over floating tools while staying below popovers and modals |
-| 9 | `Popover` | `Foreground` | Interactable `Area` / `egui::Popup` | `study-mark-menu`, `widgets::submenu`, `library-search` suggestions, and every non-modal `egui::Popup` (titlebar popovers, view menu, context menus, dictionary pickers, read-aloud speed/options menus) |
+| 9 | `Popover` | `Foreground` | Interactable `Area` / `egui::Popup` | `study-mark-menu`, `shared::submenu_row`, `library-search` suggestions, and every non-modal `egui::Popup` (titlebar popovers, view menu, context menus, dictionary pickers, read-aloud speed/options menus) |
 | 10 | `Modal` | `Foreground` | `Dialog` (`egui::Modal`) / lightbox `Area` | `settings-window`, `word-list-window`, `shortcuts`, `palette`, `library-sheet`, `remove-alert`, `picture viewer` (`image_viewer`, also sets `set_modal_layer`) |
 | 11 | `ModalPopover` | `Foreground` | `egui::Popup` (dynamic) | `ComboBox` dropdowns and popups opened while a `Modal` is active |
 | 12 | `Notification` | `Tooltip` | Interactable `Area` | `toasts` corner stack, `toasts-open` expanded notification list |
@@ -124,13 +124,13 @@ The tier ordering guarantees every critical pairwise rule:
 5. **Register `Popup::from_response(...).open(bool)` popups with
    `z_order::register_popup(ctx, response.layer_id)`.** Standard memory-backed
    popups (`Popup::menu`, `Popup::context_menu`, `Popup::from_toggle_button_response`,
-   `widgets::combo`) are detected automatically via `Popup::is_id_open`.
+   `shared::combo`) are detected automatically via `Popup::is_id_open`.
 6. **Never call `ctx.move_to_top(...)` directly.** `z_order::enforce(ctx)` runs
    at the end of `MareaderApp::ui` (`app/frame.rs`) and owns all within-bucket
    promotion without triggering idle repaints. An area that comes up under
    cards already open, such as study mode's veil under the page menu, calls
    `z_order::keep_under(ctx, tier, id)` before it shows.
-7. **Guard hover-reveal strips with `widgets::bare_pointer(ctx, own)`** (or
+7. **Guard hover-reveal strips with `shared::bare_pointer(ctx, own)`** (or
    `z_order::is_above_tier` for the closed floating sidebar edge strip) so
    hovering through a floating window, popover, or modal never summons hidden
    edge chrome behind it.

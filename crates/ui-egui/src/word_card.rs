@@ -1,6 +1,6 @@
 //! Shared shell for the unified Dictionary and AI word card.
 
-use egui::text::{LayoutJob, TextWrapping};
+use egui::text::LayoutJob;
 use egui::{
     Align, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Label, Layout, Margin, Rect,
     RichText, Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -17,7 +17,7 @@ use crate::icons::Icon;
 use crate::shaped;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{vocab, widgets};
+use crate::{shared, vocab};
 
 pub const WIDTH: f32 = 380.0;
 pub const PAD: i8 = 14;
@@ -111,7 +111,7 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
     );
     ui.painter().galley(at, galley, ink);
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, level));
-    widgets::tip(&resp, "This sense's CEFR level", None);
+    shared::tip(&resp, "This sense's CEFR level", None);
 }
 
 /// Draws the shared header: headword + POS + close, metadata row, and tabs.
@@ -132,7 +132,7 @@ pub fn header(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
             let mut mode = info.mode;
             let tab_id = Id::new(("word-card-tab", info.word));
             let all = [Mode::Dictionary, Mode::Ai];
-            let changed = widgets::tab_bar(ui, tab_id, &mut mode, &all, |m| match m {
+            let changed = shared::tab_bar(ui, tab_id, &mut mode, &all, |m| match m {
                 Mode::Dictionary => (Some(Icon::Dictionary), "Dictionary"),
                 Mode::Ai => (Some(Icon::Ai), "AI in context"),
             });
@@ -173,7 +173,7 @@ fn title_row(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.with_layout(Layout::right_to_left(align), |ui| {
-            if widgets::small_icon_button(ui, Icon::Close, "Close").clicked() {
+            if shared::small_icon_button(ui, Icon::Close, "Close").clicked() {
                 out.push(Sent::Engine(info.close.clone()));
             }
             ui.with_layout(Layout::left_to_right(align), |ui| {
@@ -248,12 +248,7 @@ impl<'a> Headword<'a> {
         }
         let font = theme::medium(t.text * 1.4);
         let mut job = LayoutJob::single_section(word.to_owned(), TextFormat::simple(font, t.ink));
-        job.wrap = TextWrapping {
-            max_width: room,
-            max_rows: WORD_ROWS,
-            break_anywhere: false,
-            overflow_character: Some('…'),
-        };
+        job.wrap = shared::wrap_elided(room, WORD_ROWS, false);
         Self::Laid(word, ui.painter().layout_job(job))
     }
 
@@ -310,7 +305,7 @@ pub fn footer_frame(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 
 /// Opens the current word in the Dictionary window or page.
 pub fn pursue_button(ui: &mut Ui, word: &str, out: &mut Commands) {
-    if widgets::small_icon_button(ui, Icon::Dictionary, PURSUE).clicked() {
+    if shared::small_icon_button(ui, Icon::Dictionary, PURSUE).clicked() {
         out.push(Sent::Engine(Command::Dict(DictAction::Pursue(
             word.to_owned(),
         ))));
@@ -319,7 +314,7 @@ pub fn pursue_button(ui: &mut Ui, word: &str, out: &mut Commands) {
 
 /// Copies `text` to the clipboard and raises a brief confirmation toast.
 pub fn copy_button(ui: &mut Ui, text: &str, label: &str, out: &mut Commands) {
-    if widgets::small_icon_button(ui, Icon::Copy, label).clicked() {
+    if shared::small_icon_button(ui, Icon::Copy, label).clicked() {
         ui.ctx().copy_text(text.to_owned());
         out.push(Sent::Ui(UiCommand::Notify(Toast::info("Copied"))));
     }
@@ -417,7 +412,7 @@ pub fn word_list_button(
     out: &mut Commands,
 ) {
     let resp = footer_action(ui, Some(Icon::Plus), "Word list", false, t);
-    widgets::tip(&resp, "Open this page's word list", None);
+    shared::tip(&resp, "Open this page's word list", None);
     if resp.clicked() {
         out.push(Sent::Engine(close));
         out.push(Sent::Engine(Command::WordListWindow {

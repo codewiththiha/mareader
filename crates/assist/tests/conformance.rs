@@ -2,27 +2,22 @@
 //! fallback, a busy model waited out as its spec says, a cancel that frees
 //! its model, and settings that reach it. A new task that forgets a piece
 //! fails here, not in a reader's hands.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
-
-mod support;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use mareader_assist::{Assist, Loose, Request, Running};
+use mareader_assist::{Assist, Running};
 use mareader_settings::{AiSettings, PresetId, Provider, TaskId};
 use mareader_study::Why;
-use mareader_study::mode::{Attempt, Key, Wanted};
 use mareader_study::pending::{Answerers, Pending};
 use mareader_study::skill::SkillAsk;
-use support::{Answer, QUICK, Server, server};
 
-const BACKS: &str =
-    r#"{"cards":[{"n":1,"meaning":"Hidden.","synonyms":[],"usage":"An arcane rule."}]}"#;
-const VERDICT: &str = r#"{"verdict":"close","feedback":"Nearly: here it means roamed."}"#;
-const SHELVING: &str = r#"{"shelves":["Poetry"]}"#;
-const FILING: &str = r#"{"placements":[{"book":"b1","shelf":1},{"book":"b2","shelf":0}]}"#;
+use crate::support::{
+    Answer, FILING, ONE_BACK, QUICK, SHELVING, VERDICT, assist, attempt, books, chats, rule_wanted,
+    server, settings_for,
+};
+
 const SKILLED: &str = r#"{"text":"Le renard est rentré."}"#;
 
 /// What `id` answers with when all goes well, request by request.
@@ -31,7 +26,7 @@ fn answers(id: TaskId) -> Vec<&'static str> {
         TaskId::Explain => vec![QUICK],
         TaskId::Organize => vec![SHELVING, FILING],
         TaskId::SelectionAi => vec![SKILLED],
-        TaskId::StudyCards => vec![BACKS],
+        TaskId::StudyCards => vec![ONE_BACK],
         TaskId::StudyJudge => vec![VERDICT],
     }
 }
@@ -67,44 +62,13 @@ fn start(a: &Assist, ports: &Answerers, id: TaskId) -> Poll {
             text: "The fox ran home.".to_owned(),
             language: None,
         })),
-        TaskId::StudyCards => ended(ports.cards.write(vec![wanted()])),
+        TaskId::StudyCards => ended(ports.cards.write(vec![rule_wanted("arcane")])),
         TaskId::StudyJudge => ended(ports.judge.judge(attempt())),
     }
 }
 
 fn polled(rx: Receiver<Result<(), Why>>) -> Poll {
     Box::new(move || rx.try_recv().ok())
-}
-
-fn books() -> Request {
-    let loose = |(key, title): (u128, &str)| Loose {
-        key,
-        title: title.to_owned(),
-        author: String::new(),
-    };
-    Request {
-        books: [(1, "Odes"), (2, "Taxes")].into_iter().map(loose).collect(),
-        shelves: Vec::new(),
-        batch: 50,
-        whole: true,
-    }
-}
-
-fn wanted() -> Wanted {
-    Wanted {
-        key: Key::new("arcane", None),
-        form: "arcane".to_owned(),
-        sentence: "An arcane rule.".to_owned(),
-    }
-}
-
-fn attempt() -> Attempt {
-    Attempt {
-        form: "wandered".to_owned(),
-        lemma: "wander".to_owned(),
-        sentence: "She wandered the hills.".to_owned(),
-        answer: "walked".to_owned(),
-    }
 }
 
 /// Polls `job` to its end, or fails after thirty seconds.
@@ -127,36 +91,9 @@ fn until(id: TaskId, what: &str, done: impl Fn() -> bool) {
     }
 }
 
-/// Settings with no saved model; `bare().add_preset` adds them.
-fn bare() -> AiSettings {
-    let mut ai = AiSettings {
-        presets: Vec::new(),
-        ..AiSettings::default()
-    };
-    ai.tasks.models.clear();
-    ai
-}
-
 /// One keyless model at `url` explaining words; every task follows it.
 fn settings(url: &str) -> (AiSettings, PresetId) {
-    let mut ai = bare();
-    let id = ai.add_preset(Provider::Ollama, "m");
-    ai.tasks.choose(TaskId::Explain, Some(id));
-    if let Some(e) = ai.endpoint_mut(Provider::Ollama) {
-        e.url = url.to_owned();
-    }
-    (ai, id)
-}
-
-/// Chat requests that reached `server`.
-fn chats(server: &Server) -> usize {
-    let seen = server.seen();
-    seen.iter().filter(|s| s.line.contains("chat")).count()
-}
-
-fn assist(dir: &tempfile::TempDir) -> Assist {
-    let a = Assist::new(dir.path().to_owned(), Arc::new(|| {})).unwrap();
-    a.without_keychain()
+    settings_for(Provider::Ollama, url)
 }
 
 /// Runs `check` for every task at once, each on a thread of its own.

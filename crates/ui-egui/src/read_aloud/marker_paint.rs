@@ -96,7 +96,7 @@ pub(super) fn paint(ui: &Ui, bar: Rect, word: Option<Rect>, look: &Look, t: &Tok
 }
 
 pub(super) fn ease_out(x: f32) -> f32 {
-    1.0 - (1.0 - x).powi(3)
+    crate::motion::ease_out(x)
 }
 
 /// Overshoots a touch, then settles: the pin drops into place.

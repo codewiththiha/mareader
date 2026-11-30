@@ -58,7 +58,7 @@ fn hit(ui: &mut Ui, rect: Rect, link: &Link, cx: &mut Cx<'_>) -> egui::Response 
     if resp.drag_started() {
         lift(&resp, pick, cx);
     }
-    crate::widgets::context_menu(&resp, |ui| match picked {
+    crate::shared::context_menu(&resp, |ui| match picked {
         true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
         false => menus::link_menu(ui, link, cx.t, cx.out),
     });

@@ -69,6 +69,12 @@ pub fn smoothstep(value: f32) -> f32 {
     value * value * (3.0 - 2.0 * value)
 }
 
+/// Fast out, gentle landing over `0..=1`.
+pub fn ease_out(value: f32) -> f32 {
+    let x = value.clamp(0.0, 1.0);
+    1.0 - (1.0 - x).powi(3)
+}
+
 /// `secs` while animations are on, zero while they are off.
 pub fn secs(ctx: &Context, secs: f32) -> f32 {
     if enabled(ctx) { secs } else { 0.0 }
@@ -113,7 +119,7 @@ pub fn entrance(ctx: &Context, opened: f64, now: f64, enter: f32) -> f32 {
     if x < 1.0 {
         ctx.request_repaint();
     }
-    1.0 - (1.0 - x).powi(3)
+    ease_out(x)
 }
 
 #[derive(Clone, Copy)]
@@ -137,7 +143,7 @@ impl Slide {
             return (self.to, false);
         }
         let x = ((now - self.started) as f32 / span).clamp(0.0, 1.0);
-        let ease = 1.0 - (1.0 - x).powi(3);
+        let ease = ease_out(x);
         (self.from + (self.to - self.from) * ease, x < 1.0)
     }
 }

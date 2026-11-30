@@ -10,9 +10,9 @@ use mareader_workspace::{Bounds, PaneId, PaneTree, SplitAxis};
 
 use crate::crossfade::PaneFade;
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::documents::Placement;
 
@@ -161,7 +161,7 @@ fn pane(
         let bounds = Rect::from_min_size(at, vec2(size, size));
         if rect.contains_rect(bounds) {
             let mut child = ui.new_child(UiBuilder::new().max_rect(bounds));
-            if widgets::icon_button(&mut child, Icon::Close, "Close pane", false).clicked() {
+            if shared::icon_button(&mut child, Icon::Close, "Close pane", false).clicked() {
                 out.push(Sent::Engine(Command::ClosePane(id)));
             }
         }

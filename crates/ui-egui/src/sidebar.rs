@@ -5,8 +5,7 @@ mod hover;
 
 use egui::emath::easing;
 use egui::{
-    Align, Context, CornerRadius, Id, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, Vec2,
-    pos2, vec2,
+    Align, Context, CornerRadius, Id, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,9 +13,9 @@ use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
 use crate::motion;
 use crate::platform::Platform;
+use crate::shared;
 use crate::theme::{self, TITLE_BAR_H, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 pub const WIDTH: f32 = 288.0;
@@ -351,7 +350,7 @@ impl Sidebar {
             ];
             for (icon, label, command) in buttons {
                 let keys = crate::keymap::hint(cx.platform, &command);
-                let r = widgets::icon_button_keyed(ui, icon, label, false, keys.as_deref());
+                let r = shared::icon_button_keyed(ui, icon, label, false, keys.as_deref());
                 if r.clicked() {
                     out.push(command);
                 }
@@ -402,25 +401,11 @@ impl Sidebar {
 }
 
 fn placeholder(ui: &mut Ui, rect: Rect, panel: Panel) {
-    let t = Tokens::get(ui.ctx());
-    let area = rect.shrink2(vec2(28.0, 0.0));
     let builder = UiBuilder::new()
-        .max_rect(area)
-        .layout(Layout::top_down(Align::Center));
+        .max_rect(rect)
+        .layout(Layout::top_down(Align::Min));
     ui.scope_builder(builder, |ui| {
-        ui.add_space(area.height() * 0.3);
-        ui.add(panel.icon().image(ui, 24.0).tint(t.muted));
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(panel.label())
-                .font(theme::medium(14.0))
-                .color(t.ink),
-        );
-        ui.label(
-            RichText::new(panel.pending())
-                .size(t.text_small)
-                .color(t.muted),
-        );
+        shared::panel_empty(ui, Some(panel.icon()), panel.label(), panel.pending());
     });
 }
 

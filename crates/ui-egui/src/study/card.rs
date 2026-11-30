@@ -16,7 +16,7 @@ use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
-use crate::{motion, widgets, word_card};
+use crate::{motion, shared, word_card};
 
 pub enum Answer<'a> {
     Waiting,
@@ -146,7 +146,7 @@ fn footer(ui: &mut Ui, view: &View<'_>, t: &Tokens, out: &mut Commands) {
                     word_card::copy_button(ui, &copied, "Copy explanation", out);
                     let icon = Some(Icon::Rescan);
                     let again = word_card::footer_action(ui, icon, "Ask again", true, t);
-                    widgets::tip(&again, "Ask the AI chosen in Settings", None);
+                    shared::tip(&again, "Ask the AI chosen in Settings", None);
                     if again.clicked() {
                         out.push(Sent::Engine(Command::Study(Action::AskAgain)));
                     }
@@ -157,7 +157,7 @@ fn footer(ui: &mut Ui, view: &View<'_>, t: &Tokens, out: &mut Commands) {
                         Answer::Ready(_, by) if !by.is_empty() => {
                             let label = RichText::new(*by).size(t.text_small).color(t.muted);
                             let resp = ui.add(egui::Label::new(label).truncate());
-                            widgets::tip(&resp, by, None);
+                            shared::tip(&resp, by, None);
                         }
                         Answer::Waiting | Answer::Partial(_) => {
                             ui.label(
@@ -181,7 +181,7 @@ fn offer(ui: &mut Ui, kept: &str, t: &Tokens, out: &mut Commands) {
     crate::shaped::label(ui, kept, t.text_small, t.muted);
     ui.add_space(4.0);
     let replace = word_card::action_pill(ui, None, "Replace with this answer", true, t);
-    widgets::tip(&replace, "Save this answer in its place", None);
+    shared::tip(&replace, "Save this answer in its place", None);
     if replace.clicked() {
         out.push(Sent::Engine(Command::Study(Action::ReplaceSaved)));
     }
@@ -272,32 +272,32 @@ pub fn menu(
                 .show(ui, |ui| {
                     // A highlight's look leads: pen, then colour.
                     let wide = style.is_some();
-                    widgets::menu_style(ui, if wide { 224.0 } else { 200.0 });
+                    shared::menu_style(ui, if wide { 224.0 } else { 200.0 });
                     if let Some(now) = style {
                         super::restyle::section(ui, mark, now, look, t, out);
-                        widgets::menu_rule(ui);
+                        shared::menu_rule(ui);
                     }
                     if let Some(noted) = noted {
                         let label = if noted { "Edit note" } else { "Add note" };
-                        let row = widgets::menu_row(ui, Icon::Note, label, None, false);
+                        let row = shared::menu_row(ui, Icon::Note, label, None, false);
                         if row.clicked() {
                             out.push(Sent::Engine(Command::Study(Action::WriteNote(mark))));
                         }
                     }
                     let several =
-                        widgets::menu_row(ui, Icon::SelectSeveral, "Select several", None, false);
+                        shared::menu_row(ui, Icon::SelectSeveral, "Select several", None, false);
                     if several.clicked() {
                         out.push(Sent::Engine(Command::Study(Action::SelectSeveral(
                             pane, mark,
                         ))));
                     }
-                    widgets::menu_rule(ui);
+                    shared::menu_rule(ui);
                     let (icon, label, act) = if asking {
                         (Icon::Close, "Cancel", Action::StopAsk(mark))
                     } else {
                         (Icon::Remove, "Remove highlight", Action::Remove(vec![mark]))
                     };
-                    if widgets::menu_row_danger(ui, icon, label).clicked() {
+                    if shared::menu_row_danger(ui, icon, label).clicked() {
                         out.push(Sent::Engine(Command::Study(act)));
                     }
                 });

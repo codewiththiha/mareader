@@ -14,7 +14,7 @@ use crate::icons::Icon;
 use crate::motion::entrance;
 use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
-use crate::{loading_mark, widgets};
+use crate::{loading_mark, shared};
 use mareader_engine::search::Found;
 
 pub const PLACEHOLDER: &str = "Search in document…";
@@ -351,7 +351,7 @@ impl FindBar {
             .hint_text(hint)
             .desired_width(f32::INFINITY);
         let r = ui.add(field);
-        widgets::name(&r, "Search in document");
+        shared::name(&r, "Search in document");
         if self.query != before {
             self.typed = Some(now);
             self.waiting = None;
@@ -509,7 +509,7 @@ fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response 
     };
     let glyph = Rect::from_center_size(rect.center(), vec2(15.0, 15.0));
     icon.image(ui, 15.0).tint(tint).paint_at(ui, glyph);
-    widgets::tip(&r, label, None);
+    shared::tip(&r, label, None);
     r
 }
 

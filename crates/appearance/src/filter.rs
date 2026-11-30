@@ -413,92 +413,10 @@ impl PageTone {
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod chain;
 
-    fn close(a: [f32; 3], b: [f32; 3]) -> bool {
+    pub(super) fn close(a: [f32; 3], b: [f32; 3]) -> bool {
         a.iter().zip(b).all(|(x, y)| (x - y).abs() < 0.004)
-    }
-
-    #[test]
-    fn plain_light_has_no_filter() {
-        assert!(Appearance::default().page_filter().is_empty());
-    }
-
-    #[test]
-    fn the_chain_never_exceeds_the_shader_slots() {
-        for base in BaseMode::ALL {
-            let a = Appearance {
-                base,
-                tint_strength: 100,
-                ..Default::default()
-            };
-            assert!(a.page_filter().len() <= MAX_FILTER_OPS);
-        }
-    }
-
-    #[test]
-    fn black_turns_paper_pitch_black_and_text_white() {
-        let a = Appearance {
-            base: BaseMode::Black,
-            ..Default::default()
-        };
-        let tone = a.page_tone();
-        assert_eq!(tone.paper, [0.0; 3]);
-        // White and a scan's grey paper alike, exactly black.
-        for paper in [[1.0; 3], [0.93, 0.92, 0.88]] {
-            assert_eq!(tone.apply(paper), [0.0; 3], "{paper:?}");
-        }
-        assert!(
-            close(tone.apply([0.0; 3]), [1.0; 3]),
-            "black text turns white"
-        );
-        let [r, g, b] = tone.apply([0.8, 0.1, 0.1]);
-        assert!(r > g + 0.2 && r > b + 0.2, "red stays red: {r} {g} {b}");
-    }
-
-    #[test]
-    fn folding_the_chain_changes_no_colour() {
-        let colours = [
-            [0.0; 3],
-            [1.0; 3],
-            [0.5; 3],
-            [0.8, 0.1, 0.1],
-            [0.1, 0.6, 0.9],
-        ];
-        for base in BaseMode::ALL {
-            for tint_strength in [0, 25, 100] {
-                let a = Appearance {
-                    base,
-                    tint_strength,
-                    tint_hue: 200,
-                    ..Default::default()
-                };
-                let (tone, ops) = (a.page_tone(), a.page_filter());
-                for c in colours {
-                    let want = a.page_blend().apply(tone.paper, apply_filter(&ops, c));
-                    let got = tone.apply(c);
-                    assert!(close(got, want), "{base:?} {tint_strength} {c:?}");
-                }
-            }
-        }
-        let count = |base| {
-            let a = Appearance {
-                base,
-                ..Default::default()
-            };
-            a.page_tone().count
-        };
-        assert_eq!(count(BaseMode::Dim), 1, "three range-keeping steps fold");
-        assert_eq!(count(BaseMode::Black), 2);
-    }
-
-    #[test]
-    fn dark_turns_white_paper_near_black() {
-        let a = Appearance {
-            base: BaseMode::Dark,
-            ..Default::default()
-        };
-        let out = apply_filter(&a.page_filter(), [1.0, 1.0, 1.0]);
-        assert!(out.iter().all(|c| *c < 0.1), "{out:?}");
     }
 
     #[test]
@@ -526,19 +444,6 @@ mod tests {
     }
 
     #[test]
-    fn identity_amounts_are_identity() {
-        let c = [0.2, 0.5, 0.9];
-        for op in [
-            FilterOp::Invert(0.0),
-            FilterOp::HueRotate(0.0),
-            FilterOp::Saturate(1.0),
-            FilterOp::Sepia(0.0),
-        ] {
-            assert!(close(op.matrix().apply(c), c), "{op:?}");
-        }
-    }
-
-    #[test]
     fn the_tint_runs_after_the_inversion() {
         let a = Appearance {
             base: BaseMode::Dark,
@@ -549,15 +454,6 @@ mod tests {
         let ops = a.page_filter();
         assert_eq!(ops.first(), Some(&FilterOp::Invert(0.92)));
         assert!(matches!(ops.last(), Some(FilterOp::HueRotate(_))));
-    }
-
-    #[test]
-    fn sepia_caps_at_055() {
-        let a = Appearance {
-            tint_strength: 100,
-            ..Default::default()
-        };
-        assert!(a.page_filter().contains(&FilterOp::Sepia(0.55)));
     }
 
     #[test]
@@ -579,64 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn book_colours_keep_their_hue_in_every_theme() {
-        let red = [0.8, 0.1, 0.1];
-        for base in BaseMode::ALL {
-            let tone = Appearance {
-                base,
-                ..Default::default()
-            }
-            .text_tone();
-            let Some(ink) = tone.ink else {
-                continue;
-            };
-            for g in [0.0, 0.4, 1.0] {
-                assert!(
-                    close(tone.apply([g; 3]), mix(ink, tone.paper, g)),
-                    "{base:?}"
-                );
-            }
-            let [r, g, b] = tone.apply(red);
-            assert!(r > g + 0.1 && (g - b).abs() < 0.05, "{base:?}");
-            // Nearer the ink than the paper, so it reads.
-            let l = luma([r, g, b]);
-            assert!(
-                (l - luma(ink)).abs() < (l - luma(tone.paper)).abs(),
-                "{base:?}"
-            );
-        }
-        // Dim's low contrast mutes hues too.
-        let spread = |base| {
-            let [r, g, _] = Appearance {
-                base,
-                ..Default::default()
-            }
-            .text_tone()
-            .apply(red);
-            r - g
-        };
-        assert!(spread(BaseMode::Dim) < spread(BaseMode::Light) / 2.0);
-    }
-
-    #[test]
-    fn a_blank_light_page_shows_the_paper() {
-        let tone = Appearance::default().page_tone();
-        assert!(close(tone.blank(), tone.paper));
-        assert_eq!(PageTone::NONE.apply([0.2; 3]), [0.2; 3]);
-    }
-
-    #[test]
-    fn blends_match_their_formulas() {
-        let (b, s) = ([0.5, 0.2, 1.0], [0.5, 1.0, 0.0]);
-        assert!(close(Blend::Multiply.apply(b, s), [0.25, 0.2, 0.0]));
-        assert!(close(Blend::Screen.apply(b, s), [0.75, 1.0, 1.0]));
-        assert!(
-            close(Blend::SoftLight.apply(b, [0.5; 3]), b),
-            "s = 0.5 is identity"
-        );
-    }
-
-    #[test]
     fn a_backdrop_over_white_is_its_paper_themed() {
         let cream = [0.98, 0.95, 0.88];
         for base in BaseMode::ALL {
@@ -655,14 +493,6 @@ mod tests {
     }
 
     #[test]
-    fn an_untinted_backdrop_is_plain_paper() {
-        let back = PageTone::NONE.backdrop([0.5, 0.6, 0.7]);
-        assert_eq!(back.paper, [0.5, 0.6, 0.7]);
-        assert_eq!(back.apply([1.0; 3]), [0.5, 0.6, 0.7]);
-        assert_eq!(back.pattern, Pattern::NONE);
-    }
-
-    #[test]
     fn a_book_maps_black_to_its_ink_and_white_to_its_paper() {
         for base in BaseMode::ALL {
             let a = Appearance {
@@ -675,12 +505,10 @@ mod tests {
             assert!(close(tone.apply([0.0; 3]), p.ink.to_unit()), "{base:?}");
             assert!(close(tone.apply([1.0; 3]), p.paper.to_unit()), "{base:?}");
             assert!(close(tone.blank(), p.paper.to_unit()), "{base:?}");
-            // The dial fades ink toward the paper, and never past it.
             let half = tone.inked(0.5).apply([0.0; 3]);
             let mid = mix(p.ink.to_unit(), p.paper.to_unit(), 0.5);
             assert!(close(half, mid), "{base:?}");
             assert!(close(tone.inked(0.0).apply([0.0; 3]), p.paper.to_unit()));
-            // Pictures take the PDF filter over the book's paper.
             let pictures = a.page_tone().for_pictures(&tone);
             assert_eq!(pictures.ink, None);
             assert_eq!(pictures.paper, tone.paper);

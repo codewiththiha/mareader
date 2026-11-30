@@ -13,9 +13,9 @@ use super::models::{FIELD_W, failure, missing, same};
 use super::row;
 use crate::icons::Icon;
 use crate::input_field::InputResponse;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 
 const SUGGEST_MAX: usize = 50;
@@ -83,7 +83,7 @@ pub(super) fn model_row(
             "" => "The server's first",
             m => m,
         };
-        let mut input = widgets::input(&mut p.model)
+        let mut input = shared::input(&mut p.model)
             .id(input_id)
             .hint(hint)
             .width(FIELD_W)
@@ -93,7 +93,7 @@ pub(super) fn model_row(
         }
         let shown = input.show(ui);
         if show_lost {
-            widgets::tip(&shown.response, &gone, None);
+            shared::tip(&shown.response, &gone, None);
         }
         input_shown = Some(shown);
     });
@@ -161,8 +161,8 @@ fn select_all(field: &Response, id: Id, text: &str) {
 fn refresh(ui: &mut Ui, p: Provider, board: &Board, out: &mut Commands) {
     if board.fetching(p) {
         let r = ui.add_sized(vec2(24.0, 24.0), egui::Spinner::new().size(12.0));
-        widgets::name(&r, "Refreshing models");
-    } else if widgets::small_icon_button(ui, Icon::Rescan, "Refresh models").clicked() {
+        shared::name(&r, "Refreshing models");
+    } else if shared::small_icon_button(ui, Icon::Rescan, "Refresh models").clicked() {
         out.push(Sent::Engine(Command::Ai(Job::Models(p))));
     }
 }

@@ -8,9 +8,9 @@ use egui::{
 };
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 use mareader_engine::command::Command;
 use mareader_engine::library::Action;
@@ -103,7 +103,7 @@ fn card(ui: &mut Ui, run: &Run, now: f64, t: &Tokens, out: &mut Commands) {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // What's done is kept; the paused card carries on.
-                let stop = widgets::small_icon_button(ui, Icon::Close, "Pause organizing");
+                let stop = shared::small_icon_button(ui, Icon::Close, "Pause organizing");
                 if stop.clicked() {
                     out.push(Sent::Engine(Command::Library(Action::StopOrganizing)));
                 }
@@ -123,7 +123,7 @@ fn paused_buttons(ui: &mut Ui, run: &Run, out: &mut Commands) {
         ),
         _ => ("Discard what's done", "Resume", "Carry on where it stopped"),
     };
-    if widgets::small_icon_button(ui, Icon::Close, tip).clicked() {
+    if shared::small_icon_button(ui, Icon::Close, tip).clicked() {
         out.push(Sent::Engine(Command::Library(Action::DiscardPaused)));
     }
     if ui.button(go).on_hover_text(go_tip).clicked() {

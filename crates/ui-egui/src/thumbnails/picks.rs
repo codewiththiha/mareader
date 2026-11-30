@@ -11,9 +11,9 @@ use std::sync::Arc;
 use crate::documents::Reading;
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
+use crate::shared::{self, menu_row};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets::{self, menu_row};
 use mareader_engine::command::Command;
 use mareader_engine::page_ai::Action;
 use mareader_engine::settings::Tab;
@@ -285,14 +285,14 @@ pub fn picks_menu(
         }
     });
     ui.add_space(2.0);
-    widgets::menu_section(ui, None, "Vocabulary");
+    shared::menu_section(ui, None, "Vocabulary");
     let quick = match offer.quick.0 {
         WordOutput::Copy => "Copy word list",
         WordOutput::Markdown => "Save word list (.md)",
         WordOutput::Epub => "Save word list (.epub)",
     };
     let badge = offer.quick.1.as_deref().unwrap_or(offer.level_tag.as_str());
-    let words = widgets::menu_row_tag(ui, Icon::Levels, quick, Some(badge), false);
+    let words = shared::menu_row_tag(ui, Icon::Levels, quick, Some(badge), false);
     if words
         .on_hover_text("The words above your level, with their dictionary meanings")
         .clicked()
@@ -310,7 +310,7 @@ pub fn picks_menu(
         }));
         ui.close();
     }
-    widgets::menu_section(ui, Some(Icon::Ai), "Ask AI");
+    shared::menu_section(ui, Some(Icon::Ai), "Ask AI");
     ai_rows(ui, (pane, offer), picks, out);
 }
 
@@ -376,7 +376,7 @@ fn header(ui: &mut Ui, picks: &mut Picks, t: &Tokens) {
         FontId::proportional(11.5),
         clear_ink,
     );
-    widgets::paint_keycap(ui, btn.right() - 4.0, y, "Esc", t);
+    shared::paint_keycap(ui, btn.right() - 4.0, y, "Esc", t);
     if clear.clicked() {
         picks.clear();
         ui.close();
@@ -451,7 +451,7 @@ fn ai_rows(ui: &mut Ui, (pane, offer): (PaneId, &Offer), picks: &Picks, out: &mu
         .as_deref()
         .and_then(mareader_settings::language_name);
     let shown = crate::language_menu::show_beside_action(ui, &choices, None, |ui| {
-        widgets::menu_row_chevron(ui, Icon::Translate, "Translate", current)
+        shared::menu_row_chevron(ui, Icon::Translate, "Translate", current)
     });
     if let Some(tag) = shown.picked {
         out.push(run(PageTask::Translate, Some(tag)));

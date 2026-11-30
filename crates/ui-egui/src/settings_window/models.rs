@@ -5,9 +5,9 @@ use super::provider_card::{add_key, provider_address};
 use super::study::count_row;
 use super::{divider, group, note, row, section, section_help};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use egui::{Align, Layout, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use mareader_assist::{AppleState, Board, Job, JobInfo, KeyRow, KeyState, Load, lanes};
 use mareader_engine::command::Command;
@@ -380,9 +380,9 @@ fn actions(
         if let Some(board) = board {
             let busy = matches!(board.tried(p.id), Load::Busy);
             let label = if busy { "Asking…" } else { "Try it" };
-            let button = widgets::primary_button(ui, Some(Icon::Try), label, t.accent, &t);
+            let button = shared::primary_button(ui, Some(Icon::Try), label, t.accent, &t);
             let r = ui.add_enabled(!busy, button);
-            widgets::name(&r, "Try it");
+            shared::name(&r, "Try it");
             if r.clicked() {
                 out.push(Sent::Engine(Command::Ai(Job::Try(p.clone()))));
             }
@@ -402,7 +402,7 @@ fn actions(
             if asked && ui.button("Keep").clicked() {
                 asked = false;
             }
-            if !asked && widgets::small_icon_button(ui, Icon::Copy, "Duplicate").clicked() {
+            if !asked && shared::small_icon_button(ui, Icon::Copy, "Duplicate").clicked() {
                 act = Some(Act::Duplicate);
             }
         });
@@ -485,7 +485,7 @@ fn tiles(ui: &mut Ui) -> Option<Provider> {
                 let (rect, r) = ui.allocate_exact_size(vec2(w, 58.0), Sense::click());
                 let label = p.label();
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-                widgets::tip(&r, p.detail(), None);
+                shared::tip(&r, p.detail(), None);
                 let edge = if r.hovered() { t.accent } else { t.line };
                 let fill = if r.hovered() { t.accent_soft } else { t.card };
                 ui.painter().rect_filled(rect, 8.0, fill);
@@ -626,7 +626,7 @@ fn fields(ui: &mut Ui, p: &mut ModelPreset, board: Option<&Board>, out: &mut Com
     divider(ui);
     row(ui, "Name", "How tasks list this model", |ui| {
         let hint = ModelPreset::suggested_name(p.provider, &p.model);
-        let input = widgets::input(&mut p.name)
+        let input = shared::input(&mut p.name)
             .hint(hint)
             .char_limit(ModelPreset::NAME_MAX);
         input.width(FIELD_W).compact().show(ui);
@@ -716,7 +716,7 @@ fn key_row(ui: &mut Ui, p: Provider, r: &KeyRow, out: &mut Commands) {
     };
     row(ui, &r.shown, &state, |ui| {
         let job = |id: &str| (p, id.to_owned());
-        if widgets::small_icon_button(ui, Icon::Remove, "Remove key").clicked() {
+        if shared::small_icon_button(ui, Icon::Remove, "Remove key").clicked() {
             let (p, id) = job(&r.id);
             out.push(Sent::Engine(Command::Ai(Job::RemoveKey(p, id))));
         }
@@ -724,7 +724,7 @@ fn key_row(ui: &mut Ui, p: Provider, r: &KeyRow, out: &mut Commands) {
             true => (Icon::Restore, "Use again"),
             false => (Icon::Ban, "Set aside"),
         };
-        if widgets::small_icon_button(ui, icon, label).clicked() {
+        if shared::small_icon_button(ui, icon, label).clicked() {
             let (p, id) = job(&r.id);
             out.push(Sent::Engine(Command::Ai(match banned {
                 true => Job::RecoverKey(p, id),

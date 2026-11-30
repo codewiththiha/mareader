@@ -12,9 +12,9 @@ mod narrow;
 
 use super::{look, selection::Selection, sentence};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::widgets;
 use interact::{pick, row_hit};
 
 const CARD_W: f32 = 236.0;
@@ -45,7 +45,7 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
             0 => ("No words yet", NONE_YET),
             _ => ("No words match", NONE_MATCH),
         };
-        widgets::panel_empty(ui, Some(Icon::Levels), title, hint);
+        shared::panel_empty(ui, Some(Icon::Levels), title, hint);
         return;
     }
     let Shown {
@@ -397,7 +397,7 @@ fn memorize(ui: &mut Ui, row: &Row, out: &mut Commands, t: &Tokens) {
 
 fn forget(ui: &mut Ui, row: &Row, selection: &mut Selection, scope: space::Scope) {
     let label = format!("Forget {}", row.lemma);
-    if widgets::small_icon_button(ui, Icon::Remove, &label).clicked() {
+    if shared::small_icon_button(ui, Icon::Remove, &label).clicked() {
         selection.ask_delete(row, scope);
     }
 }
@@ -409,5 +409,5 @@ fn chevron(ui: &mut Ui, open: bool, lemma: &str) -> bool {
         false => (Icon::ChevronRight, "Show"),
     };
     let label = format!("{verb} where {lemma} was met");
-    widgets::small_icon_button(ui, icon, &label).clicked()
+    shared::small_icon_button(ui, icon, &label).clicked()
 }

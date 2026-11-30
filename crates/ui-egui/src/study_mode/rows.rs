@@ -5,13 +5,13 @@
 use egui::{Align2, Rect, Ui, Vec2};
 use mareader_engine::study_mode::{Action, Open};
 
-use super::controls::{self, Chip, Look};
 use super::deck::{self, KNOWN};
+use super::shared::{Chip, Look, controls};
 use super::{Cursor, Pane};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::Commands;
-use crate::widgets;
 
 const PREVIOUS: &str = "Previous card";
 const NEXT: &str = "Next card";
@@ -87,7 +87,7 @@ pub(super) fn marks(
     let pressed = controls::row(ui, chips, 8.0);
     let known_at = shown.is_some().then_some(0);
     if let Some(mark) = known_at.and_then(|i| pressed.get(i)) {
-        widgets::tip(mark, SKIPPED, Some("K"));
+        shared::tip(mark, SKIPPED, Some("K"));
     }
     if let (Some(shown), true) = (shown, pressed.first().is_some_and(egui::Response::clicked)) {
         deck::known(pane.id, shown, cursor, out);
@@ -135,7 +135,7 @@ pub(super) fn led(
     let clicked = |i: usize| pressed.get(i).is_some_and(egui::Response::clicked);
     let shown = cursor.card().and_then(|i| open.cards.get(i));
     if let Some(mark) = pressed.first().filter(|_| shown.is_some()) {
-        widgets::tip(mark, SKIPPED, Some("K"));
+        shared::tip(mark, SKIPPED, Some("K"));
     }
     let undo = usize::from(shown.is_some());
     if let (Some(shown), true) = (shown, clicked(0)) {

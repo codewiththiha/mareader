@@ -9,8 +9,8 @@ use egui::{
 use mareader_appearance::{Appearance, FULL_TINT};
 use mareader_engine::appearance_menu::{STRENGTH_ON_HUE, strength_percent};
 
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 /// Named landmarks around mareader's hue circle, in clockwise order.
 pub const HUES: [(u16, &str); 7] = [
@@ -203,7 +203,7 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
         dot_resp
             .widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, &a11y_label));
         let tip = format!("{name} ({deg}°)");
-        widgets::tip(&dot_resp, &tip, None);
+        shared::tip(&dot_resp, &tip, None);
     }
 
     paint_puck(painter, c, a, resp.hovered() || resp.dragged(), &t);
@@ -526,7 +526,7 @@ fn interact_and_paint_dial(
     }
     if spec.enabled {
         let tip = format!("{}: {} (double-click to reset)", spec.label, spec.shown);
-        widgets::tip(&resp, &tip, None);
+        shared::tip(&resp, &tip, None);
     }
 
     paint_dial_face(ui.painter(), rect, *value, (lo, hi), spec.enabled, &resp, t);

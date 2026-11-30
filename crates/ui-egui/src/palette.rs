@@ -12,9 +12,9 @@ use crate::icons::Icon;
 use crate::keymap;
 use crate::modal::Dialog;
 use crate::platform::Platform;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Allows, Commands, Sent, UI_COMMANDS, UiCommandMeta, parse_ui_command};
-use crate::widgets;
 
 const OPEN: &str = "command-palette-open";
 const MODAL: &str = "command-palette";
@@ -175,7 +175,7 @@ fn header(ui: &mut Ui, platform: Platform) -> bool {
         let title = RichText::new("Command Palette").size(t.text + 2.0);
         ui.label(title.color(t.ink).strong());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let shut = widgets::small_icon_button(ui, Icon::Close, "Close palette").clicked();
+            let shut = shared::small_icon_button(ui, Icon::Close, "Close palette").clicked();
             let show = Sent::Ui(crate::ui_command::UiCommand::ShowPalette);
             if let Some(keys) = keymap::hint(platform, &show) {
                 keycap(ui, &keys, &t);
@@ -188,7 +188,7 @@ fn header(ui: &mut Ui, platform: Platform) -> bool {
 }
 
 fn filter_box(ui: &mut Ui, state: &mut State) -> bool {
-    let field = widgets::input(&mut state.query)
+    let field = shared::input(&mut state.query)
         .id(Id::new((MODAL, "filter")))
         .icon(Icon::Search)
         .hint("Type a command or category...")

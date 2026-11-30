@@ -1,5 +1,7 @@
 //! Seeded Gaussian noise for the flow head.
 
+use mareader_nn_core::noise;
+
 /// Normal draws of variance `temperature`; none at all at zero.
 #[derive(Clone, Debug)]
 pub struct Noise {
@@ -28,22 +30,13 @@ impl Noise {
         }
     }
 
-    /// splitmix64, then a uniform in (0, 1].
-    fn uniform(&mut self) -> f64 {
-        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^= z >> 31;
-        ((z >> 11) as f64 + 1.0) / (1u64 << 53) as f64
-    }
-
     /// Box–Muller, a pair at a time.
     fn normal(&mut self) -> f32 {
         if let Some(s) = self.spare.take() {
             return s;
         }
-        let (u, v) = (self.uniform(), self.uniform());
+        let u = noise::unit(&mut self.state);
+        let v = noise::unit(&mut self.state);
         let r = (-2.0 * u.ln()).sqrt();
         let a = std::f64::consts::TAU * v;
         self.spare = Some((r * a.sin()) as f32);

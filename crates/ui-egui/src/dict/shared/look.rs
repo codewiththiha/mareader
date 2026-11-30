@@ -1,11 +1,11 @@
 //! The Dictionary's own parts: its search field, pickers, keys and cards.
 
-use super::Voice;
+use super::super::Voice;
 use crate::icons::Icon;
 use crate::read_aloud::{SAY, STOP_SAYING};
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Popup, PopupCloseBehavior, Rect,
@@ -33,7 +33,7 @@ pub struct Typed {
 }
 
 pub fn field(ui: &mut Ui, f: Field<'_>) -> Typed {
-    let res = widgets::input(f.text)
+    let res = shared::input(f.text)
         .id(f.id)
         .icon(Icon::Search)
         .hint(f.hint)
@@ -159,7 +159,7 @@ pub fn picker(
     };
     Popup::from_toggle_button_response(&r)
         .id(id)
-        .sense(crate::widgets::POPUP_SENSE)
+        .sense(crate::shared::POPUP_SENSE)
         .close_behavior(close)
         .align(RectAlign::BOTTOM_START)
         .gap(4.0)

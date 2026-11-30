@@ -11,9 +11,9 @@ use crate::dial_deck::{mode_icon, noise_label};
 use crate::gpu::Gpu;
 use crate::icons::Icon;
 use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle, PreviewStyle};
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::{Command, Independence};
 
 pub const WIDTH: f32 = 300.0;
@@ -116,7 +116,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             grain_group(ui, &mut a);
         });
     // Rows past the edge fade, so the cut reads as more to scroll.
-    widgets::scroll_fades(ui, &body, t.surface);
+    shared::scroll_fades(ui, &body, t.surface);
     if let Some(i) = &mut split {
         let top = ui.cursor().top();
         panes(ui, i, cx.texture);
@@ -178,7 +178,7 @@ fn dial(
         let named = name_box(ui, label);
         let gap = ui.spacing().item_spacing.x;
         ui.spacing_mut().slider_width = (ui.available_width() - VALUE_W - gap).max(40.0);
-        widgets::labelled(ui, named, |ui| {
+        shared::labelled(ui, named, |ui| {
             let slider = egui::Slider::new(value, lo..=hi).step_by(f64::from(step));
             ui.add(slider.show_value(false));
         });
@@ -192,7 +192,7 @@ fn presets_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mu
     let summary = picked.map_or("Unsaved look", |p| p.name.as_str());
     let mut save = false;
     let open = fold(ui, "presets", "Presets", summary, 0.0, |ui| {
-        save = widgets::small_icon_button(ui, Icon::Plus, "Save current look").clicked();
+        save = shared::small_icon_button(ui, Icon::Plus, "Save current look").clicked();
     });
     if save {
         start_draft(ui.ctx());
@@ -216,7 +216,7 @@ fn colour_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut
     ) {
         return;
     }
-    widgets::segments(ui, &mut a.base, &BaseMode::ALL, 4, |b| {
+    shared::segments(ui, &mut a.base, &BaseMode::ALL, 4, |b| {
         (Some(mode_icon(b)), b.label())
     });
     hue(ui, a);
@@ -235,7 +235,7 @@ fn texture_group(ui: &mut Ui, a: &mut Appearance) {
     if !fold(ui, "texture", "Page texture", &summary, 0.0, |_| {}) {
         return;
     }
-    widgets::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
+    shared::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
         (None, m.label())
     });
     if a.texture != TextureMode::None {
@@ -255,7 +255,7 @@ fn grain_group(ui: &mut Ui, a: &mut Appearance) {
     }
     let before = a.noise;
     let grain = [NoiseMode::Off, NoiseMode::Static, NoiseMode::Animated];
-    widgets::segments(ui, &mut a.noise, &grain, 3, |n| (None, noise_label(n)));
+    shared::segments(ui, &mut a.noise, &grain, 3, |n| (None, noise_label(n)));
     if a.noise != before && a.noise != NoiseMode::Off && a.noise_intensity == 0 {
         a.noise_intensity = INTENSITY_ON;
     }
@@ -288,7 +288,7 @@ fn pane_switch(ui: &mut Ui, title: &str, hint: &str, on: &mut bool) {
     ui.horizontal(|ui| {
         ui.label(title).on_hover_text(hint);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            widgets::switch(ui, on, title).on_hover_text(hint);
+            shared::switch(ui, on, title).on_hover_text(hint);
         });
     });
 }
@@ -405,7 +405,7 @@ fn slider<N: egui::emath::Numeric>(
         let named = name_box(ui, label);
         let gap = ui.spacing().item_spacing.x;
         ui.spacing_mut().slider_width = (ui.available_width() - VALUE_W - gap).max(40.0);
-        widgets::labelled(ui, named, |ui| {
+        shared::labelled(ui, named, |ui| {
             ui.add(egui::Slider::new(value, range).show_value(false));
         });
         value_box(ui, &format!("{:.0}%", value.to_f64()));
@@ -451,7 +451,7 @@ fn hue(ui: &mut Ui, a: &mut Appearance) {
     ui.horizontal(|ui| {
         let named = name_box(ui, "Hue");
         let width = ui.available_width() - VALUE_W - gap;
-        let strip = widgets::labelled(ui, named, |ui| hue_strip(ui, &mut a.tint_hue, width));
+        let strip = shared::labelled(ui, named, |ui| hue_strip(ui, &mut a.tint_hue, width));
         changed |= strip.changed();
         value_box(ui, &format!("{}°", a.tint_hue));
     });

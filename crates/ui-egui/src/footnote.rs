@@ -5,8 +5,8 @@ use mareader_pdf::Bounds;
 
 use crate::bubble::{Bubble, Side};
 use crate::selection::Sheet;
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 const WIDTH: f32 = 340.0;
 const PAD: i8 = 16;
@@ -67,7 +67,7 @@ fn card(ui: &mut Ui, note: &Footnote, cap: f32, t: &Tokens) -> Option<Press> {
     Frame::new().inner_margin(head).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if widgets::small_icon_button(ui, crate::icons::Icon::Close, "Close note").clicked()
+                if shared::small_icon_button(ui, crate::icons::Icon::Close, "Close note").clicked()
                 {
                     press = Some(Press::Close);
                 }

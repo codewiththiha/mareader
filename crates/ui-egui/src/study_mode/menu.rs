@@ -12,9 +12,9 @@ use mareader_study::mode::{Have, MAX_PAGES, Missing, Mode, Unit, check};
 use mareader_workspace::PaneId;
 
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 /// Why the AI tasks are off while a pane studies, in their heading.
 pub const KEEPS: &str = "Off while studying";
@@ -68,12 +68,12 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
         return Section::default();
     };
     let mut started = false;
-    widgets::menu_section(ui, Some(Icon::Levels), "Study");
+    shared::menu_section(ui, Some(Icon::Levels), "Study");
     let missing = check(look.mode, have).err();
     let mut on = running.is_some();
     let can = on || missing.is_none();
     let switch = ui.add_enabled_ui(can, |ui| {
-        widgets::menu_switch(ui, Icon::Levels, "Study mode", &mut on)
+        shared::menu_switch(ui, Icon::Levels, "Study mode", &mut on)
     });
     let switch = match missing.filter(|_| running.is_none()) {
         Some(why) => switch.inner.on_disabled_hover_text(why.reason()),
@@ -97,7 +97,7 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
     if let Some(was) = running {
         let mut mode = was;
         let modes = [Mode::Proactive, Mode::Reactive];
-        widgets::segments(ui, &mut mode, &modes, 2, |m| (None, name(m)));
+        shared::segments(ui, &mut mode, &modes, 2, |m| (None, name(m)));
         if mode != was {
             started = true;
             set(out, "study.mode.mode", &mode);
@@ -108,10 +108,10 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
             batch(ui, look.pages, out);
         }
     }
-    if look.tab && widgets::menu_row(ui, Icon::Settings, SETTINGS, None, false).clicked() {
+    if look.tab && shared::menu_row(ui, Icon::Settings, SETTINGS, None, false).clicked() {
         out.push(Sent::Engine(Command::OpenSettings(Tab::Study)));
     }
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     Section {
         running: running.is_some(),
         started,
@@ -123,7 +123,7 @@ fn unavailable(ui: &mut Ui, missing: Missing, out: &mut Commands) {
     let Some(fix) = missing.fix() else {
         return;
     };
-    if widgets::menu_row(ui, Icon::Settings, fix, None, false).clicked() {
+    if shared::menu_row(ui, Icon::Settings, fix, None, false).clicked() {
         let tab = match missing {
             Missing::Levels => Tab::Vocabulary,
             Missing::English | Missing::Cards | Missing::Judge => Tab::Ai,
@@ -143,7 +143,7 @@ fn batch(ui: &mut Ui, pages: u8, out: &mut Commands) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let mut n = f32::from(pages);
             let show = |v: f32| format!("{v:.0}");
-            widgets::stepper(ui, &mut n, 1.0..=most, 1.0, show, "pages per batch");
+            shared::stepper(ui, &mut n, 1.0..=most, 1.0, show, "pages per batch");
             let n = n.round().clamp(1.0, most) as u8;
             if n != pages {
                 set(out, "study.mode.pages", &n);

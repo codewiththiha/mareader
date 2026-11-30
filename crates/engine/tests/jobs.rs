@@ -1,5 +1,4 @@
 //! Headless tests for threaded engine controllers and session events.
-#![cfg(not(target_arch = "wasm32"))]
 
 use std::path::Path;
 use std::sync::Arc;

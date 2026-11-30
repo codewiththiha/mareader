@@ -11,8 +11,8 @@ use super::anim::{
     Act, FRAME_RATE, MAX_SPEED, Order, announce, current, entering, frame_index, ink_of, order,
     run_state, seed_cached_atlas, trigger_speed,
 };
+use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::widgets;
 
 fn dark_context() -> (Context, Tokens) {
     let ctx = Context::default();
@@ -199,7 +199,7 @@ fn selected_icon_button_animates_in_accent_tint() {
         };
         let mut out = ctx.run_ui(raw, |ui| {
             let _act = announce(ui, Act::Hover);
-            let resp = widgets::icon_button(ui, Icon::Pin, "Dock sidebar", true);
+            let resp = shared::icon_button(ui, Icon::Pin, "Dock sidebar", true);
             at = resp.rect.center();
         });
         if frame == 2 {
@@ -242,7 +242,7 @@ fn custom_override_icon_button_animates_in_custom_tint() {
         let mut out = ctx.run_ui(raw, |ui| {
             ui.scope(|ui| {
                 ui.visuals_mut().override_text_color = Some(tokens.danger);
-                let resp = widgets::icon_button(ui, Icon::Remove, "Remove", false);
+                let resp = shared::icon_button(ui, Icon::Remove, "Remove", false);
                 at = resp.rect.center();
             });
         });
@@ -288,7 +288,7 @@ fn rapid_clicks_restart_immediately_and_accelerate_to_cadence() {
             ..Default::default()
         };
         let mut out = ctx.run_ui(raw, |ui| {
-            let resp = widgets::icon_button(ui, Icon::ZoomIn, "Zoom in", false);
+            let resp = shared::icon_button(ui, Icon::ZoomIn, "Zoom in", false);
             at = resp.rect.center();
             let state = ui
                 .push_id(("icon-button", "Zoom in"), |ui| {

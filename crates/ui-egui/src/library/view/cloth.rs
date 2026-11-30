@@ -10,6 +10,7 @@ use egui::{
 use mareader_library::Book;
 
 use super::face::{across, clip, quad, rounded, shade};
+use crate::shared;
 use crate::theme::{self, Tokens};
 
 /// Cloth tones for books without art. Gilt type reads on each at 4.5:1.
@@ -157,12 +158,7 @@ fn title(p: &Painter, book: &Book, column: Rect, ink: Color32) -> f32 {
     };
     let mut job = LayoutJob::single_section(text.to_owned(), format);
     job.halign = Align::Center;
-    job.wrap = TextWrapping {
-        max_width: column.width(),
-        max_rows: 4,
-        break_anywhere: false,
-        overflow_character: Some('…'),
-    };
+    job.wrap = shared::wrap_elided(column.width(), 4, false);
     let laid = p.layout_job(job);
     let rect = laid.rect;
     let at = pos2(middle - rect.center().x, top - rect.top());

@@ -7,8 +7,8 @@ use mareader_engine::scripts::{Ask, Field};
 
 use crate::bubble::{Bubble, Side};
 use crate::selection::Sheet;
+use crate::shared;
 use crate::theme::Tokens;
-use crate::widgets;
 
 const WIDTH: f32 = 320.0;
 /// Characters of an alert shown in a toast.
@@ -48,8 +48,8 @@ pub fn edit(ctx: &Context, paged: &mut Paged, sheets: &[Sheet], room: Rect, t: &
     let mut done = false;
     let (card, ()) = bubble.show(ctx, t, |ui, _| {
         let input = match editing.field.multiline {
-            true => widgets::input_multiline(&mut editing.text).rows(4),
-            false => widgets::input(&mut editing.text),
+            true => shared::input_multiline(&mut editing.text).rows(4),
+            false => shared::input(&mut editing.text),
         };
         let response = input
             .hint(&editing.field.hint)

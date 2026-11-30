@@ -1,0 +1,104 @@
+//! Shared egui form controls: switches, steppers, choice grids, and combos.
+
+use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
+
+use crate::icons::Icon;
+use crate::theme::Tokens;
+
+use super::buttons::small_icon_button;
+
+pub(super) const SWITCH: Vec2 = vec2(36.0, 20.0);
+
+/// Stock selectable buttons, `cols` to a row, sharing the width.
+pub fn choices<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    value: &mut T,
+    all: &[T],
+    label: fn(T) -> &'static str,
+    cols: usize,
+) {
+    for row in all.chunks(cols) {
+        ui.columns(cols, |cols| {
+            for (ui, &v) in cols.iter_mut().zip(row) {
+                let button = egui::Button::selectable(*value == v, label(v));
+                if ui.add_sized([ui.available_width(), 28.0], button).clicked() {
+                    *value = v;
+                }
+            }
+        });
+    }
+}
+
+/// Minus, the value, plus; laid right to left, as rows place controls.
+pub fn stepper(
+    ui: &mut Ui,
+    value: &mut f32,
+    range: std::ops::RangeInclusive<f32>,
+    step: f32,
+    show: impl Fn(f32) -> String,
+    label: &str,
+) {
+    let (lo, hi) = (*range.start(), *range.end());
+    let up = ui.add_enabled_ui(*value < hi, |ui| {
+        small_icon_button(ui, Icon::Plus, &format!("More {label}"))
+    });
+    let shown = egui::Label::new(show(*value));
+    ui.add_sized([44.0, 24.0], shown);
+    let down = ui.add_enabled_ui(*value > lo, |ui| {
+        small_icon_button(ui, Icon::Minus, &format!("Less {label}"))
+    });
+    if up.inner.clicked() {
+        *value = ((*value / step).floor() * step + step).min(hi);
+    }
+    if down.inner.clicked() {
+        *value = ((*value / step).ceil() * step - step).max(lo);
+    }
+}
+
+/// An on/off switch; `label` names it for screen readers and tests.
+pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
+    let (rect, mut resp) = ui.allocate_exact_size(SWITCH, Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let (enabled, value) = (ui.is_enabled(), *on);
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, value, label)
+    });
+    paint_switch(ui, rect, &resp, value);
+    resp
+}
+
+pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
+    let t = Tokens::get(ui.ctx());
+    let how = ui.ctx().animate_bool_responsive(resp.id, on);
+    let mut track = t.track.lerp_to_gamma(t.accent, how);
+    if resp.hovered() {
+        track = track.lerp_to_gamma(t.ink, 0.08);
+    }
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(10), track);
+    let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, how);
+    let edge = Stroke::new(1.0, Color32::from_black_alpha(if t.dark { 0 } else { 28 }));
+    ui.painter()
+        .circle(pos2(x, rect.center().y), 8.0, Color32::WHITE, edge);
+}
+
+/// A dropdown with the Lucide chevron; every combo box starts here.
+#[allow(clippy::disallowed_methods)]
+pub fn combo(salt: impl egui::AsIdSalt) -> egui::ComboBox {
+    egui::ComboBox::from_id_salt(salt).icon(combo_chevron)
+}
+
+fn combo_chevron(ui: &Ui, rect: egui::Rect, visuals: &egui::style::WidgetVisuals, open: bool) {
+    let icon = if open {
+        Icon::ChevronUp
+    } else {
+        Icon::ChevronDown
+    };
+    let at = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(14.0));
+    icon.image(ui, 14.0)
+        .tint(visuals.fg_stroke.color)
+        .paint_at(ui, at);
+}

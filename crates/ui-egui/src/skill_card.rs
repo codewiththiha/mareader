@@ -13,7 +13,7 @@ use crate::documents::DocumentsView;
 use crate::icons::Icon;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::{motion, widgets, word_card};
+use crate::{motion, shared, word_card};
 
 mod indicators;
 
@@ -159,7 +159,7 @@ fn header(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                 },
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let close = widgets::icon_button(ui, Icon::Close, "Close", false);
+                let close = shared::icon_button(ui, Icon::Close, "Close", false);
                 if close.clicked() {
                     out.push(Sent::Engine(Command::Skill(Action::Close(ask.id))));
                 }
@@ -174,10 +174,10 @@ fn header(ui: &mut Ui, ask: &Ask, t: &Tokens, out: &mut Commands) {
                         }
                         (Some(_), mareader_engine::library::SaveStatus::Saved) => "Unpin answer",
                     };
-                    if widgets::icon_button(ui, Icon::Pin, label, ask.pinned.is_some()).clicked() {
+                    if shared::icon_button(ui, Icon::Pin, label, ask.pinned.is_some()).clicked() {
                         out.push(Sent::Engine(Command::Skill(Action::Pin(ask.id))));
                     }
-                    if widgets::icon_button(ui, Icon::Remove, "Remove answer", false).clicked() {
+                    if shared::icon_button(ui, Icon::Remove, "Remove answer", false).clicked() {
                         out.push(Sent::Engine(Command::Skill(Action::Remove(ask.id))));
                     }
                 }

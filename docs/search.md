@@ -102,7 +102,7 @@ in modals. egui moves focus and fakes clicks but draws no ring, so
   library's background and popups' own frames. Each senses clicks
   without `FOCUSABLE`.
 - **Menus.** Shift+F10 opens a focused card's or mark's right-click menu
-  under it, with its first row focused (`widgets::context_menu`). Enter
+  under it, with its first row focused (`shared::context_menu`). Enter
   or Space on a row closes the menu, as a click does.
 - **Library.** Enter opens a card, Shift+Enter starts picking, and Enter
   toggles while picking, as in mareader. The Library panel's shelves fold

@@ -20,9 +20,9 @@ use super::{
     top,
 };
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 /// The page's own label, which tests and the titlebar find it by.
 pub const TITLE: &str = "Notes";
@@ -123,7 +123,7 @@ pub(super) fn column(
         } else {
             ("No notes match", NONE_MATCH)
         };
-        widgets::panel_empty(ui, Some(Icon::Note), title, hint);
+        shared::panel_empty(ui, Some(Icon::Note), title, hint);
         return;
     }
     selection.toolbar(ui, t);
@@ -175,7 +175,7 @@ fn view_toggle(ui: &mut Ui, cards: &mut bool) {
     ui.horizontal(|ui| {
         let spacer = (ui.available_width() - 170.0).max(0.0);
         ui.add_space(spacer);
-        widgets::segments_of(ui, 36.0, cards, &[false, true], 2, |cards| match cards {
+        shared::segments_of(ui, 36.0, cards, &[false, true], 2, |cards| match cards {
             true => (Some(Icon::Grid), "Cards"),
             false => (Some(Icon::List), "List"),
         });
@@ -184,7 +184,7 @@ fn view_toggle(ui: &mut Ui, cards: &mut bool) {
 
 fn search(ui: &mut Ui, filter: &mut NotesFilter) {
     let width = SEARCH_W.min(ui.available_width());
-    widgets::input(&mut filter.text)
+    shared::input(&mut filter.text)
         .id(egui::Id::new("space-notes-search"))
         .icon(Icon::Search)
         .hint("Search quotes, notes and AI answers")

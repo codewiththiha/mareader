@@ -6,9 +6,9 @@ use mareader_library::{MarkId, Pen, Style};
 use mareader_settings::{HighlightSettings, Reserved};
 
 use super::bar::pen_icon;
+use crate::shared;
 use crate::theme::{Tokens, color};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::study::Action;
 
@@ -291,7 +291,7 @@ fn swatches(ui: &mut Ui, now: &Current, look: &HighlightSettings, t: &Tokens) ->
             };
             let enabled = kept.is_none();
             resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, enabled, on, &name));
-            widgets::tip(&resp, kept.unwrap_or(&name), None);
+            shared::tip(&resp, kept.unwrap_or(&name), None);
             if kept.is_none() {
                 let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                 if resp.clicked() {

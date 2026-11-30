@@ -11,15 +11,15 @@ use mareader_study::mode::Batch;
 use mareader_workspace::PaneId;
 
 use super::confirm::Ask;
-use super::controls::{self, Chip, Look};
 use super::flip_card::{self, Faces, Gesture};
 use super::rows;
+use super::shared::{Chip, Look, controls};
 use super::tight::{self, Fit};
 use super::{Cursor, Pane, rest, waiting};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 
 pub const KNOWN: &str = "I already know this";
 pub const START: &str = "Read now";
@@ -321,7 +321,7 @@ fn header(ui: &mut Ui, (open, left): (&Open, Option<f64>), cursor: &mut Cursor) 
     let resp = ui.interact(block, ui.id().with("deck-pages"), Sense::hover());
     let said = format!("The words before {}", open.batch.label());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
-    widgets::tip(&resp, &said, None);
+    shared::tip(&resp, &said, None);
     let mut right = row.right();
     let side = controls::BLOCK;
     if shuffled {
@@ -338,7 +338,7 @@ fn header(ui: &mut Ui, (open, left): (&Open, Option<f64>), cursor: &mut Cursor) 
         let resp = ui.interact(block, ui.id().with("deck-clock"), Sense::hover());
         let name = format!("{said} left");
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &name));
-        widgets::tip(&resp, LEFT_TIP, None);
+        shared::tip(&resp, LEFT_TIP, None);
     }
 }
 
@@ -383,7 +383,7 @@ fn shuffle(ui: &mut Ui, rect: Rect, t: &Tokens) -> egui::Response {
         painter.line_segment([p(8.0, to), p(5.0, to + 3.0)], stroke);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, SHUFFLE));
-    widgets::tip(&resp, SHUFFLE, None);
+    shared::tip(&resp, SHUFFLE, None);
     resp
 }
 

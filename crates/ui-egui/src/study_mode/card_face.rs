@@ -9,6 +9,7 @@ use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, pos2, vec2};
 
 use super::{Cards, Faces};
+use crate::shared;
 use crate::theme::{self, Tokens};
 
 /// The back's steps down: the meaning's size, the notes' change, the gap.
@@ -149,30 +150,13 @@ impl Cards {
 
     /// Soft edges where a long back's text runs on past `window`.
     fn fades(&self, window: Rect, scroll: f32, over: f32) -> Vec<Shape> {
-        let paper = self.t.surface;
-        let clear = paper.gamma_multiply(0.0);
-        let mut out = Vec::new();
-        let low = window.bottom() - FADE;
-        let edges = [
-            (scroll > 0.5, window.top(), FADE, paper, clear),
-            (scroll < over - 0.5, low, FADE, clear, paper),
-        ];
-        for (shown, y, reach, from, to) in edges {
-            if !shown {
-                continue;
-            }
-            let rect = Rect::from_min_size(pos2(window.left(), y), vec2(window.width(), reach));
-            let mut mesh = egui::Mesh::default();
-            let (low, high) = (rect.left_bottom(), rect.right_bottom());
-            let corners = [rect.left_top(), rect.right_top(), high, low];
-            for (i, p) in corners.into_iter().enumerate() {
-                mesh.colored_vertex(p, if i < 2 { from } else { to });
-            }
-            mesh.add_triangle(0, 1, 2);
-            mesh.add_triangle(0, 2, 3);
-            out.push(Shape::mesh(mesh));
-        }
-        out
+        shared::edge_fade_shapes(
+            window,
+            scroll > 0.5,
+            scroll < over - 0.5,
+            FADE,
+            self.t.surface,
+        )
     }
 
     /// The band top right; the time left top left, which card it is between

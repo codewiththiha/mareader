@@ -2,9 +2,9 @@
 
 use crate::icons::Icon;
 use crate::library::Organizer;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, LibraryDialog, Sent, UiCommand};
-use crate::widgets;
 use crate::z_order::{self, Tier};
 use egui::{
     Align2, Color32, CornerRadius, CursorIcon, DragAndDrop, FontId, FontSelection, Id, Key, Popup,
@@ -361,7 +361,7 @@ pub fn show(
     let head = library_heading(ui, cx, &t, out);
     if cx.model.is_empty() {
         let hint = "Books you add on the Library page appear here.";
-        widgets::panel_empty(ui, Some(Icon::Library), "Your library is empty", hint);
+        shared::panel_empty(ui, Some(Icon::Library), "Your library is empty", hint);
         return true;
     }
     let reading: Option<BookId> = cx
@@ -378,7 +378,7 @@ pub fn show(
     let area = ui.available_rect_before_wrap();
     // Under the rows: the library's menu, and the top level for drops.
     let back = ui.interact(area, Id::new("library-panel-back"), Sense::click());
-    widgets::context_menu(&back, |ui| library_menu(ui, cx.organizer, out));
+    shared::context_menu(&back, |ui| library_menu(ui, cx.organizer, out));
     let mut toggles = Vec::new();
     let mut spots: Vec<Spot> = Vec::new();
     let mut named: Option<(Named, String)> = None;
@@ -580,7 +580,7 @@ fn row_actions(
             )))));
         }
     }
-    widgets::context_menu(resp, |ui| row_menu(ui, line, model, named, out));
+    shared::context_menu(resp, |ui| row_menu(ui, line, model, named, out));
 }
 
 /// The menu on a shelf or book row.
@@ -598,17 +598,17 @@ fn row_menu(
 ) {
     let mut show_library = false;
     if let Line::Shelf { id, .. } = line {
-        if widgets::menu_row(ui, Icon::FolderPlus, "New shelf inside", None, false).clicked() {
+        if shared::menu_row(ui, Icon::FolderPlus, "New shelf inside", None, false).clicked() {
             let act = Action::Shelf(ShelfAction::NewIn(Some(*id)));
             send_and_close(ui, out, Command::Library(act));
         }
-        if widgets::menu_row(ui, Icon::Import, "Import books here…", None, false).clicked() {
+        if shared::menu_row(ui, Icon::Import, "Import books here…", None, false).clicked() {
             let cmd = UiCommand::LibraryDialog(LibraryDialog::Into(Some(*id)));
             send_and_close(ui, out, cmd);
         }
-        widgets::menu_rule(ui);
+        shared::menu_rule(ui);
     }
-    if widgets::menu_row(ui, Icon::Rename, "Rename", Some("F2"), false).clicked() {
+    if shared::menu_row(ui, Icon::Rename, "Rename", Some("F2"), false).clicked() {
         *named = Some((line.named(), line.name().to_owned()));
         ui.close();
     }
@@ -623,17 +623,17 @@ fn row_menu(
         };
         let label = format!("Take off “{shelf}”");
         if let Some(action) = off.onto(None, false)
-            && widgets::menu_row(ui, Icon::MoveUp, &label, None, false).clicked()
+            && shared::menu_row(ui, Icon::MoveUp, &label, None, false).clicked()
         {
             send_and_close(ui, out, Command::Library(action));
         }
     }
-    if widgets::menu_row(ui, Icon::Library, "Show in Library", None, false).clicked() {
+    if shared::menu_row(ui, Icon::Library, "Show in Library", None, false).clicked() {
         send_and_close(ui, out, Command::Library(Action::Reveal(line.item())));
         show_library = true;
     }
-    widgets::menu_rule(ui);
-    if widgets::menu_row_danger(ui, Icon::Remove, "Remove…").clicked() {
+    shared::menu_rule(ui);
+    if shared::menu_row_danger(ui, Icon::Remove, "Remove…").clicked() {
         let act = Action::Book(ask_remove(line.named()));
         send_and_close(ui, out, Command::Library(act));
     }
@@ -659,20 +659,20 @@ fn ask_remove(named: Named) -> BookAction {
 
 /// The library's menu: new shelf, imports, and the AI organizer.
 fn library_menu(ui: &mut Ui, organizer: Organizer<'_>, out: &mut Commands) {
-    widgets::menu_style(ui, widgets::MENU_W);
-    if widgets::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
+    shared::menu_style(ui, shared::MENU_W);
+    if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
         let act = Action::Shelf(ShelfAction::NewIn(None));
         send_and_close(ui, out, Command::Library(act));
     }
-    if widgets::menu_row(ui, Icon::Import, "Import books…", None, false).clicked() {
+    if shared::menu_row(ui, Icon::Import, "Import books…", None, false).clicked() {
         send_and_close(ui, out, UiCommand::LibraryDialog(LibraryDialog::Into(None)));
     }
-    if widgets::menu_row(ui, Icon::Folder, "Import a folder…", None, false).clicked() {
+    if shared::menu_row(ui, Icon::Folder, "Import a folder…", None, false).clicked() {
         send_and_close(ui, out, UiCommand::LibraryDialog(LibraryDialog::Folder));
     }
-    widgets::menu_rule(ui);
+    shared::menu_rule(ui);
     crate::library::organize_rows(ui, organizer, out);
-    widgets::close_on_key(ui);
+    shared::close_on_key(ui);
 }
 
 /// The Library heading: its count, and a button for the library's menu.
@@ -706,9 +706,9 @@ fn library_heading(ui: &mut Ui, cx: &PanelContext<'_>, t: &Tokens, out: &mut Com
     let resp = resp.on_hover_text("New shelf, import or organize");
     Popup::from_toggle_button_response(&resp)
         .id(id)
-        .sense(widgets::POPUP_SENSE)
+        .sense(shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .width(widgets::MENU_W)
+        .width(shared::MENU_W)
         .gap(4.0)
         .show(|ui| library_menu(ui, cx.organizer, out));
     rect

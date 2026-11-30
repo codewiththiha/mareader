@@ -11,9 +11,9 @@ use super::{
 };
 use crate::dict::{count, megabytes};
 use crate::icons::Icon;
+use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::widgets;
 use mareader_engine::command::Command;
 use mareader_engine::dict::{Action, Download, Service as DictService};
 
@@ -156,7 +156,7 @@ fn ai_row(ui: &mut Ui, lang: &str, out: &mut Commands) {
         ui.spacing_mut().item_spacing.x = 6.0;
         let label = if asked { "Clear for good" } else { "Clear" };
         let r = ui.button(RichText::new(label).color(t.danger));
-        widgets::name(&r, &format!("{label}: {name}"));
+        shared::name(&r, &format!("{label}: {name}"));
         if r.clicked() {
             if asked {
                 let clear = Action::Clear(lang.to_owned());
