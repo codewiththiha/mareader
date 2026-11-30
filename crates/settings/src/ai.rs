@@ -84,9 +84,9 @@ impl Provider {
     /// The model when none is set; empty asks the server for its first.
     pub fn default_model(self) -> &'static str {
         match self {
-            Self::OpenAi => "gpt-4.1-mini",
+            Self::OpenAi => "gpt-6-luna",
             Self::Gemini => "gemini-2.5-flash",
-            Self::OpenRouter => "openai/gpt-4.1-mini",
+            Self::OpenRouter => "openai/gpt-6-luna",
             _ => "",
         }
     }
