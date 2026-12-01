@@ -1,5 +1,7 @@
 # Showcase books
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../epub.md`](../epub.md) · [`../pdf.md`](../pdf.md) · [`../verification.md`](../verification.md)
+
 These real public-domain books are used in the README's reader examples. The
 EPUBs retain their Project Gutenberg notices; the Chinese sample adds vertical
 writing styles without replacing its source notices.

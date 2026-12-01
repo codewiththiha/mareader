@@ -1,5 +1,7 @@
 # Thumbnails: picking pages
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`page-ai.md`](page-ai.md) · [`study-mode.md`](study-mode.md) · [`pdf.md`](pdf.md) · [`epub.md`](epub.md)
+
 The sidebar's thumbnails do more than jump. Pages picked there can be
 copied, given to page AI as groups, or made into a word list of their
 hard words.

@@ -1,5 +1,7 @@
 # Rebuilding mareader's features
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`adr/0005-functional-parity.md`](adr/0005-functional-parity.md) · [`../ROADMAP.md`](../ROADMAP.md) · [`architecture.md`](architecture.md) · [`development.md`](development.md)
+
 > **Status:** living map · **Last updated:** 2026-11-15
 
 mareader (`../mareader`, read-only) is the specification of *what* the app does:

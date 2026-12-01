@@ -1,5 +1,7 @@
 # ADR 0002: EPUB via rbook + an XHTML subset + parley
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../epub.md`](../epub.md) · [`../epub-layout.md`](../epub-layout.md) · [`../architecture.md`](../architecture.md)
+
 - **Status:** accepted; parley confirmed by the owner, 2026-10-13. The M4 spike
   answers the open questions below, not the choice
 - **Context:** EPUB replaces txt/md. mareader's text formats give full

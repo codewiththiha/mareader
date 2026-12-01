@@ -1,5 +1,7 @@
 # Sync: design
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`library.md`](library.md) · [`library/ingestion-and-covers.md`](library/ingestion-and-covers.md) · [`study.md`](study.md)
+
 > **Status:** optional future feature; database groundwork is in place · **Last updated:** 2026-11-15
 
 mareader has no sync. mareader2 will sync one library across machines

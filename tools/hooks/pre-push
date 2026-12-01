@@ -7,6 +7,7 @@ changed=$(git diff --name-only --diff-filter=AM "$base" -- \
   'tools/hooks/pre-push' ':!vendor/**')
 cargo fmt --all --check
 python3 tools/shape_check.py --dups
+python3 tools/doc_check.py
 if [ -n "$changed" ]; then
   # shellcheck disable=SC2086
   python3 tools/comment_check.py $changed

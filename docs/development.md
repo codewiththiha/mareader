@@ -1,5 +1,7 @@
 # Developing Mareader
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`guides/ci-and-commits.md`](guides/ci-and-commits.md) · [`guides/shape-and-tests.md`](guides/shape-and-tests.md) · [`reuse.md`](reuse.md) · [`architecture.md`](architecture.md)
+
 Contributor guide for building, testing, adding commands, and visually verifying
 Mareader. Binding engineering rules live in [`AGENTS.md`](../AGENTS.md); if
 the two disagree, `AGENTS.md` wins.
@@ -53,6 +55,7 @@ cargo xtask unsafe                          # audited unsafe allowlist check
 cargo xtask comments                        # comment rule on changed files
 cargo xtask ci                              # full workspace verification sweep
 python3 tools/shape_check.py --dups         # duplicate body gate + >800 prod-line modularity review (--review lists all)
+python3 tools/doc_check.py                  # lean doc caps (<=150 entry/guides, <=400 specs) + cross-link check
 python3 tools/commit_check.py --install     # install commit-msg length hook (once per clone)
 python3 tools/ci.py mode                    # detect local, cache or ci verification mode
 python3 tools/ci.py watch                   # quick CI verdict on pushed branch head

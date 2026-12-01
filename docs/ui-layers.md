@@ -1,5 +1,7 @@
 # UI Layering (Z-Order)
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`design.md`](design.md) · [`guides/ui-and-resources.md`](guides/ui-and-resources.md) · [`reuse.md`](reuse.md) · [`architecture.md`](architecture.md)
+
 > **Status:** enforced (`crates/ui-egui/src/z_order.rs`, `cargo xtask z-order`) · **Last updated:** 2026-11-15
 
 Every floating surface in `crates/ui-egui` declares a semantic `z_order::Tier`

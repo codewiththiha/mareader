@@ -1,5 +1,7 @@
 # Roadmap
 
+> **Index:** [`AGENTS.md`](AGENTS.md) · [`CLAUDE.md`](CLAUDE.md) · [`Docs map`](docs/README.md) · [`docs/porting.md`](docs/porting.md)
+
 **Status:** Core reader, library, study tools, neural read-aloud, installers
 (`v0.0.7`), and the engine-first architecture (ADR 0007) are complete.
 Cross-device library sync (`docs/sync.md`) remains optional future work.

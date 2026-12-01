@@ -1,5 +1,7 @@
 # ADR 0007: engine-first architecture
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../architecture.md`](../architecture.md) · [`../development.md`](../development.md) · [`0006-one-document-many-views.md`](0006-one-document-many-views.md)
+
 - **Status:** accepted, 2026-11-15
 - **Context:** By v0.0.5 the workspace already kept its low-level domain crates
   (L0–L3) free of egui, yet application behaviour (settings mutations, pane

@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import doc_check
+
 DUP_MIN, ADVISORY_PROD_LINES = 5, 800
 FN = re.compile(
     r'^[ \t]*(?:pub(?:\([a-z:]+\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)',
@@ -116,7 +118,7 @@ def main() -> int:
         'the same function body lives in: ' + ', '.join(sorted(found))
         for found in bodies.values()
         if len(found) > 1
-    ]
+    ] + doc_check.check(ROOT)
     for line in sorted(errors):
         print(line)
     note = f' ({len(large)} > {ADVISORY_PROD_LINES} prod lines; --review lists all)'

@@ -1,5 +1,7 @@
 # Selection AI: skills on a selection or a page
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`assist.md`](assist.md) · [`page-ai.md`](page-ai.md) · [`study.md`](study.md) · [`study-mode.md`](study-mode.md)
+
 Selecting text shows the fixed narrow selection menu. Common actions sit
 nearest the selected text: below the skills when the menu is above it, and
 above the skills when the menu is below it. The menu fits within the pane

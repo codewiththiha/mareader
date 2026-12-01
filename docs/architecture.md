@@ -1,5 +1,7 @@
 # Architecture
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`adr/0007-engine-first.md`](adr/0007-engine-first.md) · [`reuse.md`](reuse.md) · [`ui-layers.md`](ui-layers.md) · [`development.md`](development.md)
+
 > **Status:** engine-first · **Last updated:** 2026-11-15
 
 mareader2 delivers what mareader does (the same features, the same reading

@@ -1,5 +1,7 @@
 # ADR 0001: native egui + wgpu, one process
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../architecture.md`](../architecture.md) · [`0003-pages-are-textures.md`](0003-pages-are-textures.md) · [`0007-engine-first.md`](0007-engine-first.md)
+
 - **Status:** accepted, 2026-10-13
 - **Context:** mareader is Tauri + Leptos/WASM + pdf.js. Each pane is an iframe
   with its own JS realm and WASM instance, which isolates memory per pane. The

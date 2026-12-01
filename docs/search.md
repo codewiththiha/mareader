@@ -1,5 +1,7 @@
 # Search and keyboard
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`pdf.md`](pdf.md) · [`epub.md`](epub.md) · [`library/shelves-and-search.md`](library/shelves-and-search.md) · [`design/chrome-and-overlays.md`](design/chrome-and-overlays.md)
+
 Finding text in the open document, then running the reader from the
 keyboard alone. The parity entries are `search.document`,
 `search.lazy-index`, `a11y.keyboard-only` and `pdf.auto-scroll` in

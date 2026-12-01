@@ -1,5 +1,7 @@
 # Packaging and opening files from the system
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`release-notes.md`](release-notes.md) · [`verification.md`](verification.md) · [`assist.md`](assist.md)
+
 Mareader opens a PDF from the system file manager (Finder, Explorer, a
 Linux file manager) the way mareader did: as the registered PDF viewer,
 reusing the window that is already running.

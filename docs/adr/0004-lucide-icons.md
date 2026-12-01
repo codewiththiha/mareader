@@ -1,5 +1,7 @@
 # ADR 0004: generated Lucide geometry behind the icon facade
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../design.md`](../design.md) · [`../animation-performance.md`](../animation-performance.md)
+
 - **Status:** accepted, 2026-10-13; amended, 2026-11-07
 - **Context:** Mareader needs a consistent, openly licensed icon set, semantic
   names in UI code, exact resting-to-animation continuity and an idle path that

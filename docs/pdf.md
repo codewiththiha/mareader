@@ -1,5 +1,7 @@
 # PDF files
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`adr/0003-pages-are-textures.md`](adr/0003-pages-are-textures.md) · [`architecture.md`](architecture.md) · [`search.md`](search.md) · [`thumbnails.md`](thumbnails.md) · [`memory.md`](memory.md)
+
 How mareader2 treats PDFs that are odd, broken or locked.
 
 ## Opening: what can go wrong (2026-10-16)

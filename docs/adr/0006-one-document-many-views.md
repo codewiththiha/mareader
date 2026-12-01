@@ -1,5 +1,7 @@
 # ADR 0006: one document, many views
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../architecture.md`](../architecture.md) · [`../memory.md`](../memory.md) · [`0007-engine-first.md`](0007-engine-first.md)
+
 - **Status:** accepted, 2026-10-13
 - **Context:** In mareader each pane is an iframe with its own JS realm and
   WASM instance. That isolation existed because a browser realm's memory

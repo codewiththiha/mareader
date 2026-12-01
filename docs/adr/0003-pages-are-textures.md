@@ -1,5 +1,7 @@
 # ADR 0003: every page is a texture; one GPU pass applies the look
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../architecture.md`](../architecture.md) · [`../pdf.md`](../pdf.md) · [`../epub.md`](../epub.md) · [`../memory.md`](../memory.md)
+
 - **Status:** accepted, 2026-10-13
 - **Context:** mareader recolours PDF pages with a CSS filter chain and
   `mix-blend-mode`, overlays textures and grain with CSS, and recolours text pages

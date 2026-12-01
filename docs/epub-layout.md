@@ -1,5 +1,7 @@
 # EPUB layout: the book's own design
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`epub.md`](epub.md) · [`epub-support.md`](epub-support.md) · [`epub/scripts-and-media.md`](epub/scripts-and-media.md) · [`memory.md`](memory.md)
+
 Designed pages (colour plates, character pages, title pages, boxed notes)
 are drawn as the book lays them out: its grids, boxes, rules, type sizes,
 spacing and embedded fonts. Prose chapters keep the book's type (sizes,

@@ -1,5 +1,7 @@
 # Shared code
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`guides/shape-and-tests.md`](guides/shape-and-tests.md) · [`guides/ui-and-resources.md`](guides/ui-and-resources.md) · [`architecture.md`](architecture.md) · [`design.md`](design.md) · [`ui-layers.md`](ui-layers.md)
+
 Search this index and the code before introducing a new helper. Every new
 cross-module helper or test fixture belongs in the lowest owning module below
 and gets a line here in the same commit:

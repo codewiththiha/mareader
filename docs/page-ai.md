@@ -1,5 +1,7 @@
 # Page AI: summarize, translate, simplify
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`assist.md`](assist.md) · [`selection-ai.md`](selection-ai.md) · [`thumbnails.md`](thumbnails.md) · [`study-mode.md`](study-mode.md)
+
 A right-click on a page offers three tasks that act on that whole page:
 **Summarize**, **Translate** and **Simplify** (plain English, about B1).
 The result covers the page, and the page itself is one click away. The

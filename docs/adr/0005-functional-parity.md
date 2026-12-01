@@ -1,5 +1,7 @@
 # ADR 0005: Functional parity, native architecture
 
+> **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Related:** [`../porting.md`](../porting.md) · [`../design.md`](../design.md) · [`../architecture.md`](../architecture.md)
+
 - **Status:** accepted (owner), 2026-10-13
 - **Context:** mareader2 began by matching mareader value for value: CSS sizes,
   timings and even quirks such as the sepia tint turning the chrome magenta.

@@ -1,5 +1,7 @@
 # Release notes and in-app updates
 
+> **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`guides/ci-and-commits.md`](guides/ci-and-commits.md) · [`packaging.md`](packaging.md) · [`../ROADMAP.md`](../ROADMAP.md)
+
 Every tagged release (`v<version>`) reads its GitHub Release body from
 `docs/releases/v<version>.md` (`.github/workflows/installers.yml`). That file
 serves two audiences:

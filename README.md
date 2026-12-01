@@ -105,6 +105,7 @@ cargo test --workspace                  # run all workspace tests
 
 ## Developer guides
 
+- [Documentation map](docs/README.md)
 - [Development](docs/development.md)
 - [Architecture](docs/architecture.md)
 - [Contributor rules](AGENTS.md)
