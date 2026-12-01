@@ -143,8 +143,24 @@ records the engine-first decision.
 - **Split by responsibility, not line count:** Separate distinct concerns
   (types/models, state/session rules, I/O and persistence, format parsing, and
   UI components) into focused modules once a module takes on more than one job.
-- **Keep cohesive units intact:** Do not split a single cohesive module or a
-  module's unit tests across multiple locations solely to satisfy a line count.
+  Agents copy the nearest file's shape: before adding a new responsibility,
+  place it in a focused module under its domain folder rather than appending
+  unrelated logic to an open facade (`app.rs`, `lib.rs`, `mod.rs`).
+- **800-line modularity review (advisory, non-blocking):** `python3
+  tools/shape_check.py --dups` (run locally, in `pre-push`, and in CI) prints a
+  `[MODULARITY REVIEW]` notice whenever a touched `src/` file exceeds **800
+  production lines** (inline `#[cfg(test)] mod tests` is excluded so thorough
+  unit tests are never penalized; `--review` lists all repo-wide files). When a
+  file crosses 800 production lines, stop and inspect its responsibilities:
+  - **Cohesive single purpose → keep intact:** Keep adding code in place when
+    the file serves one cohesive job (e.g., a parser or phonetic table) and
+    splitting would leak private state via `pub(super)` or break unit-test
+    locality.
+  - **Mixed purposes → split code AND its unit tests together:** Extract a
+    self-contained responsibility into `foo/<concern>.rs` **along with the unit
+    tests for `<concern>`** in `<concern>.rs`'s own inline `#[cfg(test)] mod
+    tests`. Never evict unit tests alone to shrink a file, and never chop
+    arbitrary trailing lines into an overflow shard.
 - **Plan module layout first:** Before writing multi-file features, outline the
   module tree, crate-layer placement (`L0..L7`), and public interfaces upfront
   so logic is decomposed cleanly rather than dumped into one file.
@@ -382,6 +398,7 @@ cargo xtask layers && cargo xtask wasm && cargo xtask trapped
 cargo xtask ui-commands --check && cargo xtask panel-commands && cargo xtask z-order
 cargo xtask parity && cargo xtask assets
 cargo xtask comments
+python3 tools/shape_check.py --dups
 ```
 
 Scope local builds and tests to the crates you touched, under a `timeout`.
@@ -478,8 +495,9 @@ source /home/user/.cache/env.sh     # in every new shell, before any cargo comma
 
 ### CI mode
 
-Compile nothing locally. Run the cheap checks: `comment_check`,
-`commit_check` and `cargo fmt --check` if rustfmt is installed. Then push,
+Compile nothing locally. Run the cheap checks: `shape_check.py --dups`,
+`comment_check`, `commit_check` and `cargo fmt --check` if rustfmt is
+installed. Then push,
 `watch`, and fix; at the end, run `final`. Take screenshots with
 `python3 tools/ci.py shots`, never with a local wasm build and browser.
 

@@ -52,7 +52,7 @@ cargo xtask assets                          # ATTRIBUTION.toml verification
 cargo xtask unsafe                          # audited unsafe allowlist check
 cargo xtask comments                        # comment rule on changed files
 cargo xtask ci                              # full workspace verification sweep
-python3 tools/shape_check.py --dups         # duplicate function body check across prod & tests
+python3 tools/shape_check.py --dups         # duplicate body gate + >800 prod-line modularity review (--review lists all)
 python3 tools/commit_check.py --install     # install commit-msg length hook (once per clone)
 python3 tools/ci.py mode                    # detect local, cache or ci verification mode
 python3 tools/ci.py watch                   # quick CI verdict on pushed branch head
