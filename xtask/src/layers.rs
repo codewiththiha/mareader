@@ -29,6 +29,7 @@ pub const TABLE: &[(&str, Layer)] = &[
     ("dict", Layer::Core(1)),
     ("cefr", Layer::Core(1)),
     ("epub", Layer::Core(2)),
+    ("comic", Layer::Core(2)),
     ("settings", Layer::Core(2)),
     ("session", Layer::Core(3)),
     ("assist", Layer::Core(3)),

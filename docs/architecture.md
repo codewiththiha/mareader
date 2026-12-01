@@ -46,6 +46,7 @@ the right place.
 | L1 | `dict` | **exists** | dictionary packs: download with mirrors and resume, parquet → SQLite, card lookups, search, bridges through English; the app's one table of languages; downloads and lookups need the desktop |
 | L1 | `cefr` | **exists** | word levels: the CEFR dataset (download, parquet → SQLite), which words of a text are hard, a clicked word's role from the tagger; downloads and answers need the desktop |
 | L2 | `epub` | **exists** | rbook container, spine, ToC, XHTML+CSS subset → `reflow` blocks |
+| L2 | `comic` | **exists** | CBZ (ZIP) and CB7 (7-Zip) comic archives: streaming handles, progressive sizing, solid-block and frame caches, tiles, `ComicInfo.xml` |
 | L2 | `settings` | **exists** | the persisted schema, defaults, ranges and migration |
 | L3 | `session` | **exists** | open documents shared by panes, the tile cache, the job scheduler |
 | L3 | `assist` | **exists** | AI tasks and their prompts, the providers behind one `Backend` seam, API keys (`docs/assist.md`); desktop only, the one exception to rule 3, listed in `xtask/src/wasm.rs` `EXEMPT` with its reason |
