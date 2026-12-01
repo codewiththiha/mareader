@@ -4,13 +4,57 @@ use egui::{Align2, Color32, FontId, Sense, Ui, vec2};
 use mareader_appearance::Rgb;
 use mareader_settings::{HighlightSettings, Pen, PickColor, Reserved};
 
-use super::{choice_row, divider, group, row, section, section_help};
+use super::{
+    choice_row, choices, disclosure_with, divider, folded, group, row, section, section_help,
+};
 use crate::shared;
 use crate::study::marks::pen_area;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
+
+/// Which non-highlighter tool owns a reserved mark look.
+#[derive(Clone, Copy)]
+pub(super) enum ReservedKind {
+    Ai,
+    Cefr,
+    Note,
+}
+
+impl ReservedKind {
+    fn swatch_name(self) -> &'static str {
+        match self {
+            Self::Ai => "AI",
+            Self::Cefr => "Shading",
+            Self::Note => "Notes",
+        }
+    }
+
+    fn get(self, h: &HighlightSettings) -> Reserved {
+        match self {
+            Self::Ai => h.ai,
+            Self::Cefr => h.cefr,
+            Self::Note => h.note,
+        }
+    }
+
+    fn set(self, h: &mut HighlightSettings, value: Reserved) {
+        match self {
+            Self::Ai => h.ai = value,
+            Self::Cefr => h.cefr = value,
+            Self::Note => h.note = value,
+        }
+    }
+
+    fn others(self, h: &HighlightSettings) -> [Reserved; 2] {
+        match self {
+            Self::Ai => [h.cefr, h.note],
+            Self::Cefr => [h.ai, h.note],
+            Self::Note => [h.ai, h.cefr],
+        }
+    }
+}
 
 /// The looks kept off the pens that are in use now.
 #[derive(Clone, Copy, Debug, Default)]
@@ -19,8 +63,6 @@ pub struct Marks {
     pub ai: bool,
     /// The word levels are in, so words can be shaded.
     pub shading: bool,
-    /// A model could judge recalls, so Reactive study mode marks words.
-    pub recall: bool,
 }
 
 pub fn tab(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut Commands) {
@@ -77,11 +119,8 @@ pub fn tab(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut Comma
     other_marks(ui, h, marks, out);
 }
 
-/// The AI's and the shading's looks, each set in its own tab.
-fn other_marks(ui: &mut Ui, h: &HighlightSettings, marks: Marks, out: &mut Commands) {
-    if !marks.ai && !marks.shading {
-        return;
-    }
+/// AI and shading link to their tabs; Notes unfolds in place.
+fn other_marks(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut Commands) {
     section_help(
         ui,
         "Other marks",
@@ -92,32 +131,81 @@ fn other_marks(ui: &mut Ui, h: &HighlightSettings, marks: Marks, out: &mut Comma
     );
     group(ui, |ui| {
         if marks.ai {
+            let ai = ReservedKind::Ai.get(h);
             let hint = "Words the AI Dictionary explained";
             row(ui, "AI Dictionary", hint, |ui| {
                 change(ui, ("Change in AI", Tab::Ai), out);
-                preview(ui, h.ai.pen, h.ai.color, h.opacity);
+                preview(ui, ai.pen, ai.color, h.opacity);
             });
-        }
-        if marks.ai && marks.shading {
             divider(ui);
         }
         if marks.shading {
+            let cefr = ReservedKind::Cefr.get(h);
             let hint = "Words above your level, while shading is on";
             row(ui, "Vocabulary shading", hint, |ui| {
                 change(ui, ("Change in Vocabulary", Tab::Vocabulary), out);
-                preview(ui, h.cefr.pen, h.cefr.color, h.opacity);
+                preview(ui, cefr.pen, cefr.color, h.opacity);
             });
-            if marks.recall {
-                divider(ui);
-                let hint = "Words recalled in Reactive study mode: solved, then missed";
-                row(ui, "Study recall", hint, |ui| {
-                    change(ui, ("Study mode", Tab::Study), out);
-                    preview(ui, h.missed.pen, h.missed.color, h.opacity);
-                    preview(ui, h.solved.pen, h.solved.color, h.opacity);
-                });
-            }
+            divider(ui);
+        }
+        let note = ReservedKind::Note.get(h);
+        let opacity = h.opacity;
+        let open = disclosure_with(
+            ui,
+            "Notes",
+            "Passages where you wrote a note",
+            false,
+            |ui| {
+                preview(ui, note.pen, note.color, opacity);
+            },
+        );
+        if open {
+            divider(ui);
+            folded(ui, |ui| {
+                reserved_rows(
+                    ui,
+                    h,
+                    ReservedKind::Note,
+                    "How noted passages are marked",
+                    false,
+                );
+            });
         }
     });
+}
+
+/// Shared Mark and Colour rows for a reserved mark look.
+pub(super) fn reserved_rows(
+    ui: &mut Ui,
+    h: &mut HighlightSettings,
+    kind: ReservedKind,
+    mark_hint: &str,
+    show_preview: bool,
+) {
+    let mut current = kind.get(h);
+    let opacity = h.opacity;
+    row(ui, "Mark", mark_hint, |ui| {
+        choices(ui, &mut current.pen, &Pen::ALL, Pen::label);
+        if show_preview {
+            preview(ui, current.pen, current.color, opacity);
+        }
+    });
+    divider(ui);
+    let taken = h.color(current.pen);
+    let others = kind.others(h);
+    let hint = "A pen's own colour and other reserved looks can't be used";
+    row(ui, "Colour", hint, |ui| {
+        let kept = "Kept for a pen or another tool's mark";
+        let free = |color| {
+            let wanted = Reserved {
+                pen: current.pen,
+                color,
+            };
+            color != taken && !others.contains(&wanted)
+        };
+        palette(ui, (kind.swatch_name(), kept), &mut current.color, free);
+    });
+    kind.set(h, current);
 }
 
 /// A link to the tab where a mark's look is set.
@@ -138,7 +226,7 @@ fn pen_row(ui: &mut Ui, h: &mut HighlightSettings, pen: Pen) {
         let free = |c: Rgb| !reserved.contains(&Reserved { pen, color: c });
         palette(
             ui,
-            (pen.label(), "Kept for AI, shading or study marks"),
+            (pen.label(), "Kept for AI, shading or notes"),
             &mut color,
             free,
         );
@@ -169,12 +257,7 @@ pub(super) fn preview(ui: &mut Ui, pen: Pen, color: Rgb, opacity: f32) {
 }
 
 /// The palette as dots, laid right to left; kept ones can't be picked.
-pub(super) fn palette(
-    ui: &mut Ui,
-    (name, kept): (&str, &str),
-    value: &mut Rgb,
-    free: impl Fn(Rgb) -> bool,
-) {
+fn palette(ui: &mut Ui, (name, kept): (&str, &str), value: &mut Rgb, free: impl Fn(Rgb) -> bool) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut custom = *value;
     if shared::custom_color_button(ui, &mut custom) && custom != *value && free(custom) {

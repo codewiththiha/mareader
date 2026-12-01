@@ -7,7 +7,7 @@ use mareader_settings::{
     Provider, SummaryStyle, TaskId,
 };
 
-use super::highlights::{palette, preview};
+use super::highlights::{ReservedKind, preview, reserved_rows};
 use super::{
     ROW_H, cards_picker, choices, divider, group, language_picker, note, preset_picker, row,
     section, section_help,
@@ -237,19 +237,14 @@ fn dictionary_row(
 
 /// The AI's pen, colour and card room; highlights then can't take them.
 fn look_rows(ui: &mut Ui, h: &mut HighlightSettings, gloss: &mut GlossSettings) {
-    let mut ai = h.ai;
     divider(ui);
-    row(ui, "Mark", "How its words are marked on the page", |ui| {
-        choices(ui, &mut ai.pen, &Pen::ALL, Pen::label);
-    });
-    divider(ui);
-    let taken = h.color(ai.pen);
-    row(ui, "Colour", "A pen's own colour can't be used", |ui| {
-        let kept = "This pen's own colour for highlights";
-        palette(ui, ("AI", kept), &mut ai.color, |c| c != taken);
-    });
-    // A new pen may meet that pen's own colour; settings move the pen.
-    h.ai = ai;
+    reserved_rows(
+        ui,
+        h,
+        ReservedKind::Ai,
+        "How its words are marked on the page",
+        false,
+    );
     divider(ui);
     row(ui, "Card spacing", "How roomy the word card is", |ui| {
         let all = [GlossDensity::Compact, GlossDensity::Comfortable];

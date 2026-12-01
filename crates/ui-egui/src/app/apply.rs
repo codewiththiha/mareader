@@ -395,7 +395,12 @@ impl MareaderApp {
                 .library_model()
                 .marks(book)
                 .into_iter()
-                .find(|m| m.kind == mareader_library::MarkKind::Highlight && m.spot == *spot)
+                .find(|m| {
+                    matches!(
+                        m.kind,
+                        mareader_library::MarkKind::Highlight | mareader_library::MarkKind::Note
+                    ) && m.spot == *spot
+                })
                 .map(|m| m.id)
         });
         self.ui.find.close();

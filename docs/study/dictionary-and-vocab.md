@@ -258,7 +258,7 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
 - **Reactive.** Read freely; hard words stay shaded. A click on one asks
   what it means here. The AI judges the answer in any language, with three
   tries, a hint after a miss, and *I don't know* for the meaning. A
-  recalled word is underlined green when solved and red when missed.
+  recalled word drops its vocabulary shading without adding a highlight.
 - **While studying,** Explain, Look up and the page AI are off in that
   pane, and shading hides in Proactive mode unless *Shade hard words while
   reading* is on.

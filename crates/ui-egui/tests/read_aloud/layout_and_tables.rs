@@ -162,10 +162,18 @@ fn the_player_wears_its_own_panes_look_and_the_windows_when_away() {
     assert_eq!(aloud.colours(), Some(own(&h, pane)), "its book's look");
     replace_book(&mut h);
     h.run_steps(30);
-    let away = h.state().read_aloud().colours();
-    assert!(
-        away.is_some() && away != Some(own(&h, pane)),
-        "the window's"
+    assert_eq!(
+        h.state().read_aloud().colours(),
+        Some(own(&h, pane)),
+        "still resting on that pane"
+    );
+    let to_lib = Command::ShowRoute(mareader_engine::route::Route::Library);
+    h.state_mut().queue(Sent::Engine(to_lib));
+    h.run_steps(30);
+    assert_eq!(
+        h.state().read_aloud().colours(),
+        Some(window),
+        "the window's when away from the reader"
     );
 }
 

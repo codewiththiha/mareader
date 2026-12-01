@@ -41,10 +41,10 @@ never hides the words being restyled.
 - **Colours.** The pen's own colour comes first, then the palette. The
   colour shown is ringed. Choosing the pen's own colour stores none, so the
   highlight follows the pen if Settings change it later.
-- **Reserved looks.** A pen and colour pair kept for AI marks or CEFR
-  shading is shown struck out and can't be chosen; its tooltip says what
-  keeps it. A new pen keeps the colour unless that pair is reserved; then
-  it takes the pen's own colour.
+- **Reserved looks.** A pen and colour pair kept for AI marks, CEFR
+  shading, or standalone notes is shown struck out and can't be chosen; its
+  tooltip says what keeps it. A new pen keeps the colour unless that pair
+  is reserved; then it takes the pen's own colour.
 - AI marks keep the AI's look: their menu has no pens or colours.
 - The look is a stamped field of the mark (`style`), so the latest restyle
   wins when libraries merge.

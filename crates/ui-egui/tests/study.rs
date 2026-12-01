@@ -445,8 +445,24 @@ fn marks_kept_off_the_pens_show_only_while_in_use() {
     h.state_mut()
         .queue(Sent::Engine(Command::OpenSettings(Tab::Highlights)));
     h.run();
-    // No model answers and no word levels are in: nothing to show.
+    // Only Notes shows until an AI model or CEFR dataset is ready.
     assert!(h.query_by_label("Change in AI").is_none());
     assert!(h.query_by_label("Change in Vocabulary").is_none());
-    assert!(h.query_by_label("Other marks").is_none());
+    assert!(h.query_by_label("Study recall").is_none());
+    assert!(h.query_by_label("Other marks").is_some());
+    let notes = h.get_by_role_and_label(Role::Button, "Notes");
+    notes.scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Notes").click();
+    h.run();
+    assert_eq!(h.state().settings_window().tab(), Tab::Highlights);
+    let half = h.get_by_role_and_label(Role::Button, "Half highlight");
+    half.scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Half highlight")
+        .click();
+    h.run();
+    let look = &h.state().settings().study.highlights;
+    assert_eq!(look.note.pen, Pen::Half);
+    assert_ne!(look.half, look.note.color);
 }

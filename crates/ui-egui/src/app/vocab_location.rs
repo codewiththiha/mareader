@@ -77,7 +77,13 @@ impl MareaderApp {
             .session
             .library_model()
             .mark(mark)
-            .filter(|m| m.book.value == book && m.kind == mareader_library::MarkKind::Highlight)
+            .filter(|m| {
+                m.book.value == book
+                    && matches!(
+                        m.kind,
+                        mareader_library::MarkKind::Highlight | mareader_library::MarkKind::Note
+                    )
+            })
             .map(|m| {
                 Location::new(
                     Some(mark),

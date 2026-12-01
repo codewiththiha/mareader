@@ -23,3 +23,11 @@ pub struct Highlighted<'a> {
     /// A colour picked for it; none follows the pen's.
     pub color: Option<Rgb>,
 }
+
+/// A standalone note over text, as the app gathers it.
+pub struct Noted<'a> {
+    pub book: Option<BookId>,
+    pub name: &'a str,
+    pub text: String,
+    pub spot: Spot,
+}

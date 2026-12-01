@@ -3,12 +3,12 @@
 use egui::{RichText, Slider, Ui};
 use mareader_cefr::{DATASET, Part, State, TAGGER};
 use mareader_settings::{
-    Accent, CefrLevel, DictionarySettings, Notation, Pen, PronunciationSettings, StudySettings,
+    Accent, CefrLevel, DictionarySettings, Notation, PronunciationSettings, StudySettings,
 };
 use mareader_speech::Stage;
 
 use super::downloads::{Buttons, muted, progress};
-use super::highlights::{palette, preview};
+use super::highlights::{ReservedKind, reserved_rows};
 use super::{choices, divider, flagged_row, group, note, row, section, section_help, switch_row};
 use crate::dict::{count, megabytes};
 use crate::icons::Icon;
@@ -239,25 +239,13 @@ fn level_row(ui: &mut Ui, level: &mut CefrLevel) {
 
 /// The shading's pen and colour, which highlights then can't take.
 fn look_rows(ui: &mut Ui, study: &mut StudySettings) {
-    let h = &mut study.highlights;
-    let mut cefr = h.cefr;
-    row(ui, "Mark", "How hard words are shaded", |ui| {
-        choices(ui, &mut cefr.pen, &Pen::ALL, Pen::label);
-        preview(ui, cefr.pen, cefr.color, h.opacity);
-    });
-    divider(ui);
-    let (taken, ai) = (h.color(cefr.pen), h.ai);
-    row(
+    reserved_rows(
         ui,
-        "Colour",
-        "A pen's own colour and the AI's look can't be used",
-        |ui| {
-            let kept = "Kept for a pen or for AI marks";
-            let free = |c| c != taken && !(ai.pen == cefr.pen && ai.color == c);
-            palette(ui, ("Shading", kept), &mut cefr.color, free);
-        },
+        &mut study.highlights,
+        ReservedKind::Cefr,
+        "How hard words are shaded",
+        true,
     );
-    h.cefr = cefr;
 }
 
 /// The levels and the roles model, downloaded, paused and removed as one.

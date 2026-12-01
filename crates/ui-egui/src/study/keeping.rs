@@ -57,15 +57,18 @@ impl StudyUi {
             .marks(id)
             .into_iter()
             .filter(|m| m.kind != MarkKind::Explain)
-            .map(|m| crate::notes_panel::Row {
-                id: m.id,
-                spot: m.spot,
-                quote: m.word.clone(),
-                note: m.note.value.clone(),
-                ink: ink(m, look).color,
-                pen: m.look().pen,
-                added: m.added,
-                bookmark: m.kind == MarkKind::Bookmark,
+            .map(|m| {
+                let mark_ink = ink(m, look);
+                crate::notes_panel::Row {
+                    id: m.id,
+                    spot: m.spot,
+                    quote: m.word.clone(),
+                    note: m.note.value.clone(),
+                    ink: mark_ink.color,
+                    pen: mark_ink.pen,
+                    added: m.added,
+                    bookmark: m.kind == MarkKind::Bookmark,
+                }
             })
             .collect();
         out.sort_by_key(|r| crate::notes_panel::order(&r.spot));
@@ -133,7 +136,8 @@ impl StudyUi {
         };
         let text = draft.trim();
         if text.is_empty() {
-            if n.placeholder {
+            let empty_note = n.mark.kind == MarkKind::Note && n.mark.note.value.is_none();
+            if n.placeholder || empty_note {
                 session.execute(Command::Study(Action::DropMarks(vec![id])), 0.0);
             } else if n.mark.note.value.is_some() {
                 session.execute(Command::Study(Action::DeleteNote(id)), 0.0);

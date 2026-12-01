@@ -134,9 +134,14 @@ fn i_don_t_know_shows_the_meaning_and_saves_it_as_missed() {
     h.run_steps(3);
     assert!(recall(&h, pane).is_none());
     assert_eq!(recalled(&h, pane), [Outcome::Missed]);
-    // A settled word takes the missed look and opens no recall again.
+    assert!(h.state().marks(pane).is_empty(), "no extra highlight added");
+    // A settled word drops its shading and opens no recall again.
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_none(), "settled");
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Highlights)));
+    h.run_steps(3);
+    assert!(h.query_by_label("Study recall").is_none());
 }
 
 #[test]

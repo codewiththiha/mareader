@@ -1655,9 +1655,8 @@ evidence = [
     "crates/ui-egui/tests/study_recall.rs::a_failing_judge_keeps_the_answer_and_counts_no_try",
     "crates/ui-egui/tests/study_recall.rs::i_don_t_know_shows_the_meaning_and_saves_it_as_missed",
     "crates/ui-egui/tests/study_recall.rs::with_asking_off_a_right_answer_is_memorized_at_once",
-    "crates/settings/src/study_mode.rs::study_recall_keeps_two_looks_no_pen_takes",
 ]
-notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, writes the word's back for the hint and the answer, and saves the word met by Reactive with its tries; the reader's popover sits beside the shaded word. A recalled word then takes the reserved solved or missed look (HighlightSettings::solved/missed, kept from every pen) and opens no recall again"
+notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, writes the word's back for the hint and the answer, and saves the word met by Reactive with its tries; the reader's popover sits beside the shaded word. A recalled word then drops its vocabulary shading without adding a page highlight and opens no recall again"
 
 [[feature]]
 id = "study.space"

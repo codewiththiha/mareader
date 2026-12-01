@@ -61,8 +61,8 @@ pub fn kept_for(pen: Pen, c: Rgb, look: &HighlightSettings) -> Option<&'static s
         Some("Kept for AI marks")
     } else if look.cefr == wanted {
         Some("Kept for CEFR shading")
-    } else if look.solved == wanted || look.missed == wanted {
-        Some("Kept for study recall")
+    } else if look.note == wanted {
+        Some("Kept for notes")
     } else {
         None
     }
@@ -382,6 +382,8 @@ mod tests {
             kept_for(cefr.0, cefr.1, &look),
             Some("Kept for CEFR shading")
         );
+        let note = (look.note.pen, look.note.color);
+        assert_eq!(kept_for(note.0, note.1, &look), Some("Kept for notes"));
     }
 
     #[test]

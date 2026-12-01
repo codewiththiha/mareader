@@ -387,7 +387,7 @@ fn paint_mark_outline(
 fn ink(row: &NoteRow, look: &HighlightSettings, t: &Tokens) -> Color32 {
     match row.bookmark {
         true => t.accent,
-        false => theme::color(crate::study::mark_color(row.style, look)),
+        false => theme::color(crate::study::row_color(row, look)),
     }
 }
 

@@ -170,11 +170,9 @@
   *Add to memorized?*, the meaning and synonyms once revealed, or why the
   judge failed with *Retry*. Escape closes it. With *Ask before adding to
   memorized* off, a correct answer is memorized at once.
-- **Solved and missed:** a word recalled takes a reserved look until the
-  run ends, a green underline when answered (`highlights.solved`) and a red
-  one when missed (`highlights.missed`); it opens no recall again. No pen
-  may take either look (`HighlightSettings::reserved`), and Settings ›
-  Highlights › Other marks shows them as *Study recall*.
+- **Settled words:** a word recalled drops its vocabulary shading for the
+  rest of the run without adding any highlight on the page, and opens no
+  recall again.
 - **Settings › Study mode** (`settings_window/study.rs`): listed only when
   an AI model or a dictionary pack could write cards. The mode, with a note
   naming the Vocabulary level it uses (set only in Vocabulary); Batches
@@ -182,8 +180,7 @@
   Proactive (prepare ahead, time limit and seconds per card, the lock,
   shading, and *Cards from* only when both could write); Reactive (ask before memorizing); AI
   (study's model and language, desktop only, once a model is set up); and
-  *Open Vocabs* (Space's words page). Highlights shows *Study recall*
-  only when a model could judge.
+  *Open Vocabs* (Space's words page).
 - **Shots:** `settings=study` opens the tab,
   `study_mode=proactive|reactive|off`, `study_gate=on` (in the focused pane,
   or the one `study_focus=N` names, for split panes; `pdf=sample:30:beside`

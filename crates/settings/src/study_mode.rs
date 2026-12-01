@@ -159,18 +159,4 @@ mod tests {
         assert!(s.limit && !s.lock, "the old timers' keys are let go");
         assert_eq!(s.card_seconds, StudyModeSettings::CARD_SECONDS);
     }
-
-    #[test]
-    fn study_recall_keeps_two_looks_no_pen_takes() {
-        let mut h = crate::HighlightSettings {
-            underline: mareader_appearance::Rgb(0x2e, 0xa0, 0x4f),
-            ..crate::HighlightSettings::default()
-        };
-        h.missed = h.solved;
-        h.sanitize();
-        assert_ne!(h.missed, h.solved);
-        assert!(!h.allowed(crate::Pen::Underline, h.solved.color));
-        assert!(h.allowed(crate::Pen::Underline, h.underline));
-        assert!(!h.colors(crate::Pen::Underline).contains(&h.missed.color));
-    }
 }

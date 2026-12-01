@@ -330,7 +330,6 @@ fn tab_body(
                 ai: cx.explains && Tab::Ai.available(),
                 shading: *live.vocab.state(mareader_cefr::Part::Dataset)
                     == mareader_cefr::State::Ready,
-                recall: mareader_engine::study_mode::writers(s, live.dict).0,
             };
             highlights::tab(ui, &mut s.study.highlights, marks, out);
         }

@@ -85,10 +85,13 @@ impl MareaderApp {
         let book = origin.and_then(|o| o.book);
         let mut content = ctx.content_rect();
         content.min.y += crate::theme::TITLE_BAR_H;
-        // Panes with looks of their own: it wears its book's, unlike the rest.
+        // Independent panes: wear the book's pane, else its resting pane.
         let home = self.session.read_aloud().home();
         let shows = |pane: &PaneId| self.ui.pane_rects.iter().any(|(p, _)| p == pane);
-        let tint = (home.filter(shows))
+        let resting = home
+            .filter(shows)
+            .or_else(|| Some(self.active_pane()).filter(shows));
+        let tint = resting
             .filter(|_| reader && self.routing().any())
             .map(|pane| theme::Tokens::new(&self.look(pane)));
         let lift = match route {

@@ -101,7 +101,7 @@ fn paint_row(
     let color = if row.bookmark {
         t.accent
     } else {
-        crate::theme::color(crate::study::mark_color(row.style, look))
+        crate::theme::color(crate::study::row_color(row, look))
     };
     ui.painter().rect_filled(stripe, 2.0, color);
 }

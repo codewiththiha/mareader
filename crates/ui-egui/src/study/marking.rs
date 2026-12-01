@@ -88,11 +88,11 @@ impl StudyUi {
             return;
         };
         let (state, model) = (session.study(), session.library_model());
-        if kind == MarkKind::Highlight && has_note {
+        if matches!(kind, MarkKind::Highlight | MarkKind::Note) && has_note {
             self.open_note(state, model, pane, id, at, false);
             return;
         }
-        if kind == MarkKind::Highlight {
+        if matches!(kind, MarkKind::Highlight | MarkKind::Note) {
             let p = ctx.pointer_latest_pos().unwrap_or(at.left_bottom());
             self.menu_at(state, model, pane, id, p, at);
             return;
@@ -122,11 +122,13 @@ impl StudyUi {
         at: Pos2,
         rect: Rect,
     ) {
-        let highlight = state
-            .mark(main, mark)
-            .filter(|m| m.kind == MarkKind::Highlight);
-        let noted = highlight.map(|m| m.note.value.is_some());
-        let style = highlight.map(Mark::look);
+        let found = state.mark(main, mark);
+        let noted = found
+            .filter(|m| matches!(m.kind, MarkKind::Highlight | MarkKind::Note))
+            .map(|m| m.note.value.is_some());
+        let style = found
+            .filter(|m| m.kind == MarkKind::Highlight)
+            .map(Mark::look);
         self.card = None;
         self.note = None;
         self.menu = Some(MarkMenu {

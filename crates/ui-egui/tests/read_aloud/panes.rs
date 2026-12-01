@@ -59,3 +59,48 @@ fn a_confirmation_grows_out_of_the_players_top_as_one_shape() {
     assert!((tab.center().x - bar.center().x).abs() < 1.0);
     assert!(tab.width() < bar.width() - 40.0, "the curves fit beside it");
 }
+
+#[test]
+fn with_its_book_closed_the_player_adopts_its_resting_panes_look() {
+    use egui_kittest::Harness;
+    use mareader_ui_egui::MareaderApp;
+    use mareader_ui_egui::theme::Tokens;
+    let mut app = MareaderApp::default();
+    for (key, value) in [
+        ("workers", "0"),
+        ("pdf", "sample:3"),
+        ("panes", "2"),
+        ("independent", "true"),
+        ("set", "read_aloud.engine:\"silent\""),
+    ] {
+        app.set_option(key, value).ok();
+    }
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1200.0, 700.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(400)
+        .build_eframe(|_| app);
+    h.run_steps(3);
+    let window = Tokens::new(&h.state().settings().appearance);
+    let own = |h: &Harness<'static, MareaderApp>, p| Tokens::new(&h.state().look(p));
+    let panes = h.state().panes();
+    let custom = (panes.iter().copied())
+        .find(|&p| own(&h, p) != window)
+        .expect("a pane with its own look");
+    let first = (panes.iter().copied())
+        .find(|&p| p != custom)
+        .expect("the other pane");
+    h.state_mut().queue(Sent::Engine(Command::FocusPane(first)));
+    h.run_steps(2);
+    start(&mut h, ReadFrom::default());
+    h.run_steps(30);
+    assert_eq!(h.state().read_aloud().colours(), Some(own(&h, first)));
+    h.state_mut().queue(Sent::Engine(Command::ClosePane(first)));
+    h.run_steps(30);
+    assert_eq!(h.state().active_pane(), custom);
+    assert_eq!(
+        h.state().read_aloud().colours(),
+        Some(own(&h, custom)),
+        "the player wears the independent look of the pane it now rests on"
+    );
+}

@@ -182,44 +182,21 @@ pub fn add(placed: &[Placed], opacity: f32, reveal: Option<(MarkId, f32)>, under
     }
 }
 
-/// Noted marks' badges, over the page and its fills.
+/// Noted marks' badges when hovered or keyboard-focused.
 pub fn badges(ui: &Ui, placed: &[Placed]) {
-    let page = crate::theme::Tokens::get(ui.ctx()).page;
-    let (paper, ink_tone) = page.paper_and_ink();
-    let brightness = |c: [f32; 3]| c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
-    let dark_page = brightness(paper) < brightness(ink_tone);
     let mut seen: Vec<MarkId> = Vec::new();
     for mark in placed {
         let again = seen.iter().filter(|id| **id == mark.id).count();
         seen.push(mark.id);
-        if let (Some(b), Some(last)) = (mark.badge, mark.rects.last()) {
-            let fill = crate::theme::color(mark.ink.color);
-            let tab_ink = if dark_page {
-                fill.lerp_to_gamma(Color32::WHITE, 0.2)
-            } else {
-                fill.lerp_to_gamma(Color32::BLACK, 0.38)
-            };
-            for r in &mark.rects {
-                let bar = Rect::from_min_max(pos2(r.left(), r.bottom() - 2.0), r.max);
-                ui.painter().rect_filled(bar, 1.0, tab_ink);
-            }
-            if mark.ink.pen == Pen::Underline {
-                let right = (last.right() + 5.0).min(b.right());
-                let tip = Rect::from_min_max(
-                    pos2(last.right(), last.bottom() - 2.5),
-                    pos2(right, last.bottom() + 0.5),
-                );
-                ui.painter().rect_filled(tip, 1.0, tab_ink);
-            }
-            let stop = ui.id().with(("stop-mark", mark.id, again));
-            let kb = crate::focus::keyboard(ui.ctx());
-            let focused = kb && ui.ctx().memory(|m| m.has_focus(stop));
-            let hovering = ui
-                .input(|i| i.pointer.hover_pos())
-                .is_some_and(|p| mark.contains(p));
-            if hovering || focused {
-                note_badge(ui, b, mark.ink.color);
-            }
+        let Some(b) = mark.badge else { continue };
+        let stop = ui.id().with(("stop-mark", mark.id, again));
+        let kb = crate::focus::keyboard(ui.ctx());
+        let focused = kb && ui.ctx().memory(|m| m.has_focus(stop));
+        let hovering = ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| mark.contains(p));
+        if hovering || focused {
+            note_badge(ui, b, mark.ink.color);
         }
     }
 }

@@ -107,10 +107,8 @@ pub struct HighlightSettings {
     pub ai: Reserved,
     /// How words above the reader's level are shaded.
     pub cefr: Reserved,
-    /// How a word recalled right in Reactive study mode is marked.
-    pub solved: Reserved,
-    /// How a word missed in Reactive study mode is marked.
-    pub missed: Reserved,
+    /// How standalone notes are marked.
+    pub note: Reserved,
 }
 
 impl HighlightSettings {
@@ -144,8 +142,8 @@ impl HighlightSettings {
         }
     }
 
-    pub fn reserved(&self) -> [Reserved; 4] {
-        [self.ai, self.cefr, self.solved, self.missed]
+    pub fn reserved(&self) -> [Reserved; 3] {
+        [self.ai, self.cefr, self.note]
     }
 
     /// Whether the reader may highlight with `pen` in `color`.
@@ -177,10 +175,15 @@ impl HighlightSettings {
             let free = Self::PALETTE.into_iter().find(|c| *c != ai && *c != own);
             self.cefr.color = free.unwrap_or(Self::default().cefr.color);
         }
-        // Missed never passes for solved.
-        if self.missed == self.solved {
-            self.missed = Self::default().missed;
-            self.solved = Self::default().solved;
+        // Standalone notes stay distinct from AI marks, shading and their pen.
+        if self.note == self.ai || self.note == self.cefr {
+            let pen = self.note.pen;
+            let own = self.color(pen);
+            let free = Self::PALETTE.into_iter().find(|&color| {
+                let candidate = Reserved { pen, color };
+                color != own && candidate != self.ai && candidate != self.cefr
+            });
+            self.note.color = free.unwrap_or(Self::default().note.color);
         }
         // A pen whose colour became reserved moves to the next one free.
         for pen in Pen::ALL {
@@ -220,13 +223,9 @@ impl Default for HighlightSettings {
                 pen: Pen::Full,
                 color: Rgb(0xff, 0x00, 0x00),
             },
-            solved: Reserved {
+            note: Reserved {
                 pen: Pen::Underline,
-                color: Rgb(0x2e, 0xa0, 0x4f),
-            },
-            missed: Reserved {
-                pen: Pen::Underline,
-                color: Rgb(0xe0, 0x3e, 0x3e),
+                color: Rgb(0xff, 0xbe, 0x00),
             },
         }
     }
@@ -583,6 +582,19 @@ mod tests {
         assert_ne!(h.cefr, h.ai);
         assert!(h.allowed(Pen::Full, h.full));
         assert_ne!(h.full, h.cefr.color);
+    }
+
+    #[test]
+    fn notes_keep_their_look_apart_from_other_reserved_marks_and_pens() {
+        let mut h = HighlightSettings::default();
+        assert!(!h.allowed(Pen::Underline, h.note.color));
+        assert!(!h.colors(Pen::Underline).contains(&h.note.color));
+        h.note = h.ai;
+        h.underline = Rgb(0xff, 0xbe, 0x00);
+        h.sanitize();
+        assert_ne!(h.note, h.ai);
+        assert_ne!(h.note, h.cefr);
+        assert!(h.allowed(h.note.pen, h.color(h.note.pen)));
     }
 
     #[test]

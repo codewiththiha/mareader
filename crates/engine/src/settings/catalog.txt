@@ -73,7 +73,9 @@ Highlights|When a highlighter is clicked|Use its colour|highlight color behavior
 Highlights|When a highlighter is clicked|Choose a colour each time|highlight color behavior|
 Highlights|Other marks|AI Dictionary|mark look color|conditional
 Highlights|Other marks|Vocabulary shading|mark look color|conditional
-Highlights|Other marks|Study recall|mark look color|conditional
+Highlights|Other marks|Notes|note mark look pen color|
+Highlights|Other marks|Mark|note pen highlight|conditional
+Highlights|Other marks|Colour|note mark color|conditional
 Vocabulary|Word data|Word data|cefr vocabulary download|
 Vocabulary|Word data|Pronunciation|sounds download ipa|
 Vocabulary|Vocabulary highlighter|Shade words above my level|cefr highlight|conditional

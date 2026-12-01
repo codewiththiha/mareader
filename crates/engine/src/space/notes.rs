@@ -43,7 +43,7 @@ impl Kept {
         match self {
             Kept::All => true,
             Kept::Highlights => mark.kind == MarkKind::Highlight,
-            Kept::Notes => mark.note.value.is_some(),
+            Kept::Notes => mark.kind == MarkKind::Note || mark.note.value.is_some(),
             Kept::Bookmarks => mark.kind == MarkKind::Bookmark,
             Kept::Ai => false,
         }
@@ -67,6 +67,7 @@ pub struct NoteRow {
     pub quote: String,
     pub note: Option<String>,
     pub style: Style,
+    pub standalone_note: bool,
     pub bookmark: bool,
     pub spot: Spot,
     /// The page, when the spot names one without the book open.
@@ -217,6 +218,7 @@ fn row(m: &Mark) -> NoteRow {
         quote: m.word.clone(),
         note: m.note.value.clone(),
         style: m.look(),
+        standalone_note: m.kind == MarkKind::Note,
         bookmark: m.kind == MarkKind::Bookmark,
         spot: m.spot,
         page,

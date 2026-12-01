@@ -352,3 +352,34 @@ fn a_bookmark_is_kept_once_carries_a_note_and_takes_no_style() {
         (MarkKind::Bookmark, Some("Reread"))
     );
 }
+
+#[test]
+fn a_standalone_note_reuses_an_existing_highlight_and_keeps_its_kind() {
+    let mut lib = Library::new(A);
+    let book = lib.record_open(opened("/a.pdf", 1, Format::Pdf, None), 1_000);
+    let spot = Spot::Chars {
+        from: [0, 4],
+        to: [0, 15],
+    };
+    let standalone = lib
+        .add_mark(book, NewMark::note("quick brown".into(), spot), 2_000)
+        .unwrap();
+    assert_eq!(lib.mark(standalone).unwrap().kind, MarkKind::Note);
+    let style = Style {
+        pen: Pen::Full,
+        color: None,
+    };
+    assert!(!lib.set_style(standalone, style, 2_050));
+
+    let other = Spot::Chars {
+        from: [0, 20],
+        to: [0, 24],
+    };
+    let lit = NewMark::highlight("lazy".into(), other, Pen::Half, None);
+    let highlight = lib.add_mark(book, lit, 2_100).unwrap();
+    let reused = lib
+        .add_mark(book, NewMark::note("lazy".into(), other), 2_200)
+        .unwrap();
+    assert_eq!(reused, highlight);
+    assert_eq!(lib.mark(reused).unwrap().kind, MarkKind::Highlight);
+}

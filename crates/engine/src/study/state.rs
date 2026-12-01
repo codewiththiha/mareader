@@ -21,7 +21,7 @@ use crate::toast::Toast;
 #[path = "state_looks.rs"]
 mod looks;
 
-pub use super::marking::{Bookmarking, Highlighted};
+pub use super::marking::{Bookmarking, Highlighted, Noted};
 
 /// Which answer a card shows: a mark's, or one kept by nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -422,6 +422,20 @@ impl State {
         Some((id, lib.marks(book).len() > before))
     }
 
+    /// Adds a standalone note mark, or reuses an existing mark at `at.spot`.
+    pub fn note_mark(
+        &mut self,
+        main: &mut Library,
+        at: Noted<'_>,
+        wall_ms: u64,
+    ) -> Option<(MarkId, bool)> {
+        let new = NewMark::note(at.text, at.spot);
+        let (lib, book) = self.shelf(main, at.book, at.name);
+        let before = lib.marks(book).len();
+        let id = lib.add_mark(book, new, wall_ms)?;
+        Some((id, lib.marks(book).len() > before))
+    }
+
     /// Bookmarks the page, or removes its existing bookmark with an Undo toast.
     pub(crate) fn toggle_bookmark(
         &mut self,
@@ -444,12 +458,11 @@ impl State {
         ids: Vec<MarkId>,
         wall: u64,
     ) -> Option<Toast> {
-        let bookmark = |id: &MarkId| {
-            self.mark(main, *id)
-                .is_some_and(|m| m.kind == MarkKind::Bookmark)
-        };
-        let what = if ids.iter().all(bookmark) {
+        let kind_of = |id: &MarkId| self.mark(main, *id).map(|m| m.kind);
+        let what = if ids.iter().all(|id| kind_of(id) == Some(MarkKind::Bookmark)) {
             "bookmark"
+        } else if ids.iter().all(|id| kind_of(id) == Some(MarkKind::Note)) {
+            "note"
         } else {
             "highlight"
         };

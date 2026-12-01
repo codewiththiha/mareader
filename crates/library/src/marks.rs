@@ -60,6 +60,8 @@ pub enum MarkKind {
     Explain,
     /// The reader's own highlighter, over any text.
     Highlight,
+    /// A standalone note over text, drawn in the notes' reserved look.
+    Note,
     /// A page kept to come back to; drawn as a ribbon, not over text.
     Bookmark,
 }
@@ -197,6 +199,18 @@ impl NewMark {
             spot,
         }
     }
+
+    /// A standalone note over `text`.
+    pub fn note(text: String, spot: Spot) -> Self {
+        Self {
+            kind: MarkKind::Note,
+            pen: Pen::Underline,
+            color: None,
+            word: text,
+            context: String::new(),
+            spot,
+        }
+    }
 }
 
 impl Library {
@@ -229,9 +243,11 @@ impl Library {
     pub fn add_mark(&mut self, book: BookId, new: NewMark, wall_ms: u64) -> Option<MarkId> {
         self.book(book)?;
         let same = |m: &&Mark| {
-            (m.kind, m.look().pen) == (new.kind, new.pen)
-                && m.word == new.word
-                && m.spot.near(&new.spot)
+            let matching_kind = match new.kind {
+                MarkKind::Note => matches!(m.kind, MarkKind::Highlight | MarkKind::Note),
+                _ => (m.kind, m.look().pen) == (new.kind, new.pen),
+            };
+            matching_kind && m.word == new.word && m.spot.near(&new.spot)
         };
         if let Some(found) = self.marks(book).into_iter().find(same) {
             return Some(found.id);

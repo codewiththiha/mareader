@@ -11,7 +11,7 @@ use crate::library::wall_ms;
 use crate::notes_panel::{bookmark_label, bookmark_spot, page_of};
 use crate::route::Route;
 use crate::session::{Done, Session};
-use crate::study::state::{Bookmarking, Highlighted, Key};
+use crate::study::state::{Bookmarking, Highlighted, Key, Noted};
 use crate::toast::Toast;
 
 pub(super) fn run(session: &mut Session, intent: Command) -> Done {
@@ -117,22 +117,19 @@ fn note(session: &mut Session, pane: PaneId) {
     };
     let spans = session.documents().selection_spans(pane);
     session.clear_document_selection(pane);
-    let pen = mareader_settings::Pen::Full;
     let book = session.book_in(pane);
     let name = session
         .documents()
         .title(pane)
         .unwrap_or_default()
         .to_owned();
-    let at = Highlighted {
+    let at = Noted {
         book,
         name: &name,
         text,
         spot,
-        pen,
-        color: None,
     };
-    let Some((id, made)) = session.study_highlight(at, wall_ms()) else {
+    let Some((id, made)) = session.study_note(at, wall_ms()) else {
         return;
     };
     session.emit(Event::NoteOpened {

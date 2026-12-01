@@ -17,13 +17,12 @@ mod tight;
 pub mod waiting;
 
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 
 use egui::{Context, Rect};
 use mareader_engine::pane::ViewMode;
 use mareader_engine::session::Session;
 use mareader_engine::study_mode::{Action, DeckState, Run};
-use mareader_study::mode::{Batch, Mode, Outcome};
+use mareader_study::mode::{Batch, Mode};
 use mareader_workspace::PaneId;
 
 use crate::selection::Sheet;
@@ -60,22 +59,18 @@ pub fn span(session: &Session, pane: PaneId) -> gate::StudySpan {
     }
 }
 
-/// The words `pane` recalled this run, in the solved or the missed look.
+/// The words `pane` recalled this run, so vocabulary shading steps aside.
 pub fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
-    let looks = &session.settings().study.highlights;
     let Some(run) = session.study_mode().run(pane) else {
         return Vec::new();
     };
-    let ink = |outcome: &Outcome| match outcome {
-        Outcome::Missed => looks.missed,
-        Outcome::Learning | Outcome::Memorized => looks.solved,
-    };
-    let settle = |(page, chars, outcome): &(usize, Range<usize>, Outcome)| Settled {
-        page: *page,
-        start: chars.start,
-        ink: ink(outcome),
-    };
-    run.recalled.iter().map(settle).collect()
+    run.recalled
+        .iter()
+        .map(|(page, chars, _)| Settled {
+            page: *page,
+            start: chars.start,
+        })
+        .collect()
 }
 
 /// One pane's place in its deck: the card shown, and whether it is turned.

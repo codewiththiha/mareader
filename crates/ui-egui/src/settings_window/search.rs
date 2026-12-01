@@ -247,6 +247,7 @@ mod tests {
                 "count_row(",
                 "detail_row(",
                 "disclosure(",
+                "disclosure_with(",
             ] {
                 for (at, _) in source.match_indices(name) {
                     if source[..at]

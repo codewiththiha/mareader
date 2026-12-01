@@ -1,6 +1,6 @@
 //! A study state's marks restyled, and their notes written and deleted.
 
-use mareader_library::{Library, Mark, MarkId, Style};
+use mareader_library::{Library, Mark, MarkId, MarkKind, Style};
 
 use super::State;
 use crate::command::Command;
@@ -68,9 +68,15 @@ impl State {
         id: MarkId,
         wall: u64,
     ) -> Option<Toast> {
-        let was = self.mark(main, id).and_then(|m| m.note.value.clone());
+        let (was, standalone) = self
+            .mark(main, id)
+            .map(|m| (m.note.value.clone(), m.kind == MarkKind::Note))
+            .unwrap_or((None, false));
         if !main.set_note(id, None, wall) {
             self.loose.set_note(id, None, wall);
+        }
+        if standalone && main.set_marks_alive(&[id], false, wall) == 0 {
+            self.loose.set_marks_alive(&[id], false, wall);
         }
         was.map(|text| {
             let undo = Command::Study(Action::RestoreNote(id, text));
@@ -78,8 +84,11 @@ impl State {
         })
     }
 
-    /// Restores a deleted note's text (Undo).
+    /// Restores a deleted note's text and any standalone note mark (Undo).
     pub(crate) fn restore_note(&mut self, main: &mut Library, id: MarkId, text: String, wall: u64) {
+        if main.set_marks_alive(&[id], true, wall) == 0 {
+            self.loose.set_marks_alive(&[id], true, wall);
+        }
         if !main.set_note(id, Some(text.clone()), wall) {
             self.loose.set_note(id, Some(text), wall);
         }

@@ -14,7 +14,6 @@ mod note;
 mod picking;
 pub use picking::STYLE_ID as PICK_STYLE;
 mod restyle;
-pub(crate) use restyle::shown as mark_color;
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -386,21 +385,40 @@ pub struct Explained<'a> {
     pub rect: Rect,
 }
 
+/// A Space note row's mark colour: standalone note or highlight.
+pub(crate) fn row_color(
+    row: &mareader_engine::space::NoteRow,
+    look: &HighlightSettings,
+) -> mareader_appearance::Rgb {
+    if row.standalone_note {
+        look.note.color
+    } else {
+        restyle::shown(row.style, look)
+    }
+}
+
 /// How `m` is drawn; a highlight never takes a reserved look.
 fn ink(m: &Mark, look: &HighlightSettings) -> marks::Ink {
-    if m.kind == MarkKind::Explain {
-        return marks::Ink {
+    match m.kind {
+        MarkKind::Explain => marks::Ink {
             pen: look.ai.pen,
             color: look.ai.color,
             ai: true,
-        };
-    }
-    let style = m.look();
-    let color = restyle::shown(style, look);
-    marks::Ink {
-        pen: style.pen,
-        color,
-        ai: false,
+        },
+        MarkKind::Note => marks::Ink {
+            pen: look.note.pen,
+            color: look.note.color,
+            ai: false,
+        },
+        MarkKind::Highlight | MarkKind::Bookmark => {
+            let style = m.look();
+            let color = restyle::shown(style, look);
+            marks::Ink {
+                pen: style.pen,
+                color,
+                ai: false,
+            }
+        }
     }
 }
 

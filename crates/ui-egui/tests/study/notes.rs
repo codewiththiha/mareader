@@ -117,6 +117,7 @@ fn a_note_is_written_read_deleted_and_brought_back() -> Out {
     h.run();
     assert!(h.state().study().note_open().is_none());
     assert_eq!(noted(&h), [true]);
+    assert_eq!(ink(&h), [(Pen::Underline, "#ffbe00".to_owned())]);
     press(
         &mut h,
         middle(&layer, sheet, quick + 2)?,
@@ -141,10 +142,41 @@ fn a_note_is_written_read_deleted_and_brought_back() -> Out {
     );
     h.get_by_label("Delete note").click();
     h.run();
-    assert_eq!(noted(&h), [false], "the highlight stays");
+    assert!(noted(&h).is_empty(), "a standalone note mark goes too");
     h.get_by_label("Undo").click();
     h.run();
     assert_eq!(noted(&h), [true]);
+    assert_eq!(ink(&h), [(Pen::Underline, "#ffbe00".to_owned())]);
+    Ok(())
+}
+
+#[test]
+fn a_note_on_a_highlight_keeps_its_look_and_deleting_the_note_keeps_the_highlight() -> Out {
+    let mut h = reader(&[("pdf", "sample:5")]);
+    let (layer, sheet) = page(&h, 0)?;
+    let lazy = find(&layer, "lazy")?;
+    select(&mut h, 0, "lazy");
+    h.get_by_label("Highlight").click();
+    h.run();
+    assert_eq!(ink(&h), [(Pen::Full, "#ffff00".to_owned())]);
+    select(&mut h, 0, "lazy");
+    h.get_by_label("Note").click();
+    h.run();
+    h.event(Event::Text("Keep this highlight.".into()));
+    h.run();
+    h.get_by_label("Save").click();
+    h.run();
+    assert_eq!(noted(&h), [true]);
+    assert_eq!(ink(&h), [(Pen::Full, "#ffff00".to_owned())]);
+    press(
+        &mut h,
+        middle(&layer, sheet, lazy + 1)?,
+        PointerButton::Primary,
+    );
+    h.get_by_label("Delete note").click();
+    h.run();
+    assert_eq!(noted(&h), [false], "the highlight stays");
+    assert_eq!(ink(&h), [(Pen::Full, "#ffff00".to_owned())]);
     Ok(())
 }
 

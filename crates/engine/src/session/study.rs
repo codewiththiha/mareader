@@ -11,7 +11,7 @@ use mareader_workspace::PaneId;
 use crate::event::Event;
 use crate::export::{Entry, Format, Sheet, file_name, render};
 use crate::notes_panel::{bookmark_chapter, page_of};
-use crate::study::state::{Bookmarking, Highlighted, Key, State};
+use crate::study::state::{Bookmarking, Highlighted, Key, Noted, State};
 use crate::study::words::Asked;
 
 use super::Session;
@@ -106,6 +106,11 @@ impl Session {
         self.study.highlight(&mut self.library.model, at, wall_ms)
     }
 
+    /// Adds a standalone note mark or reuses an existing mark at the same spot.
+    pub(crate) fn study_note(&mut self, at: Noted<'_>, wall_ms: u64) -> Option<(MarkId, bool)> {
+        self.study.note_mark(&mut self.library.model, at, wall_ms)
+    }
+
     /// Bookmarks a page, or removes its existing bookmark with an Undo toast.
     pub(crate) fn study_toggle_bookmark(&mut self, at: Bookmarking<'_>, wall_ms: u64) {
         if let Some(toast) = self
@@ -177,14 +182,14 @@ impl Session {
             .restore_note(&mut self.library.model, id, text, wall);
     }
 
-    /// Most recently added highlight mark on `pane`'s open book, if any.
+    /// Latest highlight or note mark on `pane`'s open book, if any.
     pub(crate) fn latest_mark(&self, pane: PaneId) -> Option<MarkId> {
         let book = self.book_in(pane);
         let name = self.documents.title(pane).unwrap_or_default();
         let (lib, id) = self.study.lib_of(&self.library.model, book, name);
         lib.marks(id)
             .into_iter()
-            .rfind(|m| m.kind == MarkKind::Highlight)
+            .rfind(|m| matches!(m.kind, MarkKind::Highlight | MarkKind::Note))
             .map(|m| m.id)
     }
 
@@ -199,22 +204,28 @@ impl Session {
         let entries: Vec<Entry> = lib
             .marks(id)
             .into_iter()
-            .filter(|m| m.kind == MarkKind::Highlight)
+            .filter(|m| matches!(m.kind, MarkKind::Highlight | MarkKind::Note))
             .map(|m| {
                 let page = doc.and_then(|d| page_of(d, m.spot));
                 let chapter = doc.and_then(|d| page.and_then(|p| bookmark_chapter(d, p)));
-                let style = m.look();
-                let color = style
-                    .color
-                    .map(|[r, g, b]| Rgb(r, g, b))
-                    .filter(|c| look.allowed(style.pen, *c))
-                    .unwrap_or_else(|| look.color(style.pen));
+                let (pen, color) = match m.kind {
+                    MarkKind::Note => (look.note.pen, look.note.color),
+                    _ => {
+                        let style = m.look();
+                        let color = style
+                            .color
+                            .map(|[r, g, b]| Rgb(r, g, b))
+                            .filter(|c| look.allowed(style.pen, *c))
+                            .unwrap_or_else(|| look.color(style.pen));
+                        (style.pen, color)
+                    }
+                };
                 Entry {
                     quote: m.word.clone(),
                     note: m.note.value.clone(),
                     page,
                     chapter,
-                    pen: style.pen,
+                    pen,
                     color,
                     added: m.added,
                 }
