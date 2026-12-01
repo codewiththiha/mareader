@@ -315,20 +315,3 @@ mareader typography setting has a parley equivalent.
 | [0006](adr/0006-one-document-many-views.md) | A book opens once; panes are views sharing one cache and worker pool |
 | [0007](adr/0007-engine-first.md) | Engine-first architecture: `mareader-engine` (L5) owns all durable state and commands; `ui-egui` (L6) draws; `mareader-cli` (L7) proves zero-toolkit execution |
 
-## Revision history
-
-| Date | Summary |
-|---|---|
-| 2026-10-13 | Foundation workspace, crate layers, and initial architecture |
-| 2026-10-13 | Functional parity and immediate-mode egui architecture (ADR 0005) |
-| 2026-10-13 | Shared documents, cache and workers across panes (ADR 0006); appearance as uniforms |
-| 2026-10-13 | Long-document scrolling rules: viewport admission, high-zoom tiling and upload budgets |
-| 2026-11-11 | Engine boundary and workspace gates: rename front end to `crates/ui-egui` (L6), introduce `mareader-engine` (L5), check binaries at L7, and enforce `cargo xtask wasm` and `cargo xtask trapped` |
-| 2026-11-11 | Core rules extracted into `mareader-engine` across the crate boundary |
-| 2026-11-12 | Command split and single reducer: separate `engine::Command` from `ui_egui::UiCommand`, route mutations through `Session::execute`, register dotted ids in `SPECS`, and pair `{ session, ui }` in `MareaderApp` |
-| 2026-11-13 | Stateful controllers moved to engine: documents, marks, read-aloud, study/dict/vocab, library and page-AI move to `mareader-engine` behind `Waker`, leaving only the four pixel worker files (`icons/anim.rs`, `chrome/machine_fonts.rs`, `library/covers.rs`, `reading/image_viewer.rs`) in `ui-egui` |
-| 2026-11-14 | Host trait and atomic persistence: `engine::Host` isolates platform calls, `Session::new(host, waker)` wires services, engine writes `settings.json` and `session.json` atomically with one-time v0.0.5 `eframe::Storage` import, and `cargo xtask trapped` becomes an absolute zero-trapped gate |
-| 2026-11-15 | Headless CLI client: `apps/mareader-cli` ships `commands`, `exec`, `run` and `inspect` with zero toolkit dependencies (checked transitively by `cargo xtask layers`) and five end-to-end scripts in CI |
-| 2026-11-15 | Architecture lock and parity enforcement: ADR 0007 adopted, layer laws documented, and all 122 shipped parity entries linked to `engine::SPECS` or `ui_only = true` in `cargo xtask parity` |
-| 2026-11-15 | Post-split cleanup and performance pass: retired transitional shims, tightened session boundaries, streamed EPUB covers and Kokoro weights, cached PDF `RenderSession`, reduced search/G2P/GPU allocations |
-| 2026-11-30 | Two-tier `shared/` UI, complexity linters, and cohesive unit tests: extracted cross-feature controls into `crates/ui-egui/src/shared/` and feature helpers into `<feature>/shared/`, grouped root UI files into `chrome/` and `reading/`, replaced rigid file/function line caps with Clippy complexity lints (`cognitive_complexity`, `too_many_arguments`) plus `shape_check.py --dups`, consolidated scattered single-module unit tests back inline into their owning `.rs` files, and unified single-binary `autotests = false` integration suites |

@@ -2,23 +2,20 @@
 
 > **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Parent:** [`docs/library.md`](../library.md) · **Related:** [`shelves-and-search.md`](shelves-and-search.md) · [`ai-organizer.md`](ai-organizer.md) · [`../design.md`](../design.md)
 
-## Redesign: the page as a home screen (owner, 2026-10-15)
+## Home-screen grid model
 
-The owner asked for a page that looks like mareader's, with less on it, where
-cards behave like apps on a phone's home screen. The owner's answers:
+Library cards behave like items on a home screen:
 
-- **Order.** One order arranged by hand, "Arranged", is the default. Title,
-  Author and the rest stay as views; dragging in one returns to Arranged,
-  which is never lost.
-- **Shelves sit anywhere,** mixed with books, drawn as a 2×2 plate of
-  covers like a phone's folder.
-- **Storage moves to SQLite** (bundled), shaped for sync as `docs/sync.md`
-  describes. This replaces the decision to keep plain files.
-- **The list stays** for scanning and selecting; arranging, stacking and
-  filing by drag happen in the grid.
-- **Old code goes** when the new design replaces it; no parallel paths.
+- **Order.** "Arranged" (manual fractional-key order) is the default; Title,
+  Author, Added, and Last read remain available as sorted views, and dragging
+  while sorted switches back to Arranged.
+- **Shelves sit anywhere,** mixed with books, drawn as a 2×2 plate of covers.
+- **Storage runs on bundled SQLite** (`library.sqlite`), shaped for sync as
+  [`../sync.md`](../sync.md) describes.
+- **List view** scans and unfolds trees; arranging, stacking, and filing by drag
+  happen in the grid.
 
-Key parts of the home-screen redesign:
+Core grid interactions:
 
 1. **Adding.** The header keeps the title and count. A book-sized
    card with a plus ends the grid (an Add row ends the list) and opens one

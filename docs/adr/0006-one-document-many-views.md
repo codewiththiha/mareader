@@ -10,8 +10,8 @@
   budget. In one native process, memory is freed on drop, and nothing forces
   that duplication.
 - **Decision:**
-  - A book opens once into an `Arc<Document>` kept in the documents table
-    (`crates/session`). hayro's `Pdf` holds its cross-reference table in an
+  - A book opens once into an `Arc<Document>` kept in the session's documents
+    table (`crates/engine`). hayro's `Pdf` holds its cross-reference table in an
     `Arc`, so worker threads share it.
   - A pane is a view: document handle, scroll, zoom, selection, search state.
     It is drawn in a scoped `Ui` region; that is egui layout, not isolation.

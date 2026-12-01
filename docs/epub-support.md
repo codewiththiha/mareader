@@ -22,37 +22,6 @@ itself (boxes, grids, floats, the book's type) is in
 | Navigation | MUST | The nav document; the NCX for EPUB 2; page lists and landmarks. |
 | Scripting, media overlays, audio and video | SHOULD / MAY | Optional. |
 
-## Audit (2026-10-21)
-
-| Feature | State before | Section |
-| --- | --- | --- |
-| PNG, JPEG, GIF, WebP | Done | — |
-| SVG files (`img`, `image`, `object`, `embed`) | Not drawn | SVG |
-| SVG inside chapters | Skipped; only its `image` showed | SVG |
-| SVG pages in the spine | Not read | SVG |
-| `data:` images | Refused | SVG |
-| Black art on transparent ground | Kept its colours, so it vanished on dark paper | Black art |
-| Borders, backgrounds and padding in prose chapters | Drawn only in designed chapters | Boxes in prose |
-| `::before`, `::after`, `content`, counters, quotes | Dropped | Generated content |
-| `::first-letter` drop caps, `::first-line`, `::marker` | Dropped | Drop caps and first lines |
-| `list-style-type` (roman, alpha, none, strings), `list-style-image` | Decimal and bullets only | Lists |
-| `border-image`, `box-shadow`, gradients, multiple backgrounds | Missing | Backgrounds and borders |
-| `outline`, `opacity`, `visibility`, `text-shadow`, `filter` | Missing | Backgrounds and borders |
-| `hr` in the book's width, style and colour | The reader's faint rule | Rules as the book draws them |
-| `calc()`, `var()`, `min()`, `max()`, `clamp()` | Missing | Values and queries |
-| `@media` features (`prefers-color-scheme`, widths), `!important` | Partly | Values and queries |
-| `@import`, `@supports`, `@layer`, `@container` | Skipped, with all their rules | Values and queries |
-| `initial`, `inherit`, `unset`, `revert` | Read as unknown values | Values and queries |
-| `media` on `link` and `style`, alternate sheets | Every sheet applied | Values and queries |
-| Obfuscated fonts, WOFF, WOFF2 | Missing | Fonts the book ships |
-| `font-variant`, `font-feature-settings`, `text-align-last`, widows and orphans, `break-inside` | Missing | Type features and page breaks |
-| `dir`, right-to-left text and page order | Missing | Right to left |
-| Ruby | Read as plain text | Ruby and run fonts |
-| Vertical writing (`writing-mode`) | Missing | Vertical writing |
-| Fixed layout (`pre-paginated`, spreads) | Read as reflowable | Fixed layout |
-| MathML | Skipped | MathML |
-| Audio, video, `object` fallbacks, `epub:switch`, manifest fallbacks | Missing | Media and fallbacks |
-
 ## Supported capabilities
 
 | Capability | Scope |

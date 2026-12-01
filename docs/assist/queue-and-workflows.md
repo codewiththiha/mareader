@@ -2,30 +2,6 @@
 
 > **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Parent:** [`docs/assist.md`](../assist.md) · **Related:** [`../page-ai.md`](../page-ai.md) · [`../selection-ai.md`](../selection-ai.md) · [`../study-mode.md`](../study-mode.md) · [`../library/ai-organizer.md`](../library/ai-organizer.md)
 
-## Saved models and tasks (2026-10-19)
-
-Settings schema v5 replaces the one chosen provider described above with
-saved models that tasks pick from:
-
-- **`ModelPreset`**: an id, a name (blank suggests one from the provider
-  and model), a provider, a model, and **At once**, 1 to 8 tasks at the
-  same time (default 1). The same provider and model may be saved twice,
-  e.g. under another name with a different At once, to give one task its
-  own room.
-- **`AiTasks`**: one entry per task. `explain` has `preset` and
-  `language`; `organize` has `preset` (none follows Explain's model) and
-  `batch`, the books per request (10 to 200, default 50).
-- **`Endpoint`** now holds only a provider's address; keys stay per
-  provider, so every saved model of a provider shares its keys.
-
-Loading a v4 file moves its provider and that provider's model into one
-saved model and gives it to Explain. Automatic becomes Apple Intelligence
-on a Mac and no model elsewhere.
-
-Schema v8 replaced the per-task `preset` fields and their resolvers with
-one map and one `route()`: see
-[Tasks as data](#tasks-as-data-schema-v8).
-
 ## Two tabs: AI and AI models (2026-10-22)
 
 The owner split the one AI tab in two and renamed Explain:

@@ -33,8 +33,9 @@ entries are `study.*` in `parity/mareader-features.toml`.
   while waiting; an error with Retry when retrying can help. Escape or a
   press outside closes it. Answers are saved with their mark (see "Saved
   answers" below); failures are not kept.
-- **Answers.** Apple Intelligence through the `fm-bridge` helper on macOS
-  with Apple silicon; elsewhere the card says why it can't answer.
+- **Answers.** Configured AI models in Settings › AI models (hosted providers,
+  OpenAI-compatible local servers, or macOS Apple Intelligence via `fm-bridge`);
+  when unconfigured, the card links to model setup.
 - **Dictionaries.** Parquet packs downloaded with mirrors and resume,
   converted to SQLite, looked up on click or hover.
 - **CEFR.** A tagger and a word-level table shade words at or above a

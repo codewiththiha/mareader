@@ -33,7 +33,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 |---|---|
 | [`design.md`](design.md) | Design principles, `Tokens` theme system, colour/type/metrics, plus sub-specs in [`design/chrome-and-overlays.md`](design/chrome-and-overlays.md) and [`design/surfaces-and-motion.md`](design/surfaces-and-motion.md) |
 | [`ui-layers.md`](ui-layers.md) | Semantic `z_order::Tier` stacking model and `cargo xtask z-order` invariants |
-| [`animation-performance.md`](animation-performance.md) | Generated resting/part-atlas icon architecture, `egui` motion budget, and [`design/icon-audit-and-benchmarks.md`](design/icon-audit-and-benchmarks.md) |
+| [`animation-performance.md`](animation-performance.md) | Generated resting/part-atlas Lucide icon architecture and `egui` reactive motion scheduling |
 
 ## 4. Reading formats, layout & navigation
 
@@ -63,7 +63,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 
 | Document | Scope |
 |---|---|
-| [`memory.md`](memory.md) | Active RSS/cache budgets and measurement rules, linked to [`memory/audits-2026-10.md`](memory/audits-2026-10.md) and [`memory/audits-late-oct-nov.md`](memory/audits-late-oct-nov.md) |
+| [`memory.md`](memory.md) | Active RSS/cache budgets, teardown rules, and measured milestone baselines (`examples/memory.rs`) |
 | [`verification.md`](verification.md) | `local`/`cache`/`ci` modes, quick/full profiles, cache budget & CI timing, linked to [`verification/remote-and-tts-parity.md`](verification/remote-and-tts-parity.md) and [`verification/sandbox-cache.md`](verification/sandbox-cache.md) |
 | [`packaging.md`](packaging.md) | `cargo-packager` installers, OS file associations, single-instance handoff, and macOS `FMBridge` |
 | [`release-notes.md`](release-notes.md) | `docs/releases/v<version>.md` `## Summary` markers and in-app updater behavior (`releases/v0.0.1..v0.0.7.md`) |

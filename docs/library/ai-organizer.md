@@ -2,13 +2,10 @@
 
 > **Index:** [`AGENTS.md`](../../AGENTS.md) · [`Docs map`](../README.md) · **Parent:** [`docs/library.md`](../library.md) · **Related:** [`home-and-grid.md`](home-and-grid.md) · [`../assist.md`](../assist.md) · [`../assist/queue-and-workflows.md`](../assist/queue-and-workflows.md)
 
-## Rewrite: mareader's library behaviour (owner, 2026-10-18)
+## Watched folder shelves, links, and conflict sheets
 
-The library was rewritten to behave like mareader's, edge cases included,
-on mareader2's own storage: SQLite rows, stamped fields and tombstones,
-ready for sync. Where this section and an earlier one disagree, this one
-holds; in particular folders are no longer read-only source trees (see
-section Dropped on purpose) but shelves cut from the folder, as below.
+Folder imports, shelf links, and conflict prompts run directly over
+`library.sqlite` stamped rows and tombstones:
 
 - **Folders.** One import sheet: formats (include or exclude), a size
   floor (strictly larger), Copy into the library, Read at place, or Read
@@ -115,11 +112,11 @@ and files), `review.rs` (the sheet), `runs.rs` (the card), and
 keys and its news back. The library side never names `mareader_assist`,
 so it builds for the browser preview too.
 
-Tests: `crates/engine/tests/filing.rs`, the unit tests in `review.rs` and
-`runs.rs`, and `crates/ui-egui/tests/organize.rs` (a run held and stopped, Apply then Undo,
-Discard, the View options row, books read in place refused, the stack
-off the library page). Shots:
-`organize=running` or `organize=review` with `copies=N`.
+Tests: `crates/engine/tests/main.rs` (`filing`), inline unit tests in
+`review.rs` and `runs.rs`, and `crates/ui-egui/tests/main.rs` (`organize`: a run
+held and stopped, Apply then Undo, Discard, the View options row, books read in
+place refused, the stack off the library page). Shots: `organize=running` or
+`organize=review` with `copies=N`.
 
 ### Pausing and resuming (2026-10-19)
 
@@ -201,9 +198,7 @@ there's no need to leave the book.
 
 Code: `library_panel.rs` (`drop_action`, `tree_drop`, the menus and
 `rename_row`), `shelving.rs` (`ShelfAction::NewIn`, `take_made`),
-`menus.rs` (`organize_rows`, shared with View options) and `app.rs`
-(`Action::PickInto`, `drops_from_rail`). Tests: unit tests for
-`drop_action` in `library_panel.rs`, and in `crates/ui-egui/tests/panel.rs` a
-book dragged onto a shelf row moves, a shelf never goes inside itself,
-F2 renames in place, and at 4 panes the tree still moves books but
-splits no more.
+`chrome/menus.rs` (`organize_rows`, shared with View options), and
+`engine::Command` / `ui_egui::UiCommand` handlers. Tests: inline unit tests for
+`drop_action` in `library_panel.rs` and integration tests in
+`crates/ui-egui/tests/main.rs` (`panel`).

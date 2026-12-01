@@ -211,7 +211,6 @@ across ("Parchment" was "Parchme…"). Past three it is elided, whole on hover.
 |---|---|
 | [`design/chrome-and-overlays.md`](design/chrome-and-overlays.md) | Title bar, traffic lights, split panes, pane-following settings, disclosure folds, tooltips, toasts, and menus |
 | [`design/surfaces-and-motion.md`](design/surfaces-and-motion.md) | Dictionary page, cloth/rendered book covers, Lucide icon geometry, and UI motion rules |
-| [`design/icon-audit-and-benchmarks.md`](design/icon-audit-and-benchmarks.md) | Icon representation audit (beyond runtime SVG), acceptance tests, and primary references |
 
 ## Layers
 
@@ -223,27 +222,3 @@ across ("Parchment" was "Parchme…"). Past three it is elided, whole on hover.
 | Settings, confirmations | `modal::Dialog` (over egui's `Modal`) |
 | Toasts | `Area`, `Order::Tooltip` |
 
-## Revision history
-
-| Date | Summary |
-|---|---|
-| 2026-10-13 | Created with the initial foundation as `look.md` |
-| 2026-10-13 | Became `design.md`: our own design system (ADR 0005); one-hue tints; egui-native controls |
-| 2026-10-13 | How the theme works: shape tokens, one apply, instant restyle, live token file |
-| 2026-10-15 | Settings that follow the focused pane: `Scope`, `Applies` and `Rows` |
-| 2026-10-18 | Lifting a pane to move or swap it |
-| 2026-10-28 | Book covers: bound finish, cloth covers, progress on the cover, organizing without a badge |
-| 2026-11-07 | Generated resting glyphs replace `egui-lucide`; icon motion gains its own persisted switch |
-| 2026-11-24 | Book covers: typeset cloth, spine band, folded silk ribbon, a dashed add slot |
-
-### Page marks and reading questions
-
-CEFR shading defaults to a quiet graded wash, with underline and dot styles
-that differ in weight as well as colour; existing custom pens stay available.
-Highlights use the page's contrast-aware multiply or screen blend. A noted
-passage has a small end tab; its margin badge appears on hover.
-
-A read-aloud question shows Space and Escape as answers and estimates duration
-when buffered text permits; a partial buffer is labelled as a lower bound. An
-optional skip rule is kept only for the current library book and can be removed
-from the player's options. Unsaved documents do not offer a persistent rule.

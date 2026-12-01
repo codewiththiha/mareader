@@ -82,9 +82,3 @@ rebuilt from its goal, as the smallest native design that delivers it.
 | `localStorage` | Atomic JSON files under `Host::state_dir()` (`settings.json`, `session.json`) |
 | Browser smoke tests | `mareader-cli` scripts, `egui_kittest`, and the `shot` tool |
 
-## Revision history
-
-| Date | Summary |
-|---|---|
-| 2026-10-13 | Initial porting map, functional parity (ADR 0005), shared documents (ADR 0006) |
-| 2026-11-15 | Updated crate and concept maps for engine-first architecture (`crates/engine`, `crates/ui-egui`, ADR 0007) |

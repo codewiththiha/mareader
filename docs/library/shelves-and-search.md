@@ -43,18 +43,15 @@
   tone, its initial and format (`docs/design.md`, Book covers).
 - **Title bar.** The library keeps its own pin (on by default), set from
   the bar's Pin alone, as mareader's.
-- **Not yet.** Manual order arrives with shelves. A cover that failed is
-  retried only after a relaunch.
 
-## Folders read in place (2026-10-15)
+## Watched folders and rescans
 
-- **Adding.** Folders (beside Open…, and on the empty page) adds a folder
-  through the system dialog. Its books are read where they are: nothing is
-  copied, moved or written there. A folder inside one already added is
-  refused by name; one holding added folders takes them in (their books
-  keep their places) and says so. The library's own folders are never
-  walked. `library.json` moves to schema 2 with a `sources` list; an older
-  app leaves the newer file alone.
+- **Adding.** Folders (via the Add menu or empty-library sheet) open the folder
+  import sheet (formats, size floor, copy vs read-in-place vs watched, and
+  per-subfolder shelves vs single shelf; see [`ai-organizer.md`](ai-organizer.md)).
+  Files read in place are never copied, moved, or written on disk. A folder
+  inside one already watched continues that tree; the library's own managed
+  store directory is never walked.
 - **What counts.** Each folder has formats (all four by default, at least
   one), a size floor and watching (on), under What counts. Narrowing
   keeps books already found; widening rescans that folder. A walk skips
@@ -92,12 +89,8 @@
 - **Removing a folder** asks first and says how many books found only there
   leave the library. Books also opened from elsewhere stay. Files are never
   touched; adding the folder again brings the books back with their places.
-- **Not yet.** Folders as a browsable tree, hiding single books from a
-  folder and restoring them, and a progress card for big first scans come
-  with slices 4, 5 and 7. There is no file watcher: rescans are cheap and
-  run when the window comes back, as mareader does.
 
-## Shelves and breadcrumbs (2026-10-15)
+## Shelves and breadcrumbs
 
 - **Shelves.** New shelf (in the page header and the View menu) makes
   one where the reader is, opens it and selects its name in the
@@ -142,14 +135,11 @@
   "Name 2". The page then shows the parent. The shelf and its memberships
   become tombstones, so a sync can't bring them back. A shelf open while
   removed elsewhere gives way to its nearest living parent.
-- **Saved.** `library.json` moves to schema 3 with `shelves` and
-  `members`; names, parents, keys and the alive flag are stamped fields
-  (`docs/sync.md`). A parent that is removed, unknown or loops back counts
-  as the top level, so a bad merge can't hide a shelf.
-- **Not yet.** Several books at once (selection) and shelf menus for
-  books come with slice 5; dragging onto panes with slice 7.
+- **Saved.** Shelves and memberships live as stamped rows in `library.sqlite`
+  ([`../sync.md`](../sync.md)). A parent that is removed, unknown, or loops back
+  counts as the top level, so a bad merge cannot hide a shelf.
 
-## Selection, menus, removal and imports (2026-10-15)
+## Selection, menus, removal and imports
 
 - **Picking.** Ctrl-click (⌘ on macOS) picks a book or shelf card;
   Shift-click picks the run from the last pick, in the order shown;

@@ -234,10 +234,3 @@ synced record has no file size for downloads; rows merged in get a new
 encryption would seal each `v` and leave `t` readable; marks already follow
 the record pattern and future reading stats can reuse it.
 
-## Revision history
-
-| Date | Summary |
-|---|---|
-| 2026-10-15 | First design: library groundwork, clock, merge rules, backends, layout |
-| 2026-10-15 | SQLite store replaces plain files (owner): records, local rows, change cursor, `Merge` |
-| 2026-10-16 | Absorbing remote rows: `absorb`, mends, fields from newer builds, stamped `twin_of` |

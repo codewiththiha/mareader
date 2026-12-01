@@ -350,21 +350,3 @@ Plain-text and Markdown conversion into in-memory EPUBs, footnote popovers, and
 full-size picture viewing are documented in
 [`epub/text-and-overlays.md`](epub/text-and-overlays.md).
 
-## Revision history
-
-| Date | Summary |
-|---|---|
-| 2026-10-13 | Initial EPUB pipeline plan |
-| 2026-10-14 | XHTML subset implemented |
-| 2026-10-14 | Typography knobs, hyphenation and Fonts tab implemented |
-| 2026-10-14 | Reflow view modes (stream, single, spread, horizontal strip) implemented |
-| 2026-10-14 | Navigation (ToC, internal/external links, position anchors) implemented |
-| 2026-10-14 | Cluster selection, copy and text ink contrast implemented |
-| 2026-10-14 | Hostile-book guards and EPUB 2 support implemented |
-| 2026-10-14 | Follow-ups: layout on demand, pictures, Column Width |
-| 2026-10-14 | Text files as EPUBs: Markdown and plain text converted on open |
-| 2026-10-15 | Per-pane text settings; Column Width moved to the Fonts tab |
-| 2026-10-15 | Text file edge cases: names, labelled heads, Chinese headings, repeatable bytes |
-| 2026-10-18 | Footnotes shown in place |
-| 2026-10-18 | Pictures opened large, and PDF figures |
-| 2026-10-20 | Layout tables read as blocks, spacer columns dropped, image widths |
