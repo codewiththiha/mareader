@@ -41,6 +41,7 @@ and gets a line here in the same commit:
 | feedback / MultiSelect | `crates/ui-egui/src/shared/{feedback,selection}.rs` | Keycap pills (`paint_keycap`, `keycap_pill`, `keycap_legend`), status/CEFR chips (`pill_tag`, `accent_chip`, `muted_chip`, `count_pill`, `cefr_chip*`), colour swatches (`custom_color_button`, `swatch_dot`), and ordered `MultiSelect<K, V>`. |
 | resize | `crates/ui-egui/src/resize.rs` | Frameless window and floating-card edge/corner resize hit-testing (`edges`, `rect_edges`, `band`, `cursor_for`). |
 | nn-core | `crates/nn-core` | Dependency-free L0 SIMD, protobuf wire, ordered-token seed derivation, and SplitMix64 stepping; Box-Muller uniform draws are shared by Kokoro, VITS, and Phonon. |
+| rar | `crates/rar` | Pure-Rust L0 RAR4 and RAR5 archive reader (`Archive`, `sniff`, `sniff_reader`, `sample::rar5_stored`) with solid-stream cursoring, LZ77/LZSS, PPMd-H, and native filters. |
 | parity-kit | `tools/parity-kit/src/lib.rs` | Float input, correlation, envelope, edit distance and rounded PCM WAV output for Kitten, Piper, Phonon and Kokoro parity tools. |
 | testing::ui_harness | `crates/ui-egui/src/lib.rs` | Headless `egui_kittest::Harness` builder with workspace fonts installed and animations disabled for isolated widget and view unit tests. |
 | tests/common | `crates/ui-egui/tests/common/mod.rs`; `crates/epub/tests/common/mod.rs` | Shared integration drivers, pixel luma, and page-zero text selection; suite-specific fixtures and reader aliases retain their original settings. |

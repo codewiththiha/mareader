@@ -3868,6 +3868,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mareader-rar"
+version = "0.0.7"
+dependencies = [
+ "crc32fast",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "mareader-reflow"
 version = "0.0.7"
 dependencies = [

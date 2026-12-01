@@ -13,6 +13,7 @@ pub const TABLE: &[(&str, Layer)] = &[
     ("search", Layer::Core(0)),
     ("audio", Layer::Core(0)),
     ("memory", Layer::Core(0)),
+    ("rar", Layer::Core(0)),
     ("script", Layer::Core(0)),
     ("pdf", Layer::Core(1)),
     ("nn-core", Layer::Core(0)),
