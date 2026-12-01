@@ -245,7 +245,7 @@ impl Ledger {
             }
         };
         if found.0.is_blank() {
-            let scan = matches!(*view.document, Document::Pdf(_));
+            let scan = matches!(*view.document, Document::Pdf(_) | Document::Comic(_));
             let why = match scan {
                 true => "This page has no text to work on. It may be a scanned image.",
                 false => "This page has no text to work on.",

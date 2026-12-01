@@ -27,6 +27,10 @@ pub fn cover(path: &Path, side: u32) -> Option<Raster> {
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
+    if mareader_comic::sniff_file(path).is_some() {
+        return mareader_comic::cover_file(path, side);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     if is_epub_file(path)? {
         let (width, height, pixels) = mareader_epub::cover_file(path)?.thumbnail(side)?;
         return Some(Raster {
@@ -36,6 +40,10 @@ pub fn cover(path: &Path, side: u32) -> Option<Raster> {
         });
     }
     let bytes = Arc::new(std::fs::read(path).ok()?);
+    #[cfg(target_arch = "wasm32")]
+    if mareader_comic::sniff(&bytes).is_some() {
+        return mareader_comic::cover(&bytes, side);
+    }
     #[cfg(target_arch = "wasm32")]
     if mareader_epub::sniff(&bytes) {
         let (width, height, pixels) = mareader_epub::cover(&bytes)?.thumbnail(side)?;
@@ -58,10 +66,18 @@ pub fn describe(path: &Path) -> (Option<String>, Option<String>) {
             return mareader_epub::describe(&Arc::new(epub));
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if mareader_comic::sniff_file(path).is_some() {
+            return mareader_comic::describe_file(path);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if is_epub_file(path)? {
             return mareader_epub::describe_file(path);
         }
         let bytes = Arc::new(std::fs::read(path).ok()?);
+        #[cfg(target_arch = "wasm32")]
+        if mareader_comic::sniff(&bytes).is_some() {
+            return mareader_comic::describe(&bytes);
+        }
         #[cfg(target_arch = "wasm32")]
         if mareader_epub::sniff(&bytes) {
             return mareader_epub::describe(&bytes);

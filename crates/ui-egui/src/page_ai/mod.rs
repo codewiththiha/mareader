@@ -296,7 +296,7 @@ impl PageAiUi {
         let active = shown.map(|s| s.slot);
         let here = match &*view.document {
             Document::Epub { book, .. } => extract::span(&book.base_excerpts(own), book.blocks()),
-            Document::Pdf(_) => None,
+            Document::Pdf(_) | Document::Comic(_) => None,
         };
         let mut out = Vec::new();
         for id in saved {
@@ -471,7 +471,7 @@ impl PageAiUi {
             None => (1, 0, None),
         };
         let mut typo: Typography = (*view.typo).clone();
-        if matches!(*view.document, Document::Pdf(_)) {
+        if matches!(*view.document, Document::Pdf(_) | Document::Comic(_)) {
             typo.font_size *= width / PAGE_WIDTH;
         }
         if let AiTask::Translate { language } = &task {
@@ -499,7 +499,9 @@ impl PageAiUi {
                     });
                     extract::blocks(&result, &source, book.blocks())
                 }
-                Document::Pdf(_) => extract::blocks(&result, &Source::default(), &[]),
+                Document::Pdf(_) | Document::Comic(_) => {
+                    extract::blocks(&result, &Source::default(), &[])
+                }
             };
             let book = matches!(*document, Document::Epub { .. }).then(|| Arc::clone(&document));
             CardJob {

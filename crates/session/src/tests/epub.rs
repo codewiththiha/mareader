@@ -1,5 +1,7 @@
 //! EPUB session opening, cover rasters, and re-typeset demands.
 
+use mareader_epub::OpenBook;
+
 use super::*;
 
 #[test]
@@ -66,11 +68,11 @@ fn open_progress_uses_the_latest_typography() -> Out {
     let mut events = Vec::new();
     let out = Output::OpenProgress {
         ticket,
-        state: Box::new(state),
+        state: OpenResume::Epub(Box::new(state)),
     };
     session.accept(out, &mut events);
     assert!(events.is_empty());
-    let Some(mut state) = session
+    let Some(OpenResume::Epub(mut state)) = session
         .opening
         .get_mut(&ticket)
         .and_then(|opening| opening.resume.take())

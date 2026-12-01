@@ -3,10 +3,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use mareader_epub::{Book, Inserts, OpenBook, OpenTarget};
+use mareader_epub::{Book, Inserts, OpenTarget};
 use mareader_reflow::Typography;
 
-use crate::pool::{Primed, RETYPESET_SETTLE, RetypesetTask};
+use crate::pool::{OpenResume, Primed, RETYPESET_SETTLE, RetypesetTask};
 use crate::{DocId, Document, Entry, Event, PageKey, Part, Prime, Session};
 
 impl Document {
@@ -376,7 +376,7 @@ impl Session {
             return;
         }
         enum Next {
-            Open(Box<OpenBook>),
+            Open(OpenResume),
             Reset(Box<Document>, Arc<Typography>),
         }
         let next = {

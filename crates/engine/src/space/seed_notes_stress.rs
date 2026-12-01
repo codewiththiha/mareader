@@ -69,7 +69,7 @@ pub(crate) fn seed_notes_stress(lib: &mut Library, now: u64) {
 
 fn mark_spot(format: Format, book: usize, index: usize) -> Spot {
     match format {
-        Format::Pdf => Spot::Page {
+        Format::Pdf | Format::Cbz | Format::Cb7 => Spot::Page {
             page: book * 11 + index + 1,
             rect: [0.08 + index as f32 * 0.01, 0.2, 0.75, 0.04],
         },
@@ -83,7 +83,7 @@ fn mark_spot(format: Format, book: usize, index: usize) -> Spot {
 
 fn ai_spot(format: Format, book: usize, index: usize) -> Spot {
     match format {
-        Format::Pdf => Spot::Page {
+        Format::Pdf | Format::Cbz | Format::Cb7 => Spot::Page {
             page: book * 11 + 60 + index,
             rect: [0.12, 0.24 + index as f32 * 0.02, 0.7, 0.05],
         },

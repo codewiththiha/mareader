@@ -12,10 +12,24 @@ use crate::document::TextFile;
 use crate::key::{DocId, PageKey, Scale, Want};
 use crate::{Document, OpenError, Prime, Source};
 
+pub(crate) enum OpenResume {
+    Epub(Box<OpenBook>),
+    Comic(Box<mareader_comic::OpenComic>),
+}
+
+impl OpenResume {
+    pub(crate) fn set_typography(&mut self, typo: &Typography) {
+        if let Self::Epub(state) = self {
+            state.set_typography(typo);
+        }
+    }
+}
+
 pub(crate) enum Job {
     Open {
         ticket: u64,
         source: Source,
+        name: Option<String>,
         typo: Arc<Typography>,
         /// Set when the file is text to convert first.
         text: Option<TextFile>,
@@ -46,7 +60,7 @@ pub(crate) enum BgJob {
     Retypeset(RetypesetTask),
     Open {
         ticket: u64,
-        state: Box<OpenBook>,
+        state: OpenResume,
         pause: Arc<AtomicBool>,
         closed: Arc<AtomicBool>,
     },
@@ -114,11 +128,11 @@ pub(crate) enum Output {
     OpenPreview {
         ticket: u64,
         doc: Document,
-        state: Box<OpenBook>,
+        state: OpenResume,
     },
     OpenProgress {
         ticket: u64,
-        state: Box<OpenBook>,
+        state: OpenResume,
     },
     OpenComplete {
         ticket: u64,

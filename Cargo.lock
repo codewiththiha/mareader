@@ -3731,6 +3731,7 @@ dependencies = [
  "mareader-appearance",
  "mareader-audio",
  "mareader-cefr",
+ "mareader-comic",
  "mareader-dict",
  "mareader-epub",
  "mareader-fetch",
@@ -3899,6 +3900,7 @@ version = "0.0.7"
 name = "mareader-session"
 version = "0.0.7"
 dependencies = [
+ "mareader-comic",
  "mareader-epub",
  "mareader-pdf",
  "mareader-reflow",

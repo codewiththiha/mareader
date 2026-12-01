@@ -107,8 +107,8 @@ pub(crate) fn span_of(document: &Document, (from, to): (usize, usize)) -> Option
             let [from, to] = group_span(document, (from, to))?;
             Some(PageSpan::Blocks { from, to })
         }
-        Document::Pdf(_) if from == to => Some(PageSpan::Page { page: from }),
-        Document::Pdf(_) => Some(PageSpan::Pages { from, to }),
+        Document::Pdf(_) | Document::Comic(_) if from == to => Some(PageSpan::Page { page: from }),
+        Document::Pdf(_) | Document::Comic(_) => Some(PageSpan::Pages { from, to }),
     }
 }
 

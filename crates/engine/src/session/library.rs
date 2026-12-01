@@ -8,7 +8,7 @@ use mareader_library::{
     BookId, Format, Library, Position, ShelfId, SpinePosition, Suggestion, View as LibraryView,
     display_title,
 };
-use mareader_session::{Anchor, Document};
+use mareader_session::{Anchor, ComicKind, Document};
 use mareader_workspace::PaneId;
 
 use crate::documents::OpenRequest;
@@ -255,11 +255,15 @@ fn format_of(path: &Path, document: &Document) -> Format {
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
-    match mareader_epub::Format::of_name(name) {
-        Some(mareader_epub::Format::Plain) => Format::Text,
-        Some(mareader_epub::Format::Markdown) => Format::Markdown,
-        None if document.is_reflowable() => Format::Epub,
-        None => Format::Pdf,
+    match (mareader_epub::Format::of_name(name), document) {
+        (Some(mareader_epub::Format::Plain), _) => Format::Text,
+        (Some(mareader_epub::Format::Markdown), _) => Format::Markdown,
+        (None, Document::Comic(c)) => match c.kind() {
+            ComicKind::Cbz => Format::Cbz,
+            ComicKind::Cb7 => Format::Cb7,
+        },
+        (None, _) if document.is_reflowable() => Format::Epub,
+        (None, _) => Format::Pdf,
     }
 }
 
@@ -267,6 +271,7 @@ fn format_of(path: &Path, document: &Document) -> Format {
 fn title_of(document: &Document, path: &Path) -> String {
     let own = match document {
         Document::Epub { book, .. } => book.title(),
+        Document::Comic(comic) => comic.raw_title(),
         Document::Pdf(pdf) => pdf.raw_title(),
     };
     display_title(own, path)
@@ -276,6 +281,7 @@ fn title_of(document: &Document, path: &Path) -> String {
 fn author_of(document: &Document) -> Option<String> {
     let own = match document {
         Document::Epub { book, .. } => book.author(),
+        Document::Comic(comic) => comic.raw_author(),
         Document::Pdf(pdf) => pdf.raw_author(),
     };
     own.map(str::trim)

@@ -14,12 +14,21 @@ use crate::id::{BookId, ContentId, FolderId};
 pub enum Format {
     Pdf,
     Epub,
+    Cbz,
+    Cb7,
     Text,
     Markdown,
 }
 
 impl Format {
-    pub const ALL: [Self; 4] = [Self::Pdf, Self::Epub, Self::Text, Self::Markdown];
+    pub const ALL: [Self; 6] = [
+        Self::Pdf,
+        Self::Epub,
+        Self::Cbz,
+        Self::Cb7,
+        Self::Text,
+        Self::Markdown,
+    ];
 
     /// By the file's extension, any case; none for other files.
     pub fn of_path(path: &Path) -> Option<Self> {
@@ -35,6 +44,8 @@ impl Format {
         match self {
             Self::Pdf => &["pdf"],
             Self::Epub => &["epub"],
+            Self::Cbz => &["cbz"],
+            Self::Cb7 => &["cb7"],
             Self::Text => &["txt", "text"],
             Self::Markdown => &["md", "markdown", "mdown"],
         }
@@ -49,6 +60,8 @@ impl Format {
         match self {
             Self::Pdf => "PDF",
             Self::Epub => "EPUB",
+            Self::Cbz => "CBZ",
+            Self::Cb7 => "CB7",
             Self::Text => "TXT",
             Self::Markdown => "MD",
         }
@@ -316,6 +329,8 @@ mod tests {
         assert_eq!(t(Some("Covered"), "/b/covered.epub"), "Covered");
         assert_eq!(t(None, "/b/.pdf"), ".pdf");
         assert_eq!(Format::of_path(&path("/a/B.MD")), Some(Format::Markdown));
+        assert_eq!(Format::of_path(&path("/a/vol1.CBZ")), Some(Format::Cbz));
+        assert_eq!(Format::of_path(&path("/a/vol2.cb7")), Some(Format::Cb7));
         assert_eq!(Format::of_path(&path("/a/b.docx")), None);
     }
 

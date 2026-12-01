@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use mareader_epub::{OpenBook, OpenTarget};
+use mareader_epub::OpenTarget;
 use mareader_reflow::Typography;
 
 use crate::document::TextFile;
@@ -17,7 +17,7 @@ use crate::key::Want;
 use crate::{Document, Source};
 
 use types::{BgJob, Job, PendingBg};
-pub(crate) use types::{Output, Primed, RetypesetTask};
+pub(crate) use types::{OpenResume, Output, Primed, RetypesetTask};
 
 /// Finished results wait here; past it, workers pause until a poll.
 const DONE_ITEMS: usize = 32;
@@ -114,6 +114,7 @@ impl Pool {
         &self,
         ticket: u64,
         source: Source,
+        name: Option<String>,
         typo: Arc<Typography>,
         text: Option<TextFile>,
         target: Option<OpenTarget>,
@@ -121,6 +122,7 @@ impl Pool {
         self.urgent(Job::Open {
             ticket,
             source,
+            name,
             typo,
             text,
             target,
@@ -130,7 +132,7 @@ impl Pool {
     pub(crate) fn continue_open(
         &self,
         ticket: u64,
-        state: Box<OpenBook>,
+        state: OpenResume,
         flags: (Arc<AtomicBool>, Arc<AtomicBool>),
         delay: Duration,
     ) {

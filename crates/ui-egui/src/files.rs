@@ -20,7 +20,9 @@ use crate::wake;
 
 /// What the open dialog admits.
 /// Markdown and plain text open converted to books.
-const BOOKS: [&str; 7] = ["pdf", "epub", "txt", "text", "md", "markdown", "mdown"];
+const BOOKS: [&str; 9] = [
+    "pdf", "epub", "cbz", "cb7", "txt", "text", "md", "markdown", "mdown",
+];
 
 /// One filter a dialog shows: its name, and the extensions it admits.
 pub type Filter = (&'static str, &'static [&'static str]);
