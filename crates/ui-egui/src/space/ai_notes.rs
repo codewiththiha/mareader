@@ -47,27 +47,17 @@ pub(super) fn show(
             ui.add_space(GAP);
             continue;
         }
-        let across = card_grid::columns(width, group.rows.len());
-        let card_width = card_grid::card_width(width, across);
-        let packed = mareader_engine::layout::masonry::pack(&group.rows, across, GAP, |row| {
-            height(ui, row, card_width, t)
-        });
-        ui.spacing_mut().item_spacing.x = 0.0;
-        ui.columns(across, |columns| {
-            for (column, rows) in columns.iter_mut().zip(&packed) {
-                column.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                for (index, row_index) in rows.iter().enumerate() {
-                    if index > 0 {
-                        column.add_space(GAP);
-                    }
-                    if let Some(row) = group.rows.get(*row_index) {
-                        draw_card(
-                            column, group.book, row, card_width, selection, reveal, t, out,
-                        );
-                    }
-                }
-            }
-        });
+        card_grid::show(
+            ui,
+            width,
+            &group.rows,
+            |ui, row, card_width| height(ui, row, card_width, t),
+            |column, row, card_width| {
+                draw_card(
+                    column, group.book, row, card_width, selection, reveal, t, out,
+                );
+            },
+        );
         ui.add_space(GAP);
     }
 }

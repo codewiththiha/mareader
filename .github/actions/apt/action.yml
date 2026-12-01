@@ -67,5 +67,6 @@ runs:
           tail -30 /tmp/dpkg.log
           echo "::warning::the cached debs did not install; asking the mirror"
           sudo apt-get -q update
-          sudo apt-get -q install -y $PACKAGES
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -q -f install -y
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -q install -y $PACKAGES
         fi

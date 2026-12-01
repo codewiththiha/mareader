@@ -241,33 +241,23 @@ fn cards(
         }
         return;
     }
-    let across = card_grid::columns(width, group.rows.len());
-    let card_width = card_grid::card_width(width, across);
-    let packed = mareader_engine::layout::masonry::pack(&group.rows, across, GAP, |row| {
-        mark_height(ui, row, card_width, t)
-    });
     ui.set_max_width(width);
-    ui.spacing_mut().item_spacing.x = 0.0;
-    ui.columns(across, |columns| {
-        for (column, rows) in columns.iter_mut().zip(&packed) {
-            column.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            for (index, row_index) in rows.iter().enumerate() {
-                if index > 0 {
-                    column.add_space(GAP);
+    card_grid::show(
+        ui,
+        width,
+        &group.rows,
+        |ui, row, card_width| mark_height(ui, row, card_width, t),
+        |column, row, card_width| {
+            column.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(GAP * 0.5);
+                if line(ui, row, (look, card_width), selection, reveal, t, out) {
+                    selection.ask_open(Item::Mark(row.id), row.book);
                 }
-                if let Some(row) = group.rows.get(*row_index) {
-                    column.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.add_space(GAP * 0.5);
-                        if line(ui, row, (look, card_width), selection, reveal, t, out) {
-                            selection.ask_open(Item::Mark(row.id), row.book);
-                        }
-                        ui.add_space(GAP * 0.5);
-                    });
-                }
-            }
-        }
-    });
+                ui.add_space(GAP * 0.5);
+            });
+        },
+    );
 }
 
 fn mark_height(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> f32 {

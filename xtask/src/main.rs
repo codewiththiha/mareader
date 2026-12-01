@@ -74,8 +74,13 @@ const COMMANDS: &[(&str, &str, Command)] = &[
     ),
 ];
 
-/// The workspace root: xtask lives one level below it.
+/// The workspace root: active checkout cwd when valid, else compile-time root.
 pub fn root() -> PathBuf {
+    if let Ok(cwd) = std::env::current_dir()
+        && cwd.join("xtask/Cargo.toml").is_file()
+    {
+        return cwd;
+    }
     let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     here.parent().map(PathBuf::from).unwrap_or(here)
 }
