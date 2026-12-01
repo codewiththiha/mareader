@@ -114,16 +114,17 @@ def main() -> int:
             '    into a focused submodule (never evict unit tests alone or slice off arbitrary trailing lines).',
         )
 
-    errors = [
+    dup_errors = [
         'the same function body lives in: ' + ', '.join(sorted(found))
         for found in bodies.values()
         if len(found) > 1
-    ] + doc_check.check(ROOT)
-    for line in sorted(errors):
+    ]
+    doc_errors = doc_check.check(ROOT)
+    for line in sorted(dup_errors) + doc_errors:
         print(line)
     note = f' ({len(large)} > {ADVISORY_PROD_LINES} prod lines; --review lists all)'
-    print(f'shape: {len(errors)} duplicate(s)' if errors else f'shape: {scanned} files ok{note}')
-    return int(bool(errors))
+    print(f'shape: {len(dup_errors)} duplicate(s)' if dup_errors else f'shape: {scanned} files ok{note}')
+    return int(bool(dup_errors or doc_errors))
 
 
 if __name__ == '__main__':

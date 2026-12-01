@@ -83,6 +83,7 @@ or Markdown files.
   per function (`tools/comment_budget.py`). State constraints code cannot show;
   no narration, history, dividers, commented-out code, `TODO`, or `FIXME`.
   Run `tools/comment_check.py --self-test` when changing scanner rules.
-- **Markdown docs:** Keep `AGENTS.md`, `CLAUDE.md`, `ROADMAP.md`,
-  `docs/README.md`, and `docs/guides/*.md` `<= 150` lines and domain docs
-  `<= 400` lines, with valid cross-links checked by `tools/doc_check.py`.
+- **Markdown docs:** Keep `AGENTS.md`, `CLAUDE.md`, `ROADMAP.md`, `README.md`,
+  `docs/README.md`, `docs/guides/*.md`, `docs/adr/*.md`, and crate `README.md`s
+  `<= 150` lines and domain docs `<= 380` lines in their domain folder, with
+  bidirectional links and `#anchors` verified by `tools/doc_check.py`.

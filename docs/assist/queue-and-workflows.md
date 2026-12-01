@@ -78,7 +78,7 @@ a `Ticket`. Dropping the ticket, or the job, lets the next one in.
   single request asked again; a flow's steps don't send it.
 - Each saved model's summary shows its capacity, how many tasks run now,
   and which tasks use it. Under it, a line per job names what runs and
-  waits (see [See it working](#see-it-working-phase-6)).
+  waits (see [See it working](../assist.md#see-it-working-phase-6)).
 
 Owner's call for p4-4 (2026-11-23): the limit is per saved model, the
 order is by who waits, and bulk work steps aside, so Explain works while
@@ -108,7 +108,7 @@ key; `compat.rs` turns the last `ServerError` into `Why::Busy`, which the
 organizer and page loops wait out twice more. A failing server can be
 asked (1 + 3) × (1 + 2) = 12 times for one organizer step. Phase 2 of the
 AI plan settled this and gave every task a retry: see
-[Retry budget](#retry-budget).
+[Retry budget](../assist.md#retry-budget).
 
 The queue columns above are history: Phase 4 replaced short and long
 slots with one queue, and the engine's requeue on `InUse` is gone. See
@@ -262,7 +262,7 @@ it until the plan is applied or discarded.
   model busy or gone.
 - `Busy`, `Offline` and `TimedOut` are waited out twice (`WAITS`, 3 s
   then 12 s) before the run fails, unless ai-pool already asked again
-  (see [Retry budget](#retry-budget)). Other failures fail at once.
+  (see [Retry budget](../assist.md#retry-budget)). Other failures fail at once.
   Either way, every saved step stays.
 - A fresh `Assist::organize` replaces the checkpoint only once it holds
   its place. No model (`NotHere`), or a run dropped while it waits, leaves

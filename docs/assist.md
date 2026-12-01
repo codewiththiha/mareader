@@ -63,8 +63,8 @@ retry and fallback):
    retry)`; `Assist::rewrite` is the shortest example.
 
 Every backend already works with it. See
-[Tasks as data](#tasks-as-data-schema-v8) and
-[The queue](#the-queue-who-runs-who-waits-phase-4).
+[Tasks as data](assist/queue-and-workflows.md#tasks-as-data-schema-v8) and
+[The queue](assist/queue-and-workflows.md#the-queue-who-runs-who-waits-phase-4).
 
 ## Adding a provider
 
