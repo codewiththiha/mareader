@@ -160,4 +160,10 @@ impl StudyUi {
         let n = self.note.as_ref()?;
         Some((n.mark.id, n.draft.as_deref()))
     }
+
+    /// Open note in `pane` (`(mark_id, placeholder)`) for focus-ring tracking.
+    pub fn active_note(&self, pane: PaneId) -> Option<(MarkId, bool)> {
+        let n = self.note.as_ref().filter(|n| n.pane == pane)?;
+        Some((n.mark.id, n.placeholder))
+    }
 }

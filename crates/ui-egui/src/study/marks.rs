@@ -164,19 +164,26 @@ pub fn chars(from: [usize; 2], to: [usize; 2]) -> Selection {
     }
 }
 
-/// Each mark's boxes in its pen, at `opacity`.
-pub fn add(placed: &[Placed], opacity: f32, reveal: Option<(MarkId, f32)>, under: &mut Under) {
+/// Each mark's boxes in its pen, modulated by focus-ring fade or draw-back.
+pub fn add(
+    placed: &[Placed],
+    opacity: f32,
+    focus: &crate::focus_ring::PaneFocus,
+    under: &mut Under,
+) {
     for mark in placed {
-        let progress = reveal
-            .filter(|(id, _)| *id == mark.id)
-            .map_or(1.0, |(_, fraction)| fraction.clamp(0.0, 1.0));
+        let (alpha, progress) = focus.mark_mod(mark.id);
+        let eff_opacity = opacity * alpha;
+        if eff_opacity <= 0.002 || progress <= 0.002 {
+            continue;
+        }
         for rect in &mark.rects {
             let visible = Rect::from_min_max(
                 rect.min,
                 pos2(rect.left() + rect.width() * progress, rect.bottom()),
             );
             if visible.is_positive() {
-                under.add(visible, mark.ink.pen, mark.ink.color, opacity);
+                under.add(visible, mark.ink.pen, mark.ink.color, eff_opacity);
             }
         }
     }

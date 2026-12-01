@@ -234,7 +234,7 @@ fn paint_inner(
     painter.add(Shape::mesh(mesh));
     if !accent {
         wake(ctx, length);
-    } else if motion::enabled(ctx) {
+    } else if motion::enabled(ctx) && glow.whole < 1.0 {
         ctx.request_repaint_after_secs(1.0 / 60.0);
     }
     true

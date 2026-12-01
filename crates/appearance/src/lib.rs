@@ -9,6 +9,7 @@
     clippy::indexing_slicing
 )]
 
+mod choreo;
 mod color;
 mod filter;
 mod glow;
@@ -21,6 +22,7 @@ mod presets;
 mod toast;
 mod tokens;
 
+pub use choreo::{DriftSpec, IntroSpec, Pose, ease_out, idle_drift, intro_pose, spring};
 pub use color::{Oklch, Rgb};
 pub use filter::{Blend, ColorMatrix, FilterOp, MAX_FILTER_OPS, PageTone, apply_filter};
 pub use glow::GlowPalette;

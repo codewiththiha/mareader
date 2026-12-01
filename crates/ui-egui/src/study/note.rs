@@ -1,31 +1,22 @@
-//! A highlight's note beside it: read, or written in place.
+//! Minimalist surface for a highlight or standalone note: read or written.
 
-use egui::text::LayoutJob;
-use egui::{
-    Align, Context, Id, Key, Layout, Margin, Modifiers, Rect, RichText, ScrollArea, Sense,
-    TextFormat, Ui, vec2,
-};
-use mareader_appearance::Rgb;
+use egui::{Align, Context, Id, Layout, Margin, Rect, RichText, ScrollArea, Ui};
+use mareader_engine::command::Command;
+use mareader_engine::study::Action;
 use mareader_library::MarkId;
 
 use crate::bubble::{Bubble, Side};
 use crate::icons::Icon;
 use crate::shared;
-use crate::theme::{Tokens, color};
+use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use mareader_engine::command::Command;
-use mareader_engine::study::Action;
 
-const WIDTH: f32 = 340.0;
+const WIDTH: f32 = 320.0;
 
-/// What the note card shows this frame.
+/// What the note surface shows this frame.
 pub struct View<'a> {
     pub mark: MarkId,
-    /// The highlighted words, quoted above a draft.
-    pub quote: &'a str,
-    /// The highlight's colour, for the quote's rule.
-    pub ink: Rgb,
-    /// The saved note.
+    /// The saved note, when one already exists.
     pub saved: Option<&'a str>,
     /// The draft, while writing.
     pub draft: Option<&'a mut String>,
@@ -35,150 +26,93 @@ pub struct View<'a> {
     pub room: Rect,
 }
 
-/// Draws the note under or over its words, pointing at them.
+/// Anchors the frameless growing input (or minimal read card) beside its words.
 pub fn show(ctx: &Context, view: View<'_>, t: &Tokens, out: &mut Commands) -> Rect {
     let writing = view.draft.is_some();
     let bubble = Bubble {
         id: Id::new(("study-note", view.mark, writing)),
-        at: view.at,
+        at: crate::focus_ring::ring_rect(view.at),
         room: view.room,
-        width: WIDTH.min(view.room.width() - 48.0).max(200.0),
-        margin: Margin::same(14),
+        width: WIDTH.min(view.room.width() - 32.0).max(180.0),
+        margin: Margin::ZERO,
         snug: false,
-        prefer: Side::Below,
+        prefer: Side::Above,
     };
-    let shown = bubble.show(ctx, t, |ui, cap| {
-        ui.spacing_mut().item_spacing.y = 8.0;
-        match view.draft {
-            Some(draft) => {
-                let had = view.saved.is_some();
-                let note = Draft {
-                    mark: view.mark,
-                    quote: view.quote,
-                    ink: view.ink,
-                    fresh: view.fresh,
-                    had,
-                };
-                write(ui, &note, draft, cap, t, out);
-            }
-            None => read(ui, view.mark, view.saved.unwrap_or_default(), cap, t, out),
-        }
+    let gap = crate::focus_ring::RING_GAP;
+    let shown = bubble.show_bare_with_side(ctx, gap, |ui, cap, _| match view.draft {
+        Some(draft) => write(
+            ui,
+            view.mark,
+            view.saved.is_some(),
+            view.fresh,
+            draft,
+            cap,
+            out,
+        ),
+        None => read(ui, view.mark, view.saved.unwrap_or_default(), cap, t, out),
     });
     shown.0
 }
 
-/// The saved note, with Edit and Delete under it.
-fn read(ui: &mut Ui, mark: MarkId, note: &str, cap: f32, t: &Tokens, out: &mut Commands) {
-    // Long notes scroll; the buttons stay in view below.
-    ScrollArea::vertical()
-        .max_height((cap - 48.0).max(60.0))
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            let text = RichText::new(note).size(t.text * 1.05).color(t.ink);
-            ui.add(egui::Label::new(text).wrap().selectable(true));
-        });
-    ui.horizontal(|ui| {
-        let edit = egui::Button::image_and_text(Icon::Rename.image(ui, 14.0), "Edit")
-            .image_tint_follows_text_color(true);
-        if ui.add(edit).clicked() {
-            out.push(Sent::Engine(Command::Study(Action::EditNote)));
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if shared::small_icon_button(ui, Icon::Remove, "Delete note").clicked() {
-                out.push(Sent::Engine(Command::Study(Action::DeleteNote(mark))));
-            }
-        });
-    });
-}
-
-/// What a draft is written about.
-struct Draft<'a> {
-    mark: MarkId,
-    quote: &'a str,
-    ink: Rgb,
-    fresh: bool,
-    /// The note was saved before: Delete is offered.
-    had: bool,
-}
-
-/// The quote, the field, and Save; Ctrl+Enter saves, Escape cancels.
+/// Minimalist growing input with inline `->`; Cmd/Ctrl+Enter saves.
 fn write(
     ui: &mut Ui,
-    note: &Draft<'_>,
+    mark: MarkId,
+    had_saved: bool,
+    fresh: bool,
     draft: &mut String,
     cap: f32,
-    t: &Tokens,
     out: &mut Commands,
 ) {
-    let Draft {
-        mark,
-        quote,
-        ink,
-        fresh,
-        had,
-    } = *note;
-    quoted(ui, quote, ink, t);
-    let r = ScrollArea::vertical()
-        .max_height((cap - 96.0).max(80.0))
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            shared::input_multiline(draft)
-                .id(Id::new("study-note-field"))
-                .hint("Write a note…")
-                .rows(4)
-                .lock_focus(true)
-                .show(ui)
-                .response
-        })
-        .inner;
+    let can_save = !draft.trim().is_empty() || had_saved;
+    let shown = shared::growing_input(draft, Id::new(("study-note-field", mark)))
+        .hint("Write a note…")
+        .send_label("Save")
+        .send_shortcut(Some(save_hint()))
+        .send_enabled(can_save)
+        .enter_sends(false)
+        .max_height((cap - 12.0).clamp(64.0, 220.0))
+        .show(ui);
     if fresh {
-        r.request_focus();
+        shown.response.request_focus();
     }
-    let save_keys = ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
-    ui.horizontal(|ui| {
-        if had {
-            let delete = egui::Button::new(RichText::new("Delete").color(t.danger)).frame(false);
-            if ui.add(delete).clicked() {
-                draft.clear();
-                out.push(Sent::Engine(Command::Study(Action::SaveNote(mark))));
+    if shown.submitted {
+        out.push(Sent::Engine(Command::Study(Action::SaveNote(mark))));
+    }
+}
+
+/// Frameless thin-outlined read card with Edit and Delete actions.
+fn read(ui: &mut Ui, mark: MarkId, note: &str, cap: f32, t: &Tokens, out: &mut Commands) {
+    let id = Id::new(("study-note-read", mark));
+    shared::minimal_surface(ui, id, t, |ui| {
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ScrollArea::vertical()
+            .max_height((cap - 56.0).max(52.0))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let text = RichText::new(note).size(t.text).color(t.ink);
+                ui.add(egui::Label::new(text).wrap().selectable(true));
+            });
+        ui.horizontal(|ui| {
+            let edit = egui::Button::image_and_text(Icon::Rename.image(ui, 13.0), "Edit")
+                .frame(false)
+                .image_tint_follows_text_color(true);
+            if ui.add(edit).clicked() {
+                out.push(Sent::Engine(Command::Study(Action::EditNote)));
             }
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let save = shared::primary_button(ui, None, "Save", t.accent, t);
-            let r = ui.add(save);
-            shared::tip(&r, "Save", Some(save_hint()));
-            if r.clicked() || save_keys {
-                out.push(Sent::Engine(Command::Study(Action::SaveNote(mark))));
-            }
-            if ui.button("Cancel").clicked() {
-                out.push(Sent::Engine(Command::Study(Action::CancelNote)));
-            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if shared::small_icon_button(ui, Icon::Remove, "Delete note").clicked() {
+                    out.push(Sent::Engine(Command::Study(Action::DeleteNote(mark))));
+                }
+            });
         });
     });
 }
 
-/// The keys that save, as this platform writes them.
 fn save_hint() -> &'static str {
     if cfg!(target_os = "macos") {
         "⌘Enter"
     } else {
         "Ctrl+Enter"
     }
-}
-
-/// The highlighted words, two lines at most, after a rule in its colour.
-fn quoted(ui: &mut Ui, quote: &str, ink: Rgb, t: &Tokens) {
-    let width = ui.available_width() - 12.0;
-    let mut job = LayoutJob::single_section(
-        quote.split_whitespace().collect::<Vec<_>>().join(" "),
-        TextFormat::simple(egui::FontId::proportional(t.text_small), t.muted),
-    );
-    job.wrap = shared::wrap_elided(width.max(40.0), 2, false);
-    let galley = ui.painter().layout_job(job);
-    let size = vec2(ui.available_width(), galley.size().y);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-    let rule = Rect::from_min_size(rect.min, vec2(3.0, rect.height()));
-    ui.painter().rect_filled(rule, 1.5, color(ink));
-    ui.painter()
-        .galley(rect.min + vec2(12.0, 0.0), galley, t.muted);
 }

@@ -68,6 +68,12 @@ impl Bubble {
         memo.and_then(|m| m.side)
     }
 
+    /// Timestamp (`i.time`) when card `id` opened for its current run.
+    pub fn opened_at(ctx: &Context, id: Id) -> Option<f64> {
+        let memo: Option<Memo> = ctx.data(|d| d.get_temp(id.with("memo")));
+        memo.map(|m| m.opened)
+    }
+
     /// Draws the card; `add` is told the tallest its content may grow.
     pub fn show<R>(
         self,
@@ -83,6 +89,26 @@ impl Bubble {
         self,
         ctx: &Context,
         t: &Tokens,
+        gap: f32,
+        add: impl FnOnce(&mut Ui, f32, Side) -> R,
+    ) -> (Rect, R) {
+        self.place(ctx, Some(t), gap, add)
+    }
+
+    /// Anchors frameless content (no popup card, no caret) with the same smart flip.
+    pub fn show_bare_with_side<R>(
+        self,
+        ctx: &Context,
+        gap: f32,
+        add: impl FnOnce(&mut Ui, f32, Side) -> R,
+    ) -> (Rect, R) {
+        self.place(ctx, None, gap, add)
+    }
+
+    fn place<R>(
+        self,
+        ctx: &Context,
+        framed: Option<&Tokens>,
         gap: f32,
         add: impl FnOnce(&mut Ui, f32, Side) -> R,
     ) -> (Rect, R) {
@@ -116,30 +142,32 @@ impl Bubble {
         } else {
             rooms.0.max(rooms.1)
         };
-        let sides = self.margin.sum() + egui::vec2(2.0, 2.0);
+        let sides = match framed {
+            Some(_) => self.margin.sum() + egui::vec2(2.0, 2.0),
+            None => egui::Vec2::ZERO,
+        };
         let cap = (space - sides.y).max(0.0);
         let width = self
             .width
             .min(room.width() - 2.0 * MARGIN - sides.x)
             .max(0.0);
         let snug = (self.snug && memo.width > 0.0).then_some(memo.width);
-        let half = snug.unwrap_or(width + sides.x) / 2.0;
-        let lo = room.left() + MARGIN + half;
-        let x = at
-            .center()
-            .x
-            .clamp(lo, (room.right() - MARGIN - half).max(lo));
+        let card_w = snug.unwrap_or(width + sides.x);
         let lift = (1.0 - entrance(ctx, memo.opened, now, ENTER)) * LIFT;
-        let (pos, pivot) = match side {
-            Side::Below => (pos2(x, at.bottom() + gap + lift), Align2::CENTER_TOP),
-            Side::Above => (pos2(x, at.top() - gap - lift), Align2::CENTER_BOTTOM),
+        let y = match side {
+            Side::Below => at.bottom() + gap + lift,
+            Side::Above => at.top() - gap - lift,
         };
+        let (pos, pivot) = anchor((at, room), card_w, side, y, framed.is_none());
         let shown = z_order::area(ctx, Tier::PageCard, self.id)
             .pivot(pivot)
             .fixed_pos(pos)
             .constrain(false)
             .sizing_pass(need.is_none())
-            .show(ctx, |ui| self.contents(ui, t, (width, cap), side, add));
+            .show(ctx, |ui| match framed {
+                Some(t) => self.contents(ui, t, (width, cap), side, add),
+                None => self.bare_contents(ui, (width, cap), side, add),
+            });
         // Summoned over the page: toasts give it the room.
         crate::toast::keep_clear(ctx, shown.response.rect);
         memo.height = shown.response.rect.height();
@@ -151,6 +179,23 @@ impl Bubble {
         ctx.data_mut(|d| d.insert_temp(memo_id, memo));
         (shown.response.rect, shown.inner)
     }
+
+    fn bare_contents<R>(
+        &self,
+        ui: &mut Ui,
+        (width, cap): (f32, f32),
+        side: Side,
+        add: impl FnOnce(&mut Ui, f32, Side) -> R,
+    ) -> R {
+        if self.snug {
+            ui.set_max_width(width);
+        } else {
+            ui.set_width(width);
+        }
+        ui.set_max_height(cap);
+        add(ui, cap, side)
+    }
+
     fn contents<R>(
         &self,
         ui: &mut Ui,
@@ -176,6 +221,47 @@ impl Bubble {
             });
         caret(ui, frame.response.rect, self.at.center().x, side, t);
         frame.inner
+    }
+}
+
+/// Centres framed cards, or aligns bare cards to the text's start or end.
+fn anchor(
+    (at, room): (Rect, Rect),
+    card_w: f32,
+    side: Side,
+    y: f32,
+    bare: bool,
+) -> (egui::Pos2, Align2) {
+    if !bare {
+        let half = card_w * 0.5;
+        let lo = room.left() + MARGIN + half;
+        let x = at
+            .center()
+            .x
+            .clamp(lo, (room.right() - MARGIN - half).max(lo));
+        let pivot = match side {
+            Side::Below => Align2::CENTER_TOP,
+            Side::Above => Align2::CENTER_BOTTOM,
+        };
+        return (pos2(x, y), pivot);
+    }
+    let lo = room.left() + MARGIN;
+    let hi = (room.right() - MARGIN).max(lo);
+    let align_start = (room.right() - at.right()) >= (at.left() - room.left());
+    if align_start {
+        let x = at.left().clamp(lo, (hi - card_w).max(lo));
+        let pivot = match side {
+            Side::Below => Align2::LEFT_TOP,
+            Side::Above => Align2::LEFT_BOTTOM,
+        };
+        (pos2(x, y), pivot)
+    } else {
+        let x = at.right().clamp((lo + card_w).min(hi), hi);
+        let pivot = match side {
+            Side::Below => Align2::RIGHT_TOP,
+            Side::Above => Align2::RIGHT_BOTTOM,
+        };
+        (pos2(x, y), pivot)
     }
 }
 
@@ -327,5 +413,24 @@ mod tests {
         assert_eq!(above((500.0, 300.0)), Side::Above);
         // At the top of the pane it drops under the words.
         assert_eq!(above((500.0, 20.0)), Side::Below);
+    }
+
+    #[test]
+    fn bare_cards_align_to_text_start_or_end_by_available_side() {
+        let room = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(1000.0, 700.0));
+        let left_word = Rect::from_min_size(pos2(180.0, 400.0), egui::vec2(80.0, 20.0));
+        let (pos, pivot) = anchor((left_word, room), 320.0, Side::Above, 384.0, true);
+        assert_eq!(pivot, Align2::LEFT_BOTTOM);
+        assert!((pos.x - 180.0).abs() < 1e-4);
+
+        let right_word = Rect::from_min_size(pos2(720.0, 400.0), egui::vec2(90.0, 20.0));
+        let (pos, pivot) = anchor((right_word, room), 320.0, Side::Above, 384.0, true);
+        assert_eq!(pivot, Align2::RIGHT_BOTTOM);
+        assert!((pos.x - 810.0).abs() < 1e-4);
+
+        // Framed arrow cards stay centred over the target words.
+        let (pos, pivot) = anchor((left_word, room), 320.0, Side::Above, 384.0, false);
+        assert_eq!(pivot, Align2::CENTER_BOTTOM);
+        assert!((pos.x - left_word.center().x).abs() < 1e-4);
     }
 }

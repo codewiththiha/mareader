@@ -263,8 +263,8 @@ pub struct ViewContext {
     /// Pages with a bookmark, which hang a ribbon.
     pub bookmarks: Vec<usize>,
     pub highlights: HighlightSettings,
-    /// A returned vocabulary mark, revealed after its travel glow ends.
-    pub highlight_reveal: Option<(MarkId, f32)>,
+    /// Active target focus-ring, highlight fade-out, and draw-back state.
+    pub focus: crate::focus_ring::PaneFocus,
     pub selection_restricted: bool,
     /// The mark whose card is open here, to keep the card beside it.
     pub card: Option<MarkId>,

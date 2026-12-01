@@ -2,7 +2,7 @@
 
 use egui::{Pos2, Rect, pos2};
 
-const PAD: f32 = 7.0;
+pub(crate) const PAD: f32 = 7.0;
 const RADIUS: f32 = 6.0;
 
 /// Split disconnected lines so a contour never bridges columns or paragraphs.

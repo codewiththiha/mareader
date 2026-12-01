@@ -4,6 +4,7 @@ pub mod backdrop;
 pub mod buttons;
 pub mod cascade;
 pub mod checkbox;
+pub mod choreo;
 pub mod chrome;
 pub mod control;
 pub mod crossfade;
@@ -12,6 +13,7 @@ pub mod feedback;
 pub mod floating_label;
 pub mod fold;
 pub mod forms;
+pub mod growing_input;
 pub mod help_dot;
 pub mod hover_guard;
 pub mod input_field;
@@ -41,6 +43,7 @@ pub use feedback::{
     keycap_legend, keycap_pill, muted_chip, paint_keycap, pill_tag, swatch_dot,
 };
 pub use forms::{choices, combo, stepper, switch};
+pub use growing_input::{GrowingInput, GrowingOutput, growing_input, minimal_surface};
 pub use input_field::{InputField, InputResponse, input, input_multiline};
 pub use menus::{
     menu_check_row, menu_note, menu_row, menu_row_chevron, menu_row_danger, menu_row_tag,

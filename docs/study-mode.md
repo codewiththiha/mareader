@@ -86,9 +86,13 @@ adjective or adverb).
 ### Recall (`recall.rs`)
 
 - **Verdicts:** correct, close or wrong.
-- **Tries:** up to three answers are judged. A hint shows after the first
-  miss.
-- **I don't know** shows the meaning and saves the word as missed.
+- **Tries & hearts:** up to three answers are judged (`3` hearts beside the
+  `[CEFR]` and `[POS]` blocks, flipping above or below so the minimalist
+  `growing_input` stays flush with the word). Misses retry inline without an
+  extra button click, showing a hint after the first miss, and morph into the
+  meaning once all three hearts are spent.
+- **I don't know (`?`):** the subtle `?` satellite reveals the meaning in one
+  click and saves the word as missed.
 - **A correct answer** can ask "Add to memorized?".
 - **A failed judge** costs no try.
 

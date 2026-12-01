@@ -41,6 +41,13 @@ transitions (`crates/ui-egui/src/shared/motion.rs`).
 - **Respect the master motion switch:** Route durations through `motion::secs`
   so turning off Animations (or OS reduced-motion) snaps immediately to the
   resting state.
+- **Pure curves as L0 data, `egui` only for pass state & wakes:** Curve math,
+  damped springs, staggered intros, and incommensurate harmonic drift live as
+  toolkit-free data in `mareader_appearance::choreo` (`cargo xtask trapped`
+  keeps toolkit-free files out of `crates/ui-egui/src`); `shared::choreo` adds
+  only `egui::Context` pass tracking, `motion::secs` gating, and repaint wakes
+  (`30 Hz` while floating satellites are visible; `0 Hz` when settled or hidden).
 - **Special-case budgets:** `crossfade.rs` uploads a single cached viewport
   snapshot during look/pane transitions; `loading_mark.rs` repaints continuously
-  only while visible on screen.
+  only while visible on screen; steady `whole = 1.0` focus rings (`focus_ring.rs`)
+  request zero frames once faded in.

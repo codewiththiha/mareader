@@ -195,7 +195,7 @@ fn a_cancelled_note_takes_back_only_the_highlight_it_made() -> Out {
     select(&mut h, 0, "lazy");
     h.get_by_label("Note").click();
     h.run();
-    h.get_by_label("Cancel").click();
+    h.key_press(egui::Key::Escape);
     h.run();
     assert_eq!(marks(&h).len(), 1, "a highlight made before stays");
     Ok(())

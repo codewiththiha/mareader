@@ -305,8 +305,6 @@ impl StudyUi {
                 };
                 let view = note::View {
                     mark: n.mark.id,
-                    quote: &n.mark.word,
-                    ink: ink(&n.mark, pens).color,
                     saved: n.mark.note.value.as_deref(),
                     draft: n.draft.as_mut(),
                     fresh: n.focus > 0,

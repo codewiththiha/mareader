@@ -19,6 +19,7 @@ pub mod documents;
 pub mod files;
 pub mod find_bar;
 pub mod focus;
+pub mod focus_ring;
 pub mod glow;
 pub mod gpu;
 pub mod icons;

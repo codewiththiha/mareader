@@ -13,7 +13,7 @@ use mareader_engine::study_mode::Recalling;
 use mareader_study::mode::{Mode, Outcome, Phase};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::STACK;
-use mareader_ui_egui::study_mode::recall::{AGAIN, CANCEL, CHECK, GOT_IT, MEMORIZED, UNSURE};
+use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, MEMORIZED, UNSURE};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
@@ -90,8 +90,7 @@ fn a_shaded_word_is_recalled_wrong_then_right_and_memorized() {
         h.query_by_label_contains("a synonym starts with").is_some(),
         "a hint"
     );
-    h.get_by_label(AGAIN).click();
-    h.run_steps(2);
+    // Inline retry keeps the minimalist input ready to type immediately.
     answer(&mut h, "right");
     assert!(
         wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)),
@@ -157,6 +156,32 @@ fn with_asking_off_a_right_answer_is_memorized_at_once() {
     let saved = |h: &H| recalled(h, pane) == [Outcome::Memorized];
     assert!(wait(&mut h, saved), "memorized without asking");
     assert!(recall(&h, pane).is_none());
+}
+
+#[test]
+fn exhausting_all_three_hearts_morphs_automatically_into_the_meaning() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    for n in 1..=3 {
+        answer(&mut h, "slow");
+        if n < 3 {
+            assert!(
+                wait(&mut h, |h| recall(h, pane).map(|r| r.recall.attempts)
+                    == Some(n)),
+                "try {n} judged"
+            );
+            h.run_steps(2);
+        }
+    }
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Revealed)),
+        "0 hearts morphs directly to Revealed"
+    );
+    h.run_steps(2);
+    assert!(h.query_by_label_contains("Saved as missed").is_some());
+    h.get_by_label(GOT_IT).click();
+    h.run_steps(3);
+    assert_eq!(recalled(&h, pane), [Outcome::Missed]);
 }
 
 #[test]

@@ -343,6 +343,17 @@ impl MareaderApp {
                 let mut ai = page_ai.overlays(ctx, session, id);
                 let reserve = ui_panes::close_reserve(lift, context.tokens.control);
                 ai.top = crate::chrome_clearance::top(ui.max_rect(), view.chrome_bottom, reserve);
+                let active_recall = session
+                    .study_mode()
+                    .recalling(id)
+                    .map(|r| (r.word.page, r.word.chars.start));
+                let focus = crate::focus_ring::step_pane(
+                    ctx,
+                    id,
+                    study.active_note(id),
+                    active_recall,
+                    reveal_for_pane(highlight_reveal, id),
+                );
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
@@ -356,7 +367,7 @@ impl MareaderApp {
                     marks,
                     bookmarks,
                     highlights: highlight_look.clone(),
-                    highlight_reveal: reveal_for_pane(highlight_reveal, id),
+                    focus,
                     selection_restricted: session.study_mode().on(id),
                     card: study.card_mark(id),
                     picked: study.picked(id),

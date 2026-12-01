@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use egui::{CursorIcon, Id, Pos2, Rect, Ui};
+use egui::{CursorIcon, Id, Pos2, Rect, Ui, pos2};
 use mareader_settings::Reserved;
 
 use crate::selection::Pages;
@@ -90,7 +90,7 @@ pub struct Shading {
 
 impl Shading {
     /// Word `w`'s line boxes.
-    fn rects_of(&self, w: &Shaded) -> &[Rect] {
+    pub fn rects_of(&self, w: &Shaded) -> &[Rect] {
         self.rects.get(w.rects.clone()).unwrap_or_default()
     }
 }
@@ -143,13 +143,27 @@ pub fn place(
     out
 }
 
-/// Each shaded word in the reserved look; the one under the pointer
-/// stronger.
-pub fn add(shaded: &Shading, look: &Look, hovered: Option<usize>, under: &mut Under) {
+/// Each shaded word in the reserved look, modulated by focus-ring fade or draw-back.
+pub fn add(
+    shaded: &Shading,
+    look: &Look,
+    hovered: Option<usize>,
+    focus: &crate::focus_ring::PaneFocus,
+    under: &mut Under,
+) {
     for (i, word) in shaded.iter().enumerate() {
+        let (alpha, progress) = focus.vocab_mod(word.page, word.chars.start);
         let lift = if hovered == Some(i) { HOVER_LIFT } else { 0.0 };
+        let eff_opacity = (look.opacity + lift) * alpha;
+        if eff_opacity <= 0.002 || progress <= 0.002 {
+            continue;
+        }
         for r in shaded.rects_of(word) {
-            under.add(*r, look.ink.pen, look.ink.color, look.opacity + lift);
+            let visible =
+                Rect::from_min_max(r.min, pos2(r.left() + r.width() * progress, r.bottom()));
+            if visible.is_positive() {
+                under.add(visible, look.ink.pen, look.ink.color, eff_opacity);
+            }
         }
     }
 }
