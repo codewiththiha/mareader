@@ -388,5 +388,4 @@ impl State {
 }
 
 #[cfg(test)]
-#[path = "skills_tests.rs"]
 mod tests;

@@ -482,5 +482,4 @@ impl Backend for Lane {
 }
 
 #[cfg(test)]
-#[path = "dispatch_tests.rs"]
 mod tests;

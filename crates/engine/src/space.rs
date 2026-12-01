@@ -315,9 +315,3 @@ pub(super) mod test_support;
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod notes_tests;
-
-#[cfg(test)]
-mod tally_tests;

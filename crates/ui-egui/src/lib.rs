@@ -124,4 +124,38 @@ mod testing {
             page: None,
         })
     }
+
+    /// Component kittest harness with fonts installed and motion off.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn ui_harness<S: 'static>(
+        size: egui::Vec2,
+        state: S,
+        mut draw: impl FnMut(&mut egui::Ui, &mut S) + 'static,
+    ) -> egui_kittest::Harness<'static, S> {
+        let mut ready = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(size)
+            .build_ui_state(
+                move |ui, s: &mut S| {
+                    if !ready {
+                        crate::theme::install_fonts(ui.ctx());
+                        let t = crate::theme::Tokens::get(ui.ctx());
+                        crate::theme::apply(ui.ctx(), &t);
+                        let off = mareader_settings::MotionSettings {
+                            enabled: false,
+                            ..Default::default()
+                        };
+                        crate::motion::set(ui.ctx(), &off, true);
+                        egui_extras::install_image_loaders(ui.ctx());
+                        ready = true;
+                        ui.ctx().request_repaint();
+                    } else {
+                        draw(ui, s);
+                    }
+                },
+                state,
+            );
+        h.run_steps(3);
+        h
+    }
 }

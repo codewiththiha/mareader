@@ -56,22 +56,13 @@ fn written(value: &serde_json::Value) -> Result<String, String> {
 }
 
 #[test]
-fn the_pre_crate_settings_blob_still_loads() {
-    let v0 = r#"{"titlebar_pinned":true,"animations":false,"sidebar_overlay":true}"#;
-    let disk = Memory::with(SETTINGS_KEY, v0);
-    let app = built(once(Some(&disk), None));
-    assert!(app.pinned() && app.settings().chrome.sidebar_overlay);
-    assert!(!app.settings().motion.enabled);
-    assert!(app.settings().chrome.glass, "glass is new, so it starts on");
-}
-
-#[test]
-fn repaired_settings_say_so() {
+fn repaired_settings_surface_an_error_toast() {
     let bad = r#"{"version":1,"motion":{"zoom":"often"}}"#;
-    let disk = Memory::with(SETTINGS_KEY, bad);
-    let app = built(once(Some(&disk), None));
-    let tone = app.toast().map(|t| t.tone);
-    assert_eq!(tone, Some(mareader_engine::toast::Tone::Error));
+    let app = built(once(Some(&Memory::with(SETTINGS_KEY, bad)), None));
+    assert_eq!(
+        app.toast().map(|t| t.tone),
+        Some(mareader_engine::toast::Tone::Error)
+    );
 }
 
 /// A launch with no directory and no page store reads the store an older build

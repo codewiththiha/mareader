@@ -263,5 +263,4 @@ pub(crate) fn v8_to_v9(root: &mut Map<String, Value>) {
 }
 
 #[cfg(test)]
-#[path = "skills_tests.rs"]
 mod tests;

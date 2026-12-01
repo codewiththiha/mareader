@@ -68,5 +68,4 @@ impl AiSettings {
 }
 
 #[cfg(test)]
-#[path = "ai_backups_tests.rs"]
 mod tests;

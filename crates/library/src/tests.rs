@@ -1,7 +1,28 @@
+pub(crate) mod run;
+pub(crate) mod support;
+
+mod absorb;
+mod arrange;
+mod conflict;
+mod folder;
+mod gate;
+mod ground;
+mod ledger;
+mod legacy;
+mod marks;
+mod moves;
+mod query;
+mod relink;
+mod removal;
+mod shelves;
+mod store;
+mod stored;
+mod words;
+
 use std::path::Path;
 
 use crate::disk::{self, Folder};
-use crate::test_support::{opened, page};
+use crate::tests::support::{opened, page};
 use crate::{BookId, ContentId, DeviceId, Format, Library, Opened};
 
 const DEVICE: DeviceId = DeviceId(7);

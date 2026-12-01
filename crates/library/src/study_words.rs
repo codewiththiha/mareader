@@ -482,5 +482,4 @@ impl Merge for WordSighting {
 }
 
 #[cfg(test)]
-#[path = "study_words_tests.rs"]
 mod tests;

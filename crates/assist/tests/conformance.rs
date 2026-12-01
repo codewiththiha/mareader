@@ -98,6 +98,7 @@ fn settings(url: &str) -> (AiSettings, PresetId) {
 
 /// Runs `check` for every task at once, each on a thread of its own.
 fn each_task(check: fn(TaskId)) {
+    let _guard = crate::support::heavy_test();
     let threads: Vec<_> = TaskId::ALL
         .into_iter()
         .map(|id| (id, std::thread::spawn(move || check(id))))

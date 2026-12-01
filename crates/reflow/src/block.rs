@@ -1032,5 +1032,4 @@ pub const LAYOUT_BYTES: usize = 3000;
 pub const CHAR_BYTES: usize = 48;
 
 #[cfg(test)]
-#[path = "block_tests.rs"]
 mod tests;

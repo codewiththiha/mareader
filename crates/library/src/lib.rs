@@ -90,42 +90,4 @@ pub use view::{COLUMNS_MAX, COLUMNS_MIN, CoverFit, Home, Layout, SortKey, View, 
 pub use words::{free_name, human_age, human_size, plural, same_name};
 
 #[cfg(test)]
-mod absorb_tests;
-#[cfg(test)]
-mod arrange_tests;
-#[cfg(test)]
-mod conflict_tests;
-#[cfg(test)]
-mod folder_tests;
-#[cfg(test)]
-mod gate_tests;
-#[cfg(test)]
-mod ground_tests;
-#[cfg(test)]
-mod ledger_tests;
-#[cfg(test)]
-mod legacy_tests;
-#[cfg(test)]
-mod marks_tests;
-#[cfg(test)]
-mod moves_tests;
-#[cfg(test)]
-mod query_tests;
-#[cfg(test)]
-mod relink_tests;
-#[cfg(test)]
-mod removal_tests;
-#[cfg(test)]
-mod run_tests;
-#[cfg(test)]
-mod shelves_tests;
-#[cfg(test)]
-mod store_tests;
-#[cfg(test)]
-mod stored_tests;
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod words_tests;

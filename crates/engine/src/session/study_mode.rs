@@ -474,5 +474,4 @@ fn record(model: &mut Library, book: BookId, shown: &Shown, status: WordStatus) 
 }
 
 #[cfg(test)]
-#[path = "study_mode_location_tests.rs"]
-mod location_tests;
+mod tests;

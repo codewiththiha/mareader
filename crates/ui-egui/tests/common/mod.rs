@@ -10,6 +10,7 @@ use mareader_engine::host::{Fake, Host, Shared};
 use mareader_engine::library::Action;
 use mareader_pdf::TextLayer;
 use mareader_settings::{DictionaryWindow, Settings};
+use mareader_speech::ModelFile;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::selection::Sheet;
 use mareader_ui_egui::ui_command::Sent;
@@ -136,6 +137,19 @@ pub(crate) fn ai_reader(options: &[(&str, &str)]) -> Harness<'static, MareaderAp
     )
 }
 
+pub(crate) fn z_reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
+    harness(
+        options,
+        &[
+            ("workers", "0"),
+            ("animations", "false"),
+            ("pdf", "sample:5"),
+        ],
+        egui::vec2(1000.0, 800.0),
+        300,
+    )
+}
+
 /// Page `page`'s text and where it sits on screen.
 pub(crate) fn page(
     h: &Harness<'static, MareaderApp>,
@@ -217,6 +231,22 @@ pub(crate) fn release(h: &mut Harness<'static, MareaderApp>, at: egui::Pos2) {
         modifiers: egui::Modifiers::NONE,
     });
     h.run();
+}
+
+pub(crate) fn drag_by(h: &mut Harness<'static, MareaderApp>, from: egui::Pos2, by: egui::Vec2) {
+    carry(h, from, from + by);
+    release(h, from + by);
+    h.run_steps(4);
+}
+
+pub(crate) const fn model_file(path: &'static str, bytes: u64) -> ModelFile {
+    ModelFile {
+        path,
+        bytes,
+        sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+        hosts: None,
+        from: None,
+    }
 }
 
 pub(crate) fn act(h: &mut Harness<'static, MareaderApp>, action: Action) {

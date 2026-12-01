@@ -9,6 +9,8 @@ use mareader_engine::pane::ViewMode;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ui_command::Sent;
 
+use crate::common::go_to as go;
+
 type H = Harness<'static, MareaderApp>;
 
 fn reader(options: &[(&str, &str)]) -> H {
@@ -31,13 +33,6 @@ fn reader(options: &[(&str, &str)]) -> H {
 fn current(h: &H) -> usize {
     let pane = h.state().active_pane();
     h.state().documents().current(pane).unwrap_or(usize::MAX)
-}
-
-fn go(h: &mut H, page: usize) {
-    let pane = h.state().active_pane();
-    h.state_mut()
-        .queue(Sent::Engine(Command::GoTo { pane, page }));
-    h.run();
 }
 
 /// Brings the bar up by pointing at the pane's bottom edge.

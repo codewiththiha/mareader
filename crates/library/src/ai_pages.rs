@@ -166,5 +166,4 @@ impl Library {
 }
 
 #[cfg(test)]
-#[path = "ai_pages_tests.rs"]
 mod tests;

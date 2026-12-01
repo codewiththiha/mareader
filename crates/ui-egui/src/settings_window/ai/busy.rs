@@ -450,5 +450,4 @@ fn priority(ui: &mut Ui, ai: &mut AiSettings) {
 mod fold;
 
 #[cfg(test)]
-#[path = "busy_tests.rs"]
 mod tests;

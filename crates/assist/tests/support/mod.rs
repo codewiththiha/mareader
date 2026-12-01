@@ -7,6 +7,12 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
+static HEAVY_TEST: Mutex<()> = Mutex::new(());
+
+pub fn heavy_test() -> std::sync::MutexGuard<'static, ()> {
+    HEAVY_TEST.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// One scripted answer.
 #[derive(Clone)]
 pub struct Answer {

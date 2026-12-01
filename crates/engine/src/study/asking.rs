@@ -111,5 +111,4 @@ pub fn ask(
 }
 
 #[cfg(test)]
-#[path = "asking_tests.rs"]
 mod tests;

@@ -1,5 +1,15 @@
 use super::*;
 
+impl AiSettings {
+    pub(crate) fn bare() -> Self {
+        Self {
+            presets: Vec::new(),
+            tasks: AiTasks::default(),
+            ..Self::default()
+        }
+    }
+}
+
 #[test]
 fn blank_addresses_fall_back_to_each_provider_s_default() {
     let mut ai = AiSettings::default();

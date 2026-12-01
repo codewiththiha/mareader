@@ -429,5 +429,4 @@ fn push_primed(doc: DocId, primed: Primed, out: &mut Vec<Event>) {
 }
 
 #[cfg(test)]
-#[path = "retype_tests.rs"]
 mod tests;

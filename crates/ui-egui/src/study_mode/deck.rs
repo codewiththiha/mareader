@@ -471,7 +471,3 @@ fn fill<'a>(ui: &Ui, start: Chip<'a>, before: &[Chip<'_>]) -> Chip<'a> {
         false => start,
     }
 }
-
-#[cfg(test)]
-#[path = "deck_tests.rs"]
-mod tests;

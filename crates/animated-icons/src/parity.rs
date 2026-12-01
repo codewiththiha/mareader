@@ -409,7 +409,7 @@ fn check_pack_resting(reference: &Pack, sides: &[u32]) {
 #[test]
 fn pack_registry_and_sampled_packs_match_original_svg() {
     assert_eq!(source::ALL.len(), super::PACKS.len());
-    for id in ["plus", "ban", "sun"] {
+    for id in ["plus", "ban", "sun", "book-open", "ai-mark"] {
         let reference = source::ALL
             .iter()
             .find(|p| p.id == id)

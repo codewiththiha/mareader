@@ -437,5 +437,4 @@ mod writer {
 }
 
 #[cfg(test)]
-#[path = "save_tests.rs"]
 mod tests;

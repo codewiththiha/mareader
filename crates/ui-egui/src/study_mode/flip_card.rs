@@ -196,7 +196,7 @@ pub fn show(
 
 /// Whether the reader has turned or moved a card, in any run; `used`
 /// says this frame they did.
-fn taught(ctx: &egui::Context, used: bool) -> bool {
+pub(super) fn taught(ctx: &egui::Context, used: bool) -> bool {
     let id = Id::new("study-card-taught");
     let was = ctx.data_mut(|d| d.get_persisted::<bool>(id));
     if used && was != Some(true) {
@@ -449,7 +449,3 @@ impl Cards {
         painter.add(Shape::mesh(mesh));
     }
 }
-
-#[cfg(test)]
-#[path = "flip_card_tests.rs"]
-mod tests;

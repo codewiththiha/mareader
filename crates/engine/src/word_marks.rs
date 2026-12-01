@@ -486,5 +486,4 @@ fn escape(s: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "word_marks_tests.rs"]
 mod tests;

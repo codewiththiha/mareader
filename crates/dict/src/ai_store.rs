@@ -240,5 +240,4 @@ fn split(cell: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "ai_store_tests.rs"]
 mod tests;

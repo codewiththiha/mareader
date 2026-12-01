@@ -29,7 +29,7 @@ tier = "P0"
 milestone = "M0"
 status = "shipped"
 command = "settings.titlebar-pin"
-evidence = ["crates/ui-egui/tests/shell.rs::keep_title_bar_shown_holds_it_after_the_pointer_leaves", "crates/ui-egui/tests/shell.rs::a_pinned_bar_stays_after_the_pointer_leaves", "crates/ui-egui/tests/library.rs::the_library_keeps_its_own_title_bar_pin", "crates/ui-egui/tests/dictionary.rs::the_page_bar_opens_its_settings_and_keeps_a_pin"]
+evidence = ["crates/ui-egui/tests/shell.rs::keep_title_bar_shown_holds_it_after_the_pointer_leaves", "crates/ui-egui/tests/shell.rs::a_pinned_bar_stays_after_the_pointer_leaves", "crates/ui-egui/tests/library/folders.rs::the_library_keeps_its_own_title_bar_pin", "crates/ui-egui/tests/dictionary.rs::the_page_bar_opens_its_settings_and_keeps_a_pin"]
 reference = ["crates/app-chrome/src/titlebar/root.rs", "crates/reader-core/src/settings/mod.rs"]
 notes = "The library keeps its own pin, starting pinned (M5 slice 2). The pin is Keep title bar shown in each route's menu, off the bar itself; the dictionary page has its own, and unpinned pages rise into the bar's room"
 
@@ -127,9 +127,9 @@ ui_only = true
 evidence = [
     "apps/mareader/src/traffic_lights.rs::the_lights_sit_centred_in_the_bar",
     "apps/mareader/src/traffic_lights.rs::a_closing_rail_carries_them_off_the_left_edge",
-    "crates/ui-egui/tests/shell.rs::closing_the_sidebar_slides_the_lights_away",
-    "crates/ui-egui/tests/shell.rs::without_a_sidebar_the_lights_come_with_the_bar",
-    "crates/ui-egui/tests/shell.rs::the_hovered_sidebar_takes_over_the_titlebar_lights",
+    "crates/ui-egui/tests/shell/presets_and_panes.rs::closing_the_sidebar_slides_the_lights_away",
+    "crates/ui-egui/tests/shell/presets_and_panes.rs::without_a_sidebar_the_lights_come_with_the_bar",
+    "crates/ui-egui/tests/shell/presets_and_panes.rs::the_hovered_sidebar_takes_over_the_titlebar_lights",
 ]
 reference = ["src-tauri/src/macos/traffic_light.rs", "crates/app-chrome/src/window/traffic_lights.rs"]
 notes = "Centred at x 20 in the bar. A drawn sidebar carries them and slides them away; otherwise they come with the bar (apps/mareader/src/traffic_lights.rs). The owner checked them on a Mac (2026-10-17, docs/verification.md)"
@@ -197,8 +197,8 @@ evidence = [
     "crates/ui-egui/tests/navigation.rs::clicking_a_chapter_jumps_there_and_marks_it",
     "crates/ui-egui/tests/navigation.rs::the_thumbnails_follow_the_page_and_a_click_jumps",
     "crates/ui-egui/tests/panel.rs::shelves_open_in_place_and_list_their_shelves_and_books",
-    "crates/ui-egui/src/library_panel.rs::a_link_is_a_row_under_its_own_name_and_counts_on_its_shelf",
-    "crates/ui-egui/src/library_panel.rs::a_book_on_two_open_shelves_is_two_rows_of_their_own",
+    "crates/ui-egui/src/library_panel/tests.rs::a_link_is_a_row_under_its_own_name_and_counts_on_its_shelf",
+    "crates/ui-egui/src/library_panel/tests.rs::a_book_on_two_open_shelves_is_two_rows_of_their_own",
 ]
 notes = "Explicit toggle docks the sliding sidebar; edge hover previews it over the page. The legacy overlay setting no longer controls layout. The dictionary has its own page (study.dictionary-page)"
 
@@ -215,7 +215,7 @@ evidence = [
     "crates/ui-egui/tests/shell.rs::the_appearance_popover_switches_mode_and_keeps_the_bar",
     "crates/ui-egui/tests/chrome.rs::a_popover_closes_on_escape_and_on_a_press_outside",
     "crates/ui-egui/tests/modes.rs::the_menu_row_switches_modes_and_marks_the_current_one",
-    "crates/ui-egui/tests/shell.rs::a_narrow_bar_folds_tools_into_the_menu",
+    "crates/ui-egui/tests/shell/bar_and_toasts.rs::a_narrow_bar_folds_tools_into_the_menu",
 ]
 notes = "Appearance popover, view menu and overflow menu as egui popups; Escape and a press outside close them"
 
@@ -229,7 +229,7 @@ status = "shipped"
 ui_only = true
 reference = ["crates/app-chrome/src/tooltip.rs"]
 notes = "Every icon control has a themed tooltip chip; bound commands show their shortcut"
-evidence = ["crates/ui-egui/tests/shell.rs::a_toolbar_tooltip_names_the_control_and_its_shortcut"]
+evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::a_toolbar_tooltip_names_the_control_and_its_shortcut"]
 
 [[feature]]
 id = "chrome.toasts"
@@ -240,7 +240,7 @@ milestone = "M1"
 status = "shipped"
 ui_only = true
 reference = ["crates/app-ui/src/components/primitives/overlay/toast.rs"]
-evidence = ["crates/ui-egui/tests/shell.rs::a_toast_leaves_by_itself", "crates/ui-egui/tests/shell.rs::reading_a_toast_keeps_it_up", "crates/ui-egui/tests/shell.rs::a_refused_split_says_why"]
+evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::a_toast_leaves_by_itself", "crates/ui-egui/tests/shell/bar_and_toasts.rs::reading_a_toast_keeps_it_up", "crates/ui-egui/tests/shell/presets_and_panes.rs::a_refused_split_says_why"]
 notes = "A deduplicated stack fans on hover and opens by click; short player confirmations use an island when space permits. Errors, actions and narrow layouts use the corner stack."
 
 [[feature]]
@@ -264,7 +264,7 @@ milestone = "M1"
 status = "shipped"
 ui_only = true
 reference = ["crates/reader-runtime/src/components/menus/reader_menu.rs"]
-evidence = ["crates/ui-egui/tests/shell.rs::a_narrow_bar_folds_tools_into_the_menu", "crates/ui-egui/tests/shell.rs::the_menu_opens_the_shortcut_sheet_in_the_middle"]
+evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::a_narrow_bar_folds_tools_into_the_menu", "crates/ui-egui/tests/shell/bar_and_toasts.rs::the_menu_opens_the_shortcut_sheet_in_the_middle"]
 notes = "View & tools menu: tools the bar has no room for, full screen, the shortcut list. Zoom, modes and fit join it with PDF viewing (M2)"
 
 [[feature]]
@@ -305,7 +305,7 @@ tier = "P0"
 milestone = "M0"
 status = "shipped"
 command = "pane.split"
-evidence = ["crates/workspace/src/tree.rs::splits_stop_at_four", "crates/workspace/src/tree.rs::a_narrow_pane_refuses_to_split", "crates/ui-egui/tests/shell.rs::a_split_adds_and_focuses_a_pane", "crates/ui-egui/tests/panel.rs::a_book_dropped_on_a_pane_edge_splits_there", "crates/ui-egui/tests/shell.rs::the_bar_has_no_split_buttons"]
+evidence = ["crates/workspace/src/tree/tests.rs::splits_stop_at_four", "crates/workspace/src/tree/tests.rs::a_narrow_pane_refuses_to_split", "crates/ui-egui/tests/shell.rs::a_split_adds_and_focuses_a_pane", "crates/ui-egui/tests/panel.rs::a_book_dropped_on_a_pane_edge_splits_there", "crates/ui-egui/tests/shell.rs::the_bar_has_no_split_buttons"]
 reference = ["crates/reader-runtime/src/host/tree.rs"]
 notes = "A book dragged from the sidebar's Library panel onto a pane's right or bottom edge splits it there. The title bar has no split buttons (owner, 2026-10-17)"
 
@@ -317,7 +317,7 @@ tier = "P0"
 milestone = "M0"
 status = "shipped"
 ui_only = true
-evidence = ["crates/workspace/src/tree.rs::layout_tiles_the_area_exactly"]
+evidence = ["crates/workspace/src/tree/tests.rs::layout_tiles_the_area_exactly"]
 reference = ["crates/reader-runtime/src/host/geometry.rs"]
 
 [[feature]]
@@ -330,7 +330,7 @@ status = "shipped"
 command = "pane.ratio"
 reference = ["crates/reader-runtime/src/host/tree.rs"]
 evidence = [
-    "crates/workspace/src/tree.rs::dividers_resize_within_limits",
+    "crates/workspace/src/tree/tests.rs::dividers_resize_within_limits",
     "crates/ui-egui/tests/chrome.rs::dragging_a_divider_resizes_panes_within_limits",
 ]
 notes = "Dragged with the pointer; the ratio stays 15 % from either end"
@@ -343,7 +343,7 @@ tier = "P0"
 milestone = "M0"
 status = "shipped"
 command = "pane.close"
-evidence = ["crates/workspace/src/tree.rs::closing_hands_the_space_to_the_sibling", "crates/ui-egui/tests/shell.rs::closing_a_pane_from_its_button_focuses_the_survivor"]
+evidence = ["crates/workspace/src/tree/tests.rs::closing_hands_the_space_to_the_sibling", "crates/ui-egui/tests/shell.rs::closing_a_pane_from_its_button_focuses_the_survivor"]
 reference = ["crates/reader-runtime/src/host/view.rs"]
 
 [[feature]]
@@ -356,7 +356,7 @@ status = "shipped"
 command = "pane.focus"
 reference = ["styles/components/shell.css", "crates/reader-runtime/src/pane/view.rs"]
 evidence = [
-    "crates/ui-egui/tests/reading.rs::a_press_on_a_pane_page_focuses_that_pane",
+    "crates/ui-egui/tests/reading/typography.rs::a_press_on_a_pane_page_focuses_that_pane",
     "crates/ui-egui/tests/focus.rs::f3_steps_through_matches_and_f6_moves_between_panes",
     "crates/ui-egui/tests/shell.rs::closing_a_pane_from_its_button_focuses_the_survivor",
 ]
@@ -371,7 +371,7 @@ milestone = "M5"
 status = "shipped"
 command = "reader.place-book"
 evidence = [
-  "crates/workspace/src/tree.rs::nearest_edge_prefers_right_then_bottom_on_ties",
+  "crates/workspace/src/tree/tests.rs::nearest_edge_prefers_right_then_bottom_on_ties",
   "crates/workspace/src/drop.rs::a_pane_with_a_document_splits_at_its_nearest_edge",
   "crates/ui-egui/tests/panel.rs::a_book_dropped_on_a_pane_edge_splits_there",
   "crates/ui-egui/tests/panel.rs::a_book_dropped_on_an_empty_pane_opens_in_it",
@@ -387,8 +387,8 @@ milestone = "M1"
 status = "shipped"
 command = "settings.set"
 evidence = [
-  "crates/ui-egui/tests/shell.rs::split_pane_outline_colour_comes_from_the_workspace_tab",
-  "crates/ui-egui/tests/gpu.rs::pages_keep_inside_a_split_pane_s_round_corners",
+  "crates/ui-egui/tests/shell/bar_and_toasts.rs::split_pane_outline_colour_comes_from_the_workspace_tab",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::pages_keep_inside_a_split_pane_s_round_corners",
 ]
 reference = ["crates/reader-core/src/settings/workspace.rs", "crates/reader-runtime/src/host/mod.rs"]
 notes = "Settings, Theme tab, while split: outline thickness and colour (palette or custom), gap, corners, shadow. Pages stay inside rounded corners"
@@ -402,12 +402,12 @@ milestone = "M3"
 status = "shipped"
 command = "settings.independence"
 evidence = [
-  "crates/appearance/src/pane_looks.rs::enabling_in_a_split_keeps_the_front_pane_and_spreads_the_rest",
-  "crates/appearance/src/pane_looks.rs::a_shared_base_switch_moves_every_pane",
-  "crates/appearance/src/pane_looks.rs::closing_to_one_pane_promotes_the_survivor_s_look",
-  "crates/ui-egui/tests/shell.rs::independent_themes_from_settings_colour_the_other_pane",
-  "crates/ui-egui/tests/shell.rs::a_mode_switch_changes_only_the_active_pane_unless_shared",
-  "crates/ui-egui/tests/gpu.rs::split_panes_fill_with_their_own_paper",
+  "crates/appearance/src/pane_looks/tests.rs::enabling_in_a_split_keeps_the_front_pane_and_spreads_the_rest",
+  "crates/appearance/src/pane_looks/tests.rs::a_shared_base_switch_moves_every_pane",
+  "crates/appearance/src/pane_looks/tests.rs::closing_to_one_pane_promotes_the_survivor_s_look",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::independent_themes_from_settings_colour_the_other_pane",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::a_mode_switch_changes_only_the_active_pane_unless_shared",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::split_panes_fill_with_their_own_paper",
 ]
 reference = ["crates/reader-core/src/settings/workspace.rs", "crates/reader-runtime/src/host/theme.rs"]
 
@@ -422,9 +422,9 @@ command = "settings.quick-text"
 evidence = [
   "crates/engine/src/pane_texts.rs::each_pane_keeps_its_own_text_while_split",
   "crates/engine/src/pane_texts.rs::the_focused_pane_hands_its_text_to_the_window",
-  "crates/ui-egui/tests/reading.rs::independent_text_sets_each_pane_in_its_own_type",
-  "crates/session/src/tests.rs::each_slot_sets_one_book_in_its_own_type",
-  "crates/ui-egui/tests/reading.rs::pane_text_shows_only_while_split_with_a_book",
+  "crates/ui-egui/tests/reading/typography.rs::independent_text_sets_each_pane_in_its_own_type",
+  "crates/session/src/tests/epub.rs::each_slot_sets_one_book_in_its_own_type",
+  "crates/ui-egui/tests/reading/typography.rs::pane_text_shows_only_while_split_with_a_book",
 ]
 reference = ["crates/reader-core/src/settings/workspace.rs"]
 notes = "Owner's extension: mareader shares text across panes. While split, Settings › Panes' switch gives each pane its own Fonts settings; the tab edits the focused pane, and panes on one file share a parse while their type matches"
@@ -438,12 +438,12 @@ milestone = "M3"
 status = "shipped"
 command = "settings.independence"
 evidence = [
-  "crates/appearance/src/pane_looks.rs::grain_and_unowned_families_are_the_window_s",
-  "crates/appearance/src/pane_looks.rs::a_new_texture_is_painted_and_unlike_the_taken",
-  "crates/appearance/src/pane_looks.rs::enabling_textures_paints_every_pane_unlike_the_others",
-  "crates/ui-egui/tests/gpu.rs::texture_for_each_patterns_every_open_pane",
-  "crates/ui-egui/tests/gpu.rs::the_palette_s_texture_for_each_patterns_every_open_pane",
-  "crates/ui-egui/tests/shell.rs::the_popover_offers_pane_modes_only_while_split",
+  "crates/appearance/src/pane_looks/tests.rs::grain_and_unowned_families_are_the_window_s",
+  "crates/appearance/src/pane_looks/tests.rs::a_new_texture_is_painted_and_unlike_the_taken",
+  "crates/appearance/src/pane_looks/tests.rs::enabling_textures_paints_every_pane_unlike_the_others",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::texture_for_each_patterns_every_open_pane",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::the_palette_s_texture_for_each_patterns_every_open_pane",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::the_popover_offers_pane_modes_only_while_split",
 ]
 notes = "Unlike mareader, the front pane gets a texture too when it has none (owner)"
 reference = ["crates/reader-core/src/settings/workspace.rs", "crates/reader-runtime/src/host/theme.rs"]
@@ -473,9 +473,9 @@ milestone = "M5"
 status = "shipped"
 command = "pane.move"
 evidence = [
-  "crates/ui-egui/tests/selection.rs::a_held_pane_lifts_and_moves_where_it_is_let_go",
+  "crates/ui-egui/tests/selection/gestures.rs::a_held_pane_lifts_and_moves_where_it_is_let_go",
   "crates/workspace/src/lift.rs::a_pane_docks_beside_the_nearest_edge_and_swaps_in_the_middle",
-  "crates/workspace/src/tree.rs::a_moved_pane_halves_its_target_and_keeps_its_id",
+  "crates/workspace/src/tree/tests.rs::a_moved_pane_halves_its_target_and_keeps_its_id",
 ]
 reference = ["crates/reader-runtime/src/host/lift.rs"]
 
@@ -488,17 +488,17 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::a_folder_brings_in_its_books_where_they_are_and_says_how_many",
-  "crates/ui-egui/tests/library.rs::coming_back_to_the_window_finds_new_files_and_notices_gone_ones",
-  "crates/ui-egui/tests/library.rs::importing_a_folder_again_brings_nothing_twice",
-  "crates/ui-egui/tests/library.rs::a_folder_read_in_place_keeps_the_sheets_choices",
-  "crates/library/src/run_tests.rs::a_folder_read_in_place_lands_its_books_on_a_shelf_per_subfolder",
-  "crates/library/src/run_tests.rs::a_rescan_of_an_unchanged_folder_lands_nothing",
-  "crates/library/src/run_tests.rs::a_rescan_adds_only_under_a_watched_rung",
-  "crates/library/src/ledger_tests.rs::an_unknown_file_is_added_only_on_a_watched_rung",
-  "crates/library/src/folder_tests.rs::a_file_counts_by_its_format_and_a_strict_size",
-  "crates/library/src/gate_tests.rs::a_pick_inside_a_tree_walks_the_tree_and_lights_its_rung",
-  "crates/library/src/legacy_tests.rs::an_old_folder_row_becomes_a_folder_with_its_removals_as_tombstones",
+  "crates/ui-egui/tests/library/folders.rs::a_folder_brings_in_its_books_where_they_are_and_says_how_many",
+  "crates/ui-egui/tests/library/folders.rs::coming_back_to_the_window_finds_new_files_and_notices_gone_ones",
+  "crates/ui-egui/tests/library/folders.rs::importing_a_folder_again_brings_nothing_twice",
+  "crates/ui-egui/tests/library/picks.rs::a_folder_read_in_place_keeps_the_sheets_choices",
+  "crates/library/src/tests/run.rs::a_folder_read_in_place_lands_its_books_on_a_shelf_per_subfolder",
+  "crates/library/src/tests/run.rs::a_rescan_of_an_unchanged_folder_lands_nothing",
+  "crates/library/src/tests/run.rs::a_rescan_adds_only_under_a_watched_rung",
+  "crates/library/src/tests/ledger.rs::an_unknown_file_is_added_only_on_a_watched_rung",
+  "crates/library/src/tests/folder.rs::a_file_counts_by_its_format_and_a_strict_size",
+  "crates/library/src/tests/gate.rs::a_pick_inside_a_tree_walks_the_tree_and_lights_its_rung",
+  "crates/library/src/tests/legacy.rs::an_old_folder_row_becomes_a_folder_with_its_removals_as_tombstones",
   "crates/session/src/cover.rs::a_file_names_its_title_and_author_without_being_laid_out",
 ]
 notes = "One import sheet: formats, size floor, read in place or copy, watch, a shelf per subfolder. A folder already in the library walks on; finding nothing new, or folding back into its tree, it says so and lights the shelf. A held name asks. Capped walks; half-written files wait. Folders from before load as folders"
@@ -513,12 +513,12 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
-  "crates/library/src/removal_tests.rs::copies_land_in_the_store_and_only_store_files_are_deleted",
-  "crates/library/src/removal_tests.rs::store_copies_are_deleted_with_the_last_book_reading_them",
-  "crates/library/src/run_tests.rs::a_copying_folder_lands_store_copies_that_remember_their_source",
-  "crates/ui-egui/tests/library.rs::a_folder_copied_in_takes_only_what_counts",
-  "crates/ui-egui/tests/library.rs::a_book_read_in_place_asks_before_it_leaves_its_folder",
+  "crates/ui-egui/tests/library/picks.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
+  "crates/library/src/tests/removal.rs::copies_land_in_the_store_and_only_store_files_are_deleted",
+  "crates/library/src/tests/removal.rs::store_copies_are_deleted_with_the_last_book_reading_them",
+  "crates/library/src/tests/run.rs::a_copying_folder_lands_store_copies_that_remember_their_source",
+  "crates/ui-egui/tests/library/picks.rs::a_folder_copied_in_takes_only_what_counts",
+  "crates/ui-egui/tests/library/imports.rs::a_book_read_in_place_asks_before_it_leaves_its_folder",
 ]
 reference = ["crates/library-core/src/store.rs", "crates/library-runtime/src/features/library/import_modal.rs"]
 notes = "Imports, dropped files and folders imported as copies go into the library's files folder, known content kept once"
@@ -534,10 +534,10 @@ command = "library.act"
 evidence = [
   "crates/library/src/tests.rs::a_moved_file_is_the_same_book_and_keeps_its_place",
   "crates/library/src/tests.rs::a_file_edited_in_place_is_the_same_book_with_new_content",
-  "crates/library/src/run_tests.rs::a_moved_file_is_followed_not_added_twice",
-  "crates/library/src/ledger_tests.rs::a_known_book_at_its_own_address_is_skipped_and_a_moved_one_relinked",
-  "crates/ui-egui/tests/library.rs::a_file_moved_within_a_folder_keeps_its_book_and_place",
-  "crates/library/src/marks_tests.rs::a_moved_file_keeps_its_shelves_and_marks",
+  "crates/library/src/tests/run.rs::a_moved_file_is_followed_not_added_twice",
+  "crates/library/src/tests/ledger.rs::a_known_book_at_its_own_address_is_skipped_and_a_moved_one_relinked",
+  "crates/ui-egui/tests/library/folders.rs::a_file_moved_within_a_folder_keeps_its_book_and_place",
+  "crates/library/src/tests/marks.rs::a_moved_file_keeps_its_shelves_and_marks",
 ]
 reference = ["crates/library-core/src/hash.rs", "crates/library-core/src/ledger.rs"]
 notes = "Opens follow moves and in-place edits; folder walks relink moved books instead of adding them again. The book keeps its place, shelves and marks"
@@ -553,10 +553,10 @@ command = "library.act"
 evidence = [
   "crates/ui-egui/tests/library.rs::a_missing_book_asks_where_it_went_instead_of_opening",
   "crates/ui-egui/tests/panel.rs::a_missing_book_is_shown_but_never_opened",
-  "crates/ui-egui/tests/library.rs::a_lost_book_is_found_again_by_choosing_its_file",
-  "crates/ui-egui/tests/library.rs::searching_a_folder_finds_a_lost_book_under_any_name",
-  "crates/ui-egui/tests/library.rs::a_namesake_with_other_content_is_offered_not_taken",
-  "crates/library/src/ledger_tests.rs::a_missing_book_is_relinked_by_a_folder_that_never_placed_it",
+  "crates/ui-egui/tests/library/folders.rs::a_lost_book_is_found_again_by_choosing_its_file",
+  "crates/ui-egui/tests/library/folders.rs::searching_a_folder_finds_a_lost_book_under_any_name",
+  "crates/ui-egui/tests/library/folders.rs::a_namesake_with_other_content_is_offered_not_taken",
+  "crates/library/src/tests/ledger.rs::a_missing_book_is_relinked_by_a_folder_that_never_placed_it",
 ]
 reference = ["crates/library-runtime/src/features/library/relink_modal.rs"]
 notes = "Missing books stay listed, faded (Offline when the drive is gone); clicking one on the Library page opens find-again: choose the file or search a folder (M5 slice 3); in the reading sidebar it is shown but never opened. Shelf membership is kept once shelves exist"
@@ -570,32 +570,32 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/library/src/shelves_tests.rs::shelves_nest_sort_by_name_and_may_share_a_name",
-  "crates/library/src/shelves_tests.rs::moves_refuse_loops_and_names_may_repeat",
-  "crates/library/src/shelves_tests.rs::removing_a_shelf_keeps_its_books_and_moves_its_shelves_up",
-  "crates/library/src/moves_tests.rs::a_book_leaving_its_folder_shelf_owes_a_copy_and_lands_as_one",
-  "crates/library/src/moves_tests.rs::another_rung_of_its_folder_is_a_departure_and_alt_adding_is_not",
-  "crates/library/src/moves_tests.rs::a_rung_off_its_seat_departs_as_the_librarys_own_under_a_copy_name",
-  "crates/library/src/moves_tests.rs::a_member_folder_dropped_into_its_tree_can_fold_back_instead",
-  "crates/library/src/moves_tests.rs::a_rung_taken_apart_copies_only_the_books_standing_on_it",
-  "crates/library/src/moves_tests.rs::a_copy_back_on_its_folder_shelf_spends_the_move_out_log",
-  "crates/library/src/moves_tests.rs::a_hand_moved_rung_stays_put_until_it_goes_back_to_its_seat",
-  "crates/library/src/shelves_tests.rs::filing_appends_once_and_a_book_can_sit_on_many_shelves",
-  "crates/library/src/shelves_tests.rs::a_book_moves_anywhere_in_a_shelfs_order",
-  "crates/library/src/shelves_tests.rs::shelves_and_their_order_come_back_from_disk",
+  "crates/library/src/tests/shelves.rs::shelves_nest_sort_by_name_and_may_share_a_name",
+  "crates/library/src/tests/shelves.rs::moves_refuse_loops_and_names_may_repeat",
+  "crates/library/src/tests/shelves.rs::removing_a_shelf_keeps_its_books_and_moves_its_shelves_up",
+  "crates/library/src/tests/moves.rs::a_book_leaving_its_folder_shelf_owes_a_copy_and_lands_as_one",
+  "crates/library/src/tests/moves.rs::another_rung_of_its_folder_is_a_departure_and_alt_adding_is_not",
+  "crates/library/src/tests/moves.rs::a_rung_off_its_seat_departs_as_the_librarys_own_under_a_copy_name",
+  "crates/library/src/tests/moves.rs::a_member_folder_dropped_into_its_tree_can_fold_back_instead",
+  "crates/library/src/tests/moves.rs::a_rung_taken_apart_copies_only_the_books_standing_on_it",
+  "crates/library/src/tests/moves.rs::a_copy_back_on_its_folder_shelf_spends_the_move_out_log",
+  "crates/library/src/tests/moves.rs::a_hand_moved_rung_stays_put_until_it_goes_back_to_its_seat",
+  "crates/library/src/tests/shelves.rs::filing_appends_once_and_a_book_can_sit_on_many_shelves",
+  "crates/library/src/tests/shelves.rs::a_book_moves_anywhere_in_a_shelfs_order",
+  "crates/library/src/tests/shelves.rs::shelves_and_their_order_come_back_from_disk",
   "crates/library/src/key.rs::inserting_anywhere_keeps_every_key_in_order_and_valid",
-  "crates/ui-egui/tests/library.rs::a_new_shelf_opens_and_is_named_in_the_breadcrumb",
-  "crates/ui-egui/tests/library.rs::taking_a_shelf_apart_moves_its_shelves_up",
-  "crates/ui-egui/tests/library.rs::home_can_leave_shelved_books_to_their_shelves",
-  "crates/library/src/arrange_tests.rs::shelves_and_books_mix_anywhere_and_moves_keep_their_order",
-  "crates/library/src/arrange_tests.rs::a_level_from_before_keys_keeps_its_order_when_first_arranged",
+  "crates/ui-egui/tests/library/folders.rs::a_new_shelf_opens_and_is_named_in_the_breadcrumb",
+  "crates/ui-egui/tests/library/shelves.rs::taking_a_shelf_apart_moves_its_shelves_up",
+  "crates/ui-egui/tests/library/shelves.rs::home_can_leave_shelved_books_to_their_shelves",
+  "crates/library/src/tests/arrange.rs::shelves_and_books_mix_anywhere_and_moves_keep_their_order",
+  "crates/library/src/tests/arrange.rs::a_level_from_before_keys_keeps_its_order_when_first_arranged",
   "crates/ui-egui/tests/arrange.rs::a_card_dropped_on_anothers_side_moves_there",
   "crates/ui-egui/tests/arrange.rs::a_shelf_moves_by_its_edges_and_takes_books_in_its_middle",
   "crates/ui-egui/tests/arrange.rs::carried_cards_make_room_and_settle_where_dropped",
-  "crates/library/src/moves_tests.rs::a_link_stands_among_its_level_and_moves_as_a_card",
-  "crates/library/src/run_tests.rs::a_shelfs_badge_says_where_its_books_live_down_its_tree",
-  "crates/ui-egui/tests/library.rs::a_shelf_row_in_the_list_unfolds_in_place_and_its_button_opens_it",
-  "crates/ui-egui/tests/library.rs::a_link_lights_what_it_points_at_and_goes_without_it",
+  "crates/library/src/tests/moves.rs::a_link_stands_among_its_level_and_moves_as_a_card",
+  "crates/library/src/tests/run/folders.rs::a_shelfs_badge_says_where_its_books_live_down_its_tree",
+  "crates/ui-egui/tests/library/imports.rs::a_shelf_row_in_the_list_unfolds_in_place_and_its_button_opens_it",
+  "crates/ui-egui/tests/library/imports.rs::a_link_lights_what_it_points_at_and_goes_without_it",
 ]
 reference = ["crates/library-core/src/shelf/mod.rs"]
 notes = "Nested shelves with unique sibling names, books on many; Home shows every book or only unshelved ones (M5 slice 4). Shelves and books share one arranged order per level by sync-safe keys, dragged in the grid (M5 slice 10). The list shows shelves as rows, not a tree"
@@ -609,11 +609,11 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::a_folder_is_shelved_through_its_own_subfolders",
-  "crates/library/src/run_tests.rs::one_shelf_for_everything_files_every_subfolder_on_the_root",
-  "crates/library/src/run_tests.rs::rungs_hang_as_the_disk_does_unless_a_hand_moved_them",
-  "crates/library/src/gate_tests.rs::a_re_import_with_the_other_shape_re_files_the_tree",
-  "crates/library/src/gate_tests.rs::a_subfolder_imported_on_its_own_folds_into_the_tree_around_it",
+  "crates/ui-egui/tests/library/imports.rs::a_folder_is_shelved_through_its_own_subfolders",
+  "crates/library/src/tests/run.rs::one_shelf_for_everything_files_every_subfolder_on_the_root",
+  "crates/library/src/tests/run/folders.rs::rungs_hang_as_the_disk_does_unless_a_hand_moved_them",
+  "crates/library/src/tests/gate.rs::a_re_import_with_the_other_shape_re_files_the_tree",
+  "crates/library/src/tests/gate.rs::a_subfolder_imported_on_its_own_folds_into_the_tree_around_it",
 ]
 reference = ["crates/library-core/src/folder.rs"]
 notes = "A shelf per subfolder or one shelf for everything, re-shaped by a later import; a subfolder picked on its own walks the tree around it; shelves moved by hand stay put"
@@ -639,7 +639,7 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-    "crates/library/src/query_tests.rs::a_subsequence_that_holds_its_shape_matches_and_a_scatter_does_not",
+    "crates/library/src/tests/query.rs::a_subsequence_that_holds_its_shape_matches_and_a_scatter_does_not",
     "crates/ui-egui/tests/search.rs::typing_filters_the_page_and_says_how_many_match",
     "crates/ui-egui/tests/search.rs::arrows_and_enter_show_a_book_from_another_shelf",
     "crates/ui-egui/tests/search.rs::escape_peels_the_list_the_text_the_focus_then_the_page",
@@ -656,9 +656,9 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::ctrl_click_starts_a_selection_that_plain_clicks_then_extend",
-  "crates/ui-egui/tests/library.rs::shift_click_picks_the_run_between_and_ctrl_a_picks_all",
-  "crates/ui-egui/tests/library.rs::picks_go_on_a_new_shelf_together_and_come_off_it",
+  "crates/ui-egui/tests/library/shelves.rs::ctrl_click_starts_a_selection_that_plain_clicks_then_extend",
+  "crates/ui-egui/tests/library/shelves.rs::shift_click_picks_the_run_between_and_ctrl_a_picks_all",
+  "crates/ui-egui/tests/library/shelves.rs::picks_go_on_a_new_shelf_together_and_come_off_it",
 ]
 reference = ["crates/library-runtime/src/features/library/selection.rs"]
 notes = "Ctrl/Cmd-click, Shift ranges, Ctrl/Cmd+A; plain clicks pick while picking; a bar to shelve, take off or remove (M5 slice 5)"
@@ -672,9 +672,9 @@ milestone = "M5"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/ui-egui/tests/library.rs::dragging_a_book_onto_a_shelf_files_it_and_says_so",
-  "crates/ui-egui/tests/library.rs::a_dragged_selection_moves_onto_a_shelf_together",
-  "crates/ui-egui/tests/library.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
+  "crates/ui-egui/tests/library/shelves.rs::dragging_a_book_onto_a_shelf_files_it_and_says_so",
+  "crates/ui-egui/tests/library/shelves.rs::a_dragged_selection_moves_onto_a_shelf_together",
+  "crates/ui-egui/tests/library/picks.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
 ]
 reference = ["crates/library-runtime/src/features/library/dnd"]
 notes = "Books, selections and shelves drag onto shelf cards and crumbs, Alt adds (M5 slices 4-5). Files dropped from the OS are imported onto the shelf under the pointer, folders added in place. Dragging onto panes is workspace.library-click (slice 7)"
@@ -688,9 +688,9 @@ milestone = "M5"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/ui-egui/tests/library.rs::a_long_trail_folds_its_middle_and_leads_back_up",
-  "crates/ui-egui/tests/library.rs::the_breadcrumb_starts_at_home_and_names_its_way_back",
-  "crates/ui-egui/tests/library.rs::escape_while_naming_keeps_the_old_name_and_the_page",
+  "crates/ui-egui/tests/library/shelves.rs::a_long_trail_folds_its_middle_and_leads_back_up",
+  "crates/ui-egui/tests/library/shelves.rs::the_breadcrumb_starts_at_home_and_names_its_way_back",
+  "crates/ui-egui/tests/library/shelves.rs::escape_while_naming_keeps_the_old_name_and_the_page",
 ]
 reference = ["crates/library-runtime/src/features/library/breadcrumb"]
 notes = "Home, then each level; the oldest fold behind … by measured width (never one, three by count before a measure), opening on hover, a carry, a click or Down. The open shelf's crumb renames or removes it and notes a watched folder's cut"
@@ -704,11 +704,11 @@ milestone = "M5"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/ui-egui/tests/library.rs::a_card_menu_offers_what_a_book_can_do",
-  "crates/ui-egui/tests/library.rs::duplicating_a_book_makes_the_librarys_own_copy_under_the_next_name",
-  "crates/ui-egui/tests/library.rs::a_folders_shelf_menu_watches_its_own_subfolder",
-  "crates/library/src/run_tests.rs::a_book_links_duplicate_copies_its_book_and_a_shelf_links_stays_a_link",
-  "crates/library/src/run_tests.rs::a_shelfs_watch_writes_its_own_rung_and_the_root_writes_the_tree",
+  "crates/ui-egui/tests/library/shelves.rs::a_card_menu_offers_what_a_book_can_do",
+  "crates/ui-egui/tests/library/imports.rs::duplicating_a_book_makes_the_librarys_own_copy_under_the_next_name",
+  "crates/ui-egui/tests/library/imports.rs::a_folders_shelf_menu_watches_its_own_subfolder",
+  "crates/library/src/tests/run/folders.rs::a_book_links_duplicate_copies_its_book_and_a_shelf_links_stays_a_link",
+  "crates/library/src/tests/run/folders.rs::a_shelfs_watch_writes_its_own_rung_and_the_root_writes_the_tree",
 ]
 reference = ["crates/library-runtime/src/features/library/context_menu.rs"]
 notes = "Book, shelf, link, selection and empty-page menus (M5 slice 5): Duplicate makes the library's own copies; a folder's shelf watches its own subfolder and shows in the file manager"
@@ -722,10 +722,10 @@ milestone = "M5"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/ui-egui/tests/library.rs::removing_a_folder_book_hides_it_until_restored_from_its_menu",
-  "crates/ui-egui/tests/library.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
-  "crates/library/src/removal_tests.rs::store_copies_are_deleted_with_the_last_book_reading_them",
-  "crates/library/src/gate_tests.rs::replace_takes_the_shelf_s_books_out_and_files_the_folder_there",
+  "crates/ui-egui/tests/library/picks.rs::removing_a_folder_book_hides_it_until_restored_from_its_menu",
+  "crates/ui-egui/tests/library/picks.rs::imports_are_copies_the_library_keeps_and_deletes_with_the_book",
+  "crates/library/src/tests/removal.rs::store_copies_are_deleted_with_the_last_book_reading_them",
+  "crates/library/src/tests/gate.rs::replace_takes_the_shelf_s_books_out_and_files_the_folder_there",
 ]
 reference = ["crates/library-runtime/src/features/library/remove_modal"]
 notes = "The sheet counts books, kept places and shelf spots, deleted copies and folder books kept out of later walks; only store copies are ever deleted, once no book reads them"
@@ -739,11 +739,11 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::removing_a_folder_book_hides_it_until_restored_from_its_menu",
-  "crates/library/src/removal_tests.rs::a_folder_book_removed_stays_out_until_restored_with_its_place",
-  "crates/library/src/run_tests.rs::a_restore_lands_on_the_shelf_it_left_else_the_folders_root",
-  "crates/library/src/run_tests.rs::a_book_moved_off_the_tree_is_offered_back_with_where_it_went",
-  "crates/library/src/gate_tests.rs::a_removed_folder_book_picked_again_lands_as_a_copy",
+  "crates/ui-egui/tests/library/picks.rs::removing_a_folder_book_hides_it_until_restored_from_its_menu",
+  "crates/library/src/tests/removal.rs::a_folder_book_removed_stays_out_until_restored_with_its_place",
+  "crates/library/src/tests/run/folders.rs::a_restore_lands_on_the_shelf_it_left_else_the_folders_root",
+  "crates/library/src/tests/run/folders.rs::a_book_moved_off_the_tree_is_offered_back_with_where_it_went",
+  "crates/library/src/tests/gate.rs::a_removed_folder_book_picked_again_lands_as_a_copy",
 ]
 reference = ["crates/library-core/src/ledger.rs"]
 notes = "A folder shelf's Add menu lists its removals (age and size) and books moved off it; a restore returns to the shelf it left with place and marks. Picking the file again brings it back as a library copy, place and marks included"
@@ -784,7 +784,7 @@ tier = "P1"
 milestone = "M5"
 status = "shipped"
 ui_only = true
-evidence = ["crates/ui-egui/tests/library.rs::a_book_with_a_cover_shows_it_in_the_library", "crates/session/src/cover.rs::a_book_shows_its_cover_shrunk_never_enlarged", "crates/session/src/cover.rs::a_pdf_shows_its_first_page", "crates/session/src/cover.rs::markdown_shows_its_opening_picture_and_text_has_none"]
+evidence = ["crates/ui-egui/tests/library/folders.rs::a_book_with_a_cover_shows_it_in_the_library", "crates/session/src/cover.rs::a_book_shows_its_cover_shrunk_never_enlarged", "crates/session/src/cover.rs::a_pdf_shows_its_first_page", "crates/session/src/cover.rs::markdown_shows_its_opening_picture_and_text_has_none"]
 reference = ["crates/library-runtime/src/features/library/cover_thumb.rs"]
 notes = "Read on a worker, cached as JPEG or PNG in the platform cache; text without art gets a drawn cover (M5 slice 2)"
 
@@ -807,16 +807,16 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::a_move_onto_a_shelf_holding_the_name_asks_first",
-  "crates/library/src/conflict_tests.rs::a_name_already_on_the_level_asks_and_an_empty_level_never_does",
-  "crates/library/src/gate_tests.rs::a_held_name_asks_and_offers_by_how_the_folder_is_read",
-  "crates/library/src/gate_tests.rs::the_shelf_answers_merge_link_and_add_as_new",
-  "crates/library/src/gate_tests.rs::a_name_the_level_holds_asks_and_may_link",
-  "crates/library/src/run_tests.rs::a_merge_asks_about_a_name_the_shelf_already_holds",
-  "crates/library/src/moves_tests.rs::merge_keeps_the_book_here_with_the_further_place_marks_and_shelves",
-  "crates/library/src/moves_tests.rs::a_book_turned_copy_onto_the_librarys_own_may_become_a_link_to_it",
-  "crates/library/src/moves_tests.rs::replace_drops_the_book_here_and_the_arrival_takes_its_shelves",
-  "crates/library/src/moves_tests.rs::keep_both_lands_the_arrival_under_the_next_free_name",
+  "crates/ui-egui/tests/library/imports.rs::a_move_onto_a_shelf_holding_the_name_asks_first",
+  "crates/library/src/tests/conflict.rs::a_name_already_on_the_level_asks_and_an_empty_level_never_does",
+  "crates/library/src/tests/gate.rs::a_held_name_asks_and_offers_by_how_the_folder_is_read",
+  "crates/library/src/tests/gate.rs::the_shelf_answers_merge_link_and_add_as_new",
+  "crates/library/src/tests/gate.rs::a_name_the_level_holds_asks_and_may_link",
+  "crates/library/src/tests/run/folders.rs::a_merge_asks_about_a_name_the_shelf_already_holds",
+  "crates/library/src/tests/moves.rs::merge_keeps_the_book_here_with_the_further_place_marks_and_shelves",
+  "crates/library/src/tests/moves.rs::a_book_turned_copy_onto_the_librarys_own_may_become_a_link_to_it",
+  "crates/library/src/tests/moves.rs::replace_drops_the_book_here_and_the_arrival_takes_its_shelves",
+  "crates/library/src/tests/moves.rs::keep_both_lands_the_arrival_under_the_next_free_name",
 ]
 reference = ["crates/library-core/src/conflict.rs"]
 notes = "Imports ask when a shelf, file name or content is already held: open, merge, replace, add as new or link. Moves onto a shelf ask merge, replace or keep both; a book just copied onto one of the library's own may become a link to it instead. The page asks before landing them"
@@ -830,9 +830,9 @@ milestone = "M5"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/ui-egui/tests/library.rs::read_separately_keeps_a_second_place_in_the_same_file",
-  "crates/library/src/removal_tests.rs::a_twin_reads_separately_and_follows_its_originals_file",
-  "crates/library/src/removal_tests.rs::removing_an_original_hands_its_files_to_a_twin",
+  "crates/ui-egui/tests/library/picks.rs::read_separately_keeps_a_second_place_in_the_same_file",
+  "crates/library/src/tests/removal.rs::a_twin_reads_separately_and_follows_its_originals_file",
+  "crates/library/src/tests/removal.rs::removing_an_original_hands_its_files_to_a_twin",
 ]
 reference = ["crates/library-core/src/book/mod.rs"]
 notes = "Read separately makes a second book of the file with its own id, name, place and shelves; file facts stay shared (owner, 2026-10-13; M5 slice 5)"
@@ -846,9 +846,9 @@ milestone = "M2"
 status = "shipped"
 command = "reader.open"
 evidence = [
-    "crates/ui-egui/tests/reading.rs::an_empty_pane_offers_the_open_dialog",
-    "crates/ui-egui/tests/reading.rs::open_beside_splits_and_opens_in_the_new_pane",
-    "crates/ui-egui/tests/reading.rs::a_dropped_file_opens_in_the_pane_under_the_pointer",
+    "crates/ui-egui/tests/reading/reload.rs::an_empty_pane_offers_the_open_dialog",
+    "crates/ui-egui/tests/reading/reload.rs::open_beside_splits_and_opens_in_the_new_pane",
+    "crates/ui-egui/tests/reading/reload.rs::a_dropped_file_opens_in_the_pane_under_the_pointer",
     "apps/mareader/src/single_instance.rs::a_second_launch_hands_its_files_to_the_first",
     "apps/mareader/src/inbox.rs::mail_is_taken_once",
     "crates/pdf/src/check.rs::each_refusal_names_its_cause",
@@ -866,7 +866,7 @@ status = "shipped"
 ui_only = true
 reference = ["crates/pdf-engine"]
 evidence = [
-    "crates/pdf/src/document.rs::a_tile_matches_its_part_of_the_whole_page",
+    "crates/pdf/src/document/tests.rs::a_tile_matches_its_part_of_the_whole_page",
     "crates/pdf/src/tiles.rs::tiles_cover_the_page_once_and_stay_within_the_side",
     "crates/ui-egui/tests/pages.rs::a_deep_zoom_draws_tiles_once_the_view_rests",
 ]
@@ -933,7 +933,7 @@ milestone = "M2"
 status = "shipped"
 command = "pane.zoom"
 reference = ["crates/reader-core/src/zoom_math.rs", "crates/reader-runtime/src/zoom/mod.rs"]
-evidence = ["crates/ui-egui/src/zoom.rs::steps_climb_to_the_next_preset_and_stop_at_the_ends", "crates/ui-egui/src/zoom.rs::chained_steps_walk_the_whole_ladder", "crates/ui-egui/tests/reading.rs::zoom_keys_step_the_ladder_and_keep_the_page_in_view"]
+evidence = ["crates/ui-egui/src/zoom/tests.rs::steps_climb_to_the_next_preset_and_stop_at_the_ends", "crates/ui-egui/src/zoom/tests.rs::chained_steps_walk_the_whole_ladder", "crates/ui-egui/tests/reading/reload.rs::zoom_keys_step_the_ladder_and_keep_the_page_in_view"]
 
 [[feature]]
 id = "pdf.fit"
@@ -944,7 +944,7 @@ milestone = "M2"
 status = "shipped"
 command = "pane.zoom"
 reference = ["crates/reader-core/src/zoom_math.rs"]
-evidence = ["crates/ui-egui/src/zoom.rs::fit_page_takes_the_tighter_side", "crates/ui-egui/tests/reading.rs::the_menu_fits_the_page", "crates/ui-egui/tests/reading.rs::a_resize_refits_and_keeps_the_page"]
+evidence = ["crates/ui-egui/src/zoom/tests.rs::fit_page_takes_the_tighter_side", "crates/ui-egui/tests/reading/reload.rs::the_menu_fits_the_page", "crates/ui-egui/tests/reading/reload.rs::a_resize_refits_and_keeps_the_page"]
 
 [[feature]]
 id = "pdf.zoom-anchor"
@@ -955,7 +955,7 @@ milestone = "M2"
 status = "shipped"
 ui_only = true
 reference = ["crates/reader-runtime/src/zoom/coordinator.rs"]
-evidence = ["crates/ui-egui/src/pdf_view/tests.rs::zooming_holds_the_spot_under_the_pivot", "crates/ui-egui/src/zoom.rs::a_pinch_stretches_until_it_settles", "crates/ui-egui/tests/reading.rs::a_pinch_zooms_about_the_pointer"]
+evidence = ["crates/ui-egui/src/pdf_view/tests.rs::zooming_holds_the_spot_under_the_pivot", "crates/ui-egui/src/zoom/tests.rs::a_pinch_stretches_until_it_settles", "crates/ui-egui/tests/reading/reload.rs::a_pinch_zooms_about_the_pointer"]
 
 [[feature]]
 id = "pdf.mixed-sizes"
@@ -969,7 +969,7 @@ reference = ["crates/reader-core/src/settings/layout.rs"]
 evidence = [
     "crates/ui-egui/tests/pages.rs::a_fit_follows_pages_of_another_size_and_auto_resize_a_set_zoom",
     "crates/ui-egui/tests/pages.rs::a_set_zoom_shrinks_with_the_pane_and_grows_back_only_to_itself",
-    "crates/ui-egui/src/zoom.rs::a_kept_zoom_shrinks_like_a_fit_and_grows_back_only_to_itself",
+    "crates/ui-egui/src/zoom/tests.rs::a_kept_zoom_shrinks_like_a_fit_and_grows_back_only_to_itself",
     "crates/ui-egui/tests/pages.rs::documents_open_at_the_default_fit",
 ]
 notes = "One zoom per pane; a fit measures the page read and follows a page of another size once it settles; Keep zoom on other page sizes makes a zoom set by hand scale as its fit would, with the pane and with wider pages, but never past the zoom set, which is remembered until a new one; the default fit opens documents"
@@ -982,7 +982,7 @@ tier = "P0"
 milestone = "M2"
 status = "shipped"
 command = "mark.select"
-evidence = ["crates/ui-egui/tests/selection.rs::dragging_over_text_selects_it_and_copy_takes_exactly_that", "crates/ui-egui/tests/selection.rs::double_and_triple_clicks_take_a_word_and_a_line", "crates/ui-egui/tests/selection.rs::dragging_past_the_bottom_scrolls_and_selects_into_the_next_page", "crates/ui-egui/tests/selection.rs::the_wheel_scrolls_during_a_drag_and_the_selection_follows", "crates/pdf/src/document.rs::a_page_reads_back_its_lines_words_and_links"]
+evidence = ["crates/ui-egui/tests/selection.rs::dragging_over_text_selects_it_and_copy_takes_exactly_that", "crates/ui-egui/tests/selection.rs::double_and_triple_clicks_take_a_word_and_a_line", "crates/ui-egui/tests/selection.rs::dragging_past_the_bottom_scrolls_and_selects_into_the_next_page", "crates/ui-egui/tests/selection.rs::the_wheel_scrolls_during_a_drag_and_the_selection_follows", "crates/pdf/src/document/tests.rs::a_page_reads_back_its_lines_words_and_links"]
 reference = ["crates/reader-runtime/src/effects/reader/page_selection.rs"]
 notes = "Text layers from hayro glyph runs (OCR text included) for pages in view, read on a worker and kept by count. Drag across pages with edge scrolling or the wheel (egui ignores the wheel during drags, so the selection forwards it), double click for a word, triple for a line, Cmd/Ctrl+C copies, Escape clears. Selection.pages() gives the page range mareader tracks for the AI pill (M6)"
 
@@ -994,7 +994,7 @@ tier = "P0"
 milestone = "M2"
 status = "shipped"
 command = "page.go"
-evidence = ["crates/ui-egui/tests/selection.rs::an_internal_link_turns_this_pane_and_a_web_link_opens_the_browser", "crates/ui-egui/tests/link_peek.rs::resting_on_a_page_link_peeks_at_its_page_before_any_jump", "crates/ui-egui/tests/selection.rs::text_shows_a_text_cursor_and_links_a_hand", "crates/pdf/src/links.rs::only_web_and_mail_schemes_are_followed", "crates/pdf/src/links.rs::link_annotations_resolve_to_pages_and_checked_addresses"]
+evidence = ["crates/ui-egui/tests/selection.rs::an_internal_link_turns_this_pane_and_a_web_link_opens_the_browser", "crates/ui-egui/tests/selection/link_peek.rs::resting_on_a_page_link_peeks_at_its_page_before_any_jump", "crates/ui-egui/tests/selection.rs::text_shows_a_text_cursor_and_links_a_hand", "crates/pdf/src/links.rs::only_web_and_mail_schemes_are_followed", "crates/pdf/src/links.rs::link_annotations_resolve_to_pages_and_checked_addresses"]
 reference = ["crates/reader-runtime/src/effects/reader/link_navigation.rs"]
 notes = "/Link annotations: /Dest, GoTo and named destinations through the outline's resolver, the four named page turns, and URI actions for http, https and mailto only (checked when read and again before opening). A hand cursor; a web link's tooltip shows the address, and resting on a page link peeks at that page (small, its number and first words); a click turns only that pane"
 
@@ -1053,7 +1053,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/epub/src/book.rs::the_sample_opens_with_its_title_and_chapters", "crates/epub/src/book.rs::the_cover_comes_first_and_draws_in_colour", "crates/session/src/tests.rs::an_epub_opens_by_its_bytes_and_draws_its_pages", "crates/ui-egui/tests/reading.rs::an_epub_opens_titled_with_its_pages_drawn", "crates/epub/tests/hostile.rs::a_real_epub_2_book_opens_with_its_ncx_and_cover", "crates/epub/tests/hostile.rs::an_epub_2_book_reads_its_ncx_cover_and_entities", "crates/session/src/cover.rs::a_books_author_is_its_first_creator"]
+evidence = ["crates/epub/src/book/tests.rs::the_sample_opens_with_its_title_and_chapters", "crates/epub/src/book/tests.rs::the_cover_comes_first_and_draws_in_colour", "crates/session/src/tests.rs::an_epub_opens_by_its_bytes_and_draws_its_pages", "crates/ui-egui/tests/reading.rs::an_epub_opens_titled_with_its_pages_drawn", "crates/epub/tests/hostile.rs::a_real_epub_2_book_opens_with_its_ncx_and_cover", "crates/epub/tests/hostile.rs::an_epub_2_book_reads_its_ncx_cover_and_entities", "crates/session/src/cover.rs::a_books_author_is_its_first_creator"]
 notes = "Replaces mareader's txt/md formats; docs/epub.md. Container, spine, title, language and the OPF cover (M4 slices 1-2); EPUB 2 with an NCX and a meta cover, proved on Project Gutenberg's The Raven (slice 7). The first dc:creator names the book's author in the library (M5 slice 2)"
 
 [[feature]]
@@ -1065,8 +1065,8 @@ milestone = "M4"
 status = "shipped"
 command = "reader.open"
 evidence = [
-    "crates/epub/src/book.rs::opening_previews_a_stable_spine_place_then_finishes_once",
-    "crates/session/src/tests.rs::an_epub_previews_a_stable_location_then_completes_once",
+    "crates/epub/src/book/tests.rs::opening_previews_a_stable_spine_place_then_finishes_once",
+    "crates/session/src/tests/epub.rs::an_epub_previews_a_stable_location_then_completes_once",
     "crates/ui-egui/src/page_bar.rs::a_preview_keeps_the_saved_global_page_number",
 ]
 reference = ["crates/epub/src/book.rs", "crates/session/src/lib.rs"]
@@ -1080,7 +1080,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/epub/tests/convert.rs::the_raven_as_text_finds_its_headings_wrapped_prose_and_verse", "crates/epub/tests/convert.rs::the_river_notes_open_with_chapters_links_a_note_and_a_picture", "crates/epub/src/convert/tests.rs::text_decodes_from_its_bom_utf_8_or_a_guessed_legacy_encoding", "crates/epub/src/convert/tests.rs::markdown_takes_its_title_author_and_language_from_front_matter", "crates/session/src/tests.rs::markdown_and_text_open_by_name_as_converted_books", "crates/session/src/tests.rs::a_markdown_file_s_pictures_are_read_from_beside_it"]
+evidence = ["crates/epub/tests/convert.rs::the_raven_as_text_finds_its_headings_wrapped_prose_and_verse", "crates/epub/tests/convert.rs::the_river_notes_open_with_chapters_links_a_note_and_a_picture", "crates/epub/src/convert/tests.rs::text_decodes_from_its_bom_utf_8_or_a_guessed_legacy_encoding", "crates/epub/src/convert/tests.rs::markdown_takes_its_title_author_and_language_from_front_matter", "crates/session/src/tests/epub.rs::markdown_and_text_open_by_name_as_converted_books", "crates/session/src/tests/epub.rs::a_markdown_file_s_pictures_are_read_from_beside_it"]
 reference = ["crates/txt-core/src/parser.rs", "crates/md-core/src/metadata.rs", "crates/md-core/src/outline.rs", "crates/reader-core/src/format.rs"]
 notes = "mareader's .txt/.text and .md/.markdown/.mdown open as EPUBs built in memory, so every EPUB setting applies (docs/epub.md). Markdown: GitHub's flavour, front matter title and author, a chapter per # heading, local pictures packed. Text: blank, indent or line paragraphs, wrapped prose joined, verse kept, headings found, legacy encodings guessed"
 
@@ -1092,7 +1092,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/reflow/src/flow.rs::long_paragraphs_split_between_lines", "crates/reflow/src/flow.rs::a_heading_never_ends_a_page", "crates/reflow/src/flow.rs::tables_split_between_rows", "crates/epub/src/xhtml.rs::lists_indent_mark_and_tighten_their_items", "crates/epub/src/xhtml.rs::tables_read_rows_cells_and_heads", "crates/epub/src/xhtml.rs::stylesheets_style_by_tag_and_class", "crates/reflow/src/flow.rs::layouts_are_laid_for_the_pages_drawn_and_no_others", "crates/reflow/src/flow.rs::a_page_laid_again_draws_and_reads_the_same", "crates/reflow/src/flow.rs::kept_layouts_stay_under_the_cap_and_the_used_stay", "crates/reflow/src/label.rs::scripts_without_spaces_break_between_words", "crates/reflow/src/flow.rs::styled_prose_keeps_its_boxes_at_the_readers_size", "crates/epub/src/xhtml.rs::avoiding_a_break_before_holds_the_block_before"]
+evidence = ["crates/reflow/src/flow/tests.rs::long_paragraphs_split_between_lines", "crates/reflow/src/flow/tests.rs::a_heading_never_ends_a_page", "crates/reflow/src/flow/tests.rs::tables_split_between_rows", "crates/epub/src/xhtml/tests/mod.rs::lists_indent_mark_and_tighten_their_items", "crates/epub/src/xhtml/tests/mod.rs::tables_read_rows_cells_and_heads", "crates/epub/src/xhtml/tests/mod.rs::stylesheets_style_by_tag_and_class", "crates/reflow/src/flow/tests/tables.rs::layouts_are_laid_for_the_pages_drawn_and_no_others", "crates/reflow/src/flow/tests/tables.rs::a_page_laid_again_draws_and_reads_the_same", "crates/reflow/src/flow/tests/tables.rs::kept_layouts_stay_under_the_cap_and_the_used_stay", "crates/reflow/src/label.rs::scripts_without_spaces_break_between_words", "crates/reflow/src/flow/tests.rs::styled_prose_keeps_its_boxes_at_the_readers_size", "crates/epub/src/xhtml/tests/mod.rs::avoiding_a_break_before_holds_the_block_before"]
 notes = "docs/epub.md: headings, lists, quotes, pre, inline code, tables, rules, images and a CSS subset (M4 slice 2); justification and hyphenation are type.justify-hyphenate. Only line boxes stay set; layouts are laid again for the pages drawn, 32 MiB kept at most. Every styled chapter keeps the book's boxes, margins and rules (docs/epub-layout.md)"
 reference = ["crates/reflow-core/src/pager.rs"]
 
@@ -1104,7 +1104,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "pane.view"
-evidence = ["crates/ui-egui/tests/reading.rs::a_book_s_vertical_strip_streams_one_column_edge_to_edge", "crates/reflow/src/flow.rs::bands_hold_each_page_s_text_and_the_gap_its_cut_swallowed", "crates/ui-egui/src/layout.rs::a_column_off_centre_keeps_the_margin_from_its_edge", "crates/reflow/src/flow.rs::a_pane_sized_page_centres_a_column_no_longer_than_its_line", "crates/ui-egui/src/pdf_view/tests.rs::a_resized_pane_resets_its_book_once_it_holds_still"]
+evidence = ["crates/ui-egui/tests/reading.rs::a_book_s_vertical_strip_streams_one_column_edge_to_edge", "crates/reflow/src/flow/tests/tables.rs::bands_hold_each_page_s_text_and_the_gap_its_cut_swallowed", "crates/ui-egui/src/layout/tests.rs::a_column_off_centre_keeps_the_margin_from_its_edge", "crates/reflow/src/flow/tests.rs::a_pane_sized_page_centres_a_column_no_longer_than_its_line", "crates/ui-egui/src/pdf_view/tests.rs::a_resized_pane_resets_its_book_once_it_holds_still"]
 reference = ["crates/reflow-core/src/geometry.rs"]
 notes = "Single, spread and the strip show whole pages; the vertical strip streams each page cut to its text, edge to edge on its paper. One raster per page in every mode (docs/epub.md). Single and spread pages take the pane's size and reset once a resize settles"
 
@@ -1116,7 +1116,7 @@ tier = "P1"
 milestone = "M4"
 status = "shipped"
 ui_only = true
-evidence = ["crates/reflow/src/picture.rs::junk_and_giants_are_refused", "crates/reflow/src/picture.rs::decodes_shrink_to_their_bucket_and_are_reused", "crates/reflow/src/flow.rs::images_shrink_to_the_column_and_the_page_never_split", "crates/reflow/src/raster.rs::images_draw_their_pixels_and_junk_draws_a_box", "crates/epub/src/xhtml.rs::rules_and_images_are_blocks_and_missing_images_show_alt", "crates/ui-egui/tests/gpu.rs::a_book_s_pictures_keep_their_colours_in_the_dark_unless_themed", "crates/ui-egui/tests/reading.rs::the_fonts_tab_switches_a_book_s_pictures_to_the_theme", "crates/reflow/src/page_text.rs::colour_fonts_are_told_by_their_tables", "crates/ui-egui/tests/reading.rs::the_fonts_tab_switches_a_book_s_emoji_to_the_theme"]
+evidence = ["crates/reflow/src/picture.rs::junk_and_giants_are_refused", "crates/reflow/src/picture.rs::decodes_shrink_to_their_bucket_and_are_reused", "crates/reflow/src/flow/tests.rs::images_shrink_to_the_column_and_the_page_never_split", "crates/reflow/src/raster/tests.rs::images_draw_their_pixels_and_junk_draws_a_box", "crates/epub/src/xhtml/tests/mod.rs::rules_and_images_are_blocks_and_missing_images_show_alt", "crates/ui-egui/tests/gpu/panes_and_books.rs::a_book_s_pictures_keep_their_colours_in_the_dark_unless_themed", "crates/ui-egui/tests/reading/typography.rs::the_fonts_tab_switches_a_book_s_pictures_to_the_theme", "crates/reflow/src/page_text/tests.rs::colour_fonts_are_told_by_their_tables", "crates/ui-egui/tests/reading/typography.rs::the_fonts_tab_switches_a_book_s_emoji_to_the_theme"]
 notes = "PNG, JPEG, GIF and WebP; header-probed caps, lazy decode into a 64 MB cache, alt text when refused (docs/epub.md). Pictures keep their colours in every theme, as mareader's; Settings › Fonts › Theme pictures tints them with the page"
 
 [[feature]]
@@ -1127,7 +1127,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "page.go"
-evidence = ["crates/epub/src/book.rs::the_contents_list_chapters_and_parts_where_they_are", "crates/epub/src/book.rs::a_book_without_contents_lists_its_headings", "crates/ui-egui/tests/navigation.rs::a_book_s_contents_jump_to_its_parts_and_follow_the_page"]
+evidence = ["crates/epub/src/book/tests.rs::the_contents_list_chapters_and_parts_where_they_are", "crates/epub/src/book/tests.rs::a_book_without_contents_lists_its_headings", "crates/ui-egui/tests/navigation.rs::a_book_s_contents_jump_to_its_parts_and_follow_the_page"]
 reference = ["crates/reader-runtime/src/effects/reader/reflow_outline.rs"]
 notes = "nav, else NCX, flattened with depth; a book listing nothing outlines its headings as mareader does. Pages recomputed from block places on every re-set"
 
@@ -1139,7 +1139,7 @@ tier = "P1"
 milestone = "M4"
 status = "shipped"
 command = "page.go"
-evidence = ["crates/ui-egui/tests/selection.rs::a_book_s_links_turn_its_pages_and_open_the_browser", "crates/epub/src/xhtml.rs::links_mark_their_words_and_keep_where_they_lead", "crates/reflow/src/flow.rs::links_box_their_words_on_every_line_they_cross"]
+evidence = ["crates/ui-egui/tests/selection.rs::a_book_s_links_turn_its_pages_and_open_the_browser", "crates/epub/src/xhtml/tests/mod.rs::links_mark_their_words_and_keep_where_they_lead", "crates/reflow/src/flow/tests/tables.rs::links_box_their_words_on_every_line_they_cross"]
 notes = "Underlined in the text's own ink, not the accent: pages are greys themed later. External links pass the PDF path's scheme check. Resting on a link inside the book peeks at its page, as in a PDF"
 
 [[feature]]
@@ -1150,7 +1150,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/ui-egui/tests/reading.rs::bigger_type_sets_an_open_book_again_at_the_page_read", "crates/ui-egui/tests/reading.rs::a_book_read_at_exit_reopens_at_its_place_in_new_type", "crates/epub/src/xhtml.rs::ids_mark_their_block_or_their_place_in_its_text"]
+evidence = ["crates/ui-egui/tests/reading.rs::bigger_type_sets_an_open_book_again_at_the_page_read", "crates/ui-egui/tests/reading/reload.rs::a_book_read_at_exit_reopens_at_its_place_in_new_type", "crates/epub/src/xhtml/tests/mod.rs::ids_mark_their_block_or_their_place_in_its_text"]
 reference = ["crates/reader-runtime/src/effects/reader/reflow_layout.rs"]
 notes = "A place is a block and byte offset; re-sets and the next launch reopen on the page holding it"
 
@@ -1162,7 +1162,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "mark.select"
-evidence = ["crates/ui-egui/tests/selection.rs::a_book_s_text_selects_and_copies_with_wrapped_lines_joined", "crates/reflow/src/page_text.rs::a_page_reads_back_its_words_with_wrapped_lines_joined", "crates/reflow/src/page_text.rs::justified_and_hyphenated_lines_box_each_letter_where_drawn", "crates/pdf/src/text.rs::set_lines_copy_wrapped_ones_unbroken", "crates/ui-egui/src/selection.rs::a_page_going_on_from_the_last_copies_unbroken"]
+evidence = ["crates/ui-egui/tests/selection.rs::a_book_s_text_selects_and_copies_with_wrapped_lines_joined", "crates/reflow/src/page_text/tests.rs::a_page_reads_back_its_words_with_wrapped_lines_joined", "crates/reflow/src/page_text/tests.rs::justified_and_hyphenated_lines_box_each_letter_where_drawn", "crates/pdf/src/text.rs::set_lines_copy_wrapped_ones_unbroken", "crates/ui-egui/src/selection.rs::a_page_going_on_from_the_last_copies_unbroken"]
 reference = ["crates/reader-runtime/src/effects/reader/page_selection.rs"]
 notes = "Characters from parley's clusters in the PDF path's text layer, so every gesture is shared. Wrapped lines and pages copy unbroken; a triple click takes the paragraph, as a browser does"
 
@@ -1174,7 +1174,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/epub/tests/hostile.rs::a_lying_entry_size_can_t_inflate_past_it", "crates/epub/tests/hostile.rs::archives_past_the_caps_are_refused", "crates/epub/tests/hostile.rs::a_deep_nav_falls_back_to_the_headings", "crates/epub/tests/hostile.rs::a_deep_ncx_falls_back_to_the_headings", "crates/epub/tests/hostile.rs::a_long_refinement_chain_costs_only_the_metadata", "crates/epub/tests/hostile.rs::broken_markup_still_reads", "crates/epub/tests/hostile.rs::missing_and_escaping_paths_are_skipped", "crates/epub/tests/hostile.rs::a_giant_picture_shows_its_alt_text", "crates/epub/tests/hostile.rs::deep_markup_and_costly_styles_open", "crates/epub/tests/hostile.rs::a_flood_of_paragraphs_opens_and_past_the_cap_is_refused", "crates/epub/tests/hostile.rs::mangled_copies_of_a_book_never_crash", "crates/epub/src/guard.rs::contents_depth_counts_what_rbook_stacks", "crates/epub/src/guard.rs::refinement_chains_are_followed_and_cycles_end"]
+evidence = ["crates/epub/tests/hostile.rs::a_lying_entry_size_can_t_inflate_past_it", "crates/epub/tests/hostile.rs::archives_past_the_caps_are_refused", "crates/epub/tests/hostile.rs::a_deep_nav_falls_back_to_the_headings", "crates/epub/tests/hostile.rs::a_deep_ncx_falls_back_to_the_headings", "crates/epub/tests/hostile.rs::a_long_refinement_chain_costs_only_the_metadata", "crates/epub/tests/hostile/xhtml.rs::broken_markup_still_reads", "crates/epub/tests/hostile/xhtml.rs::missing_and_escaping_paths_are_skipped", "crates/epub/tests/hostile/xhtml.rs::a_giant_picture_shows_its_alt_text", "crates/epub/tests/hostile/xhtml.rs::deep_markup_and_costly_styles_open", "crates/epub/tests/hostile/xhtml.rs::a_flood_of_paragraphs_opens_and_past_the_cap_is_refused", "crates/epub/tests/hostile/xhtml.rs::mangled_copies_of_a_book_never_crash", "crates/epub/src/guard.rs::contents_depth_counts_what_rbook_stacks", "crates/epub/src/guard.rs::refinement_chains_are_followed_and_cycles_end"]
 notes = "docs/epub.md: caps on the zip, contents and metadata nesting, markup, sheets and blocks; layouts are laid on demand (docs/memory.md); broken and non-UTF-8 markup reads; a refusal is a toast"
 
 [[feature]]
@@ -1196,7 +1196,7 @@ tier = "P0"
 milestone = "M0"
 status = "shipped"
 ui_only = true
-evidence = ["crates/appearance/src/tokens.rs::untinted_tokens_are_the_css_values", "crates/appearance/src/tokens.rs::sepia_stays_in_its_own_hue"]
+evidence = ["crates/appearance/src/tokens/tests.rs::untinted_tokens_are_the_css_values", "crates/appearance/src/tokens/tests.rs::sepia_stays_in_its_own_hue"]
 reference = ["crates/reader-core/src/appearance/shared/tint.rs", "crates/reader-core/src/appearance/base.rs"]
 
 [[feature]]
@@ -1208,8 +1208,8 @@ milestone = "M3"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/appearance/src/filter.rs::the_tint_runs_after_the_inversion",
-  "crates/appearance/src/filter.rs::a_tone_runs_the_chain_then_blends_over_the_paper",
+  "crates/appearance/src/filter/tests.rs::the_tint_runs_after_the_inversion",
+  "crates/appearance/src/filter/tests.rs::a_tone_runs_the_chain_then_blends_over_the_paper",
   "crates/ui-egui/tests/gpu.rs::the_page_pass_themes_pages_as_the_cpu_reference_does",
   "crates/ui-egui/tests/gpu.rs::dark_pages_show_light_ink_on_dark_paper",
 ]
@@ -1225,10 +1225,10 @@ milestone = "M4"
 status = "shipped"
 command = "settings.appearance"
 evidence = [
-  "crates/appearance/src/tokens.rs::book_pages_keep_mareader_s_paper_and_ink_lightness",
-  "crates/appearance/src/filter.rs::a_book_maps_black_to_its_ink_and_white_to_its_paper",
-  "crates/reflow/src/raster.rs::a_page_draws_dark_text_on_clear",
-  "crates/ui-egui/tests/gpu.rs::a_book_page_takes_its_own_paper_not_the_pdf_filter",
+  "crates/appearance/src/tokens/tests.rs::book_pages_keep_mareader_s_paper_and_ink_lightness",
+  "crates/appearance/src/filter/tests.rs::a_book_maps_black_to_its_ink_and_white_to_its_paper",
+  "crates/reflow/src/raster/tests.rs::a_page_draws_dark_text_on_clear",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::a_book_page_takes_its_own_paper_not_the_pdf_filter",
 ]
 reference = ["crates/reader-core/src/appearance/reflowable/palette.rs", "styles/text.css"]
 notes = "docs/epub.md: the raster is clear, the page pass lays the palette's paper under it and recolours ink; emoji and pictures stay untoned unless themed; blend keeps the PDF's dominant paper"
@@ -1263,7 +1263,7 @@ evidence = [
   "crates/appearance/src/grain.rs::grain_is_off_at_zero_and_screens_on_dark_and_dim",
   "crates/appearance/src/grain.rs::the_crawl_steps_eight_times_a_cycle",
   "crates/appearance/src/grain.rs::the_noise_tiles_every_160_points",
-  "crates/ui-egui/tests/gpu.rs::film_grain_multiplies_light_and_screens_dark_as_the_reference",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::film_grain_multiplies_light_and_screens_dark_as_the_reference",
 ]
 reference = ["styles/noise.css", "styles/tokens.css"]
 notes = "A wgpu pass over every layer; the preset cards' grain comes with M3 slice 5"
@@ -1279,7 +1279,7 @@ command = "settings.appearance"
 evidence = [
   "crates/pdf/src/paper.rs::the_edges_ignore_a_picture_filling_the_middle",
   "crates/pdf/src/paper.rs::the_palette_mixes_between_known_pages",
-  "crates/appearance/src/filter.rs::a_backdrop_over_white_is_its_paper_themed",
+  "crates/appearance/src/filter/tests.rs::a_backdrop_over_white_is_its_paper_themed",
   "crates/ui-egui/tests/blend.rs::the_gutter_takes_the_page_paper_through_the_theme",
   "crates/ui-egui/tests/blend.rs::the_texture_runs_from_the_page_into_the_gutter",
   "crates/ui-egui/tests/blend.rs::scrolling_between_chapters_mixes_their_papers",
@@ -1301,8 +1301,8 @@ evidence = [
   "crates/appearance/src/presets.rs::sections_keep_first_seen_order_and_collect_the_unsectioned",
   "crates/appearance/src/presets.rs::ids_are_slugs_numbered_past_taken_ones",
   "crates/settings/src/lib.rs::presets_save_trimmed_and_delete_by_id",
-  "crates/ui-egui/tests/shell.rs::saving_the_look_adds_a_preset_that_is_picked",
-  "crates/ui-egui/tests/shell.rs::a_user_preset_shows_in_its_section_and_deletes_from_its_card",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::saving_the_look_adds_a_preset_that_is_picked",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::a_user_preset_shows_in_its_section_and_deletes_from_its_card",
 ]
 reference = ["crates/reader-core/src/appearance/presets.rs", "crates/app-ui/src/components/menus/appearance_menu/presets"]
 notes = "Presets saved without a section show under Custom"
@@ -1318,9 +1318,9 @@ ui_only = true
 evidence = [
   "crates/ui-egui/tests/shell.rs::the_appearance_popover_switches_mode_and_keeps_the_bar",
   "crates/ui-egui/tests/shell.rs::a_preset_swatch_applies_its_look",
-  "crates/ui-egui/tests/shell.rs::a_hue_landmark_tints_at_a_gentle_strength",
-  "crates/ui-egui/tests/gpu.rs::preset_cards_carry_their_own_texture_and_grain",
-  "crates/ui-egui/tests/reading.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab",
+  "crates/ui-egui/tests/shell/presets_and_panes.rs::a_hue_landmark_tints_at_a_gentle_strength",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::preset_cards_carry_their_own_texture_and_grain",
+  "crates/ui-egui/tests/reading/typography.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab",
 ]
 reference = ["crates/app-ui/src/components/menus/appearance_menu", "styles/components/appearance.css"]
 notes = "The text ink dial shows under the tint while the active pane shows a book"
@@ -1337,7 +1337,7 @@ reference = ["crates/app-ui/src/components/menus/appearance_menu/mod.rs", "crate
 evidence = [
     "crates/ui-egui/tests/shell.rs::an_appearance_change_restyles_on_the_frame_it_lands",
     "crates/ui-egui/tests/shell.rs::a_preset_swatch_applies_its_look",
-    "crates/ui-egui/tests/gpu.rs::a_mode_click_fades_from_the_old_look",
+    "crates/ui-egui/tests/gpu/panes_and_books.rs::a_mode_click_fades_from_the_old_look",
 ]
 notes = "Popover and settings controls restyle the window and the page pass on the frame they move"
 
@@ -1350,8 +1350,8 @@ milestone = "M3"
 status = "shipped"
 ui_only = true
 evidence = [
-  "crates/ui-egui/tests/gpu.rs::a_mode_click_fades_from_the_old_look",
-  "crates/ui-egui/tests/gpu.rs::with_animations_off_a_mode_click_lands_at_once",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::a_mode_click_fades_from_the_old_look",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::with_animations_off_a_mode_click_lands_at_once",
   "crates/appearance/src/model.rs::picks_leap_and_dial_steps_do_not",
 ]
 reference = ["styles/components/title_bar.css"]
@@ -1365,7 +1365,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "settings.set"
-evidence = ["crates/session/src/typeset.rs::picks_lead_their_stacks_and_bundled_faces_back_them", "crates/reflow/src/flow.rs::a_missing_face_falls_back_down_its_stack", "crates/reflow/src/fonts.rs::bundled_faces_count_as_installed_and_junk_does_not"]
+evidence = ["crates/session/src/typeset.rs::picks_lead_their_stacks_and_bundled_faces_back_them", "crates/reflow/src/flow/tests/tables.rs::a_missing_face_falls_back_down_its_stack", "crates/reflow/src/fonts.rs::bundled_faces_count_as_installed_and_junk_does_not"]
 reference = ["crates/reader-core/src/settings/typography.rs"]
 notes = "Font, serif, sans and mono slots; a pick leads its stack, the bundled face (Literata, Inter, JetBrains Mono) ends it; system faces via fontique (docs/epub.md)"
 
@@ -1377,7 +1377,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "settings.quick-text"
-evidence = ["crates/session/src/typeset.rs::every_knob_reaches_the_typography", "crates/reflow/src/flow.rs::bigger_type_takes_more_pages_and_anchors_keep_the_place", "crates/ui-egui/tests/reading.rs::bigger_type_sets_an_open_book_again_at_the_page_read", "crates/settings/src/text.rs::text_size_reads_as_a_share_of_the_base"]
+evidence = ["crates/session/src/typeset.rs::every_knob_reaches_the_typography", "crates/reflow/src/flow/tests/tables.rs::bigger_type_takes_more_pages_and_anchors_keep_the_place", "crates/ui-egui/tests/reading.rs::bigger_type_sets_an_open_book_again_at_the_page_read", "crates/settings/src/text.rs::text_size_reads_as_a_share_of_the_base"]
 reference = ["crates/reader-core/src/settings/typography.rs"]
 notes = "A change re-sets open books off the UI thread and keeps the reading place. Size reads as a share, 100 % being 17 pt, above a minimum size"
 
@@ -1389,7 +1389,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "settings.quick-text"
-evidence = ["crates/reflow/src/flow.rs::spacing_indent_and_weight_take_effect", "crates/session/src/typeset.rs::every_knob_reaches_the_typography", "crates/reflow/src/flow.rs::overrides_put_the_readers_type_and_spacing_over_the_books"]
+evidence = ["crates/reflow/src/flow/tests/tables.rs::spacing_indent_and_weight_take_effect", "crates/session/src/typeset.rs::every_knob_reaches_the_typography", "crates/reflow/src/flow/tests.rs::overrides_put_the_readers_type_and_spacing_over_the_books"]
 reference = ["crates/reader-core/src/settings/typography.rs"]
 notes = "Line height, paragraph margin, word and letter spacing; the indent applies to body paragraphs only, as mareader's. Override book font and Override book layout put the reader's over the book's"
 
@@ -1401,7 +1401,7 @@ tier = "P0"
 milestone = "M4"
 status = "shipped"
 command = "settings.set"
-evidence = ["crates/reflow/src/flow.rs::justified_lines_reach_the_column_edge_but_the_last", "crates/reflow/src/flow.rs::hyphenation_breaks_long_words_and_marks_those_lines", "crates/reflow/src/hyphen.rs::long_words_get_soft_hyphens_short_ones_and_code_do_not", "crates/reflow/src/hyphen.rs::language_tags_pick_patterns_and_fall_back_to_english"]
+evidence = ["crates/reflow/src/flow/tests/tables.rs::justified_lines_reach_the_column_edge_but_the_last", "crates/reflow/src/flow/tests/tables.rs::hyphenation_breaks_long_words_and_marks_those_lines", "crates/reflow/src/hyphen.rs::long_words_get_soft_hyphens_short_ones_and_code_do_not", "crates/reflow/src/hyphen.rs::language_tags_pick_patterns_and_fall_back_to_english"]
 reference = ["crates/reader-core/src/settings/typography.rs"]
 notes = "hypher patterns by the book's dc:language, English when unknown; the raster draws the hyphen parley leaves out"
 
@@ -1413,7 +1413,7 @@ tier = "P1"
 milestone = "M4"
 status = "shipped"
 command = "settings.set"
-evidence = ["crates/reflow/src/flow.rs::book_layout_moves_each_column_toward_the_spine", "crates/ui-egui/tests/reading.rs::a_book_s_vertical_strip_streams_one_column_edge_to_edge", "crates/ui-egui/tests/reading.rs::the_fonts_tab_steps_the_size_and_switches_justification", "crates/reflow/src/flow.rs::the_column_scale_widens_the_column_and_page_within_its_range", "crates/ui-egui/tests/reading.rs::column_width_widens_a_book_s_pages_and_shows_only_for_books"]
+evidence = ["crates/reflow/src/flow/tests/tables.rs::book_layout_moves_each_column_toward_the_spine", "crates/ui-egui/tests/reading.rs::a_book_s_vertical_strip_streams_one_column_edge_to_edge", "crates/ui-egui/tests/reading/reload.rs::the_fonts_tab_steps_the_size_and_switches_justification", "crates/reflow/src/flow/tests/tables.rs::the_column_scale_widens_the_column_and_page_within_its_range", "crates/ui-egui/tests/reading/typography.rs::column_width_widens_a_book_s_pages_and_shows_only_for_books"]
 reference = ["crates/reader-core/src/settings/typography.rs"]
 notes = "Gutter by page parity, matching spreads paired from the first page; the stream straightens the column. Column alignment keeps at least 16 pt from the edge. Column Width, 60 to 140 % in Settings › Fonts (the owner moved it from Layout, so each pane may have its own); the page grows with its column"
 
@@ -1425,7 +1425,7 @@ tier = "P1"
 milestone = "M4"
 status = "shipped"
 command = "settings.ink"
-evidence = ["crates/ui-egui/tests/gpu.rs::the_ink_dial_lightens_a_book_s_text_and_leaves_its_pictures", "crates/appearance/src/filter.rs::the_ink_dial_lightens_ink_toward_the_paper_in_every_mode", "crates/ui-egui/tests/reading.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab"]
+evidence = ["crates/ui-egui/tests/gpu/panes_and_books.rs::the_ink_dial_lightens_a_book_s_text_and_leaves_its_pictures", "crates/appearance/src/filter/tests.rs::the_ink_dial_lightens_ink_toward_the_paper_in_every_mode", "crates/ui-egui/tests/reading/typography.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab"]
 reference = ["crates/reader-core/src/settings/typography.rs", "crates/reader-core/src/appearance/reflowable/tokens.rs"]
 notes = "10 to 100 % in the popover under the tint while a book is active, and in Settings › Fonts. Folded into the page pass's first matrix, so it moves with the slider without redrawing; pictures are drawn again in their own colours, or the plain tone with Theme pictures on"
 
@@ -1437,7 +1437,7 @@ tier = "P1"
 milestone = "M4"
 status = "shipped"
 command = "settings.open"
-evidence = ["crates/ui-egui/tests/reading.rs::the_fonts_tab_steps_the_size_and_switches_justification", "crates/ui-egui/tests/reading.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab", "crates/ui-egui/tests/reading.rs::a_books_page_and_column_rows_follow_its_view", "crates/ui-egui/tests/reading.rs::the_appearance_popover_offers_a_books_text_dials"]
+evidence = ["crates/ui-egui/tests/reading/reload.rs::the_fonts_tab_steps_the_size_and_switches_justification", "crates/ui-egui/tests/reading/typography.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab", "crates/ui-egui/tests/reading/typography.rs::a_books_page_and_column_rows_follow_its_view", "crates/ui-egui/tests/reading/typography.rs::the_appearance_popover_offers_a_books_text_dials"]
 reference = ["crates/reader-runtime/src/components/settings/fonts.rs"]
 notes = "Shown while an EPUB is open; uninstalled system faces read Not installed. Text ink steps by 5 % beside the popover's dial. Grouped as Book, Font, Paragraph, Page or Column, and Colour; Page rows in paged views, Column rows in the stream; the popover has a Text group"
 
@@ -1516,7 +1516,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "word.explain"
-evidence = ["crates/assist/tests/service.rs::apple_intelligence_streams_through_the_helper", "crates/assist/tests/service.rs::a_local_server_answers_without_keys", "crates/assist/tests/service.rs::providers_that_cannot_answer_say_why", "crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study.rs::the_ai_tab_picks_who_explains", "crates/ui-egui/src/study/mod.rs::a_saved_answer_shows_without_asking_and_ask_again_replaces_it", "crates/library/src/marks_tests.rs::an_answer_is_saved_with_its_mark_and_hides_with_it", "crates/ui-egui/src/bubble.rs::a_placed_card_keeps_its_side_while_it_fits"]
+evidence = ["crates/assist/tests/service.rs::apple_intelligence_streams_through_the_helper", "crates/assist/tests/service.rs::a_local_server_answers_without_keys", "crates/assist/tests/service.rs::providers_that_cannot_answer_say_why", "crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study/notes.rs::the_ai_tab_picks_who_explains", "crates/ui-egui/src/study/mod.rs::a_saved_answer_shows_without_asking_and_ask_again_replaces_it", "crates/library/src/tests/marks.rs::an_answer_is_saved_with_its_mark_and_hides_with_it", "crates/ui-egui/src/bubble.rs::a_placed_card_keeps_its_side_while_it_fits"]
 reference = ["crates/ai-core/src/gloss/mod.rs", "src-tauri/src/ai"]
 notes = "Apple Intelligence through the fm-bridge helper on a Mac, and on every desktop OpenAI, Gemini, OpenRouter, Ollama, LM Studio or a custom server through ai-pool, chosen in Settings › AI with managed keys (M6 slice 2). The card fills as the answer streams; answers are saved with their marks, name who answered and can be asked again. The card points at its word with a caret"
 
@@ -1528,7 +1528,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "mark.highlight"
-evidence = ["crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study.rs::a_right_click_removes_a_mark_and_undo_brings_it_back", "crates/ui-egui/tests/study.rs::a_book_s_mark_is_found_again_after_the_type_changes", "crates/ui-egui/tests/study.rs::a_library_book_keeps_its_marks", "crates/library/src/marks_tests.rs::marks_travel_and_a_removal_wins_over_an_older_keep", "crates/ui-egui/tests/study.rs::the_highlights_tab_sets_colours_the_menu_and_keeps_the_ai_look", "crates/settings/src/study.rs::the_ai_look_is_never_offered_to_its_pen", "crates/ui-egui/tests/study.rs::several_marks_are_picked_and_removed_together"]
+evidence = ["crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study.rs::a_right_click_removes_a_mark_and_undo_brings_it_back", "crates/ui-egui/tests/study.rs::a_book_s_mark_is_found_again_after_the_type_changes", "crates/ui-egui/tests/study.rs::a_library_book_keeps_its_marks", "crates/library/src/tests/marks.rs::marks_travel_and_a_removal_wins_over_an_older_keep", "crates/ui-egui/tests/study.rs::the_highlights_tab_sets_colours_the_menu_and_keeps_the_ai_look", "crates/settings/src/study.rs::the_ai_look_is_never_offered_to_its_pen", "crates/ui-egui/tests/study/notes.rs::several_marks_are_picked_and_removed_together"]
 reference = ["crates/ai-core/src/gloss/mark.rs", "crates/reader-core/src/settings/gloss.rs"]
 notes = "Marks are drawn, kept per book and synced as records (M6 slice 1); Settings > Highlights sets the AI mark's pen and colour, fill strength and card spacing (slice 3)"
 
@@ -1540,7 +1540,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "vocab.download"
-evidence = ["crates/cefr/tests/cefr.rs::the_dataset_becomes_a_table_that_answers", "crates/cefr/tests/cefr.rs::a_downloaded_dataset_converts_then_shades_hard_words", "crates/ui-egui/tests/vocabulary.rs::a_click_on_a_shaded_word_explains_it_and_marks_it", "crates/ui-egui/tests/glow.rs::a_word_glows_while_its_answer_comes_even_with_its_card_shut", "crates/ui-egui/tests/vocabulary.rs::the_tab_sets_the_level_and_removes_the_dataset"]
+evidence = ["crates/cefr/tests/cefr.rs::the_dataset_becomes_a_table_that_answers", "crates/cefr/tests/cefr.rs::a_downloaded_dataset_converts_then_shades_hard_words", "crates/ui-egui/tests/vocabulary.rs::a_click_on_a_shaded_word_explains_it_and_marks_it", "crates/ui-egui/tests/study/glow.rs::a_word_glows_while_its_answer_comes_even_with_its_card_shut", "crates/ui-egui/tests/vocabulary.rs::the_tab_sets_the_level_and_removes_the_dataset"]
 reference = ["crates/cefr-core/src/lib.rs", "crates/reader-core/src/settings/cefr.rs"]
 notes = "Dataset and tagger download with mirrors and resume; shading in a reserved look, click to explain with the tagged role and level (M6 slice 5)"
 
@@ -1575,17 +1575,17 @@ evidence = [
     "crates/ui-egui/src/ui_command.rs::the_dictionary_keeps_its_settings_and_drops_reading",
     "crates/settings/src/study.rs::recent_searches_stay_unique_newest_first_and_bounded",
     "crates/ui-egui/tests/dictionary.rs::in_the_reader_the_button_floats_a_window_that_folds_and_closes",
-    "crates/ui-egui/tests/dictionary.rs::the_window_moves_and_resizes_and_remembers_where",
-    "crates/ui-egui/tests/dictionary.rs::open_as_a_page_carries_the_search_over",
-    "crates/ui-egui/tests/dictionary.rs::escape_in_the_window_clears_then_closes",
-    "crates/ui-egui/tests/dictionary.rs::the_tab_chooses_how_the_reader_opens_it",
-    "crates/ui-egui/tests/dictionary.rs::only_words_the_voice_speaks_can_be_said",
-    "crates/ui-egui/tests/dictionary.rs::a_look_up_fills_the_open_window_and_keeps_the_selection",
-    "crates/ui-egui/tests/dictionary.rs::the_card_carries_its_word_into_the_window_or_the_page",
-    "crates/ui-egui/tests/dictionary.rs::the_shortcut_gives_an_idle_window_the_keys_then_closes_it",
-    "crates/ui-egui/tests/dictionary.rs::the_pill_goes_anywhere_and_unfolds_onto_the_stage",
-    "crates/ui-egui/tests/dictionary.rs::dragging_past_a_side_peeks_the_dictionary_itself",
-    "crates/ui-egui/tests/dictionary.rs::a_bridge_names_english_and_each_answer_its_word",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::the_window_moves_and_resizes_and_remembers_where",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::open_as_a_page_carries_the_search_over",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::escape_in_the_window_clears_then_closes",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::the_tab_chooses_how_the_reader_opens_it",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::only_words_the_voice_speaks_can_be_said",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::a_look_up_fills_the_open_window_and_keeps_the_selection",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::the_card_carries_its_word_into_the_window_or_the_page",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::the_shortcut_gives_an_idle_window_the_keys_then_closes_it",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::the_pill_goes_anywhere_and_unfolds_onto_the_stage",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::dragging_past_a_side_peeks_the_dictionary_itself",
+    "crates/ui-egui/tests/dictionary/window_and_voices.rs::a_bridge_names_english_and_each_answer_its_word",
     "crates/ui-egui/src/dict/window_geom.rs::the_window_stays_on_the_stage_and_never_below_its_minimum",
     "crates/settings/src/study.rs::a_window_rect_is_finite_and_never_below_the_minimum",
 ]
@@ -1599,7 +1599,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 ui_only = true
-evidence = ["crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study.rs::a_phrase_is_not_explained_and_nothing_is_marked", "crates/ui-egui/tests/study_asks.rs::a_failed_answer_says_why_and_unmarks_the_word", "crates/ui-egui/tests/study.rs::the_bar_highlights_and_underlines_and_a_click_offers_removal", "crates/ui-egui/tests/study.rs::asking_for_a_colour_each_time_never_offers_the_ai_look", "crates/ui-egui/tests/dictionary.rs::look_up_answers_from_the_packs_in_the_default_language", "crates/settings/src/load.rs::v2_menus_gain_look_up_after_explain"]
+evidence = ["crates/ui-egui/tests/study.rs::explain_marks_the_word_and_its_card_comes_back_on_a_click", "crates/ui-egui/tests/study.rs::a_phrase_is_not_explained_and_nothing_is_marked", "crates/ui-egui/tests/study/asks.rs::a_failed_answer_says_why_and_unmarks_the_word", "crates/ui-egui/tests/study.rs::the_bar_highlights_and_underlines_and_a_click_offers_removal", "crates/ui-egui/tests/study.rs::asking_for_a_colour_each_time_never_offers_the_ai_look", "crates/ui-egui/tests/dictionary.rs::look_up_answers_from_the_packs_in_the_default_language", "crates/settings/src/load.rs::v2_menus_gain_look_up_after_explain"]
 reference = ["crates/reader-runtime/src/components/ai/selection_menu.rs"]
 notes = "Copy and Explain (M6 slice 1); highlighters, ordering and hiding (slice 3); Look up with the dictionary (slice 4), added to saved menus after Explain"
 
@@ -1611,7 +1611,7 @@ tier = "P1"
 milestone = "M6"
 status = "shipped"
 command = "ai.skill"
-evidence = ["crates/ui-egui/tests/skills.rs::selection_menu_shows_skills_and_folds_custom_ones", "crates/ui-egui/tests/skills.rs::typing_finds_a_skill_and_escape_folds_then_shuts", "crates/ui-egui/tests/skills.rs::the_page_menu_folds_custom_skills_and_runs_one_on_the_page", "crates/ui-egui/tests/skills.rs::a_skill_answers_in_a_card_and_the_selection_goes", "crates/ui-egui/tests/skills.rs::an_answer_landing_out_of_sight_waits_in_the_stack_and_view_goes_back", "crates/settings/src/skills_tests.rs::a_skill_asks_its_own_model_then_selection_ai_s_route", "crates/settings/src/skills_tests.rs::v8_s_page_models_become_the_skills_own"]
+evidence = ["crates/ui-egui/tests/skills.rs::selection_menu_shows_skills_and_folds_custom_ones", "crates/ui-egui/tests/skills.rs::typing_finds_a_skill_and_escape_folds_then_shuts", "crates/ui-egui/tests/skills.rs::the_page_menu_folds_custom_skills_and_runs_one_on_the_page", "crates/ui-egui/tests/skills.rs::a_skill_answers_in_a_card_and_the_selection_goes", "crates/ui-egui/tests/skills.rs::an_answer_landing_out_of_sight_waits_in_the_stack_and_view_goes_back", "crates/settings/src/skills/tests.rs::a_skill_asks_its_own_model_then_selection_ai_s_route", "crates/settings/src/skills/tests.rs::v8_s_page_models_become_the_skills_own"]
 reference = ["crates/reader-runtime/src/components/ai/selection_menu.rs"]
 notes = "Ask AI in the selection menu opens Translate, Summarize, Simplify and the reader's own skills from Settings › Skills; the page menu lists custom skills too. Answers show in a plain temporary card pointing at the text, and one away from view waits in the AI stack with View to go back. Every skill asks Selection AI's model and backups unless it has its own"
 
@@ -1628,13 +1628,13 @@ evidence = [
     "crates/ui-egui/tests/study_mode.rs::the_gate_holds_the_view_until_the_deck_is_studied",
     "crates/ui-egui/tests/study_mode.rs::read_now_with_time_left_asks_before_the_cards_close_for_good",
     "crates/ui-egui/tests/study_mode.rs::turning_off_from_the_deck_asks_first",
-    "crates/engine/src/study_mode/run_tests.rs::the_first_batch_starts_where_the_mode_turned_on",
-    "crates/engine/src/study_mode/run_tests.rs::a_deck_left_unfinished_is_offered_on_coming_back",
-    "crates/engine/src/study_mode/run_tests.rs::a_deck_read_with_no_limit_opens_again_over_its_pages",
-    "crates/engine/src/study_mode/run_tests.rs::locked_pages_stand_as_their_decks_do",
+    "crates/engine/src/study_mode/run/tests.rs::the_first_batch_starts_where_the_mode_turned_on",
+    "crates/engine/src/study_mode/run/tests.rs::a_deck_left_unfinished_is_offered_on_coming_back",
+    "crates/engine/src/study_mode/run/tests.rs::a_deck_read_with_no_limit_opens_again_over_its_pages",
+    "crates/engine/src/study_mode/run/tests.rs::locked_pages_stand_as_their_decks_do",
     "crates/study/src/mode/batches.rs::words_mode_breaks_pages_evenly_and_leaves_no_small_tail",
     "crates/study/src/mode/batches.rs::a_crowded_page_stands_alone_and_shared_words_count_once",
-    "crates/engine/src/study_mode/run_tests.rs::a_crowded_deck_comes_in_timed_parts_and_is_saved_whole",
+    "crates/engine/src/study_mode/run/tests.rs::a_crowded_deck_comes_in_timed_parts_and_is_saved_whole",
 ]
 notes = "From the lab's best-study-mode prototype. The batch planner, deck builder, word keys and time allowance live in crates/study/src/mode; the engine plans each pane's batches from the page the mode turned on at, builds dictionary decks, holds the gate (and, with the lock on, the start) and saves progress; the reader's page menu turns it on, the view holds at the gate under a frosted veil and the deck opens it. Read now works at any time and asks first while the deck's time is left; Read back keeps that time; turning off from the deck asks first; the thumbnails dim and padlock locked pages whose cards aren't ready, glow those the AI writes now, padlock those ready, and bar the batch faced. Settings › Study mode sizes the batches (by the hard words a deck holds, aiming at Words per deck, 4 to 50, no page's words ever put off to a later deck; or by pages) and sets the time limit and the lock. A crowded page's deck comes in timed parts. AI cards and look-ahead are study.mode-ai-cards"
 
@@ -1668,12 +1668,12 @@ milestone = "M8"
 status = "shipped"
 command = "space.word"
 evidence = [
-    "crates/engine/src/space/tests.rs::with_books_a_row_is_a_sighting_and_merged_a_word",
-    "crates/engine/src/space/tests.rs::the_csv_quotes_every_cell_and_names_each_book",
+    "crates/engine/src/space/tests/mod.rs::with_books_a_row_is_a_sighting_and_merged_a_word",
+    "crates/engine/src/space/tests/mod.rs::the_csv_quotes_every_cell_and_names_each_book",
     "crates/ui-egui/tests/space.rs::a_row_memorizes_and_forgets_its_word",
     "crates/ui-egui/tests/space.rs::a_legacy_rows_sentence_opens_its_book_without_search",
-    "crates/engine/src/space/tests.rs::a_sentence_is_found_by_the_words_around_its_word",
-    "crates/engine/src/space/tally_tests.rs::a_book_counts_what_spaces_rooms_show_for_it",
+    "crates/engine/src/space/tests/mod.rs::a_sentence_is_found_by_the_words_around_its_word",
+    "crates/engine/src/space/tests/tally.rs::a_book_counts_what_spaces_rooms_show_for_it",
     "crates/ui-egui/tests/space.rs::a_library_cards_counts_open_space_on_that_book",
     "crates/ui-egui/tests/study_recall.rs::the_study_mode_tab_shows_each_group",
 ]
@@ -1688,8 +1688,8 @@ milestone = "M8"
 status = "shipped"
 command = "space.show"
 evidence = [
-    "crates/engine/src/space/notes_tests.rs::every_book_groups_its_notes_in_reading_order_and_explain_stays_out",
-    "crates/engine/src/space/notes_tests.rs::a_book_the_chips_and_the_search_narrow_the_rows",
+    "crates/engine/src/space/tests/notes.rs::every_book_groups_its_notes_in_reading_order_and_explain_stays_out",
+    "crates/engine/src/space/tests/notes.rs::a_book_the_chips_and_the_search_narrow_the_rows",
     "crates/ui-egui/tests/space_notes.rs::the_notes_card_opens_every_highlight_note_and_bookmark",
     "crates/ui-egui/tests/space_notes.rs::a_chip_and_a_book_narrow_the_rows",
     "crates/ui-egui/tests/space.rs::the_library_bar_opens_the_hub_and_its_card_every_sighting",
@@ -1707,7 +1707,7 @@ command = "study.mode"
 evidence = [
     "crates/assist/tests/study_mode.rs::a_deck_s_backs_come_in_one_request_by_number",
     "crates/assist/tests/study_mode.rs::a_dropped_deck_frees_its_model_and_no_model_says_so",
-    "crates/engine/src/study_mode/run_tests.rs::decks_ahead_follow_the_batches_still_coming",
+    "crates/engine/src/study_mode/run/tests.rs::decks_ahead_follow_the_batches_still_coming",
     "crates/ui-egui/tests/study_cards.rs::a_slow_ai_offers_the_dictionary_which_then_writes_the_deck",
     "crates/ui-egui/tests/study_cards.rs::a_failed_deck_tries_again_or_turns_to_the_dictionary",
     "crates/ui-egui/tests/study_cards.rs::a_deck_turned_away_for_its_key_leads_with_the_setup",
@@ -1715,7 +1715,7 @@ evidence = [
     "crates/ui-egui/tests/study_cards.rs::the_stack_shows_the_writing_only_while_the_deck_is_out_of_view",
     "crates/engine/src/study_mode/deck_job/progress.rs::made_counts_the_words_found_then_each_card",
     "crates/engine/src/study_mode/deck_job/tests.rs::half_a_deck_is_shown_while_the_rest_is_written",
-    "crates/engine/src/study_mode/run_tests.rs::the_rest_lands_without_the_cards_the_deck_has",
+    "crates/engine/src/study_mode/run/tests.rs::the_rest_lands_without_the_cards_the_deck_has",
 ]
 notes = "StudyCards writes a deck's backs in requests of the model's Cards per request, cut evenly by mode::chunks and asked at once (crates/assist/src/study_mode.rs, service/cards.rs, engine deck_job/writing.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language A deck opens once half its cards are written; the rest joins as it lands, and if it fails the deck offers Try again, Finish with the dictionary or Skip the rest (engine open.rs, session/study_rest.rs, ui study_mode/rest.rs)."
 
@@ -1729,7 +1729,7 @@ status = "shipped"
 command = "settings.write"
 reference = ["crates/reader-core/src/settings/mod.rs"]
 notes = "Every mareader setting has a typed field with its default; one bad section resets alone. Rows join the window with their features"
-evidence = ["crates/ui-egui/tests/shell.rs::settings_survive_a_save_and_relaunch", "crates/settings/src/load.rs::an_empty_object_is_all_defaults", "crates/settings/src/lib.rs::a_round_trip_keeps_every_field"]
+evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::settings_survive_a_save_and_relaunch", "crates/settings/src/load.rs::an_empty_object_is_all_defaults", "crates/settings/src/lib.rs::a_round_trip_keeps_every_field"]
 
 [[feature]]
 id = "settings.modal"
@@ -1743,13 +1743,13 @@ reference = ["crates/reader-runtime/src/components/settings/modal.rs"]
 evidence = [
     "crates/ui-egui/tests/shell.rs::the_gear_opens_settings_and_escape_closes_only_them",
     "crates/ui-egui/tests/shell.rs::the_motion_tab_hides_each_switch_with_the_master",
-    "crates/ui-egui/tests/shell.rs::every_settings_tab_is_named_in_its_sidebar",
+    "crates/ui-egui/tests/shell/bar_and_toasts.rs::every_settings_tab_is_named_in_its_sidebar",
     "crates/ui-egui/tests/shell.rs::a_settings_switch_applies_on_the_frame_it_flips",
     "crates/ui-egui/src/settings_window.rs::the_window_grows_with_the_app_past_mareader_s_640",
     "crates/engine/src/scope.rs::the_focused_document_decides_what_applies",
-    "crates/ui-egui/tests/reading.rs::layout_rows_follow_the_focused_document",
+    "crates/ui-egui/tests/reading/typography.rs::layout_rows_follow_the_focused_document",
     "crates/ui-egui/tests/a11y.rs::every_control_has_a_name",
-    "crates/ui-egui/tests/library.rs::the_library_settings_list_only_what_it_uses",
+    "crates/ui-egui/tests/library/folders.rs::the_library_settings_list_only_what_it_uses",
     "crates/ui-egui/tests/dictionary.rs::the_page_bar_opens_its_settings_and_keeps_a_pin",
 ]
 notes = "Tabs: Layout, Theme (paper detection and blend), Animations, Fonts, Highlights, Vocabulary (CEFR), Dictionary, AI, Panes. 92 % by 86 % of the window up to 760 by 960 points; rows follow the focused pane (docs/design.md). The library's and dictionary's bars open it with only the tabs they use"
@@ -1773,7 +1773,7 @@ milestone = "M1"
 status = "shipped"
 command = "settings.set"
 reference = ["crates/reader-core/src/settings/mod.rs"]
-evidence = ["crates/ui-egui/tests/shell.rs::a_settings_switch_applies_on_the_frame_it_flips", "crates/ui-egui/tests/shell.rs::settings_survive_a_save_and_relaunch"]
+evidence = ["crates/ui-egui/tests/shell.rs::a_settings_switch_applies_on_the_frame_it_flips", "crates/ui-egui/tests/shell/bar_and_toasts.rs::settings_survive_a_save_and_relaunch"]
 notes = "Edits apply on the frame; eframe writes at most every 500 ms on its persist thread, only when changed"
 
 [[feature]]
@@ -1786,8 +1786,8 @@ status = "shipped"
 command = "reader.open"
 reference = ["crates/reader-core/src/settings/mod.rs"]
 evidence = [
-    "crates/ui-egui/tests/reading.rs::the_book_read_at_exit_reopens_on_its_page",
-    "crates/ui-egui/tests/reading.rs::a_dropped_book_or_an_empty_window_leaves_nothing_to_reopen",
+    "crates/ui-egui/tests/reading/reload.rs::the_book_read_at_exit_reopens_on_its_page",
+    "crates/ui-egui/tests/reading/typography.rs::a_dropped_book_or_an_empty_window_leaves_nothing_to_reopen",
 ]
 notes = "The active pane's book and page, saved with the settings; a launch without a file argument reopens it. A moved file or a dropped one (bytes) leaves the window empty"
 
@@ -1802,7 +1802,7 @@ command = "settings.set"
 reference = ["crates/reader-core/src/settings/animation.rs"]
 evidence = [
     "crates/ui-egui/tests/shell.rs::the_motion_tab_hides_each_switch_with_the_master",
-    "crates/ui-egui/tests/gpu.rs::with_animations_off_a_mode_click_lands_at_once",
+    "crates/ui-egui/tests/gpu/panes_and_books.rs::with_animations_off_a_mode_click_lands_at_once",
     "crates/ui-egui/tests/keys.rs::with_scroll_to_page_off_a_jump_lands_at_once",
     "crates/ui-egui/tests/keys.rs::with_zoom_ease_off_a_step_lands_on_its_first_frame",
     "crates/ui-egui/tests/shell.rs::the_system_asking_for_less_motion_stills_it_like_the_master",
@@ -1819,9 +1819,9 @@ status = "shipped"
 command = "settings.set"
 reference = ["crates/reader-core/src/settings/animation.rs"]
 evidence = [
-    "crates/ui-egui/src/zoom.rs::without_follow_a_fit_waits_for_the_resize_to_rest",
-    "crates/ui-egui/src/icons/anim.rs::the_icon_switch_prevents_a_run",
-    "crates/ui-egui/tests/shell.rs::the_icon_animation_switch_stills_only_icons",
+    "crates/ui-egui/src/zoom/tests.rs::without_follow_a_fit_waits_for_the_resize_to_rest",
+    "crates/ui-egui/src/icons/anim/tests.rs::the_icon_switch_prevents_a_run",
+    "crates/ui-egui/tests/shell/bar_and_toasts.rs::the_icon_animation_switch_stills_only_icons",
     "crates/ui-egui/tests/keys.rs::with_zoom_ease_off_a_step_lands_on_its_first_frame",
     "crates/ui-egui/tests/keys.rs::with_scroll_to_page_off_a_jump_lands_at_once",
 ]
@@ -1933,9 +1933,9 @@ status = "shipped"
 ui_only = true
 reference = ["crates/reader-runtime/src/components/shell/sidebar/panels/thumbnails"]
 evidence = [
-    "crates/ui-egui/src/pages.rs::the_cap_evicts_cold_pages_but_never_visible_ones",
-    "crates/ui-egui/src/pages.rs::tiles_share_the_byte_cap_and_go_cold_first",
-    "crates/ui-egui/src/pages.rs::a_page_drawn_at_another_scale_drops_its_old_tiles",
+    "crates/ui-egui/src/pages/tests.rs::the_cap_evicts_cold_pages_but_never_visible_ones",
+    "crates/ui-egui/src/pages/tests.rs::tiles_share_the_byte_cap_and_go_cold_first",
+    "crates/ui-egui/src/pages/tests.rs::a_page_drawn_at_another_scale_drops_its_old_tiles",
     "crates/session/src/tests.rs::finished_pages_wait_in_a_bounded_queue",
 ]
 notes = "One 256 MiB byte cap holds pages, tiles and thumbnails (ADR 0006 replaced the LRU of 16); finished results wait at 32 items or 32 MiB"
@@ -1960,7 +1960,7 @@ tier = "P1"
 milestone = "M3"
 status = "shipped"
 command = "reader.open"
-evidence = ["crates/ui-egui/tests/reading.rs::one_file_in_two_panes_is_read_once_and_drawn_once"]
+evidence = ["crates/ui-egui/tests/reading/typography.rs::one_file_in_two_panes_is_read_once_and_drawn_once"]
 notes = "Improves on mareader, where each pane's iframe loads its own copy"
 
 [[feature]]
@@ -1972,9 +1972,9 @@ milestone = "M2"
 status = "shipped"
 ui_only = true
 evidence = [
-    "crates/ui-egui/tests/reading.rs::one_file_in_two_panes_is_read_once_and_drawn_once",
+    "crates/ui-egui/tests/reading/typography.rs::one_file_in_two_panes_is_read_once_and_drawn_once",
     "crates/ui-egui/tests/reading.rs::closing_the_last_pane_on_a_book_frees_its_textures",
     "crates/ui-egui/tests/find.rs::a_book_set_again_or_closed_lets_its_old_search_go",
-    "crates/ui-egui/tests/library.rs::covers_scrolled_past_never_pile_up_waiting",
+    "crates/ui-egui/tests/library/picks.rs::covers_scrolled_past_never_pile_up_waiting",
 ]
 notes = "`crates/ui-egui/examples/memory.rs` measures and checks budgets; CI runs it as the Remote memory task. The M2 and M8 audits are in docs/memory.md. Each later milestone adds a dated section"

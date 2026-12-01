@@ -19,7 +19,7 @@ const RAW_ORDERS: &[&str] = &[
 
 /// Scans one Rust source string relative to `crates/ui-egui/src`.
 pub fn scan_source(rel: &str, text: &str) -> Vec<String> {
-    if rel == OWNER {
+    if rel == OWNER || rel == "z_order/tests.rs" {
         return Vec::new();
     }
     let body = text.split("#[cfg(test)]").next().unwrap_or(text);

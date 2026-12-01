@@ -142,5 +142,4 @@ impl Library {
 }
 
 #[cfg(test)]
-#[path = "ai_selections_tests.rs"]
 mod tests;

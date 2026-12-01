@@ -287,5 +287,4 @@ fn sentence_around(layer: &TextLayer, chars: &Range<usize>) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "study_recall_tests.rs"]
 mod tests;

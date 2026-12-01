@@ -172,5 +172,4 @@ pub fn set(job: &Job) -> Option<Set> {
 }
 
 #[cfg(test)]
-#[path = "cards_tests.rs"]
 mod tests;

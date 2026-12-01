@@ -164,6 +164,7 @@ pub fn run(_: &[String]) -> Result<(), String> {
     let root = crate::root().join("crates/ui-egui/src");
     let mut violations = Vec::new();
     walk(&root, &root, &mut violations)?;
+    check_option_handlers(&root.join("app"), &mut violations)?;
     println!(
         "panel-commands: {} violation(s) ({} allowlisted legacy adapters)",
         violations.len(),
@@ -179,9 +180,48 @@ pub fn run(_: &[String]) -> Result<(), String> {
     ))
 }
 
+const OPTION_FILES: &[&str] = &[
+    "appearance.rs",
+    "library.rs",
+    "page_ai.rs",
+    "panes.rs",
+    "read_aloud.rs",
+    "study.rs",
+];
+
+fn check_option_handlers(app_dir: &Path, out: &mut Vec<String>) -> Result<(), String> {
+    let mut counted = 0_usize;
+    for name in OPTION_FILES {
+        let path = app_dir.join(name);
+        let text =
+            std::fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
+        for rest in text.split("fn option_").skip(1) {
+            counted += 1;
+            let body = rest.split_once("\n    fn ").map_or(rest, |(b, _)| b);
+            for accessor in ["settings_mut", "tree_mut"] {
+                if body.contains(accessor) {
+                    out.push(format!("app/{name}: option handler calls `{accessor}`"));
+                }
+            }
+        }
+    }
+    if counted <= 30 {
+        out.push(format!("expected > 30 option handlers, found {counted}"));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn option_handlers_never_mutate_engine_accessors_directly() {
+        let app = crate::root().join("crates/ui-egui/src/app");
+        let mut errs = Vec::new();
+        check_option_handlers(&app, &mut errs).expect("scan app option handlers");
+        assert!(errs.is_empty(), "{errs:?}");
+    }
 
     #[test]
     fn rejects_direct_session_mutation_in_click_handler() {

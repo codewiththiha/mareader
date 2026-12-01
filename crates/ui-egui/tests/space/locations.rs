@@ -100,14 +100,8 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
     let rect = sheet.to_screen(bounds).expand(10.0);
     assert!(sheet.shown.intersects(rect), "word on screen");
     let lit = h.render()?;
-    if let Ok(path) = std::env::var("MAREADER_VOCAB_SHOT") {
-        lit.save(path)?;
-    }
     h.run_steps(25);
     let moved = h.render()?;
-    if let Ok(path) = std::env::var("MAREADER_VOCAB_SHOT2") {
-        moved.save(path)?;
-    }
     h.run_steps(420);
     let faded = h.render()?;
     let min_x = rect.min.x.max(0.0) as u32;

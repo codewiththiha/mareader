@@ -100,5 +100,4 @@ pub fn group(
 }
 
 #[cfg(test)]
-#[path = "read_tests.rs"]
 mod tests;

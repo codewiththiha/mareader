@@ -9,20 +9,7 @@ use mareader_speech::{Build, Gender, Knob, Model, ModelFile, ModelVoice};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ui_command::Sent;
 
-use crate::common::{Dials, press};
-
-/// Never checked here: only sizes say what is on disk.
-const NO_SUM: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-
-const fn file(path: &'static str, bytes: u64) -> ModelFile {
-    ModelFile {
-        path,
-        bytes,
-        sha256: NO_SUM,
-        hosts: None,
-        from: None,
-    }
-}
+use crate::common::{Dials, model_file as file, press};
 
 /// A model of a few bytes, from a host that refuses every call.
 const TINY: &[Model] = &[

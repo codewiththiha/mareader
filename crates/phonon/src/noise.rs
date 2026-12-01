@@ -1,46 +1,28 @@
 //! Seeded Gaussian noise for the flow head.
 
-use mareader_nn_core::noise;
+use mareader_nn_core::noise::Normal;
 
-/// Normal draws of variance `temperature`; none at all at zero.
 #[derive(Clone, Debug)]
 pub struct Noise {
-    state: u64,
+    inner: Normal,
     std: f32,
-    /// A second draw kept from the last pair.
-    spare: Option<f32>,
 }
 
 impl Noise {
     pub fn new(temperature: f32, seed: u64) -> Self {
         Self {
-            state: seed ^ 0x9E37_79B9_7F4A_7C15,
+            inner: Normal::new(seed ^ 0x9E37_79B9_7F4A_7C15),
             std: temperature.max(0.0).sqrt(),
-            spare: None,
         }
     }
 
-    /// Fills `out`; zeros when the temperature is zero.
     pub fn fill(&mut self, out: &mut [f32]) {
         for x in out {
             *x = match self.std > 0.0 {
-                true => self.normal() * self.std,
+                true => self.inner.draw() * self.std,
                 false => 0.0,
             };
         }
-    }
-
-    /// Box–Muller, a pair at a time.
-    fn normal(&mut self) -> f32 {
-        if let Some(s) = self.spare.take() {
-            return s;
-        }
-        let u = noise::unit(&mut self.state);
-        let v = noise::unit(&mut self.state);
-        let r = (-2.0 * u.ln()).sqrt();
-        let a = std::f64::consts::TAU * v;
-        self.spare = Some((r * a.sin()) as f32);
-        (r * a.cos()) as f32
     }
 }
 

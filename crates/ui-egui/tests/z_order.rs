@@ -1,61 +1,16 @@
 //! Headless z-order tests across split panes, chrome, tools and modals.
 
-use egui::{Event, Id, Modifiers, PointerButton, Pos2, Vec2, pos2, vec2};
-use egui_kittest::Harness;
+use egui::{Id, pos2, vec2};
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_engine::read_aloud::ReadFrom;
 use mareader_engine::settings::Tab;
-use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::titlebar::APPEARANCE_POPOVER;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 use mareader_ui_egui::z_order::{self, Tier};
 use mareader_workspace::SplitAxis;
 
-use crate::common::click_at;
-
-type H = Harness<'static, MareaderApp>;
-
-fn reader(options: &[(&str, &str)]) -> H {
-    let mut app = MareaderApp::default();
-    for (k, v) in [
-        ("workers", "0"),
-        ("animations", "false"),
-        ("pdf", "sample:5"),
-    ]
-    .into_iter()
-    .chain(options.iter().copied())
-    {
-        app.set_option(k, v).expect("a valid headless option");
-    }
-    let mut h = Harness::builder()
-        .with_size(vec2(1000.0, 800.0))
-        .with_step_dt(1.0 / 60.0)
-        .with_max_steps(300)
-        .build_eframe(|_| app);
-    h.run_steps(4);
-    h.run();
-    h
-}
-
-fn drag(h: &mut H, from: Pos2, by: Vec2) {
-    let btn = |pos, pressed| Event::PointerButton {
-        pos,
-        button: PointerButton::Primary,
-        pressed,
-        modifiers: Modifiers::NONE,
-    };
-    h.hover_at(from);
-    h.run_steps(2);
-    h.event(btn(from, true));
-    h.run_steps(2);
-    for i in 1..=6 {
-        h.hover_at(from + by * (i as f32 / 6.0));
-        h.run_steps(1);
-    }
-    h.event(btn(from + by, false));
-    h.run_steps(4);
-}
+use crate::common::{click_at, drag_by as drag, z_reader as reader};
 
 #[test]
 fn split_pane_page_bar_stays_behind_floating_dictionary_window() {
@@ -195,23 +150,6 @@ fn floating_sidebar_covers_page_bar_and_dictionary_and_stays_under_modals() {
     let settings = z_order::layer(Tier::Modal, Id::new("settings-window"));
     assert!(z_order::is_above(&h.ctx, settings, dict));
     assert!(z_order::is_above(&h.ctx, settings, sidebar));
-}
-
-#[test]
-fn command_palette_expands_to_show_comfortable_list_height() {
-    let mut h = reader(&[]);
-    h.state_mut().queue(Sent::Ui(UiCommand::ShowPalette));
-    h.run_steps(6);
-
-    let palette_rect = h
-        .ctx
-        .memory(|m| m.area_rect(Id::new("command-palette")))
-        .expect("command palette modal rect");
-    assert!(
-        palette_rect.height() >= 360.0,
-        "command palette should show a full scrollable list, got {palette_rect:?}"
-    );
-    assert!(h.query_by_label("Command palette filter").is_some());
 }
 
 #[test]

@@ -105,5 +105,4 @@ pub(super) fn named<T: Copy>(value: &str, choices: &[(&str, T)], hint: &str) -> 
 }
 
 #[cfg(test)]
-#[path = "options_tests.rs"]
 mod tests;

@@ -375,11 +375,7 @@ impl SpaceUi {
                 t,
             );
         } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 14.0;
-                top::tabs(ui, view, &mut self.filter, t);
-                top::toolbar(ui, &mut self.filter, &mut self.cards, t);
-            });
+            top::tabs_and_toolbar(ui, view, &mut self.filter, &mut self.cards, t);
             let c = view.counts;
             let s = view.stats;
             ui.horizontal(|ui| {

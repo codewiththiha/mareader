@@ -20,8 +20,6 @@ const MERGED_GROUPS: [Group; 5] = [
 ];
 /// The toolbar's controls' height.
 const TOOL_H: f32 = 34.0;
-/// The toolbar keeps to one line from this width on, else takes two.
-const TOOLS_ONE_LINE: f32 = 1000.0;
 
 /// The compact pinned search and export command row.
 pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: &Tokens) -> bool {
@@ -101,10 +99,10 @@ pub(super) fn tab_row<T: Copy + PartialEq>(
 ) {
     let mut under = None;
     let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = if ui.available_width() < 600.0 {
+        ui.spacing_mut().item_spacing.x = if ui.available_width() < 960.0 {
             10.0
         } else {
-            30.0
+            26.0
         };
         for &(item, name, n) in items {
             let on = *picked == item;
@@ -155,39 +153,43 @@ fn tab_button(ui: &mut Ui, name: &str, n: usize, on: bool, t: &Tokens) -> (Rect,
     (rect, r.clicked())
 }
 
-/// Rows with books or merged, group and sort, then list or cards right.
-pub(super) fn toolbar(ui: &mut Ui, filter: &mut Filter, cards: &mut bool, t: &Tokens) {
+/// Status tabs, scope switch, group/sort, and right-aligned view toggle.
+pub(super) fn tabs_and_toolbar(
+    ui: &mut Ui,
+    view: &View,
+    filter: &mut Filter,
+    cards: &mut bool,
+    t: &Tokens,
+) {
     let groups: &[Group] = match filter.scope {
         Scope::Merged => &MERGED_GROUPS,
         Scope::Books => &Group::ALL,
     };
-    let one_line = !*cards || ui.available_width() >= TOOLS_ONE_LINE;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        ui.allocate_ui(vec2(220.0, TOOL_H), |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        tabs(ui, view, filter, t);
+        ui.allocate_ui(vec2(164.0, TOOL_H), |ui| {
             let scope = &mut filter.scope;
             shared::segments_of(ui, TOOL_H, scope, &Scope::ALL, 2, |s| (None, s.label()));
         });
-        if one_line {
-            ui.add_space(8.0);
-            sorting(ui, filter, groups, t);
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.allocate_ui(vec2(170.0, TOOL_H), |ui| {
-                shared::segments_of(ui, TOOL_H, cards, &[false, true], 2, view_face);
-            });
+        sorting(ui, filter, groups, t);
+        view_switch(ui, cards);
+    });
+}
+
+fn view_switch(ui: &mut Ui, cards: &mut bool) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.allocate_ui(vec2(132.0, TOOL_H), |ui| {
+            shared::segments_of(ui, TOOL_H, cards, &[false, true], 2, view_face);
         });
     });
-    if !one_line {
-        ui.horizontal(|ui| sorting(ui, filter, groups, t));
-    }
 }
 
 /// The group and sort dropdowns, side by side.
 fn sorting(ui: &mut Ui, filter: &mut Filter, groups: &[Group], t: &Tokens) {
-    ui.spacing_mut().item_spacing.x = 10.0;
+    ui.spacing_mut().item_spacing.x = 5.0;
     pick(ui, ("Group", t), &mut filter.group, groups, Group::label);
-    ui.add_space(4.0);
+    ui.add_space(2.0);
     pick(ui, ("Sort", t), &mut filter.sort, &Sort::ALL, Sort::label);
 }
 
@@ -209,7 +211,7 @@ fn pick<T: Copy + PartialEq>(
         ui,
         egui::Id::new(("space", name)),
         label(shown),
-        96.0,
+        74.0,
         value,
         &items,
     );

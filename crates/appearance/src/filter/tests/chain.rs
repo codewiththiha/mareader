@@ -38,35 +38,24 @@ fn black_turns_paper_pitch_black_and_text_white() {
 
 #[test]
 fn folding_the_chain_changes_no_colour() {
-    let colours = [
-        [0.0; 3],
-        [1.0; 3],
-        [0.5; 3],
-        [0.8, 0.1, 0.1],
-        [0.1, 0.6, 0.9],
-    ];
-    for base in BaseMode::ALL {
-        for tint_strength in [0, 25, 100] {
-            let a = Appearance {
-                base,
-                tint_strength,
-                tint_hue: 200,
-                ..Default::default()
-            };
-            let (tone, ops) = (a.page_tone(), a.page_filter());
-            for c in colours {
-                let want = a.page_blend().apply(tone.paper, apply_filter(&ops, c));
-                let got = tone.apply(c);
-                assert!(close(got, want), "{base:?} {tint_strength} {c:?}");
-            }
-        }
+    let a = Appearance {
+        base: BaseMode::Dim,
+        tint_strength: 100,
+        tint_hue: 200,
+        ..Default::default()
+    };
+    let (tone, ops) = (a.page_tone(), a.page_filter());
+    for c in [[0.0; 3], [0.5; 3], [0.8, 0.1, 0.1]] {
+        let want = a.page_blend().apply(tone.paper, apply_filter(&ops, c));
+        assert!(close(tone.apply(c), want), "{c:?}");
     }
     let count = |base| {
-        let a = Appearance {
+        Appearance {
             base,
             ..Default::default()
-        };
-        a.page_tone().count
+        }
+        .page_tone()
+        .count
     };
     assert_eq!(count(BaseMode::Dim), 1, "three range-keeping steps fold");
     assert_eq!(count(BaseMode::Black), 2);

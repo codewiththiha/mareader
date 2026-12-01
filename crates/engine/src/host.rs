@@ -172,5 +172,4 @@ impl Machine {
 }
 
 #[cfg(test)]
-#[path = "host_tests.rs"]
 mod tests;

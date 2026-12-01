@@ -243,14 +243,6 @@ mod tests {
     use super::*;
     use crate::Provider;
 
-    fn bare() -> AiSettings {
-        AiSettings {
-            presets: Vec::new(),
-            tasks: AiTasks::default(),
-            ..AiSettings::default()
-        }
-    }
-
     #[test]
     fn every_task_but_explain_follows_explain() {
         for task in TaskId::ALL {
@@ -283,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_route_is_its_own_models_then_explain_s_once_each() {
-        let mut ai = bare();
+        let mut ai = AiSettings::bare();
         let a = ai.add_preset(Provider::Ollama, "a");
         let b = ai.add_preset(Provider::Ollama, "b");
         let c = ai.add_preset(Provider::Ollama, "c");
@@ -299,7 +291,7 @@ mod tests {
 
     #[test]
     fn a_picked_class_wins_and_the_row_s_own_is_no_pick() {
-        let mut ai = bare();
+        let mut ai = AiSettings::bare();
         assert_eq!(ai.class(TaskId::Organize), Class::Ahead);
         ai.set_class(TaskId::Organize, Class::Waited);
         assert_eq!(ai.class(TaskId::Organize), Class::Waited);

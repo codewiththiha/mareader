@@ -385,6 +385,7 @@ printf '%s\n' '{"done":true,"usage":{"promptTokens":9,"completionTokens":9}}'
 
     #[test]
     fn apple_intelligence_streams_through_the_helper() {
+        let _guard = crate::support::heavy_test();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("FMBridge");
         std::fs::write(&path, HELPER).unwrap();

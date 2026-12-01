@@ -1,20 +1,8 @@
 //! AI dictionary mutations through the public lookup service.
 
-use std::sync::Arc;
+use mareader_dict::{Query, Saved};
 
-use mareader_dict::{Dictionaries, Query, Saved};
-
-use crate::common::ask;
-
-fn bare_shelf() -> (tempfile::TempDir, Dictionaries) {
-    let dir = tempfile::tempdir().unwrap();
-    let mut dicts = Dictionaries::default();
-    dicts
-        .attach(dir.path().to_owned(), Arc::new(|| {}))
-        .unwrap();
-    dicts.set_inline(true);
-    (dir, dicts)
-}
+use crate::common::{ask, bare_ai_shelf};
 
 fn saved(word: &str, pos: &str, lang: &str, meaning: &str) -> Saved {
     Saved {
@@ -28,7 +16,7 @@ fn saved(word: &str, pos: &str, lang: &str, meaning: &str) -> Saved {
 
 #[test]
 fn ai_edits_and_removals_update_the_service_languages() {
-    let (_dir, mut dicts) = bare_shelf();
+    let (_dir, mut dicts) = bare_ai_shelf();
     let my = saved("run", "verb", "my", "ပြေး");
     let ru = saved("run", "verb", "ru", "бежать");
     let book = saved("book", "noun", "en", "pages bound together");

@@ -71,12 +71,29 @@ fn source_dir() -> PathBuf {
 }
 
 pub fn run(_: &[String]) -> Result<(), String> {
+    let root = crate::root();
     let found = free_files(&source_dir());
     let left = trapped(&found, ALLOWED);
+    let multi = multi_binary_test_crates(&root);
+    let suffixed = suffixed_test_files(&root);
     println!(
-        "trapped: {} toolkit-free file(s); none may stay",
-        left.len()
+        "trapped: {} toolkit-free file(s); {} multi-binary test crate(s); {} *_tests.rs file(s)",
+        left.len(),
+        multi.len(),
+        suffixed.len()
     );
+    if !multi.is_empty() {
+        return Err(format!(
+            "crates with >= 2 files in tests/ must set `autotests = false`:\n  {}",
+            multi.join("\n  ")
+        ));
+    }
+    if !suffixed.is_empty() {
+        return Err(format!(
+            "use `<mod>/tests.rs` instead of `*_tests.rs`:\n  {}",
+            suffixed.join("\n  ")
+        ));
+    }
     if left.is_empty() {
         return Ok(());
     }
@@ -85,6 +102,73 @@ pub fn run(_: &[String]) -> Result<(), String> {
         left.len(),
         left.join("\n  ")
     ))
+}
+
+fn count_rs(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .map(|p| {
+            if p.is_dir() {
+                count_rs(&p)
+            } else {
+                usize::from(p.extension().is_some_and(|e| e == "rs"))
+            }
+        })
+        .sum()
+}
+
+fn multi_binary_test_crates(root: &Path) -> Vec<String> {
+    let mut bad = Vec::new();
+    for group in ["crates", "apps"] {
+        let Ok(entries) = std::fs::read_dir(root.join(group)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let pkg = entry.path();
+            let cargo = pkg.join("Cargo.toml");
+            if count_rs(&pkg.join("tests")) >= 2
+                && let Ok(text) = std::fs::read_to_string(&cargo)
+                && !text.contains("autotests = false")
+                && let Ok(rel) = cargo.strip_prefix(root)
+            {
+                bad.push(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
+    bad.sort();
+    bad
+}
+
+fn suffixed_test_files(root: &Path) -> Vec<String> {
+    let mut bad = Vec::new();
+    for dir in ["crates", "apps", "xtask"] {
+        collect_suffixed(root, &root.join(dir), &mut bad);
+    }
+    bad.sort();
+    bad
+}
+
+fn collect_suffixed(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_suffixed(root, &path, out);
+        } else if path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.ends_with("_tests.rs"))
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            out.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -124,5 +208,12 @@ mod tests {
         // One more toolkit-free file, and the gate fails on it by name.
         let left = trapped(&files(&["app/options.rs"]), ALLOWED);
         assert_eq!(left, files(&["app/options.rs"]));
+    }
+
+    #[test]
+    fn workspace_keeps_canonical_test_layout() {
+        let root = crate::root();
+        assert!(multi_binary_test_crates(&root).is_empty());
+        assert!(suffixed_test_files(&root).is_empty());
     }
 }

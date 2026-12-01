@@ -484,5 +484,4 @@ impl Drop for System {
 }
 
 #[cfg(test)]
-#[path = "system_tests.rs"]
 mod tests;

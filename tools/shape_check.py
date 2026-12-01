@@ -13,6 +13,7 @@ FILE_CAP, FN_CAP, DUP_MIN = 500, 80, 5
 EXTS = ('*.rs', '*.py', '*.sh', '*.yml')
 FN = re.compile(r'^[ \t]*(?:pub(?:\([a-z:]+\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)', re.M)
 TESTS = re.compile(r'/tests/|(^|/)tests\.rs$|_tests\.rs$|/examples/|^tools/')
+DUP_SKIP = re.compile(r'/examples/|^tools/')
 DEFAULT_EXEMPT = ['crates/animated-icons/src/source.rs', 'crates/epub/src/generated.rs']
 ROOT = Path(subprocess.run(['git', 'rev-parse', '--show-toplevel'], capture_output=True, text=True, check=True).stdout.strip())
 BASELINE = ROOT / 'tools/shape_baseline.toml'
@@ -40,11 +41,13 @@ def measure(exempt):
             continue
         text = (ROOT / path).read_text(encoding='utf-8', errors='replace')
         files[path] = len(text.splitlines())
-        if not path.endswith('.rs') or TESTS.search(path):
+        if not path.endswith('.rs') or DUP_SKIP.search(path):
             continue
+        is_test = bool(TESTS.search(path))
         for name, lines, body in functions(text):
-            key = f'{path}::{name}'
-            fns[key] = max(lines, fns.get(key, 0))
+            if not is_test:
+                key = f'{path}::{name}'
+                fns[key] = max(lines, fns.get(key, 0))
             if lines >= DUP_MIN:
                 digest = hashlib.sha256(body.encode()).hexdigest()
                 bodies.setdefault(digest, set()).add(path)

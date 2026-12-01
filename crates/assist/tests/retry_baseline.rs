@@ -19,8 +19,8 @@ use crate::support::{
 /// What the helper says when the model is busy.
 const BUSY: &str = r#"{"error":"the model is busy","code":"rate_limited"}"#;
 
-/// The service on a stand-in helper: busy once, then `answers` in turn.
-fn apple_assist(dir: &Path, answers: &[&str]) -> Assist {
+/// Writes the stand-in `FMBridge` script before any concurrent `fork`/`exec`.
+fn write_helper(dir: &Path, answers: &[&str]) -> std::path::PathBuf {
     let count = dir.join("asked");
     let mut script = format!(
         "#!/usr/bin/env bash\nread -r _request || true\n\
@@ -40,10 +40,14 @@ fn apple_assist(dir: &Path, answers: &[&str]) -> Assist {
     let path = dir.join("FMBridge");
     std::fs::write(&path, script).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn apple_assist(dir: &Path, bridge_bin: &Path) -> Assist {
     let assist = Assist::new(dir.to_owned(), Arc::new(|| {})).unwrap();
     assist
         .without_keychain()
-        .with_apple(Apple::new(Bridge::new(&path)))
+        .with_apple(Apple::new(Bridge::new(bridge_bin)))
 }
 
 fn asked(dir: &Path) -> u32 {
@@ -63,41 +67,50 @@ fn apple_settings() -> AiSettings {
 
 #[test]
 fn task_classes_wait_and_retry_concurrently_against_busy_helper() {
+    let _guard = crate::support::heavy_test();
+    let explain_dir = tempfile::tempdir().unwrap();
+    let cards_dir = tempfile::tempdir().unwrap();
+    let judge_dir = tempfile::tempdir().unwrap();
+    let org_dir = tempfile::tempdir().unwrap();
+    let page_dir = tempfile::tempdir().unwrap();
+
+    let explain_bin = write_helper(explain_dir.path(), &[QUICK]);
+    let cards_bin = write_helper(cards_dir.path(), &[ONE_BACK]);
+    let judge_bin = write_helper(judge_dir.path(), &[VERDICT]);
+    let org_bin = write_helper(org_dir.path(), &[SHELVING, FILING]);
+    let page_bin = write_helper(page_dir.path(), &[SUMMARY]);
+
     std::thread::scope(|s| {
         s.spawn(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let mut a = apple_assist(dir.path(), &[QUICK]);
+            let mut a = apple_assist(explain_dir.path(), &explain_bin);
             let explainer = a.configure(&apple_settings());
             let start = Instant::now();
             let got = explainer.explain("quick", "The quick fox", &|_| {});
             assert_eq!(got.map(|i| i.meaning).as_deref(), Ok("Fast."));
-            assert_eq!(asked(dir.path()), 2);
+            assert_eq!(asked(explain_dir.path()), 2);
             assert!(start.elapsed() >= WAITED.waits[0]);
         });
         s.spawn(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let mut a = apple_assist(dir.path(), &[ONE_BACK]);
+            let mut a = apple_assist(cards_dir.path(), &cards_bin);
             let _explainer = a.configure(&apple_settings());
             let start = Instant::now();
             let mut job = a.cards().write(vec![rule_wanted("arcane")]);
             let backs = answer(|| job.take()).map_err(|f| f.why).unwrap();
             assert_eq!(backs[0].as_ref().unwrap().meaning, "Hidden.");
-            assert_eq!(asked(dir.path()), 2);
+            assert_eq!(asked(cards_dir.path()), 2);
             assert!(start.elapsed() >= AHEAD.waits[0]);
         });
         s.spawn(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let mut a = apple_assist(dir.path(), &[VERDICT]);
+            let mut a = apple_assist(judge_dir.path(), &judge_bin);
             let _explainer = a.configure(&apple_settings());
             let start = Instant::now();
             let mut job = a.judge().judge(attempt());
             assert!(answer(|| job.take()).is_ok());
-            assert_eq!(asked(dir.path()), 2);
+            assert_eq!(asked(judge_dir.path()), 2);
             assert!(start.elapsed() >= WAITED.waits[0]);
         });
         s.spawn(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let mut a = apple_assist(dir.path(), &[SHELVING, FILING]);
+            let mut a = apple_assist(org_dir.path(), &org_bin);
             let _explainer = a.configure(&apple_settings());
             let start = Instant::now();
             let mut run = a.organize(books());
@@ -110,12 +123,11 @@ fn task_classes_wait_and_retry_concurrently_against_busy_helper() {
             .map_err(|f| f.why)
             .unwrap();
             assert_eq!(plan.placed.len(), 1);
-            assert_eq!(asked(dir.path()), 3);
+            assert_eq!(asked(org_dir.path()), 3);
             assert!(start.elapsed() >= WAITS[0]);
         });
         s.spawn(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let mut a = apple_assist(dir.path(), &[SUMMARY]);
+            let mut a = apple_assist(page_dir.path(), &page_bin);
             let _explainer = a.configure(&apple_settings());
             let job = PageJob {
                 rewrite: Rewrite::Summarize(SummaryStyle::Paragraphs),
@@ -131,7 +143,7 @@ fn task_classes_wait_and_retry_concurrently_against_busy_helper() {
                 })
             });
             assert!(done.is_ok(), "{:?}", done.err());
-            assert_eq!(asked(dir.path()), 2);
+            assert_eq!(asked(page_dir.path()), 2);
             assert!(start.elapsed() >= WAITS[0]);
         });
     });

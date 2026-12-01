@@ -2,8 +2,7 @@
 //! twins and imports.
 
 #[cfg(test)]
-#[path = "books/missing_tests.rs"]
-mod missing_tests;
+mod tests;
 
 use mareader_library::{LinkId, Move};
 

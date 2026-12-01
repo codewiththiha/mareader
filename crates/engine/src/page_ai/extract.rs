@@ -335,5 +335,4 @@ pub fn plain(result: &Rewritten) -> String {
 }
 
 #[cfg(test)]
-#[path = "extract_tests.rs"]
 mod tests;

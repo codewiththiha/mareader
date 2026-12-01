@@ -10,17 +10,7 @@ use mareader_speech::{Build, Gender, Model, ModelFile, ModelVoice};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ui_command::Sent;
 
-const NO_SUM: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-
-const fn file(path: &'static str, bytes: u64) -> ModelFile {
-    ModelFile {
-        path,
-        bytes,
-        sha256: NO_SUM,
-        hosts: None,
-        from: None,
-    }
-}
+use crate::common::model_file as file;
 
 const CONFIG: &[ModelFile] = &[file("config.json", 4)];
 

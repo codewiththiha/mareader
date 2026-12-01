@@ -1,6 +1,7 @@
 //! The filing run's own tests: what it asks for, files, and lets go.
 
-use mareader_engine::library::{Bound, Proposal, Spot, State, apply, undo};
+use mareader_engine::command::Command;
+use mareader_engine::library::{Action, Bound, Heard, Out, Proposal, Spot, State, apply, undo};
 use mareader_library::{Book, BookId, Origin};
 
 /// `copies` imported books, then one read in place.
@@ -159,4 +160,48 @@ fn books_that_changed_meanwhile_stay_put() {
     assert_eq!(done.skipped, 1);
     assert_eq!(done.made.len(), 1, "the shelf it'd have had isn't made");
     assert_eq!(state.model.shelves_of(a).len(), 1);
+}
+
+#[test]
+fn a_run_holds_its_books_until_its_plan_is_let_go() {
+    let mut state = library(4);
+    let all = ids(&state);
+    state.organizing(all.clone(), "Fast");
+    assert!(!state.held.is_empty());
+    assert!(!state.picks.active(), "a run doesn't start selecting");
+    assert!(state.ask_organize(None).is_err(), "one run at a time");
+    let mut out = Vec::new();
+    let progress = Heard::Progress {
+        filing: true,
+        done: 1,
+        total: 2,
+    };
+    state.heard(progress, &mut out);
+    assert_eq!(state.runs.list().len(), 1);
+    let first = all.first().copied().unwrap_or(BookId(0));
+    let plan = Proposal {
+        shelves: vec![("Poems".into(), None)],
+        placed: vec![(first, Spot::New(0))],
+        left: Vec::new(),
+    };
+    state.heard(Heard::Plan(plan), &mut out);
+    assert!(state.runs.list().is_empty(), "the card goes with the run");
+    assert!(state.organizer().review().is_some());
+    assert!(state.held.contains(&first));
+    state.act(Action::ApplyOrganized, 0.0, &mut out);
+    assert!(state.held.is_empty());
+    assert_eq!(state.model.shelves_of(first).len(), 1);
+    let undo = out.iter().find_map(|c| match c {
+        Out::Toast(t) => t.undo.clone(),
+        _ => None,
+    });
+    let Some(undo) = undo else {
+        panic!("an Undo toast")
+    };
+    let Command::Library(action) = *undo else {
+        panic!("a library undo")
+    };
+    state.act(action, 0.0, &mut out);
+    assert!(state.model.shelves_of(first).is_empty());
+    assert_eq!(state.model.shelves().count(), 0);
 }

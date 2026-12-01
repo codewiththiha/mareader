@@ -112,5 +112,4 @@ impl Filing {
 }
 
 #[cfg(test)]
-#[path = "ai_dict_tests.rs"]
 mod tests;

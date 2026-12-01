@@ -1,4 +1,4 @@
-//! Seed derivation and SplitMix64 stepping shared by voice noise.
+//! Seed derivation, SplitMix64 stepping and Box–Muller Gaussian noise.
 
 /// Hash ordered token ids into a reproducible SplitMix64 seed.
 pub fn seed(ids: &[u32]) -> u64 {
@@ -21,6 +21,55 @@ pub fn unit(state: &mut u64) -> f64 {
     ((next(state) >> 11) as f64 + 1.0) / (1u64 << 53) as f64
 }
 
+/// Seeded standard-normal generator using paired Box–Muller draws.
+#[derive(Clone, Debug)]
+pub struct Normal {
+    state: u64,
+    spare: Option<f32>,
+}
+
+impl Normal {
+    pub fn new(seed: u64) -> Self {
+        Self {
+            state: seed,
+            spare: None,
+        }
+    }
+
+    pub fn for_ids(ids: &[u32]) -> Self {
+        Self::new(seed(ids))
+    }
+
+    pub fn pair(u: f64, w: f64) -> (f32, f32) {
+        let radius = (-2.0 * u.ln()).sqrt();
+        let angle = std::f64::consts::TAU * w;
+        ((radius * angle.cos()) as f32, (radius * angle.sin()) as f32)
+    }
+
+    pub fn take_spare(&mut self) -> Option<f32> {
+        self.spare.take()
+    }
+
+    pub fn put_spare(&mut self, value: f32) {
+        self.spare = Some(value);
+    }
+
+    pub fn next_unit(&mut self) -> f64 {
+        unit(&mut self.state)
+    }
+
+    pub fn draw(&mut self) -> f32 {
+        if let Some(v) = self.spare.take() {
+            return v;
+        }
+        let u = unit(&mut self.state);
+        let w = unit(&mut self.state);
+        let (cos, sin) = Self::pair(u, w);
+        self.spare = Some(sin);
+        cos
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,11 +82,22 @@ mod tests {
     }
 
     #[test]
-    fn unit_draws_stay_in_the_open_closed_unit_interval() {
+    fn unit_and_normal_draws_follow_expected_bounds_and_moments() {
         let mut state = 0;
         for _ in 0..10_000 {
             let value = unit(&mut state);
             assert!(value > 0.0 && value <= 1.0);
         }
+        let mut a = Normal::for_ids(&[1, 2, 3]);
+        let mut b = Normal::for_ids(&[1, 2, 3]);
+        let sample_a: Vec<f32> = (0..8).map(|_| a.draw()).collect();
+        let sample_b: Vec<f32> = (0..8).map(|_| b.draw()).collect();
+        assert_eq!(sample_a, sample_b);
+        let mut rng = Normal::for_ids(&[7]);
+        let draws: Vec<f64> = (0..20_000).map(|_| f64::from(rng.draw())).collect();
+        let mean = draws.iter().sum::<f64>() / draws.len() as f64;
+        let var = draws.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / draws.len() as f64;
+        assert!(mean.abs() < 0.03, "mean {mean}");
+        assert!((var - 1.0).abs() < 0.05, "variance {var}");
     }
 }

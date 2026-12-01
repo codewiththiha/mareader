@@ -1,45 +1,11 @@
 //! The service over fixture packs: cards, bridges, searches, start.
 
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mareader_dict::{
-    Dictionaries, PACKS, Pack, Pair, Query, Reply, Saved, State, WordMatch, build, db_file,
-};
+use mareader_dict::{Dictionaries, Pack, Pair, Query, Reply, Saved, State, WordMatch, db_file};
 
-use crate::common::ask;
-
-fn pack(id: &str) -> &'static Pack {
-    PACKS.iter().find(|p| p.id == id).unwrap()
-}
-
-fn fixture(name: &str) -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name)
-}
-
-/// A folder with the Burmese and French packs converted.
-fn shelf() -> (tempfile::TempDir, Dictionaries) {
-    let dir = tempfile::tempdir().unwrap();
-    build(
-        &fixture("en-my.parquet"),
-        &db_file(dir.path(), pack("mcfnlp-en-my")),
-    )
-    .unwrap();
-    build(
-        &fixture("en-fr.parquet"),
-        &db_file(dir.path(), pack("wiktionary-en-fr")),
-    )
-    .unwrap();
-    let mut dicts = Dictionaries::default();
-    dicts
-        .attach(dir.path().to_owned(), Arc::new(|| {}))
-        .unwrap();
-    dicts.set_inline(true);
-    (dir, dicts)
-}
+use crate::common::{ask, fixture, pack, shelf};
 
 fn look_up(word: &str, to: Option<&str>) -> Query {
     Query::LookUp {

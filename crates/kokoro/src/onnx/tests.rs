@@ -1,26 +1,6 @@
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::io::Write as _;
 
 use super::*;
-
-struct TempOnnx(PathBuf);
-
-impl TempOnnx {
-    fn write(bytes: &[u8]) -> Result<Self> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("mareader-onnx-{}-{id}.onnx", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        std::fs::write(&path, bytes).map_err(candle_core::Error::Io)?;
-        Ok(Self(path))
-    }
-}
-
-impl Drop for TempOnnx {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn dequantise(
     name: &str,
@@ -282,8 +262,9 @@ fn kokoro_exports_share_zero_points_and_scale_columns() {
     assert_eq!((fc.dims(), values(fc)), (&[2, 1][..], vec![2.0, 6.0]));
     assert_eq!(values(&named["bert_encoder.bias"]), [7.0]);
     assert_eq!(named.len(), 3, "{:?}", named.keys().collect::<Vec<_>>());
-    let temp = TempOnnx::write(&bytes).unwrap();
-    let streamed = weights_file(&temp.0).unwrap();
+    let mut temp = tempfile::NamedTempFile::new().unwrap();
+    temp.write_all(&bytes).unwrap();
+    let streamed = weights_file(temp.path()).unwrap();
     assert_eq!(streamed.len(), named.len());
     for (k, v) in &named {
         assert_eq!(values(&streamed[k]), values(v), "{k}");

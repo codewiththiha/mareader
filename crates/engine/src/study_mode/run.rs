@@ -419,5 +419,4 @@ mod words;
 use words::{Tally, measure};
 
 #[cfg(test)]
-#[path = "run_tests.rs"]
 mod tests;
