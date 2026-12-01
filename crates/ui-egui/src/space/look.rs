@@ -32,15 +32,7 @@ pub(super) fn quiet(ui: &mut Ui, text: &str, size: f32, t: &Tokens) -> Response 
 
 /// A tag: `text` in `ink` on a rounded `fill`, `round` at the corners.
 pub(super) fn tag(ui: &mut Ui, text: &str, colors: (Color32, Color32), round: f32) -> Response {
-    let (ink, fill) = colors;
-    let font = theme::medium(12.0);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, ink);
-    let size = galley.size() + vec2(14.0, 6.0);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect_filled(rect, round, fill);
-    let at = rect.center() - galley.size() / 2.0;
-    ui.painter().galley(at, galley, ink);
-    resp
+    crate::shared::pill_tag(ui, text, colors, round)
 }
 
 /// A word's level, in a quiet square tag.

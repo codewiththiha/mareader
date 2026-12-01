@@ -4,7 +4,7 @@
 use egui::{CursorIcon, Id, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 
 use super::super::super::ROW_H;
-use crate::icons::Icon;
+use crate::fold;
 use crate::theme::{self, Tokens};
 
 /// The section's title.
@@ -57,11 +57,8 @@ pub(super) fn title(ui: &mut Ui, n: usize, help: &[(&str, &str)]) -> f32 {
         crate::help_dot::show(ui, NAME, help);
     });
     let how = ui.ctx().animate_bool_responsive(key(), open);
-    let chevron = Rect::from_center_size(pos2(rect.right() - 12.0, y), Vec2::splat(12.0));
-    let icon = Icon::ChevronRight.image(ui, 12.0).tint(ink);
-    let turn = how * std::f32::consts::FRAC_PI_2;
-    icon.rotate(turn, Vec2::splat(0.5)).paint_at(ui, chevron);
-    crate::fold::pill(ui, n, chevron.left() - 6.0, y);
+    fold::paint_chevron_turn(ui, pos2(rect.right() - 12.0, y), how, ink);
+    fold::pill(ui, n, rect.right() - 24.0, y);
     ui.add_space(6.0);
     how
 }
@@ -69,33 +66,18 @@ pub(super) fn title(ui: &mut Ui, n: usize, help: &[(&str, &str)]) -> f32 {
 /// The card's inside: `whole` while open; shut, one line naming `names`
 /// in order, which opens it. Between, the two cross-fade as it grows.
 pub(super) fn body(ui: &mut Ui, how: f32, names: &[String], whole: impl FnOnce(&mut Ui)) {
-    let tall_key = key().with("tall");
-    if how >= 1.0 {
-        let top = ui.cursor().top();
-        whole(ui);
-        let tall = ui.cursor().top() - top;
-        ui.data_mut(|d| d.insert_temp(tall_key, tall));
-        return;
-    }
-    let tall = ui
-        .data(|d| d.get_temp::<f32>(tall_key))
-        .unwrap_or(ROW_H * 4.0);
-    let high = ROW_H + (tall - ROW_H) * how;
-    let (slot, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
-    let clip = slot.intersect(ui.clip_rect());
-    let layout = egui::Layout::top_down(egui::Align::Min);
-    if how > 0.0 {
-        let room = Rect::from_min_size(slot.min, vec2(slot.width(), tall));
-        let mut inner = ui.new_child(UiBuilder::new().max_rect(room).layout(layout));
-        inner.set_clip_rect(clip);
-        inner.multiply_opacity(how);
-        whole(&mut inner);
-    }
-    let line = Rect::from_min_size(slot.min, vec2(slot.width(), ROW_H));
-    let mut shut = ui.new_child(UiBuilder::new().max_rect(line).layout(layout));
-    shut.set_clip_rect(clip);
-    shut.multiply_opacity(1.0 - how);
-    if summary(&mut shut, line, names) {
+    let mut opened = false;
+    fold::crossfade_body(
+        ui,
+        key().with("tall"),
+        how,
+        (ROW_H, ROW_H * 4.0),
+        whole,
+        |shut, line| {
+            opened = summary(shut, line, names);
+        },
+    );
+    if opened {
         set(ui, true);
     }
 }
@@ -118,8 +100,8 @@ fn summary(ui: &mut Ui, rect: Rect, names: &[String]) -> bool {
     let room = rect.width() - 8.0;
     let mut job = egui::text::LayoutJob::simple_singleline(words, font, ink);
     job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-    let galley = ui.painter().layout_job(job);
-    let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let at = pos2(rect.left() + 4.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);
     r.clicked()
 }

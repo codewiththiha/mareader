@@ -146,7 +146,7 @@ fn model(
                     in English. Same as Dictionary uses its default, or English";
         row(ui, "Cards in", hint, |ui| {
             let language = &mut ai.tasks.study.language;
-            super::ai::language_picker(ui, ("study-language", SAME), language, &speaks);
+            super::language_picker(ui, ("study-language", SAME), language, &speaks);
         });
     });
 }

@@ -6,8 +6,7 @@ use mareader_engine::study_mode::Action;
 use mareader_workspace::PaneId;
 
 use super::deck::{clock, send};
-use crate::modal::{self, Dialog};
-use crate::theme::Tokens;
+use crate::modal::ConfirmAlert;
 use crate::ui_command::Commands;
 
 /// The buttons' labels, for screen readers and tests.
@@ -53,27 +52,16 @@ impl Ask {
 
 /// Asks `ask` over the window; false once it is answered or dismissed.
 pub fn show(ctx: &Context, pane: PaneId, ask: &Ask, out: &mut Commands) -> bool {
-    let t = Tokens::get(ctx);
     let (title, cost, yes, action) = ask.words(pane);
-    let fill = match ask {
-        Ask::ReadNow { .. } => t.accent,
-        Ask::TurnOff => t.danger,
-    };
-    let mut open = true;
     let id = egui::Id::new("study-confirm").with(pane);
-    let shown = Dialog::new(id).show(ctx, |ui| {
-        ui.set_width(360.0);
-        modal::heading(ui, None, &title, Some(cost.as_str()), &t);
-        ui.add_space(14.0);
-        modal::buttons(ui, |ui| {
-            if modal::primary(ui, yes, fill, &t).clicked() {
-                send(out, action);
-                open = false;
-            }
-            if modal::quiet(ui, KEEP, &t).clicked() {
-                open = false;
-            }
-        });
-    });
-    open && !shown.should_close()
+    let choice = ConfirmAlert::new(id, &title, yes)
+        .width(360.0)
+        .message(&cost)
+        .cancel_label(KEEP)
+        .destructive(matches!(ask, Ask::TurnOff))
+        .show(ctx);
+    if choice == Some(true) {
+        send(out, action);
+    }
+    choice.is_none()
 }

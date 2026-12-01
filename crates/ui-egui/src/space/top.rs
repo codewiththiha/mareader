@@ -1,14 +1,13 @@
 //! Space's head: the title, search and export, the tabs, the stat cards and
 //! the toolbar.
 
-use egui::{Align, Button, FontId, Id, Layout, Rect, RichText, Sense, Stroke, Ui};
-use egui::{pos2, vec2};
+use egui::{Align, Button, Id, Layout, RichText, Stroke, Ui, vec2};
 use mareader_engine::space::{Filter, Group, Scope, Sort, Tab, View};
 
 use super::{EXPORT, look};
 use crate::icons::Icon;
 use crate::shared;
-use crate::theme::{self, Tokens};
+use crate::theme::Tokens;
 
 /// A merged row has many books, so it is never grouped by one.
 const MERGED_GROUPS: [Group; 5] = [
@@ -87,70 +86,7 @@ fn export(ui: &mut Ui, t: &Tokens) -> bool {
 /// The statuses as tabs over a hairline, each with its count.
 pub(super) fn tabs(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
     let items = Tab::ALL.map(|tab| (tab, tab.label(), view.counts.of(tab)));
-    tab_row(ui, &items, &mut filter.tab, t);
-}
-
-/// Tabs over a hairline, each a name and its count; a click picks one.
-pub(super) fn tab_row<T: Copy + PartialEq>(
-    ui: &mut Ui,
-    items: &[(T, &str, usize)],
-    picked: &mut T,
-    t: &Tokens,
-) {
-    let mut under = None;
-    let row = ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = if ui.available_width() < 960.0 {
-            10.0
-        } else {
-            26.0
-        };
-        for &(item, name, n) in items {
-            let on = *picked == item;
-            let (rect, clicked) = tab_button(ui, name, n, on, t);
-            if clicked {
-                *picked = item;
-            }
-            if on {
-                under = Some(rect);
-            }
-        }
-    });
-    let y = row.response.rect.bottom();
-    if let Some(rect) = under {
-        let under = Rect::from_x_y_ranges(rect.x_range(), y - 2.0..=y);
-        ui.painter().rect_filled(under, 1.0, t.accent);
-    }
-}
-
-/// One tab: its name, then its count, smaller; its rect, and if clicked.
-fn tab_button(ui: &mut Ui, name: &str, n: usize, on: bool, t: &Tokens) -> (Rect, bool) {
-    let name_font = match on {
-        true => theme::medium(t.text + 2.0),
-        false => FontId::proportional(t.text + 2.0),
-    };
-    let painter = ui.painter();
-    let label = format!("{name} {n}");
-    let name = painter.layout_no_wrap(name.to_owned(), name_font, t.ink);
-    let count = painter.layout_no_wrap(n.to_string(), FontId::proportional(t.text_small), t.muted);
-    let size = vec2(name.size().x + 6.0 + count.size().x, 40.0);
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let ink = match (on, r.hovered()) {
-        (true, _) => t.accent,
-        (false, true) => t.ink,
-        (false, false) => t.ink.gamma_multiply(0.75),
-    };
-    if r.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let y = rect.center().y;
-    let name_at = pos2(rect.left(), y - name.size().y / 2.0);
-    let count_x = rect.left() + name.size().x + 6.0;
-    let count_at = pos2(count_x, y - count.size().y / 2.0 + 1.0);
-    let painter = ui.painter();
-    painter.galley(name_at, name, ink);
-    painter.galley(count_at, count, t.muted);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &label));
-    (rect, r.clicked())
+    shared::underline_tabs(ui, &items, &mut filter.tab, t);
 }
 
 /// Status tabs, scope switch, group/sort, and right-aligned view toggle.
@@ -207,7 +143,7 @@ fn pick<T: Copy + PartialEq>(
     };
     look::quiet(ui, name, t.text + 1.0, t);
     let items: Vec<_> = all.iter().map(|&v| (v, label(v).to_owned())).collect();
-    crate::dropdown::select(
+    shared::select(
         ui,
         egui::Id::new(("space", name)),
         label(shown),

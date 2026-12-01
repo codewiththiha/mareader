@@ -1,6 +1,6 @@
 //! The Highlights tab: each pen's colour and the selection menu.
 
-use egui::{Align2, Color32, FontId, Sense, Stroke, Ui, Vec2, vec2};
+use egui::{Align2, Color32, FontId, Sense, Ui, vec2};
 use mareader_appearance::Rgb;
 use mareader_settings::{HighlightSettings, Pen, PickColor, Reserved};
 
@@ -11,8 +11,6 @@ use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
-
-const DOT: f32 = 22.0;
 
 /// The looks kept off the pens that are in use now.
 #[derive(Clone, Copy, Debug, Default)]
@@ -177,36 +175,16 @@ pub(super) fn palette(
     value: &mut Rgb,
     free: impl Fn(Rgb) -> bool,
 ) {
-    let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.x = 4.0;
-    let mut srgb = [value.0, value.1, value.2];
-    ui.spacing_mut().interact_size = Vec2::splat(20.0);
-    let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
-    let custom = Rgb(srgb[0], srgb[1], srgb[2]);
-    if custom != *value && free(custom) {
+    let mut custom = *value;
+    if shared::custom_color_button(ui, &mut custom) && custom != *value && free(custom) {
         *value = custom;
     }
-    shared::tip(&picker, "Custom", None);
     for c in HighlightSettings::PALETTE.into_iter().rev() {
-        let (rect, r) = ui.allocate_exact_size(Vec2::splat(DOT), Sense::click());
-        let (open, on) = (free(c), *value == c);
-        let painter = ui.painter();
-        let fill = theme::color(c);
-        let fill = if open { fill } else { fill.gamma_multiply(0.3) };
-        painter.circle_filled(rect.center(), 9.0, fill);
-        if on {
-            painter.circle_stroke(rect.center(), 10.5, Stroke::new(1.5, t.ink));
-        }
-        if !open {
-            let d = vec2(5.0, -5.0);
-            let slash = [rect.center() - d, rect.center() + d];
-            painter.line_segment(slash, Stroke::new(1.5, t.muted));
-        }
+        let open = free(c);
         let label = format!("{name} {}", c.to_hex());
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, open, on, &label));
         let tip = if open { c.to_hex() } else { kept.to_owned() };
-        shared::tip(&r, &tip, None);
-        if open && r.clicked() {
+        if shared::swatch_dot(ui, theme::color(c), *value == c, open, &label, &tip) {
             *value = c;
         }
     }

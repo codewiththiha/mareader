@@ -9,13 +9,10 @@ use egui::{
 };
 
 use crate::icons::Icon;
-use crate::shared;
+use crate::shared::{self, cascade};
 use crate::theme::Tokens;
 
 const LIST_H: f32 = 240.0;
-/// How long the list stays once the pointer leaves the row.
-const GRACE: f64 = 0.24;
-/// The search field's slide in, in seconds.
 const SLIDE: f32 = 0.16;
 const FIELD_H: f32 = 34.0;
 
@@ -40,16 +37,11 @@ pub struct Shown<T> {
     pub picked: Option<T>,
 }
 
-/// The row's state between frames.
+/// Search query and highlight state across frames.
 #[derive(Clone, Default)]
 struct State {
-    over: Option<f64>,
-    pinned: bool,
     pass: u64,
     query: String,
-    /// Folded by Escape under the pointer: hover waits for it to leave.
-    hush: bool,
-    /// The match Enter takes, lit while searching.
     lit: usize,
     keyboard: bool,
 }
@@ -114,71 +106,71 @@ pub fn show_beside_with<T: Clone>(
     mut header: Option<&mut dyn FnMut(&mut Ui) -> Response>,
     cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> Shown<T> {
-    let ctx = ui.ctx().clone();
-    let (now, pass) = (ui.input(|i| i.time), ctx.cumulative_pass_nr());
+    let pass = ui.ctx().cumulative_pass_nr();
     let under = ui.painter().add(Shape::Noop);
     let resp = row(ui);
     let id = resp.id.with("side-list");
-    let (mut state, open) = trigger(ui, &resp, id, now, pass);
-    let mut picked = None;
-    let (popup, list_h) = popup(&resp, id.with("list"), open, spec.width, parent);
-    let shown = popup.show(|ui| {
-        crate::z_order::register_popup(ui.ctx(), ui.layer_id());
-        shared::menu_style(ui, spec.width);
-        let top = ui.cursor().top();
-        let control = header.as_mut().map(|draw| draw(ui));
-        let list_h = (list_h - (ui.cursor().top() - top)).max(40.0);
-        let in_header = control.as_ref().is_some_and(|control| {
-            header_focus(
-                ui,
-                control,
-                id.with("find"),
-                spec.find.is_empty(),
-                resp.has_focus(),
-            )
-        });
-        if !spec.find.is_empty() {
-            picked = contents(
-                ui,
-                (&spec, id),
-                &mut state,
-                list_h,
-                !in_header,
-                &|_| true,
-                cell,
-            );
-        }
-        ui.layer_id()
-    });
-    let (pos, pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
-    let inside = shown.as_ref().is_some_and(|s| {
-        s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
-    });
-    if inside {
-        state.over = Some(now);
+    let mut state: State = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
+    if state.pass == 0 || state.pass + 1 < pass {
+        state = State::default();
     }
-    let away = pressed && !inside && !resp.contains_pointer();
-    if picked.is_some() || away {
+    state.pass = pass;
+    let cascade_spec = cascade::Spec {
+        id: id.with("cascade"),
+        popup_id: id.with("list"),
+        width: spec.width,
+        parent,
+        enter_opens: false,
+        hold_open: !state.query.is_empty(),
+    };
+    let outcome = cascade::show(
+        ui,
+        &resp,
+        cascade_spec,
+        |ui| {
+            shared::menu_style(ui, spec.width);
+            let top = ui.cursor().top();
+            let control = header.as_mut().map(|draw| draw(ui));
+            let list_h = (LIST_H - (ui.cursor().top() - top)).max(40.0);
+            let in_header = control.as_ref().is_some_and(|control| {
+                header_focus(
+                    ui,
+                    control,
+                    id.with("find"),
+                    spec.find.is_empty(),
+                    resp.has_focus(),
+                )
+            });
+            match spec.find.is_empty() {
+                true => None,
+                false => contents(
+                    ui,
+                    (&spec, id),
+                    &mut state,
+                    list_h,
+                    !in_header,
+                    &|_| true,
+                    cell,
+                ),
+            }
+        },
+        |picked| picked.is_some(),
+    );
+    if outcome.reset {
         state = State {
             pass,
             ..State::default()
         };
     }
-    linger(ui, &state, now);
-    if let Some(s) = shown.filter(|_| open) {
-        mark_open(
-            ui,
-            &resp,
-            spec.corners,
-            under,
-            Held {
-                pass,
-                layer: s.inner,
-            },
-        );
+    if let Some(layer) = outcome.layer.filter(|_| outcome.open) {
+        let held = Held { pass, layer };
+        mark_open(ui, &resp, spec.corners, under, held);
     }
     ui.data_mut(|d| d.insert_temp(id, state));
-    Shown { row: resp, picked }
+    Shown {
+        row: resp,
+        picked: outcome.inner.flatten(),
+    }
 }
 
 /// Tab moves between the embedded control and search without being stolen.
@@ -209,39 +201,6 @@ fn header_focus(
     ui.memory(|m| m.has_focus(control.id))
 }
 
-/// Tracks hover, keyboard opening and Escape for a submenu trigger.
-fn trigger(ui: &Ui, resp: &Response, id: Id, now: f64, pass: u64) -> (State, bool) {
-    let mut state: State = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    if state.pass == 0 || state.pass + 1 < pass {
-        state = State::default();
-    }
-    state.pass = pass;
-    state.hush &= resp.contains_pointer();
-    if resp.contains_pointer() && !state.hush {
-        state.over = Some(now);
-    }
-    ui.ctx()
-        .data_mut(|d| d.insert_temp(resp.id.with("submenu-trigger"), true));
-    let right =
-        resp.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowRight));
-    if right {
-        state.pinned = true;
-    } else if resp.clicked() {
-        state.pinned = !state.pinned;
-    }
-    let lingers = state.over.is_some_and(|t0| now - t0 < GRACE);
-    let mut open = state.pinned || !state.query.is_empty() || lingers;
-    if open && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        state = State {
-            pass,
-            hush: true,
-            ..State::default()
-        };
-        open = false;
-    }
-    (state, open)
-}
-
 /// Keep Escape in the open list and light its parent row.
 fn mark_open(
     ui: &Ui,
@@ -256,45 +215,6 @@ fn mark_open(
         let lit = Shape::rect_filled(resp.rect, corners, t.selected);
         ui.painter().set(under, lit);
     }
-}
-
-/// Keeps a side list outside its enclosing menu when space allows.
-fn popup<'a>(
-    resp: &Response,
-    popup_id: Id,
-    open: bool,
-    width: f32,
-    parent: Option<Rect>,
-) -> (egui::Popup<'a>, f32) {
-    let list_h = LIST_H;
-    let mut popup = egui::Popup::from_response(resp)
-        .id(popup_id)
-        .open(open)
-        .sense(shared::POPUP_SENSE)
-        .align(egui::RectAlign::RIGHT_START)
-        .gap(4.0)
-        .width(width);
-    let ctx = &resp.ctx;
-    if let Some(parent) = parent {
-        let width = ctx
-            .memory(|m| m.area_rect(popup_id))
-            .map_or(width + 14.0, |r| r.width());
-        let room = ctx.content_rect();
-        let right = room.right() - parent.right();
-        let left = parent.left() - room.left();
-        let anchor = Rect::from_min_max(
-            pos2(parent.left(), resp.interact_rect.top()),
-            pos2(parent.right(), resp.interact_rect.bottom()),
-        );
-        // Vertical overflow must not make a fitting submenu overlap its parent.
-        let side = if right >= width + 4.0 || (left < width + 4.0 && right >= left) {
-            egui::RectAlign::RIGHT_START
-        } else {
-            egui::RectAlign::LEFT_START
-        };
-        popup = popup.anchor(anchor).align(side).align_alternatives(&[]);
-    }
-    (popup, list_h)
 }
 
 /// Searchable contents for a dropdown, sharing the side-list keyboard and
@@ -342,19 +262,6 @@ fn contents<T: Clone>(
     }
     let keys = (enter, step, &mut state.lit, state.keyboard);
     list(ui, spec, &state.query, keys, list_h, enabled, cell)
-}
-
-/// Wakes the frame when a hovered list's grace runs out.
-fn linger(ui: &Ui, state: &State, now: f64) {
-    if state.pinned || !state.query.is_empty() {
-        return;
-    }
-    if let Some(t0) = state.over {
-        let left = GRACE - (now - t0);
-        if left > 0.0 {
-            ui.ctx().request_repaint_after_secs(left as f32);
-        }
-    }
 }
 
 /// Which way the arrows move the light while `searching`: down 1, up -1.

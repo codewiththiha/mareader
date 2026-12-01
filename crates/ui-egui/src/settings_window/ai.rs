@@ -8,7 +8,10 @@ use mareader_settings::{
 };
 
 use super::highlights::{palette, preview};
-use super::{ROW_H, choices, divider, group, note, row, section, section_help};
+use super::{
+    ROW_H, cards_picker, choices, divider, group, language_picker, note, preset_picker, row,
+    section, section_help,
+};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
@@ -17,10 +20,6 @@ use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 
 mod busy;
-mod cards_picker;
-mod pickers;
-use cards_picker::cards_picker;
-pub(super) use pickers::{language_picker, preset_picker};
 
 const PICK_W: f32 = 240.0;
 const DICTIONARY: &str = TaskId::Explain.spec().label;

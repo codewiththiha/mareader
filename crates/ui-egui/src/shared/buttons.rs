@@ -1,13 +1,12 @@
 //! Shared egui icon buttons, primary action buttons, tooltips, and labels.
 
-use egui::{
-    Button, Color32, CornerRadius, Frame, Margin, Rect, Response, RichText, Shadow, Stroke, Ui,
-    Vec2, pos2, vec2,
-};
+use egui::{Button, Color32, Frame, Margin, Response, RichText, Shadow, Stroke, Ui, Vec2};
 
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
 use crate::theme::Tokens;
+
+pub use super::feedback::paint_keycap;
 
 /// A borderless icon button; `selected` marks a toggle that is on.
 pub fn icon_button(ui: &mut Ui, icon: Icon, label: &str, selected: bool) -> Response {
@@ -137,26 +136,6 @@ pub(super) fn is_shortcut_hint(text: &str) -> bool {
             && text[1..].chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Paints a small bordered keycap ending at `right`, centred on `y`.
-pub fn paint_keycap(ui: &Ui, right: f32, y: f32, keys: &str, t: &Tokens) -> f32 {
-    let font = egui::FontId::proportional(10.5);
-    let text = ui.painter().layout_no_wrap(keys.to_owned(), font, t.muted);
-    let size = text.size() + vec2(10.0, 4.0);
-    let cap = Rect::from_min_size(pos2(right - size.x, y - size.y * 0.5), size);
-    let fill = t
-        .paper
-        .lerp_to_gamma(t.ink, if t.dark { 0.05 } else { 0.025 });
-    ui.painter().rect(
-        cap,
-        CornerRadius::same(4),
-        fill,
-        Stroke::new(1.0, t.line.gamma_multiply(0.85)),
-        egui::StrokeKind::Inside,
-    );
-    ui.painter().galley(cap.min + vec2(5.0, 2.0), text, t.muted);
-    cap.left()
-}
-
 /// The app's tooltip: a small chip, the shortcut beside the words.
 pub fn tip(resp: &Response, label: &str, keys: Option<&str>) {
     let t = Tokens::get(&resp.ctx);
@@ -190,7 +169,7 @@ mod tests {
 
     #[test]
     fn a_tagged_toggle_keeps_the_run_its_old_label_started() {
-        use egui::{Event, Modifiers, PointerButton, pos2};
+        use egui::{Event, Modifiers, PointerButton, Rect, pos2};
 
         const TAG: &str = "Page bookmark";
         let ctx = egui::Context::default();

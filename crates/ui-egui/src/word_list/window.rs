@@ -4,7 +4,7 @@ use super::deliver;
 use super::preview::{self, Block};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{files::Files, icons::Icon, modal::Dialog, shared};
+use crate::{files::Files, modal::Dialog, shared};
 use egui::{Frame, RichText, ScrollArea, Ui, Vec2, vec2};
 use mareader_engine::word_list::{Ask, Gather, Made, Progress};
 use mareader_engine::{command::Command, dict::Service as Dict, session::Session};
@@ -170,22 +170,16 @@ impl Open {
     /// The title, what is listed, and the close button; true to close.
     fn header(&self, ui: &mut Ui) -> bool {
         let t = Tokens::get(ui.ctx());
-        let mut close = false;
-        ui.horizontal(|ui| {
-            ui.add_space(4.0);
-            ui.label(RichText::new("Word list").font(theme::medium(t.text * 1.2)));
-            let pages = match self.pages {
-                1 => "1 page".to_owned(),
-                n => format!("{n} pages"),
-            };
-            let what = match self.title.trim().is_empty() {
-                true => pages,
-                false => format!("{pages} of {}", self.title.trim()),
-            };
+        let pages = match self.pages {
+            1 => "1 page".to_owned(),
+            n => format!("{n} pages"),
+        };
+        let what = match self.title.trim().is_empty() {
+            true => pages,
+            false => format!("{pages} of {}", self.title.trim()),
+        };
+        let close = crate::modal::header_bar(ui, None, "Word list", "Close", |ui| {
             ui.label(RichText::new(what).color(t.muted));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                close = shared::small_icon_button(ui, Icon::Close, "Close").clicked();
-            });
         });
         ui.separator();
         close

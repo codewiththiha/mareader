@@ -1,16 +1,21 @@
-//! Segmented egui control with a sliding raised thumb and neighbour seams.
+//! Sliding-pill segmented controls, card tab bars, and count-badged tabs.
 
-use egui::{Color32, CornerRadius, FontId, Id, Rect, Response, Sense, Shadow, Stroke, Ui, Vec2};
-use egui::{pos2, vec2};
+use egui::{
+    Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Shadow, Shape, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+};
 
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
+use crate::motion;
 use crate::theme::{self, Tokens};
 
-const SEGMENT: f32 = 24.0;
+const SEGMENT_H: f32 = 24.0;
+const TAB_H: f32 = 28.0;
 const INSET: f32 = 2.0;
 const PAD: f32 = 14.0;
 const ICON_W: f32 = 18.0;
+const SLIDE_SECS: f32 = 0.16;
 
 /// Choices as one segmented track, `cols` equal cells to a row.
 pub fn segments<T: Copy + PartialEq>(
@@ -20,7 +25,7 @@ pub fn segments<T: Copy + PartialEq>(
     cols: usize,
     face: impl Fn(T) -> (Option<Icon>, &'static str),
 ) {
-    segments_of(ui, SEGMENT, value, all, cols, face);
+    segments_of(ui, SEGMENT_H, value, all, cols, face);
 }
 
 /// The width a one-row track needs so its widest choice's words fit.
@@ -64,8 +69,8 @@ pub fn segments_of<T: Copy + PartialEq>(
     ui.painter().rect_filled(track, grid.round(0.0), well(&t));
     let thumb = all.iter().position(|v| v == value).map(|i| {
         let ctx = ui.ctx();
-        let x = ctx.animate_value_with_time(base.with("thumb-x"), (i % cols) as f32, 0.16);
-        let y = ctx.animate_value_with_time(base.with("thumb-y"), (i / cols) as f32, 0.16);
+        let x = motion::slide(ctx, base.with("thumb-x"), (i % cols) as f32, SLIDE_SECS);
+        let y = motion::slide(ctx, base.with("thumb-y"), (i / cols) as f32, SLIDE_SECS);
         (x, y)
     });
     seams(ui, &grid, thumb, &t);
@@ -78,6 +83,147 @@ pub fn segments_of<T: Copy + PartialEq>(
             *value = v;
         }
     }
+}
+
+/// Elevated sliding-pill tabs for card headers; true when the tab changed.
+pub fn tab_bar<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    value: &mut T,
+    all: &[T],
+    face: impl Fn(T) -> (Option<Icon>, &'static str),
+) -> bool {
+    tab_bar_badged(ui, id, value, all, |v| {
+        let (icon, label) = face(v);
+        (icon, label, None)
+    })
+}
+
+/// Elevated sliding-pill tabs with optional count badges per tab.
+pub fn tab_bar_badged<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    value: &mut T,
+    all: &[T],
+    face: impl Fn(T) -> (Option<Icon>, &'static str, Option<usize>),
+) -> bool {
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    let enabled = ui.is_enabled();
+    let _act = anim::announce(ui, Act::Click);
+    let (track, _) = ui.allocate_exact_size(vec2(ui.available_width(), TAB_H), Sense::hover());
+    let grid = Grid {
+        track,
+        cols: all.len().max(1),
+        row: TAB_H,
+        n: all.len(),
+    };
+    let well_fill = t.ink.gamma_multiply(if t.dark { 0.08 } else { 0.055 });
+    ui.painter()
+        .rect_filled(track, CornerRadius::same(7), well_fill);
+    let bg = ui.painter().add(Shape::Noop);
+    let mut changed = false;
+    let mut cells = Vec::with_capacity(all.len());
+    for (i, &v) in all.iter().enumerate() {
+        let (icon, label, badge) = face(v);
+        let rect = grid.cell(i as f32, 0.0);
+        let resp = ui.interact(rect, id.with(("tab", label)), Sense::click());
+        if enabled && resp.clicked() && *value != v {
+            *value = v;
+            changed = true;
+        }
+        cells.push((v, icon, label, badge, i as f32, rect, resp));
+    }
+    let tx = all.iter().position(|v| v == value).map(|i| {
+        let x = motion::slide(&ctx, id.with("x"), i as f32, 0.18);
+        let pill = grid.cell(x, 0.0);
+        let fill = if t.dark { t.selected } else { t.surface };
+        let edge = t.line.gamma_multiply(if t.dark { 0.8 } else { 0.9 });
+        let shape = Shape::Vec(vec![
+            Shape::rect_filled(pill, CornerRadius::same(5), edge),
+            Shape::rect_filled(pill.shrink(1.0), CornerRadius::same(4), fill),
+        ]);
+        ui.painter().set(bg, shape);
+        x
+    });
+    paint_tab_cells(ui, id, &cells, (tx, enabled), value, &t);
+    changed
+}
+
+/// Count-badged underline tabs over a sliding accent bar.
+pub fn underline_tabs<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    items: &[(T, &str, usize)],
+    picked: &mut T,
+    t: &Tokens,
+) {
+    let mut under = None;
+    let row = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = if ui.available_width() < 960.0 {
+            10.0
+        } else {
+            26.0
+        };
+        for &(item, name, count) in items {
+            let on = *picked == item;
+            let (rect, clicked) = underline_tab_button(ui, name, count, on, t);
+            if clicked {
+                *picked = item;
+            }
+            if on {
+                under = Some(rect);
+            }
+        }
+    });
+    let base = row.response.id;
+    let y = row.response.rect.bottom();
+    if let Some(rect) = under {
+        let ctx = ui.ctx();
+        let x = motion::slide(ctx, base.with("line-x"), rect.left(), SLIDE_SECS);
+        let w = motion::slide(ctx, base.with("line-w"), rect.width(), SLIDE_SECS);
+        let bar = Rect::from_x_y_ranges(x..=(x + w), y - 2.0..=y);
+        ui.painter().rect_filled(bar, 1.0, t.accent);
+    }
+}
+
+fn underline_tab_button(
+    ui: &mut Ui,
+    name: &str,
+    count: usize,
+    on: bool,
+    t: &Tokens,
+) -> (Rect, bool) {
+    let name_font = match on {
+        true => theme::medium(t.text + 2.0),
+        false => FontId::proportional(t.text + 2.0),
+    };
+    let painter = ui.painter();
+    let label = format!("{name} {count}");
+    let name_galley = painter.layout_no_wrap(name.to_owned(), name_font, t.ink);
+    let count_galley = painter.layout_no_wrap(
+        count.to_string(),
+        FontId::proportional(t.text_small),
+        t.muted,
+    );
+    let size = vec2(name_galley.size().x + 6.0 + count_galley.size().x, 40.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let ink = match (on, resp.hovered()) {
+        (true, _) => t.accent,
+        (false, true) => t.ink,
+        (false, false) => t.ink.gamma_multiply(0.75),
+    };
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let y = rect.center().y;
+    let name_at = pos2(rect.left(), y - name_galley.size().y * 0.5);
+    let count_x = rect.left() + name_galley.size().x + 6.0;
+    let count_at = pos2(count_x, y - count_galley.size().y * 0.5 + 1.0);
+    let painter = ui.painter();
+    painter.galley(name_at, name_galley, ink);
+    painter.galley(count_at, count_galley, t.muted);
+    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &label));
+    (rect, resp.clicked())
 }
 
 struct Grid {
@@ -125,7 +271,7 @@ fn raised(ui: &Ui, grid: &Grid, cell: Rect, t: &Tokens) {
     let painter = ui.painter();
     painter.add(shadow.as_shape(cell, round));
     painter.rect_filled(cell, round, fill);
-    painter.rect_stroke(cell, round, Stroke::new(1.0, rim), egui::StrokeKind::Inside);
+    painter.rect_stroke(cell, round, Stroke::new(1.0, rim), StrokeKind::Inside);
 }
 
 fn seams(ui: &Ui, grid: &Grid, thumb: Option<(f32, f32)>, t: &Tokens) {
@@ -159,7 +305,7 @@ fn choice(
     let cell = grid.cell((i % grid.cols) as f32, (i / grid.cols) as f32);
     let resp = ui.interact(cell, base.with(("segment", i, label)), Sense::click());
     if resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     if !on && (resp.hovered() || resp.is_pointer_button_down_on()) {
         let wash = if resp.is_pointer_button_down_on() {
@@ -177,7 +323,7 @@ fn choice(
     };
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, ink);
     let icon_w = if icon.is_some() { ICON_W } else { 0.0 };
-    let mut x = cell.center().x - (icon_w + galley.size().x) / 2.0;
+    let mut x = cell.center().x - (icon_w + galley.size().x) * 0.5;
     let y = cell.center().y;
     if let Some(icon) = icon {
         let at = Rect::from_min_size(pos2(x, y - 7.0), Vec2::splat(14.0));
@@ -186,9 +332,75 @@ fn choice(
         });
         x += icon_w;
     }
-    let top = y - galley.size().y / 2.0;
+    let top = y - galley.size().y * 0.5;
     ui.painter().galley(pos2(x, top), galley, ink);
-    let info = || egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label);
-    resp.widget_info(info);
+    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, label));
     resp
+}
+
+#[allow(clippy::type_complexity)]
+fn paint_tab_cells<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    cells: &[(
+        T,
+        Option<Icon>,
+        &'static str,
+        Option<usize>,
+        f32,
+        Rect,
+        Response,
+    )],
+    (tx, enabled): (Option<f32>, bool),
+    value: &T,
+    t: &Tokens,
+) {
+    let font_on = theme::medium(t.text_small);
+    let font_off = FontId::proportional(t.text_small);
+    let badge_font = FontId::proportional(t.text_small - 1.0);
+    for &(v, icon, label, badge, col, cell, ref resp) in cells {
+        let on = *value == v;
+        if enabled && resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            if !on {
+                ui.painter()
+                    .rect_filled(cell, CornerRadius::same(5), t.hover);
+            }
+        }
+        let lit = match tx {
+            Some(x) => (1.0 - (x - col).abs()).clamp(0.0, 1.0),
+            None => f32::from(u8::from(on)),
+        };
+        let pick_ink = if t.dark { t.accent } else { t.ink };
+        let ink = t.muted.lerp_to_gamma(pick_ink, lit);
+        let font = if lit > 0.5 {
+            font_on.clone()
+        } else {
+            font_off.clone()
+        };
+        let galley = ui.painter().layout_no_wrap(label.to_owned(), font, ink);
+        let badge_galley = badge.map(|n| {
+            ui.painter()
+                .layout_no_wrap(n.to_string(), badge_font.clone(), t.muted)
+        });
+        let icon_w = if icon.is_some() { 16.0 } else { 0.0 };
+        let badge_w = badge_galley.as_ref().map_or(0.0, |g| 5.0 + g.size().x);
+        let mut x = cell.center().x - (icon_w + galley.size().x + badge_w) * 0.5;
+        let y = cell.center().y;
+        if let Some(icon) = icon {
+            let at = Rect::from_min_size(pos2(x, y - 6.5), Vec2::splat(13.0));
+            ui.push_id((id, "tab-icon", label), |ui| {
+                anim::paint(ui, at, icon, ink, label, resp);
+            });
+            x += icon_w;
+        }
+        let label_w = galley.size().x;
+        ui.painter()
+            .galley(pos2(x, y - galley.size().y * 0.5), galley, ink);
+        if let Some(bg) = badge_galley {
+            ui.painter()
+                .galley(pos2(x + label_w + 5.0, y - bg.size().y * 0.5), bg, t.muted);
+        }
+        resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, on, label));
+    }
 }

@@ -249,7 +249,7 @@ over the panes, so content never moves when it appears.
 
 **macOS traffic lights** (owner decision, 2026-10-13). AppKit puts them at
 the top of a 28 pt strip; `apps/mareader/src/traffic_lights.rs` moves them to
-the middle of the 48 pt row; `NativeLights` (`crates/ui-egui/src/platform.rs`)
+the middle of the 48 pt row; `NativeLights` (`crates/ui-egui/src/chrome/platform.rs`)
 says where, each frame:
 
 - **A drawn sidebar hosts them**, docked or floating: they sit in its header
@@ -628,7 +628,7 @@ Lucide 1.34.0 geometry is compiled from build-only declarations behind
 
 ## Motion
 
-- **Animations** is the master switch (`crates/ui-egui/src/motion.rs`). Off zeroes
+- **Animations** is the master switch (`crates/ui-egui/src/shared/motion.rs`). Off zeroes
   egui's `animation_time` and every motion duration; end states still arrive in
   the same frame. The system reduced-motion preference has the same authority.
 - Per-motion switches: icon animations, sidebar slide, canvas follows the

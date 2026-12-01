@@ -1,0 +1,235 @@
+//! Shared searchable dropdowns, framed picker triggers, and option rows.
+
+use egui::text::{LayoutJob, TextWrapping};
+use egui::{
+    Color32, CornerRadius, CursorIcon, FontId, Id, Popup, PopupCloseBehavior, Rect, RectAlign,
+    Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+};
+
+use crate::icons::Icon;
+use crate::side_list::{self, Spec};
+use crate::theme::{self, Tokens};
+
+use super::{POPUP_SENSE, combo};
+
+/// Shared height of a custom picker option or branch row.
+pub const OPTION_H: f32 = 30.0;
+
+/// Configuration for a searchable combo-box popup backed by [`side_list`].
+pub struct ComboSpec<'a, T> {
+    pub items: &'a [(T, String)],
+    pub find: &'a str,
+    pub none: &'a str,
+    pub combo_width: f32,
+    pub list_width: f32,
+    pub max_height: Option<f32>,
+}
+
+impl<'a, T> ComboSpec<'a, T> {
+    pub fn new(items: &'a [(T, String)], find: &'a str, none: &'a str, width: f32) -> Self {
+        Self {
+            items,
+            find,
+            none,
+            combo_width: width,
+            list_width: width,
+            max_height: None,
+        }
+    }
+
+    pub fn list_width(mut self, width: f32) -> Self {
+        self.list_width = width;
+        self
+    }
+
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = Some(height);
+        self
+    }
+}
+
+/// Shows a searchable combo box with custom row rendering and enablement.
+pub fn select_with<T: Clone>(
+    ui: &mut Ui,
+    salt: impl egui::AsIdSalt,
+    search_id: Id,
+    shown: impl Into<egui::WidgetText>,
+    spec: ComboSpec<'_, T>,
+    enabled: &dyn Fn(&T) -> bool,
+    mut cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+) -> (Option<T>, Response) {
+    let mut picked = None;
+    let mut c = combo(salt)
+        .selected_text(shown)
+        .width(spec.combo_width)
+        .wrap_mode(egui::TextWrapMode::Truncate)
+        .close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    if let Some(h) = spec.max_height {
+        c = c.height(h);
+    }
+    let response = c
+        .show_ui(ui, |ui| {
+            let list_spec = Spec {
+                items: spec.items,
+                find: spec.find,
+                none: spec.none,
+                width: spec.list_width,
+                corners: CornerRadius::same(6),
+            };
+            picked = side_list::dropdown(ui, search_id, list_spec, enabled, &mut cell);
+            if picked.is_some() {
+                ui.close();
+            }
+        })
+        .response;
+    (picked, response)
+}
+
+/// A single-choice dropdown; typing filters, arrows move, and Enter picks.
+pub fn select<T: Clone + PartialEq>(
+    ui: &mut Ui,
+    id: Id,
+    shown: impl Into<egui::WidgetText>,
+    width: f32,
+    chosen: &mut T,
+    items: &[(T, String)],
+) -> Response {
+    let spec = ComboSpec::new(items, "Find an option", "No options match", width);
+    let (picked, mut response) = select_with(
+        ui,
+        id,
+        id.with("search"),
+        shown,
+        spec,
+        &|_| true,
+        |ui, value, name| {
+            let button = egui::Button::selectable(*chosen == *value, name).truncate();
+            ui.add_sized([width, 26.0], button).clicked()
+        },
+    );
+    if let Some(value) = picked {
+        *chosen = value;
+        response.mark_changed();
+    }
+    response
+}
+
+/// One choice in a custom picker's list; true when picked.
+pub fn picker_option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
+    let size = vec2(ui.available_width(), OPTION_H);
+    let (_, r) = ui.allocate_exact_size(size, Sense::click());
+    let mark = on.then_some((Icon::Check, t.accent));
+    paint_picker_row(ui, &r, (on, r.hovered()), text, mark, t);
+    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
+    r.clicked()
+}
+
+/// A picker row that opens cascading choices beside it.
+pub fn picker_branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
+    let mark = Some((Icon::ChevronRight, t.muted));
+    paint_picker_row(ui, r, (on, r.hovered()), text, mark, t);
+}
+
+fn paint_picker_row(
+    ui: &mut Ui,
+    r: &Response,
+    (on, lit): (bool, bool),
+    text: &str,
+    mark: Option<(Icon, Color32)>,
+    t: &Tokens,
+) {
+    let rect = r.rect;
+    if lit {
+        ui.painter().rect_filled(rect, t.radius - 2.0, t.hover);
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let ink = if on { t.accent } else { t.ink };
+    let font = if on {
+        theme::medium(t.text)
+    } else {
+        FontId::proportional(t.text)
+    };
+    let room = rect.width() - 40.0;
+    let galley = ui
+        .painter()
+        .layout_job(truncate_line(text, font, ink, room));
+    let at = pos2(rect.left() + 10.0, rect.center().y - galley.size().y * 0.5);
+    ui.painter().galley(at, galley, ink);
+    if let Some((icon, tint)) = mark {
+        let tick = Rect::from_center_size(
+            pos2(rect.right() - 18.0, rect.center().y),
+            Vec2::splat(14.0),
+        );
+        icon.image(ui, 14.0).tint(tint).paint_at(ui, tick);
+    }
+}
+
+fn truncate_line(text: &str, font: FontId, ink: Color32, width: f32) -> LayoutJob {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, ink);
+    job.wrap = TextWrapping::truncate_at_width(width.max(8.0));
+    job
+}
+
+/// Framed dropdown trigger that stays open when clicking a child side-list.
+pub fn picker_box(
+    ui: &mut Ui,
+    (id, name): (Id, &str),
+    size: Vec2,
+    shown: &str,
+    t: &Tokens,
+    list: impl FnOnce(&mut Ui),
+) -> Response {
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let open = Popup::is_id_open(ui.ctx(), id);
+    let lit = ui
+        .ctx()
+        .animate_bool_with_time(id.with("lit"), r.hovered() || open, 0.1);
+    let fill = t.surface.lerp_to_gamma(t.hover, lit);
+    let edge = Stroke::new(
+        1.0,
+        t.line.lerp_to_gamma(t.accent, if open { 0.7 } else { 0.0 }),
+    );
+    ui.painter()
+        .rect(rect, t.radius, fill, edge, StrokeKind::Inside);
+    let font = FontId::proportional(t.text);
+    let room = rect.width() - 12.0 - 26.0;
+    let galley = ui
+        .painter()
+        .layout_job(truncate_line(shown, font, t.ink, room));
+    let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
+    ui.painter().galley(at, galley, t.ink);
+    let chevron = if open {
+        Icon::ChevronUp
+    } else {
+        Icon::ChevronDown
+    };
+    let spot = Rect::from_center_size(
+        pos2(rect.right() - 16.0, rect.center().y),
+        Vec2::splat(14.0),
+    );
+    chevron.image(ui, 14.0).tint(t.muted).paint_at(ui, spot);
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
+    let width = rect.width().max(160.0);
+    let at = ui.input(|i| i.pointer.interact_pos());
+    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
+    let close = match side_list::owns(ui.ctx(), on) {
+        true => PopupCloseBehavior::IgnoreClicks,
+        false => PopupCloseBehavior::CloseOnClick,
+    };
+    Popup::from_toggle_button_response(&r)
+        .id(id)
+        .sense(POPUP_SENSE)
+        .close_behavior(close)
+        .align(RectAlign::BOTTOM_START)
+        .gap(4.0)
+        .width(width)
+        .show(|ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            ui.set_min_width(width - 12.0);
+            list(ui);
+        });
+    r
+}

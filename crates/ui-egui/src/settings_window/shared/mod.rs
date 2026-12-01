@@ -1,10 +1,18 @@
-//! Shared egui row, section, group, disclosure, and fold builders for Settings.
+//! Shared egui row, section, group, fold, and picker builders for Settings.
 
 mod folds;
+mod pickers;
 mod rows;
 
 pub(in crate::settings_window) use folds::{disclosure, fold_row, folded, glow};
 pub use folds::{fold_open, reveal, voice_fold};
+pub(in crate::settings_window) use pickers::{
+    build_picker, font_picker, idle_picker, read_aloud_language_picker,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::settings_window) use pickers::{
+    cards_picker, language_picker, preset_picker, provider_picker,
+};
 #[cfg(target_arch = "wasm32")]
 pub(in crate::settings_window) use rows::pending;
 pub(in crate::settings_window) use rows::{

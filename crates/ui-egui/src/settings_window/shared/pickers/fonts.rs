@@ -1,4 +1,4 @@
-//! Searchable bundled and installed font choices.
+//! Searchable bundled and installed font choices for Settings.
 
 use std::sync::Arc;
 
@@ -7,12 +7,12 @@ use mareader_session::{FACES, Kind, bundled, has_family};
 use mareader_settings::{FontChoice, FontFamily, SystemFont};
 
 use super::super::row;
-use crate::dropdown::{self, ComboSpec};
+use crate::shared::{self, ComboSpec};
 use crate::theme::Tokens;
 
-const WIDTH: f32 = 180.0;
+const FONT_W: f32 = 180.0;
 
-pub(super) fn picker(
+pub(in crate::settings_window) fn font_picker(
     ui: &mut Ui,
     name: &str,
     hint: &str,
@@ -49,8 +49,8 @@ pub(super) fn picker(
             _ => true,
         };
         let mut group = 0;
-        let spec = ComboSpec::new(&items, "Find a font", "No fonts match", WIDTH);
-        let (picked, _) = dropdown::select_with(
+        let spec = ComboSpec::new(&items, "Find a font", "No fonts match", FONT_W);
+        let (picked, _) = shared::select_with(
             ui,
             name,
             Id::new((name, "font-search")),
@@ -113,30 +113,4 @@ fn installed(ui: &Ui) -> Arc<[SystemFont]> {
         .collect();
     ui.data_mut(|d| d.insert_temp(id, Arc::clone(&found)));
     found
-}
-
-#[cfg(test)]
-mod tests {
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
-    use mareader_settings::FontChoice;
-
-    #[test]
-    fn typing_and_enter_picks_a_bundled_font() {
-        let face = &mareader_session::FACES[0];
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(600.0, 500.0))
-            .build_ui_state(
-                |ui, choice| super::picker(ui, "Body font", "", choice, None),
-                FontChoice::Default,
-            );
-        h.run();
-        h.get_by_role(egui::accesskit::Role::ComboBox).click();
-        h.run();
-        h.event(egui::Event::Text(face.name.into()));
-        h.run();
-        h.key_press(egui::Key::Enter);
-        h.run();
-        assert_eq!(*h.state(), FontChoice::Bundled(face.id.to_owned()));
-    }
 }

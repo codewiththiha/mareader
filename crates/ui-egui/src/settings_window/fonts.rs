@@ -4,15 +4,14 @@ use mareader_settings::{AppearanceMenuStyle, BookDesign, ColumnAlign, FontFamily
 
 use mareader_library::{BookId, Design};
 
-use super::{disclosure, divider, group, row, section, section_help, switch_row};
+use super::{
+    disclosure, divider, font_picker as picker, group, row, section, section_help, switch_row,
+};
 use crate::shared;
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::library::Action;
 use mareader_engine::scope::{Scope, Shown};
-
-mod font_picker;
-use font_picker::picker;
 
 /// The focused book's own choice, over the setting above.
 fn this_book(ui: &mut Ui, (book, own): (BookId, Option<Design>), out: &mut Commands) {

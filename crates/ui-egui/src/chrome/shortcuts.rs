@@ -1,9 +1,6 @@
 //! The keyboard shortcut cheat sheet: a modal in the middle of the window.
 
-use egui::{
-    Align, Color32, Context, CornerRadius, FontId, Frame, Id, Label, Layout, Margin, RichText,
-    ScrollArea, Stroke, Ui, vec2,
-};
+use egui::{Align, Color32, Context, FontId, Id, Label, Layout, RichText, ScrollArea, Ui, vec2};
 
 use crate::icons::Icon;
 use crate::keymap::{self, Entry, Section};
@@ -112,22 +109,18 @@ pub fn show(ctx: &Context, platform: Platform) {
 /// The title, its own key as a hint, and a close button.
 fn header(ui: &mut Ui, platform: Platform) -> bool {
     let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        ui.add(Icon::Keyboard.image(ui, 18.0).tint(t.ink));
-        let title = RichText::new("Keyboard shortcuts").size(t.text + 3.0);
-        ui.label(title.color(t.ink).strong());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let label = "Close keyboard shortcuts";
-            let shut = shared::small_icon_button(ui, Icon::Close, label).clicked();
+    crate::modal::header_bar(
+        ui,
+        Some(Icon::Keyboard),
+        "Keyboard shortcuts",
+        "Close keyboard shortcuts",
+        |ui| {
             if let Some(keys) = keymap::hint(platform, &Sent::Ui(UiCommand::ShowShortcuts)) {
                 let hint = format!("{keys} opens this anywhere");
                 ui.label(RichText::new(hint).size(t.text_small).color(t.muted));
             }
-            shut
-        })
-        .inner
-    })
-    .inner
+        },
+    )
 }
 
 /// The groups holding the query; a group named by it stays whole.
@@ -228,20 +221,7 @@ fn cap_width(ui: &Ui, keys: &str, font: &FontId) -> f32 {
 
 /// One shortcut as a key cap, a heavier edge along its foot.
 fn keycap(ui: &mut Ui, keys: &str) {
-    let t = Tokens::get(ui.ctx());
-    let cap = Frame::new()
-        .fill(t.paper)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(CornerRadius::same(5))
-        .inner_margin(Margin::symmetric(CAP_PAD as i8, 2))
-        .show(ui, |ui| {
-            let text = RichText::new(keys).size(t.text_small).color(t.ink);
-            ui.add(Label::new(text).extend());
-        });
-    let r = cap.response.rect;
-    let foot = Stroke::new(1.5, t.line);
-    ui.painter()
-        .hline(r.x_range().shrink(3.0), r.bottom() - 0.75, foot);
+    shared::keycap_pill(ui, keys, true);
 }
 
 #[cfg(test)]

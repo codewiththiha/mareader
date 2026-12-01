@@ -170,21 +170,12 @@ fn step_selection(ctx: &Context, state: &mut State, count: usize) -> Option<usiz
 }
 
 fn header(ui: &mut Ui, platform: Platform) -> bool {
-    let t = Tokens::get(ui.ctx());
-    ui.horizontal(|ui| {
-        let title = RichText::new("Command Palette").size(t.text + 2.0);
-        ui.label(title.color(t.ink).strong());
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let shut = shared::small_icon_button(ui, Icon::Close, "Close palette").clicked();
-            let show = Sent::Ui(crate::ui_command::UiCommand::ShowPalette);
-            if let Some(keys) = keymap::hint(platform, &show) {
-                keycap(ui, &keys, &t);
-            }
-            shut
-        })
-        .inner
+    crate::modal::header_bar(ui, None, "Command Palette", "Close palette", |ui| {
+        let show = Sent::Ui(crate::ui_command::UiCommand::ShowPalette);
+        if let Some(keys) = keymap::hint(platform, &show) {
+            shared::keycap_pill(ui, &keys, false);
+        }
     })
-    .inner
 }
 
 fn filter_box(ui: &mut Ui, state: &mut State) -> bool {
@@ -275,7 +266,7 @@ fn draw_entry(ui: &mut Ui, entry: &Entry, active: bool, t: &Tokens) {
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if let Some(keys) = &entry.shortcut {
-                keycap(ui, keys, t);
+                shared::keycap_pill(ui, keys, false);
             }
             if let Some(why) = entry.disabled {
                 let note = RichText::new(why).size(t.text_small).color(t.muted);
@@ -283,18 +274,6 @@ fn draw_entry(ui: &mut Ui, entry: &Entry, active: bool, t: &Tokens) {
             }
         });
     });
-}
-
-fn keycap(ui: &mut Ui, keys: &str, t: &Tokens) {
-    Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(0.5, t.line))
-        .corner_radius(CornerRadius::same(5))
-        .inner_margin(Margin::symmetric(6, 2))
-        .show(ui, |ui| {
-            let cap = RichText::new(keys).size(t.text_small - 0.5).color(t.muted);
-            ui.add(Label::new(cap).selectable(false));
-        });
 }
 
 fn footer(ui: &mut Ui, count: usize) {

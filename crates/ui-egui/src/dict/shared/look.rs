@@ -7,14 +7,14 @@ use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Margin, Popup, PopupCloseBehavior, Rect,
-    RectAlign, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType,
-    pos2, vec2,
-};
+use egui::{CursorIcon, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
 use mareader_engine::{command::Command, read_aloud::state::Offer};
 
 pub use super::sense::{Said, sense};
+pub use crate::shared::feedback::{accent_chip as chip, keycap_legend as keys, muted_chip as tag};
+pub use crate::shared::pickers::{
+    OPTION_H, picker_box as picker, picker_branch as branch, picker_option as option,
+};
 
 /// A search field: a pill whose ring lights while it has the keys.
 pub struct Field<'a> {
@@ -47,192 +47,6 @@ pub fn field(ui: &mut Ui, f: Field<'_>) -> Typed {
         field: res.response,
         cleared: res.cleared,
     }
-}
-
-/// A picker row's height.
-pub const OPTION_H: f32 = 30.0;
-
-/// One choice in a picker's list; true when picked.
-pub fn option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
-    let size = vec2(ui.available_width(), OPTION_H);
-    let (_, r) = ui.allocate_exact_size(size, Sense::click());
-    let mark = on.then_some((Icon::Check, t.accent));
-    paint_option(ui, &r, (on, r.hovered()), text, mark, t);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
-    r.clicked()
-}
-
-/// A row that opens more choices to its side, drawn like [`option`];
-/// `on` when one of them is picked.
-pub fn branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
-    let mark = Some((Icon::ChevronRight, t.muted));
-    paint_option(ui, r, (on, r.hovered()), text, mark, t);
-}
-
-/// A picker row: lit when hovered, its text accented when `on`, and
-/// `mark` at its end.
-fn paint_option(
-    ui: &mut Ui,
-    r: &Response,
-    (on, lit): (bool, bool),
-    text: &str,
-    mark: Option<(Icon, Color32)>,
-    t: &Tokens,
-) {
-    let rect = r.rect;
-    if lit {
-        ui.painter().rect_filled(rect, t.radius - 2.0, t.hover);
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
-    let ink = if on { t.accent } else { t.ink };
-    let font = if on {
-        theme::medium(t.text)
-    } else {
-        FontId::proportional(t.text)
-    };
-    let room = rect.width() - 40.0;
-    let galley = ui.painter().layout_job(cut(text, font, ink, room));
-    let at = pos2(rect.left() + 10.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(at, galley, ink);
-    if let Some((icon, tint)) = mark {
-        let tick = Rect::from_center_size(
-            pos2(rect.right() - 18.0, rect.center().y),
-            Vec2::splat(14.0),
-        );
-        icon.image(ui, 14.0).tint(tint).paint_at(ui, tick);
-    }
-}
-
-/// `text` on one line, ending in "…" past `width`.
-fn cut(text: &str, font: FontId, ink: Color32, width: f32) -> LayoutJob {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, ink);
-    job.wrap = TextWrapping::truncate_at_width(width.max(8.0));
-    job
-}
-
-/// A dropdown drawn like the field: its value, cut short, then a chevron.
-pub fn picker(
-    ui: &mut Ui,
-    (id, name): (Id, &str),
-    size: Vec2,
-    shown: &str,
-    t: &Tokens,
-    list: impl FnOnce(&mut Ui),
-) -> Response {
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let open = Popup::is_id_open(ui.ctx(), id);
-    let lit = ui
-        .ctx()
-        .animate_bool_with_time(id.with("lit"), r.hovered() || open, 0.1);
-    let fill = t.surface.lerp_to_gamma(t.hover, lit);
-    let edge = Stroke::new(
-        1.0,
-        t.line.lerp_to_gamma(t.accent, if open { 0.7 } else { 0.0 }),
-    );
-    (ui.painter()).rect(rect, t.radius, fill, edge, StrokeKind::Inside);
-    let font = FontId::proportional(t.text);
-    let room = rect.width() - 12.0 - 26.0;
-    let galley = ui.painter().layout_job(cut(shown, font, t.ink, room));
-    let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(at, galley, t.ink);
-    let chevron = if open {
-        Icon::ChevronUp
-    } else {
-        Icon::ChevronDown
-    };
-    let spot = Rect::from_center_size(
-        pos2(rect.right() - 16.0, rect.center().y),
-        Vec2::splat(14.0),
-    );
-    chevron.image(ui, 14.0).tint(t.muted).paint_at(ui, spot);
-    if r.hovered() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
-    let width = rect.width().max(160.0);
-    // A press in a side list it opened keeps it; the list closes it.
-    let at = ui.input(|i| i.pointer.interact_pos());
-    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
-    let close = match crate::side_list::owns(ui.ctx(), on) {
-        true => PopupCloseBehavior::IgnoreClicks,
-        false => PopupCloseBehavior::CloseOnClick,
-    };
-    Popup::from_toggle_button_response(&r)
-        .id(id)
-        .sense(crate::shared::POPUP_SENSE)
-        .close_behavior(close)
-        .align(RectAlign::BOTTOM_START)
-        .gap(4.0)
-        .width(width)
-        .show(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.set_min_width(width - 12.0);
-            list(ui);
-        });
-    r
-}
-
-/// Keys and what they do, centred on one line: `↑ ↓ choose · Esc clear`.
-pub fn keys(ui: &mut Ui, all: &[(&[&str], &str)], t: &Tokens) {
-    let font = FontId::proportional(t.text_small);
-    let cap_font = theme::medium(t.text_small - 1.0);
-    let lay = |s: &str, f: &FontId, c| ui.painter().layout_no_wrap(s.to_owned(), f.clone(), c);
-    // Each piece: is it a key, its text, its width, and the gap before it.
-    let mut pieces = Vec::new();
-    let mut width = 0.0;
-    for (i, (caps, what)) in all.iter().enumerate() {
-        for (k, cap) in caps.iter().enumerate() {
-            let g = lay(cap, &cap_font, t.ink);
-            let w = (g.size().x + 10.0).max(20.0);
-            let gap = match (i, k) {
-                (0, 0) => 0.0,
-                (_, 0) => 14.0,
-                _ => 3.0,
-            };
-            width += gap + w;
-            pieces.push((true, g, w, gap));
-        }
-        let g = lay(what, &font, t.muted);
-        let w = g.size().x;
-        width += 5.0 + w;
-        pieces.push((false, g, w, 5.0));
-    }
-    let row = vec2(ui.available_width(), 20.0);
-    let (rect, _) = ui.allocate_exact_size(row, Sense::hover());
-    let mut x = rect.center().x - width.min(rect.width()) / 2.0;
-    let y = rect.center().y;
-    let painter = ui.painter_at(rect);
-    for (cap, g, w, gap) in pieces {
-        x += gap;
-        if cap {
-            let r = Rect::from_min_size(pos2(x, y - 9.0), vec2(w, 18.0));
-            painter.rect(
-                r,
-                5.0,
-                t.surface,
-                Stroke::new(1.0, t.line),
-                StrokeKind::Inside,
-            );
-            // A key's lower lip, as on a keyboard.
-            let lip = Rect::from_min_max(
-                pos2(r.left() + 1.0, r.bottom() - 2.0),
-                r.max - vec2(1.0, 1.0),
-            );
-            painter.rect_filled(lip, 2.0, t.line.gamma_multiply(0.6));
-            let at = pos2(r.center().x - g.size().x / 2.0, y - g.size().y / 2.0 - 0.5);
-            painter.galley(at, g, t.ink);
-        } else {
-            painter.galley(pos2(x, y - g.size().y / 2.0), g, t.muted);
-        }
-        x += w;
-    }
-    let text: Vec<String> = all
-        .iter()
-        .map(|(caps, what)| format!("{} {what}", caps.join(" ")))
-        .collect();
-    let label = text.join(" · ");
-    let r = ui.interact(rect, ui.id().with("keys"), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &label));
 }
 
 /// A round button that says `word`, in `language`, aloud: soft, or lit
@@ -325,28 +139,6 @@ pub fn offer(ui: &mut Ui, offer: Offer, out: &mut Commands) {
     if r.on_hover_text(tip).clicked() {
         out.push(Sent::Engine(Command::RevealVoice(offer.model, offer.tag)));
     }
-}
-
-/// A small rounded tag in the accent's soft tint.
-pub fn chip(ui: &mut Ui, text: &str, t: &Tokens) -> Response {
-    let text = RichText::new(text).size(t.text_small).color(t.accent);
-    Frame::new()
-        .fill(t.accent_soft)
-        .corner_radius(CornerRadius::same(255))
-        .inner_margin(Margin::symmetric(8, 1))
-        .show(ui, |ui| ui.add(egui::Label::new(text).selectable(false)))
-        .inner
-}
-
-/// A quiet tag: the language pair, or a bridge's English word.
-pub fn tag(ui: &mut Ui, text: &str, t: &Tokens) -> Response {
-    let text = RichText::new(text).size(t.text_small).color(t.muted);
-    Frame::new()
-        .fill(t.ink.gamma_multiply(0.05))
-        .corner_radius(CornerRadius::same(255))
-        .inner_margin(Margin::symmetric(8, 1))
-        .show(ui, |ui| ui.add(egui::Label::new(text).selectable(false)))
-        .inner
 }
 
 /// A quiet icon button exactly `size`, so rows can count on its width.

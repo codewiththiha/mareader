@@ -2,8 +2,8 @@
 
 use egui::text::LayoutJob;
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Label, Layout, Margin, Rect,
-    RichText, Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align, CornerRadius, CursorIcon, FontId, Frame, Id, Label, Layout, Margin, Rect, RichText,
+    Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_cefr::Role;
 use mareader_engine::command::Command;
@@ -15,9 +15,9 @@ use mareader_workspace::PaneId;
 
 use crate::icons::Icon;
 use crate::shaped;
+use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
-use crate::{shared, vocab};
 
 pub const WIDTH: f32 = 380.0;
 pub const PAD: i8 = 14;
@@ -85,34 +85,8 @@ pub fn bubble_id(word: &str) -> Id {
     Id::new(("word-card", word))
 }
 
-/// Fill colour for a CEFR level chip, reusing the page's band palette.
-pub fn cefr_chip_fill(level: &str, dark: bool) -> Color32 {
-    let band = vocab::cefr_band(level).unwrap_or(3);
-    let base = theme::color(vocab::level_color(band));
-    if dark {
-        base.lerp_to_gamma(Color32::WHITE, 0.14)
-    } else {
-        base
-    }
-}
-
-/// Renders a coloured CEFR level chip matching the page's level tint.
-pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
-    let fill = cefr_chip_fill(level, t.dark);
-    let ink = theme::ink_on(fill);
-    let font = theme::medium(t.text_small * 0.92);
-    let galley = ui.painter().layout_no_wrap(level.to_owned(), font, ink);
-    let size = vec2(galley.size().x + 12.0, (galley.size().y + 4.0).max(18.0));
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
-    let at = pos2(
-        rect.center().x - galley.size().x * 0.5,
-        rect.center().y - galley.size().y * 0.5,
-    );
-    ui.painter().galley(at, galley, ink);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, level));
-    shared::tip(&resp, "This sense's CEFR level", None);
-}
+use crate::shared::feedback::cefr_chip_width;
+pub use crate::shared::feedback::{cefr_chip, cefr_chip_fill};
 
 /// Draws the shared header: headword + POS + close, metadata row, and tabs.
 pub fn header(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
@@ -141,15 +115,6 @@ pub fn header(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
             }
         }
     });
-}
-
-fn cefr_chip_width(ui: &Ui, level: &str, t: &Tokens) -> f32 {
-    let font = theme::medium(t.text_small * 0.92);
-    ui.painter()
-        .layout_no_wrap(level.to_owned(), font, t.ink)
-        .size()
-        .x
-        + 12.0
 }
 
 fn title_row(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
@@ -425,6 +390,7 @@ pub fn word_list_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vocab;
 
     #[test]
     fn cefr_chip_matches_page_band_colours() {

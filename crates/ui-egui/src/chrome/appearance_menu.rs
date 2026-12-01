@@ -331,13 +331,8 @@ fn fold(
     };
     let y = rect.center().y;
     let x = rect.left() + indent;
-    let chevron = if open {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    let at = Rect::from_center_size(pos2(x + 8.0, y), Vec2::splat(12.0));
-    chevron.image(ui, 12.0).tint(t.muted).paint_at(ui, at);
+    let how = ui.ctx().animate_bool_responsive(id, open);
+    crate::fold::paint_chevron_turn(ui, pos2(x + 8.0, y), how, t.muted);
     let font = FontId::proportional(t.text_small);
     let painter = ui.painter();
     let named = painter.text(

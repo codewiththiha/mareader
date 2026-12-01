@@ -97,7 +97,7 @@ The repeated work is confined to active pack frames.
 
 ### Ordinary UI animation
 
-`crates/ui-egui/src/motion.rs` turns the application's master motion setting into
+`crates/ui-egui/src/shared/motion.rs` turns the application's master motion setting into
 `Style::animation_time` and `motion::secs`. Most fades, slides, lifts and morphs
 use `Context::animate_bool_with_time` or `animate_value_with_time`, then paint
 interpolated egui geometry.

@@ -660,27 +660,13 @@ fn pane_look(r: &mut Rows<'_>, w: &mut PaneLook) {
 fn outline_colours(ui: &mut Ui, choice: &mut Swatch, custom: &mut Rgb) {
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.x = 6.0;
-    let mut srgb = [custom.0, custom.1, custom.2];
-    ui.spacing_mut().interact_size = Vec2::splat(20.0);
-    let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
-    if picker.clicked() || srgb != [custom.0, custom.1, custom.2] {
-        *custom = Rgb(srgb[0], srgb[1], srgb[2]);
+    if crate::shared::custom_color_button(ui, custom) {
         *choice = Swatch::Custom;
     }
-    crate::shared::tip(&picker, "Custom", None);
     for c in Swatch::PALETTE.into_iter().rev() {
-        let (rect, r) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
         let fill = c.rgb(*custom).map_or(t.accent, theme::color);
-        let on = *choice == c;
-        ui.painter().circle_filled(rect.center(), 9.0, fill);
-        if on {
-            ui.painter()
-                .circle_stroke(rect.center(), 10.5, Stroke::new(1.5, t.ink));
-        }
         let label = c.label();
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
-        crate::shared::tip(&r, label, None);
-        if r.clicked() {
+        if crate::shared::swatch_dot(ui, fill, *choice == c, true, label, label) {
             *choice = c;
         }
     }

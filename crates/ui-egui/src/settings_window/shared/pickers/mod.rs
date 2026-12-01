@@ -1,0 +1,288 @@
+//! Consolidated searchable pickers for Settings tabs.
+
+mod fonts;
+#[cfg(test)]
+mod tests;
+
+pub(in crate::settings_window) use fonts::font_picker;
+
+use egui::{Id, Ui};
+use mareader_settings::ReadAloudSettings;
+use mareader_speech::{Build, Model};
+
+use super::super::read_aloud::{ALL, idle_label, language_name as speech_language_name};
+use crate::shared::{self, ComboSpec};
+
+#[cfg(not(target_arch = "wasm32"))]
+const PICK_W: f32 = 240.0;
+
+/// Saved model picker for a task, or `none`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::settings_window) fn preset_picker(
+    ui: &mut Ui,
+    salt: &str,
+    presets: &[mareader_settings::ModelPreset],
+    chosen: &mut Option<mareader_settings::PresetId>,
+    none: &str,
+) {
+    let title = |id: mareader_settings::PresetId| {
+        presets
+            .iter()
+            .find(|p| p.id == id)
+            .map(mareader_settings::ModelPreset::title)
+    };
+    let shown = chosen.and_then(title).unwrap_or_else(|| none.to_owned());
+    let mut items = vec![(None, none.to_owned())];
+    items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
+    let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W);
+    let (picked, _) = shared::select_with(
+        ui,
+        salt,
+        Id::new((salt, "search")),
+        shown,
+        spec,
+        &|_| true,
+        |ui, id, name| {
+            ui.add_sized(
+                [PICK_W, 26.0],
+                egui::Button::selectable(*chosen == *id, name).truncate(),
+            )
+            .clicked()
+        },
+    );
+    if let Some(id) = picked {
+        *chosen = id;
+    }
+}
+
+/// Study writer picker with per-model request-count steppers.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::settings_window) fn cards_picker(
+    ui: &mut Ui,
+    salt: &str,
+    presets: &mut [mareader_settings::ModelPreset],
+    chosen: &mut Option<mareader_settings::PresetId>,
+    none: &str,
+) {
+    let shown = chosen
+        .and_then(|id| presets.iter().find(|p| p.id == id))
+        .map(mareader_settings::ModelPreset::title)
+        .unwrap_or_else(|| none.to_owned());
+    let mut items = vec![(None, none.to_owned())];
+    items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
+    let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W).max_height(320.0);
+    let (picked, _) = shared::select_with(
+        ui,
+        salt,
+        Id::new((salt, "search")),
+        shown,
+        spec,
+        &|_| true,
+        |ui, id, name| {
+            let Some(id) = id else {
+                return ui.selectable_label(chosen.is_none(), name).clicked();
+            };
+            let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
+                return false;
+            };
+            let mut row_picked = false;
+            ui.horizontal(|ui| {
+                let button = egui::Button::selectable(*chosen == Some(p.id), name).truncate();
+                row_picked = ui.add_sized([130.0, 26.0], button).clicked();
+                count_stepper(ui, &mut p.cards_per_request, name);
+            });
+            row_picked
+        },
+    );
+    if let Some(id) = picked {
+        *chosen = id;
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn count_stepper(ui: &mut Ui, count: &mut u8, name: &str) {
+    let max = mareader_study::mode::PER_REQUEST_MAX;
+    let less = format!("Less cards per request for {name}");
+    let more = format!("More cards per request for {name}");
+    if ui
+        .add_enabled_ui(*count > 1, |ui| {
+            shared::small_icon_button(ui, crate::icons::Icon::Minus, &less)
+        })
+        .inner
+        .clicked()
+    {
+        *count = count.saturating_sub(1).max(1);
+    }
+    ui.add_sized([20.0, 24.0], egui::Label::new(count.to_string()));
+    if ui
+        .add_enabled_ui(*count < max, |ui| {
+            shared::small_icon_button(ui, crate::icons::Icon::Plus, &more)
+        })
+        .inner
+        .clicked()
+    {
+        *count = count.saturating_add(1).min(max);
+    }
+}
+
+/// Target language picker; unsupported Apple languages are disabled.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::settings_window) fn language_picker(
+    ui: &mut Ui,
+    (salt, none): (&str, &str),
+    chosen: &mut Option<String>,
+    speaks: &dyn Fn(&str) -> Option<bool>,
+) {
+    let name = chosen.as_deref().map(|tag| {
+        if speaks(tag) == Some(false) {
+            mareader_settings::effective_language(Some(tag), None, speaks)
+                .and_then(mareader_settings::language_name)
+                .unwrap_or("No supported language")
+        } else {
+            mareader_settings::language_name(tag).unwrap_or(none)
+        }
+    });
+    let mut items = vec![(None, none.to_owned())];
+    items.extend(
+        mareader_dict::LANGUAGES
+            .iter()
+            .map(|l| (Some(l.tag.to_owned()), l.name.to_owned())),
+    );
+    let enabled = |tag: &Option<String>| tag.as_deref().is_none_or(|t| speaks(t) != Some(false));
+    let spec =
+        ComboSpec::new(&items, "Find a language", "No language matches", PICK_W).max_height(320.0);
+    let (picked, _) = shared::select_with(
+        ui,
+        salt,
+        Id::new((salt, "search")),
+        name.unwrap_or(none),
+        spec,
+        &enabled,
+        |ui, tag, name| {
+            let button = egui::Button::selectable(*chosen == *tag, name).truncate();
+            let response = ui.add_enabled(enabled(tag), button);
+            let clicked = response.clicked();
+            response.on_disabled_hover_text("Apple Intelligence doesn't write this language");
+            clicked
+        },
+    );
+    if let Some(tag) = picked {
+        *chosen = tag;
+    }
+}
+
+/// Provider picker; clears the model name when the provider changes.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::settings_window) fn provider_picker(
+    ui: &mut Ui,
+    p: &mut mareader_settings::ModelPreset,
+) {
+    use mareader_settings::Provider;
+    let before = p.provider;
+    let items: Vec<_> = Provider::ALL
+        .into_iter()
+        .filter(|q| cfg!(target_os = "macos") || *q != Provider::Apple || *q == before)
+        .map(|q| (q, q.label().to_owned()))
+        .collect();
+    let id = Id::new(("ai-provider", p.id.0));
+    let spec = ComboSpec::new(&items, "Find a provider", "No providers match", PICK_W);
+    let (picked, _) = shared::select_with(
+        ui,
+        id,
+        id.with("search"),
+        before.label(),
+        spec,
+        &|_| true,
+        |ui, q, label| {
+            ui.selectable_label(before == *q, label)
+                .on_hover_text(q.detail())
+                .clicked()
+        },
+    );
+    if let Some(q) = picked {
+        p.provider = q;
+    }
+    if p.provider != before {
+        p.model.clear();
+    }
+}
+
+/// Speech build picker for a model's initial download.
+pub(in crate::settings_window) fn build_picker(
+    ui: &mut Ui,
+    model: &'static Model,
+    on: &Build,
+) -> Option<&'static str> {
+    let items: Vec<_> = model
+        .builds
+        .iter()
+        .map(|b| {
+            let size = crate::dict::megabytes(model.bytes_with(b));
+            (b.id, format!("{} · {size}", b.name))
+        })
+        .collect();
+    let spec = ComboSpec::new(&items, "Find a build", "No builds match", 72.0).list_width(200.0);
+    let (pick, response) = shared::select_with(
+        ui,
+        ("first build", model.id),
+        Id::new(("first-build-search", model.id)),
+        on.name,
+        spec,
+        &|_| true,
+        |ui, id, name| {
+            let about = model
+                .builds
+                .iter()
+                .find(|b| b.id == *id)
+                .map_or("", |b| b.about);
+            ui.selectable_label(*id == on.id, name)
+                .on_hover_text(about)
+                .clicked()
+        },
+    );
+    let label = format!("{} build", model.name);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &label));
+    response.on_hover_text(on.about);
+    pick.filter(|id| *id != on.id)
+}
+
+pub(in crate::settings_window) fn idle_picker(ui: &mut Ui, selected: &mut u32) {
+    let items: Vec<_> = ReadAloudSettings::IDLE_MIN
+        .into_iter()
+        .map(|n| (n, idle_label(n)))
+        .collect();
+    shared::select(
+        ui,
+        Id::new("model-idle"),
+        idle_label(*selected),
+        150.0,
+        selected,
+        &items,
+    );
+}
+
+pub(in crate::settings_window) fn read_aloud_language_picker(
+    ui: &mut Ui,
+    engine: &str,
+    languages: &[String],
+    selected: &mut String,
+) {
+    let shown = match selected.as_str() {
+        ALL => "All languages".to_owned(),
+        tag => speech_language_name(tag),
+    };
+    let mut items = vec![(ALL.to_owned(), "All languages".to_owned())];
+    items.extend(
+        languages
+            .iter()
+            .map(|tag| (tag.clone(), speech_language_name(tag))),
+    );
+    shared::select(
+        ui,
+        Id::new(("read-aloud-language", engine)),
+        shown,
+        180.0,
+        selected,
+        &items,
+    );
+}

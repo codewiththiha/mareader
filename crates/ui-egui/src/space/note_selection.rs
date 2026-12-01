@@ -9,7 +9,7 @@ use super::shared::selection::{
     BarPick, MenuPick, MultiSelect, selection_menu, selection_toolbar, two_step_delete_dialog,
 };
 use crate::icons::Icon;
-use crate::modal::{self, Dialog};
+use crate::modal::ConfirmAlert;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
 
@@ -172,33 +172,17 @@ fn show_in_book(
     t: &Tokens,
     out: &mut Commands,
 ) -> bool {
-    let mut show = false;
-    let mut cancel = false;
-    let dialog = Dialog::new("space-show-note-in-book").show(ctx, |ui| {
-        ui.set_width((ctx.content_rect().width() - 64.0).clamp(180.0, 390.0));
-        modal::heading(
-            ui,
-            Some((Icon::Book, t.accent)),
-            "Show in book?",
-            Some("Open this saved item at its place in the book."),
-            t,
-        );
-        ui.add_space(12.0);
-        modal::buttons(ui, |ui| {
-            show = modal::primary(ui, "Show in book", t.accent, t).clicked();
-            cancel = modal::quiet(ui, "Cancel", t).clicked();
-        });
-    });
-    if dialog.should_close() {
-        cancel = true;
-    }
-    if show {
+    let choice = ConfirmAlert::new("space-show-note-in-book", "Show in book?", "Show in book")
+        .mark(Icon::Book, t.accent)
+        .message("Open this saved item at its place in the book.")
+        .show(ctx);
+    if choice == Some(true) {
         out.push(Sent::Ui(match item {
             Item::Mark(mark) => UiCommand::OpenSpaceNote { book, mark },
             Item::Ai(id) => UiCommand::OpenSpaceAi { book, id },
         }));
     }
-    show || cancel
+    choice.is_some()
 }
 
 #[cfg(test)]

@@ -17,7 +17,6 @@ use super::{
     card_grid::{self, GAP},
     look,
     note_selection::{Item, Selection},
-    top,
 };
 use crate::icons::Icon;
 use crate::shared;
@@ -71,7 +70,7 @@ pub(super) fn controls(
                 view.counts[filter.kept as usize]
             );
             let width = (ui.available_width() - 178.0).clamp(112.0, 250.0);
-            let response = crate::dropdown::select(
+            let response = shared::select(
                 ui,
                 egui::Id::new("space-notes-filter"),
                 selected.clone(),
@@ -86,12 +85,12 @@ pub(super) fn controls(
         });
     } else if ui.available_width() < 700.0 {
         ui.horizontal(|ui| {
-            top::tab_row(ui, &items, &mut filter.kept, t);
+            shared::underline_tabs(ui, &items, &mut filter.kept, t);
             view_toggle(ui, cards_mode);
         });
     } else {
         ui.horizontal(|ui| {
-            top::tab_row(ui, &items, &mut filter.kept, t);
+            shared::underline_tabs(ui, &items, &mut filter.kept, t);
             view_toggle(ui, cards_mode);
         });
     }

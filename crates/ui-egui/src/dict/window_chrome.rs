@@ -252,50 +252,7 @@ fn header(ui: &mut Ui, head: Rect, folded: bool, n: &Named<'_>, t: &Tokens, out:
 
 /// The eight resize bands; returns (any_released, any_dragging).
 fn edges(ui: &Ui, r: Rect, rect: &mut Rect) -> (bool, bool) {
-    let mut released = false;
-    let mut dragging = false;
-    let sides = [
-        (-1, 0),
-        (1, 0),
-        (0, -1),
-        (0, 1),
-        (-1, -1),
-        (1, -1),
-        (-1, 1),
-        (1, 1),
-    ];
-    for (i, (dx, dy)) in sides.into_iter().enumerate() {
-        let zone = band(r, dx, dy);
-        let resp = ui.interact(zone, Id::new(("dict-window-edge", i)), Sense::drag());
-        if resp.hovered() || resp.dragged() {
-            ui.ctx().set_cursor_icon(cursor(dx, dy));
-        }
-        if resp.dragged() {
-            *rect = stretch(*rect, dx, dy, resp.drag_delta());
-            dragging = true;
-        }
-        released |= resp.drag_stopped();
-    }
-    (released, dragging)
-}
-
-/// The strip inside `r` along the sides `dx` and `dy` name.
-fn band(r: Rect, dx: i8, dy: i8) -> Rect {
-    let span = |d: i8, lo: f32, hi: f32| match d {
-        -1 => (lo, lo + GRIP),
-        1 => (hi - GRIP, hi),
-        _ => (lo + GRIP, hi - GRIP),
-    };
-    let (x0, x1) = span(dx, r.left(), r.right());
-    let (y0, y1) = span(dy, r.top(), r.bottom());
-    Rect::from_min_max(pos2(x0, y0), pos2(x1, y1))
-}
-
-fn cursor(dx: i8, dy: i8) -> CursorIcon {
-    match (dx, dy) {
-        (-1, -1) | (1, 1) => CursorIcon::ResizeNwSe,
-        (1, -1) | (-1, 1) => CursorIcon::ResizeNeSw,
-        (_, 0) => CursorIcon::ResizeHorizontal,
-        _ => CursorIcon::ResizeVertical,
-    }
+    crate::resize::rect_edges(ui, "dict-window-edge", r, GRIP, |dx, dy, delta| {
+        *rect = stretch(*rect, dx, dy, delta);
+    })
 }

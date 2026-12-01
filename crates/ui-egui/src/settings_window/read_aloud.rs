@@ -3,7 +3,8 @@
 use super::downloads::muted;
 use super::voice_model::buttons;
 use super::{
-    ROW_H, divider, fold_row, group, note, pick_row, row, section, section_help, switch_row,
+    ROW_H, build_picker as build_pick, divider, fold_row, group, idle_picker, note, pick_row,
+    read_aloud_language_picker, row, section, section_help, switch_row,
 };
 use crate::icons::Icon;
 use crate::platform::Platform;
@@ -17,9 +18,6 @@ use mareader_engine::read_aloud::booth::Booth;
 use mareader_engine::settings::Tab;
 use mareader_settings::{Highlight, Player, ReadAloudSettings, Skip};
 use mareader_speech::{Item, Model, Shelf, Stage, Voice};
-
-mod pickers;
-use pickers::build_pick;
 
 /// What the tab shows besides settings: voices, models, the keys.
 pub struct Voices<'a> {
@@ -35,7 +33,7 @@ pub struct Voices<'a> {
 
 const VOICE_H: f32 = 34.0;
 /// The language filter's pick for every language.
-const ALL: &str = "";
+pub(in crate::settings_window) const ALL: &str = "";
 
 pub fn tab(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Commands) {
     // Keep dependent sections on the loaded engine until booth switches.
@@ -207,7 +205,7 @@ fn memory(ui: &mut Ui, shown: &str, s: &mut ReadAloudSettings, shelf: &Shelf) {
         divider(ui);
         let hint = "Counted from when reading pauses or stops";
         row(ui, "Keep a model loaded", hint, |ui| {
-            pickers::idle(ui, &mut s.model_idle_min);
+            idle_picker(ui, &mut s.model_idle_min);
         });
         divider(ui);
         row(ui, "In memory now", "", |ui| {
@@ -245,7 +243,7 @@ fn memory_label(mb: u32, rate: Option<u32>) -> String {
     format!("{mb} MB · about {time}")
 }
 
-fn idle_label(minutes: u32) -> String {
+pub(in crate::settings_window) fn idle_label(minutes: u32) -> String {
     match minutes {
         0 => "While reading".to_owned(),
         1 => "For 1 minute".to_owned(),
@@ -321,7 +319,7 @@ fn language_filter(ui: &mut Ui, engine: &str, voices: &[Voice], picked: Option<&
         "Language",
         "Shows only voices for this language",
         |ui| {
-            pickers::language(ui, engine, &languages, &mut language);
+            read_aloud_language_picker(ui, engine, &languages, &mut language);
         },
     );
     ui.data_mut(|d| d.insert_temp(id, language.clone()));
@@ -605,7 +603,7 @@ fn primary(tag: &str) -> String {
 }
 
 /// A primary tag's English name, else the tag itself.
-fn language_name(tag: &str) -> String {
+pub(in crate::settings_window) fn language_name(tag: &str) -> String {
     let named = LANGUAGES.iter().find(|l| primary(l.tag) == tag);
     match named {
         // Both Chinese scripts share the one spoken name.

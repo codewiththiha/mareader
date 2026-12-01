@@ -12,55 +12,29 @@ pub mod activity;
 pub mod ai;
 pub mod ai_said;
 pub mod app;
-pub mod appearance_menu;
-pub mod backdrop;
-pub mod bookmarks;
-pub mod bubble;
-pub mod checkbox;
-pub mod chrome_clearance;
-pub mod control;
-pub mod crossfade;
+pub mod chrome;
 pub mod dial_deck;
 pub mod dict;
 pub mod documents;
-pub mod dropdown;
 pub mod files;
 pub mod find_bar;
-pub mod floating_label;
 pub mod focus;
-pub mod fold;
-pub mod footnote;
 pub mod glow;
 pub mod gpu;
-pub mod help_dot;
-pub mod hover_guard;
 pub mod icons;
-pub mod image_viewer;
 pub mod import;
-pub mod input_field;
-pub mod keymap;
-pub mod language_menu;
 pub mod layout;
 pub mod library;
 pub mod library_panel;
-pub mod lift;
-pub mod loading_mark;
-pub mod machine_fonts;
 pub mod modal;
-pub mod motion;
 pub mod notes_panel;
-pub mod outline_panel;
 pub mod page_ai;
 pub mod page_bar;
 pub mod pages;
-pub mod palette;
 pub mod panes;
-pub mod park;
 pub mod pdf_view;
-pub mod platform;
-pub(crate) mod preset_cards;
-pub mod reach;
 pub mod read_aloud;
+pub mod reading;
 pub mod resize;
 pub mod scripts;
 pub mod search;
@@ -68,32 +42,37 @@ pub mod selection;
 pub mod settings_window;
 pub mod shaped;
 pub mod shared;
-pub mod shortcuts;
-pub mod side_list;
 pub mod sidebar;
-pub mod sight;
 pub mod skill_card;
 pub mod skill_menu;
-mod skill_outline;
 pub mod sounds;
 pub mod space;
 pub mod study;
 pub mod study_mode;
-pub mod tab_bar;
 pub mod theme;
 pub mod thumbnails;
 pub mod titlebar;
 pub mod toast;
 pub mod ui_command;
-pub mod update_modal;
-pub mod view_menu;
-pub mod vocab;
-pub mod word_card;
 pub mod word_list;
 pub mod z_order;
 pub mod zoom;
 
+pub(crate) mod preset_cards;
+mod skill_outline;
+
 pub use app::MareaderApp;
+pub use chrome::{
+    appearance_menu, chrome_clearance, keymap, language_menu, machine_fonts, palette, park,
+    platform, shortcuts, update_modal, view_menu,
+};
+pub use reading::{
+    bookmarks, bubble, footnote, image_viewer, outline_panel, reach, sight, vocab, word_card,
+};
+pub use shared::{
+    backdrop, checkbox, control, crossfade, dropdown, floating_label, fold, help_dot, hover_guard,
+    input_field, lift, loading_mark, motion, side_list, tab_bar,
+};
 
 /// Answers a background worker's wake with a frame from `ctx`.
 pub(crate) fn wake(ctx: &egui::Context) -> mareader_engine::session::Waker {

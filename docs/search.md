@@ -93,7 +93,7 @@ in modals. egui moves focus and fakes clicks but draws no ring, so
   while the ring is in it, and so does the floating sidebar. mareader's
   bar stayed hidden, so Tab reached buttons no one could see.
 - **The page.** Links, marks, and shaded words when a click explains them,
-  become Tab stops in reading order (`crates/ui-egui/src/reach.rs`). Only what
+  become Tab stops in reading order (`crates/ui-egui/src/reading/reach.rs`). Only what
   shows whole, clear of the bars Tab brings up, takes part, so Tab never
   scrolls the page or lands under a bar. Enter or Space
   does what a click there does. They are focus-only widgets, so clicks,

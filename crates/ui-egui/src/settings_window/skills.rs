@@ -6,8 +6,8 @@
 use egui::{Align, Layout, RichText, Ui, vec2};
 use mareader_settings::{AiSettings, CustomSkill, PageTask, Skill, SkillId, Skills, TaskId};
 
-use super::ai::{model_row, no_models, preset_picker};
-use super::{ROW_H, divider, group, note, row, section, switch_row};
+use super::ai::{model_row, no_models};
+use super::{ROW_H, divider, group, note, preset_picker, row, section, switch_row};
 use crate::icons::Icon;
 use crate::input_field::{input, input_multiline};
 use crate::shared;

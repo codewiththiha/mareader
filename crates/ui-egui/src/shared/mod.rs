@@ -1,35 +1,61 @@
-//! Shared egui controls, menus, popovers, and surface helpers.
+//! Shared egui controls, menus, popovers, feedback badges, and surface helpers.
 
+pub mod backdrop;
 pub mod buttons;
+pub mod cascade;
+pub mod checkbox;
 pub mod chrome;
+pub mod control;
+pub mod crossfade;
+pub mod dropdown;
+pub mod feedback;
+pub mod floating_label;
+pub mod fold;
 pub mod forms;
+pub mod help_dot;
+pub mod hover_guard;
+pub mod input_field;
+pub mod lift;
+pub mod loading_mark;
 pub mod menus;
+pub mod motion;
+pub mod pickers;
 pub mod popovers;
 pub mod scroll;
 pub mod segmented;
+pub mod selection;
+pub mod side_list;
+pub mod tab_bar;
 pub mod text;
 
-pub use crate::checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
-pub use crate::input_field::{InputField, InputResponse, input, input_multiline};
-pub use crate::tab_bar::tab_bar;
-pub use crate::{
-    dropdown, floating_label, help_dot, icons, lift, loading_mark, modal, motion, resize, theme,
-};
+pub use crate::{icons, modal, resize, theme};
 
 pub use buttons::{
-    icon_button, icon_button_keyed, icon_button_tagged, labelled, name, paint_keycap,
-    primary_button, small_icon_button, tip,
+    icon_button, icon_button_keyed, icon_button_tagged, labelled, name, primary_button,
+    small_icon_button, tip,
 };
+pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};
+pub use feedback::{
+    accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
+    keycap_legend, keycap_pill, muted_chip, paint_keycap, pill_tag, swatch_dot,
+};
 pub use forms::{choices, combo, stepper, switch};
+pub use input_field::{InputField, InputResponse, input, input_multiline};
 pub use menus::{
     menu_check_row, menu_note, menu_row, menu_row_chevron, menu_row_danger, menu_row_tag,
     menu_rule, menu_section, menu_switch, menu_switch_keyed,
+};
+pub use pickers::{
+    ComboSpec, OPTION_H, picker_box, picker_branch, picker_option, select, select_with,
 };
 pub use popovers::{
     GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, close_on_key, context_menu,
     context_menu_sized, menu_style, submenu_row,
 };
 pub use scroll::{edge_fade_shapes, scroll_fades, vertical_fade_mesh};
-pub use segmented::{segments, segments_of, segments_width};
+pub use segmented::{
+    segments, segments_of, segments_width, tab_bar, tab_bar_badged, underline_tabs,
+};
+pub use selection::MultiSelect;
 pub use text::{elided, one_line, wrap_elided};

@@ -3,7 +3,7 @@
 use super::model_picker::model_row;
 use super::provider_card::{add_key, provider_address};
 use super::study::count_row;
-use super::{divider, group, note, row, section, section_help};
+use super::{divider, group, note, provider_picker, row, section, section_help};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
@@ -15,10 +15,8 @@ use mareader_settings::{AiSettings, ModelPreset, PageTask, PresetId, Provider, S
 use mareader_study::Failure;
 
 mod jobs;
-mod provider_picker;
 
 pub(super) const FIELD_W: f32 = 260.0;
-const PICK_W: f32 = 240.0;
 
 /// What the running service adds to the settings.
 pub struct Live<'a> {
@@ -632,7 +630,7 @@ fn fields(ui: &mut Ui, p: &mut ModelPreset, board: Option<&Board>, out: &mut Com
         input.width(FIELD_W).compact().show(ui);
     });
     divider(ui);
-    row(ui, "Provider", "", |ui| provider_picker::show(ui, p));
+    row(ui, "Provider", "", |ui| provider_picker(ui, p));
     if p.provider.server() {
         divider(ui);
         model_row(ui, p, board, out);

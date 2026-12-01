@@ -1,10 +1,10 @@
 //! Removal's alert: one line of meaning, then Remove.
 
-use egui::{Context, Id, Key};
+use egui::{Context, Id};
 use mareader_library::{BookId, Library, LinkId, Receipt, Removing, ShelfId};
 
 use crate::icons::Icon;
-use crate::modal::{self, Dialog};
+use crate::modal::{self, ConfirmAlert};
 use crate::theme::Tokens;
 use mareader_engine::library::listed;
 use mareader_engine::library::{Action, BookAction};
@@ -37,18 +37,22 @@ pub(super) fn show(
     let (books, shelves, _) = asked;
     let going = model.removing(books, shelves, on.cascade);
     let receipt = model.receipt(&going.books);
-    let mut act = None;
-    let modal = Dialog::new(key.with("modal")).show(ctx, |ui| {
-        let width = WIDTH.min(ui.ctx().content_rect().width() - 64.0);
-        ui.set_width(width.max(200.0));
-        ui.spacing_mut().item_spacing.y = 12.0;
-        let mut message = message(asked, &going, &receipt);
-        if missing {
-            let warning = "These books are removed from the library and every shelf.";
-            message = Some(format!("{} {warning}", message.unwrap_or_default()));
-        }
-        let mark = Some((Icon::Remove, t.danger));
-        modal::heading(ui, mark, &title(model, asked), message.as_deref(), t);
+    let mut msg = message(asked, &going, &receipt);
+    if missing {
+        let warning = "These books are removed from the library and every shelf.";
+        msg = Some(format!("{} {warning}", msg.unwrap_or_default()));
+    }
+    let data = receipt.has_data();
+    let heading_title = title(model, asked);
+    let mut alert = ConfirmAlert::new(key.with("modal"), &heading_title, "Remove")
+        .width(WIDTH)
+        .mark(Icon::Remove, t.danger)
+        .destructive(true)
+        .enter_confirms(true);
+    if let Some(m) = msg.as_deref() {
+        alert = alert.message(m);
+    }
+    let choice = alert.show_with(ctx, |ui, confirm_label| {
         if going.inside_books + going.inside_shelves > 0 {
             let note = inside(&going, on.cascade);
             modal::switch_card(
@@ -60,7 +64,6 @@ pub(super) fn show(
                 t,
             );
         }
-        let data = receipt.has_data();
         if data {
             let note = match (on.forget, going.books.len()) {
                 (true, _) => "Erased for good. This can't be undone.",
@@ -70,24 +73,16 @@ pub(super) fn show(
             let label = "Erase highlights, AI answers and reading position";
             modal::switch_card(ui, &mut on.forget, label, note, Some(t.danger), t);
         }
-        let erase = data && on.forget;
-        ui.horizontal(|ui| {
-            modal::buttons(ui, |ui| {
-                let label = if erase { "Erase & remove" } else { "Remove" };
-                let free = ui.ctx().memory(|m| m.focused().is_none());
-                let enter = free && ui.input(|i| i.key_pressed(Key::Enter));
-                if modal::primary(ui, label, t.danger, t).clicked() || enter {
-                    act = Some(remove(asked, missing, on.cascade, erase));
-                }
-                if modal::quiet(ui, "Cancel", t).clicked() {
-                    act = Some(Action::CloseSheet);
-                }
-            });
-        });
+        if data && on.forget {
+            *confirm_label = "Erase & remove".to_owned();
+        }
     });
-    if act.is_none() && modal.should_close() {
-        act = Some(Action::CloseSheet);
-    }
+    let erase = data && on.forget;
+    let act = match choice {
+        Some(true) => Some(remove(asked, missing, on.cascade, erase)),
+        Some(false) => Some(Action::CloseSheet),
+        None => None,
+    };
     match act {
         Some(_) => ctx.data_mut(|d| d.remove::<Switches>(key)),
         None => ctx.data_mut(|d| {

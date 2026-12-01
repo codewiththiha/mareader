@@ -1,8 +1,8 @@
 //! The one modal: a centred card over a dimmed window, and its parts.
 
 use egui::{
-    Align, Button, Color32, Context, Frame, Id, Label, Layout, Margin, Modal, ModalResponse, Rect,
-    RichText, Stroke, Ui, pos2, vec2,
+    Align, Button, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modal, ModalResponse,
+    Rect, RichText, Stroke, Ui, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -52,6 +52,126 @@ impl Dialog {
             .backdrop_color(backdrop(&t))
             .show(ctx, add)
     }
+}
+
+/// Shared confirmation alert builder over [`Dialog`].
+pub struct ConfirmAlert<'a> {
+    id: Id,
+    width: f32,
+    mark: Option<(Icon, Color32)>,
+    title: &'a str,
+    message: Option<&'a str>,
+    confirm_label: &'a str,
+    cancel_label: &'a str,
+    destructive: bool,
+    enter_confirms: bool,
+}
+
+impl<'a> ConfirmAlert<'a> {
+    pub fn new(id: impl egui::AsId, title: &'a str, confirm_label: &'a str) -> Self {
+        Self {
+            id: Id::new(id),
+            width: 390.0,
+            mark: None,
+            title,
+            message: None,
+            confirm_label,
+            cancel_label: "Cancel",
+            destructive: false,
+            enter_confirms: false,
+        }
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn mark(mut self, icon: Icon, tint: Color32) -> Self {
+        self.mark = Some((icon, tint));
+        self
+    }
+
+    pub fn message(mut self, message: &'a str) -> Self {
+        self.message = Some(message);
+        self
+    }
+
+    pub fn cancel_label(mut self, label: &'a str) -> Self {
+        self.cancel_label = label;
+        self
+    }
+
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        self.destructive = destructive;
+        self
+    }
+
+    pub fn enter_confirms(mut self, enter_confirms: bool) -> Self {
+        self.enter_confirms = enter_confirms;
+        self
+    }
+
+    /// Shows the alert; `Some(true)` confirms and `Some(false)` cancels.
+    pub fn show(self, ctx: &Context) -> Option<bool> {
+        self.show_with(ctx, |_, _| {})
+    }
+
+    /// Shows the alert with extra body content and a mutable confirm label.
+    pub fn show_with(self, ctx: &Context, body: impl FnOnce(&mut Ui, &mut String)) -> Option<bool> {
+        let t = Tokens::get(ctx);
+        let mut choice = None;
+        let mut label = self.confirm_label.to_owned();
+        let shown = Dialog::new(self.id).show(ctx, |ui| {
+            let max_w = (ctx.content_rect().width() - 64.0).clamp(180.0, self.width);
+            ui.set_width(max_w);
+            ui.spacing_mut().item_spacing.y = 10.0;
+            heading(ui, self.mark, self.title, self.message, &t);
+            body(ui, &mut label);
+            ui.add_space(2.0);
+            let fill = if self.destructive { t.danger } else { t.accent };
+            let enter = self.enter_confirms
+                && ui.ctx().memory(|m| m.focused().is_none())
+                && ui.input(|i| i.key_pressed(Key::Enter));
+            buttons(ui, |ui| {
+                if primary(ui, &label, fill, &t).clicked() || enter {
+                    choice = Some(true);
+                }
+                if quiet(ui, self.cancel_label, &t).clicked() {
+                    choice = Some(false);
+                }
+            });
+        });
+        if choice.is_none() && shown.should_close() {
+            choice = Some(false);
+        }
+        choice
+    }
+}
+
+/// Modal header with optional icon, strong title, trailing UI, and Close.
+pub fn header_bar(
+    ui: &mut Ui,
+    icon: Option<Icon>,
+    title_text: &str,
+    close_label: &str,
+    trailing: impl FnOnce(&mut Ui),
+) -> bool {
+    let t = Tokens::get(ui.ctx());
+    ui.horizontal(|ui| {
+        if let Some(icon) = icon {
+            ui.add(icon.image(ui, 18.0).tint(t.ink));
+        }
+        let head = RichText::new(title_text).size(t.text + 2.5);
+        ui.label(head.color(t.ink).strong());
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let shut = shared::small_icon_button(ui, Icon::Close, close_label).clicked();
+            trailing(ui);
+            shut
+        })
+        .inner
+    })
+    .inner
 }
 
 /// Dim enough to set the card apart, light enough to keep the place.

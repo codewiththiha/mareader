@@ -22,7 +22,7 @@ pub(super) fn pick(
             (Some(p.name.clone()), format!("{}{star}", p.name))
         })
         .collect();
-    let response = crate::dropdown::select(
+    let response = crate::shared::select(
         ui,
         egui::Id::new("word-list-preset"),
         shown,

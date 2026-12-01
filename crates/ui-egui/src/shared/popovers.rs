@@ -6,6 +6,7 @@ use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
 use crate::theme::Tokens;
 
+use super::cascade;
 use super::menus::{paint_menu_row_bg, paint_menu_row_lead};
 
 /// A popup's own frame: clicks stay in it, but Tab skips it for its rows.
@@ -99,13 +100,6 @@ fn context_menu_inner(
     });
 }
 
-#[derive(Clone, Copy, Default)]
-struct SubMenu {
-    over: Option<f64>,
-    pinned: bool,
-    pass: u64,
-}
-
 /// Submenu trigger painted on the shared menu grid with a right chevron.
 pub fn submenu_row(
     ui: &mut Ui,
@@ -164,7 +158,6 @@ pub(super) fn submenu_chosen(ctx: &egui::Context) {
 }
 
 fn submenu_side(ui: &mut Ui, sub_id: egui::Id, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
-    crate::z_order::register_popup(ui.ctx(), ui.layer_id());
     let click_id = sub_id.with("child-clicked");
     let scope_id = egui::Id::new("active-submenu-click");
     ui.data_mut(|d| {
@@ -185,68 +178,27 @@ fn submenu_with(
     add: impl FnOnce(&mut Ui),
     paint: impl FnOnce(&mut Ui, &Response, bool),
 ) -> Response {
-    const GRACE: f64 = 0.24;
-    let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
     let (_rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    ui.data_mut(|d| d.insert_temp(resp.id.with("submenu-trigger"), true));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let sub_id = resp.id.with("submenu-popup");
-    let mut state = ui
-        .data_mut(|d| d.get_temp::<SubMenu>(sub_id))
-        .unwrap_or_default();
-    let fresh = SubMenu {
-        pass,
-        ..SubMenu::default()
+    let spec = cascade::Spec {
+        id: sub_id,
+        popup_id: sub_id,
+        width: sub_width,
+        parent: None,
+        enter_opens: true,
+        hold_open: false,
     };
-    if state.pass == 0 || state.pass + 1 < pass {
-        state = fresh;
-    } else {
-        state.pass = pass;
+    let outcome = cascade::show(
+        ui,
+        &resp,
+        spec,
+        |ui| submenu_side(ui, sub_id, sub_width, add),
+        |&chosen| chosen,
+    );
+    if outcome.inner == Some(true) {
+        ui.close();
     }
-    if resp.contains_pointer() {
-        state.over = Some(now);
-    }
-    let open_key = resp.has_focus()
-        && ui.input(|i| {
-            i.key_pressed(egui::Key::ArrowRight)
-                || i.key_pressed(egui::Key::Enter)
-                || i.key_pressed(egui::Key::Space)
-        });
-    if resp.clicked() || open_key {
-        state.pinned = !state.pinned || open_key;
-    }
-    let open = state.pinned || state.over.is_some_and(|t0| now - t0 < GRACE);
-    let shown = egui::Popup::from_response(&resp)
-        .id(sub_id)
-        .open(open)
-        .sense(POPUP_SENSE)
-        .align(egui::RectAlign::RIGHT_START)
-        .gap(4.0)
-        .width(sub_width)
-        .show(|ui| submenu_side(ui, sub_id, sub_width, add));
-    let (pos, any_pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
-    let inside = shown.as_ref().is_some_and(|s| {
-        s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
-    });
-    if inside {
-        state.over = Some(now);
-    }
-    let chosen = shown.as_ref().is_some_and(|s| s.inner);
-    let pressed_away = any_pressed && !inside && !resp.contains_pointer();
-    let escape = open && ui.input(|i| i.key_pressed(egui::Key::Escape));
-    if chosen || pressed_away || escape {
-        state = fresh;
-        if chosen {
-            ui.close();
-        }
-    }
-    if let Some(t0) = state.over {
-        let left = GRACE - (now - t0);
-        if !state.pinned && left > 0.0 {
-            ui.ctx().request_repaint_after_secs(left as f32);
-        }
-    }
-    ui.data_mut(|d| d.insert_temp(sub_id, state));
-    paint(ui, &resp, open && shown.is_some());
+    paint(ui, &resp, outcome.open);
     resp
 }
