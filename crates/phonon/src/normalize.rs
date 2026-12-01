@@ -14,6 +14,7 @@ const DOT: &str = "dot";
 const UNDERSCORE: &str = "underscore";
 
 /// `text` as English the model reads well.
+#[allow(clippy::cognitive_complexity)]
 pub fn normalize(input: &str) -> String {
     let mut res = Appender::default();
     let mut chars = input.chars().peekable();

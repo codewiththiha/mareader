@@ -11,11 +11,13 @@ and gets a line here in the same commit:
   feature, composing strictly downward onto `crate::shared` (never imported
   sideways by sibling features; promote to `crate::shared` on the second feature
   caller).
-- **Test fixtures & harnesses:** unit-test fixtures live in `src/test_support.rs`
-  (or `testing::ui_harness` for headless egui widgets), integration fixtures in
-  `tests/common/mod.rs` or `tests/support/mod.rs` under single-binary
-  `autotests = false` (`tests/main.rs`) suites, and unit tests in inline `mod
-  tests` (`<= 150` lines) or `<mod>/tests.rs` (never `*_tests.rs`).
+- **Test fixtures & harnesses:** keep a module's unit tests inline in
+  `#[cfg(test)] mod tests` inside that `.rs` file (never split across inline and
+  external files, and never `*_tests.rs`); put unit-test helpers in
+  `src/test_support.rs` (or `testing::ui_harness` for headless egui widgets) and
+  public-API integration fixtures in `tests/common/mod.rs` or
+  `tests/support/mod.rs` under single-binary `autotests = false`
+  (`tests/main.rs`) suites.
 
 | Name | Path | Contract |
 | --- | --- | --- |
@@ -93,4 +95,4 @@ and gets a line here in the same commit:
 | activity::stack | `crates/ui-egui/src/activity/stack.rs` | Draws one corner stack from its lines and says which button was pressed; `toast_lift` says how far toasts rise to clear the stacks. |
 | activity::ring | `crates/ui-egui/src/activity/ring.rs` | The stack's ring in each look (queued, busy with a share, done, failed), eased and pulsing. |
 | page_ai::Ledger::gone | `crates/engine/src/page_ai/ledger.rs` | How a page run, a pane's groups or a continuous run ended when stopped or failed (`note_gone`, the last 32). |
-| test layout & dedup | `tools/shape_check.py`; `xtask/src/trapped.rs` | Unit tests live in inline `#[cfg(test)] mod tests` (`<= 150` lines) or child `tests.rs` / `tests/` modules (`*_tests.rs` is rejected by `cargo xtask trapped`); `shape_check.py --dups` enforces zero duplicate 5+-line function bodies across production and test code. |
+| test layout & dedup | `clippy.toml`; `tools/shape_check.py`; `xtask/src/trapped.rs` | Unit tests stay inline in `#[cfg(test)] mod tests` inside their owning `.rs` file (`*_tests.rs` and multi-binary `tests/` crates are rejected by `cargo xtask trapped`); `clippy` enforces `cognitive_complexity` and `too_many_arguments`, and `shape_check.py --dups` enforces zero duplicate 5+-line function bodies across production and test code. |

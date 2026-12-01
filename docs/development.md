@@ -52,7 +52,7 @@ cargo xtask assets                          # ATTRIBUTION.toml verification
 cargo xtask unsafe                          # audited unsafe allowlist check
 cargo xtask comments                        # comment rule on changed files
 cargo xtask ci                              # full workspace verification sweep
-python3 tools/shape_check.py --dups         # file/function size & duplicate checks
+python3 tools/shape_check.py --dups         # duplicate function body check across prod & tests
 python3 tools/commit_check.py --install     # install commit-msg length hook (once per clone)
 python3 tools/ci.py mode                    # detect local, cache or ci verification mode
 python3 tools/ci.py watch                   # quick CI verdict on pushed branch head
@@ -78,14 +78,14 @@ python3 tools/ci.py final                   # full CI matrix on branch head
    reuse), `modal::{Dialog, ConfirmAlert}`, and domain folders (`chrome/`,
    `reading/` or the feature directory) instead of adding standalone widgets or
    loose files at `crates/ui-egui/src/` root.
-4. **Write tests first:** unit tests against `engine::Session` (no window),
-   headless CLI scripts where end-to-end workflows apply, and `egui_kittest`
+4. **Write tests first:** unit tests inline in `#[cfg(test)] mod tests` inside
+   the owning `.rs` file (never `*_tests.rs` or line-cap splits), headless CLI
+   scripts where end-to-end workflows apply, and `egui_kittest` integration
    tests in `crates/ui-egui/tests/` (`autotests = false` single-binary suite in
-   `tests/main.rs`) or component tests via `testing::ui_harness`. Keep unit
-   tests inline up to 150 lines or in `<mod>/tests.rs` / `<mod>/tests/<topic>.rs`
-   under 500 lines (never `*_tests.rs`), and share fixtures via `tests/common`,
-   `tests/support` or `src/test_support.rs` (`python3 tools/shape_check.py --dups`
-   enforces zero duplicate 5+-line bodies across production and test code).
+   `tests/main.rs`) or component tests via `testing::ui_harness`. Share
+   fixtures via `tests/common`, `tests/support` or `src/test_support.rs`
+   (`python3 tools/shape_check.py --dups` enforces zero duplicate 5+-line
+   bodies across production and test code).
 5. **Update `parity/mareader-features.toml`** with the test evidence and
    `command = "<id>"` (or `ui_only = true`), plus `docs/design.md` or
    `docs/architecture.md` when visuals or boundaries change.

@@ -112,8 +112,10 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 unsafe_code = "deny"
 
 [workspace.lints.clippy]
+cognitive_complexity = "warn"
 dbg_macro = "warn"
 todo = "warn"
+too_many_arguments = "warn"
 
 [profile.dev.package."*"]
 opt-level = 2

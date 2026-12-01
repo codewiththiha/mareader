@@ -229,9 +229,9 @@ the AI Dictionary's until picked.
 
 ## Tests and shots
 
-- `crates/assist/src/page/tests.rs`: placeholders kept, dropped and
+- `crates/assist/src/page.rs`: placeholders kept, dropped and
   invented; answers read leniently; PDF clean-up.
-- `crates/engine/src/page_ai/extract/tests.rs`: a page's text and blocks.
+- `crates/engine/src/page_ai/extract.rs`: a page's text and blocks.
 - `crates/ui-egui/tests/page_ai.rs`, headless, through the real menus. Without
   a model the menu offers setting one up; with one, the three tasks. A
   picked language is remembered. Marks keep their own menu. A kept result

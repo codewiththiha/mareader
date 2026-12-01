@@ -138,28 +138,41 @@ records the engine-first decision.
 
 ## Shape: one job per file, reuse before writing
 
-### File and function size
+### Modularization and file organization
 
-- New files stop at 500 lines, tests included. Existing oversized files have
-  ceilings in `tools/shape_baseline.toml`; they must not grow.
-- Ceilings only go down; tighten `tools/shape_baseline.toml` when splitting or
-  shrinking a baseline file. The declared data files in its `[exempt]` section
-  are exempt; adding an exemption is an owner decision.
-- New functions stop at 80 lines. Baseline functions must not grow.
-- Unit tests stay inline up to 150 lines; larger suites move to `<mod>/tests.rs`
-  or `<mod>/tests/<topic>.rs` under 500 lines. Never create `*_tests.rs` files
-  (`cargo xtask trapped` rejects them). Multi-file integration suites under
-  `tests/` set `autotests = false` in `Cargo.toml` with a single `tests/main.rs`
-  binary (`cargo xtask trapped`). Tests cited in the parity ledger stay at their
-  paths (or update `parity/mareader-features.toml` in the same commit).
-- Matches over 12 arms for commands, options or properties only route to
-  functions in child modules.
+- **Split by responsibility, not line count:** Separate distinct concerns
+  (types/models, state/session rules, I/O and persistence, format parsing, and
+  UI components) into focused modules once a module takes on more than one job.
+- **Keep cohesive units intact:** Do not split a single cohesive module or a
+  module's unit tests across multiple locations solely to satisfy a line count.
+- **Plan module layout first:** Before writing multi-file features, outline the
+  module tree, crate-layer placement (`L0..L7`), and public interfaces upfront
+  so logic is decomposed cleanly rather than dumped into one file.
+- **Structural linters over line caps:** `cargo clippy --workspace --all-targets
+  -- -D warnings` enforces `clippy::cognitive_complexity`
+  (`cognitive-complexity-threshold = 25`), `clippy::too_many_arguments`
+  (`too-many-arguments-threshold = 7`), and disallowed widget bypasses
+  (`clippy.toml`); `cargo xtask` enforces architectural and coupling boundaries
+  (`layers`, `wasm`, `trapped`, `panel-commands`, `ui-commands`, `z-order`,
+  `parity`, `unsafe`); and `python3 tools/shape_check.py --dups` enforces zero
+  duplicate 5+-line function bodies across production and test `.rs` files.
+  Run `cargo clippy` (and `cargo modules structure` / `dependencies` when
+  installed) during the edit-check loop and decompose functions flagged for
+  complexity rather than splitting files by arbitrary line counts.
+- **One home per module's unit tests:** Keep a module's unit tests inline in
+  `#[cfg(test)] mod tests` inside that `.rs` file by default—never split across
+  both inline and external files, and never create `*_tests.rs` files
+  (`cargo xtask trapped` rejects them). Use top-level `tests/` with
+  `autotests = false` and a single `tests/main.rs` binary (`cargo xtask trapped`)
+  for public-API integration suites (and multi-module subsystem suites only for
+  cross-module pipelines). Update `parity/mareader-features.toml` in the same
+  commit whenever a cited test path moves.
 
 ### Splitting and reuse
 
-- Keep `foo.rs` as the facade; put private children under `foo/`. Split by
-  responsibility, and use `pub(super)` at most for moved internals. The
-  public API stays unchanged. Aim for a facade of at most 200 lines.
+- Keep `foo.rs` as the facade; put private children under `foo/` when splitting
+  distinct responsibilities, and use `pub(super)` at most for moved internals.
+  The public API stays unchanged.
 - Move-only commits do not rename items, alter signatures or change behavior;
   behavior changes follow separately. Avoid modules named `utils`, `helpers`,
   `misc` or `common`, except `tests/common/mod.rs`.
@@ -183,17 +196,14 @@ records the engine-first decision.
   and one-field types without an invariant.
 - Commits changing more than 50 lines need a body describing what, why and
   verification. A `perf` commit records command, machine, before and after.
-- `python3 tools/shape_check.py --dups` checks tracked file sizes, Rust
-  function sizes and duplicate 5+-line function bodies across both production
-  and test `.rs` files (enforced in CI and the pre-push hook). Consolidate
-  duplicated test setup into shared fixtures rather than splitting bloat across
-  micro-files. Its lightweight scanner is not a Rust parser, so review its
-  results and rules it cannot enforce, including inline tests and routing
-  matches.
+- Consolidate duplicated test setup into shared fixtures rather than copying
+  helpers across files (`python3 tools/shape_check.py --dups` runs in CI and
+  the pre-push hook).
 
 ## Code style
 
-- Rust: default rustfmt (`max_width = 100`); clippy clean with `-D warnings`.
+- Rust: default rustfmt (`max_width = 100`); clippy clean with `-D warnings`
+  (including `cognitive_complexity` and `too_many_arguments` in `clippy.toml`).
 - Comments: see `### Docs and comments` below. It is a constraint, not an argument.
 - No `TODO`/`FIXME`, no scaffolding for work not being done now, no
   speculative abstractions. A planned feature lives in the parity file, not as
@@ -307,8 +317,8 @@ is in progress, by looking and by using it.
 ## Concurrent work
 
 - Keep concurrent branches scoped to disjoint areas so shared registries
-  (`Cargo.toml`, `parity/mareader-features.toml`, `tools/shape_baseline.toml`)
-  have a single clear owner per merge.
+  (`Cargo.toml`, `parity/mareader-features.toml`) have a single clear owner per
+  merge.
 - Branch from `main`, keep parity evidence addresses intact, avoid drive-by
   edits, and separate move-only refactors from behaviour changes.
 

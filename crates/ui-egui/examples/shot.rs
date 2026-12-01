@@ -23,6 +23,7 @@ mod stress;
 #[path = "shot_parts/waits.rs"]
 mod waits;
 
+#[allow(clippy::cognitive_complexity)]
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let out = args.next().ok_or("usage: shot OUT.png [key=value ...]")?;

@@ -544,6 +544,7 @@ impl Lexicon {
         self.stem_ing(&word, tag_opt, Some(stress.unwrap_or(0.5)), Some(ctx))
     }
 
+    #[allow(clippy::cognitive_complexity)]
     fn get_number(
         &self,
         word: &str,

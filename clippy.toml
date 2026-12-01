@@ -2,6 +2,8 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+cognitive-complexity-threshold = 25
+too-many-arguments-threshold = 7
 disallowed-methods = [
     { path = "egui::ComboBox::from_id_salt", reason = "use shared::combo, which draws the Lucide chevron" },
     { path = "egui::ComboBox::from_label", reason = "use shared::combo, which draws the Lucide chevron" },

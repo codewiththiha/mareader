@@ -939,6 +939,7 @@ fn a_vowel(w: &[char], i: usize, end: usize, out: &mut Vec<Seg>) -> usize {
     }
 }
 
+#[allow(clippy::cognitive_complexity)]
 fn e_vowel(w: &[char], i: usize, end: usize, out: &mut Vec<Seg>, prev: Option<char>) -> usize {
     let next = w.get(i + 1).copied();
     if starts(w, i, "eau") {
@@ -1168,6 +1169,7 @@ fn o_vowel(w: &[char], i: usize, end: usize, out: &mut Vec<Seg>) -> usize {
 }
 
 /// One consonant or consonant spelling at `i`; returns the letters used.
+#[allow(clippy::cognitive_complexity)]
 fn consonant(w: &[char], i: usize, end: usize, out: &mut Vec<Seg>) -> usize {
     let Some(&c) = w.get(i) else {
         return 1;

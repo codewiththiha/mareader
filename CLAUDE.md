@@ -15,9 +15,12 @@ layout, build commands, and the screenshot look loop live in
 2. Read [`ROADMAP.md`](ROADMAP.md) for current status and open work, and check
    [`docs/reuse.md`](docs/reuse.md), [`docs/architecture.md`](docs/architecture.md)
    and [`docs/design.md`](docs/design.md) before adding helpers, modifying
-   engine boundaries, or writing UI (`crates/ui-egui/src/shared/` and
-   `<feature>/shared/` own shared widgets; unit tests use inline `mod tests`
-   `<= 150` lines or `<mod>/tests.rs`, never `*_tests.rs`).
+   engine boundaries, or writing UI. Plan the module tree by responsibility
+   first (never split cohesive modules or unit tests by line count;
+   `crates/ui-egui/src/shared/` and `<feature>/shared/` own shared widgets;
+   unit tests stay inline in their owning `.rs` file, integration suites use
+   `tests/main.rs` with `autotests = false`, and `cargo clippy` enforces
+   complexity lints).
 3. For parity work, run `cargo xtask parity --list planned` (or `partial`) and
    follow [`docs/porting.md`](docs/porting.md) section How to rebuild one
    feature.

@@ -622,6 +622,7 @@ fn strong_past(w: &[char], n: &Nucleus, end: &str) -> bool {
 }
 
 /// The consonant at `i` onto `out`; how many letters it took.
+#[allow(clippy::cognitive_complexity)]
 fn consonant(w: &[char], i: usize, out: &mut Vec<Sound>) -> usize {
     let at = |k: usize| w.get(k).copied();
     let is_v = |k: usize| at(k).and_then(vowel).is_some();

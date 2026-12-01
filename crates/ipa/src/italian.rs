@@ -307,6 +307,7 @@ enum Ending {
 }
 
 /// Letters to pieces, digraphs and silent letters resolved.
+#[allow(clippy::cognitive_complexity)]
 fn spell(w: &[char]) -> Vec<Piece2> {
     let at = |k: usize| w.get(k).copied();
     let vowel = |k: usize| at(k).is_some_and(is_vowel);
@@ -421,6 +422,7 @@ fn spell(w: &[char]) -> Vec<Piece2> {
 }
 
 /// Vowels joined into syllables: sounds, and each nucleus.
+#[allow(clippy::cognitive_complexity)]
 fn join_vowels(pieces: &[Piece2], w: &[char]) -> (Vec<Sound>, Vec<Nucleus>) {
     let mut sounds: Vec<Sound> = Vec::with_capacity(pieces.len());
     let mut nuclei: Vec<Nucleus> = Vec::new();
