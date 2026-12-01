@@ -156,6 +156,27 @@ shutdown (`Session::flush()`). The library keeps its own SQLite store under the
 same directory. `eframe::Storage` is touched only in the one-time v0.0.5
 importer on first launch.
 
+**UI module layout and two-tier `shared/`.** `crates/ui-egui/src/` groups views
+and primitives by domain instead of piling standalone files at crate root:
+
+- `shared/` (Tier 1) holds cross-feature toolkit controls, menus, popovers,
+  cascade submenus, searchable pickers, segmented and underline tabs, input
+  fields, disclosure folds, feedback chips/keycaps/swatches, `MultiSelect`,
+  scroll edge fades, text truncation and motion primitives. Nothing in
+  `shared/` names feature state; consult [`docs/reuse.md`](reuse.md) before
+  building a custom widget.
+- `<feature>/shared/` (Tier 2 — `space/shared/`, `settings_window/shared/`,
+  `dict/shared/`, `library/shared/`, `study_mode/shared/`) holds helpers shared
+  inside one feature, composing strictly downward onto `crate::shared`. Sibling
+  features never import another feature's `shared/`; promote to `crate::shared`
+  on the second feature caller.
+- `chrome/` owns top-level window chrome (menu bar, command palette, shortcuts,
+  keymap, titlebar, machine fonts, macOS menu/platform wiring), `reading/` owns
+  in-book overlays and cards (selection bubble, footnotes, image viewer,
+  outline, reach, sight, vocab, word card), and larger surfaces live in their
+  feature directory (`library/`, `space/`, `dict/`, `study/`, `study_mode/`,
+  `settings_window/`, `read_aloud/`, `page_ai/`).
+
 ## The page pipeline: every page is a texture
 
 A page from either format ends up as GPU textures that one compositor draws.
@@ -303,8 +324,9 @@ mareader typography setting has a parley equivalent.
 | 2026-11-11 | Engine boundary and workspace gates: rename front end to `crates/ui-egui` (L6), introduce `mareader-engine` (L5), check binaries at L7, and enforce `cargo xtask wasm` and `cargo xtask trapped` |
 | 2026-11-11 | Core rules extracted into `mareader-engine` across the crate boundary |
 | 2026-11-12 | Command split and single reducer: separate `engine::Command` from `ui_egui::UiCommand`, route mutations through `Session::execute`, register dotted ids in `SPECS`, and pair `{ session, ui }` in `MareaderApp` |
-| 2026-11-13 | Stateful controllers moved to engine: documents, marks, read-aloud, study/dict/vocab, library and page-AI move to `mareader-engine` behind `Waker`, leaving only the four pixel worker files (`icons/anim.rs`, `machine_fonts.rs`, `library/covers.rs`, `image_viewer.rs`) in `ui-egui` |
+| 2026-11-13 | Stateful controllers moved to engine: documents, marks, read-aloud, study/dict/vocab, library and page-AI move to `mareader-engine` behind `Waker`, leaving only the four pixel worker files (`icons/anim.rs`, `chrome/machine_fonts.rs`, `library/covers.rs`, `reading/image_viewer.rs`) in `ui-egui` |
 | 2026-11-14 | Host trait and atomic persistence: `engine::Host` isolates platform calls, `Session::new(host, waker)` wires services, engine writes `settings.json` and `session.json` atomically with one-time v0.0.5 `eframe::Storage` import, and `cargo xtask trapped` becomes an absolute zero-trapped gate |
 | 2026-11-15 | Headless CLI client: `apps/mareader-cli` ships `commands`, `exec`, `run` and `inspect` with zero toolkit dependencies (checked transitively by `cargo xtask layers`) and five end-to-end scripts in CI |
 | 2026-11-15 | Architecture lock and parity enforcement: ADR 0007 adopted, layer laws documented, and all 122 shipped parity entries linked to `engine::SPECS` or `ui_only = true` in `cargo xtask parity` |
 | 2026-11-15 | Post-split cleanup and performance pass: retired transitional shims, tightened session boundaries, streamed EPUB covers and Kokoro weights, cached PDF `RenderSession`, reduced search/G2P/GPU allocations |
+| 2026-11-30 | Two-tier `shared/` UI and uniform test layout: extracted cross-feature controls into `crates/ui-egui/src/shared/` and feature helpers into `<feature>/shared/`, grouped root UI files into `chrome/` and `reading/`, retired `*_tests.rs` files, unified single-binary `autotests = false` integration suites, and expanded `shape_check.py --dups` across test `.rs` files |

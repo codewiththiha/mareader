@@ -13,7 +13,7 @@ the two disagree, `AGENTS.md` wins.
 | `apps/mareader-cli` | Headless CLI client (L7): `commands`, `exec`, `run`, `inspect`, `mcp`, `ui` over `mareader-engine` and `mareader-mcp` with zero toolkit deps; CI scripts in `scripts/` |
 | `crates/engine` | The app without a window (L5, ADR 0007): `Session`, `Command`, `SPECS`, panic guard (`guard.rs`), command journal & replay (`journal.rs`), `Event`, `Host`, atomic `settings.json`/`session.json` persistence, open documents, library, marks, read-aloud and study controllers |
 | `crates/mcp` | Synchronous stdio MCP server and loopback live UI control client (L6, zero UI deps): headless and live-UI backends with `--root` confinement and synced `UI_COMMANDS` catalog |
-| `crates/ui-egui` | egui front end (L6): theme, icons, title bar, panes, command palette (`Mod+K`), shell, GPU textures, live control bridge (`control.rs`), and window-ephemeral `UiState` |
+| `crates/ui-egui` | egui front end (L6): `shared/` + `<feature>/shared/` UI primitives, `chrome/`, `reading/`, feature surfaces, GPU textures, live control bridge (`shared/control.rs`), and window-ephemeral `UiState` |
 | `crates/appearance` | Base modes, tints, filters, presets, UI tokens (no egui) |
 | `crates/workspace` | Pane split tree and layout geometry (no egui) |
 | `crates/settings` | User settings: schema, defaults, ranges, migration, mareader import (no egui) |
@@ -23,7 +23,7 @@ the two disagree, `AGENTS.md` wins.
 | `crates/ui-egui/src/ui_command.rs` | `UiCommand` & `UI_COMMANDS`: chrome-only actions and static metadata catalog mirrored to `crates/mcp/src/ui_catalog.rs` |
 | `xtask` | Workspace gates: `layers`, `wasm`, `trapped`, `parity`, `assets`, `unsafe`, `ui-commands`, `panel-commands`, `z-order`, `comments`, `ci` |
 | `parity/mareader-features.toml` | Feature parity ledger: status, test evidence, and `command` / `ui_only` links |
-| `docs/` | Architecture, ADRs, design system, format pipelines, memory audits and verification guides |
+| `docs/` | Architecture, ADRs, design system, shared-code index (`docs/reuse.md`), format pipelines, memory audits and verification guides |
 | `tools/` | Verification, static checks (`shape_check`, `comment_check`, `commit_check`), CI driver and voice-model parity tools |
 
 ## Common commands
@@ -72,10 +72,20 @@ python3 tools/ci.py final                   # full CI matrix on branch head
    `crates/engine/src/command_spec/`. Handle it inside `Session::execute` and
    emit any user-visible outcomes through `Event`.
 3. **Keep chrome-only actions in `UiCommand`** (`crates/ui-egui/src/ui_command.rs`)
-   for popovers, window captions, focus and OS file pickers.
+   for popovers, window captions, focus and OS file pickers. Consult
+   [`docs/reuse.md`](reuse.md) first when building UI: compose onto
+   `crates/ui-egui/src/shared/` (and `<feature>/shared/` for feature-local
+   reuse), `modal::{Dialog, ConfirmAlert}`, and domain folders (`chrome/`,
+   `reading/` or the feature directory) instead of adding standalone widgets or
+   loose files at `crates/ui-egui/src/` root.
 4. **Write tests first:** unit tests against `engine::Session` (no window),
    headless CLI scripts where end-to-end workflows apply, and `egui_kittest`
-   tests in `crates/ui-egui/tests/` for interactive UI behaviour.
+   tests in `crates/ui-egui/tests/` (`autotests = false` single-binary suite in
+   `tests/main.rs`) or component tests via `testing::ui_harness`. Keep unit
+   tests inline up to 150 lines or in `<mod>/tests.rs` / `<mod>/tests/<topic>.rs`
+   under 500 lines (never `*_tests.rs`), and share fixtures via `tests/common`,
+   `tests/support` or `src/test_support.rs` (`python3 tools/shape_check.py --dups`
+   enforces zero duplicate 5+-line bodies across production and test code).
 5. **Update `parity/mareader-features.toml`** with the test evidence and
    `command = "<id>"` (or `ui_only = true`), plus `docs/design.md` or
    `docs/architecture.md` when visuals or boundaries change.

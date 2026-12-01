@@ -146,8 +146,12 @@ records the engine-first decision.
   shrinking a baseline file. The declared data files in its `[exempt]` section
   are exempt; adding an exemption is an owner decision.
 - New functions stop at 80 lines. Baseline functions must not grow.
-- Move inline test modules over 150 lines into `foo/tests/<topic>.rs` files
-  under 500 lines. Tests cited in the parity ledger stay at their paths.
+- Unit tests stay inline up to 150 lines; larger suites move to `<mod>/tests.rs`
+  or `<mod>/tests/<topic>.rs` under 500 lines. Never create `*_tests.rs` files
+  (`cargo xtask trapped` rejects them). Multi-file integration suites under
+  `tests/` set `autotests = false` in `Cargo.toml` with a single `tests/main.rs`
+  binary (`cargo xtask trapped`). Tests cited in the parity ledger stay at their
+  paths (or update `parity/mareader-features.toml` in the same commit).
 - Matches over 12 arms for commands, options or properties only route to
   functions in child modules.
 
@@ -162,9 +166,17 @@ records the engine-first decision.
 - Search for existing helpers first and consult `docs/reuse.md`. The commit body
   records the search. Reuse existing logic; extract on the second use. Do not
   add speculative type parameters, traits or options without two real callers.
-- Shared feature code lives under its feature, cross-feature UI code under
-  `crates/ui-egui/src`, integration fixtures under `tests/common/mod.rs`, unit
-  fixtures in `src/test_support.rs`, core logic in the lowest shared crate, and
+- Two-tier UI sharing in `crates/ui-egui/src`: cross-feature widgets, menus,
+  popovers, pickers, folds, badges, scroll fades, text truncation and motion
+  live in `crates/ui-egui/src/shared/` (never naming feature state); helpers
+  shared within one feature live in `crates/ui-egui/src/<feature>/shared/`
+  composing strictly downward onto `crate::shared` (never imported sideways by
+  sibling features; promote to `crate::shared` on the second feature caller).
+  Standalone front-end modules belong in their domain folder (`shared/`,
+  `chrome/`, `reading/` or a feature directory), not loose at `src/` root.
+- Non-UI shared code lives in the lowest shared crate, integration fixtures in
+  `tests/common/mod.rs` or `tests/support/mod.rs`, unit fixtures in
+  `src/test_support.rs` (and `testing::ui_harness` in `ui-egui`), and
   parity-tool code in `tools/parity-kit`. A new L0 crate needs owner approval.
   Index each shared item in `docs/reuse.md`.
 - Delete dead code in the same commit. Avoid argument-forwarding-only functions
@@ -172,9 +184,12 @@ records the engine-first decision.
 - Commits changing more than 50 lines need a body describing what, why and
   verification. A `perf` commit records command, machine, before and after.
 - `python3 tools/shape_check.py --dups` checks tracked file sizes, Rust
-  function sizes and duplicate function bodies (enforced in CI and the pre-push
-  hook). Its lightweight scanner is not a Rust parser, so review its results
-  and rules it cannot enforce, including inline tests and routing matches.
+  function sizes and duplicate 5+-line function bodies across both production
+  and test `.rs` files (enforced in CI and the pre-push hook). Consolidate
+  duplicated test setup into shared fixtures rather than splitting bloat across
+  micro-files. Its lightweight scanner is not a Rust parser, so review its
+  results and rules it cannot enforce, including inline tests and routing
+  matches.
 
 ## Code style
 
@@ -241,13 +256,17 @@ syntax (`docs/architecture.md` section How the app is built in egui).
   directly: `Command`s go through `Session::execute`, and `UiCommand`s run in
   `MareaderApp::apply`. Buttons, menus, shortcuts, drops and `mareader-cli`
   share the same registered engine commands.
-- **Use egui's containers and widgets:** `Panel`, `Popup`, `Modal`, `Area`,
-  `ScrollArea::show_rows`, `Sides`, `Button`, `Slider`, `TextEdit`, drag and
-  drop via `dnd_*`. Write a custom widget only where egui has nothing close,
-  and give it an AccessKit label.
-- **Every modal is a `modal::Dialog`:** centred, one card, one backdrop, with
-  the shared heading, switch card and buttons. Never call `Modal::new`
-  directly; a test fails if anything else does.
+- **Use egui's containers and `crate::shared` primitives:** `Panel`, `Popup`,
+  `Modal`, `Area`, `ScrollArea::show_rows`, `Sides`, `Button`, `Slider`,
+  `TextEdit`, drag and drop via `dnd_*`, and `crates/ui-egui/src/shared/`
+  (`buttons`, `segmented`, `pickers`, `cascade`, `menus`, `popovers`, `forms`,
+  `input_field`, `checkbox`, `fold`, `feedback`, `MultiSelect`, `scroll`,
+  `text`; indexed in `docs/reuse.md`). Write a new custom widget only where
+  neither egui nor `crate::shared` covers it, and give it an AccessKit label.
+- **Every modal is a `modal::Dialog` (or `modal::ConfirmAlert`):** centred, one
+  card, one backdrop, with the shared `modal::header_bar`, switch card and
+  `modal::buttons`. Never call `Modal::new` directly; a test fails if anything
+  else does.
 - **The theme is `Tokens` applied to `Style` and `Visuals`,** once per change
   (`docs/design.md` section How the theme works). Views don't pick colours
   or sizes; custom widgets read `Tokens`. Appearance changes show on the

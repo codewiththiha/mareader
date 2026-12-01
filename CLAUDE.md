@@ -13,8 +13,11 @@ layout, build commands, and the screenshot look loop live in
    mode, run `python3 tools/ci.py cache status` and
    `source /home/user/.cache/env.sh` before any cargo command.
 2. Read [`ROADMAP.md`](ROADMAP.md) for current status and open work, and check
-   [`docs/architecture.md`](docs/architecture.md) and
-   [`docs/design.md`](docs/design.md) before modifying engine boundaries or UI.
+   [`docs/reuse.md`](docs/reuse.md), [`docs/architecture.md`](docs/architecture.md)
+   and [`docs/design.md`](docs/design.md) before adding helpers, modifying
+   engine boundaries, or writing UI (`crates/ui-egui/src/shared/` and
+   `<feature>/shared/` own shared widgets; unit tests use inline `mod tests`
+   `<= 150` lines or `<mod>/tests.rs`, never `*_tests.rs`).
 3. For parity work, run `cargo xtask parity --list planned` (or `partial`) and
    follow [`docs/porting.md`](docs/porting.md) section How to rebuild one
    feature.

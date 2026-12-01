@@ -1,26 +1,49 @@
 # Shared code
 
-Search this index and the code before introducing a new helper. The paths below
-name the owning modules for shared primitives across the workspace.
+Search this index and the code before introducing a new helper. Every new
+cross-module helper or test fixture belongs in the lowest owning module below
+and gets a line here in the same commit:
+
+- **Tier 1 (`crates/ui-egui/src/shared/`):** toolkit-level egui controls, menus,
+  popovers, pickers, folds, chips, scroll fades, text truncation and motion
+  primitives (never naming feature state).
+- **Tier 2 (`crates/ui-egui/src/<feature>/shared/`):** helpers shared inside one
+  feature, composing strictly downward onto `crate::shared` (never imported
+  sideways by sibling features; promote to `crate::shared` on the second feature
+  caller).
+- **Test fixtures & harnesses:** unit-test fixtures live in `src/test_support.rs`
+  (or `testing::ui_harness` for headless egui widgets), integration fixtures in
+  `tests/common/mod.rs` or `tests/support/mod.rs` under single-binary
+  `autotests = false` (`tests/main.rs`) suites, and unit tests in inline `mod
+  tests` (`<= 150` lines) or `<mod>/tests.rs` (never `*_tests.rs`).
 
 | Name | Path | Contract |
 | --- | --- | --- |
 | ByteLruCache | `crates/engine/src/lru.rs` | Byte- and entry-bounded icon cache; eviction and capacity live here. |
 | PackKey | `crates/ui-egui/src/icons/mod.rs` | One pack/size cache key for animated atlases and resting glyphs. |
-| shared UI | `crates/ui-egui/src/shared/` | Cross-feature egui controls (`buttons`, `cascade`, `checkbox`, `chrome`, `control`, `crossfade`, `feedback`, `floating_label`, `fold`, `forms`, `help_dot`, `hover_guard`, `input_field`, `lift`, `loading_mark`, `menus`, `motion`, `pickers`, `popovers`, `scroll`, `segmented`, `selection`, `side_list`, `text`) and re-exports of shared UI primitives. |
-| chrome / reading UI | `crates/ui-egui/src/chrome/`, `crates/ui-egui/src/reading/` | Top-level menus, command palette, shortcuts, keymap and platform helpers (`chrome/`) and in-book overlays, selection bubble, footnotes, outline, sights, vocab shading and word cards (`reading/`), re-exported at crate root. |
+| shared UI (root) | `crates/ui-egui/src/shared/mod.rs` | Re-exports all Tier 1 `ui-egui` primitives (`backdrop`, `buttons`, `cascade`, `checkbox`, `chrome`, `control`, `crossfade`, `dropdown`, `feedback`, `floating_label`, `fold`, `forms`, `help_dot`, `hover_guard`, `input_field`, `lift`, `loading_mark`, `menus`, `motion`, `pickers`, `popovers`, `scroll`, `segmented`, `selection`, `side_list`, `tab_bar`, `text`). |
+| buttons / forms / checkbox | `crates/ui-egui/src/shared/{buttons,forms,checkbox,chrome}.rs` | `icon_button*`, `small_icon_button`, `primary_button`, `checkbox`, `checkbox_labeled`, `switch`, `stepper`, `choices`, `combo`, `vrule`, `panel_empty` and `CaptionStyle`. |
+| input_field | `crates/ui-egui/src/shared/input_field.rs` | `InputField`, `input` and `input_multiline` with lead/clear icons, placeholder, AccessKit labels, focus ring and `InputResponse`. |
+| segmented / tab_bar | `crates/ui-egui/src/shared/{segmented,tab_bar}.rs` | Animated pill `segments` / `segments_of` / `segments_width`, `tab_bar` / `tab_bar_badged` and hairline `underline_tabs` (all driven by `motion::slide`). |
+| menus / popovers | `crates/ui-egui/src/shared/{menus,popovers}.rs` | `menu_row*`, `menu_check_row`, `menu_switch*`, `menu_rule`, `menu_section`, `submenu_row`, `context_menu*` (`POPOVER` z-tier), `close_on_key` and `MENU_W` / `GROUPED_MENU_W`. |
+| fold | `crates/ui-egui/src/shared/fold.rs` | `Fold`, `is_open`, `paint_chevron_turn` and `crossfade_body` for animated disclosure sections. |
+| scroll / text | `crates/ui-egui/src/shared/{scroll,text}.rs` | `scroll_fades`, `edge_fade_shapes` and `vertical_fade_mesh` for scroll-area fades; `elided`, `one_line` and `wrap_elided` for single- and multi-line ellipsis truncation. |
+| backdrop / lift / transitions | `crates/ui-egui/src/shared/{backdrop,lift,hover_guard,crossfade,floating_label,loading_mark}.rs` | `Backdrop` scrims, `Lift` card morph/return overlay, `hover_guard` edge dwell protection, `crossfade` live look/pane snapshots, `floating_label` reading pill chrome and `loading_mark`. |
+| chrome / reading UI | `crates/ui-egui/src/chrome/`, `crates/ui-egui/src/reading/` | Top-level menus, command palette, shortcuts, keymap and platform helpers (`chrome/`) and in-book overlays, selection bubble, footnotes, image viewer, outline, reach, sights, vocab shading and word cards (`reading/`), re-exported at crate root. |
 | domain shared UI | `crates/ui-egui/src/{space,settings_window,dict,library,study_mode}/shared/` | Feature-scoped shared helpers (`space/shared/selection`, `settings_window/shared/{rows,folds,pickers}`, `dict/shared/{entry,look,sense}`, `library/shared/missing`, `study_mode/shared/controls`) kept private to their domain until two features share them. |
 | modal / ConfirmAlert | `crates/ui-egui/src/modal.rs` | `Dialog` (`MODAL` z-tier, scrim, Escape/outside-click dismiss), `ConfirmAlert` (two-button confirmation alerts, optional icon/tint, destructive confirm), `header_bar` (search + Esc header), and `buttons`. |
-| cascade / pickers | `crates/ui-egui/src/shared/{cascade,pickers}.rs` | Hover-corridor nested submenu popups (`CascadeSpec`) and searchable/branching dropdown pickers (`ComboSpec`, `picker_box`, `picker_option`, `picker_branch`, `select_with`). |
+| cascade / pickers | `crates/ui-egui/src/shared/{cascade,pickers,dropdown}.rs` | Hover-corridor nested submenu popups (`CascadeSpec`) and searchable/branching dropdown pickers (`ComboSpec`, `picker_box`, `picker_option`, `picker_branch`, `select_with`). |
 | feedback / MultiSelect | `crates/ui-egui/src/shared/{feedback,selection}.rs` | Keycap pills (`paint_keycap`, `keycap_pill`, `keycap_legend`), status/CEFR chips (`pill_tag`, `accent_chip`, `muted_chip`, `count_pill`, `cefr_chip*`), colour swatches (`custom_color_button`, `swatch_dot`), and ordered `MultiSelect<K, V>`. |
 | resize | `crates/ui-egui/src/resize.rs` | Frameless window and floating-card edge/corner resize hit-testing (`edges`, `rect_edges`, `band`, `cursor_for`). |
 | nn-core | `crates/nn-core` | Dependency-free L0 SIMD, protobuf wire, ordered-token seed derivation, and SplitMix64 stepping; Box-Muller uniform draws are shared by Kokoro, VITS, and Phonon. |
 | parity-kit | `tools/parity-kit/src/lib.rs` | Float input, correlation, envelope, edit distance and rounded PCM WAV output for Kitten, Piper, Phonon and Kokoro parity tools. |
+| testing::ui_harness | `crates/ui-egui/src/lib.rs` | Headless `egui_kittest::Harness` builder with workspace fonts installed and animations disabled for isolated widget and view unit tests. |
 | tests/common | `crates/ui-egui/tests/common/mod.rs`; `crates/epub/tests/common/mod.rs` | Shared integration drivers, pixel luma, and page-zero text selection; suite-specific fixtures and reader aliases retain their original settings. |
+| engine registry fixtures | `crates/engine/tests/registry/` | Shared scripted `Session`, temp library/book builders, and command round-trip helpers under `crates/engine/tests/main.rs`. |
 | assist test support | `crates/assist/tests/support/mod.rs` | Scripted server runtime, bounded polling, keyless `Assist`/`AiSettings` builders, and structured JSON task answers shared by assist integration suites. |
 | dict test support | `crates/dict/tests/common/mod.rs` | One inline `ask` helper consumes and verifies a ticket response; pack fixtures remain suite-owned. |
 | Space test support | `crates/engine/src/space/test_support.rs` | Synthetic book creation shared by Space row and tally tests. |
-| test_support | `crates/library/src/test_support.rs` | cfg(test)-only opened-book, page, unsent-book and measurement fixtures for library tests. |
+| library test support | `crates/library/src/tests/support.rs` | cfg(test)-only opened-book, page, unsent-book and measurement fixtures for library tests. |
 | masonry packing | `crates/engine/src/layout/masonry.rs` | `pack(items, columns, gap, height)` returns ordered item indices per shortest-height column. Callers measure and draw their own cards. |
 | Space card grid | `crates/ui-egui/src/space/card_grid.rs` | Shared 320-point minimum, 12-point gutter and four-column cap for Notes and saved AI note cards; uses the common masonry packer. |
 | help_dot | `crates/ui-egui/src/shared/help_dot.rs` | The "?" beside a heading: hover shows its card, a click pins it; paragraphs are (bold lead, words). Settings uses it through `section_help`. |

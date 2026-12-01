@@ -146,8 +146,8 @@ The tier ordering guarantees every critical pairwise rule:
   `MareaderApp::ui` to shield higher tiers against lower-tier clicks and repair
   any within-bucket inversion without requesting repaints once settled.
 - **Automated tests:**
-  - Pure `egui::Context` unit & integration tests in `crates/ui-egui/src/z_order.rs`
-    and `crates/ui-egui/tests/z_order_enforce.rs` verify tier monotonicity,
+  - Pure `egui::Context` unit & integration tests in `crates/ui-egui/src/z_order/tests.rs`
+    and `crates/ui-egui/tests/z_order.rs` verify tier monotonicity,
     `PageCard < FloatingTool < Sidebar < Popover`, click-shielding, 3-tier
     inversion repair, sibling focus, closed-layer non-revival, `Order::Middle`
     chrome ordering, and pre-modal vs modal-hosted popups.
