@@ -1,4 +1,4 @@
-//! Deterministic in-memory CBZ and CB7 sample comic generators.
+//! Deterministic in-memory CBZ, CB7, and CBR sample comic generators.
 
 use std::io::{Cursor, Write as _};
 
@@ -15,6 +15,35 @@ pub fn cbz(pages: usize, title: &str) -> Vec<u8> {
 /// Builds a right-to-left manga CBZ archive with `ComicInfo.xml` metadata.
 pub fn manga_cbz(pages: usize, title: &str) -> Vec<u8> {
     cbz_with_mode(pages, title, true)
+}
+
+/// Builds a multi-chapter RAR5 CBR archive with `pages` comic panels.
+pub fn cbr(pages: usize, title: &str) -> Vec<u8> {
+    cbr_with_mode(pages, title, false)
+}
+
+/// Builds a right-to-left manga RAR5 CBR archive with `ComicInfo.xml` metadata.
+pub fn manga_cbr(pages: usize, title: &str) -> Vec<u8> {
+    cbr_with_mode(pages, title, true)
+}
+
+fn cbr_with_mode(pages: usize, title: &str, rtl: bool) -> Vec<u8> {
+    let count = pages.max(1);
+    let mut owned: Vec<(String, Vec<u8>)> = Vec::with_capacity(count + 1);
+    owned.push((
+        "ComicInfo.xml".to_owned(),
+        comic_info_xml(title, count, rtl).into_bytes(),
+    ));
+    for idx in 0..count {
+        let chapter = idx / 4 + 1;
+        let name = format!("Chapter {chapter:02}/{:04}.png", idx + 1);
+        owned.push((name, panel_png(idx, count)));
+    }
+    let refs: Vec<(&str, &[u8])> = owned
+        .iter()
+        .map(|(name, body)| (name.as_str(), body.as_slice()))
+        .collect();
+    mareader_rar::sample::rar5_stored(&refs)
 }
 
 fn cbz_with_mode(pages: usize, title: &str, rtl: bool) -> Vec<u8> {

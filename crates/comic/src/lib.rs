@@ -1,4 +1,4 @@
-//! CBZ and CB7 comic archives: progressive sizing, block cache and tiles (L2).
+//! CBZ, CB7, and CBR comic archives: sizing, block cache, and tiles (L2).
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -11,6 +11,7 @@
 
 mod archive;
 mod cb7;
+mod cbr;
 mod cbz;
 mod comic;
 mod exif;
@@ -35,7 +36,7 @@ pub const MAX_ENTRY: u64 = 128 << 20;
 pub const MAX_IMAGE_SIDE: u32 = 32_768;
 /// Maximum decoded pixel area accepted for one comic page image.
 pub const MAX_IMAGE_PIXELS: u64 = 100_000_000;
-/// Maximum 7z dictionary memory allowed per coder, in kibibytes.
+/// Maximum 7z or RAR dictionary memory allowed per coder, in kibibytes.
 pub const MAX_DICT_KB: usize = 128 * 1024;
 
 /// Supported comic archive container kinds.
@@ -43,6 +44,7 @@ pub const MAX_DICT_KB: usize = 128 * 1024;
 pub enum Kind {
     Cbz,
     Cb7,
+    Cbr,
 }
 
 impl Kind {
@@ -52,6 +54,7 @@ impl Kind {
         match ext.as_str() {
             "cbz" => Some(Self::Cbz),
             "cb7" => Some(Self::Cb7),
+            "cbr" => Some(Self::Cbr),
             _ => None,
         }
     }
@@ -79,7 +82,7 @@ impl OpenError {
             Self::Invalid => Some("Check that the file downloaded completely."),
             Self::Encrypted => Some("Save an unlocked copy without a password."),
             Self::Unsupported => {
-                Some("Repack the archive with standard ZIP or 7-Zip LZMA2 compression.")
+                Some("Repack the archive with standard ZIP, 7-Zip LZMA2, or RAR compression.")
             }
             Self::NoPages | Self::TooLarge => None,
         }

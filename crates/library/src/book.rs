@@ -16,16 +16,18 @@ pub enum Format {
     Epub,
     Cbz,
     Cb7,
+    Cbr,
     Text,
     Markdown,
 }
 
 impl Format {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Pdf,
         Self::Epub,
         Self::Cbz,
         Self::Cb7,
+        Self::Cbr,
         Self::Text,
         Self::Markdown,
     ];
@@ -46,6 +48,7 @@ impl Format {
             Self::Epub => &["epub"],
             Self::Cbz => &["cbz"],
             Self::Cb7 => &["cb7"],
+            Self::Cbr => &["cbr"],
             Self::Text => &["txt", "text"],
             Self::Markdown => &["md", "markdown", "mdown"],
         }
@@ -62,6 +65,7 @@ impl Format {
             Self::Epub => "EPUB",
             Self::Cbz => "CBZ",
             Self::Cb7 => "CB7",
+            Self::Cbr => "CBR",
             Self::Text => "TXT",
             Self::Markdown => "MD",
         }
@@ -331,6 +335,7 @@ mod tests {
         assert_eq!(Format::of_path(&path("/a/B.MD")), Some(Format::Markdown));
         assert_eq!(Format::of_path(&path("/a/vol1.CBZ")), Some(Format::Cbz));
         assert_eq!(Format::of_path(&path("/a/vol2.cb7")), Some(Format::Cb7));
+        assert_eq!(Format::of_path(&path("/a/vol3.CBR")), Some(Format::Cbr));
         assert_eq!(Format::of_path(&path("/a/b.docx")), None);
     }
 

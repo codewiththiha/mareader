@@ -1,6 +1,6 @@
 [package]
 name = "mareader-comic"
-description = "CBZ and CB7 comic archives: progressive sizing, solid-block cache and tiles"
+description = "CBZ, CB7, and CBR comic archives: progressive sizing, solid-block cache and tiles"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,7 @@ workspace = true
 image = { workspace = true }
 imagesize = { workspace = true }
 mareader-pdf = { workspace = true }
+mareader-rar = { workspace = true }
 roxmltree = { workspace = true }
 sevenz-rust2 = { workspace = true }
 thiserror = { workspace = true }

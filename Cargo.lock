@@ -3707,6 +3707,7 @@ dependencies = [
  "image",
  "imagesize",
  "mareader-pdf",
+ "mareader-rar",
  "roxmltree 0.20.0",
  "sevenz-rust2",
  "tempfile",

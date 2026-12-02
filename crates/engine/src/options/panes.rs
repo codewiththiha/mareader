@@ -14,7 +14,7 @@ use crate::session::Session;
 /// The panes' keys; `None` for a key that is not one of them.
 pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Command>, String>> {
     let parsed = match key {
-        "pdf" | "epub" | "cbz" | "cb7" => open(key, value),
+        "pdf" | "epub" | "cbz" | "cb7" | "cbr" => open(key, value),
         "independent" => field("workspace.independent_themes", flag(value)),
         "independent_text" => field("workspace.independent_text", flag(value)),
         "independent_textures" => field("workspace.independent_textures", flag(value)),
@@ -53,6 +53,14 @@ fn open(key: &str, value: &str) -> Result<Vec<Command>, String> {
         ("cb7", "sample") => OpenRequest::bytes(
             mareader_comic::sample::cb7(count.unwrap_or(12), "A Mareader Solid Comic"),
             "sample.cb7",
+        ),
+        ("cbr", "sample") => OpenRequest::bytes(
+            mareader_comic::sample::cbr(count.unwrap_or(12), "A Mareader RAR Comic"),
+            "sample.cbr",
+        ),
+        ("cbr", "manga") => OpenRequest::bytes(
+            mareader_comic::sample::manga_cbr(count.unwrap_or(12), "A Mareader RAR Manga"),
+            "manga.cbr",
         ),
         (_, "sample") => OpenRequest::bytes(
             mareader_pdf::sample::pdf(count.unwrap_or(120), "A Mareader Sample"),

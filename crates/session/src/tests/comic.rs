@@ -1,4 +1,4 @@
-//! CBZ and CB7 comic session opening, streaming, tiling, and progressive load.
+//! CBZ, CB7, and CBR comic session opening, streaming, tiling, and preview.
 
 use mareader_comic::{PREVIEW_THRESHOLD, sample};
 
@@ -151,19 +151,66 @@ fn large_comic_previews_at_target_page_then_completes_after_first_raster() -> Ou
 #[test]
 fn broken_comic_extensions_surface_comic_open_errors() {
     let mut s = inline();
-    let t = s.open(
-        Source::Bytes(Arc::new(b"not-a-7z-stream".to_vec())),
-        Some("broken.cb7".into()),
-        Arc::default(),
+    for name in ["broken.cb7", "broken.cbr"] {
+        let t = s.open(
+            Source::Bytes(Arc::new(b"not-an-archive-stream".to_vec())),
+            Some(name.into()),
+            Arc::default(),
+        );
+        let err = until(&mut s, |e| matches!(e, Event::Opened { .. }))
+            .into_iter()
+            .find_map(|e| match e {
+                Event::Opened {
+                    ticket,
+                    result: Err(err),
+                } if ticket == t => Some(err),
+                _ => None,
+            });
+        assert!(matches!(err, Some(OpenError::Comic(_))));
+    }
+}
+
+#[test]
+fn cbr_streams_from_path_with_describe_cover_and_tiles() -> Out {
+    let mut s = inline();
+    let dir = tempfile::tempdir()?;
+    let cbr_path = dir.path().join("rar-chronicle.cbr");
+    std::fs::write(&cbr_path, sample::manga_cbr(8, "Rar Chronicle"))?;
+
+    assert_eq!(
+        describe(&cbr_path),
+        (
+            Some("Rar Chronicle".to_owned()),
+            Some("Mareader Studio".to_owned())
+        )
     );
-    let err = until(&mut s, |e| matches!(e, Event::Opened { .. }))
+    assert!(cover(&cbr_path, 150).is_some_and(|r| r.height <= 150));
+
+    let ticket = s.open(Source::Path(cbr_path), None, Arc::default());
+    let id = until(&mut s, |e| matches!(e, Event::Opened { .. }))
         .into_iter()
         .find_map(|e| match e {
             Event::Opened {
-                ticket,
-                result: Err(err),
-            } if ticket == t => Some(err),
+                ticket: got,
+                result,
+            } if got == ticket => Some(result),
             _ => None,
-        });
-    assert!(matches!(err, Some(OpenError::Comic(_))));
+        })
+        .ok_or("cbr never opened")??;
+    let entry = s.get(id).ok_or("missing cbr entry")?;
+    assert!(!entry.doc.is_reflowable());
+    assert!(entry.doc.right_to_left());
+    assert_eq!(entry.doc.page_count(), 8);
+    assert_eq!(entry.name, "Rar Chronicle");
+
+    s.want([key(id, 7), key(id, 0)]);
+    let mut batch = Vec::new();
+    for _ in 0..2 {
+        batch.extend(s.poll(ALL));
+    }
+    let mut got = rendered(&batch);
+    got.sort_unstable();
+    assert_eq!(got, [0, 7]);
+    s.rest();
+    Ok(())
 }

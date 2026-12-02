@@ -179,6 +179,11 @@ fn rejects_epub_containers_empty_zips_and_corrupt_inputs() -> Out {
     assert_eq!(sniff(&empty_bytes), None);
     assert_eq!(Comic::open(empty_bytes).err(), Some(OpenError::NoPages));
 
+    let txt: &[(&str, &[u8])] = &[("readme.txt", b"notes")];
+    let empty_rar = Arc::new(mareader_rar::sample::rar5_stored(txt));
+    assert_eq!(sniff(&empty_rar), None);
+    assert_eq!(Comic::open(empty_rar).err(), Some(OpenError::NoPages));
+
     let mut fake_epub = ZipWriter::new(Cursor::new(Vec::new()));
     fake_epub.start_file("META-INF/container.xml", SimpleFileOptions::default())?;
     fake_epub.write_all(b"<container/>")?;
@@ -187,5 +192,55 @@ fn rejects_epub_containers_empty_zips_and_corrupt_inputs() -> Out {
     let epub_bytes = Arc::new(fake_epub.finish()?.into_inner());
     assert_eq!(sniff(&epub_bytes), None);
     assert_eq!(Comic::open(epub_bytes).err(), Some(OpenError::Invalid));
+    Ok(())
+}
+
+#[test]
+fn cbr_archive_streams_from_disk_handles_sfx_and_progressive_open() -> Out {
+    assert_eq!(Kind::of_name("Volume 01.CBR"), Some(Kind::Cbr));
+
+    let manga = sample::manga_cbr(10, "Rar Chronicle");
+    assert_eq!(sniff(&manga), Some(Kind::Cbr));
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("chronicle.cbr");
+    std::fs::write(&path, &manga)?;
+
+    assert_eq!(sniff_file(&path), Some(Kind::Cbr));
+    let meta = describe_file(&path).ok_or("missing CBR metadata")?;
+    assert_eq!(meta.0.as_deref(), Some("Rar Chronicle"));
+    assert_eq!(meta.1.as_deref(), Some("Mareader Studio"));
+
+    let art = cover_file(&path, 140).ok_or("missing CBR cover")?;
+    assert!(art.width <= 140 && art.height <= 140);
+
+    let doc = Comic::open_path(&path)?;
+    assert_eq!(doc.kind(), Kind::Cbr);
+    assert_eq!(doc.page_count(), 10);
+    assert!(doc.right_to_left());
+    let _ = doc.render(9, 1.0)?;
+    let _ = doc.render(0, 1.0)?;
+    doc.rest();
+    let _ = doc.render(4, 1.0)?;
+
+    // Self-extracting `.cbr` archives with an `MZ` stub still sniff and open.
+    let mut sfx = vec![0u8; 256];
+    if let Some(head) = sfx.get_mut(..2) {
+        head.copy_from_slice(b"MZ");
+    }
+    sfx.extend_from_slice(&sample::cbr(PREVIEW_THRESHOLD + 6, "SFX Issue"));
+    let sfx_path = dir.path().join("sfx.cbr");
+    std::fs::write(&sfx_path, &sfx)?;
+    assert_eq!(sniff_file(&sfx_path), Some(Kind::Cbr));
+
+    let mut opener = OpenComic::open_path(&sfx_path, Some(18))?;
+    assert!(opener.is_progressive());
+    let preview = match opener.step()? {
+        OpenStep::Preview(p) => p,
+        other => return Err(format!("expected Preview, got {other:?}").into()),
+    };
+    let _ = preview.render(18, 1.0)?;
+    let done = opener.finish()?;
+    assert!(done.is_complete());
+    assert!(preview.same_book(&done));
     Ok(())
 }

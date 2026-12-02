@@ -261,6 +261,7 @@ fn format_of(path: &Path, document: &Document) -> Format {
         (None, Document::Comic(c)) => match c.kind() {
             ComicKind::Cbz => Format::Cbz,
             ComicKind::Cb7 => Format::Cb7,
+            ComicKind::Cbr => Format::Cbr,
         },
         (None, _) if document.is_reflowable() => Format::Epub,
         (None, _) => Format::Pdf,

@@ -1,5 +1,7 @@
 //! Shared byte or file-backed archive streams and bounded read helpers.
 
+use std::collections::{HashMap, VecDeque};
+use std::hash::Hash;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -13,6 +15,7 @@ use std::{
 use mareader_pdf::{OutlineEntry, PageSize};
 
 use crate::cb7::Cb7Archive;
+use crate::cbr::CbrArchive;
 use crate::cbz::CbzArchive;
 use crate::exif::{DEFAULT_COMIC_PAGE, PROBE_BYTES, page_size, probe_dimensions};
 use crate::info::ComicInfo;
@@ -20,6 +23,61 @@ use crate::{Kind, MAX_ENTRY, OpenError};
 
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_POOLED_FILES: usize = 8;
+/// Maximum uncompressed page bytes retained across solid-block reads (64 MiB).
+const SOLID_CACHE_CAP: usize = 64 << 20;
+
+/// Byte-bounded LRU cache for extracted solid pages and probed dimensions.
+pub(crate) struct SolidCache<K> {
+    entries: VecDeque<(K, Arc<Vec<u8>>)>,
+    pub(crate) sizes: HashMap<K, PageSize>,
+    bytes: usize,
+}
+
+impl<K> Default for SolidCache<K> {
+    fn default() -> Self {
+        Self {
+            entries: VecDeque::new(),
+            sizes: HashMap::new(),
+            bytes: 0,
+        }
+    }
+}
+
+impl<K: Copy + Eq + Hash> SolidCache<K> {
+    pub(crate) fn get_bytes(&mut self, key: K) -> Option<Arc<Vec<u8>>> {
+        let pos = self.entries.iter().position(|(k, _)| *k == key)?;
+        let item = self.entries.remove(pos)?;
+        let out = Arc::clone(&item.1);
+        self.entries.push_back(item);
+        Some(out)
+    }
+
+    pub(crate) fn insert_bytes(&mut self, key: K, data: Arc<Vec<u8>>) {
+        if data.len() > SOLID_CACHE_CAP {
+            return;
+        }
+        if let Some(pos) = self.entries.iter().position(|(k, _)| *k == key)
+            && let Some((_, old)) = self.entries.remove(pos)
+        {
+            self.bytes = self.bytes.saturating_sub(old.len());
+        }
+        self.bytes += data.len();
+        self.entries.push_back((key, data));
+        while self.bytes > SOLID_CACHE_CAP {
+            let Some((_, evicted)) = self.entries.pop_front() else {
+                self.bytes = 0;
+                break;
+            };
+            self.bytes = self.bytes.saturating_sub(evicted.len());
+        }
+    }
+
+    pub(crate) fn clear_bytes(&mut self) {
+        self.entries.clear();
+        self.entries.shrink_to_fit();
+        self.bytes = 0;
+    }
+}
 
 /// Shared `Arc<Vec<u8>>` wrapper implementing `AsRef<[u8]>` for `Cursor`.
 #[derive(Clone)]
@@ -109,7 +167,7 @@ impl RawSource {
     }
 }
 
-/// Seekable byte source backing a ZIP or 7z reader.
+/// Seekable byte source backing a ZIP, 7z, or RAR reader.
 pub(crate) enum Stream {
     Bytes(Cursor<SharedBytes>),
     #[cfg(not(target_arch = "wasm32"))]
@@ -184,29 +242,41 @@ pub(crate) fn probe_reader_size(reader: &mut dyn Read, declared_size: u64) -> Op
 pub(crate) enum Backend {
     Cbz(CbzArchive),
     Cb7(Cb7Archive),
+    Cbr(CbrArchive),
 }
 
 impl Backend {
     pub(crate) fn open(source: RawSource) -> Result<Self, OpenError> {
-        let mut magic = [0u8; 6];
-        let n = source.with_stream(|s| {
+        let kind = source.with_stream(|s| {
             s.seek(SeekFrom::Start(0)).map_err(|_| OpenError::Invalid)?;
-            s.read(&mut magic).map_err(|_| OpenError::Invalid)
+            let mut magic = [0u8; 8];
+            let n = s.read(&mut magic).map_err(|_| OpenError::Invalid)?;
+            let head = magic.get(..n).unwrap_or_default();
+            if head.starts_with(&[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]) {
+                return Ok(Some(Kind::Cb7));
+            }
+            if head.starts_with(b"PK\x03\x04") {
+                return Ok(Some(Kind::Cbz));
+            }
+            let _ = s.seek(SeekFrom::Start(0));
+            if mareader_rar::sniff_reader(s).is_some() {
+                return Ok(Some(Kind::Cbr));
+            }
+            Ok(None)
         })?;
-        let head = magic.get(..n).unwrap_or_default();
-        if head.starts_with(&[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]) {
-            return Cb7Archive::open(source).map(Self::Cb7);
+        match kind {
+            Some(Kind::Cb7) => Cb7Archive::open(source).map(Self::Cb7),
+            Some(Kind::Cbz) => CbzArchive::open(source).map(Self::Cbz),
+            Some(Kind::Cbr) => CbrArchive::open(source).map(Self::Cbr),
+            None => Err(OpenError::Invalid),
         }
-        if head.starts_with(b"PK\x03\x04") {
-            return CbzArchive::open(source).map(Self::Cbz);
-        }
-        Err(OpenError::Invalid)
     }
 
     pub(crate) fn kind(&self) -> Kind {
         match self {
             Self::Cbz(_) => Kind::Cbz,
             Self::Cb7(_) => Kind::Cb7,
+            Self::Cbr(_) => Kind::Cbr,
         }
     }
 
@@ -214,6 +284,7 @@ impl Backend {
         match self {
             Self::Cbz(a) => a.page_count(),
             Self::Cb7(a) => a.page_count(),
+            Self::Cbr(a) => a.page_count(),
         }
     }
 
@@ -221,6 +292,7 @@ impl Backend {
         match self {
             Self::Cbz(a) => a.info(),
             Self::Cb7(a) => a.info(),
+            Self::Cbr(a) => a.info(),
         }
     }
 
@@ -228,6 +300,7 @@ impl Backend {
         match self {
             Self::Cbz(a) => a.outline(),
             Self::Cb7(a) => a.outline(),
+            Self::Cbr(a) => a.outline(),
         }
     }
 
@@ -235,6 +308,7 @@ impl Backend {
         match self {
             Self::Cbz(a) => a.page_count() > threshold,
             Self::Cb7(a) => a.needs_progressive_open(threshold),
+            Self::Cbr(a) => a.needs_progressive_open(threshold),
         }
     }
 
@@ -245,6 +319,7 @@ impl Backend {
                 .map(|&p| (p, a.probe_page(p).unwrap_or(DEFAULT_COMIC_PAGE)))
                 .collect(),
             Self::Cb7(a) => a.probe_batch(pages),
+            Self::Cbr(a) => a.probe_batch(pages),
         }
     }
 
@@ -252,12 +327,15 @@ impl Backend {
         match self {
             Self::Cbz(a) => a.read_page(page),
             Self::Cb7(a) => a.read_page(page),
+            Self::Cbr(a) => a.read_page(page),
         }
     }
 
     pub(crate) fn rest(&self) {
-        if let Self::Cb7(a) = self {
-            a.rest();
+        match self {
+            Self::Cbz(_) => {}
+            Self::Cb7(a) => a.rest(),
+            Self::Cbr(a) => a.rest(),
         }
     }
 }

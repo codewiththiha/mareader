@@ -1,6 +1,6 @@
 //! CB7 (7-Zip) archive backend with bounded solid-block LRU caching.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 use std::io::Seek as _;
 use std::io::SeekFrom;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use mareader_pdf::{MAX_PAGES, OutlineEntry, PageSize};
 use sevenz_rust2::{Archive, BlockDecoder, Error as SevenZError, Password};
 
-use crate::archive::{RawSource, probe_reader_size, read_capped};
+use crate::archive::{RawSource, SolidCache, probe_reader_size, read_capped};
 use crate::exif::DEFAULT_COMIC_PAGE;
 use crate::info::{ComicInfo, MAX_INFO_BYTES};
 use crate::order::{
@@ -16,8 +16,6 @@ use crate::order::{
 };
 use crate::{MAX_DICT_KB, MAX_ENTRIES, MAX_ENTRY, OpenError};
 
-/// Maximum uncompressed page bytes retained across solid-block reads (64 MiB).
-const SOLID_CACHE_CAP: usize = 64 << 20;
 /// Solid blocks up to this image total cache every page on first decode.
 const WHOLE_BLOCK_WARM_CAP: u64 = 32 << 20;
 /// Sliding read-ahead entries cached when decoding inside a huge solid block.
@@ -35,49 +33,6 @@ struct Cb7Page {
     block_ord: usize,
 }
 
-#[derive(Default)]
-struct SolidCache {
-    entries: VecDeque<CachedBytes>,
-    sizes: HashMap<BlockKey, PageSize>,
-    bytes: usize,
-}
-
-impl SolidCache {
-    fn get_bytes(&mut self, key: BlockKey) -> Option<Arc<Vec<u8>>> {
-        let pos = self.entries.iter().position(|(k, _)| *k == key)?;
-        let item = self.entries.remove(pos)?;
-        let out = Arc::clone(&item.1);
-        self.entries.push_back(item);
-        Some(out)
-    }
-
-    fn insert_bytes(&mut self, key: BlockKey, data: Arc<Vec<u8>>) {
-        if data.len() > SOLID_CACHE_CAP {
-            return;
-        }
-        if let Some(pos) = self.entries.iter().position(|(k, _)| *k == key)
-            && let Some((_, old)) = self.entries.remove(pos)
-        {
-            self.bytes = self.bytes.saturating_sub(old.len());
-        }
-        self.bytes += data.len();
-        self.entries.push_back((key, data));
-        while self.bytes > SOLID_CACHE_CAP {
-            let Some((_, evicted)) = self.entries.pop_front() else {
-                self.bytes = 0;
-                break;
-            };
-            self.bytes = self.bytes.saturating_sub(evicted.len());
-        }
-    }
-
-    fn clear_bytes(&mut self) {
-        self.entries.clear();
-        self.entries.shrink_to_fit();
-        self.bytes = 0;
-    }
-}
-
 /// Thread-safe CB7 archive with per-block ordinal mapping and solid LRU cache.
 pub(crate) struct Cb7Archive {
     source: RawSource,
@@ -87,7 +42,7 @@ pub(crate) struct Cb7Archive {
     block_image_ords: Vec<Vec<usize>>,
     info: ComicInfo,
     outline: Vec<OutlineEntry>,
-    cache: Mutex<SolidCache>,
+    cache: Mutex<SolidCache<BlockKey>>,
 }
 
 impl Cb7Archive {

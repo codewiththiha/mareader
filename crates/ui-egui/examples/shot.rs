@@ -196,7 +196,7 @@ fn main() -> Result<(), String> {
                 searched = true;
             }
             // A book from the web, fetched first: `epub=https://…/a.epub`.
-            "epub" | "pdf" | "cbz" | "cb7"
+            "epub" | "pdf" | "cbz" | "cb7" | "cbr"
                 if v.starts_with("https://") || v.starts_with("http://") =>
             {
                 let path = download(v)?;

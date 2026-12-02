@@ -1,4 +1,4 @@
-//! Engine tests for CBZ and solid CB7 comic reading and library filing.
+//! Engine tests for CBZ, CB7, and CBR comic reading and library filing.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -77,16 +77,31 @@ fn cbz_and_cb7_open_stream_record_formats_and_hide_typography() -> Result<(), St
     }));
     session.drain();
 
+    let cbr_path = dir.path().join("chronicle.cbr");
+    std::fs::write(&cbr_path, sample::cbr(9, "Rar Chronicle")).map_err(|e| e.to_string())?;
+    session.execute(Command::Open(OpenRequest::path(cbr_path)), 4.5);
+    assert!(wait_until(WAIT, || {
+        session.pump();
+        session.documents().page_count(pane) == Some(9)
+    }));
+    session.library_observe(|_, _| None);
+    assert!(wait_until(WAIT, || {
+        session.tick(5.5);
+        session.library_model().books().count() == 3
+    }));
+    session.drain();
+
     let formats: Vec<Format> = session.library_model().books().map(|b| b.format).collect();
     assert!(formats.contains(&Format::Cbz));
     assert!(formats.contains(&Format::Cb7));
+    assert!(formats.contains(&Format::Cbr));
     Ok(())
 }
 
 #[test]
 fn cli_comic_options_and_progressive_omnibus_preserve_reading_page() -> Result<(), String> {
     let mut session = Session::new(Arc::new(Fake::default()), Arc::new(|| {}));
-    let cmds = options::parse("cbz", "manga:6", &session).ok_or("missing cbz option")??;
+    let cmds = options::parse("cbr", "manga:6", &session).ok_or("missing cbr option")??;
     for cmd in cmds {
         session.execute(cmd, 1.0);
     }

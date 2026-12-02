@@ -16,6 +16,7 @@ use mareader_pdf::{
 };
 
 use crate::archive::{Backend, RawSource, SharedBytes, Stream};
+use crate::cbr::is_cbr_reader;
 use crate::cbz::is_cbz_stream;
 use crate::open::OpenComic;
 use crate::raster::{Frame, FrameCache, decode_frame, resample_rect};
@@ -28,7 +29,7 @@ pub(crate) struct SharedComic {
     pub frames: FrameCache,
 }
 
-/// An opened CBZ or CB7 comic archive; `Send + Sync` behind `Arc`.
+/// An opened CBZ, CB7, or CBR comic archive; `Send + Sync` behind `Arc`.
 pub struct Comic {
     pub(crate) shared: Arc<SharedComic>,
     pub(crate) sizes: Vec<PageSize>,
@@ -203,10 +204,16 @@ impl Comic {
     }
 }
 
-/// Inspects bytes to see whether they hold a CBZ or CB7 comic archive.
+/// Inspects bytes to see whether they hold a CBZ, CB7, or CBR comic archive.
 pub fn sniff(bytes: &[u8]) -> Option<Kind> {
     if bytes.starts_with(&[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]) {
         return Some(Kind::Cb7);
+    }
+    if mareader_rar::sniff(bytes).is_some() {
+        let mut cursor = Cursor::new(bytes);
+        if is_cbr_reader(&mut cursor) {
+            return Some(Kind::Cbr);
+        }
     }
     if bytes.starts_with(b"PK\x03\x04") {
         let shared = SharedBytes(Arc::new(bytes.to_vec()));
@@ -222,11 +229,18 @@ pub fn sniff(bytes: &[u8]) -> Option<Kind> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sniff_file(path: &Path) -> Option<Kind> {
     let mut file = File::open(path).ok()?;
-    let mut magic = [0u8; 6];
+    let mut magic = [0u8; 8];
     let n = file.read(&mut magic).ok()?;
     let head = magic.get(..n)?;
     if head.starts_with(&[b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C]) {
         return Some(Kind::Cb7);
+    }
+    if maybe_cbr_head(head) {
+        let reopened = File::open(path).ok()?;
+        let mut reader = BufReader::with_capacity(32 * 1024, reopened);
+        if is_cbr_reader(&mut reader) {
+            return Some(Kind::Cbr);
+        }
     }
     if head.starts_with(b"PK\x03\x04") {
         let reopened = File::open(path).ok()?;
@@ -236,6 +250,11 @@ pub fn sniff_file(path: &Path) -> Option<Kind> {
         }
     }
     None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn maybe_cbr_head(head: &[u8]) -> bool {
+    head.starts_with(b"Rar!\x1a\x07") || head.starts_with(b"MZ") || head.starts_with(b"\x7fELF")
 }
 
 /// Renders only the cover page of `bytes` to fit `side` pixels.

@@ -95,6 +95,13 @@ description = "Comic book 7z archive"
 mime-type = "application/x-cb7"
 role = "viewer"
 
+[[package.metadata.packager.file-associations]]
+extensions = ["cbr"]
+name = "CBR Comic Archive"
+description = "Comic book RAR archive"
+mime-type = "application/vnd.comicbook-rar"
+role = "viewer"
+
 # Text and Markdown open as EPUBs; mareader registered both.
 [[package.metadata.packager.file-associations]]
 extensions = ["txt", "text"]
