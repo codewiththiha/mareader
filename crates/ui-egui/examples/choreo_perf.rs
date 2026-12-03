@@ -165,19 +165,22 @@ fn main() -> Result<(), String> {
         "for the record".to_owned(),
         true,
     ));
+    let added = engine.saturating_sub(replaced);
+    held.push(row(
+        "What the engine adds to a moving subject",
+        format!("{added} ns"),
+        format!("{} ns", FRAME_NS / 100),
+        added <= FRAME_NS / 100,
+    ));
     held.push(row(
         "A front-end frame with a moving subject",
         format!("{frame} ns"),
         format!("{FRAME_NS} ns"),
         frame <= FRAME_NS,
     ));
-    let share = if frame == 0 {
-        0
-    } else {
-        in_frame * 1_000_000 / frame
-    };
+    let share = in_frame * 1_000_000 / FRAME_NS;
     held.push(row(
-        "The engine's share of that frame",
+        "The engine's part of a 60 Hz frame",
         format!("{share} ppm"),
         format!("{SHARE_PPM} ppm"),
         share <= SHARE_PPM,
