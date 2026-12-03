@@ -253,12 +253,13 @@ impl Recalling {
         if self.closing.is_none() {
             self.closing = Some((now, secs.max(0.0)));
             self.pending = Some(pending);
+            self.recall.begin_close();
         }
     }
 
     /// Whether the recall is on its way out.
     pub fn closing(&self) -> bool {
-        self.closing.is_some()
+        self.recall.closing()
     }
 
     /// How far the closing has got, `0..=1`.
