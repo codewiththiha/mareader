@@ -23,6 +23,7 @@ mod frame;
 mod geometry;
 mod idle;
 mod intro;
+mod life;
 mod recipe;
 mod shape;
 mod timeline;
