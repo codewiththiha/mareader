@@ -278,7 +278,10 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
 
     // The closing ends: the recall goes.
     h.run_steps(20);
-    assert!(recall(&h, pane).is_none(), "the recall goes once it has faded");
+    assert!(
+        recall(&h, pane).is_none(),
+        "the recall goes once it has faded"
+    );
 
     // Settled finish (Memorized) still plays the smooth ring fade-out outro.
     h.run_steps(35);
