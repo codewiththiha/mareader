@@ -225,6 +225,10 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     h.run_steps(2);
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_some(), "the recall opened");
+    // The card comes in: the first frames are not all there yet.
+    h.run_steps(2);
+    let arriving = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    assert!(arriving < 0.95, "the card is still arriving: {arriving}");
     h.run_steps(30);
     let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
     assert!(shown > 0.95, "the card is painted: {shown}");
