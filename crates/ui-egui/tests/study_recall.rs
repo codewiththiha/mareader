@@ -221,14 +221,19 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
 
     let (mut h, pane, _shelves) = recalling("ready");
+    assert!(recall(&h, pane).is_none(), "no recall yet");
     h.state_mut().set_option("animations", "true").unwrap();
     h.run_steps(2);
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_some(), "the recall opened");
     // The card comes in: the first frames are not all there yet.
-    h.run_steps(2);
-    let arriving = painted_alpha(&h.ctx, pane).unwrap_or_default();
-    assert!(arriving < 0.95, "the card is still arriving: {arriving}");
+    let mut alphas = Vec::new();
+    for _ in 0..8 {
+        h.run_steps(1);
+        alphas.push(painted_alpha(&h.ctx, pane).unwrap_or_default());
+    }
+    let lowest = alphas.iter().copied().fold(1.0f32, f32::min);
+    assert!(lowest < 0.9, "the card arrives: {alphas:?}");
     h.run_steps(30);
     let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
     assert!(shown > 0.95, "the card is painted: {shown}");
