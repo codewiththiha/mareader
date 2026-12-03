@@ -1,8 +1,7 @@
 //! Building a preset of one's own.
 //!
 //! A recipe is a builder that bakes a timeline. The named presets in
-//! [`crate::effect`] are recipes that ship with the engine; this is the same
-//! thing written by hand, so a user can make one of their own and share it.
+//! [`crate::effect`] are recipes that ship with the engine.
 
 use crate::channel::{Axis, Channel};
 use crate::ease::Ease;
@@ -11,10 +10,8 @@ use crate::timeline::Timeline;
 
 /// A builder for a timeline.
 ///
-/// Every step writes keys on one channel. Steps all start at the same place
-/// unless the recipe is told otherwise, so a fade, a rise and a pop played
-/// together describe one entrance. Call [`Recipe::after`] to start the next
-/// step once the last one has finished.
+/// Steps all start together unless told otherwise, so a fade, a rise and a
+/// pop describe one entrance. [`Recipe::after`] starts the next step late.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recipe {
     timeline: Timeline,
@@ -172,7 +169,7 @@ impl Recipe {
         self.cursor
     }
 
-    /// Reserves `secs` from the cursor, and gives back where it starts and ends.
+    /// Reserves `secs` from the cursor, giving back the span.
     fn span(&mut self, secs: f64) -> (f64, f64) {
         let start = self.cursor;
         let stop = start + secs.max(0.0);

@@ -2,9 +2,8 @@
 
 /// The point a transform pivots on.
 ///
-/// A shape's own middle is the usual anchor; a corner or an exact point lets
-/// an entrance grow out of one place, the way a video editor's transform
-/// origin does.
+/// The shape's own middle is the usual anchor; a corner or an exact point
+/// lets an entrance grow out of one place.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Anchor {
     /// The top-left corner.

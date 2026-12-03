@@ -1,0 +1,344 @@
+//! The egui binding for the motion engine.
+//!
+//! The engine is pure: it has no clock and no state of its own. This module
+//! gives it the clock, the motion policy, and somewhere to keep a subject's
+//! state between frames.
+
+use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2};
+use mareader_choreo::Subject as ChoreoSubject;
+use mareader_choreo::Shape as ChoreoShape;
+use mareader_choreo::{Effect, Ease, Follow, Frame, Life, Mode};
+
+use crate::motion;
+
+/// Idle float wakes at 30 Hz while visible to keep GPU work light.
+const IDLE_STEP_SECS: f32 = 1.0 / 30.0;
+
+/// What the engine remembers about a subject between frames.
+#[derive(Clone, Debug, Default)]
+struct Bound {
+    life: Life,
+    /// The exit is over at once, because motion is off.
+    instant_exit: bool,
+}
+
+impl Bound {
+    /// The subject's frame now, and whether anything is still moving.
+    fn frame(&self, now: f64) -> (Frame, bool) {
+        if self.instant_exit {
+            return (Frame::IDENTITY, false);
+        }
+        let frame = self.life.sample(now);
+        let moving = self.life.intro_running(now) || self.life.outro_running(now);
+        (frame, moving)
+    }
+
+    /// Whether the subject has finished leaving.
+    fn finished(&self, now: f64) -> bool {
+        self.instant_exit || self.life.finished(now)
+    }
+}
+
+/// Starts a subject's entrance, if it has not started already.
+///
+/// The entrance begins the first time the subject is asked for, so a
+/// component opts in with one line and the clock is the engine's problem.
+pub fn enter(ctx: &Context, id: Id, entrance: Effect) {
+    if !motion::enabled(ctx) {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if bound.life.intro().is_none() {
+            bound.life.with_intro(entrance.bake());
+            bound.life.enter_at(now);
+        }
+    });
+}
+
+/// Starts a subject's exit, if it has not started already.
+///
+/// The subject is still drawn while the exit runs; ask
+/// [`finished`] when it may be taken away.
+pub fn leave(ctx: &Context, id: Id, exit: Effect) {
+    let now = ctx.input(|i| i.time);
+    let instant = !motion::enabled(ctx);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if !bound.life.exiting() {
+            bound.life.with_outro(exit.bake());
+            bound.life.begin_exit(now);
+            bound.instant_exit = instant;
+        }
+    });
+}
+
+/// The subject's frame now, and whether anything is still moving.
+///
+/// A subject that was never given an entrance is simply there.
+pub fn frame(ctx: &Context, id: Id) -> (Frame, bool) {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Bound>(id).frame(now))
+}
+
+/// Whether a subject that was asked to leave has finished leaving.
+pub fn finished(ctx: &Context, id: Id) -> bool {
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Bound>(id).finished(now))
+}
+
+/// Asks for another frame while the subject is still moving.
+pub fn wake(ctx: &Context, moving: bool) {
+    if moving {
+        ctx.request_repaint();
+    }
+}
+
+/// The rect a subject occupies once its frame is applied.
+///
+/// The turn is left out: egui lays widgets out in rectangles, so a spun
+/// widget cannot be placed by its rect alone.
+pub fn moved(rect: Rect, frame: Frame) -> Rect {
+    let scale = Vec2::new(
+        frame.scale.first().copied().unwrap_or(1.0).max(0.0),
+        frame.scale.get(1).copied().unwrap_or(1.0).max(0.0),
+    );
+    let size = rect.size() * scale;
+    let centre = rect.center()
+        + Vec2::new(
+            frame.offset.first().copied().unwrap_or(0.0),
+            frame.offset.get(1).copied().unwrap_or(0.0),
+        );
+    Rect::from_center_size(centre, size)
+}
+
+/// The colour a subject paints with, faded by its frame.
+pub fn faded(color: Color32, frame: Frame) -> Color32 {
+    color.multiply(frame.opacity.clamp(0.0, 1.0))
+}
+
+/// Paints a shape under its frame, so a turn is honest.
+pub fn paint_shape(ui: &Ui, shape: ChoreoShape, frame: Frame, fill: Color32, stroke: Stroke) {
+    let quad = ChoreoSubject::new(shape).posed(frame);
+    let points: Vec<Pos2> = quad
+        .corners
+        .iter()
+        .map(|corner| {
+            pos2(
+                corner.first().copied().unwrap_or(0.0),
+                corner.get(1).copied().unwrap_or(0.0),
+            )
+        })
+        .collect();
+    ui.painter().add(Shape::convex_polygon(points, fill, stroke));
+}
+
+/// Paints a shape's own outline under its frame.
+pub fn paint_outline(
+    ui: &Ui,
+    shape: ChoreoShape,
+    frame: Frame,
+    steps: usize,
+    stroke: Stroke,
+) {
+    let points: Vec<Pos2> = shape
+        .with_frame(frame)
+        .outline(steps)
+        .iter()
+        .map(|point| {
+            pos2(
+                point.first().copied().unwrap_or(0.0),
+                point.get(1).copied().unwrap_or(0.0),
+            )
+        })
+        .collect();
+    ui.painter().add(Shape::line_loop(points, stroke));
+}
+
+/// What a follower remembers between frames.
+#[derive(Clone, Debug)]
+struct FollowState {
+    follow: Option<Follow<1>>,
+}
+
+impl Default for FollowState {
+    fn default() -> Self {
+        FollowState { follow: None }
+    }
+}
+
+/// A value that glides towards `target` and can be retargeted mid-flight.
+///
+/// The value never jumps: it continues from where it is and the curve
+/// restarts towards the new place.
+pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    let now = ctx.input(|i| i.time);
+    let span = motion::secs(ctx, secs) as f64;
+    let (value, moving) = ctx.data_mut(|d| {
+        let state = d.get_temp_mut_or_insert_with(id, FollowState::default);
+        state.step(target, now, span)
+    });
+    if moving {
+        ctx.request_repaint();
+    }
+    value
+}
+
+impl FollowState {
+    /// The value at `now`, and whether it is still moving.
+    fn step(&mut self, target: f32, now: f64, span: f64) -> (f32, bool) {
+        let mode = Mode::Tween {
+            secs: span,
+            ease: Ease::Out,
+        };
+        let Some(follow) = self.follow.as_mut() else {
+            self.follow = Some(Follow::new([target], [target], mode));
+            return (target, false);
+        };
+        if (follow.target().first().copied().unwrap_or(0.0) - target).abs() > 1e-4 {
+            follow.retarget([target], now);
+        }
+        follow.set_mode(mode);
+        let (value, moving) = follow.sample(now);
+        (value.first().copied().unwrap_or(0.0), moving)
+    }
+}
+
+/// Wakes the screen while an idle float is alive.
+pub fn wake_idle(ctx: &Context, alive: bool) {
+    if alive {
+        ctx.request_repaint_after_secs(IDLE_STEP_SECS);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame_at(ctx: &Context, time: f64, id: Id) -> (Frame, bool) {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = (Frame::IDENTITY, false);
+        let mut full = ctx.run_ui(input, |ui| {
+            out = frame(ui.ctx(), id);
+        });
+        full.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn a_subject_with_no_entrance_is_simply_there() {
+        let ctx = Context::default();
+        let id = Id::new("engine-none");
+        let (state, moving) = frame_at(&ctx, 0.0, id);
+        assert_eq!(state, Frame::IDENTITY);
+        assert!(!moving);
+    }
+
+    #[test]
+    fn an_entrance_moves_and_then_settles() {
+        let ctx = Context::default();
+        let id = Id::new("engine-enter");
+        enter(&ctx, id, Effect::FadeIn { secs: 0.2 });
+        let (state, moving) = frame_at(&ctx, 0.0, id);
+        assert_eq!(state.opacity, 0.0);
+        assert!(moving, "the entrance is under way");
+        let (state, moving) = frame_at(&ctx, 0.3, id);
+        assert_eq!(state.opacity, 1.0);
+        assert!(!moving, "the entrance is done");
+    }
+
+    #[test]
+    fn an_entrance_starts_when_the_subject_is_first_seen() {
+        let ctx = Context::default();
+        let id = Id::new("engine-late");
+        let input = egui::RawInput {
+            time: Some(5.0),
+            ..Default::default()
+        };
+        let mut full = ctx.run_ui(input, |ui| {
+            enter(ui.ctx(), id, Effect::FadeIn { secs: 0.2 });
+        });
+        full.textures_delta.clear();
+        let (state, moving) = frame_at(&ctx, 5.0, id);
+        assert_eq!(state.opacity, 0.0, "the entrance begins now, not at zero");
+        assert!(moving);
+    }
+
+    #[test]
+    fn an_exit_runs_and_then_finishes() {
+        let ctx = Context::default();
+        let id = Id::new("engine-leave");
+        enter(&ctx, id, Effect::FadeIn { secs: 0.1 });
+        leave(&ctx, id, Effect::FadeOut { secs: 0.2 });
+        let (state, moving) = frame_at(&ctx, 0.05, id);
+        assert!(state.opacity < 1.0, "the exit is fading it");
+        assert!(moving);
+        assert!(!finished(&ctx, id));
+        let _ = frame_at(&ctx, 0.4, id);
+        assert!(finished(&ctx, id), "the exit is over");
+    }
+
+    #[test]
+    fn motion_off_leaves_the_subject_where_it_is() {
+        let ctx = Context::default();
+        let settings = mareader_settings::MotionSettings {
+            enabled: false,
+            ..Default::default()
+        };
+        motion::set(&ctx, &settings, false);
+        let id = Id::new("engine-off");
+        enter(&ctx, id, Effect::FadeIn { secs: 0.2 });
+        let (state, moving) = frame_at(&ctx, 0.0, id);
+        assert_eq!(state.opacity, 1.0, "no in-between frames");
+        assert!(!moving);
+    }
+
+    #[test]
+    fn motion_off_ends_the_exit_at_once() {
+        let ctx = Context::default();
+        let settings = mareader_settings::MotionSettings {
+            enabled: false,
+            ..Default::default()
+        };
+        motion::set(&ctx, &settings, false);
+        let id = Id::new("engine-off-leave");
+        leave(&ctx, id, Effect::FadeOut { secs: 0.2 });
+        assert!(finished(&ctx, id), "the subject may go at once");
+    }
+
+    #[test]
+    fn a_moved_rect_follows_the_offset_and_the_scale() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(100.0, 40.0));
+        let frame = Frame {
+            offset: [10.0, 0.0],
+            scale: [2.0, 2.0],
+            ..Frame::IDENTITY
+        };
+        let moved = moved(rect, frame);
+        assert_eq!(moved.size(), Vec2::new(200.0, 80.0));
+        assert_eq!(moved.center().x, 60.0);
+    }
+
+    #[test]
+    fn a_faded_colour_loses_its_opacity() {
+        let colour = Color32::from_rgb(200, 100, 50);
+        let frame = Frame {
+            opacity: 0.5,
+            ..Frame::IDENTITY
+        };
+        let faded = faded(colour, frame);
+        assert_eq!(faded.a(), 128);
+    }
+
+    #[test]
+    fn a_follower_glides_and_settles() {
+        let ctx = Context::default();
+        let id = Id::new("engine-follow");
+        assert_eq!(follow(&ctx, id, 0.0, 0.2), 0.0);
+        assert_eq!(follow(&ctx, id, 10.0, 0.2), 0.0, "it starts from where it was");
+    }
+}

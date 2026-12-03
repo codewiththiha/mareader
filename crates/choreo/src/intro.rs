@@ -1,8 +1,6 @@
 //! The staggered entrance a group of subjects plays together.
 //!
-//! Each slot waits its turn, then springs in from a little way out. The
-//! opacity leads the spring: it reaches full strength early so the subject
-//! is readable while it is still settling.
+//! Each slot waits its turn, then springs in. The opacity leads the spring.
 
 use crate::ease::Ease;
 use crate::frame::Frame;

@@ -1,10 +1,7 @@
 //! Pure, toolkit-free choreography curves, spring intros, and idle drift (L0).
 //!
-//! Keeping curve math and quasi-periodic drift as pure data lets front-ends
-//! test and share motion without linking `egui` or `wgpu`.
-//!
-//! The curve, spring, drift and entrance maths now live in `mareader-choreo`,
-//! the motion engine. This module keeps the names the app already uses.
+//! The curve, spring, drift and entrance maths live in `mareader-choreo`.
+//! This module keeps the names the app already uses.
 
 /// The reach and rate of an idle drift.
 ///

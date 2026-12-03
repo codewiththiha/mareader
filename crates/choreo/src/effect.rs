@@ -1,9 +1,7 @@
 //! The named effects the engine ships with.
 //!
-//! An effect is a recipe that is already written. Each one bakes a
-//! [`Timeline`], which is plain data: an effect can be inspected, stored,
-//! adjusted and shared, and the front end never has to know what is inside
-//! it.
+//! Each one bakes a [`Timeline`], which is plain data: an effect can be
+//! inspected, stored, adjusted and shared.
 
 use crate::channel::Channel;
 use crate::ease::Ease;

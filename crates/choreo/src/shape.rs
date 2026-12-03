@@ -1,14 +1,7 @@
 //! Shapes that can be morphed into one another.
 //!
-//! A shape is a rounded rectangle with a radius and a bow on each corner.
-//! That is enough to describe the four shapes the app needs and to move
-//! between them without a separate mesh for each: a plain rectangle is a
-//! rounded rectangle with no radius, a pill is one with the radius at half
-//! the short side, and a blob is one whose corners bow outwards.
-//!
-//! The box a shape carries is always its bounding box. Two neighbouring
-//! corners can never claim more of a side between them than the side has,
-//! so a shape never turns inside out when it is morphed.
+//! A shape is a rounded rectangle with a radius and a bow on each corner:
+//! enough for a rectangle, a rounded rectangle, a pill and a blob.
 
 use crate::geometry::Box2;
 
@@ -131,9 +124,8 @@ impl Shape {
 
     /// The shape with a frame's morph applied.
     ///
-    /// The frame's corner channels add to the shape's own radii and its
-    /// deform adds to the bow, so an animation can round a rectangle into a
-    /// pill without the front end knowing what a pill is.
+    /// The frame's corners add to the shape's radii, so an animation can
+    /// round a rectangle into a pill.
     pub fn with_frame(self, frame: crate::frame::Frame) -> Shape {
         let mut corners = self.corners;
         for (index, corner) in corners.iter_mut().enumerate() {
@@ -205,9 +197,7 @@ impl Shape {
 
     /// The shape's outline, as a ring of points.
     ///
-    /// The bounds are the shape's reference box. A plain rounded corner
-    /// stays inside it; a bowed one reaches up to `warp * radius` past it,
-    /// which is how a blob bulges out of its rectangle.
+    /// The bounds are the reference box; a bowed corner reaches past it.
     pub fn outline(&self, steps: usize) -> Vec<[f32; 2]> {
         let steps = steps.max(4);
         let size = self.bounds.size();
@@ -233,8 +223,7 @@ impl Shape {
                 let (sin, cos) = angle.sin_cos();
                 let mut x = cx + radius * cos;
                 let mut y = cy + radius * sin;
-                // The bow is nothing where the edges meet and most in the
-                // middle of the corner, so the two ends still meet the edges.
+                // The bow is nothing at the edges and most in the middle.
                 let bow = warp * radius * (std::f32::consts::PI * t).sin();
                 let reach = (x * x + y * y).sqrt();
                 if reach > 0.0 {

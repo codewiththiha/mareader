@@ -1,21 +1,9 @@
 //! Keyframe motion for any shape or surface (L0).
 //!
-//! Pure: no toolkit, no clock, no threads. Every entry point takes the time
-//! to sample at, so the engine stays wasm-clean and testable.
-//!
-//! A timeline holds one track per channel; a track holds keys; sampling gives
-//! a frame of every channel at once. The front end decides what a channel
-//! means for its own surface, so the same motion drives a card, a chip or a
-//! page.
-//!
-//! Three things sit on top of the timeline:
-//!
-//! - a [`Recipe`], which builds a timeline of one's own, and the
-//!   [`Effect`]s that ship ready-made;
-//! - a [`Life`], which plays an entrance, an idle and an exit, each optional;
-//! - a [`Follow`], which chases a target and can be given a new one while it
-//!   is still moving.
+//! Pure: no toolkit, no clock, no threads. A timeline holds one track per
+//! channel; sampling gives a frame of every channel at once.
 
+#![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,

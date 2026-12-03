@@ -1,9 +1,7 @@
 //! Applying a frame to a shape.
 //!
-//! This is where the engine stops describing motion and starts changing
-//! it: a [`Frame`] and an [`Anchor`] turn a shape into the shape the user
-//! should see. The order is fixed — translate, scale, then rotate — so
-//! a grow and a spin compose the same way every time.
+//! The order is fixed — scale, move, turn — so a grow and a spin compose
+//! the same way every time.
 
 use crate::anchor::Anchor;
 use crate::frame::Frame;
@@ -40,18 +38,16 @@ impl Subject {
 
     /// The subject's shape with the frame's morph applied.
     ///
-    /// The frame's corner channels add to the shape's own radii, and its
-    /// deform adds to the bow, so an animation can round a rectangle into a
-    /// pill without the front end knowing what a pill is.
+    /// The frame's corners add to the shape's radii, so an animation can
+    /// round a rectangle into a pill.
     pub fn shaped(&self, frame: Frame) -> Shape {
         self.shape.with_frame(frame)
     }
 
     /// The subject with the frame's motion applied.
     ///
-    /// The order is fixed: scale about the pivot, then move, then turn about
-    /// the moved pivot. The offset is in the parent's units, so a shape that
-    /// grows while it slides keeps the same distance from where it was.
+    /// Scale, then move, then turn. The offset is in the parent's units, so
+    /// a shape that grows while it slides keeps its distance.
     pub fn posed(&self, frame: Frame) -> Quad {
         let pivot = self.pivot();
         let moved = [

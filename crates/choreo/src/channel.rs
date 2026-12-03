@@ -47,10 +47,8 @@ impl Corner {
 
 /// One scalar slot a track can drive.
 ///
-/// Every channel is a single number, so a track is a list of keys and the
-/// sampling is one interpolation. A channel that reads as a pair, a colour or
-/// a set of corners is split into its parts, the way a video editor keeps X
-/// and Y on their own tracks.
+/// Every channel is one number, so a track is a list of keys and the
+/// sampling is one interpolation. Pairs and colours are split into parts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     /// How solid the subject is, `0..=1`.

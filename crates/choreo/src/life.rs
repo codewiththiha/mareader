@@ -1,12 +1,7 @@
 //! The life of a subject: an entrance, an idle, and an exit.
 //!
-//! Each part is optional and independent. A subject may have an entrance and
-//! no exit, an exit and no entrance, or neither; it may idle while it waits.
-//!
-//! The exit composes **over** the settled entrance. An exit that fades and
-//! lowers leaves the entrance's scale alone, because a timeline only
-//! overrides the channels it names. That is what lets a caller animate the
-//! exit without having to know what the entrance did.
+//! The exit composes over the settled entrance: a timeline only overrides
+//! the channels it names.
 
 use crate::frame::Frame;
 use crate::idle::Idle;
@@ -14,9 +9,8 @@ use crate::timeline::Timeline;
 
 /// The life of a subject.
 ///
-/// The subject is expected to appear at [`Life::enter_at`] and to leave at
-/// [`Life::begin_exit`]. Both are told to the life rather than guessed at,
-/// so the caller stays in charge of its own clock.
+/// The subject appears at [`Life::enter_at`] and leaves at
+/// [`Life::begin_exit`]; both are told, never guessed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Life {
     intro: Option<Timeline>,
@@ -75,6 +69,22 @@ impl Life {
     /// Whether the subject is on its way out.
     pub fn exiting(&self) -> bool {
         self.exit_started.is_some()
+    }
+
+    /// Whether the entrance is still running at `now`.
+    pub fn intro_running(&self, now: f64) -> bool {
+        match &self.intro {
+            Some(intro) => (now - self.entered) < intro.duration(),
+            None => false,
+        }
+    }
+
+    /// Whether the exit is still running at `now`.
+    pub fn outro_running(&self, now: f64) -> bool {
+        match (self.outro.as_ref(), self.exit_started) {
+            (Some(outro), Some(start)) => (now - start) < outro.duration(),
+            _ => false,
+        }
     }
 
     /// Whether the subject has finished leaving by `now`.
@@ -261,8 +271,7 @@ mod tests {
         let mut life = Life::new();
         life.with_intro(entrance()).with_outro(exit()).enter_at(0.0);
         life.begin_exit(0.1);
-        // The entrance would still be running at this point, but the exit has
-        // taken over and the entrance is read as settled.
+        // The exit has taken over, so the entrance reads as settled.
         let frame = life.sample(0.2);
         assert_eq!(frame.scale, [1.0, 1.0]);
         assert!(frame.opacity < 1.0);

@@ -1,9 +1,6 @@
 //! Idle motion: what a settled subject keeps doing while it waits.
 //!
-//! The drift is quasi-periodic on purpose. Three incommensurate harmonics
-//! with a per-seed detune mean neighbours never move in mechanical balance
-//! or in synchronous lockstep, which is what makes a row of floating pills
-//! look alive rather than animated.
+//! The drift is quasi-periodic on purpose: neighbours never move in lockstep.
 
 use std::f32::consts::{GOLDEN_RATIO, SQRT_2, TAU};
 

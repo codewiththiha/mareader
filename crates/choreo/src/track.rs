@@ -9,7 +9,7 @@ pub struct Key {
     pub at: f64,
     /// The value the channel holds there.
     pub value: f32,
-    /// The curve used to arrive here from the key before it.
+    /// The curve for arriving here from the key before it.
     pub ease: Ease,
 }
 

@@ -1,12 +1,6 @@
 //! A value that chases a target, and can be told a new target mid-flight.
 //!
-//! A fixed keyframe timeline says where a thing goes. A `Follow` says where
-//! a thing *is* and lets the destination change at any moment, which is what
-//! layout-driven motion needs: a panel closes while the player bar is still
-//! sliding towards where the panel used to be.
-//!
-//! Retargeting never jumps. The value continues from where it is and the
-//! curve restarts towards the new destination.
+//! The destination may change at any moment. Retargeting never jumps.
 
 use crate::ease::Ease;
 
@@ -49,9 +43,7 @@ impl Mode {
 
 /// A value, or a set of them, that chases a target.
 ///
-/// The follower keeps the value it had and the curve it was on. Asking for a
-/// new target restarts the curve from where the value is now, so the motion
-/// continues instead of jumping.
+/// Asking for a new target restarts the curve from where the value is now.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Follow<const N: usize> {
     value: [f32; N],
