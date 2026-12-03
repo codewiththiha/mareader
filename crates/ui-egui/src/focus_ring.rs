@@ -575,7 +575,6 @@ mod tests {
         assert_eq!((a0, p0), (1.0, 1.0), "starts full width at click frame");
         assert_eq!(r0, 0.0);
 
-        // At +0.08s both wipe-out and ring intro run concurrently.
         let ((a_mid, p_mid), r_mid) = step(1.08, Some((0, 12)));
         assert_eq!(a_mid, 1.0, "opacity stays solid while width wipes");
         assert!(p_mid > 0.15 && p_mid < 0.85, "wiping in reverse: {p_mid}");
