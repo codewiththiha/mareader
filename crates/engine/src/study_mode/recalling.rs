@@ -263,6 +263,8 @@ impl Recalling {
     }
 
     /// How far the closing has got, `0..=1`.
+    ///
+    /// A recall that is not closing has not begun to fade: it is at zero.
     pub fn closing_progress(&self, now: f64) -> f32 {
         match self.closing {
             Some((start, secs)) => {
@@ -271,11 +273,13 @@ impl Recalling {
                 }
                 (((now - start) / secs).clamp(0.0, 1.0)) as f32
             }
-            None => 1.0,
+            None => 0.0,
         }
     }
 
-    /// Whether the closing is over.
+    /// Whether the closing has run its time.
+    ///
+    /// A recall that is not closing has nothing to wait for.
     pub fn closing_settled(&self, now: f64) -> bool {
         match self.closing {
             Some((start, secs)) => (now - start) >= secs,

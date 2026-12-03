@@ -217,6 +217,34 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
 }
 
 #[test]
+fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
+    use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opened");
+    h.run_steps(30);
+    let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    assert!(shown > 0.95, "the card is painted: {shown}");
+    assert!(
+        painted_satellites(&h.ctx, pane).unwrap_or_default() > 0.95,
+        "the satellites are there too"
+    );
+
+    // Dismissed: the input fades first, the satellites a little later.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    let fading = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    let lagging = painted_satellites(&h.ctx, pane).unwrap_or_default();
+    assert!(fading < shown, "the input fades: {fading}");
+    assert!(lagging > fading, "the satellites lag: {lagging} vs {fading}");
+    assert!(lagging < 1.0, "and they go too");
+
+    h.run_steps(30);
+    assert!(recall(&h, pane).is_none(), "the recall goes");
+}
+
+#[test]
 fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro() {
     use crate::common::spot;
     use egui::{Event, Modifiers, PointerButton};
