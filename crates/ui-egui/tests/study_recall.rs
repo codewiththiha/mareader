@@ -226,8 +226,7 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     h.state_mut().set_option("animations", "true").unwrap();
     h.run_steps(2);
 
-    // Click the shaded word one frame at a time: the entrance is the frames
-    // between the click and the settled card.
+    // One frame at a time: the entrance is the frames after the click.
     let pos = spot(&h, "quick");
     h.hover_at(pos);
     h.step();
