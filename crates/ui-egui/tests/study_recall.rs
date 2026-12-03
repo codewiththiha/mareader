@@ -221,6 +221,8 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
 
     let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_some(), "the recall opened");
     h.run_steps(30);
@@ -245,6 +247,16 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
 
     h.run_steps(30);
     assert!(recall(&h, pane).is_none(), "the recall goes");
+}
+
+#[test]
+fn with_animations_off_the_recall_goes_at_once() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opened");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    assert!(recall(&h, pane).is_none(), "no outro wait");
 }
 
 #[test]
