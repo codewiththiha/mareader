@@ -161,11 +161,22 @@ mod tests {
     }
 
     #[test]
-    fn span_prefix_share_wipes_multiline_segments_in_reverse_order() {
-        let (w0, w1, total) = (40.0, 60.0, 100.0);
-        assert_eq!(span_prefix_share(0.0, w0, total, 0.70), 1.0);
-        assert!((span_prefix_share(w0, w1, total, 0.70) - 0.50).abs() < 1e-6);
-        assert!((span_prefix_share(0.0, w0, total, 0.20) - 0.50).abs() < 1e-6);
-        assert_eq!(span_prefix_share(w0, w1, total, 0.20), 0.0);
+    fn the_facade_gives_the_engines_answers() {
+        for step in 0..=4 {
+            let value = step as f32 / 4.0;
+            assert_eq!(ease_out(value), mareader_choreo::ease_out(value));
+            assert_eq!(smoothstep(value), mareader_choreo::smoothstep(value));
+        }
+        let share = (0.0, 40.0, 100.0, 0.7);
+        assert_eq!(
+            span_prefix_share(share.0, share.1, share.2, share.3),
+            mareader_choreo::span_prefix_share(share.0, share.1, share.2, share.3)
+        );
+        assert_eq!(
+            spring(0.6, 0.5),
+            mareader_choreo::Ease::Spring { zeta: 0.6 }.eval(0.5)
+        );
+        let spec = DriftSpec::HEART;
+        assert_eq!(idle_drift(1.3, 7, spec), mareader_choreo::drift(1.3, 7, spec));
     }
 }
