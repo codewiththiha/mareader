@@ -160,18 +160,7 @@ pub fn span_prefix_share(offset: f32, width: f32, total: f32, progress: f32) -> 
 
 /// Unit-interval damped spring (`0..=1`), overshooting when `zeta < 1`.
 pub fn spring(zeta: f32, progress: f32) -> f32 {
-    if progress <= 0.0 {
-        return 0.0;
-    }
-    if progress >= 1.0 {
-        return 1.0;
-    }
-    let z = zeta.clamp(0.15, 0.999);
-    let w = 6.0 / z;
-    let wd = w * (1.0 - z * z).sqrt();
-    let sample =
-        |t: f32| 1.0 - (-z * w * t).exp() * ((wd * t).cos() + (z * w / wd) * (wd * t).sin());
-    sample(progress) + (1.0 - sample(1.0)) * progress
+    mareader_choreo::Ease::Spring { zeta }.eval(progress)
 }
 
 /// Evaluates `slot`'s staggered entrance at `elapsed` as `(pose, settled)`.

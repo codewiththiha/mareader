@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+mareader-choreo = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]

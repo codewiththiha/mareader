@@ -5,7 +5,7 @@
 /// A shape's own middle is the usual anchor; a corner or an exact point lets
 /// an entrance grow out of one place, the way a video editor's transform
 /// origin does.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Anchor {
     /// The top-left corner.
     TopLeft,
@@ -16,6 +16,7 @@ pub enum Anchor {
     /// The middle of the left edge.
     MiddleLeft,
     /// The middle of the shape.
+    #[default]
     Center,
     /// The middle of the right edge.
     MiddleRight,
@@ -27,12 +28,6 @@ pub enum Anchor {
     BottomRight,
     /// An exact point in the shape's own space.
     Point([f32; 2]),
-}
-
-impl Default for Anchor {
-    fn default() -> Self {
-        Self::Center
-    }
 }
 
 impl Anchor {

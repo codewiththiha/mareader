@@ -46,6 +46,7 @@ pub const TABLE: &[(&str, Layer)] = &[
 
 /// Same-layer edges that are allowed; any other must point down.
 pub const SIDEWAYS: &[(&str, &str)] = &[
+    ("appearance", "choreo"),
     ("kokoro", "nn-core"),
     ("phonon", "nn-core"),
     ("vits", "nn-core"),

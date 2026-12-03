@@ -3648,6 +3648,7 @@ dependencies = [
 name = "mareader-appearance"
 version = "0.0.7"
 dependencies = [
+ "mareader-choreo",
  "serde",
  "serde_json",
 ]

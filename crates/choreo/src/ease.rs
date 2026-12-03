@@ -4,13 +4,14 @@
 ///
 /// Every curve maps `0.0` to `0.0` and `1.0` to `1.0`, so a track's ends
 /// never move. Curves may overshoot in the middle.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Ease {
     /// Constant speed.
     Linear,
     /// Slow start, quick finish.
     In,
     /// Quick start, gentle landing.
+    #[default]
     Out,
     /// Hermite smoothstep: slow at both ends.
     Smooth,
@@ -28,12 +29,6 @@ pub enum Ease {
     Bounce,
     /// A CSS-style cubic bezier through two control points.
     Bezier { x1: f32, y1: f32, x2: f32, y2: f32 },
-}
-
-impl Default for Ease {
-    fn default() -> Self {
-        Self::Out
-    }
 }
 
 impl Ease {
