@@ -70,7 +70,13 @@ fn front_ns() -> (u128, u128) {
         let mut full = ctx.run_ui(input, |ui| {
             let ctx = ui.ctx();
             motion::set(ctx, &settings, false);
-            engine::enter(ctx, id, Effect::FadeIn { secs: ENTRANCE_SECS });
+            engine::enter(
+                ctx,
+                id,
+                Effect::FadeIn {
+                    secs: ENTRANCE_SECS,
+                },
+            );
             let mark = Instant::now();
             let (frame, moving) = engine::frame(ctx, id);
             in_frame += mark.elapsed().as_nanos();
@@ -107,7 +113,10 @@ fn resident() -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
         let pid = std::process::id().to_string();
-        let out = std::process::Command::new("footprint").arg(&pid).output().ok()?;
+        let out = std::process::Command::new("footprint")
+            .arg(&pid)
+            .output()
+            .ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
         let mut words = text.split_whitespace().skip_while(|w| *w != "Footprint:");
         let n: f64 = words.nth(1)?.parse().ok()?;
