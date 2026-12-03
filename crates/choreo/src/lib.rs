@@ -47,3 +47,49 @@ pub use shape::{Rounding, Shape};
 pub use timeline::Timeline;
 pub use track::{Key, Track};
 pub use transform::Subject;
+
+#[cfg(test)]
+mod tests {
+    /// The modules whose sampling runs on a frame.
+    const EVALUATION: &[&str] = &[
+        "curves.rs",
+        "ease.rs",
+        "follow.rs",
+        "frame.rs",
+        "idle.rs",
+        "intro.rs",
+        "life.rs",
+        "timeline.rs",
+        "track.rs",
+    ];
+
+    /// What would put a value on the heap.
+    const HEAP: &[&str] = &[
+        "vec![",
+        "String::",
+        "format!",
+        ".to_string()",
+        ".to_vec()",
+        ".collect()",
+        "Box::new",
+        "Arc::new",
+        "Rc::new",
+    ];
+
+    #[test]
+    fn the_evaluation_path_allocates_nothing() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for name in EVALUATION {
+            let path = src.join(name);
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            assert!(!text.is_empty(), "{name}: the module must be there");
+            let production = text.split("#[cfg(test)]").next().unwrap_or(&text);
+            for needle in HEAP {
+                assert!(
+                    !production.contains(needle),
+                    "{name}: {needle} would put a value on the heap"
+                );
+            }
+        }
+    }
+}
