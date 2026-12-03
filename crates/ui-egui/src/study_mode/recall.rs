@@ -144,7 +144,10 @@ pub fn show(
     let motion = Motion::of(recalling, opened, now);
     ctx.data_mut(|d| {
         d.insert(Id::new(("study-recall-alpha", pane)), motion.input);
-        d.insert(Id::new(("study-recall-satellites", pane)), motion.satellites);
+        d.insert(
+            Id::new(("study-recall-satellites", pane)),
+            motion.satellites,
+        );
     });
     let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;

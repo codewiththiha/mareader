@@ -237,7 +237,10 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     let fading = painted_alpha(&h.ctx, pane).unwrap_or_default();
     let lagging = painted_satellites(&h.ctx, pane).unwrap_or_default();
     assert!(fading < shown, "the input fades: {fading}");
-    assert!(lagging > fading, "the satellites lag: {lagging} vs {fading}");
+    assert!(
+        lagging > fading,
+        "the satellites lag: {lagging} vs {fading}"
+    );
     assert!(lagging < 1.0, "and they go too");
 
     h.run_steps(30);
