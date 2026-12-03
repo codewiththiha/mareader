@@ -16,6 +16,7 @@
 
 mod anchor;
 mod channel;
+mod curves;
 mod ease;
 mod effect;
 mod follow;
@@ -32,6 +33,7 @@ mod transform;
 
 pub use anchor::Anchor;
 pub use channel::{Axis, Channel, Channel4, Corner};
+pub use curves::{ease_out, ring_envelope, smoothstep, span_prefix_share, stroke_sweep};
 pub use ease::Ease;
 pub use effect::{DEFAULT_EASE, Effect};
 pub use follow::{Follow, Mode};

@@ -47,54 +47,27 @@ pub use mareader_choreo::IntroSpec;
 
 /// Cubic ease-out over `0..=1`.
 pub fn ease_out(value: f32) -> f32 {
-    let x = value.clamp(0.0, 1.0);
-    1.0 - (1.0 - x).powi(3)
+    mareader_choreo::ease_out(value)
 }
 
 /// Hermite smoothstep (`3x² - 2x³`) over `0..=1` for gentle fade-out tails.
 pub fn smoothstep(value: f32) -> f32 {
-    let x = value.clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
+    mareader_choreo::smoothstep(value)
 }
 
 /// Sweeps highlight width from `from` to `target` as `(progress, moving)`.
 pub fn stroke_sweep(from: f32, target: f32, elapsed: f32, duration: f32) -> (f32, bool) {
-    let start = from.clamp(0.0, 1.0);
-    let end = target.clamp(0.0, 1.0);
-    if duration <= 0.0 || (end - start).abs() <= 1e-4 {
-        return (end, false);
-    }
-    let u = (elapsed.max(0.0) / duration).clamp(0.0, 1.0);
-    let p = (start + (end - start) * ease_out(u)).clamp(0.0, 1.0);
-    (p, u < 1.0)
+    mareader_choreo::stroke_sweep(from, target, elapsed, duration)
 }
 
 /// Focus-ring strength (`opening`: intro `-> 1`, else smooth outro `-> 0`).
 pub fn ring_envelope(from: f32, opening: bool, elapsed: f32, duration: f32) -> (f32, bool) {
-    let start = from.clamp(0.0, 1.0);
-    let target = if opening { 1.0 } else { 0.0 };
-    if duration <= 0.0 || (target - start).abs() <= 1e-4 {
-        return (target, false);
-    }
-    let u = (elapsed.max(0.0) / duration).clamp(0.0, 1.0);
-    let s = if opening {
-        start + (1.0 - start) * ease_out(u)
-    } else {
-        start * (1.0 - smoothstep(u))
-    };
-    (s.clamp(0.0, 1.0), u < 1.0)
+    mareader_choreo::ring_envelope(from, opening, elapsed, duration)
 }
 
 /// Visible share (`0..=1`) of `[offset, offset + width]` at `progress`.
 pub fn span_prefix_share(offset: f32, width: f32, total: f32, progress: f32) -> f32 {
-    let p = progress.clamp(0.0, 1.0);
-    if p <= 0.0 || width <= 0.0 || total <= 0.0 {
-        return 0.0;
-    }
-    if p >= 1.0 {
-        return 1.0;
-    }
-    ((total * p - offset) / width).clamp(0.0, 1.0)
+    mareader_choreo::span_prefix_share(offset, width, total, progress)
 }
 
 /// Unit-interval damped spring (`0..=1`), overshooting when `zeta < 1`.
