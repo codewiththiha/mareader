@@ -177,6 +177,9 @@ mod tests {
             mareader_choreo::Ease::Spring { zeta: 0.6 }.eval(0.5)
         );
         let spec = DriftSpec::HEART;
-        assert_eq!(idle_drift(1.3, 7, spec), mareader_choreo::drift(1.3, 7, spec));
+        assert_eq!(
+            idle_drift(1.3, 7, spec),
+            mareader_choreo::drift(1.3, 7, spec)
+        );
     }
 }
