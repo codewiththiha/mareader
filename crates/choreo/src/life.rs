@@ -101,18 +101,16 @@ impl Life {
         let mut frame = Frame::IDENTITY;
         if let Some(intro) = &self.intro {
             let mut elapsed = (now - self.entered).max(0.0);
-            if self.exit_started.is_some() {
-                // The exit takes over, so the entrance is read as settled.
-                elapsed = elapsed.min(intro.duration());
+            if let Some(start) = self.exit_started {
+                // The entrance stops where it had got to when the exit began.
+                elapsed = (start - self.entered).clamp(0.0, intro.duration());
             }
             let (entrance, mask) = intro.sample(elapsed);
             frame = frame.overlay(entrance, mask);
         }
-        if let Some(outro) = &self.outro {
-            if let Some(start) = self.exit_started {
-                let (exit, mask) = outro.sample((now - start).max(0.0));
-                frame = frame.overlay(exit, mask);
-            }
+        if let (Some(outro), Some(start)) = (&self.outro, self.exit_started) {
+            let (exit, mask) = outro.sample((now - start).max(0.0));
+            frame = frame.overlay(exit, mask);
         }
         let weight = frame.opacity.clamp(0.0, 1.0);
         frame.layered(self.idle.at(now).scaled_by(weight))
@@ -267,13 +265,13 @@ mod tests {
     }
 
     #[test]
-    fn the_entrance_is_read_as_settled_while_the_exit_runs() {
+    fn the_entrance_stops_where_it_was_when_the_exit_began() {
         let mut life = Life::new();
         life.with_intro(entrance()).with_outro(exit()).enter_at(0.0);
         life.begin_exit(0.1);
-        // The exit has taken over, so the entrance reads as settled.
         let frame = life.sample(0.2);
-        assert_eq!(frame.scale, [1.0, 1.0]);
-        assert!(frame.opacity < 1.0);
+        let (stopped, _) = entrance().sample(0.1);
+        assert_eq!(frame.scale, stopped.scale, "the entrance stopped");
+        assert!(frame.opacity < 1.0, "the exit is fading it");
     }
 }

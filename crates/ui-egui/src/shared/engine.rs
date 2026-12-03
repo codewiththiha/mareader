@@ -155,15 +155,9 @@ pub fn paint_outline(ui: &Ui, shape: ChoreoShape, frame: Frame, steps: usize, st
 }
 
 /// What a follower remembers between frames.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct FollowState {
     follow: Option<Follow<1>>,
-}
-
-impl Default for FollowState {
-    fn default() -> Self {
-        FollowState { follow: None }
-    }
 }
 
 /// A value that glides towards `target` and can be retargeted mid-flight.
