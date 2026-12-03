@@ -41,9 +41,7 @@ pub fn satellite_frame(
         frame.offset[1] = -frame.offset[1];
     }
     let float = drift(now, seed, spec);
-    let weight = frame.opacity.clamp(0.0, 1.0);
-    frame.offset[0] += float[0] * weight;
-    frame.offset[1] += float[1] * weight;
+    let frame = frame.with_drift(float);
     if !settled {
         ctx.request_repaint();
     } else if spec.amp_x > 0.0 || spec.amp_y > 0.0 {

@@ -23,6 +23,15 @@ impl Pose {
         alpha: 1.0,
     };
 
+    /// Reads the pose out of an engine frame.
+    pub fn from_frame(frame: mareader_choreo::Frame) -> Self {
+        Self {
+            offset: frame.offset,
+            scale: frame.scale.first().copied().unwrap_or(1.0),
+            alpha: frame.opacity,
+        }
+    }
+
     /// Adds drift scaled by how far the element has settled in.
     pub fn with_drift(self, drift: [f32; 2]) -> Self {
         let weight = self.alpha.clamp(0.0, 1.0);
@@ -78,12 +87,7 @@ pub fn spring(zeta: f32, progress: f32) -> f32 {
 /// Evaluates `slot`'s staggered entrance at `elapsed` as `(pose, settled)`.
 pub fn intro_pose(elapsed: f32, slot: usize, spec: IntroSpec) -> (Pose, bool) {
     let (frame, settled) = mareader_choreo::intro_frame(elapsed, slot, spec);
-    let pose = Pose {
-        offset: frame.offset,
-        scale: frame.scale.first().copied().unwrap_or(1.0),
-        alpha: frame.opacity,
-    };
-    (pose, settled)
+    (Pose::from_frame(frame), settled)
 }
 
 /// Unbalanced 2D drift from three incommensurate harmonics (`1`, `√2`, `φ`).

@@ -189,6 +189,18 @@ impl Frame {
         out.scale = [scale_x, scale_y];
         out
     }
+
+    /// Adds an idle float, weighted by how far the subject has settled in.
+    ///
+    /// A subject that is still appearing does not float yet: it waits for
+    /// its entrance to finish before it starts to drift.
+    pub fn with_drift(self, drift: [f32; 2]) -> Frame {
+        let weight = self.opacity.clamp(0.0, 1.0);
+        let mut out = self;
+        out.offset[0] += drift[0] * weight;
+        out.offset[1] += drift[1] * weight;
+        out
+    }
 }
 
 /// The value in a slot, or zero when the slot is out of range.
