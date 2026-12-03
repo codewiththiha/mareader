@@ -218,7 +218,8 @@ impl Session {
                 let word = &recalling.word;
                 let run = self.study_mode.run_mut(pane);
                 let book = run.and_then(|r| {
-                    r.recalled.push((word.page, word.chars.clone(), done.outcome));
+                    r.recalled
+                        .push((word.page, word.chars.clone(), done.outcome));
                     r.book
                 });
                 if let Some(book) = book {
@@ -231,7 +232,9 @@ impl Session {
             }
             Pending::Abandoned(_) => {
                 let book = self.study_mode.run(pane).and_then(|run| run.book);
-                if let Some(book) = book && !recalling.answers.is_empty() {
+                if let Some(book) = book
+                    && !recalling.answers.is_empty()
+                {
                     keep(&mut self.library.model, book, &recalling, done, true);
                 }
             }
