@@ -19,7 +19,7 @@ use crate::study::words::{asked_at, read};
 use crate::study_mode::backs::said;
 use crate::study_mode::deck_job::Tags;
 use crate::study_mode::sightings::{Read, sentence_of};
-use crate::study_mode::{self as mode, Ask, Recalling, Word};
+use crate::study_mode::{self as mode, Ask, Pending, Recalling, Word};
 use crate::toast::Toast;
 use crate::vocab::Vocab;
 
@@ -30,11 +30,16 @@ impl Session {
     }
 
     /// Does what the recall popover asks; whether anything changed.
-    pub(crate) fn study_recall(&mut self, pane: PaneId, ask: Ask) -> Result<bool, String> {
+    pub(crate) fn study_recall(
+        &mut self,
+        pane: PaneId,
+        ask: Ask,
+        now: f64,
+    ) -> Result<bool, String> {
         match ask {
             Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars),
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
-            Ask::Close => return Ok(self.study_recall_close(pane)),
+            Ask::Close => return Ok(self.study_recall_dismiss(pane, now)),
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -141,6 +146,9 @@ impl Session {
     }
 
     /// Closes the recall; a revealed word is saved as missed first.
+    ///
+    /// The recall goes at once: the study mode itself is changing, so there
+    /// is nothing to fade out.
     pub(super) fn study_recall_close(&mut self, pane: PaneId) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
@@ -159,6 +167,71 @@ impl Session {
                         attempts: recalling.recall.attempts,
                         first_try: first,
                     };
+                    keep(&mut self.library.model, book, &recalling, done, true);
+                }
+            }
+        }
+        true
+    }
+
+    /// Dismisses the recall: it fades out, then goes.
+    ///
+    /// The save waits until the closing settles, so the word is kept even
+    /// though the surface is still on its way out.
+    pub(super) fn study_recall_dismiss(&mut self, pane: PaneId, now: f64) -> bool {
+        let Some(recalling) = self.study_mode.recalling(pane) else {
+            return false;
+        };
+        if recalling.closing() {
+            return true;
+        }
+        let pending = match recalling.ending(Outcome::Missed) {
+            Some(done) => Pending::Ended(done),
+            None => {
+                let first = recalling.recall.attempts == 1
+                    && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
+                let done = Done {
+                    outcome: Outcome::Learning,
+                    attempts: recalling.recall.attempts,
+                    first_try: first,
+                };
+                Pending::Abandoned(done)
+            }
+        };
+        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+            recalling.begin_close(now, pending);
+        }
+        true
+    }
+
+    /// Settles a closing recall: it saves what it must, then goes.
+    pub(super) fn study_recall_settle(&mut self, pane: PaneId) -> bool {
+        let Some(recalling) = self.study_mode.take_recall() else {
+            return false;
+        };
+        let Some(pending) = recalling.pending() else {
+            return true;
+        };
+        let done = pending.done();
+        match pending {
+            Pending::Ended(_) => {
+                let word = &recalling.word;
+                let run = self.study_mode.run_mut(pane);
+                let book = run.and_then(|r| {
+                    r.recalled.push((word.page, word.chars.clone(), done.outcome));
+                    r.book
+                });
+                if let Some(book) = book {
+                    keep(&mut self.library.model, book, &recalling, done, false);
+                }
+                if done.outcome == Outcome::Memorized {
+                    let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
+                    self.emit(Event::Toast(Toast::info(said)));
+                }
+            }
+            Pending::Abandoned(_) => {
+                let book = self.study_mode.run(pane).and_then(|run| run.book);
+                if let Some(book) = book && !recalling.answers.is_empty() {
                     keep(&mut self.library.model, book, &recalling, done, true);
                 }
             }

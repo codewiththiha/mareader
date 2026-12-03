@@ -37,6 +37,27 @@ pub enum Ask {
     Close,
 }
 
+/// How long a dismissed recall stays on screen while it fades out.
+pub const CLOSING_SECS: f64 = 0.24;
+
+/// What still has to happen when a closing recall settles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pending {
+    /// The recall ended; it is saved as `done`.
+    Ended(Done),
+    /// The recall was abandoned; what it learned is kept.
+    Abandoned(Done),
+}
+
+impl Pending {
+    /// The outcome the recall leaves behind.
+    pub fn done(&self) -> Done {
+        match self {
+            Pending::Ended(done) | Pending::Abandoned(done) => *done,
+        }
+    }
+}
+
 /// The word a recall asks about, where the page shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Word {
@@ -84,6 +105,10 @@ pub struct Recalling {
     /// The back being written, and who was asked, whose cache it goes in.
     back_job: Option<(String, Box<CardJob>)>,
     judging: Option<Box<JudgeJob>>,
+    /// When the dismissal began, if the recall is closing.
+    closing: Option<f64>,
+    /// What still has to happen once the closing settles.
+    pending: Option<Pending>,
 }
 
 impl Recalling {
@@ -103,6 +128,8 @@ impl Recalling {
             looked_up: false,
             back_job: None,
             judging: None,
+            closing: None,
+            pending: None,
         };
         if let Some(writer) = writer {
             let wanted = recalling.word.wanted();
@@ -219,6 +246,43 @@ impl Recalling {
     }
 
     /// How the recall ends if `outcome` is asked for now; none when it can't.
+    /// Starts the closing, remembering what still has to be saved.
+    ///
+    /// The recall stays on screen while it fades out; it is dropped once
+    /// the closing has run its time.
+    pub fn begin_close(&mut self, now: f64, pending: Pending) {
+        if self.closing.is_none() {
+            self.closing = Some(now);
+            self.pending = Some(pending);
+        }
+    }
+
+    /// Whether the recall is on its way out.
+    pub fn closing(&self) -> bool {
+        self.closing.is_some()
+    }
+
+    /// How far the closing has got, `0..=1`.
+    pub fn closing_progress(&self, now: f64) -> f32 {
+        match self.closing {
+            Some(start) => (((now - start) / CLOSING_SECS).clamp(0.0, 1.0)) as f32,
+            None => 1.0,
+        }
+    }
+
+    /// Whether the closing is over.
+    pub fn closing_settled(&self, now: f64) -> bool {
+        match self.closing {
+            Some(start) => (now - start) >= CLOSING_SECS,
+            None => true,
+        }
+    }
+
+    /// What still has to happen once the closing settles.
+    pub fn pending(&self) -> Option<Pending> {
+        self.pending
+    }
+
     pub fn ending(&self, outcome: Outcome) -> Option<Done> {
         let fits = match outcome {
             Outcome::Memorized | Outcome::Learning => self.recall.phase == Phase::Ask,
