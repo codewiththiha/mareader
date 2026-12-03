@@ -142,6 +142,24 @@ pub fn show(
     let opened = Bubble::opened_at(ctx, id).unwrap_or(now);
     let gap = crate::focus_ring::RING_GAP;
     let motion = Motion::of(recalling, opened, now);
+    {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(".agent-out/recall-debug.txt")
+        {
+            let _ = writeln!(
+                f,
+                "now={now:.4} opened={opened:.4} elapsed={:.4} input={:.3} sats={:.3} closing={:.3} leaves={}",
+                (now - opened).max(0.0),
+                motion.input,
+                motion.satellites,
+                recalling.closing_progress(now),
+                motion.leaving
+            );
+        }
+    }
     let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;
         match side {
