@@ -11,7 +11,7 @@ use mareader_study::mode::MAX_TRIES;
 
 use crate::shared::{
     self,
-    choreo::{self, DriftSpec, IntroSpec, Pose},
+    choreo::{self, DriftSpec, Frame, IntroSpec},
 };
 use crate::theme::{self, Tokens};
 use crate::vocab;
@@ -44,7 +44,7 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
     let mut left_x = row.left();
     let band_label = mareader_cefr::label(sat.band);
     if !band_label.is_empty() {
-        let pose = choreo::satellite_pose(
+        let frame = choreo::satellite_frame(
             &ctx,
             sat.opened,
             (0, 0x11a7),
@@ -56,19 +56,19 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
             pos2(left_x, row.center().y),
             band_label,
             sat.band,
-            pose,
+            frame,
             t,
         ) + BLOCK_GAP;
     }
     if let Some(pos_name) = sat.pos {
-        let pose = choreo::satellite_pose(
+        let frame = choreo::satellite_frame(
             &ctx,
             sat.pos_opened,
             (1, 0x29d3),
             (IntroSpec::SATELLITE, DriftSpec::SATELLITE),
             sat.outward_down,
         );
-        paint_pos_block(ui, pos2(left_x, row.center().y), pos_name, pose, t);
+        paint_pos_block(ui, pos2(left_x, row.center().y), pos_name, frame, t);
     }
 
     let hearts_w = f32::from(MAX_TRIES) * HEART_SLOT + f32::from(MAX_TRIES - 1) * HEART_GAP;
@@ -86,18 +86,18 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
     }
 }
 
-fn paint_band_block(ui: &Ui, left_mid: Pos2, text: &str, band: u8, pose: Pose, t: &Tokens) -> f32 {
+fn paint_band_block(ui: &Ui, left_mid: Pos2, text: &str, band: u8, frame: Frame, t: &Tokens) -> f32 {
     let base = theme::color(vocab::level_color(band));
     let fill = t
         .paper
         .lerp_to_gamma(base, if t.dark { 0.30 } else { 0.17 });
     let edge = base.gamma_multiply(if t.dark { 0.55 } else { 0.42 });
     let ink = base.lerp_to_gamma(t.ink, if t.dark { 0.32 } else { 0.22 });
-    paint_pill_block(ui, left_mid, text, (fill, edge, ink), pose, t)
+    paint_pill_block(ui, left_mid, text, (fill, edge, ink), frame, t)
 }
 
-fn paint_pos_block(ui: &Ui, left_mid: Pos2, text: &str, pose: Pose, t: &Tokens) -> f32 {
-    paint_pill_block(ui, left_mid, text, (t.paper, t.line, t.ink), pose, t)
+fn paint_pos_block(ui: &Ui, left_mid: Pos2, text: &str, frame: Frame, t: &Tokens) -> f32 {
+    paint_pill_block(ui, left_mid, text, (t.paper, t.line, t.ink), frame, t)
 }
 
 fn paint_pill_block(
@@ -105,7 +105,7 @@ fn paint_pill_block(
     left_mid: Pos2,
     text: &str,
     (fill, edge, ink): (Color32, Color32, Color32),
-    pose: Pose,
+    frame: Frame,
     t: &Tokens,
 ) -> f32 {
     let font = theme::medium(13.0);
@@ -114,8 +114,8 @@ fn paint_pill_block(
         .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
     let w = (galley.size().x + 18.0).max(36.0);
     let base_rect = Rect::from_min_size(pos2(left_mid.x, left_mid.y - ROW_H * 0.5), vec2(w, ROW_H));
-    let rect = choreo::pose_rect(base_rect, pose);
-    let alpha = pose.alpha.clamp(0.0, 1.0);
+    let rect = choreo::pose_rect(base_rect, frame);
+    let alpha = frame.opacity.clamp(0.0, 1.0);
     if alpha <= 0.01 {
         return base_rect.right();
     }
@@ -141,7 +141,7 @@ fn paint_pill_block(
 }
 
 fn paint_give_up(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) -> bool {
-    let pose = choreo::satellite_pose(
+    let frame = choreo::satellite_frame(
         ui.ctx(),
         sat.opened,
         (2, 0x43b1),
@@ -149,9 +149,9 @@ fn paint_give_up(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) ->
         sat.outward_down,
     );
     let base = Rect::from_center_size(centre, Vec2::splat(24.0));
-    let rect = choreo::pose_rect(base, pose);
+    let rect = choreo::pose_rect(base, frame);
     let resp = ui.interact(base, sat.id.with("give-up"), Sense::click());
-    let alpha = pose.alpha.clamp(0.0, 1.0);
+    let alpha = frame.opacity.clamp(0.0, 1.0);
     if alpha > 0.01 {
         let hot = resp.hovered();
         let fill = if hot { t.hover } else { t.paper };
@@ -193,7 +193,7 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
         let i = idx as u8;
         let x = cluster.left() + HEART_SLOT * 0.5 + f32::from(i) * (HEART_SLOT + HEART_GAP);
         let base = Rect::from_center_size(pos2(x, cluster.center().y), Vec2::splat(HEART_SLOT));
-        let mut pose = choreo::satellite_pose(
+        let mut frame = choreo::satellite_frame(
             &ctx,
             sat.opened,
             (2 + idx, seed),
@@ -211,14 +211,15 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
         } else {
             0.90 + 0.10 * life
         };
-        pose.scale *= recoil;
-        let rect = choreo::pose_rect(base, pose);
+        let scale = frame.scale.first().copied().unwrap_or(1.0) * recoil;
+        frame.scale = [scale, scale];
+        let rect = choreo::pose_rect(base, frame);
         paint_heart_glyph(
             ui.painter(),
             rect.center(),
-            16.8 * pose.scale,
+            16.8 * scale,
             life,
-            pose.alpha,
+            frame.opacity,
             t,
         );
     }
