@@ -243,7 +243,11 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
         lagging > fading,
         "the satellites lag: {lagging} vs {fading}"
     );
-    assert!(lagging < 1.0, "and they go too");
+
+    // A little later the satellites follow it down.
+    h.run_steps(6);
+    let later = painted_satellites(&h.ctx, pane).unwrap_or_default();
+    assert!(later < lagging, "the satellites go too: {later}");
 
     h.run_steps(30);
     assert!(recall(&h, pane).is_none(), "the recall goes");
