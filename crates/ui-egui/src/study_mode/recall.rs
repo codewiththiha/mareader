@@ -9,8 +9,9 @@ use egui::{
     Color32, Context, CornerRadius, FontId, Id, Key, Margin, Modifiers, Rect, RichText, Sense,
     Shadow, Stroke, StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
 };
-use mareader_engine::study_mode::{Action, Ask, Recalling};
-use mareader_study::mode::{MAX_TRIES, Outcome, Phase, Verdict};
+use mareader_appearance::{Stage, Timeline};
+use mareader_engine::study_mode::{Action, Ask, Recalling, Word};
+use mareader_study::mode::{MAX_TRIES, Outcome, Phase, Pos, Recall, Verdict, Written};
 use mareader_workspace::PaneId;
 
 use super::deck::send;
@@ -37,6 +38,39 @@ pub const HINT: &str = "Meaning, in any language…";
 
 const WIDTH: f32 = 324.0;
 const SATELLITE_GAP: f32 = 7.0;
+const INPUT: &str = "recall-input";
+
+/// The recall's painted state, kept by the engine's absence so the outro can
+/// still draw the surface it is closing. The jobs and tickets are gone with
+/// the engine; their answers to the paint are frozen here.
+#[derive(Clone)]
+struct Snapshot {
+    pane: PaneId,
+    word: Word,
+    recall: Recall,
+    class: Option<Pos>,
+    hint: Option<String>,
+    writing_back: bool,
+    answer: String,
+    failure: Option<String>,
+    back: Option<Written>,
+}
+
+impl Snapshot {
+    fn of(recalling: &Recalling) -> Self {
+        Self {
+            pane: recalling.pane,
+            word: recalling.word.clone(),
+            recall: recalling.recall.clone(),
+            class: recalling.class(),
+            hint: recalling.hint(),
+            writing_back: recalling.writing_back(),
+            answer: recalling.answer.clone(),
+            failure: recalling.failure.clone(),
+            back: recalling.back.clone(),
+        }
+    }
+}
 
 #[derive(Clone)]
 struct MissBanner {
@@ -58,10 +92,13 @@ pub struct Draft {
 }
 
 impl Draft {
-    fn follow(&mut self, recalling: &Recalling, now: f64) {
+    /// Follows the recall being shown; true when a new subject arrived and
+    /// the surfaces' stages should restart their intros.
+    fn follow(&mut self, recalling: &Recalling, now: f64) -> bool {
         let word = &recalling.word;
         let current = Some((recalling.pane, word.page, word.chars.clone()));
-        if self.word != current {
+        let changed = self.word != current;
+        if changed {
             self.word = current;
             self.text.clear();
             self.focused = None;
@@ -73,7 +110,20 @@ impl Draft {
         if recalling.class().is_some() && self.pos_seen_at.is_none() {
             self.pos_seen_at = Some(now);
         }
+        changed
     }
+}
+
+/// The popup's stage: it blooms up from the word and tucks away into it.
+fn surface_stage() -> Stage {
+    Stage::new()
+        .intro(Timeline::bloom_in(0.24, 0.96, 6.0))
+        .outro(Timeline::tuck_out(0.18, 0.94, 9.0))
+}
+
+/// The input's stage: it settles toward the word behind the surface.
+fn input_stage() -> Stage {
+    Stage::new().intro(Timeline::rise_in(0.26, 9.0))
 }
 
 /// Anchors the minimalist recall input and satellites beside `at` in `room`.
@@ -85,19 +135,21 @@ pub fn show(
     out: &mut Commands,
 ) {
     let now = ctx.input(|i| i.time);
-    draft.follow(recalling, now);
+    let fresh = draft.follow(recalling, now);
     let pane = recalling.pane;
 
     let ring_at = crate::focus_ring::ring_rect(at);
+    let id = Id::new(("study-recall", pane));
+    let snap = Snapshot::of(recalling);
+    let frame = shared::stage::open(ctx, id, &surface_stage(), now, fresh, snap.clone());
+    let input = shared::stage::open(ctx, id.with(INPUT), &input_stage(), now, fresh, ());
     if clicked_outside(ctx, draft.last_rect, ring_at)
         && dismissible_on_outside(recalling.recall.phase)
     {
         send(out, recall(pane, Ask::Close));
         draft.last_rect = None;
-        return;
     }
 
-    let id = Id::new(("study-recall", pane));
     let t = Tokens::get(ctx);
     let bubble = Bubble {
         id,
@@ -112,20 +164,35 @@ pub fn show(
     let gap = crate::focus_ring::RING_GAP;
     let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;
+        let mut pose = frame;
+        if side == Side::Below {
+            pose.offset[1] = -pose.offset[1];
+        }
+        shared::stage::apply(ui, &pose, ring_at.center());
+        let rise = input.offset[1].max(0.0);
+        let fade = input.alpha.clamp(0.0, 1.0);
         match side {
             Side::Above => {
                 // Satellites ride above feedback so input hugs the word.
-                satellite_bar(ui, id, recalling, draft, opened, false, &t, out);
-                animated_miss_banner(ui, id, recalling, draft, true, &t);
+                satellite_bar(ui, id, &snap, draft, opened, false, &t, out);
+                animated_miss_banner(ui, id, &snap, draft, true, &t);
                 ui.add_space(SATELLITE_GAP);
-                main_surface(ui, recalling, draft, cap, &t, out);
+                ui.scope(|ui| {
+                    ui.multiply_opacity(fade);
+                    main_surface(ui, &snap, draft, cap, &t, out);
+                    ui.add_space(rise);
+                });
             }
             Side::Below => {
                 // Input hugs the word on top; feedback sits before satellites.
-                main_surface(ui, recalling, draft, cap, &t, out);
+                ui.scope(|ui| {
+                    ui.add_space(rise);
+                    ui.multiply_opacity(fade);
+                    main_surface(ui, &snap, draft, cap, &t, out);
+                });
                 ui.add_space(SATELLITE_GAP);
-                animated_miss_banner(ui, id, recalling, draft, false, &t);
-                satellite_bar(ui, id, recalling, draft, opened, true, &t, out);
+                animated_miss_banner(ui, id, &snap, draft, false, &t);
+                satellite_bar(ui, id, &snap, draft, opened, true, &t, out);
             }
         }
     });
@@ -134,6 +201,68 @@ pub fn show(
     if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         send(out, recall(pane, Ask::Close));
     }
+}
+
+/// Paints the recall's outro from the frozen snapshot once the engine's own
+/// recall is gone; nothing at all when no presence is playing.
+pub fn closing(
+    ctx: &Context,
+    pane: PaneId,
+    room: Rect,
+    spans: impl FnOnce(&[(usize, Range<usize>)]) -> Option<Rect>,
+    draft: &mut Draft,
+) {
+    let now = ctx.input(|i| i.time);
+    let id = Id::new(("study-recall", pane));
+    let Some((frame, snap)) = shared::stage::ending::<Snapshot>(ctx, id, now) else {
+        return;
+    };
+    let _ = shared::stage::ending::<()>(ctx, id.with(INPUT), now);
+    let _ = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    let _ = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let _ = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
+    let span = [(snap.word.page, snap.word.chars.clone())];
+    let Some(at) = spans(&span) else {
+        return;
+    };
+    let ring_at = crate::focus_ring::ring_rect(at);
+    let t = Tokens::get(ctx);
+    let opened = Bubble::opened_at(ctx, id).unwrap_or(now);
+    let gap = crate::focus_ring::RING_GAP;
+    let bubble = Bubble {
+        id,
+        at: ring_at,
+        room,
+        width: WIDTH.min(room.width() - 32.0).max(196.0),
+        margin: Margin::ZERO,
+        snug: false,
+        prefer: Side::Above,
+    };
+    let mut scratch: Commands = Vec::new();
+    let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
+        ui.disable();
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let mut pose = frame;
+        if side == Side::Below {
+            pose.offset[1] = -pose.offset[1];
+        }
+        shared::stage::apply(ui, &pose, ring_at.center());
+        match side {
+            Side::Above => {
+                satellite_bar(ui, id, &snap, draft, opened, false, &t, &mut scratch);
+                animated_miss_banner(ui, id, &snap, draft, true, &t);
+                ui.add_space(SATELLITE_GAP);
+                main_surface(ui, &snap, draft, cap, &t, &mut scratch);
+            }
+            Side::Below => {
+                main_surface(ui, &snap, draft, cap, &t, &mut scratch);
+                ui.add_space(SATELLITE_GAP);
+                animated_miss_banner(ui, id, &snap, draft, false, &t);
+                satellite_bar(ui, id, &snap, draft, opened, true, &t, &mut scratch);
+            }
+        }
+    });
+    draft.last_rect = Some(rect);
 }
 
 fn clicked_outside(ctx: &Context, surface: Option<Rect>, word: Rect) -> bool {
@@ -160,25 +289,25 @@ fn recall(pane: PaneId, ask: Ask) -> Action {
 fn satellite_bar(
     ui: &mut Ui,
     id: Id,
-    recalling: &Recalling,
+    snap: &Snapshot,
     draft: &Draft,
     opened: f64,
     outward_down: bool,
     t: &Tokens,
     out: &mut Commands,
 ) {
-    let phase = recalling.recall.phase;
+    let phase = snap.recall.phase;
     let can_skip =
-        matches!(phase, Phase::Input) || (phase == Phase::Result && recalling.recall.can_try());
-    let pos_name = recalling.class().map(|c| c.name());
+        matches!(phase, Phase::Input) || (phase == Phase::Result && snap.recall.can_try());
+    let pos_name = snap.class.map(|c| c.name());
     let attempts_used = if phase == Phase::Revealed {
         MAX_TRIES
     } else {
-        recalling.recall.attempts
+        snap.recall.attempts
     };
     let sat = Satellites {
         id,
-        band: recalling.word.band,
+        band: snap.word.band,
         pos: pos_name,
         attempts_used,
         show_give_up: can_skip,
@@ -188,7 +317,7 @@ fn satellite_bar(
         outward_down,
     };
     if satellites::show(ui, &sat, t) {
-        send(out, recall(recalling.pane, Ask::Reveal));
+        send(out, recall(snap.pane, Ask::Reveal));
     }
 }
 
@@ -196,18 +325,18 @@ fn satellite_bar(
 fn animated_miss_banner(
     ui: &mut Ui,
     id: Id,
-    recalling: &Recalling,
+    snap: &Snapshot,
     draft: &mut Draft,
     above_input: bool,
     t: &Tokens,
 ) {
-    let raw_miss = recalling.recall.phase == Phase::Result && recalling.recall.can_try();
-    let active = raw_miss && draft.dismissed_try != Some(recalling.recall.attempts);
+    let raw_miss = snap.recall.phase == Phase::Result && snap.recall.can_try();
+    let active = raw_miss && draft.dismissed_try != Some(snap.recall.attempts);
     if active {
         draft.miss_cache = Some(MissBanner {
-            verdict: recalling.recall.verdict,
-            feedback: recalling.recall.feedback.clone(),
-            hint: recalling.hint(),
+            verdict: snap.recall.verdict,
+            feedback: snap.recall.feedback.clone(),
+            hint: snap.hint.clone(),
         });
     }
     let target = if active { 1.0 } else { 0.0 };
@@ -227,7 +356,7 @@ fn animated_miss_banner(
         &miss,
         presence,
         (above_input, active),
-        recalling.recall.attempts,
+        snap.recall.attempts,
         draft,
         t,
     );
@@ -342,29 +471,29 @@ fn paint_miss_slot(
 
 fn main_surface(
     ui: &mut Ui,
-    recalling: &Recalling,
+    snap: &Snapshot,
     draft: &mut Draft,
     cap: f32,
     t: &Tokens,
     out: &mut Commands,
 ) {
-    match recalling.recall.phase {
-        Phase::Input | Phase::Judging => input_box(ui, recalling, draft, cap, out),
-        Phase::Result if recalling.recall.can_try() => input_box(ui, recalling, draft, cap, out),
+    match snap.recall.phase {
+        Phase::Input | Phase::Judging => input_box(ui, snap, draft, cap, out),
+        Phase::Result if snap.recall.can_try() => input_box(ui, snap, draft, cap, out),
         Phase::Result => {
             // Zero hearts left: auto-reveal and morph into the meaning card.
-            send(out, recall(recalling.pane, Ask::Reveal));
-            revealed(ui, recalling, t, out);
+            send(out, recall(snap.pane, Ask::Reveal));
+            revealed(ui, snap, t, out);
         }
-        Phase::Ask => ask(ui, recalling, t, out),
-        Phase::Revealed => revealed(ui, recalling, t, out),
-        Phase::Failed => failed(ui, recalling, t, out),
+        Phase::Ask => ask(ui, snap, t, out),
+        Phase::Revealed => revealed(ui, snap, t, out),
+        Phase::Failed => failed(ui, snap, t, out),
     }
 }
 
-fn input_box(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, cap: f32, out: &mut Commands) {
-    let pane = recalling.pane;
-    let judging = recalling.recall.phase == Phase::Judging;
+fn input_box(ui: &mut Ui, snap: &Snapshot, draft: &mut Draft, cap: f32, out: &mut Commands) {
+    let pane = snap.pane;
+    let judging = snap.recall.phase == Phase::Judging;
     let ready = !draft.text.trim().is_empty();
     let max_h = (cap - 72.0).clamp(58.0, 180.0);
     let shown = shared::growing_input(&mut draft.text, Id::new(("study-recall-field", pane)))
@@ -376,8 +505,8 @@ fn input_box(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, cap: f32, ou
         .max_height(max_h)
         .show(ui);
 
-    if !judging {
-        let tries = recalling.recall.attempts;
+    if !judging && ui.is_enabled() {
+        let tries = snap.recall.attempts;
         if draft.focused != Some(tries) {
             if draft.focused.replace(tries).is_some() {
                 draft.text.clear();
@@ -387,19 +516,19 @@ fn input_box(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, cap: f32, ou
     }
     if shown.submitted && !draft.text.trim().is_empty() {
         let answer = draft.text.clone();
-        if recalling.recall.phase == Phase::Result {
+        if snap.recall.phase == Phase::Result {
             send(out, recall(pane, Ask::Again));
         }
         send(out, recall(pane, Ask::Answer(answer)));
     }
 }
 
-fn ask(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
-    let pane = recalling.pane;
+fn ask(ui: &mut Ui, snap: &Snapshot, t: &Tokens, out: &mut Commands) {
+    let pane = snap.pane;
     let id = Id::new(("study-recall-ask", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        let title = if recalling.recall.attempts == 1 {
+        let title = if snap.recall.attempts == 1 {
             "Correct, first try"
         } else {
             "Correct"
@@ -409,8 +538,8 @@ fn ask(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
                 .font(theme::medium(t.text))
                 .color(t.accent),
         );
-        feedback(ui, &recalling.recall.feedback, t);
-        let add = format!("Add “{}” to memorized?", recalling.word.key.lemma);
+        feedback(ui, &snap.recall.feedback, t);
+        let add = format!("Add “{}” to memorized?", snap.word.key.lemma);
         ui.label(
             RichText::new(add)
                 .font(theme::medium(t.text_small))
@@ -429,22 +558,22 @@ fn ask(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
     });
 }
 
-fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
-    let pane = recalling.pane;
+fn revealed(ui: &mut Ui, snap: &Snapshot, t: &Tokens, out: &mut Commands) {
+    let pane = snap.pane;
     let id = Id::new(("study-recall-revealed", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        if recalling.recall.attempts >= MAX_TRIES && recalling.recall.verdict.is_some() {
-            let (title, tone) = verdict_label(recalling.recall.verdict, t);
+        if snap.recall.attempts >= MAX_TRIES && snap.recall.verdict.is_some() {
+            let (title, tone) = verdict_label(snap.recall.verdict, t);
             ui.label(
                 RichText::new(title)
                     .font(theme::medium(t.text_small))
                     .color(tone),
             );
-            feedback(ui, &recalling.recall.feedback, t);
+            feedback(ui, &snap.recall.feedback, t);
         }
         ui.label(RichText::new("Meaning").size(t.text_small).color(t.muted));
-        match &recalling.back {
+        match &snap.back {
             Some(back) => {
                 ui.label(RichText::new(&back.meaning).size(t.text).color(t.ink));
                 if !back.synonyms.is_empty() {
@@ -456,7 +585,7 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) 
                     });
                 }
             }
-            None if recalling.writing_back() => {
+            None if snap.writing_back => {
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().size(12.0));
                     ui.label(RichText::new("Writing the meaning…").color(t.muted));
@@ -477,12 +606,12 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) 
     });
 }
 
-fn failed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
-    let pane = recalling.pane;
+fn failed(ui: &mut Ui, snap: &Snapshot, t: &Tokens, out: &mut Commands) {
+    let pane = snap.pane;
     let id = Id::new(("study-recall-failed", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
-        let why = recalling.failure.as_deref().unwrap_or_default();
+        let why = snap.failure.as_deref().unwrap_or_default();
         ui.label(RichText::new(why).size(t.text_small).color(t.danger));
         let kept = "Your answer is kept. Nothing was counted as an attempt.";
         ui.label(RichText::new(kept).size(t.text_small).color(t.muted));
@@ -493,7 +622,7 @@ fn failed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
             let retry = shared::primary_button(ui, Some(Icon::Rescan), RETRY, t.accent, t);
             if ui.add(retry).clicked() {
                 send(out, recall(pane, Ask::Again));
-                send(out, recall(pane, Ask::Answer(recalling.answer.clone())));
+                send(out, recall(pane, Ask::Answer(snap.answer.clone())));
             }
         });
     });

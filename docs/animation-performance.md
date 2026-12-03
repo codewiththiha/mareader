@@ -47,6 +47,15 @@ transitions (`crates/ui-egui/src/shared/motion.rs`).
   keeps toolkit-free files out of `crates/ui-egui/src`); `shared::choreo` adds
   only `egui::Context` pass tracking, `motion::secs` gating, and repaint wakes
   (`30 Hz` while floating satellites are visible; `0 Hz` when settled or hidden).
+- **Keyframe stages as the animation engine (`mareader_appearance::timeline`):**
+  video-editor timelines — `Key`/`Track` channels over a `Frame` (offset, scale,
+  rotate, alpha, blur, brightness, tint, deform) with baked `Easing` presets —
+  assemble into optional intro/idle/outro `Stage`s; `Presence<T>` retains a
+  closed surface's snapshot so its outro can still paint, and drops it the
+  moment the outro ends. The L6 driver (`shared/stage.rs`) stores presence in
+  `ctx.data`, wakes `60 Hz` only while entering or exiting, snaps instantly
+  when `motion` is off, and applies each pose as one layer transform plus
+  `multiply_opacity` — the recall popup is the first consumer.
 - **Special-case budgets:** `crossfade.rs` uploads a single cached viewport
   snapshot during look/pane transitions; `loading_mark.rs` repaints continuously
   only while visible on screen; steady `whole = 1.0` focus rings (`focus_ring.rs`)

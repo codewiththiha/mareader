@@ -58,6 +58,9 @@ impl MareaderApp {
                     let draft = &mut self.ui.study_mode.recall;
                     recall::show(ctx, recalling, (at, rect), draft, out);
                 }
+            } else {
+                let draft = &mut self.ui.study_mode.recall;
+                recall::closing(ctx, id, rect, |spans| docs.spans_rect(id, spans), draft);
             }
         }
         self.recall_shot(out);

@@ -27,6 +27,7 @@ pub mod scroll;
 pub mod segmented;
 pub mod selection;
 pub mod side_list;
+pub mod stage;
 pub mod tab_bar;
 pub mod text;
 
