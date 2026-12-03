@@ -86,7 +86,14 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
     }
 }
 
-fn paint_band_block(ui: &Ui, left_mid: Pos2, text: &str, band: u8, frame: Frame, t: &Tokens) -> f32 {
+fn paint_band_block(
+    ui: &Ui,
+    left_mid: Pos2,
+    text: &str,
+    band: u8,
+    frame: Frame,
+    t: &Tokens,
+) -> f32 {
     let base = theme::color(vocab::level_color(band));
     let fill = t
         .paper
