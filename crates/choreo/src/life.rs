@@ -5,7 +5,23 @@
 
 use crate::frame::Frame;
 use crate::idle::Idle;
+use crate::intro::{IntroSpec, intro_frame};
 use crate::timeline::Timeline;
+
+/// How a subject appears.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Entrance {
+    /// It is simply there.
+    #[default]
+    None,
+    /// A staggered spring, in `slot` of its group.
+    Spring {
+        /// The spring's shape.
+        spec: IntroSpec,
+        /// Which slot of the group this subject is.
+        slot: usize,
+    },
+}
 
 /// The life of a subject.
 ///
@@ -13,6 +29,7 @@ use crate::timeline::Timeline;
 /// [`Life::begin_exit`]; both are told, never guessed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Life {
+    entrance: Entrance,
     intro: Option<Timeline>,
     idle: Idle,
     outro: Option<Timeline>,
@@ -29,6 +46,15 @@ impl Life {
     /// Gives the subject an entrance.
     pub fn with_intro(&mut self, intro: Timeline) -> &mut Self {
         self.intro = Some(intro);
+        self
+    }
+
+    /// Gives the subject a staggered spring entrance.
+    ///
+    /// The spring is the same one the satellites use, so a group of subjects
+    /// may share one feel.
+    pub fn with_spring(&mut self, spec: IntroSpec, slot: usize) -> &mut Self {
+        self.entrance = Entrance::Spring { spec, slot };
         self
     }
 
@@ -71,11 +97,24 @@ impl Life {
         self.exit_started.is_some()
     }
 
+    /// Whether the subject has an entrance at all.
+    pub fn has_entrance(&self) -> bool {
+        match self.entrance {
+            Entrance::Spring { .. } => true,
+            Entrance::None => self.intro.is_some(),
+        }
+    }
+
     /// Whether the entrance is still running at `now`.
     pub fn intro_running(&self, now: f64) -> bool {
-        match &self.intro {
-            Some(intro) => (now - self.entered) < intro.duration(),
-            None => false,
+        match self.entrance {
+            Entrance::Spring { spec, slot } => {
+                (now - self.entered) < f64::from(spec.total_span(slot + 1))
+            }
+            Entrance::None => match &self.intro {
+                Some(intro) => (now - self.entered) < intro.duration(),
+                None => false,
+            },
         }
     }
 
@@ -98,22 +137,35 @@ impl Life {
 
     /// The frame at `now`.
     pub fn sample(&self, now: f64) -> Frame {
-        let mut frame = Frame::IDENTITY;
-        if let Some(intro) = &self.intro {
-            let mut elapsed = (now - self.entered).max(0.0);
-            if let Some(start) = self.exit_started {
-                // The entrance stops where it had got to when the exit began.
-                elapsed = (start - self.entered).clamp(0.0, intro.duration());
-            }
-            let (entrance, mask) = intro.sample(elapsed);
-            frame = frame.overlay(entrance, mask);
-        }
+        let mut frame = self.entrance_frame(now);
         if let (Some(outro), Some(start)) = (&self.outro, self.exit_started) {
             let (exit, mask) = outro.sample((now - start).max(0.0));
             frame = frame.overlay(exit, mask);
         }
         let weight = frame.opacity.clamp(0.0, 1.0);
         frame.layered(self.idle.at(now).scaled_by(weight))
+    }
+
+    /// The entrance's frame alone, stopped where the exit found it.
+    fn entrance_frame(&self, now: f64) -> Frame {
+        let elapsed = (now - self.entered).max(0.0);
+        let at = match self.exit_started {
+            Some(start) => (start - self.entered).clamp(0.0, elapsed),
+            None => elapsed,
+        };
+        match self.entrance {
+            Entrance::Spring { spec, slot } => {
+                let (frame, _) = intro_frame(at as f32, slot, spec);
+                frame
+            }
+            Entrance::None => match &self.intro {
+                Some(intro) => {
+                    let (entrance, mask) = intro.sample(at);
+                    Frame::IDENTITY.overlay(entrance, mask)
+                }
+                None => Frame::IDENTITY,
+            },
+        }
     }
 
     /// The entrance, if there is one.

@@ -6,7 +6,7 @@
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
-use mareader_choreo::{Ease, Effect, Follow, Frame, Life, Mode};
+use mareader_choreo::{Ease, Effect, Follow, Frame, IntroSpec, Life, Mode};
 
 use crate::motion;
 
@@ -54,6 +54,24 @@ pub fn enter(ctx: &Context, id: Id, entrance: Effect) {
         let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
         if bound.life.intro().is_none() {
             bound.life.with_intro(entrance.bake());
+            bound.life.enter_at(now);
+        }
+    });
+}
+
+/// Starts a subject's staggered spring entrance.
+///
+/// The spring is the one the satellites use, so a group of subjects may
+/// share one feel: each takes its slot and waits its turn.
+pub fn enter_spring(ctx: &Context, id: Id, spec: IntroSpec, slot: usize) {
+    if !motion::enabled(ctx) {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if !bound.life.has_entrance() && bound.life.exit_started().is_none() {
+            bound.life.with_spring(spec, slot);
             bound.life.enter_at(now);
         }
     });
@@ -305,6 +323,32 @@ mod tests {
         let (state, moving) = frame_at(&ctx, 0.3, id);
         assert_eq!(state.opacity, 1.0);
         assert!(!moving, "the entrance is done");
+    }
+
+    #[test]
+    fn a_spring_entrance_rises_and_settles() {
+        let ctx = Context::default();
+        let id = Id::new("engine-spring");
+        enter_spring(&ctx, id, IntroSpec::SATELLITE, 0);
+        let (state, moving) = frame_at(&ctx, 0.0, id);
+        assert_eq!(state.opacity, 0.0, "it starts hidden");
+        assert!(moving);
+        let (state, moving) = frame_at(&ctx, 0.2, id);
+        assert!(state.opacity > 0.0, "it is on its way: {}", state.opacity);
+        assert!(moving);
+        let (state, moving) = frame_at(&ctx, 0.5, id);
+        assert_eq!(state.opacity, 1.0, "it settles");
+        assert!(!moving);
+    }
+
+    #[test]
+    fn a_spring_entrance_waits_for_its_slot() {
+        let ctx = Context::default();
+        let id = Id::new("engine-spring-slot");
+        enter_spring(&ctx, id, IntroSpec::SATELLITE, 2);
+        let (state, moving) = frame_at(&ctx, 0.0, id);
+        assert_eq!(state.opacity, 0.0, "it waits its turn");
+        assert!(moving);
     }
 
     #[test]
