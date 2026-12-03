@@ -11,7 +11,7 @@ use crate::timeline::Timeline;
 /// How a subject appears.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Entrance {
-    /// It is simply there.
+    /// It was never told to appear.
     #[default]
     None,
     /// A staggered spring, in `slot` of its group.

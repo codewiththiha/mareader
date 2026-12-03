@@ -246,11 +246,9 @@ impl Recalling {
         Some(format!("Hint: a synonym starts with “{first}”."))
     }
 
-    /// How the recall ends if `outcome` is asked for now; none when it can't.
     /// Starts the closing, remembering what still has to be saved.
     ///
-    /// The recall stays on screen while it fades out; it is dropped once
-    /// the closing has run its time.
+    /// The recall stays on screen while it fades out.
     pub fn begin_close(&mut self, now: f64, pending: Pending, secs: f64) {
         if self.closing.is_none() {
             self.closing = Some((now, secs.max(0.0)));
@@ -289,6 +287,7 @@ impl Recalling {
         self.pending
     }
 
+    /// How the recall ends if `outcome` is asked for now; none when it can't.
     pub fn ending(&self, outcome: Outcome) -> Option<Done> {
         let fits = match outcome {
             Outcome::Memorized | Outcome::Learning => self.recall.phase == Phase::Ask,
