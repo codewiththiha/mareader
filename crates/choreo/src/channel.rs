@@ -35,6 +35,16 @@ pub enum Corner {
     BottomLeft,
 }
 
+impl Corner {
+    /// Every corner, in a fixed order.
+    pub const ALL: [Corner; 4] = [
+        Corner::TopLeft,
+        Corner::TopRight,
+        Corner::BottomRight,
+        Corner::BottomLeft,
+    ];
+}
+
 /// One scalar slot a track can drive.
 ///
 /// Every channel is a single number, so a track is a list of keys and the

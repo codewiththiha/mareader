@@ -159,6 +159,36 @@ impl Frame {
         out.rotation += other.rotation;
         out
     }
+
+    /// The other frame's motion added onto this one.
+    ///
+    /// Offsets and the turn add; the scale multiplies. That is what an idle
+    /// needs: a drift rides on top of an entrance, a breath scales it.
+    pub fn layered(self, other: Frame) -> Frame {
+        let mut out = self.drifted(other);
+        let scale_x = out.scale.first().copied().unwrap_or(1.0)
+            * other.scale.first().copied().unwrap_or(1.0);
+        let scale_y = out.scale.get(1).copied().unwrap_or(1.0)
+            * other.scale.get(1).copied().unwrap_or(1.0);
+        out.scale = [scale_x, scale_y];
+        out
+    }
+
+    /// The frame's motion, scaled by `weight`.
+    ///
+    /// Opacity and colour are left alone: an idle never changes how solid a
+    /// subject is, only where it is and how big.
+    pub fn scaled_by(self, weight: f32) -> Frame {
+        let mut out = self;
+        for slot in out.offset.iter_mut() {
+            *slot *= weight;
+        }
+        out.rotation *= weight;
+        let scale_x = 1.0 + (out.scale.first().copied().unwrap_or(1.0) - 1.0) * weight;
+        let scale_y = 1.0 + (out.scale.get(1).copied().unwrap_or(1.0) - 1.0) * weight;
+        out.scale = [scale_x, scale_y];
+        out
+    }
 }
 
 /// The value in a slot, or zero when the slot is out of range.

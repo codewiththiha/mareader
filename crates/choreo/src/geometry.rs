@@ -1,5 +1,32 @@
 //! Boxes and quads: the shapes a frame transforms.
 
+use crate::channel::Axis;
+
+/// A direction on the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    /// Towards the left.
+    Left,
+    /// Towards the right.
+    Right,
+    /// Towards the top.
+    Up,
+    /// Towards the bottom.
+    Down,
+}
+
+impl Direction {
+    /// The axis the direction runs along, and the way along it.
+    pub fn axis(self) -> (Axis, f32) {
+        match self {
+            Direction::Left => (Axis::X, -1.0),
+            Direction::Right => (Axis::X, 1.0),
+            Direction::Up => (Axis::Y, -1.0),
+            Direction::Down => (Axis::Y, 1.0),
+        }
+    }
+}
+
 /// A rectangle, held as two corners.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Box2 {

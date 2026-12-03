@@ -7,6 +7,14 @@
 //! a frame of every channel at once. The front end decides what a channel
 //! means for its own surface, so the same motion drives a card, a chip or a
 //! page.
+//!
+//! Three things sit on top of the timeline:
+//!
+//! - a [`Recipe`], which builds a timeline of one's own, and the
+//!   [`Effect`]s that ship ready-made;
+//! - a [`Life`], which plays an entrance, an idle and an exit, each optional;
+//! - a [`Follow`], which chases a target and can be given a new one while it
+//!   is still moving.
 
 #![deny(
     clippy::unwrap_used,
@@ -21,8 +29,13 @@
 mod anchor;
 mod channel;
 mod ease;
+mod effect;
+mod follow;
 mod frame;
 mod geometry;
+mod idle;
+mod intro;
+mod recipe;
 mod shape;
 mod timeline;
 mod track;
@@ -31,8 +44,13 @@ mod transform;
 pub use anchor::Anchor;
 pub use channel::{Axis, Channel, Channel4, Corner};
 pub use ease::Ease;
+pub use effect::{Effect, DEFAULT_EASE};
+pub use follow::{Follow, Mode};
 pub use frame::{Frame, Mask};
-pub use geometry::{Box2, Quad};
+pub use geometry::{Box2, Direction, Quad};
+pub use idle::{drift, DriftSpec, Idle};
+pub use intro::{intro_frame, IntroSpec};
+pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
 pub use timeline::Timeline;
 pub use track::{Key, Track};
