@@ -544,7 +544,7 @@ fn failed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
         ui.label(RichText::new(kept).size(t.text_small).color(t.muted));
         ui.horizontal(|ui| {
             if ui.button(CANCEL).clicked() {
-                send(out, recall(pane, close(ctx)));
+                send(out, recall(pane, close(ui.ctx())));
             }
             let retry = shared::primary_button(ui, Some(Icon::Rescan), RETRY, t.accent, t);
             if ui.add(retry).clicked() {
