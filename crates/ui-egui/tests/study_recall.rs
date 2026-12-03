@@ -222,10 +222,14 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
 
     let (mut h, pane, _shelves) = recalling("ready");
     assert!(recall(&h, pane).is_none(), "no recall yet");
+    let before = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
     h.state_mut().set_option("animations", "true").unwrap();
     h.run_steps(2);
+    let middle = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_some(), "the recall opened");
+    let after = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
+    assert!(false, "times {before:?} {middle:?} {after:?}");
     // The card comes in: the first frames are not all there yet.
     let mut alphas = Vec::new();
     let mut times = Vec::new();
