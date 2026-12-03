@@ -215,3 +215,75 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
     h.run_steps(20);
     h.get_by_label_contains("Checking your answer · “quick”");
 }
+
+#[test]
+fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro() {
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_appearance::BaseMode;
+    use mareader_ui_egui::focus_ring::{painted_ring_strength, pane_vocab_mod};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    let mut settings = h.state().session().settings().clone();
+    settings.appearance.base = BaseMode::Dim;
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
+    h.run();
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.step();
+    let rec = recall(&h, pane).expect("recall opened on click");
+    let (page, start) = (rec.word.page, rec.word.chars.start);
+
+    // Advance 4 frames (~67 ms): reverse wipe and ring intro run concurrently.
+    h.run_steps(4);
+    let (alpha_mid, prog_mid) = pane_vocab_mod(&h.ctx, pane, page, start);
+    let ring_mid = painted_ring_strength(&h.ctx, pane);
+    assert_eq!(alpha_mid, 1.0, "dim wipe keeps solid pen opacity");
+    assert!(prog_mid > 0.05 && prog_mid < 0.90, "wiping: {prog_mid}");
+    assert!(ring_mid > 0.30, "ring intro concurrent: {ring_mid}");
+
+    // Settle open state: highlight wiped to 0, focus ring steady at 1.
+    h.run_steps(20);
+    assert_eq!(pane_vocab_mod(&h.ctx, pane, page, start), (0.0, 0.0));
+    assert!((painted_ring_strength(&h.ctx, pane) - 1.0).abs() < 0.02);
+
+    // Dismiss via Escape: focus ring fades out smoothly while highlight sweeps back.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    assert!(recall(&h, pane).is_none());
+    let ring_closing = painted_ring_strength(&h.ctx, pane);
+    let (_, draw_back) = pane_vocab_mod(&h.ctx, pane, page, start);
+    assert!(ring_closing > 0.70, "smooth ring outro: {ring_closing}");
+    assert!(
+        draw_back > 0.05 && draw_back < 0.95,
+        "draws back: {draw_back}"
+    );
+
+    // Settled finish (Memorized) still plays the smooth ring fade-out outro.
+    h.run_steps(35);
+    assert_eq!(painted_ring_strength(&h.ctx, pane), 0.0);
+    h.state_mut().set_option("recall", "quick:right").unwrap();
+    assert!(wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)));
+    h.run_steps(20);
+    h.get_by_label(MEMORIZED).click();
+    h.run_steps(4);
+    assert!(recall(&h, pane).is_none());
+    let settled_outro = painted_ring_strength(&h.ctx, pane);
+    assert!(settled_outro > 0.70, "settled ring outro: {settled_outro}");
+    h.run_steps(35);
+    assert_eq!(painted_ring_strength(&h.ctx, pane), 0.0);
+}

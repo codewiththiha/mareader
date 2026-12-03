@@ -1,24 +1,32 @@
-//! Steady focus ring, highlight fade-out, and left-to-right draw-back.
+//! Steady focus ring, study highlight reverse wipe-out, and close fade-out.
 //!
-//! While a Note or Reactive input focuses a target, underlying marks fade out
-//! beneath a steady ring; on close, surviving marks sweep back left-to-right.
+//! Study-mode clicks wipe highlights out in reverse while the ring fades in at
+//! once; normal note jumps skip wipe-out, and closing plays a smooth ring outro.
+
+mod workers;
 
 use std::sync::{Arc, Mutex};
 
 use egui::{Context, Id, Rect, Ui};
+use mareader_appearance::choreo::{ring_envelope, stroke_sweep};
 use mareader_library::MarkId;
+use mareader_pdf::Bounds;
 use mareader_workspace::PaneId;
 
 use crate::glow::{self, Glow};
 use crate::motion;
+use crate::selection::Sheet;
 use crate::study::marks::Placed;
 use crate::theme::Tokens;
 use crate::vocab::Shading;
+use workers::{AsyncBuffers, WipePlan};
 
-const FADE_OUT_SECS: f32 = 0.20;
-const RING_IN_SECS: f32 = 0.18;
-const RING_OUT_SECS: f32 = 0.22;
+const WIPE_OUT_SECS: f32 = 0.26;
+const RING_IN_SECS: f32 = 0.20;
+const RING_OUT_SECS: f32 = 0.50;
 const DRAW_BACK_SECS: f32 = 0.46;
+const CORNER_RADIUS: f32 = 6.0;
+const PREWARM_SLOT: usize = usize::MAX / 2;
 
 /// Outset from raw text bounds to the outer visible rim of the focus ring.
 pub const RING_OUTSET: f32 = crate::skill_outline::shape::PAD + 2.0;
@@ -36,24 +44,45 @@ enum TargetKey {
     Vocab { page: usize, start: usize },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FillMode {
+    /// Study-mode click on an already-seen highlight: reverse draw (`1 -> 0`).
+    WipeOut,
+    /// Normal note focus or jump: steps aside at once without a wipe-out.
+    Instant,
+}
+
 #[derive(Clone, Debug)]
 struct Track {
+    id: usize,
     key: TargetKey,
-    /// True when the mark or shading existed before opening.
-    had_fill: bool,
+    mode: FillMode,
     opened_at: f64,
-    released_at: Option<(f64, f32)>,
+    start_ring: f32,
+    start_progress: f32,
+    /// `(released_at, ring_from, progress_from)` once dismissed.
+    released_at: Option<(f64, f32, f32)>,
     rects: Vec<Rect>,
+    /// Page-space boxes `(page, bounds)` so a fading ring tracks scroll/zoom.
+    page_boxes: Vec<(usize, Bounds)>,
 }
 
 impl Track {
-    fn new(key: TargetKey, had_fill: bool, now: f64) -> Self {
+    fn new(id: usize, key: TargetKey, mode: FillMode, now: f64) -> Self {
+        let start_progress = match mode {
+            FillMode::WipeOut => 1.0,
+            FillMode::Instant => 0.0,
+        };
         Self {
+            id,
             key,
-            had_fill,
+            mode,
             opened_at: now,
+            start_ring: 0.0,
+            start_progress,
             released_at: None,
             rects: Vec::new(),
+            page_boxes: Vec::new(),
         }
     }
 
@@ -63,15 +92,15 @@ impl Track {
                 if !animated {
                     return (1.0, false);
                 }
-                let u = ((now - self.opened_at) as f32 / RING_IN_SECS).clamp(0.0, 1.0);
-                (motion::ease_out(u), u < 1.0)
+                let elapsed = (now - self.opened_at).max(0.0) as f32;
+                ring_envelope(self.start_ring, true, elapsed, RING_IN_SECS)
             }
-            Some((rel, from)) => {
+            Some((rel, from, _)) => {
                 if !animated {
                     return (0.0, false);
                 }
-                let u = ((now - rel) as f32 / RING_OUT_SECS).clamp(0.0, 1.0);
-                (from * (1.0 - motion::ease_out(u)), u < 1.0)
+                let elapsed = (now - rel).max(0.0) as f32;
+                ring_envelope(from, false, elapsed, RING_OUT_SECS)
             }
         }
     }
@@ -79,43 +108,64 @@ impl Track {
     /// Returns `(opacity_scale, left_to_right_progress, animating)`.
     fn fill_mod(&self, now: f64, animated: bool) -> (f32, f32, bool) {
         match self.released_at {
-            None => {
-                if !self.had_fill || !animated {
-                    return (0.0, 1.0, false);
+            None => match self.mode {
+                FillMode::Instant => (0.0, 0.0, false),
+                FillMode::WipeOut => {
+                    if !animated {
+                        return (0.0, 0.0, false);
+                    }
+                    let elapsed = (now - self.opened_at).max(0.0) as f32;
+                    let (p, mov) = stroke_sweep(self.start_progress, 0.0, elapsed, WIPE_OUT_SECS);
+                    let alpha = if p <= 0.002 { 0.0 } else { 1.0 };
+                    (alpha, p, mov)
                 }
-                let u = ((now - self.opened_at) as f32 / FADE_OUT_SECS).clamp(0.0, 1.0);
-                (1.0 - motion::ease_out(u), 1.0, u < 1.0)
-            }
-            Some((rel, _)) => {
+            },
+            Some((rel, _, from_p)) => {
                 if !animated {
                     return (1.0, 1.0, false);
                 }
-                let u = ((now - rel) as f32 / DRAW_BACK_SECS).clamp(0.0, 1.0);
-                (1.0, motion::ease_out(u), u < 1.0)
+                let elapsed = (now - rel).max(0.0) as f32;
+                let (p, mov) = stroke_sweep(from_p, 1.0, elapsed, DRAW_BACK_SECS);
+                (1.0, p, mov)
             }
         }
     }
 
     fn done(&self, now: f64, animated: bool) -> bool {
-        let Some((rel, _)) = self.released_at else {
+        if self.released_at.is_none() {
             return false;
-        };
-        if !animated {
-            return true;
         }
-        (now - rel) as f32 >= DRAW_BACK_SECS.max(RING_OUT_SECS)
+        let (_, ring_mov) = self.ring_strength(now, animated);
+        let (_, _, fill_mov) = self.fill_mod(now, animated);
+        !ring_mov && !fill_mov
     }
 }
 
 #[derive(Default)]
 struct PaneState {
+    next_id: usize,
     tracks: Vec<Track>,
-    caches: Vec<glow::outline::Cache>,
+    buffers: AsyncBuffers,
+    last_painted_strength: f32,
+}
+
+fn store_id(pane: PaneId) -> Id {
+    Id::new(("pane-target-focus", pane))
+}
+
+fn pane_state(ctx: &Context, pane: PaneId) -> Arc<Mutex<PaneState>> {
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_insert_with(store_id(pane), || {
+            Arc::new(Mutex::new(PaneState::default()))
+        })
+        .clone()
+    })
 }
 
 /// Active and releasing focus rings plus mark/vocab modifiers for one pane.
 #[derive(Clone, Default)]
 pub struct PaneFocus {
+    pane: Option<PaneId>,
     now: f64,
     animated: bool,
     state: Option<Arc<Mutex<PaneState>>>,
@@ -123,6 +173,10 @@ pub struct PaneFocus {
 }
 
 impl PaneFocus {
+    pub fn pane(&self) -> Option<PaneId> {
+        self.pane
+    }
+
     /// `(opacity_multiplier, width_progress)` for `mark`.
     pub fn mark_mod(&self, mark: MarkId) -> (f32, f32) {
         let mut alpha = 1.0_f32;
@@ -144,7 +198,7 @@ impl PaneFocus {
         (alpha, progress)
     }
 
-    /// `(opacity, width_progress)` for a shaded word at `(page, start)`.
+    /// `(opacity_multiplier, width_progress)` for a shaded word at `(page, start)`.
     pub fn vocab_mod(&self, page: usize, start: usize) -> (f32, f32) {
         let target = TargetKey::Vocab { page, start };
         let mut alpha = 1.0_f32;
@@ -162,9 +216,92 @@ impl PaneFocus {
         }
         (alpha, progress)
     }
+
+    /// True while `(page, start)` is focused or animating its wipe/draw-back.
+    pub fn is_vocab_tracked(&self, page: usize, start: usize) -> bool {
+        let target = TargetKey::Vocab { page, start };
+        self.state
+            .as_ref()
+            .and_then(|l| l.lock().ok())
+            .is_some_and(|g| g.tracks.iter().any(|t| t.key == target))
+    }
+
+    /// Slices `rects` for `(page, start)` using background wipe metrics when ready.
+    pub fn slice_vocab(
+        &self,
+        page: usize,
+        start: usize,
+        rects: &[Rect],
+        progress: f32,
+    ) -> Vec<Rect> {
+        self.slice_key(TargetKey::Vocab { page, start }, rects, progress)
+    }
+
+    /// Slices `rects` for `mark` using background wipe metrics when ready.
+    pub fn slice_mark(&self, mark: MarkId, rects: &[Rect], progress: f32) -> Vec<Rect> {
+        self.slice_key(TargetKey::Mark(mark), rects, progress)
+    }
+
+    fn slice_key(&self, key: TargetKey, rects: &[Rect], progress: f32) -> Vec<Rect> {
+        let plan: Option<WipePlan> = self.state.as_ref().and_then(|lock| {
+            let guard = lock.lock().ok()?;
+            let id = guard.tracks.iter().find(|t| t.key == key)?.id;
+            let sig = workers::rects_signature(rects);
+            let wipes = guard.buffers.wipes.lock().ok()?;
+            wipes
+                .iter()
+                .find(|p| p.track_id == id && p.signature == sig)
+                .cloned()
+        });
+        workers::slice_rects(rects, progress, plan.as_ref())
+    }
 }
 
-/// Advances `pane`'s focus-ring state and schedules repaints while moving.
+/// Strongest focus ring painted in `pane` during the latest pass, for tests.
+pub fn painted_ring_strength(ctx: &Context, pane: PaneId) -> f32 {
+    pane_state(ctx, pane)
+        .lock()
+        .map_or(0.0, |g| g.last_painted_strength)
+}
+
+/// Current `(opacity_multiplier, width_progress)` for `(page, start)` in `pane`.
+pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) -> (f32, f32) {
+    let now = ctx.input(|i| i.time);
+    let animated = motion::enabled(ctx);
+    let focus = PaneFocus {
+        pane: Some(pane),
+        now,
+        animated,
+        state: Some(pane_state(ctx, pane)),
+        space_reveal: None,
+    };
+    focus.vocab_mod(page, start)
+}
+
+/// Pre-warms contour triangulation on the background ring worker while hovering.
+pub fn prewarm_vocab(ctx: &Context, pane: PaneId, rects: &[Rect]) {
+    if rects.is_empty() {
+        return;
+    }
+    let shared = pane_state(ctx, pane);
+    let Ok(guard) = shared.lock() else {
+        return;
+    };
+    for (g_idx, group) in crate::skill_outline::shape::groups(rects)
+        .into_iter()
+        .enumerate()
+    {
+        let Some(first) = group.first() else {
+            continue;
+        };
+        let pts = crate::skill_outline::shape::outline(group);
+        let reach = glow::outline::reach_for(first.expand(0.5), 1.0);
+        let key = (PREWARM_SLOT, g_idx);
+        let _ = workers::ensure_ring_cached(ctx, &guard.buffers, key, &pts, reach);
+    }
+}
+
+/// Advances `pane`'s focus-ring state and schedules 60 Hz repaints while moving.
 pub fn step_pane(
     ctx: &Context,
     pane: PaneId,
@@ -174,21 +311,21 @@ pub fn step_pane(
 ) -> PaneFocus {
     let now = ctx.input(|i| i.time);
     let animated = motion::enabled(ctx);
-    let store_id = Id::new(("pane-target-focus", pane));
-    let shared: Arc<Mutex<PaneState>> = ctx.data_mut(|d| {
-        d.get_temp_mut_or_insert_with(store_id, || Arc::new(Mutex::new(PaneState::default())))
-            .clone()
-    });
+    let shared = pane_state(ctx, pane);
     let mut moving = false;
     if let Ok(mut guard) = shared.lock() {
-        let desired_mark = active_note.map(|(id, placeholder)| (TargetKey::Mark(id), !placeholder));
-        let desired_vocab =
-            active_recall.map(|(page, start)| (TargetKey::Vocab { page, start }, true));
-        sync_target(&mut guard.tracks, desired_mark, true, now, animated);
-        sync_target(&mut guard.tracks, desired_vocab, false, now, animated);
+        let desired_mark = active_note.map(|(id, _)| (TargetKey::Mark(id), FillMode::Instant));
+        let vocab_target = |(page, start)| (TargetKey::Vocab { page, start }, FillMode::WipeOut);
+        let desired_vocab = active_recall.map(vocab_target);
+        let PaneState {
+            next_id, tracks, ..
+        } = &mut *guard;
+        sync_target(tracks, next_id, desired_mark, true, now, animated);
+        sync_target(tracks, next_id, desired_vocab, false, now, animated);
         guard.tracks.retain(|t| !t.done(now, animated));
         if guard.tracks.is_empty() {
-            guard.caches.clear();
+            guard.buffers.clear();
+            guard.last_painted_strength = 0.0;
         }
         for track in &guard.tracks {
             let (_, ring_mov) = track.ring_strength(now, animated);
@@ -197,9 +334,10 @@ pub fn step_pane(
         }
     }
     if moving {
-        ctx.request_repaint();
+        ctx.request_repaint_after_secs(1.0 / 60.0);
     }
     PaneFocus {
+        pane: Some(pane),
         now,
         animated,
         state: Some(shared),
@@ -209,7 +347,8 @@ pub fn step_pane(
 
 fn sync_target(
     tracks: &mut Vec<Track>,
-    desired: Option<(TargetKey, bool)>,
+    next_id: &mut usize,
+    desired: Option<(TargetKey, FillMode)>,
     is_mark_family: bool,
     now: f64,
     animated: bool,
@@ -219,43 +358,81 @@ fn sync_target(
         let still_active = desired.is_some_and(|(k, _)| k == track.key);
         if !still_active && track.released_at.is_none() {
             let (strength, _) = track.ring_strength(now, animated);
-            track.released_at = Some((now, strength));
+            let (_, progress, _) = track.fill_mod(now, animated);
+            track.released_at = Some((now, strength, progress));
         }
     }
-    if let Some((key, had_fill)) = desired {
-        if let Some(existing) = tracks
-            .iter_mut()
-            .find(|t| t.key == key && t.released_at.is_none())
-        {
-            existing.had_fill |= had_fill;
-        } else {
-            tracks.retain(|t| t.key != key);
-            tracks.push(Track::new(key, had_fill, now));
-        }
+    let Some((key, mode)) = desired else {
+        return;
+    };
+    if tracks
+        .iter()
+        .any(|t| t.key == key && t.released_at.is_none())
+    {
+        return;
     }
+    if let Some(reopened) = tracks.iter_mut().find(|t| t.key == key) {
+        let (cur_ring, _) = reopened.ring_strength(now, animated);
+        let (_, cur_prog, _) = reopened.fill_mod(now, animated);
+        reopened.mode = mode;
+        reopened.opened_at = now;
+        reopened.start_ring = cur_ring;
+        reopened.start_progress = match mode {
+            FillMode::WipeOut => cur_prog,
+            FillMode::Instant => 0.0,
+        };
+        reopened.released_at = None;
+        return;
+    }
+    *next_id = next_id.wrapping_add(1).max(1);
+    tracks.push(Track::new(*next_id, key, mode, now));
 }
 
-/// Paints steady contour glow rings (`whole = 1.0`) for active targets.
-pub fn paint(ui: &Ui, tokens: &Tokens, placed: &[Placed], shaded: &Shading, focus: &PaneFocus) {
+/// Paints steady contour glow rings (`whole = 1.0`) for active and fading targets.
+pub fn paint(
+    ui: &Ui,
+    tokens: &Tokens,
+    placed: &[Placed],
+    shaded: &Shading,
+    sheets: &[Sheet],
+    focus: &PaneFocus,
+) {
     let Some(lock) = &focus.state else {
         return;
     };
     let Ok(mut guard) = lock.lock() else {
         return;
     };
-    let PaneState { tracks, caches } = &mut *guard;
+    let PaneState {
+        tracks,
+        buffers,
+        last_painted_strength,
+        ..
+    } = &mut *guard;
     let ctx = ui.ctx();
     let clip = ui.clip_rect();
-    for (slot, track) in tracks.iter_mut().enumerate() {
-        let live: Option<Vec<Rect>> = match track.key {
-            TargetKey::Mark(id) => placed.iter().find(|m| m.id == id).map(|m| m.rects.clone()),
+    let mut strongest = 0.0_f32;
+    for track in tracks.iter_mut() {
+        let live: Vec<Rect> = match track.key {
+            TargetKey::Mark(id) => placed
+                .iter()
+                .filter(|m| m.id == id)
+                .flat_map(|m| m.rects.iter().copied())
+                .collect(),
             TargetKey::Vocab { page, start } => shaded
                 .iter()
                 .find(|w| w.page == page && w.chars.start == start)
-                .map(|w| shaded.rects_of(w).to_vec()),
+                .map(|w| shaded.rects_of(w).to_vec())
+                .unwrap_or_default(),
         };
-        if let Some(rects) = live.filter(|r| !r.is_empty()) {
-            track.rects = rects;
+        if !live.is_empty() {
+            track.page_boxes = to_page_boxes(&live, sheets);
+            track.rects = live;
+            if track.mode == FillMode::WipeOut {
+                workers::ensure_wipe_plan(ctx, buffers, track.id, &track.rects);
+            }
+        } else if !track.page_boxes.is_empty() && !sheets.is_empty() {
+            track.rects = from_page_boxes(&track.page_boxes, sheets);
         }
         let (strength, _) = track.ring_strength(focus.now, focus.animated);
         if strength <= 0.005 || track.rects.is_empty() {
@@ -271,38 +448,151 @@ pub fn paint(ui: &Ui, tokens: &Tokens, placed: &[Placed], shaded: &Shading, focu
             if !group.iter().any(|r| clip.expand(24.0).intersects(*r)) {
                 continue;
             }
+            let reference = first.expand(0.5);
+            let reach = glow::outline::reach_for(reference, 1.0);
             let pts = crate::skill_outline::shape::outline(group);
-            let outline = glow::Outline::path(
-                &pts,
-                first.expand(0.5),
-                caches,
-                (slot * 64 + g_idx, pts.len()),
-                0.0,
-                1.0,
-            );
-            glow::paint_accent(
-                ctx,
-                ui.painter(),
-                tokens,
-                outline,
-                0.0,
-                Glow {
-                    strength,
-                    whole: 1.0,
-                },
-            );
+            let key = (track.id * 64 + g_idx, pts.len());
+            let painted = if workers::ensure_ring_cached(ctx, buffers, key, &pts, reach)
+                && let Ok(mut rings) = buffers.rings.lock()
+            {
+                let outline = glow::Outline::path(&pts, reference, &mut rings, key, 0.0, 1.0);
+                glow::paint_accent(
+                    ctx,
+                    ui.painter(),
+                    tokens,
+                    outline,
+                    0.0,
+                    Glow {
+                        strength,
+                        whole: 1.0,
+                    },
+                )
+            } else {
+                paint_analytic_group(ctx, ui, tokens, group, reference, strength)
+            };
+            if painted {
+                strongest = strongest.max(strength);
+            }
         }
     }
+    *last_painted_strength = strongest;
+}
+
+fn paint_analytic_group(
+    ctx: &Context,
+    ui: &Ui,
+    tokens: &Tokens,
+    group: &[Rect],
+    reference: Rect,
+    strength: f32,
+) -> bool {
+    let pad = crate::skill_outline::shape::PAD;
+    let mut any = false;
+    for line in group {
+        let outline = glow::Outline::rect_with_reference(line.expand(pad), reference, 1.0);
+        any |= glow::paint_accent(
+            ctx,
+            ui.painter(),
+            tokens,
+            outline,
+            CORNER_RADIUS,
+            Glow {
+                strength,
+                whole: 1.0,
+            },
+        );
+    }
+    any
+}
+
+fn to_page_boxes(rects: &[Rect], sheets: &[Sheet]) -> Vec<(usize, Bounds)> {
+    let mut out = Vec::with_capacity(rects.len());
+    for r in rects {
+        let Some(sheet) = sheets.iter().find(|s| s.rect.intersects(r.expand(1.0))) else {
+            return Vec::new();
+        };
+        let (x0, y0) = sheet.to_page(r.min);
+        let (x1, y1) = sheet.to_page(r.max);
+        out.push((sheet.page, Bounds { x0, y0, x1, y1 }));
+    }
+    out
+}
+
+fn from_page_boxes(boxes: &[(usize, Bounds)], sheets: &[Sheet]) -> Vec<Rect> {
+    boxes
+        .iter()
+        .filter_map(|(page, b)| {
+            let sheet = sheets.iter().find(|s| s.page == *page)?;
+            Some(sheet.to_screen(*b))
+        })
+        .collect()
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use egui::{Pos2, pos2};
+    use mareader_appearance::Appearance;
+
+    fn sample_sheet(offset_y: f32) -> Sheet {
+        let rect = Rect::from_min_max(pos2(20.0, 40.0 + offset_y), pos2(620.0, 840.0 + offset_y));
+        Sheet {
+            page: 0,
+            rect,
+            shown: rect,
+            scale: 1.0,
+        }
+    }
 
     #[test]
-    fn placeholder_note_starts_hidden_then_sweeps_highlight_on_release() {
+    fn reactive_vocab_wipes_in_reverse_concurrently_with_ring_intro() {
         let ctx = Context::default();
         let pane = PaneId(1);
+        let step = |t: f64, rec: Option<(usize, usize)>| {
+            let raw = egui::RawInput {
+                time: Some(t),
+                ..Default::default()
+            };
+            let mut focus = PaneFocus::default();
+            let mut full = ctx.run_ui(raw, |ui| {
+                focus = step_pane(ui.ctx(), pane, None, rec, None);
+            });
+            full.textures_delta.clear();
+            let ring = focus
+                .state
+                .as_ref()
+                .unwrap()
+                .lock()
+                .unwrap()
+                .tracks
+                .first()
+                .map_or(0.0, |tr| tr.ring_strength(t, true).0);
+            (focus.vocab_mod(0, 12), ring)
+        };
+
+        let ((a0, p0), r0) = step(1.0, Some((0, 12)));
+        assert_eq!((a0, p0), (1.0, 1.0), "starts full width at click frame");
+        assert_eq!(r0, 0.0);
+
+        // At +0.08s BOTH wipe-out (1 -> 0) and focus-ring intro (0 -> 1) are in flight!
+        let ((a_mid, p_mid), r_mid) = step(1.08, Some((0, 12)));
+        assert_eq!(a_mid, 1.0, "opacity stays solid while width wipes");
+        assert!(p_mid > 0.15 && p_mid < 0.85, "wiping in reverse: {p_mid}");
+        assert!(
+            r_mid > 0.45 && r_mid < 0.99,
+            "ring intro concurrent: {r_mid}"
+        );
+
+        let ((a_done, p_done), r_full) = step(1.35, Some((0, 12)));
+        assert_eq!((a_done, p_done), (0.0, 0.0));
+        assert!((r_full - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn normal_note_skips_wipe_out_and_sweeps_highlight_on_release() {
+        let ctx = Context::default();
+        let pane = PaneId(2);
         let mark = MarkId(42);
         let run = |t: f64, note: Option<(MarkId, bool)>| {
             let raw = egui::RawInput {
@@ -316,53 +606,76 @@ mod tests {
             full.textures_delta.clear();
             out
         };
-        let f0 = run(1.0, Some((mark, true)));
-        assert_eq!(
-            f0.mark_mod(mark),
-            (0.0, 1.0),
-            "placeholder starts at 0 alpha"
-        );
-        let _ = run(1.3, Some((mark, true)));
-        let f_rel = run(1.35, None);
-        let (alpha, prog) = f_rel.mark_mod(mark);
-        assert_eq!(alpha, 1.0);
-        assert!(prog < 0.05, "starts left-to-right draw from 0: {prog}");
-        let f_mid = run(1.55, None);
-        let (_, prog_mid) = f_mid.mark_mod(mark);
-        assert!(
-            prog_mid > 0.35 && prog_mid < 0.99,
-            "sweeping across: {prog_mid}"
-        );
-        let f_end = run(2.0, None);
-        assert_eq!(f_end.mark_mod(mark), (1.0, 1.0));
+
+        for placeholder in [false, true] {
+            let f0 = run(1.0, Some((mark, placeholder)));
+            assert_eq!(
+                f0.mark_mod(mark),
+                (0.0, 0.0),
+                "note focus skips wipe-out ({placeholder})"
+            );
+            let f_mid = run(1.08, Some((mark, placeholder)));
+            assert_eq!(f_mid.mark_mod(mark), (0.0, 0.0));
+            let f_rel = run(1.35, None);
+            let (alpha, prog) = f_rel.mark_mod(mark);
+            assert_eq!(alpha, 1.0);
+            assert!(prog < 0.05, "starts left-to-right draw from 0: {prog}");
+            let f_sweep = run(1.55, None);
+            let (_, prog_mid) = f_sweep.mark_mod(mark);
+            assert!(prog_mid > 0.35 && prog_mid < 0.99);
+            let f_end = run(2.0, None);
+            assert_eq!(f_end.mark_mod(mark), (1.0, 1.0));
+        }
     }
 
     #[test]
-    fn existing_highlight_and_reactive_vocab_fade_out_then_draw_back() {
+    fn settled_or_closed_focus_ring_plays_smooth_fade_out_outro_across_scroll() {
         let ctx = Context::default();
-        let pane = PaneId(2);
-        let mark = MarkId(7);
-        let run = |t: f64, note: Option<(MarkId, bool)>, rec: Option<(usize, usize)>| {
+        let tokens = Tokens::new(&Appearance::default());
+        let pane = PaneId(3);
+        let word_rect = Rect::from_min_max(pos2(120.0, 160.0), pos2(200.0, 182.0));
+
+        let paint_frame = |t: f64, rec: Option<(usize, usize)>, has_word: bool, scroll: f32| {
             let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(800.0, 900.0))),
                 time: Some(t),
                 ..Default::default()
             };
-            let mut out = PaneFocus::default();
             let mut full = ctx.run_ui(raw, |ui| {
-                out = step_pane(ui.ctx(), pane, note, rec, None);
+                let focus = step_pane(ui.ctx(), pane, None, rec, None);
+                let sheet = sample_sheet(scroll);
+                let mut shaded = Shading::default();
+                if has_word {
+                    let moved = word_rect.translate(egui::vec2(0.0, scroll));
+                    shaded.push_for_test(0, 10..15, &[moved]);
+                }
+                paint(ui, &tokens, &[], &shaded, &[sheet], &focus);
             });
             full.textures_delta.clear();
-            out
+            painted_ring_strength(&ctx, pane)
         };
-        let _ = run(2.0, Some((mark, false)), Some((0, 12)));
-        let f_mid = run(2.08, Some((mark, false)), Some((0, 12)));
-        assert!(f_mid.mark_mod(mark).0 > 0.1 && f_mid.mark_mod(mark).0 < 0.9);
-        assert!(f_mid.vocab_mod(0, 12).0 > 0.1 && f_mid.vocab_mod(0, 12).0 < 0.9);
-        let f_held = run(2.35, Some((mark, false)), Some((0, 12)));
-        assert_eq!(f_held.mark_mod(mark).0, 0.0);
-        assert_eq!(f_held.vocab_mod(0, 12).0, 0.0);
-        let f_unfocus = run(2.50, None, None);
-        assert!(f_unfocus.mark_mod(mark).1 < 0.05);
-        assert!(f_unfocus.vocab_mod(0, 12).1 < 0.05);
+
+        let _ = paint_frame(1.0, Some((0, 10)), true, 0.0);
+        let open_s = paint_frame(1.30, Some((0, 10)), true, 0.0);
+        assert!((open_s - 1.0).abs() < 1e-4, "fully open: {open_s}");
+
+        // Close AND mark word settled (`has_word = false`) while scrolling `-24pt`!
+        let out_early = paint_frame(1.40, None, false, -24.0);
+        let out_mid = paint_frame(1.55, None, false, -24.0);
+        let out_late = paint_frame(1.75, None, false, -24.0);
+        let out_done = paint_frame(1.95, None, false, -24.0);
+        assert!(
+            out_early > 0.85,
+            "ring does not vanish on close: {out_early}"
+        );
+        assert!(
+            out_mid > 0.30 && out_mid < out_early,
+            "fading smoothly: {out_mid}"
+        );
+        assert!(
+            out_late > 0.02 && out_late < out_mid,
+            "soft outro tail: {out_late}"
+        );
+        assert_eq!(out_done, 0.0, "cleanly gone once outro completes");
     }
 }
