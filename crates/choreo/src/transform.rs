@@ -183,10 +183,7 @@ mod tests {
 
     #[test]
     fn a_shape_keeps_its_own_radius_under_a_frame() {
-        let s = Subject::new(Shape::rounded(
-            Box2::new([0.0, 0.0], [100.0, 40.0]),
-            6.0,
-        ));
+        let s = Subject::new(Shape::rounded(Box2::new([0.0, 0.0], [100.0, 40.0]), 6.0));
         let mut frame = Frame::default();
         frame.set(Channel::Corner(crate::channel::Corner::TopLeft), 4.0);
         assert_eq!(s.shaped(frame).corners[0].radius, 10.0);

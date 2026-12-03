@@ -63,16 +63,24 @@ impl Shape {
     /// A shape whose radius fits the box, so opposite edges meet.
     pub fn pill(bounds: Box2) -> Self {
         let size = bounds.size();
-        let radius =
-            0.5 * size.first().copied().unwrap_or(0.0).min(size.get(1).copied().unwrap_or(0.0));
+        let radius = 0.5
+            * size
+                .first()
+                .copied()
+                .unwrap_or(0.0)
+                .min(size.get(1).copied().unwrap_or(0.0));
         Shape::rounded(bounds, radius)
     }
 
     /// A shape with all four corners pushed out and bowed.
     pub fn blob(bounds: Box2, amount: f32) -> Self {
         let size = bounds.size();
-        let radius =
-            0.5 * size.first().copied().unwrap_or(0.0).min(size.get(1).copied().unwrap_or(0.0));
+        let radius = 0.5
+            * size
+                .first()
+                .copied()
+                .unwrap_or(0.0)
+                .min(size.get(1).copied().unwrap_or(0.0));
         Shape {
             bounds,
             corners: [Rounding::new(radius + amount, 0.6); 4],
@@ -83,7 +91,10 @@ impl Shape {
     pub fn lerp(self, other: Shape, t: f32) -> Shape {
         let t = t.clamp(0.0, 1.0);
         let mut corners = [Rounding::plain(0.0); 4];
-        for (slot, pair) in corners.iter_mut().zip(self.corners.iter().zip(other.corners.iter())) {
+        for (slot, pair) in corners
+            .iter_mut()
+            .zip(self.corners.iter().zip(other.corners.iter()))
+        {
             *slot = Rounding {
                 radius: pair.0.radius + (pair.1.radius - pair.0.radius) * t,
                 warp: pair.0.warp + (pair.1.warp - pair.0.warp) * t,
@@ -97,7 +108,8 @@ impl Shape {
                     - size.first().copied().unwrap_or(0.0))
                     * t,
             size.get(1).copied().unwrap_or(0.0)
-                + (other_size.get(1).copied().unwrap_or(0.0) - size.get(1).copied().unwrap_or(0.0)) * t,
+                + (other_size.get(1).copied().unwrap_or(0.0) - size.get(1).copied().unwrap_or(0.0))
+                    * t,
         ];
         let centre = self.bounds.centre();
         let other_centre = other.bounds.centre();
@@ -144,13 +156,38 @@ impl Shape {
         let width = size.first().copied().unwrap_or(0.0);
         let height = size.get(1).copied().unwrap_or(0.0);
         let mut radii = [
-            self.corners.first().copied().unwrap_or_default().radius.max(0.0),
-            self.corners.get(1).copied().unwrap_or_default().radius.max(0.0),
-            self.corners.get(2).copied().unwrap_or_default().radius.max(0.0),
-            self.corners.get(3).copied().unwrap_or_default().radius.max(0.0),
+            self.corners
+                .first()
+                .copied()
+                .unwrap_or_default()
+                .radius
+                .max(0.0),
+            self.corners
+                .get(1)
+                .copied()
+                .unwrap_or_default()
+                .radius
+                .max(0.0),
+            self.corners
+                .get(2)
+                .copied()
+                .unwrap_or_default()
+                .radius
+                .max(0.0),
+            self.corners
+                .get(3)
+                .copied()
+                .unwrap_or_default()
+                .radius
+                .max(0.0),
         ];
         // (first, second, the side they share)
-        let pairs = [(0usize, 1usize, width), (2, 3, width), (0, 3, height), (1, 2, height)];
+        let pairs = [
+            (0usize, 1usize, width),
+            (2, 3, width),
+            (0, 3, height),
+            (1, 2, height),
+        ];
         for (a, b, side) in pairs {
             let sum = radii.get(a).copied().unwrap_or(0.0) + radii.get(b).copied().unwrap_or(0.0);
             if sum > side && sum > 0.0 {

@@ -13,14 +13,29 @@ impl Box2 {
     /// A box between two corners, in any order.
     pub fn new(a: [f32; 2], b: [f32; 2]) -> Self {
         let low = [
-            a.first().copied().unwrap_or(0.0).min(b.first().copied().unwrap_or(0.0)),
-            a.get(1).copied().unwrap_or(0.0).min(b.get(1).copied().unwrap_or(0.0)),
+            a.first()
+                .copied()
+                .unwrap_or(0.0)
+                .min(b.first().copied().unwrap_or(0.0)),
+            a.get(1)
+                .copied()
+                .unwrap_or(0.0)
+                .min(b.get(1).copied().unwrap_or(0.0)),
         ];
         let high = [
-            a.first().copied().unwrap_or(0.0).max(b.first().copied().unwrap_or(0.0)),
-            a.get(1).copied().unwrap_or(0.0).max(b.get(1).copied().unwrap_or(0.0)),
+            a.first()
+                .copied()
+                .unwrap_or(0.0)
+                .max(b.first().copied().unwrap_or(0.0)),
+            a.get(1)
+                .copied()
+                .unwrap_or(0.0)
+                .max(b.get(1).copied().unwrap_or(0.0)),
         ];
-        Box2 { min: low, max: high }
+        Box2 {
+            min: low,
+            max: high,
+        }
     }
 
     /// A box of `size` about `centre`.
@@ -156,15 +171,23 @@ impl Quad {
         let mut max = min;
         for corner in self.corners.iter().skip(1) {
             min = [
-                min.first().copied().unwrap_or(0.0)
+                min.first()
+                    .copied()
+                    .unwrap_or(0.0)
                     .min(corner.first().copied().unwrap_or(0.0)),
-                min.get(1).copied().unwrap_or(0.0)
+                min.get(1)
+                    .copied()
+                    .unwrap_or(0.0)
                     .min(corner.get(1).copied().unwrap_or(0.0)),
             ];
             max = [
-                max.first().copied().unwrap_or(0.0)
+                max.first()
+                    .copied()
+                    .unwrap_or(0.0)
                     .max(corner.first().copied().unwrap_or(0.0)),
-                max.get(1).copied().unwrap_or(0.0)
+                max.get(1)
+                    .copied()
+                    .unwrap_or(0.0)
                     .max(corner.get(1).copied().unwrap_or(0.0)),
             ];
         }
