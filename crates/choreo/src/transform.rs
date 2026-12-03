@@ -90,7 +90,8 @@ impl Subject {
                             - pivot.first().copied().unwrap_or(0.0))
                             * scale.first().copied().unwrap_or(1.0),
                     pivot.get(1).copied().unwrap_or(0.0)
-                        + (point.get(1).copied().unwrap_or(0.0) - pivot.get(1).copied().unwrap_or(0.0))
+                        + (point.get(1).copied().unwrap_or(0.0)
+                            - pivot.get(1).copied().unwrap_or(0.0))
                             * scale.get(1).copied().unwrap_or(1.0),
                 ];
                 let slid = [
