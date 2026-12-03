@@ -5,6 +5,7 @@
 //! state between frames.
 
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
+use mareader_choreo::Box2;
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
 use mareader_choreo::{Ease, Effect, Follow, Frame, Life, Mode};
@@ -13,6 +14,9 @@ use crate::motion;
 
 /// Idle float wakes at 30 Hz while visible to keep GPU work light.
 const IDLE_STEP_SECS: f32 = 1.0 / 30.0;
+
+/// How many points a painted outline uses per corner.
+const OUTLINE_STEPS: usize = 8;
 
 /// What the engine remembers about a subject between frames.
 #[derive(Clone, Debug, Default)]
@@ -121,15 +125,17 @@ pub fn faded(color: Color32, frame: Frame) -> Color32 {
 }
 
 /// Paints a shape under its frame, so a turn is honest.
+///
+/// The outline is transformed with the frame, so a rounded shape keeps its
+/// corners when it spins.
 pub fn paint_shape(ui: &Ui, shape: ChoreoShape, frame: Frame, fill: Color32, stroke: Stroke) {
-    let quad = ChoreoSubject::new(shape).posed(frame);
-    let points: Vec<Pos2> = quad
-        .corners
+    let points: Vec<Pos2> = ChoreoSubject::new(shape)
+        .posed_outline(frame, OUTLINE_STEPS)
         .iter()
-        .map(|corner| {
+        .map(|point| {
             pos2(
-                corner.first().copied().unwrap_or(0.0),
-                corner.get(1).copied().unwrap_or(0.0),
+                point.first().copied().unwrap_or(0.0),
+                point.get(1).copied().unwrap_or(0.0),
             )
         })
         .collect();
@@ -139,9 +145,8 @@ pub fn paint_shape(ui: &Ui, shape: ChoreoShape, frame: Frame, fill: Color32, str
 
 /// Paints a shape's own outline under its frame.
 pub fn paint_outline(ui: &Ui, shape: ChoreoShape, frame: Frame, steps: usize, stroke: Stroke) {
-    let points: Vec<Pos2> = shape
-        .with_frame(frame)
-        .outline(steps)
+    let points: Vec<Pos2> = ChoreoSubject::new(shape)
+        .posed_outline(frame, steps)
         .iter()
         .map(|point| {
             pos2(
@@ -397,5 +402,64 @@ mod tests {
             0.0,
             "it starts from where it was"
         );
+    }
+
+    #[test]
+    fn a_follower_can_be_aimed_somewhere_else_mid_flight() {
+        let ctx = Context::default();
+        let id = Id::new("engine-retarget");
+        let input = egui::RawInput {
+            time: Some(0.0),
+            ..Default::default()
+        };
+        let mut full = ctx.run_ui(input, |ui| {
+            assert_eq!(follow(ui.ctx(), id, 0.0, 0.4), 0.0);
+        });
+        full.textures_delta.clear();
+        let input = egui::RawInput {
+            time: Some(0.2),
+            ..Default::default()
+        };
+        let mut full = ctx.run_ui(input, |ui| {
+            let moving = follow(ui.ctx(), id, 10.0, 0.4);
+            assert!(moving > 0.0 && moving < 10.0, "it is on its way: {moving}");
+        });
+        full.textures_delta.clear();
+        let input = egui::RawInput {
+            time: Some(0.3),
+            ..Default::default()
+        };
+        let mut full = ctx.run_ui(input, |ui| {
+            let before = follow(ui.ctx(), id, 10.0, 0.4);
+            let after = follow(ui.ctx(), id, -10.0, 0.4);
+            assert!(
+                after <= before + 1e-3,
+                "a new aim continues from where it was: {before} then {after}"
+            );
+        });
+        full.textures_delta.clear();
+    }
+
+    #[test]
+    fn a_turned_subject_is_painted_as_a_turned_shape() {
+        let shape = ChoreoShape::rect(Box2::new([0.0, 0.0], [40.0, 20.0]));
+        let frame = Frame {
+            rotation: std::f32::consts::FRAC_PI_4,
+            ..Frame::IDENTITY
+        };
+        let corners = ChoreoSubject::new(shape).posed(frame).corners;
+        let (top, right) = (corners[0], corners[1]);
+        assert!(
+            (right[0] - top[0]).abs() > 1e-3 && (right[1] - top[1]).abs() > 1e-3,
+            "the top edge leans: {top:?} to {right:?}"
+        );
+    }
+
+    #[test]
+    fn an_untouched_subject_is_painted_as_it_sits() {
+        let shape = ChoreoShape::rect(Box2::new([0.0, 0.0], [40.0, 20.0]));
+        let corners = ChoreoSubject::new(shape).posed(Frame::IDENTITY).corners;
+        let (top, right) = (corners[0], corners[1]);
+        assert!((right[1] - top[1]).abs() < 1e-4, "the top edge is flat");
     }
 }

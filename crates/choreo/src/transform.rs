@@ -65,6 +65,48 @@ impl Subject {
     pub fn posed_box(&self, frame: Frame) -> Box2 {
         self.posed(frame).aabb()
     }
+
+    /// The subject's outline, with the frame's motion applied.
+    ///
+    /// The points go through the same scale, move and turn as the box does,
+    /// so a rounded shape keeps its corners when it spins.
+    pub fn posed_outline(&self, frame: Frame, steps: usize) -> Vec<[f32; 2]> {
+        let pivot = self.pivot();
+        let moved = [
+            pivot.first().copied().unwrap_or(0.0) + frame.offset.first().copied().unwrap_or(0.0),
+            pivot.get(1).copied().unwrap_or(0.0) + frame.offset.get(1).copied().unwrap_or(0.0),
+        ];
+        let scale = frame.scale;
+        let offset = frame.offset;
+        let rotation = frame.rotation;
+        self.shape
+            .with_frame(frame)
+            .outline(steps)
+            .into_iter()
+            .map(|point| {
+                let scaled = [
+                    pivot.first().copied().unwrap_or(0.0)
+                        + (point.first().copied().unwrap_or(0.0)
+                            - pivot.first().copied().unwrap_or(0.0))
+                            * scale.first().copied().unwrap_or(1.0),
+                    pivot.get(1).copied().unwrap_or(0.0)
+                        + (point.get(1).copied().unwrap_or(0.0) - pivot.get(1).copied().unwrap_or(0.0))
+                            * scale.get(1).copied().unwrap_or(1.0),
+                ];
+                let slid = [
+                    scaled[0] + offset.first().copied().unwrap_or(0.0),
+                    scaled[1] + offset.get(1).copied().unwrap_or(0.0),
+                ];
+                let (sin, cos) = rotation.sin_cos();
+                let dx = slid[0] - moved.first().copied().unwrap_or(0.0);
+                let dy = slid[1] - moved.get(1).copied().unwrap_or(0.0);
+                [
+                    moved.first().copied().unwrap_or(0.0) + dx * cos - dy * sin,
+                    moved.get(1).copied().unwrap_or(0.0) + dx * sin + dy * cos,
+                ]
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
