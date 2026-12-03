@@ -22,10 +22,7 @@ use super::backs::Writer;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// Opens a recall on the word at `chars` of `page`.
-    Open {
-        page: usize,
-        chars: Range<usize>,
-    },
+    Open { page: usize, chars: Range<usize> },
     /// Sends an answer to be judged.
     Answer(String),
     /// Back to the answer box after a miss, or after the judge failed.

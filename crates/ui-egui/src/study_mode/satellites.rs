@@ -71,7 +71,14 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
             (IntroSpec::SATELLITE, DriftSpec::SATELLITE),
             sat.outward_down,
         );
-        paint_pos_block(ui, pos2(left_x, row.center().y), pos_name, frame, sat.exit, t);
+        paint_pos_block(
+            ui,
+            pos2(left_x, row.center().y),
+            pos_name,
+            frame,
+            sat.exit,
+            t,
+        );
     }
 
     let hearts_w = f32::from(MAX_TRIES) * HEART_SLOT + f32::from(MAX_TRIES - 1) * HEART_GAP;
@@ -107,7 +114,14 @@ fn paint_band_block(
     paint_pill_block(ui, left_mid, text, (fill, edge, ink), frame, exit, t)
 }
 
-fn paint_pos_block(ui: &Ui, left_mid: Pos2, text: &str, frame: Frame, exit: f32, t: &Tokens) -> f32 {
+fn paint_pos_block(
+    ui: &Ui,
+    left_mid: Pos2,
+    text: &str,
+    frame: Frame,
+    exit: f32,
+    t: &Tokens,
+) -> f32 {
     paint_pill_block(ui, left_mid, text, (t.paper, t.line, t.ink), frame, exit, t)
 }
 

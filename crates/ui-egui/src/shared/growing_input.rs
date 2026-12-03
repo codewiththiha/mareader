@@ -135,7 +135,9 @@ impl<'a> GrowingInput<'a> {
             pos2(rect.right() - PAD_RIGHT, rect.bottom() - PAD_Y),
         );
         let flags = (self.enter_sends, self.busy, self.inert);
-        let response = show_editor(ui, self.id, self.text, self.hint, &font, inner, flags, &t, self.alpha);
+        let response = show_editor(
+            ui, self.id, self.text, self.hint, &font, inner, flags, &t, self.alpha,
+        );
         if shell.clicked() && !response.has_focus() && !self.inert {
             response.request_focus();
         }
@@ -317,7 +319,11 @@ fn paint_send_overlay(
                 .max_rect(spot)
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
-        child.add(egui::Spinner::new().size(13.0).color(t.accent.gamma_multiply(alpha)));
+        child.add(
+            egui::Spinner::new()
+                .size(13.0)
+                .color(t.accent.gamma_multiply(alpha)),
+        );
         return false;
     }
     let sense = if enabled {
