@@ -261,10 +261,13 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
     assert_eq!(pane_vocab_mod(&h.ctx, pane, page, start), (0.0, 0.0));
     assert!((painted_ring_strength(&h.ctx, pane) - 1.0).abs() < 0.02);
 
-    // Dismiss via Escape: ring fades out smoothly while highlight draws back.
+    // Dismiss via Escape: the recall fades out while the ring does its outro.
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
-    assert!(recall(&h, pane).is_none());
+    assert!(
+        recall(&h, pane).is_some(),
+        "the recall stays on screen while it fades out"
+    );
     let ring_closing = painted_ring_strength(&h.ctx, pane);
     let (_, draw_back) = pane_vocab_mod(&h.ctx, pane, page, start);
     assert!(ring_closing > 0.70, "smooth ring outro: {ring_closing}");
@@ -272,6 +275,10 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
         draw_back > 0.05 && draw_back < 0.95,
         "draws back: {draw_back}"
     );
+
+    // The closing ends: the recall goes.
+    h.run_steps(20);
+    assert!(recall(&h, pane).is_none(), "the recall goes once it has faded");
 
     // Settled finish (Memorized) still plays the smooth ring fade-out outro.
     h.run_steps(35);
