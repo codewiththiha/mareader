@@ -30,8 +30,8 @@ pub fn stroke_sweep(from: f32, target: f32, elapsed: f32, duration: f32) -> (f32
     let mut track = Track::new();
     track.push(Key::new(0.0, start, Ease::Out));
     track.push(Key::new(f64::from(duration), end, Ease::Out));
-    let (value, moving) = track.sample(f64::from(elapsed.max(0.0)));
-    (value.clamp(0.0, 1.0), moving)
+    let (value, _) = track.sample(f64::from(elapsed.max(0.0)));
+    (value.clamp(0.0, 1.0), elapsed.max(0.0) < duration)
 }
 
 /// The focus ring's strength, opening to `1` or closing to `0`.
@@ -47,8 +47,8 @@ pub fn ring_envelope(from: f32, opening: bool, elapsed: f32, duration: f32) -> (
     let mut track = Track::new();
     track.push(Key::new(0.0, start, ease));
     track.push(Key::new(f64::from(duration), target, ease));
-    let (value, moving) = track.sample(f64::from(elapsed.max(0.0)));
-    (value.clamp(0.0, 1.0), moving)
+    let (value, _) = track.sample(f64::from(elapsed.max(0.0)));
+    (value.clamp(0.0, 1.0), elapsed.max(0.0) < duration)
 }
 
 /// The visible share (`0..=1`) of `[offset, offset + width]` at `progress`.
