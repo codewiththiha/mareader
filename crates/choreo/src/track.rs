@@ -37,9 +37,7 @@ impl Track {
 
     /// Adds a key, keeping the keys in time order.
     pub fn push(&mut self, key: Key) -> &mut Self {
-        let at = self
-            .keys
-            .partition_point(|k| k.at <= key.at);
+        let at = self.keys.partition_point(|k| k.at <= key.at);
         self.keys.insert(at, key);
         self
     }

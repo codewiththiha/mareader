@@ -223,6 +223,9 @@ mod tests {
 
     #[test]
     fn a_back_curve_pulls_back_before_it_moves() {
-        assert!(Ease::Back { overshoot: 1.7 }.eval(0.15) < 0.0, "it pulls back");
+        assert!(
+            Ease::Back { overshoot: 1.7 }.eval(0.15) < 0.0,
+            "it pulls back"
+        );
     }
 }

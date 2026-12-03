@@ -17,9 +17,7 @@ pub struct Timeline {
 impl Timeline {
     /// A timeline with no tracks.
     pub fn new() -> Self {
-        Timeline {
-            tracks: Vec::new(),
-        }
+        Timeline { tracks: Vec::new() }
     }
 
     /// Adds a key to a channel's track, making the track if it is not there.
@@ -109,8 +107,12 @@ mod tests {
     #[test]
     fn the_same_channel_keeps_one_track() {
         let mut tl = Timeline::new();
-        tl.key(Channel::Opacity, 0.0, 0.0, Ease::Linear)
-            .key(Channel::Opacity, 1.0, 1.0, Ease::Linear);
+        tl.key(Channel::Opacity, 0.0, 0.0, Ease::Linear).key(
+            Channel::Opacity,
+            1.0,
+            1.0,
+            Ease::Linear,
+        );
         assert_eq!(tl.channels().count(), 1, "one track for the channel");
         let (frame, _) = tl.sample(0.5);
         assert!((frame.opacity - 0.5).abs() < 1e-5);
@@ -159,7 +161,10 @@ mod tests {
         tl.key(Channel::Opacity, 0.0, 0.25, Ease::Linear);
         let (frame, mask) = tl.sample(0.5);
         assert_eq!(frame.opacity, 0.25);
-        assert!(!mask.has(Channel::Blur), "an untouched channel is not driven");
+        assert!(
+            !mask.has(Channel::Blur),
+            "an untouched channel is not driven"
+        );
     }
 
     #[test]

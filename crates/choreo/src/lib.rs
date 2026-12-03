@@ -22,12 +22,12 @@ mod anchor;
 mod channel;
 mod ease;
 mod frame;
-mod track;
 mod timeline;
+mod track;
 
 pub use anchor::Anchor;
 pub use channel::{Axis, Channel, Channel4, Corner};
 pub use ease::Ease;
 pub use frame::{Frame, Mask};
-pub use track::{Key, Track};
 pub use timeline::Timeline;
+pub use track::{Key, Track};
