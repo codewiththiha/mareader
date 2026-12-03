@@ -225,7 +225,11 @@ mod tests {
             ..Default::default()
         };
         let mut full = ctx.run_ui(input, |ui| {
-            assert_eq!(animate(ui.ctx(), id, 1.0, 1.0), 0.0, "it starts at the edge");
+            assert_eq!(
+                animate(ui.ctx(), id, 1.0, 1.0),
+                0.0,
+                "it starts at the edge"
+            );
         });
         full.textures_delta.clear();
         let input = egui::RawInput {
@@ -234,7 +238,10 @@ mod tests {
         };
         let mut full = ctx.run_ui(input, |ui| {
             let current = animate(ui.ctx(), id, 1.0, 1.0);
-            assert!(current > 0.0 && current < 1.0, "it is on its way: {current}");
+            assert!(
+                current > 0.0 && current < 1.0,
+                "it is on its way: {current}"
+            );
         });
         full.textures_delta.clear();
     }
