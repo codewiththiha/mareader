@@ -62,6 +62,15 @@ impl Anchor {
             }
         }
     }
+
+    /// The anchor's point on a box, in the box's own coordinates.
+    pub fn point_in(self, box: crate::geometry::Box2) -> [f32; 2] {
+        let at = self.at(box.size());
+        [
+            box.min.first().copied().unwrap_or(0.0) + at.first().copied().unwrap_or(0.0),
+            box.min.get(1).copied().unwrap_or(0.0) + at.get(1).copied().unwrap_or(0.0),
+        ]
+    }
 }
 
 #[cfg(test)]
