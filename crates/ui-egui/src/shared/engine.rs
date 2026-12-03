@@ -5,9 +5,9 @@
 //! state between frames.
 
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2};
-use mareader_choreo::Subject as ChoreoSubject;
 use mareader_choreo::Shape as ChoreoShape;
-use mareader_choreo::{Effect, Ease, Follow, Frame, Life, Mode};
+use mareader_choreo::Subject as ChoreoSubject;
+use mareader_choreo::{Ease, Effect, Follow, Frame, Life, Mode};
 
 use crate::motion;
 
@@ -131,17 +131,12 @@ pub fn paint_shape(ui: &Ui, shape: ChoreoShape, frame: Frame, fill: Color32, str
             )
         })
         .collect();
-    ui.painter().add(Shape::convex_polygon(points, fill, stroke));
+    ui.painter()
+        .add(Shape::convex_polygon(points, fill, stroke));
 }
 
 /// Paints a shape's own outline under its frame.
-pub fn paint_outline(
-    ui: &Ui,
-    shape: ChoreoShape,
-    frame: Frame,
-    steps: usize,
-    stroke: Stroke,
-) {
+pub fn paint_outline(ui: &Ui, shape: ChoreoShape, frame: Frame, steps: usize, stroke: Stroke) {
     let points: Vec<Pos2> = shape
         .with_frame(frame)
         .outline(steps)
@@ -339,6 +334,10 @@ mod tests {
         let ctx = Context::default();
         let id = Id::new("engine-follow");
         assert_eq!(follow(&ctx, id, 0.0, 0.2), 0.0);
-        assert_eq!(follow(&ctx, id, 10.0, 0.2), 0.0, "it starts from where it was");
+        assert_eq!(
+            follow(&ctx, id, 10.0, 0.2),
+            0.0,
+            "it starts from where it was"
+        );
     }
 }
