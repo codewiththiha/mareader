@@ -236,8 +236,10 @@ mod tests {
         r.fade_in(1.0).at(0.5).rise(8.0, 0.5);
         let tl = r.build();
         let (frame, _) = tl.sample(0.5);
-        assert_eq!(frame.offset[1], 8.0);
-        assert_eq!(frame.opacity, 1.0, "the fade was already done");
+        assert_eq!(frame.offset[1], 8.0, "the rise starts when it was told");
+        let (frame, _) = tl.sample(1.0);
+        assert_eq!(frame.offset[1], 0.0, "and it has finished");
+        assert_eq!(frame.opacity, 1.0, "the fade had already finished");
     }
 
     #[test]
