@@ -178,15 +178,27 @@ mod tests {
 
     #[test]
     fn a_breath_scales_but_does_not_move() {
-        let frame = Idle::Breath { amp: 0.05, secs: 2.0 }.at(0.5);
+        let frame = Idle::Breath {
+            amp: 0.05,
+            secs: 2.0,
+        }
+        .at(0.5);
         assert!(frame.scale[0] > 1.0, "the breath is at its widest");
         assert_eq!(frame.offset, [0.0, 0.0]);
     }
 
     #[test]
     fn a_breath_comes_back_round() {
-        let start = Idle::Breath { amp: 0.05, secs: 2.0 }.at(0.0);
-        let later = Idle::Breath { amp: 0.05, secs: 2.0 }.at(2.0);
+        let start = Idle::Breath {
+            amp: 0.05,
+            secs: 2.0,
+        }
+        .at(0.0);
+        let later = Idle::Breath {
+            amp: 0.05,
+            secs: 2.0,
+        }
+        .at(2.0);
         assert!((start.scale[0] - later.scale[0]).abs() < 1e-5);
     }
 }

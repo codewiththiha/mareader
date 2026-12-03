@@ -142,17 +142,29 @@ mod tests {
         let effects = [
             Effect::FadeIn { secs: 0.3 },
             Effect::FadeOut { secs: 0.3 },
-            Effect::Rise { dist: 8.0, secs: 0.3 },
+            Effect::Rise {
+                dist: 8.0,
+                secs: 0.3,
+            },
             Effect::SlideIn {
                 dir: Direction::Left,
                 dist: 20.0,
                 secs: 0.3,
             },
-            Effect::PopIn { from: 0.8, secs: 0.3 },
-            Effect::BlurIn { from: 4.0, secs: 0.3 },
+            Effect::PopIn {
+                from: 0.8,
+                secs: 0.3,
+            },
+            Effect::BlurIn {
+                from: 4.0,
+                secs: 0.3,
+            },
             Effect::GlowRing { secs: 0.3 },
             Effect::Sweep { secs: 0.3 },
-            Effect::Round { radius: 8.0, secs: 0.3 },
+            Effect::Round {
+                radius: 8.0,
+                secs: 0.3,
+            },
         ];
         for effect in effects {
             let tl = effect.bake();
@@ -201,7 +213,11 @@ mod tests {
 
     #[test]
     fn an_effect_says_which_channels_it_drives() {
-        let channels = Effect::PopIn { from: 0.5, secs: 0.3 }.channels();
+        let channels = Effect::PopIn {
+            from: 0.5,
+            secs: 0.3,
+        }
+        .channels();
         assert!(channels.contains(&Channel::Scale(crate::channel::Axis::X)));
         assert!(channels.contains(&Channel::Scale(crate::channel::Axis::Y)));
         assert!(!channels.contains(&Channel::Opacity));

@@ -166,10 +166,10 @@ impl Frame {
     /// needs: a drift rides on top of an entrance, a breath scales it.
     pub fn layered(self, other: Frame) -> Frame {
         let mut out = self.drifted(other);
-        let scale_x = out.scale.first().copied().unwrap_or(1.0)
-            * other.scale.first().copied().unwrap_or(1.0);
-        let scale_y = out.scale.get(1).copied().unwrap_or(1.0)
-            * other.scale.get(1).copied().unwrap_or(1.0);
+        let scale_x =
+            out.scale.first().copied().unwrap_or(1.0) * other.scale.first().copied().unwrap_or(1.0);
+        let scale_y =
+            out.scale.get(1).copied().unwrap_or(1.0) * other.scale.get(1).copied().unwrap_or(1.0);
         out.scale = [scale_x, scale_y];
         out
     }

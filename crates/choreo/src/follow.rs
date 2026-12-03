@@ -199,7 +199,14 @@ mod tests {
 
     #[test]
     fn a_spring_follower_overshoots_on_its_way() {
-        let mut follow = Follow::new([0.0], [10.0], Mode::Spring { secs: 1.0, zeta: 0.5 });
+        let mut follow = Follow::new(
+            [0.0],
+            [10.0],
+            Mode::Spring {
+                secs: 1.0,
+                zeta: 0.5,
+            },
+        );
         let mut peak = 0.0_f32;
         for step in 0..100 {
             let (value, _) = follow.sample(f64::from(step) * 0.01);
