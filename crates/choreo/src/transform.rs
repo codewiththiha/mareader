@@ -35,7 +35,7 @@ impl Subject {
 
     /// The point the subject pivots about, in the subject's own space.
     pub fn pivot(&self) -> [f32; 2] {
-        self.anchor.point_in(self.shape.box)
+        self.anchor.point_in(self.shape.bounds)
     }
 
     /// The subject's shape with the frame's morph applied.
@@ -50,7 +50,7 @@ impl Subject {
     /// The subject with the frame's motion applied.
     pub fn posed(&self, frame: Frame) -> Quad {
         let pivot = self.pivot();
-        let mut quad = Quad::from_box(&self.shape.box);
+        let mut quad = Quad::from_box(&self.shape.bounds);
         quad = quad.translated(frame.offset);
         quad = quad.scaled_about(pivot, frame.scale);
         quad = quad.turned_about(pivot, frame.rotation);
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn a_still_subject_keeps_its_box() {
         let s = subject();
-        assert_eq!(s.posed_box(Frame::default()), s.shape.box);
+        assert_eq!(s.posed_box(Frame::default()), s.shape.bounds);
     }
 
     #[test]

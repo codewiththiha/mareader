@@ -88,13 +88,19 @@ pub struct Quad {
 
 impl Quad {
     /// The quad of a box.
-    pub fn from_box(box: &Box2) -> Self {
+    pub fn from_box(bounds: &Box2) -> Self {
         Quad {
             corners: [
-                box.min,
-                [box.max.first().copied().unwrap_or(0.0), box.min.get(1).copied().unwrap_or(0.0)],
-                box.max,
-                [box.min.first().copied().unwrap_or(0.0), box.max.get(1).copied().unwrap_or(0.0)],
+                bounds.min,
+                [
+                    bounds.max.first().copied().unwrap_or(0.0),
+                    bounds.min.get(1).copied().unwrap_or(0.0),
+                ],
+                bounds.max,
+                [
+                    bounds.min.first().copied().unwrap_or(0.0),
+                    bounds.max.get(1).copied().unwrap_or(0.0),
+                ],
             ],
         }
     }
