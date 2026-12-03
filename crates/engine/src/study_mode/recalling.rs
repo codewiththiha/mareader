@@ -332,7 +332,7 @@ mod tests {
     fn a_dismissed_recall_fades_before_it_goes() {
         let mut r = Recalling::new(PaneId(1), word(), None, String::new());
         assert!(!r.closing(), "it is still open");
-        assert_eq!(r.closing_progress(0.0), 1.0, "nothing to fade");
+        assert_eq!(r.closing_progress(0.0), 0.0, "nothing to fade yet");
         let pending = Pending::Abandoned(r.recall.finish(Outcome::Learning));
         r.begin_close(0.0, pending, 0.24);
         assert!(r.closing());
