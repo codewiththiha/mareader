@@ -258,7 +258,8 @@ mod tests {
     #[test]
     fn a_named_effect_can_be_an_entrance() {
         let mut life = Life::new();
-        life.with_intro(Effect::FadeIn { secs: 0.5 }.bake()).enter_at(0.0);
+        life.with_intro(Effect::FadeIn { secs: 0.5 }.bake())
+            .enter_at(0.0);
         let frame = life.sample(0.0);
         assert_eq!(frame.opacity, 0.0);
         assert!(life.sample(0.5).opacity >= 1.0);
