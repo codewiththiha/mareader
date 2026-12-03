@@ -1,8 +1,7 @@
 //! The curves the app already had, in one place.
 //!
-//! These are the small, shared motions: a highlight wiping across, a ring
-//! lighting up and fading out again, a span of text revealing itself.
-//! Each one is plain maths over a value, so the toolkit never has to know.
+//! A highlight wiping across, a ring lighting up and fading out again, a
+//! span of text revealing itself: each one is plain maths over a value.
 
 use crate::ease::Ease;
 use crate::track::{Key, Track};

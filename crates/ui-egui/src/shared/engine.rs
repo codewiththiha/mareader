@@ -1,8 +1,7 @@
 //! The egui binding for the motion engine.
 //!
-//! The engine is pure: it has no clock and no state of its own. This module
-//! gives it the clock, the motion policy, and somewhere to keep a subject's
-//! state between frames.
+//! The engine is pure: it has no clock and no state of its own. This gives
+//! it the clock, the motion policy, and a place to keep a subject's state.
 
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
@@ -79,7 +78,7 @@ pub fn leave(ctx: &Context, id: Id, exit: Effect) {
 
 /// The subject's frame now, and whether anything is still moving.
 ///
-/// A subject that was never given an entrance is simply there.
+/// A subject with no entrance has nothing to play.
 pub fn frame(ctx: &Context, id: Id) -> (Frame, bool) {
     let now = ctx.input(|i| i.time);
     ctx.data_mut(|d| d.get_temp_mut_or_default::<Bound>(id).frame(now))
@@ -177,8 +176,7 @@ pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 /// A value that glides towards `target`, and snaps when the subject is new.
 ///
 /// A subject that has not been drawn for a couple of passes is new, so it
-/// never grows out of a size it left behind. A change too small to see is
-/// not worth a move.
+/// never grows out of a size it left behind.
 pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
     step(ctx, id, target, secs, true, 0.25, None)
 }
