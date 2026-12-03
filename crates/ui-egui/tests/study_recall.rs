@@ -218,7 +218,7 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
 
 #[test]
 fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
-    use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
+    use mareader_ui_egui::study_mode::recall::{opened_at, painted_alpha, painted_satellites};
 
     let (mut h, pane, _shelves) = recalling("ready");
     assert!(recall(&h, pane).is_none(), "no recall yet");
@@ -229,13 +229,18 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     // The card comes in: the first frames are not all there yet.
     let mut alphas = Vec::new();
     let mut times = Vec::new();
+    let mut opens = Vec::new();
     for _ in 0..8 {
         h.run_steps(1);
         alphas.push(painted_alpha(&h.ctx, pane).unwrap_or_default());
         times.push(h.ctx.input(|i| i.time));
+        opens.push(opened_at(&h.ctx, pane).unwrap_or_default());
     }
     let lowest = alphas.iter().copied().fold(1.0f32, f32::min);
-    assert!(lowest < 0.9, "the card arrives: {alphas:?} at {times:?}");
+    assert!(
+        lowest < 0.9,
+        "the card arrives: {alphas:?} at {times:?} opened {opens:?}"
+    );
     h.run_steps(30);
     let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
     assert!(shown > 0.95, "the card is painted: {shown}");

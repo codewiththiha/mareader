@@ -143,6 +143,7 @@ pub fn show(
     let gap = crate::focus_ring::RING_GAP;
     let motion = Motion::of(recalling, opened, now);
     ctx.data_mut(|d| {
+        d.insert_temp(Id::new(("study-recall-opened", pane)), opened);
         d.insert_temp(Id::new(("study-recall-alpha", pane)), motion.input);
         d.insert_temp(
             Id::new(("study-recall-satellites", pane)),
@@ -198,6 +199,11 @@ fn recall(pane: PaneId, ask: Ask) -> Action {
 /// How solid the recall painted its input in the latest pass, for tests.
 pub fn painted_alpha(ctx: &Context, pane: PaneId) -> Option<f32> {
     ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-alpha", pane))))
+}
+
+/// When the recall's surface opened, for tests.
+pub fn opened_at(ctx: &Context, pane: PaneId) -> Option<f64> {
+    ctx.data(|d| d.get_temp::<f64>(Id::new(("study-recall-opened", pane))))
 }
 
 /// How solid the recall painted its satellites in the latest pass.
