@@ -2,7 +2,6 @@
 
 use egui::{Context, CursorIcon, Id, Rect, Sense, Vec2, pos2};
 
-use crate::motion::ease_out;
 use crate::shared::engine;
 use crate::z_order::{self, Tier};
 
@@ -211,9 +210,9 @@ mod tests {
 
     #[test]
     fn motion_uses_cubic_ease_out() {
-        assert_eq!(ease_out(0.0), 0.0);
-        assert_eq!(ease_out(1.0), 1.0);
-        assert!(ease_out(0.5) > 0.5);
+        assert_eq!(crate::motion::ease_out(0.0), 0.0);
+        assert_eq!(crate::motion::ease_out(1.0), 1.0);
+        assert!(crate::motion::ease_out(0.5) > 0.5);
     }
 
     #[test]

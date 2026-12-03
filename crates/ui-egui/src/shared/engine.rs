@@ -167,7 +167,7 @@ struct FollowState {
 /// The value never jumps: it continues from where it is and the curve
 /// restarts towards the new place.
 pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4)
+    step(ctx, id, target, secs, false, 1e-4, None)
 }
 
 /// A value that glides towards `target`, and snaps when the subject is new.
