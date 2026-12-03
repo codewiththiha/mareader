@@ -33,6 +33,8 @@ pub(super) struct Satellites<'a> {
     pub opened: f64,
     pub pos_opened: f64,
     pub outward_down: bool,
+    /// How solid the satellites paint, `0..=1`.
+    pub exit: f32,
 }
 
 /// Draws `[CEFR] [POS]` and `[?] ♥ ♥ ♥`; returns true if `?` was clicked.
@@ -57,6 +59,7 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
             band_label,
             sat.band,
             frame,
+            sat.exit,
             t,
         ) + BLOCK_GAP;
     }
@@ -68,7 +71,7 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
             (IntroSpec::SATELLITE, DriftSpec::SATELLITE),
             sat.outward_down,
         );
-        paint_pos_block(ui, pos2(left_x, row.center().y), pos_name, frame, t);
+        paint_pos_block(ui, pos2(left_x, row.center().y), pos_name, frame, sat.exit, t);
     }
 
     let hearts_w = f32::from(MAX_TRIES) * HEART_SLOT + f32::from(MAX_TRIES - 1) * HEART_GAP;
@@ -92,6 +95,7 @@ fn paint_band_block(
     text: &str,
     band: u8,
     frame: Frame,
+    exit: f32,
     t: &Tokens,
 ) -> f32 {
     let base = theme::color(vocab::level_color(band));
@@ -100,11 +104,11 @@ fn paint_band_block(
         .lerp_to_gamma(base, if t.dark { 0.30 } else { 0.17 });
     let edge = base.gamma_multiply(if t.dark { 0.55 } else { 0.42 });
     let ink = base.lerp_to_gamma(t.ink, if t.dark { 0.32 } else { 0.22 });
-    paint_pill_block(ui, left_mid, text, (fill, edge, ink), frame, t)
+    paint_pill_block(ui, left_mid, text, (fill, edge, ink), frame, exit, t)
 }
 
-fn paint_pos_block(ui: &Ui, left_mid: Pos2, text: &str, frame: Frame, t: &Tokens) -> f32 {
-    paint_pill_block(ui, left_mid, text, (t.paper, t.line, t.ink), frame, t)
+fn paint_pos_block(ui: &Ui, left_mid: Pos2, text: &str, frame: Frame, exit: f32, t: &Tokens) -> f32 {
+    paint_pill_block(ui, left_mid, text, (t.paper, t.line, t.ink), frame, exit, t)
 }
 
 fn paint_pill_block(
@@ -113,6 +117,7 @@ fn paint_pill_block(
     text: &str,
     (fill, edge, ink): (Color32, Color32, Color32),
     frame: Frame,
+    exit: f32,
     t: &Tokens,
 ) -> f32 {
     let font = theme::medium(13.0);
@@ -122,7 +127,7 @@ fn paint_pill_block(
     let w = (galley.size().x + 18.0).max(36.0);
     let base_rect = Rect::from_min_size(pos2(left_mid.x, left_mid.y - ROW_H * 0.5), vec2(w, ROW_H));
     let rect = choreo::pose_rect(base_rect, frame);
-    let alpha = frame.opacity.clamp(0.0, 1.0);
+    let alpha = frame.opacity.clamp(0.0, 1.0) * exit.clamp(0.0, 1.0);
     if alpha <= 0.01 {
         return base_rect.right();
     }
@@ -158,7 +163,7 @@ fn paint_give_up(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) ->
     let base = Rect::from_center_size(centre, Vec2::splat(24.0));
     let rect = choreo::pose_rect(base, frame);
     let resp = ui.interact(base, sat.id.with("give-up"), Sense::click());
-    let alpha = frame.opacity.clamp(0.0, 1.0);
+    let alpha = frame.opacity.clamp(0.0, 1.0) * sat.exit.clamp(0.0, 1.0);
     if alpha > 0.01 {
         let hot = resp.hovered();
         let fill = if hot { t.hover } else { t.paper };
@@ -226,7 +231,7 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
             rect.center(),
             16.8 * scale,
             life,
-            frame.opacity,
+            frame.opacity * sat.exit.clamp(0.0, 1.0),
             t,
         );
     }

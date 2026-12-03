@@ -89,7 +89,7 @@ fn recall(params: &Value) -> Result<Ask, String> {
         "memorized" => Ask::Finish(Outcome::Memorized),
         "learning" => Ask::Finish(Outcome::Learning),
         "missed" => Ask::Finish(Outcome::Missed),
-        "close" => Ask::Close,
+        "close" => Ask::Close { secs: 0.0 },
         other => return Err(acts::refused("study.mode", other, ASKS)),
     };
     Ok(ask)

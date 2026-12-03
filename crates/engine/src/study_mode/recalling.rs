@@ -34,11 +34,15 @@ pub enum Ask {
     Reveal,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
-    Close,
+    /// Closes it; `secs` is how long it may fade out before it goes.
+    ///
+    /// Zero closes it at once, which is what a client with motion off asks
+    /// for and what a script means by "close".
+    Close {
+        /// How long the closing may take, in seconds.
+        secs: f64,
+    },
 }
-
-/// How long a dismissed recall stays on screen while it fades out.
-pub const CLOSING_SECS: f64 = 0.24;
 
 /// What still has to happen when a closing recall settles.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -105,8 +109,8 @@ pub struct Recalling {
     /// The back being written, and who was asked, whose cache it goes in.
     back_job: Option<(String, Box<CardJob>)>,
     judging: Option<Box<JudgeJob>>,
-    /// When the dismissal began, if the recall is closing.
-    closing: Option<f64>,
+    /// When the dismissal began and how long it may take, if closing.
+    closing: Option<(f64, f64)>,
     /// What still has to happen once the closing settles.
     pending: Option<Pending>,
 }
@@ -250,9 +254,9 @@ impl Recalling {
     ///
     /// The recall stays on screen while it fades out; it is dropped once
     /// the closing has run its time.
-    pub fn begin_close(&mut self, now: f64, pending: Pending) {
+    pub fn begin_close(&mut self, now: f64, pending: Pending, secs: f64) {
         if self.closing.is_none() {
-            self.closing = Some(now);
+            self.closing = Some((now, secs.max(0.0)));
             self.pending = Some(pending);
         }
     }
@@ -265,7 +269,12 @@ impl Recalling {
     /// How far the closing has got, `0..=1`.
     pub fn closing_progress(&self, now: f64) -> f32 {
         match self.closing {
-            Some(start) => (((now - start) / CLOSING_SECS).clamp(0.0, 1.0)) as f32,
+            Some((start, secs)) => {
+                if secs <= 0.0 {
+                    return 1.0;
+                }
+                (((now - start) / secs).clamp(0.0, 1.0)) as f32
+            }
             None => 1.0,
         }
     }
@@ -273,7 +282,7 @@ impl Recalling {
     /// Whether the closing is over.
     pub fn closing_settled(&self, now: f64) -> bool {
         match self.closing {
-            Some(start) => (now - start) >= CLOSING_SECS,
+            Some((start, secs)) => (now - start) >= secs,
             None => true,
         }
     }

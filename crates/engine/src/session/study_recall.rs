@@ -39,7 +39,7 @@ impl Session {
         match ask {
             Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars),
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
-            Ask::Close => return Ok(self.study_recall_dismiss(pane, now)),
+            Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -54,7 +54,7 @@ impl Session {
                 recalling.recall.reveal();
                 recalling.recall.phase != was
             }
-            Ask::Open { .. } | Ask::Finish(_) | Ask::Close => false,
+            Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } => false,
         };
         Ok(moved)
     }
@@ -178,7 +178,7 @@ impl Session {
     ///
     /// The save waits until the closing settles, so the word is kept even
     /// though the surface is still on its way out.
-    pub(super) fn study_recall_dismiss(&mut self, pane: PaneId, now: f64) -> bool {
+    pub(super) fn study_recall_dismiss(&mut self, pane: PaneId, now: f64, secs: f64) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
@@ -199,7 +199,11 @@ impl Session {
             }
         };
         if let Some(recalling) = self.study_mode.recalling_mut(pane) {
-            recalling.begin_close(now, pending);
+            recalling.begin_close(now, pending, secs);
+        }
+        if secs <= 0.0 {
+            // Motion is off: the recall goes at once, with no in-between.
+            self.study_recall_settle(pane);
         }
         true
     }
