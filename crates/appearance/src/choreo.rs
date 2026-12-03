@@ -118,7 +118,7 @@ pub fn smoothstep(value: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// Sweeps highlight width progress from `from` to `target` as `(progress, moving)`.
+/// Sweeps highlight width from `from` to `target` as `(progress, moving)`.
 pub fn stroke_sweep(from: f32, target: f32, elapsed: f32, duration: f32) -> (f32, bool) {
     let start = from.clamp(0.0, 1.0);
     let end = target.clamp(0.0, 1.0);
@@ -130,7 +130,7 @@ pub fn stroke_sweep(from: f32, target: f32, elapsed: f32, duration: f32) -> (f32
     (p, u < 1.0)
 }
 
-/// Evaluates focus-ring strength (`opening`: intro `-> 1`, else smooth outro `-> 0`).
+/// Focus-ring strength (`opening`: intro `-> 1`, else smooth outro `-> 0`).
 pub fn ring_envelope(from: f32, opening: bool, elapsed: f32, duration: f32) -> (f32, bool) {
     let start = from.clamp(0.0, 1.0);
     let target = if opening { 1.0 } else { 0.0 };
@@ -146,7 +146,7 @@ pub fn ring_envelope(from: f32, opening: bool, elapsed: f32, duration: f32) -> (
     (s.clamp(0.0, 1.0), u < 1.0)
 }
 
-/// Visible width fraction (`0..=1`) of segment `[offset, offset + width]` at `progress`.
+/// Visible share (`0..=1`) of `[offset, offset + width]` at `progress`.
 pub fn span_prefix_share(offset: f32, width: f32, total: f32, progress: f32) -> f32 {
     let p = progress.clamp(0.0, 1.0);
     if p <= 0.0 || width <= 0.0 || total <= 0.0 {

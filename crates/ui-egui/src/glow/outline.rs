@@ -43,7 +43,7 @@ pub(crate) fn reach_for(reference: Rect, reach_scale: f32) -> f32 {
     super::reach(reference) * reach_scale
 }
 
-/// Quantizes `points` around `points[0]` and returns `(origin, signature, local)`.
+/// Quantizes `points` around `points[0]` as `(origin, signature, local)`.
 pub(crate) fn prepare(points: &[Pos2], reach: f32) -> Option<(Pos2, u64, Vec<Pos2>)> {
     let origin = *points.first()?;
     if points.len() < 3 || points.len() > MAX_POINTS || points.iter().any(|p| !p.is_finite()) {

@@ -1,7 +1,7 @@
 //! Steady focus ring, study highlight reverse wipe-out, and close fade-out.
 //!
-//! Study-mode clicks wipe highlights out in reverse while the ring fades in at
-//! once; normal note jumps skip wipe-out, and closing plays a smooth ring outro.
+//! Study-mode clicks wipe highlights out in reverse as the ring fades in;
+//! normal note jumps skip wipe-out, and closing plays a smooth ring outro.
 
 mod workers;
 
@@ -198,7 +198,7 @@ impl PaneFocus {
         (alpha, progress)
     }
 
-    /// `(opacity_multiplier, width_progress)` for a shaded word at `(page, start)`.
+    /// `(opacity, width_progress)` for a shaded word at `(page, start)`.
     pub fn vocab_mod(&self, page: usize, start: usize) -> (f32, f32) {
         let target = TargetKey::Vocab { page, start };
         let mut alpha = 1.0_f32;
@@ -226,7 +226,7 @@ impl PaneFocus {
             .is_some_and(|g| g.tracks.iter().any(|t| t.key == target))
     }
 
-    /// Slices `rects` for `(page, start)` using background wipe metrics when ready.
+    /// Slices `rects` for `(page, start)` using cached wipe metrics if ready.
     pub fn slice_vocab(
         &self,
         page: usize,
@@ -264,7 +264,7 @@ pub fn painted_ring_strength(ctx: &Context, pane: PaneId) -> f32 {
         .map_or(0.0, |g| g.last_painted_strength)
 }
 
-/// Current `(opacity_multiplier, width_progress)` for `(page, start)` in `pane`.
+/// Current `(opacity, width_progress)` for `(page, start)` in `pane`.
 pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) -> (f32, f32) {
     let now = ctx.input(|i| i.time);
     let animated = motion::enabled(ctx);
@@ -278,7 +278,7 @@ pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) ->
     focus.vocab_mod(page, start)
 }
 
-/// Pre-warms contour triangulation on the background ring worker while hovering.
+/// Pre-warms contour triangulation on the ring worker while hovering.
 pub fn prewarm_vocab(ctx: &Context, pane: PaneId, rects: &[Rect]) {
     if rects.is_empty() {
         return;
@@ -301,7 +301,7 @@ pub fn prewarm_vocab(ctx: &Context, pane: PaneId, rects: &[Rect]) {
     }
 }
 
-/// Advances `pane`'s focus-ring state and schedules 60 Hz repaints while moving.
+/// Steps `pane`'s focus-ring state and schedules 60 Hz repaints while moving.
 pub fn step_pane(
     ctx: &Context,
     pane: PaneId,
@@ -388,7 +388,7 @@ fn sync_target(
     tracks.push(Track::new(*next_id, key, mode, now));
 }
 
-/// Paints steady contour glow rings (`whole = 1.0`) for active and fading targets.
+/// Paints steady contour glow rings for active and fading targets.
 pub fn paint(
     ui: &Ui,
     tokens: &Tokens,
@@ -575,7 +575,7 @@ mod tests {
         assert_eq!((a0, p0), (1.0, 1.0), "starts full width at click frame");
         assert_eq!(r0, 0.0);
 
-        // At +0.08s BOTH wipe-out (1 -> 0) and focus-ring intro (0 -> 1) are in flight!
+        // At +0.08s both wipe-out and ring intro run concurrently.
         let ((a_mid, p_mid), r_mid) = step(1.08, Some((0, 12)));
         assert_eq!(a_mid, 1.0, "opacity stays solid while width wipes");
         assert!(p_mid > 0.15 && p_mid < 0.85, "wiping in reverse: {p_mid}");
@@ -659,7 +659,7 @@ mod tests {
         let open_s = paint_frame(1.30, Some((0, 10)), true, 0.0);
         assert!((open_s - 1.0).abs() < 1e-4, "fully open: {open_s}");
 
-        // Close AND mark word settled (`has_word = false`) while scrolling `-24pt`!
+        // Close and settle word (`has_word = false`) while scrolling `-24pt`.
         let out_early = paint_frame(1.40, None, false, -24.0);
         let out_mid = paint_frame(1.55, None, false, -24.0);
         let out_late = paint_frame(1.75, None, false, -24.0);

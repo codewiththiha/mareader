@@ -261,7 +261,7 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
     assert_eq!(pane_vocab_mod(&h.ctx, pane, page, start), (0.0, 0.0));
     assert!((painted_ring_strength(&h.ctx, pane) - 1.0).abs() < 0.02);
 
-    // Dismiss via Escape: focus ring fades out smoothly while highlight sweeps back.
+    // Dismiss via Escape: ring fades out smoothly while highlight draws back.
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
     assert!(recall(&h, pane).is_none());

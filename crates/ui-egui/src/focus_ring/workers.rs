@@ -127,7 +127,7 @@ fn wipe_sender() -> Option<&'static mpsc::Sender<WipeJob>> {
     .as_ref()
 }
 
-/// Returns `true` when `key`'s contour is cached; otherwise queues background build.
+/// Returns `true` when `key`'s contour is cached; else queues a worker build.
 pub(super) fn ensure_ring_cached(
     ctx: &Context,
     buffers: &AsyncBuffers,
@@ -246,7 +246,7 @@ pub(super) fn ensure_wipe_plan(
     }
 }
 
-/// Slices `rects` along total span progress (`1 -> 0` wipe-out, `0 -> 1` draw-in).
+/// Slices `rects` along span progress (`1 -> 0` wipe-out, `0 -> 1` draw-in).
 pub(super) fn slice_rects(rects: &[Rect], progress: f32, plan: Option<&WipePlan>) -> Vec<Rect> {
     let p = progress.clamp(0.0, 1.0);
     if p <= 0.002 || rects.is_empty() {
