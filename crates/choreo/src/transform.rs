@@ -48,12 +48,20 @@ impl Subject {
     }
 
     /// The subject with the frame's motion applied.
+    ///
+    /// The order is fixed: scale about the pivot, then move, then turn about
+    /// the moved pivot. The offset is in the parent's units, so a shape that
+    /// grows while it slides keeps the same distance from where it was.
     pub fn posed(&self, frame: Frame) -> Quad {
         let pivot = self.pivot();
+        let moved = [
+            pivot.first().copied().unwrap_or(0.0) + frame.offset.first().copied().unwrap_or(0.0),
+            pivot.get(1).copied().unwrap_or(0.0) + frame.offset.get(1).copied().unwrap_or(0.0),
+        ];
         let mut quad = Quad::from_box(&self.shape.bounds);
-        quad = quad.translated(frame.offset);
         quad = quad.scaled_about(pivot, frame.scale);
-        quad = quad.turned_about(pivot, frame.rotation);
+        quad = quad.translated(frame.offset);
+        quad = quad.turned_about(moved, frame.rotation);
         quad
     }
 
@@ -129,17 +137,29 @@ mod tests {
     }
 
     #[test]
-    fn a_translate_happens_before_a_scale() {
-        // The offset is in the shape's own units, so it is not scaled.
+    fn a_slide_keeps_its_distance_while_the_shape_grows() {
         let s = subject();
+        let still = s.posed_box(Frame::default());
         let frame = Frame {
             offset: [10.0, 0.0],
             scale: [2.0, 2.0],
             ..Frame::default()
         };
         let box2 = s.posed_box(frame);
-        assert_eq!(box2.min, [10.0, 0.0]);
-        assert_eq!(box2.size(), [200.0, 80.0]);
+        assert_eq!(box2.size(), [200.0, 80.0], "the shape grew");
+        let moved = box2.centre().first().copied().unwrap_or(0.0)
+            - still.centre().first().copied().unwrap_or(0.0);
+        assert_eq!(moved, 10.0, "the slide did not");
+    }
+
+    #[test]
+    fn a_slide_alone_moves_the_subject() {
+        let s = subject();
+        let frame = Frame {
+            offset: [10.0, 0.0],
+            ..Frame::default()
+        };
+        assert_eq!(s.posed_box(frame).min, [10.0, 0.0]);
     }
 
     #[test]
