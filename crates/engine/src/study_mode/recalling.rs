@@ -336,7 +336,10 @@ mod tests {
         assert_eq!(r.closing_progress(0.12), 0.5, "it is half way");
         assert!(!r.closing_settled(0.12));
         assert!(r.closing_settled(0.24), "the closing is over");
-        assert_eq!(r.pending().map(|p| p.done().outcome), Some(Outcome::Learning));
+        assert_eq!(
+            r.pending().map(|p| p.done().outcome),
+            Some(Outcome::Learning)
+        );
     }
 
     #[test]
@@ -345,7 +348,11 @@ mod tests {
         let pending = Pending::Abandoned(r.recall.finish(Outcome::Learning));
         r.begin_close(1.0, pending, 0.24);
         r.begin_close(5.0, pending, 0.24);
-        assert_eq!(r.closing_progress(1.12), 0.5, "the first close still counts");
+        assert_eq!(
+            r.closing_progress(1.12),
+            0.5,
+            "the first close still counts"
+        );
     }
 
     #[test]
