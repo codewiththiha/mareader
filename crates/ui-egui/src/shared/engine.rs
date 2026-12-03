@@ -4,7 +4,7 @@
 //! gives it the clock, the motion policy, and somewhere to keep a subject's
 //! state between frames.
 
-use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2};
+use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
 use mareader_choreo::{Ease, Effect, Follow, Frame, Life, Mode};
@@ -115,7 +115,9 @@ pub fn moved(rect: Rect, frame: Frame) -> Rect {
 
 /// The colour a subject paints with, faded by its frame.
 pub fn faded(color: Color32, frame: Frame) -> Color32 {
-    color.multiply(frame.opacity.clamp(0.0, 1.0))
+    let opacity = frame.opacity.clamp(0.0, 1.0);
+    let [r, g, b, a] = color.to_array();
+    Color32::from_rgba_unmultiplied(r, g, b, (f32::from(a) * opacity).round() as u8)
 }
 
 /// Paints a shape under its frame, so a turn is honest.
@@ -148,7 +150,8 @@ pub fn paint_outline(ui: &Ui, shape: ChoreoShape, frame: Frame, steps: usize, st
             )
         })
         .collect();
-    ui.painter().add(Shape::line_loop(points, stroke));
+    ui.painter()
+        .add(Shape::Path(PathShape::closed_line(points, stroke)));
 }
 
 /// What a follower remembers between frames.

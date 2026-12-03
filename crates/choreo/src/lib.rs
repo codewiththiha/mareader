@@ -38,6 +38,7 @@ pub use frame::{Frame, Mask};
 pub use geometry::{Box2, Direction, Quad};
 pub use idle::{DriftSpec, Idle, drift};
 pub use intro::{IntroSpec, intro_frame};
+pub use life::Life;
 pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
 pub use timeline::Timeline;
