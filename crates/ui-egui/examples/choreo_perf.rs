@@ -40,7 +40,7 @@ fn subject() -> Life {
 }
 
 /// Runs `body` twice: once to warm the pages, once for the answer.
-fn twice(body: impl FnMut()) -> Duration {
+fn twice(mut body: impl FnMut()) -> Duration {
     body();
     let start = Instant::now();
     body();
