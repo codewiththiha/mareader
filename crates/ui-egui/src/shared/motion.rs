@@ -65,14 +65,12 @@ pub fn enabled(ctx: &Context) -> bool {
 
 /// Smoothly accelerates then decelerates a value clamped to `0..=1`.
 pub fn smoothstep(value: f32) -> f32 {
-    let value = value.clamp(0.0, 1.0);
-    value * value * (3.0 - 2.0 * value)
+    mareader_choreo::Ease::Smooth.eval(value)
 }
 
 /// Fast out, gentle landing over `0..=1`.
 pub fn ease_out(value: f32) -> f32 {
-    let x = value.clamp(0.0, 1.0);
-    1.0 - (1.0 - x).powi(3)
+    mareader_choreo::Ease::Out.eval(value)
 }
 
 /// `secs` while animations are on, zero while they are off.
@@ -122,65 +120,13 @@ pub fn entrance(ctx: &Context, opened: f64, now: f64, enter: f32) -> f32 {
     ease_out(x)
 }
 
-#[derive(Clone, Copy)]
-struct Slide {
-    from: f32,
-    to: f32,
-    started: f64,
-}
-
-impl Slide {
-    fn settled(value: f32, now: f64) -> Self {
-        Self {
-            from: value,
-            to: value,
-            started: now,
-        }
-    }
-
-    fn eval(self, now: f64, span: f32) -> (f32, bool) {
-        if (self.to - self.from).abs() < 1e-4 {
-            return (self.to, false);
-        }
-        let x = ((now - self.started) as f32 / span).clamp(0.0, 1.0);
-        let ease = ease_out(x);
-        (self.from + (self.to - self.from) * ease, x < 1.0)
-    }
-}
-
 /// Glides toward `target` with cubic ease-out; snaps when motion is off.
+///
+/// The engine's follower carries the move, so it can be retargeted without
+/// the value jumping. A subject that has not been drawn for a couple of
+/// passes is new, so it starts at the target rather than sliding in.
 pub fn slide(ctx: &Context, id: egui::Id, target: f32, dur: f32) -> f32 {
-    let span = secs(ctx, dur);
-    let now = ctx.input(|i| i.time);
-    let current = ctx.data(|d| d.get_temp::<Slide>(id));
-    if span <= 0.0 {
-        if current.is_some_and(|s| s.from != target || s.to != target) {
-            ctx.data_mut(|d| d.insert_temp(id, Slide::settled(target, now)));
-        }
-        return target;
-    }
-    let Some(state) = current else {
-        ctx.data_mut(|d| d.insert_temp(id, Slide::settled(target, now)));
-        return target;
-    };
-    if (state.to - target).abs() > 1e-4 {
-        let (here, _) = state.eval(now, span);
-        let next = Slide {
-            from: here,
-            to: target,
-            started: now,
-        };
-        ctx.data_mut(|d| d.insert_temp(id, next));
-        ctx.request_repaint();
-        return here;
-    }
-    let (val, live) = state.eval(now, span);
-    if live {
-        ctx.request_repaint();
-    } else if (state.from - state.to).abs() >= 1e-4 {
-        ctx.data_mut(|d| d.insert_temp(id, Slide::settled(target, now)));
-    }
-    val
+    crate::shared::engine::slide(ctx, id, target, dur)
 }
 
 #[cfg(test)]

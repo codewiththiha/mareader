@@ -158,6 +158,8 @@ pub fn paint_outline(ui: &Ui, shape: ChoreoShape, frame: Frame, steps: usize, st
 #[derive(Clone, Debug, Default)]
 struct FollowState {
     follow: Option<Follow<1>>,
+    /// The pass the subject was last drawn in.
+    pass: u64,
 }
 
 /// A value that glides towards `target` and can be retargeted mid-flight.
@@ -165,11 +167,51 @@ struct FollowState {
 /// The value never jumps: it continues from where it is and the curve
 /// restarts towards the new place.
 pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    step(ctx, id, target, secs, false, 1e-4)
+}
+
+/// A value that glides towards `target`, and snaps when the subject is new.
+///
+/// A subject that has not been drawn for a couple of passes is new, so it
+/// never grows out of a size it left behind. A change too small to see is
+/// not worth a move.
+pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    step(ctx, id, target, secs, true, 0.25, None)
+}
+
+/// A value that glides from `from` towards `target` the first time it is seen.
+///
+/// A subject that is already known continues from where it is, so a new
+/// destination is reached without a jump.
+pub fn enter_from(ctx: &Context, id: Id, from: f32, target: f32, secs: f32) -> f32 {
+    step(ctx, id, target, secs, false, 1e-4, Some(from))
+}
+
+/// A value that glides towards `target`, and snaps when the subject is new.
+///
+/// This is the everyday slide: a thumb, a checkbox, a segmented marker.
+pub fn slide(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    step(ctx, id, target, secs, true, 1e-4, None)
+}
+
+/// Moves the value towards `target`, and asks for another frame while it moves.
+fn step(
+    ctx: &Context,
+    id: Id,
+    target: f32,
+    secs: f32,
+    snap_when_new: bool,
+    threshold: f32,
+    from: Option<f32>,
+) -> f32 {
     let now = ctx.input(|i| i.time);
+    let pass = ctx.cumulative_pass_nr();
     let span = motion::secs(ctx, secs) as f64;
     let (value, moving) = ctx.data_mut(|d| {
         let state = d.get_temp_mut_or_insert_with(id, FollowState::default);
-        state.step(target, now, span)
+        let stale = snap_when_new && state.pass + 2 < pass;
+        state.pass = pass;
+        state.step(target, now, span, stale, threshold, from)
     });
     if moving {
         ctx.request_repaint();
@@ -179,16 +221,35 @@ pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 
 impl FollowState {
     /// The value at `now`, and whether it is still moving.
-    fn step(&mut self, target: f32, now: f64, span: f64) -> (f32, bool) {
+    fn step(
+        &mut self,
+        target: f32,
+        now: f64,
+        span: f64,
+        stale: bool,
+        threshold: f32,
+        from: Option<f32>,
+    ) -> (f32, bool) {
         let mode = Mode::Tween {
             secs: span,
             ease: Ease::Out,
         };
+        if self.follow.is_none() {
+            let start = from.unwrap_or(target);
+            self.follow = Some(Follow::starting([start], [target], mode, now));
+            if (start - target).abs() <= threshold {
+                return (target, false);
+            }
+        }
         let Some(follow) = self.follow.as_mut() else {
-            self.follow = Some(Follow::new([target], [target], mode));
             return (target, false);
         };
-        if (follow.target().first().copied().unwrap_or(0.0) - target).abs() > 1e-4 {
+        if stale {
+            follow.snap([target], now);
+            return (target, false);
+        }
+        let held = follow.target().first().copied().unwrap_or(0.0);
+        if (held - target).abs() > threshold {
             follow.retarget([target], now);
         }
         follow.set_mode(mode);

@@ -65,6 +65,17 @@ impl<const N: usize> Follow<N> {
         }
     }
 
+    /// A follower at `value`, heading for `target`, the move beginning now.
+    pub fn starting(value: [f32; N], target: [f32; N], mode: Mode, now: f64) -> Self {
+        Follow {
+            value,
+            from: value,
+            target,
+            mode,
+            started: now,
+        }
+    }
+
     /// The value now, as last sampled.
     pub fn value(&self) -> [f32; N] {
         self.value
@@ -95,6 +106,14 @@ impl<const N: usize> Follow<N> {
     /// The move continues from the value it has now, so nothing jumps.
     pub fn retarget(&mut self, target: [f32; N], now: f64) {
         self.from = self.value;
+        self.target = target;
+        self.started = now;
+    }
+
+    /// Puts the follower at `target` at once, with no move.
+    pub fn snap(&mut self, target: [f32; N], now: f64) {
+        self.value = target;
+        self.from = target;
         self.target = target;
         self.started = now;
     }
