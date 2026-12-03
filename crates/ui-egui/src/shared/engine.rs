@@ -189,11 +189,11 @@ pub fn enter_from(ctx: &Context, id: Id, from: f32, target: f32, secs: f32) -> f
     step(ctx, id, target, secs, false, 1e-4, Some(from))
 }
 
-/// A value that glides towards `target`, and snaps when the subject is new.
+/// A value that glides towards `target`, and settles there on first sight.
 ///
 /// This is the everyday slide: a thumb, a checkbox, a segmented marker.
 pub fn slide(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, true, 1e-4, None)
+    step(ctx, id, target, secs, false, 1e-4, None)
 }
 
 /// Moves the value towards `target`, and asks for another frame while it moves.
@@ -202,7 +202,7 @@ fn step(
     id: Id,
     target: f32,
     secs: f32,
-    snap_when_new: bool,
+    stale_snaps: bool,
     threshold: f32,
     from: Option<f32>,
 ) -> f32 {
@@ -211,7 +211,7 @@ fn step(
     let span = motion::secs(ctx, secs) as f64;
     let (value, moving) = ctx.data_mut(|d| {
         let state = d.get_temp_mut_or_insert_with(id, FollowState::default);
-        let stale = snap_when_new && state.pass + 2 < pass;
+        let stale = stale_snaps && state.pass + 2 < pass;
         state.pass = pass;
         state.step(target, now, span, stale, threshold, from)
     });

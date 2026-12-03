@@ -31,18 +31,6 @@ impl Pose {
             alpha: frame.opacity,
         }
     }
-
-    /// Adds drift scaled by how far the element has settled in.
-    pub fn with_drift(self, drift: [f32; 2]) -> Self {
-        let weight = self.alpha.clamp(0.0, 1.0);
-        Self {
-            offset: [
-                self.offset[0] + drift[0] * weight,
-                self.offset[1] + drift[1] * weight,
-            ],
-            ..self
-        }
-    }
 }
 
 impl Default for Pose {
