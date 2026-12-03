@@ -1,6 +1,6 @@
 //! `choreo_perf`: what a moving frame costs, and what the engine leaves behind.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use egui::{Color32, Context, Id, Rect, pos2};
 use mareader_choreo::{DriftSpec, Effect, Idle, Life, Recipe};
@@ -13,7 +13,7 @@ const SAMPLES: u32 = 400_000;
 const FRAMES: u32 = 2_000;
 /// What one frame may cost at 60 Hz, in nanoseconds.
 const FRAME_NS: u128 = 16_666_667;
-/// The engine's share of a frame, in parts per million.
+/// The engine's part of a frame, in parts per million.
 const SHARE_PPM: u128 = 10_000;
 /// What the engine may cost for one moving subject, in nanoseconds.
 const SUBJECT_NS: u128 = 5_000;
@@ -39,17 +39,52 @@ fn subject() -> Life {
     life
 }
 
+/// Runs `body` twice: once to warm the pages, once for the answer.
+fn twice(body: impl FnMut()) -> Duration {
+    body();
+    let start = Instant::now();
+    body();
+    start.elapsed()
+}
+
 /// The engine's own cost for one moving subject, in nanoseconds.
 fn engine_ns(life: &Life) -> u128 {
     let mut sum = 0.0f32;
-    let start = Instant::now();
-    for step in 0..SAMPLES {
-        let now = f64::from(step) * 0.0005;
-        sum += life.sample(now).opacity;
-    }
-    let took = start.elapsed();
+    let took = twice(|| {
+        for step in 0..SAMPLES {
+            let now = f64::from(step) * 0.0005;
+            sum += life.sample(now).opacity;
+        }
+    });
     std::hint::black_box(sum);
     took.as_nanos() / u128::from(SAMPLES)
+}
+
+/// One front-end frame with a moving subject.
+fn frame_once(ctx: &Context, id: Id, settings: &MotionSettings, now: f64, in_frame: &mut u128) {
+    let input = egui::RawInput {
+        time: Some(now),
+        ..Default::default()
+    };
+    let mut full = ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx();
+        motion::set(ctx, settings, false);
+        engine::enter(
+            ctx,
+            id,
+            Effect::FadeIn {
+                secs: ENTRANCE_SECS,
+            },
+        );
+        let mark = Instant::now();
+        let (frame, moving) = engine::frame(ctx, id);
+        *in_frame += mark.elapsed().as_nanos();
+        let rect = engine::moved(Rect::from_min_max(pos2(0.0, 0.0), pos2(120.0, 40.0)), frame);
+        let colour = engine::faded(Color32::from_rgb(200, 200, 200), frame);
+        ui.painter().rect_filled(rect, 0.0, colour);
+        std::hint::black_box(moving);
+    });
+    full.textures_delta.clear();
 }
 
 /// The front end's cost for a frame with a moving subject.
@@ -59,33 +94,14 @@ fn front_ns() -> (u128, u128) {
     let ctx = Context::default();
     let id = Id::new("choreo-perf");
     let settings = MotionSettings::default();
+    let mut warm = 0u128;
+    for step in 0..FRAMES {
+        frame_once(&ctx, id, &settings, f64::from(step) * 0.001, &mut warm);
+    }
     let mut in_frame = 0u128;
     let start = Instant::now();
     for step in 0..FRAMES {
-        let now = f64::from(step) * 0.001;
-        let input = egui::RawInput {
-            time: Some(now),
-            ..Default::default()
-        };
-        let mut full = ctx.run_ui(input, |ui| {
-            let ctx = ui.ctx();
-            motion::set(ctx, &settings, false);
-            engine::enter(
-                ctx,
-                id,
-                Effect::FadeIn {
-                    secs: ENTRANCE_SECS,
-                },
-            );
-            let mark = Instant::now();
-            let (frame, moving) = engine::frame(ctx, id);
-            in_frame += mark.elapsed().as_nanos();
-            let rect = engine::moved(Rect::from_min_max(pos2(0.0, 0.0), pos2(120.0, 40.0)), frame);
-            let colour = engine::faded(Color32::from_rgb(200, 200, 200), frame);
-            ui.painter().rect_filled(rect, 0.0, colour);
-            std::hint::black_box(moving);
-        });
-        full.textures_delta.clear();
+        frame_once(&ctx, id, &settings, f64::from(step) * 0.001, &mut in_frame);
     }
     let took = start.elapsed();
     (
@@ -297,14 +313,14 @@ mod before {
 /// The maths the engine replaced, timed the same way.
 fn before_ns() -> u128 {
     let mut sum = 0.0f32;
-    let start = Instant::now();
-    for step in 0..SAMPLES {
-        let now = f64::from(step) * 0.0005;
-        let (offset, scale, alpha) = before::intro(now as f32, 0);
-        let drift = before::drift(now, 7);
-        sum += alpha + scale + offset[1] + drift[0];
-    }
-    let took = start.elapsed();
+    let took = twice(|| {
+        for step in 0..SAMPLES {
+            let now = f64::from(step) * 0.0005;
+            let (offset, scale, alpha) = before::intro(now as f32, 0);
+            let drift = before::drift(now, 7);
+            sum += alpha + scale + offset[1] + drift[0];
+        }
+    });
     std::hint::black_box(sum);
     took.as_nanos() / u128::from(SAMPLES)
 }
