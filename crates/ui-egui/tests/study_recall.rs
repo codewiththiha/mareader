@@ -228,12 +228,14 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     assert!(recall(&h, pane).is_some(), "the recall opened");
     // The card comes in: the first frames are not all there yet.
     let mut alphas = Vec::new();
+    let mut times = Vec::new();
     for _ in 0..8 {
         h.run_steps(1);
         alphas.push(painted_alpha(&h.ctx, pane).unwrap_or_default());
+        times.push(h.ctx.input(|i| i.time));
     }
     let lowest = alphas.iter().copied().fold(1.0f32, f32::min);
-    assert!(lowest < 0.9, "the card arrives: {alphas:?}");
+    assert!(lowest < 0.9, "the card arrives: {alphas:?} at {times:?}");
     h.run_steps(30);
     let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
     assert!(shown > 0.95, "the card is painted: {shown}");
