@@ -5,7 +5,6 @@
 //! state between frames.
 
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
-use mareader_choreo::Box2;
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
 use mareader_choreo::{Ease, Effect, Follow, Frame, Life, Mode};
@@ -273,6 +272,7 @@ pub fn wake_idle(ctx: &Context, alive: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mareader_choreo::Box2;
 
     fn frame_at(ctx: &Context, time: f64, id: Id) -> (Frame, bool) {
         let input = egui::RawInput {
@@ -404,40 +404,42 @@ mod tests {
         );
     }
 
+    /// The follower's value at `time`, with the target it is given.
+    fn chase(ctx: &Context, id: Id, time: f64, target: f32) -> f32 {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = 0.0;
+        let mut full = ctx.run_ui(input, |ui| {
+            out = follow(ui.ctx(), id, target, 0.4);
+        });
+        full.textures_delta.clear();
+        out
+    }
+
     #[test]
     fn a_follower_can_be_aimed_somewhere_else_mid_flight() {
         let ctx = Context::default();
         let id = Id::new("engine-retarget");
-        let input = egui::RawInput {
-            time: Some(0.0),
-            ..Default::default()
-        };
-        let mut full = ctx.run_ui(input, |ui| {
-            assert_eq!(follow(ui.ctx(), id, 0.0, 0.4), 0.0);
-        });
-        full.textures_delta.clear();
-        let input = egui::RawInput {
-            time: Some(0.2),
-            ..Default::default()
-        };
-        let mut full = ctx.run_ui(input, |ui| {
-            let moving = follow(ui.ctx(), id, 10.0, 0.4);
-            assert!(moving > 0.0 && moving < 10.0, "it is on its way: {moving}");
-        });
-        full.textures_delta.clear();
-        let input = egui::RawInput {
-            time: Some(0.3),
-            ..Default::default()
-        };
-        let mut full = ctx.run_ui(input, |ui| {
-            let before = follow(ui.ctx(), id, 10.0, 0.4);
-            let after = follow(ui.ctx(), id, -10.0, 0.4);
-            assert!(
-                after <= before + 1e-3,
-                "a new aim continues from where it was: {before} then {after}"
-            );
-        });
-        full.textures_delta.clear();
+        assert_eq!(chase(&ctx, id, 0.0, 0.0), 0.0);
+        assert_eq!(chase(&ctx, id, 0.2, 10.0), 0.0, "the move begins now");
+        let moving = chase(&ctx, id, 0.3, 10.0);
+        assert!(moving > 0.0 && moving < 10.0, "it is on its way: {moving}");
+    }
+
+    #[test]
+    fn a_new_aim_never_jumps_the_value() {
+        let ctx = Context::default();
+        let id = Id::new("engine-aim");
+        let _ = chase(&ctx, id, 0.0, 0.0);
+        let _ = chase(&ctx, id, 0.2, 10.0);
+        let before = chase(&ctx, id, 0.3, 10.0);
+        let after = chase(&ctx, id, 0.3, -10.0);
+        assert!(
+            (after - before).abs() < 1e-3,
+            "a new aim continues from where it was: {before} then {after}"
+        );
     }
 
     #[test]
