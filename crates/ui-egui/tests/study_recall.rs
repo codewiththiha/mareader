@@ -218,36 +218,38 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
 
 #[test]
 fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
-    use mareader_ui_egui::study_mode::recall::{opened_at, painted_alpha, painted_satellites};
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
 
     let (mut h, pane, _shelves) = recalling("ready");
-    assert!(recall(&h, pane).is_none(), "no recall yet");
-    let before = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
     h.state_mut().set_option("animations", "true").unwrap();
     h.run_steps(2);
-    let middle = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
-    click(&mut h, "quick");
-    assert!(recall(&h, pane).is_some(), "the recall opened");
-    let after = (h.ctx.input(|i| i.time), opened_at(&h.ctx, pane));
-    assert!(false, "times {before:?} {middle:?} {after:?}");
-    // The card comes in: the first frames are not all there yet.
+
+    // Click the shaded word one frame at a time: the entrance is the frames
+    // between the click and the settled card.
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
     let mut alphas = Vec::new();
-    let mut times = Vec::new();
-    let mut opens = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..24 {
         h.run_steps(1);
         alphas.push(painted_alpha(&h.ctx, pane).unwrap_or_default());
-        times.push(h.ctx.input(|i| i.time));
-        opens.push(opened_at(&h.ctx, pane).unwrap_or_default());
     }
+    assert!(recall(&h, pane).is_some(), "the recall opened");
     let lowest = alphas.iter().copied().fold(1.0f32, f32::min);
-    assert!(
-        lowest < 0.9,
-        "the card arrives: {alphas:?} at {times:?} opened {opens:?}"
-    );
-    h.run_steps(30);
-    let shown = painted_alpha(&h.ctx, pane).unwrap_or_default();
-    assert!(shown > 0.95, "the card is painted: {shown}");
+    let highest = alphas.iter().copied().fold(0.0f32, f32::max);
+    assert!(lowest < 0.5, "the card comes in: {alphas:?}");
+    assert!(highest > 0.95, "and settles: {alphas:?}");
     assert!(
         painted_satellites(&h.ctx, pane).unwrap_or_default() > 0.95,
         "the satellites are there too"
@@ -258,7 +260,7 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
     h.run_steps(4);
     let fading = painted_alpha(&h.ctx, pane).unwrap_or_default();
     let lagging = painted_satellites(&h.ctx, pane).unwrap_or_default();
-    assert!(fading < shown, "the input fades: {fading}");
+    assert!(fading < 1.0, "the input fades: {fading}");
     assert!(
         lagging > fading,
         "the satellites lag: {lagging} vs {fading}"
