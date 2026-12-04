@@ -143,7 +143,12 @@ pub fn show(
     };
     let opened = Bubble::opened_at(ctx, id).unwrap_or(now);
     let gap = crate::focus_ring::RING_GAP;
-    let motion = Motion::of(recalling, opened, now, crate::motion::secs(ctx, INPUT_ENTER));
+    let motion = Motion::of(
+        recalling,
+        opened,
+        now,
+        crate::motion::secs(ctx, INPUT_ENTER),
+    );
     ctx.data_mut(|d| {
         d.insert_temp(Id::new(("study-recall-alpha", pane)), motion.input);
         d.insert_temp(

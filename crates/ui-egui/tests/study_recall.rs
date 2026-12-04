@@ -416,7 +416,10 @@ fn an_outside_click_keeps_the_recall_painting_as_it_fades() {
     });
     h.step();
     let a = painted_alpha(&h.ctx, pane).unwrap_or_default();
-    assert!(a > 0.0, "the surface keeps drawing on the dismiss pass: {a}");
+    assert!(
+        a > 0.0,
+        "the surface keeps drawing on the dismiss pass: {a}"
+    );
     h.run_steps(30);
     assert!(recall(&h, pane).is_none(), "and it goes");
 }
