@@ -188,7 +188,14 @@ struct FollowState {
 /// The value never jumps: it continues from where it is and the curve
 /// restarts towards the new place.
 pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, None)
+    step(ctx, id, target, secs, false, 1e-4, None, Ease::Out)
+}
+
+/// A value that moves towards `target` at a steady rate, retargetable.
+///
+/// The plain linear envelope: what a bool fade wants, with no curve.
+pub fn follow_linear(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    step(ctx, id, target, secs, false, 1e-4, None, Ease::Linear)
 }
 
 /// A value that glides towards `target`, and snaps when the subject is new.
@@ -196,7 +203,7 @@ pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 /// A subject that has not been drawn for a couple of passes is new, so it
 /// never grows out of a size it left behind.
 pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, true, 0.25, None)
+    step(ctx, id, target, secs, true, 0.25, None, Ease::Out)
 }
 
 /// A value that glides from `from` towards `target` the first time it is seen.
@@ -204,14 +211,14 @@ pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 /// A subject that is already known continues from where it is, so a new
 /// destination is reached without a jump.
 pub fn enter_from(ctx: &Context, id: Id, from: f32, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, Some(from))
+    step(ctx, id, target, secs, false, 1e-4, Some(from), Ease::Out)
 }
 
 /// A value that glides towards `target`, and settles there on first sight.
 ///
 /// This is the everyday slide: a thumb, a checkbox, a segmented marker.
 pub fn slide(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, None)
+    step(ctx, id, target, secs, false, 1e-4, None, Ease::Out)
 }
 
 /// Moves the value towards `target`, and asks for another frame while it moves.
@@ -223,6 +230,7 @@ fn step(
     stale_snaps: bool,
     threshold: f32,
     from: Option<f32>,
+    ease: Ease,
 ) -> f32 {
     let now = ctx.input(|i| i.time);
     let pass = ctx.cumulative_pass_nr();
@@ -231,7 +239,7 @@ fn step(
         let state = d.get_temp_mut_or_insert_with(id, FollowState::default);
         let stale = stale_snaps && state.pass + 2 < pass;
         state.pass = pass;
-        state.step(target, now, span, stale, threshold, from)
+        state.step(target, now, span, stale, threshold, from, ease)
     });
     if moving {
         ctx.request_repaint();
@@ -249,11 +257,9 @@ impl FollowState {
         stale: bool,
         threshold: f32,
         from: Option<f32>,
+        ease: Ease,
     ) -> (f32, bool) {
-        let mode = Mode::Tween {
-            secs: span,
-            ease: Ease::Out,
-        };
+        let mode = Mode::Tween { secs: span, ease };
         if self.follow.is_none() {
             let start = from.unwrap_or(target);
             self.follow = Some(Follow::starting([start], [target], mode, now));
