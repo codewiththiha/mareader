@@ -68,6 +68,7 @@ fn main() -> Result<(), String> {
     let mut film_click = None;
     let mut film_hover = None;
     let mut film_cmd = None;
+    let mut film_key = None;
     let mut film_activity = false;
     for kv in args {
         let (k, v) = kv
@@ -346,6 +347,7 @@ fn main() -> Result<(), String> {
             "film_click" => film_click = Some(v.replace('_', " ")),
             "film_hover" => film_hover = Some(v.replace('_', " ")),
             "film_cmd" => film_cmd = Some(v.to_owned()),
+            "film_key" => film_key = Some(v.to_owned()),
             "film_activity" => film_activity = v == "true",
             _ => app.set_option(k, v)?,
         }
@@ -397,7 +399,7 @@ fn main() -> Result<(), String> {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Library(action)));
-        harness.run_steps(4);
+        harness.run_steps(24);
         harness.state_mut().queue(Sent::Engine(Command::ShowSpace(
             mareader_engine::space::Room::Words,
         )));
@@ -631,6 +633,11 @@ fn main() -> Result<(), String> {
             harness.state_mut().set_option(key, value)?;
             harness.run_steps(1);
         }
+        if let Some(name) = &film_key {
+            let key = egui::Key::from_name(name).ok_or(format!("no key named {name}"))?;
+            harness.key_press(key);
+            harness.run_steps(1);
+        }
         return capture_film(
             &mut harness,
             &finish,
@@ -682,7 +689,7 @@ fn capture_film(
             .state_mut()
             .queue(Sent::Engine(Command::PageAi(Action::Run {
                 pane,
-                page: 1,
+                page: 0,
                 task: PageTask::Simplify,
                 how: How::default(),
             })));
