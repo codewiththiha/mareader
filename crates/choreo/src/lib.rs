@@ -15,7 +15,6 @@
 )]
 
 mod anchor;
-mod chain;
 mod channel;
 mod curves;
 mod ease;
@@ -35,7 +34,6 @@ mod track;
 mod transform;
 
 pub use anchor::Anchor;
-pub use chain::Chain;
 pub use channel::{Axis, Channel, Channel4, Corner};
 pub use curves::{
     Wave, ease_out, reveal, ring_envelope, smoothstep, span_prefix_share, stroke_sweep,
