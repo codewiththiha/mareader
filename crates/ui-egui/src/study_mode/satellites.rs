@@ -228,7 +228,12 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
             sat.outward_down,
         );
         let alive = i < available;
-        let life = engine::follow_bool(&ctx, sat.id.with(("heart-life", i)), alive, crate::motion::secs(&ctx, 0.28));
+        let life = engine::follow_bool(
+            &ctx,
+            sat.id.with(("heart-life", i)),
+            alive,
+            crate::motion::secs(&ctx, 0.28),
+        );
         let recoil = if life > 0.01 && life < 0.99 {
             1.0 + 0.22 * (std::f32::consts::PI * life).sin()
         } else {

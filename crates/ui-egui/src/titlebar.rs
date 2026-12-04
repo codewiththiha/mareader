@@ -200,8 +200,7 @@ impl TitleBar {
         let top = ctx.content_rect().top();
         let under = pinned && !self.chromeless;
         let id = Id::new(("titlebar-page-top", page));
-        top + engine::follow_bool(ctx, id, under, motion::secs(ctx, FADE))
-            * TITLE_BAR_H
+        top + engine::follow_bool(ctx, id, under, motion::secs(ctx, FADE)) * TITLE_BAR_H
     }
 
     /// Where the hover band ends; nothing interactive should sit above it.

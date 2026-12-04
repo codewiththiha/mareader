@@ -251,8 +251,18 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
-    let down = engine::follow_bool(&ctx, r.id.with("down"), r.is_pointer_button_down_on(), quick);
-    let morph = engine::follow_bool(&ctx, r.id.with("morph"), view.playing, motion::secs(&ctx, 0.18));
+    let down = engine::follow_bool(
+        &ctx,
+        r.id.with("down"),
+        r.is_pointer_button_down_on(),
+        quick,
+    );
+    let morph = engine::follow_bool(
+        &ctx,
+        r.id.with("morph"),
+        view.playing,
+        motion::secs(&ctx, 0.18),
+    );
     let scale = 1.0 + 0.06 * hot - 0.08 * down;
     let radius = PLAY / 2.0 * scale;
     let fill = if view.ready {
@@ -360,7 +370,12 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
         info
     });
     let quick = motion::secs(&ctx, 0.12);
-    let hot = engine::follow_bool(&ctx, id.with("hot"), view.seek && (r.hovered() || dragging), quick);
+    let hot = engine::follow_bool(
+        &ctx,
+        id.with("hot"),
+        view.seek && (r.hovered() || dragging),
+        quick,
+    );
     let thick = 4.0 + 2.0 * hot;
     let bar = Rect::from_center_size(rail.center(), vec2(rail.width(), thick));
     let round = CornerRadius::same(3);

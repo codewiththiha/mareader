@@ -258,7 +258,11 @@ pub fn follow_bool_with(ctx: &Context, id: Id, target: bool, secs: f32, ease: Ea
         } else {
             let elapsed = ((now - st.tick) as f32).min(stable_dt);
             let next = st.last + (end - start) * elapsed / secs;
-            st.last = if next.is_finite() { next.clamp(0.0, 1.0) } else { end };
+            st.last = if next.is_finite() {
+                next.clamp(0.0, 1.0)
+            } else {
+                end
+            };
             st.tick = now;
             st.last
         }

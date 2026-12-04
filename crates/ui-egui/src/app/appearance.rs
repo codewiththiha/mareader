@@ -278,8 +278,7 @@ impl MareaderApp {
         let bar_hosts = rail.is_none();
         // Handing over from a rail, they fade in rather than pop.
         let secs = motion::secs(ctx, titlebar::FADE);
-        let handoff =
-            engine::follow_bool(ctx, egui::Id::new("lights-bar"), bar_hosts, secs);
+        let handoff = engine::follow_bool(ctx, egui::Id::new("lights-bar"), bar_hosts, secs);
         match rail {
             Some(shift) => NativeLights {
                 shift,

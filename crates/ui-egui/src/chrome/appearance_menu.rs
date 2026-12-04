@@ -13,9 +13,9 @@ use crate::icons::Icon;
 use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle, PreviewStyle};
 use crate::shared;
 use crate::shared::engine;
-use mareader_choreo::Ease;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
+use mareader_choreo::Ease;
 use mareader_engine::command::{Command, Independence};
 
 pub const WIDTH: f32 = 300.0;
@@ -333,7 +333,13 @@ fn fold(
     };
     let y = rect.center().y;
     let x = rect.left() + indent;
-    let how = engine::follow_bool_with(ui.ctx(), id, open, ui.ctx().global_style().animation_time, Ease::Out);
+    let how = engine::follow_bool_with(
+        ui.ctx(),
+        id,
+        open,
+        ui.ctx().global_style().animation_time,
+        Ease::Out,
+    );
     crate::fold::paint_chevron_turn(ui, pos2(x + 8.0, y), how, t.muted);
     let font = FontId::proportional(t.text_small);
     let painter = ui.painter();

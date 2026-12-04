@@ -334,7 +334,12 @@ fn paint_send_overlay(
     };
     let resp = ui.interact(spot, id.with("send-arrow"), sense);
     let hot = enabled && resp.hovered();
-    let nudge = engine::follow_bool(ui.ctx(), id.with("send-nudge"), hot, crate::motion::secs(ui.ctx(), 0.12));
+    let nudge = engine::follow_bool(
+        ui.ctx(),
+        id.with("send-nudge"),
+        hot,
+        crate::motion::secs(ui.ctx(), 0.12),
+    );
     let color = if !enabled {
         t.muted.gamma_multiply(0.38)
     } else if hot {

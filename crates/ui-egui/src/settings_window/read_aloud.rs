@@ -9,11 +9,11 @@ use super::{
 use crate::icons::Icon;
 use crate::platform::Platform;
 use crate::shared::engine;
-use mareader_choreo::Ease;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::{keymap, shared};
 use egui::{Align, Id, Layout, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
+use mareader_choreo::Ease;
 use mareader_dict::LANGUAGES;
 use mareader_engine::command::Command;
 use mareader_engine::read_aloud::booth::Booth;
@@ -541,7 +541,13 @@ fn reading(ui: &mut Ui, s: &mut ReadAloudSettings, tip: &str) {
 fn skip_row(ui: &mut Ui, label: &str, hint: &str, skip: &mut Skip) {
     switch_row(ui, label, hint, &mut skip.on);
     let id = ui.id().with(("skip how", label));
-    let open = engine::follow_bool_with(ui.ctx(), id, skip.on, ui.ctx().global_style().animation_time, Ease::Out);
+    let open = engine::follow_bool_with(
+        ui.ctx(),
+        id,
+        skip.on,
+        ui.ctx().global_style().animation_time,
+        Ease::Out,
+    );
     if open <= 0.0 {
         return;
     }
