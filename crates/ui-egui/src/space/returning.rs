@@ -6,6 +6,7 @@ use mareader_library::BookId;
 
 use crate::activity::stack;
 use crate::icons::Icon;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::z_order::{self, Tier};
 
@@ -53,7 +54,7 @@ pub(super) fn show(ctx: &Context, back: &mut Return, pane: Rect, bar: bool) -> b
     }
     let id = Id::new("vocab-return");
     let secs = crate::motion::secs(ctx, 0.2);
-    pos.y = ctx.animate_value_with_time(id.with("y"), pos.y, secs);
+    pos.y = engine::follow_linear(ctx, id.with("y"), pos.y, secs);
     if let Some(y) = ceiling {
         pos.y = pos.y.min(y);
     }
@@ -63,8 +64,12 @@ pub(super) fn show(ctx: &Context, back: &mut Return, pane: Rect, bar: bool) -> b
     if now < started + 5.0 {
         ctx.request_repaint_after_secs((started + 5.0 - now).min(0.25) as f32);
     }
-    let amount =
-        ctx.animate_bool_with_time(id.with("expand"), expanded, crate::motion::secs(ctx, 0.25));
+    let amount = engine::follow_linear(
+        ctx,
+        id.with("expand"),
+        f32::from(expanded),
+        crate::motion::secs(ctx, 0.25),
+    );
     let label = if back.notes.is_some() {
         "Go back to notes"
     } else {

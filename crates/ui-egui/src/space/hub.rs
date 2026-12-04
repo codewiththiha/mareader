@@ -8,6 +8,7 @@ use mareader_library::{Library, MarkKind, WordStatus};
 
 use super::look;
 use crate::icons::Icon;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 
@@ -122,9 +123,7 @@ fn card(ui: &mut Ui, rect: Rect, tool: &Tool, t: &Tokens) -> bool {
     };
     let r = ui.interact(rect, id, sense);
     let open = tool.room.is_some();
-    let lift = ui
-        .ctx()
-        .animate_bool_with_time(id, open && r.hovered(), 0.14);
+    let lift = engine::follow_linear(ui.ctx(), id, f32::from(open && r.hovered()), 0.14);
     let rect = rect.translate(vec2(0.0, -3.0 * lift));
     let painter = ui.painter();
     if open {
