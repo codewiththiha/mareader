@@ -39,6 +39,26 @@ impl IntroSpec {
         damping: 0.58,
     };
 
+    /// A popup menu growing out of the corner it opens against: fast, snappy,
+    /// a whisper of overshoot. No travel — the pivot carries the direction.
+    pub const MENU: Self = Self {
+        duration: 0.20,
+        stagger: 0.0,
+        distance: 0.0,
+        from_scale: 0.90,
+        damping: 0.70,
+    };
+
+    /// An input field bouncing up into place from below, text kept crisp
+    /// (no scale), a single clean overshoot before it settles.
+    pub const INPUT: Self = Self {
+        duration: 0.32,
+        stagger: 0.0,
+        distance: 7.0,
+        from_scale: 1.0,
+        damping: 0.6,
+    };
+
     /// Total seconds until `count` staggered slots have all settled.
     pub fn total_span(self, count: usize) -> f32 {
         self.duration + self.stagger * count.saturating_sub(1) as f32
@@ -129,5 +149,59 @@ mod tests {
         assert!(!settled, "the last slot is still arriving");
         let (_, settled) = intro_frame(spec.total_span(3), 2, spec);
         assert!(settled);
+    }
+
+    #[test]
+    fn a_menu_grows_from_small_without_travelling() {
+        let spec = IntroSpec::MENU;
+        let (start, settled) = intro_frame(0.0, 0, spec);
+        assert!(!settled);
+        assert_eq!(start.offset, [0.0, 0.0], "the pivot carries the direction");
+        assert!(start.scale[0] < 1.0 && start.scale[0] > 0.8, "starts small");
+        let (mid, _) = intro_frame(spec.duration * 0.6, 0, spec);
+        assert!(mid.scale[0] > start.scale[0], "it grows");
+        let peak = (1..100)
+            .map(|i| {
+                intro_frame(spec.duration * i as f32 / 100.0, 0, spec)
+                    .0
+                    .scale[0]
+            })
+            .fold(0.0_f32, f32::max);
+        assert!(peak > 1.0 && peak < 1.06, "a whisper of overshoot: {peak}");
+        let (done, settled) = intro_frame(spec.duration, 0, spec);
+        assert!(settled && done == Frame::IDENTITY);
+    }
+
+    #[test]
+    fn an_input_rises_from_below_with_a_single_overshoot() {
+        let spec = IntroSpec::INPUT;
+        let (start, settled) = intro_frame(0.0, 0, spec);
+        assert!(!settled);
+        // The frame offsets up; the binding flips it to rise from below.
+        assert_eq!(start.offset[1], -spec.distance, "starts a full lift away");
+        assert_eq!(start.scale, [1.0, 1.0], "text is never scaled");
+        // One perceptible overshoot; any later ripple is sub-pixel (< 0.1pt).
+        let mut crossings = 0;
+        let mut side = -1;
+        let mut peak = 0.0_f32;
+        for i in 1..100 {
+            let (f, _) = intro_frame(spec.duration * i as f32 / 100.0, 0, spec);
+            let v = f.offset[1];
+            if v.abs() > 0.1 {
+                let s = if v > 0.0 { 1 } else { -1 };
+                if s != side {
+                    crossings += 1;
+                    side = s;
+                }
+            }
+            peak = peak.max(v);
+        }
+        assert_eq!(crossings, 1, "one clean overshoot past the resting place");
+        assert!(
+            peak > 0.2 && peak < 1.5,
+            "a visible, contained bounce: {peak}"
+        );
+        let (done, settled) = intro_frame(spec.duration, 0, spec);
+        assert!(settled && done == Frame::IDENTITY);
     }
 }
