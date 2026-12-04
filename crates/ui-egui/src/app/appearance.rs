@@ -1,4 +1,5 @@
 use super::*;
+use crate::shared::engine;
 
 impl MareaderApp {
     /// Current window tokens from settings, plus debug overrides if active.
@@ -75,7 +76,7 @@ impl MareaderApp {
         let up = !self.ui.chromeless && self.ui.pane_rects.iter().any(under);
         let target = if up { page_bar::BAR_H } else { 0.0 };
         let time = crate::motion::secs(ctx, crate::toast::FADE);
-        ctx.animate_value_with_time(egui::Id::new("toast-lift"), target, time)
+        engine::follow_linear(ctx, egui::Id::new("toast-lift"), target, time)
     }
 
     /// What the bars show behind them: pane fills, then this frame's pages.
@@ -277,7 +278,12 @@ impl MareaderApp {
         let bar_hosts = rail.is_none();
         // Handing over from a rail, they fade in rather than pop.
         let secs = motion::secs(ctx, titlebar::FADE);
-        let handoff = ctx.animate_bool_with_time(egui::Id::new("lights-bar"), bar_hosts, secs);
+        let handoff = engine::follow_linear(
+            ctx,
+            egui::Id::new("lights-bar"),
+            f32::from(bar_hosts),
+            secs,
+        );
         match rail {
             Some(shift) => NativeLights {
                 shift,

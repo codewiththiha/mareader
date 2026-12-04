@@ -12,6 +12,7 @@ use mareader_workspace::PaneId;
 
 use super::ring::{self, Look, Mood, SIDE};
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::z_order::{self, Tier};
 
@@ -190,7 +191,7 @@ pub fn toast_lift(ctx: &Context, stage: Rect) -> f32 {
         .map(|(_, r)| r);
     let target = now.filter(under).map(rise).fold(0.0, f32::max);
     let time = crate::motion::secs(ctx, FADE);
-    ctx.animate_value_with_time(Id::new("toast-over-stack"), target, time)
+    engine::follow_linear(ctx, Id::new("toast-over-stack"), target, time)
 }
 
 /// The top of a stack overlapping this pane's lower-left column.
@@ -386,7 +387,7 @@ fn spot(pane: Rect, bar: bool, taken: Option<Rect>) -> Rect {
 /// `to`, eased there from where the stack last stood.
 fn glide(ctx: &Context, id: Id, to: Rect) -> Rect {
     let secs = motion::secs(ctx, OPEN);
-    let ease = |key: &str, to: f32| ctx.animate_value_with_time(id.with(key), to, secs);
+    let ease = |key: &str, to: f32| engine::follow_linear(ctx, id.with(key), to, secs);
     Rect::from_min_size(pos2(ease("x", to.left()), ease("y", to.top())), to.size())
 }
 

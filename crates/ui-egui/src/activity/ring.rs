@@ -5,6 +5,7 @@
 
 use egui::{Align2, Color32, Context, Id, Painter, Pos2, Rect, Shape, Stroke, Vec2, vec2};
 
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::{glow, motion};
 
@@ -39,7 +40,7 @@ pub enum Mood {
 
 /// `made`, eased from where `id` last stood, so each step glides.
 pub fn eased(ctx: &Context, id: Id, made: f32) -> f32 {
-    ctx.animate_value_with_time(id, made.clamp(0.0, 1.0), motion::secs(ctx, EASE))
+    engine::follow_linear(ctx, id, made.clamp(0.0, 1.0), motion::secs(ctx, EASE))
 }
 
 /// A slow breath, 0 to 1, saying work goes on; still where motion is reduced.
