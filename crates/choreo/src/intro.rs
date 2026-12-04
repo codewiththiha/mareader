@@ -77,19 +77,16 @@ impl IntroSpec {
         fade_lead: 1.6,
     };
 
-    /// A popup menu blooming out of the corner it opens against: symmetric
-    /// in and out, so the close reads as the open played backwards.
+    /// A popup menu blooming out of the corner it opens against: quick to
+    /// arrive, gentle to land, with the fade leading the growth.
     pub const MENU: Self = Self {
         duration: 0.22,
         stagger: 0.0,
         distance: 0.0,
         from_scale: 0.70,
-        ease: Ease::Smooth,
-        curves: Curves {
-            fade: Some(Ease::Linear),
-            ..Curves::INHERIT
-        },
-        fade_lead: 1.0,
+        ease: Ease::Out,
+        curves: Curves::INHERIT,
+        fade_lead: 1.6,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -292,9 +289,9 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_eases_smoothly_and_never_bounces_past_its_place() {
+    fn a_menu_eases_out_and_never_bounces_past_its_place() {
         let spec = IntroSpec::MENU;
-        assert_eq!(spec.ease, Ease::Smooth, "symmetric in and out");
+        assert_eq!(spec.ease, Ease::Out, "quick start, gentle landing");
         let mut last = 0.0_f32;
         for i in 0..=100 {
             let (f, _) = intro_frame(spec.duration * i as f32 / 100.0, 0, spec);
@@ -304,7 +301,7 @@ mod tests {
         }
         let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
         let quarter = spec.from_scale + (1.0 - spec.from_scale) * 0.25;
-        assert!(early.scale[0] < quarter, "it starts gently: {early:?}");
+        assert!(early.scale[0] > quarter, "ease-out leads: {early:?}");
     }
 
     #[test]
@@ -357,7 +354,7 @@ mod tests {
         let spec = IntroSpec::MENU
             .with_rise_ease(Ease::Out)
             .with_fade(Ease::In, 2.0);
-        assert_eq!(spec.scale_ease(), Ease::Smooth, "the grow still inherits");
+        assert_eq!(spec.scale_ease(), spec.ease, "the grow still inherits");
         assert_eq!(spec.rise_ease(), Ease::Out);
         assert_eq!(spec.fade_ease(), Ease::In);
         assert_eq!(spec.fade_lead, 2.0);
@@ -366,34 +363,28 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_fades_evenly_with_no_lead() {
+    fn a_menu_fade_leads_the_bloom() {
         let spec = IntroSpec::MENU;
-        assert_eq!(spec.fade_ease(), Ease::Linear, "an even fade");
-        assert_eq!(spec.fade_lead, 1.0, "the fade keeps pace with the size");
-        for i in 1..20 {
-            let p = i as f32 / 20.0;
-            let (f, _) = intro_frame(spec.duration * p, 0, spec);
-            assert!((f.opacity - p).abs() < 1e-5, "even fade at {p}: {f:?}");
-        }
+        assert_eq!(spec.fade_ease(), Ease::Out, "the fade inherits the ease");
+        assert_eq!(spec.fade_lead, 1.6, "and runs ahead of it");
+        let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
+        assert!(early.opacity > 0.7, "well opaque early: {early:?}");
+        let (late, _) = intro_frame(spec.duration * 0.7, 0, spec);
+        assert_eq!(late.opacity, 1.0, "solid before the size settles");
+        assert!(late.scale[0] < 1.0, "while the bloom is still growing");
     }
 
     #[test]
-    fn a_menu_close_is_the_open_played_backwards() {
+    fn a_menu_close_mirrors_the_open_it_reverses() {
         let spec = IntroSpec::MENU;
-        let span = 1.0 - spec.from_scale;
         for i in 0..=20 {
             let p = i as f32 / 20.0;
-            let (open, _) = intro_frame(spec.duration * p, 0, spec);
             let (shut, _) = outro_frame(spec.duration * p, 0, spec);
-            let grown = (open.scale[0] - spec.from_scale) / span;
-            let shrunk = (1.0 - shut.scale[0]) / span;
+            let (back, _) = intro_frame(spec.duration * (1.0 - p), 0, spec);
             assert!(
-                (grown - shrunk).abs() < 1e-5,
-                "the same size change at {p}: {grown} vs {shrunk}"
-            );
-            assert!(
-                (open.opacity + shut.opacity - 1.0).abs() < 1e-5,
-                "the fades are complementary at {p}"
+                (shut.scale[0] - back.scale[0]).abs() < 1e-5
+                    && (shut.opacity - back.opacity).abs() < 1e-5,
+                "the close is the open rewound at {p}"
             );
         }
     }

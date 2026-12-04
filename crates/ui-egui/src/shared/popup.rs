@@ -1,7 +1,7 @@
 //! Menus that bloom out of their trigger, and shrink back on close.
 //!
-//! A paint-only bloom ([`IntroSpec::MENU`]) grows each popup about the corner
-//! nearest its trigger; a close unwinds it from wherever it reached.
+//! A paint-only bloom ([`IntroSpec::MENU`]) fades and grows each popup about
+//! the corner nearest its trigger; a close unwinds it from where it reached.
 
 use egui::{
     Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Ui, emath::TSTransform,
@@ -56,12 +56,15 @@ fn show_with<R>(
     let ctx = popup.ctx().clone();
     let id = popup.get_id();
     let anchor = popup.get_anchor_rect();
-    let shown = popup.show(body);
+    let mut sizing = false;
+    let shown = popup.show(|ui| {
+        sizing = ui.is_sizing_pass();
+        body(ui)
+    });
     let Some(inner) = shown.as_ref() else {
         closed(&ctx, id, stacked);
         return None;
     };
-    let scale = entrance(&ctx, id);
     if stacked {
         claim_stack(&ctx, id);
     }
@@ -69,27 +72,48 @@ fn show_with<R>(
     let anchor = anchor.or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
     let pivot = pivot(inner.response.rect, anchor);
     remember(&ctx, id, inner.response.layer_id, pivot);
-    if scale != 1.0 {
-        ctx.transform_layer_shapes(inner.response.layer_id, about(pivot, scale));
+    // egui measures a new popup invisibly; the clock starts when it is seen.
+    if sizing {
+        return shown;
+    }
+    let frame = entrance(&ctx, id);
+    if frame != Frame::IDENTITY {
+        paint_bloom(&ctx, id, inner.response.layer_id, pivot, frame);
         ctx.request_repaint();
     }
     shown
 }
 
-/// The menu's scale now: a quick ease-out from small to whole.
+/// The menu's entrance frame now: small and faint, growing to whole.
 ///
-/// `1.0` once settled (and with motion off), so the resting menu is painted
-/// exactly as authored.
-fn entrance(ctx: &Context, id: Id) -> f32 {
+/// [`Frame::IDENTITY`] once settled (and with motion off), so the resting menu
+/// is painted exactly as authored.
+fn entrance(ctx: &Context, id: Id) -> Frame {
     if !motion::enabled(ctx) {
-        return 1.0;
+        return Frame::IDENTITY;
     }
     let now = ctx.input(|i| i.time);
     resume(ctx, id, now);
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with(OPENED), || now));
     let elapsed = (now - opened).max(0.0) as f32;
     let (frame, settled) = intro_frame(elapsed, 0, IntroSpec::MENU);
-    if settled { 1.0 } else { frame.scale[0] }
+    if settled { Frame::IDENTITY } else { frame }
+}
+
+/// Repaints the menu faded and scaled, so the card fades with its contents.
+///
+/// The shapes move to the motion layer and the live layer is emptied: widgets,
+/// focus and hit-testing stay at rest while only the paint animates.
+fn paint_bloom(ctx: &Context, id: Id, layer: LayerId, pivot: Pos2, frame: Frame) {
+    let Some(shapes) = ctx.graphics(|g| g.get(layer).cloned()) else {
+        return;
+    };
+    ctx.graphics_mut(|g| {
+        if let Some(list) = g.get_mut(layer) {
+            *list = PaintList::default();
+        }
+    });
+    paint_ghost(ctx, id, &shapes, pivot, frame);
 }
 
 /// Re-opening mid-exit picks the entrance up where the exit had reached.
@@ -159,7 +183,7 @@ fn forget(ctx: &Context, id: Id) {
     clear_ghost_layer(ctx, id);
 }
 
-/// Empties the exit layer, so a cut-short menu leaves nothing on screen.
+/// Empties the motion layer, so a cut-short menu leaves nothing on screen.
 fn clear_ghost_layer(ctx: &Context, id: Id) {
     ctx.graphics_mut(|g| {
         if let Some(list) = g.get_mut(ghost_layer(id)) {
@@ -168,7 +192,7 @@ fn clear_ghost_layer(ctx: &Context, id: Id) {
     });
 }
 
-/// The layer a menu's exit paints on.
+/// The layer a menu's paint-only motion draws on: bloom and exit alike.
 fn ghost_layer(id: Id) -> LayerId {
     LayerId::new(Order::Foreground, id.with("popup-ghost-layer"))
 }
@@ -218,7 +242,7 @@ fn outro(ctx: &Context, id: Id, from: f32) {
     ctx.request_repaint();
 }
 
-/// Paints the ghost on its own layer: no widgets, so nothing to hit or read.
+/// Paints shapes on the motion layer: no widgets, so nothing to hit or read.
 fn paint_ghost(ctx: &Context, id: Id, shapes: &PaintList, pivot: Pos2, frame: Frame) {
     let mut painter = ctx.layer_painter(ghost_layer(id));
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
@@ -256,7 +280,7 @@ fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Color32, vec2};
+    use egui::{Color32, Shape, vec2};
 
     fn menu() -> Rect {
         Rect::from_min_size(pos2(100.0, 60.0), vec2(200.0, 240.0))
@@ -287,12 +311,47 @@ mod tests {
     }
 
     #[test]
+    fn the_bloom_paints_the_menu_faded_as_well_as_small() {
+        let ctx = Context::default();
+        let id = Id::new("fading-menu");
+        let layer = LayerId::new(Order::Foreground, id.with("live"));
+        at(&ctx, 0.0, || entrance(&ctx, id));
+        // Paint and read inside one frame: egui drains layers at the pass end.
+        let (frame, live_empty, cards) = at(&ctx, 0.05, || {
+            ctx.layer_painter(layer)
+                .rect_filled(menu(), 0.0, Color32::WHITE);
+            let frame = entrance(&ctx, id);
+            paint_bloom(&ctx, id, layer, menu().center(), frame);
+            let live = ctx.graphics(|g| g.get(layer).cloned()).unwrap_or_default();
+            let moving = ctx
+                .graphics(|g| g.get(ghost_layer(id)).cloned())
+                .unwrap_or_default();
+            let mut cards = Vec::new();
+            for clipped in moving.all_entries() {
+                if let Shape::Rect(rect) = &clipped.shape {
+                    cards.push((rect.fill.a(), rect.rect.width()));
+                }
+            }
+            (frame, live.is_empty(), cards)
+        });
+        assert!(
+            frame.opacity > 0.0 && frame.opacity < 1.0,
+            "a fade: {frame:?}"
+        );
+        assert!(live_empty, "the live layer handed over its paint");
+        assert_eq!(cards.len(), 1, "the card faded, not only its contents");
+        let (alpha, width) = cards[0];
+        assert!(alpha > 0 && alpha < 255, "faded, not solid: {alpha}");
+        assert!(width < menu().width(), "and smaller: {width}");
+    }
+
+    #[test]
     fn a_quick_second_click_unwinds_from_where_the_bloom_got_to() {
         let ctx = Context::default();
         let id = Id::new("spam-click");
         let cut = f64::from(IntroSpec::MENU.duration) * 0.4;
         at(&ctx, 0.0, || {
-            assert!(entrance(&ctx, id) < 1.0, "the bloom is under way");
+            assert!(entrance(&ctx, id).scale[0] < 1.0, "the bloom is under way");
             let layer = painted(&ctx, id);
             remember(&ctx, id, layer, menu().center());
         });
@@ -324,7 +383,7 @@ mod tests {
         let (scale, was) = at(&ctx, mid, || {
             let held = ghost(&ctx, id).expect("still leaving");
             let was = Reverse::default().source_time((mid - cut) as f32, held.from, held.from);
-            (entrance(&ctx, id), was)
+            (entrance(&ctx, id).scale[0], was)
         });
         let (want, _) = intro_frame(was, 0, IntroSpec::MENU);
         assert!(
