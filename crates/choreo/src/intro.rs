@@ -107,12 +107,12 @@ impl IntroSpec {
     };
 
     /// An ordinary popup blooming from its trigger corner: the whole card
-    /// scales up together, quick to arrive, gentle to land.
+    /// scales up from small, quick to arrive, gentle to land.
     pub const POPUP: Self = Self {
         duration: 0.14,
         stagger: 0.0,
         distance: 0.0,
-        from_scale: 0.70,
+        from_scale: 0.35,
         ease: Ease::Out,
         curves: Curves::INHERIT,
         fade_lead: 1.6,
@@ -348,6 +348,18 @@ mod tests {
         }
         let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
         assert!(early.sweep > 0.25, "ease-out leads: {early:?}");
+    }
+
+    #[test]
+    fn a_popup_starts_small_enough_to_see_it_arrive() {
+        let spec = IntroSpec::POPUP;
+        assert!(spec.from_scale <= 0.4, "it starts small: {spec:?}");
+        // The first painted frame is one 60Hz frame in, the fade having begun.
+        let (first, _) = intro_frame(1.0 / 60.0, 0, spec);
+        assert!(first.scale[0] < 0.6, "not already big: {first:?}");
+        assert!(first.opacity > 0.2, "but visible: {first:?}");
+        let (rest, settled) = intro_frame(spec.duration, 0, spec);
+        assert!(settled && rest == Frame::IDENTITY);
     }
 
     #[test]
