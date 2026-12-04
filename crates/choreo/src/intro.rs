@@ -39,14 +39,14 @@ impl IntroSpec {
         damping: 0.58,
     };
 
-    /// A popup menu growing out of the corner it opens against: fast, snappy,
-    /// a whisper of overshoot. No travel — the pivot carries the direction.
+    /// A popup menu blooming out of the corner it opens against: it starts
+    /// noticeably small, then springs home with a whisper of overshoot.
     pub const MENU: Self = Self {
-        duration: 0.20,
+        duration: 0.28,
         stagger: 0.0,
         distance: 0.0,
-        from_scale: 0.90,
-        damping: 0.70,
+        from_scale: 0.70,
+        damping: 0.66,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -95,6 +95,20 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
         ],
         ..Frame::IDENTITY
     };
+    (frame, false)
+}
+
+/// The entrance played backwards: an exit that borrows no new values.
+///
+/// Samples the same spring from its end toward its start, so a subject leaves
+/// the way it came. The flag turns true once it has fully gone.
+pub fn outro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) {
+    let span = spec.total_span(slot + 1);
+    if spec.duration <= 0.0 || elapsed >= span {
+        let (gone, _) = intro_frame(0.0, slot, spec);
+        return (gone, true);
+    }
+    let (frame, _) = intro_frame(span - elapsed, slot, spec);
     (frame, false)
 }
 
@@ -157,7 +171,7 @@ mod tests {
         let (start, settled) = intro_frame(0.0, 0, spec);
         assert!(!settled);
         assert_eq!(start.offset, [0.0, 0.0], "the pivot carries the direction");
-        assert!(start.scale[0] < 1.0 && start.scale[0] > 0.8, "starts small");
+        assert!(start.scale[0] < 0.8 && start.scale[0] > 0.5, "starts small");
         let (mid, _) = intro_frame(spec.duration * 0.6, 0, spec);
         assert!(mid.scale[0] > start.scale[0], "it grows");
         let peak = (1..100)
@@ -203,5 +217,49 @@ mod tests {
         );
         let (done, settled) = intro_frame(spec.duration, 0, spec);
         assert!(settled && done == Frame::IDENTITY);
+    }
+
+    #[test]
+    fn an_outro_starts_whole_and_ends_gone() {
+        let spec = IntroSpec::MENU;
+        let (start, done) = outro_frame(0.0, 0, spec);
+        assert!(!done && start == Frame::IDENTITY, "it leaves from rest");
+        let (gone, done) = outro_frame(spec.duration, 0, spec);
+        assert!(done, "the exit is over");
+        assert_eq!(gone.scale[0], spec.from_scale, "back to the spawn size");
+        assert_eq!(gone.opacity, 0.0, "and faded out");
+    }
+
+    #[test]
+    fn an_outro_is_the_entrance_run_backwards() {
+        let spec = IntroSpec::MENU;
+        for i in 1..100 {
+            let elapsed = spec.duration * i as f32 / 100.0;
+            let (out, _) = outro_frame(elapsed, 0, spec);
+            let (back, _) = intro_frame(spec.duration - elapsed, 0, spec);
+            assert_eq!(out, back, "the exit mirrors the entrance at {elapsed}");
+        }
+    }
+
+    #[test]
+    fn an_outro_collapses_back_to_the_spawn() {
+        let spec = IntroSpec::MENU;
+        let (start, _) = outro_frame(0.0, 0, spec);
+        let (mid, _) = outro_frame(spec.duration * 0.75, 0, spec);
+        let (end, _) = outro_frame(spec.duration, 0, spec);
+        assert_eq!(start.scale[0], 1.0, "it leaves from rest");
+        assert!(mid.scale[0] < 1.0, "shrinking by the late exit: {mid:?}");
+        assert!(end.scale[0] < mid.scale[0], "and keeps shrinking");
+        assert_eq!(end.scale[0], spec.from_scale, "home to the spawn size");
+    }
+
+    #[test]
+    fn a_zero_length_intro_has_no_outro_to_play() {
+        let spec = IntroSpec {
+            duration: 0.0,
+            ..IntroSpec::MENU
+        };
+        let (_, done) = outro_frame(0.0, 0, spec);
+        assert!(done, "nothing to reverse");
     }
 }
