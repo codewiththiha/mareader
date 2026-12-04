@@ -262,13 +262,12 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
         f32::from(r.is_pointer_button_down_on()),
         quick,
     );
-    let morph =
-        engine::follow_linear(
-            ctx,
-            r.id.with("morph"),
-            f32::from(view.playing),
-            motion::secs(&ctx, 0.18),
-        );
+    let morph = engine::follow_linear(
+        ctx,
+        r.id.with("morph"),
+        f32::from(view.playing),
+        motion::secs(&ctx, 0.18),
+    );
     let scale = 1.0 + 0.06 * hot - 0.08 * down;
     let radius = PLAY / 2.0 * scale;
     let fill = if view.ready {
