@@ -83,6 +83,13 @@ pub enum Idle {
         /// How long one breath takes, in seconds.
         secs: f64,
     },
+    /// A slow fade between a floor and full, leaving the size alone.
+    Pulse {
+        /// The lowest opacity, at rest.
+        floor: f32,
+        /// How long one pulse takes, in seconds.
+        secs: f64,
+    },
 }
 
 impl Idle {
@@ -106,6 +113,15 @@ impl Idle {
                 let scale = 1.0 + amp * phase.sin();
                 Frame {
                     scale: [scale, scale],
+                    ..Frame::IDENTITY
+                }
+            }
+            Idle::Pulse { floor, secs } => {
+                let period = if secs > 0.0 { secs } else { 1.0 };
+                let phase = (now / period).rem_euclid(1.0) as f32;
+                let lift = 0.5 - 0.5 * (phase * TAU).cos();
+                Frame {
+                    opacity: floor + (1.0 - floor) * lift,
                     ..Frame::IDENTITY
                 }
             }
@@ -197,5 +213,18 @@ mod tests {
         }
         .at(2.0);
         assert!((start.scale[0] - later.scale[0]).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_pulse_fades_between_floor_and_full_without_scaling() {
+        let pulse = Idle::Pulse {
+            floor: 0.3,
+            secs: 1.6,
+        };
+        assert!((pulse.at(0.0).opacity - 0.3).abs() < 1e-4);
+        assert!((pulse.at(0.8).opacity - 1.0).abs() < 1e-4);
+        assert!((pulse.at(1.6).opacity - 0.3).abs() < 1e-3);
+        assert_eq!(pulse.at(0.4).scale, [1.0, 1.0]);
+        assert_eq!(pulse.at(0.4).offset, [0.0, 0.0]);
     }
 }

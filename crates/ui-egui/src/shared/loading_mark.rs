@@ -2,7 +2,10 @@
 
 // Animations off, it still moves, as in mareader; reduced motion fades it.
 
+use std::sync::OnceLock;
+
 use egui::{Color32, Rect, Ui, Vec2, vec2};
+use mareader_choreo::{Axis, Channel, Ease, Idle, Timeline};
 
 use crate::motion;
 
@@ -14,21 +17,52 @@ const FAR: f32 = 1.0 - DOT;
 const LAP: f64 = 1.0;
 const BREATH: f64 = 1.6;
 
+/// One dot's lap as engine keys: holds at corners, linear between.
+fn lap(keys: &[(Channel, f64, f32)]) -> Timeline {
+    let mut timeline = Timeline::new();
+    for &(channel, at, value) in keys {
+        timeline.key(channel, at, value, Ease::Linear);
+    }
+    timeline
+}
+
+/// The three dots' laps, built once; sampling never allocates.
+fn laps() -> &'static [Timeline; 3] {
+    static LAPS: OnceLock<[Timeline; 3]> = OnceLock::new();
+    LAPS.get_or_init(|| {
+        let q = LAP / 4.0;
+        let x = Channel::Offset(Axis::X);
+        let y = Channel::Offset(Axis::Y);
+        [
+            lap(&[
+                (x, 0.0, 0.0),
+                (x, q, FAR),
+                (y, 3.0 * q, 0.0),
+                (y, LAP, FAR),
+            ]),
+            lap(&[(x, 0.0, 0.0), (y, q, FAR), (y, 2.0 * q, 0.0)]),
+            lap(&[(x, 2.0 * q, FAR), (x, 3.0 * q, 0.0), (y, 0.0, FAR)]),
+        ]
+    })
+}
+
 /// Where each dot's top left sits at `t` seconds, in shares of the side.
 fn hops(t: f64) -> [Vec2; 3] {
-    let q = (t / LAP).rem_euclid(1.0) as f32 * 4.0;
-    // How far through quarter `n` the lap is, 0 to 1.
-    let through = |n: f32| (q - n).clamp(0.0, 1.0);
-    let a = vec2(FAR * through(0.0), FAR * through(3.0));
-    let b = vec2(0.0, FAR * (1.0 - through(1.0)));
-    let c = vec2(FAR * (1.0 - through(2.0)), FAR);
-    [a, b, c]
+    let at = t.rem_euclid(LAP);
+    std::array::from_fn(|i| {
+        let (frame, _) = laps()[i].sample(at);
+        vec2(frame.offset[0], frame.offset[1])
+    })
 }
 
 /// The fade's opacity at `t` seconds: 0.3 at rest, 1 mid-breath.
 fn breath(t: f64) -> f32 {
-    let phase = (t / BREATH).rem_euclid(1.0) as f32;
-    0.3 + 0.7 * (0.5 - 0.5 * (phase * std::f32::consts::TAU).cos())
+    Idle::Pulse {
+        floor: 0.3,
+        secs: BREATH,
+    }
+    .at(t)
+    .opacity
 }
 
 /// Paints the mark in `rect`'s largest centred square.
