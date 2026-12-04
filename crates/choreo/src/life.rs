@@ -192,9 +192,21 @@ impl Life {
         match &self.outro {
             Outro::Only(outro) => outro.duration(),
             Outro::Auto(reverse) if self.has_entrance() => {
-                f64::from(reverse.span(self.entrance_span() as f32))
+                f64::from(reverse.span(self.exit_from()))
             }
             _ => 0.0,
+        }
+    }
+
+    /// The entrance time the exit reverses out of.
+    ///
+    /// An entrance cut short leaves from where it reached, so the exit is only
+    /// as long as the part that actually played.
+    fn exit_from(&self) -> f32 {
+        let span = self.entrance_span();
+        match self.exit_started {
+            Some(start) => (start - self.entered).clamp(0.0, span) as f32,
+            None => span as f32,
         }
     }
 
@@ -220,9 +232,8 @@ impl Life {
             None => elapsed,
         };
         if let (Outro::Auto(reverse), Some(start)) = (&self.outro, self.exit_started) {
-            let span = self.entrance_span();
-            let from = at.min(span) as f32;
-            at = f64::from(reverse.source_time((now - start) as f32, from, span as f32));
+            let from = self.exit_from();
+            at = f64::from(reverse.source_time((now - start) as f32, from, from));
         }
         match self.entrance {
             Entrance::Spring { spec, slot } => {
@@ -484,6 +495,22 @@ mod tests {
             (out.scale[0] - was.scale[0]).abs() < 1e-4,
             "it leaves from where it was, not from rest"
         );
+    }
+
+    #[test]
+    fn an_auto_outro_is_only_as_long_as_the_entrance_that_played() {
+        let spec = IntroSpec::MENU;
+        let cut = f64::from(spec.duration) * 0.4;
+        let mut life = Life::new();
+        life.with_spring(spec, 0)
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(cut);
+        assert!(life.outro_running(cut), "the exit begins at once");
+        let end = cut * 2.0 + 0.01;
+        assert!(life.finished(end), "40% in means 40% out, not a full span");
+        let (gone, _) = intro_frame(0.0, 0, spec);
+        assert_eq!(life.sample(end).scale, gone.scale, "it ends gone");
     }
 
     #[test]

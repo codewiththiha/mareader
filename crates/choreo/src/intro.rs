@@ -1,12 +1,12 @@
 //! The staggered entrance a group of subjects plays together.
 //!
-//! Each slot waits its turn, then springs in. The opacity leads the spring.
+//! Each slot waits its turn, then eases in. The opacity leads the curve.
 
 use crate::ease::Ease;
 use crate::frame::Frame;
 use crate::outro::Reverse;
 
-/// Parameters for a staggered spring entrance.
+/// Parameters for a staggered entrance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IntroSpec {
     /// Seconds one slot takes to settle.
@@ -17,8 +17,8 @@ pub struct IntroSpec {
     pub distance: f32,
     /// Starting scale (`1.0` = no scale change).
     pub from_scale: f32,
-    /// Damping ratio (`< 1.0` gives a crisp spring bounce; `1.0` no overshoot).
-    pub damping: f32,
+    /// The curve each slot follows: `Spring` bounces, `Out` glides.
+    pub ease: Ease,
 }
 
 impl IntroSpec {
@@ -28,7 +28,7 @@ impl IntroSpec {
         stagger: 0.042,
         distance: 7.0,
         from_scale: 0.84,
-        damping: 0.66,
+        ease: Ease::Spring { zeta: 0.66 },
     };
 
     /// Livelier pop for attempt hearts and small status glyphs.
@@ -37,17 +37,17 @@ impl IntroSpec {
         stagger: 0.048,
         distance: 8.5,
         from_scale: 0.72,
-        damping: 0.58,
+        ease: Ease::Spring { zeta: 0.58 },
     };
 
     /// A popup menu blooming out of the corner it opens against: it starts
-    /// noticeably small, then springs home with a whisper of overshoot.
+    /// noticeably small, then eases home without bouncing.
     pub const MENU: Self = Self {
-        duration: 0.28,
+        duration: 0.22,
         stagger: 0.0,
         distance: 0.0,
         from_scale: 0.70,
-        damping: 0.66,
+        ease: Ease::Out,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -57,7 +57,7 @@ impl IntroSpec {
         stagger: 0.0,
         distance: 7.0,
         from_scale: 1.0,
-        damping: 0.6,
+        ease: Ease::Spring { zeta: 0.6 },
     };
 
     /// Total seconds until `count` staggered slots have all settled.
@@ -85,14 +85,14 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
         return (Frame::IDENTITY, true);
     }
     let u = (local / spec.duration).clamp(0.0, 1.0);
-    let spring = Ease::Spring { zeta: spec.damping }.eval(u);
+    let travelled = spec.ease.eval(u);
     let opacity = Ease::Out.eval((u * 1.6).clamp(0.0, 1.0));
     let frame = Frame {
         opacity,
-        offset: [0.0, -spec.distance * (1.0 - spring)],
+        offset: [0.0, -spec.distance * (1.0 - travelled)],
         scale: [
-            spec.from_scale + (1.0 - spec.from_scale) * spring,
-            spec.from_scale + (1.0 - spec.from_scale) * spring,
+            spec.from_scale + (1.0 - spec.from_scale) * travelled,
+            spec.from_scale + (1.0 - spec.from_scale) * travelled,
         ],
         ..Frame::IDENTITY
     };
@@ -117,13 +117,28 @@ pub fn outro_frame_with(
     spec: IntroSpec,
     reverse: Reverse,
 ) -> (Frame, bool) {
+    outro_frame_from(elapsed, slot, spec, spec.total_span(slot + 1), reverse)
+}
+
+/// The entrance unwound from wherever it had reached, not from its end.
+///
+/// `from` is the entrance time to leave from: a cut at 40% exits from 40%, in
+/// 40% of the span. A `reverse` with its own duration still wins.
+pub fn outro_frame_from(
+    elapsed: f32,
+    slot: usize,
+    spec: IntroSpec,
+    from: f32,
+    reverse: Reverse,
+) -> (Frame, bool) {
     let span = spec.total_span(slot + 1);
-    let dur = reverse.span(span);
+    let from = from.clamp(0.0, span);
+    let dur = reverse.span(from);
     if spec.duration <= 0.0 || dur <= 0.0 || elapsed >= dur {
         let (gone, _) = intro_frame(0.0, slot, spec);
         return (gone, true);
     }
-    let at = reverse.source_time(elapsed, span, span);
+    let at = reverse.source_time(elapsed, from, from);
     let (frame, _) = intro_frame(at, slot, spec);
     (frame, false)
 }
@@ -190,16 +205,24 @@ mod tests {
         assert!(start.scale[0] < 0.8 && start.scale[0] > 0.5, "starts small");
         let (mid, _) = intro_frame(spec.duration * 0.6, 0, spec);
         assert!(mid.scale[0] > start.scale[0], "it grows");
-        let peak = (1..100)
-            .map(|i| {
-                intro_frame(spec.duration * i as f32 / 100.0, 0, spec)
-                    .0
-                    .scale[0]
-            })
-            .fold(0.0_f32, f32::max);
-        assert!(peak > 1.0 && peak < 1.06, "a whisper of overshoot: {peak}");
         let (done, settled) = intro_frame(spec.duration, 0, spec);
         assert!(settled && done == Frame::IDENTITY);
+    }
+
+    #[test]
+    fn a_menu_eases_out_and_never_bounces_past_its_place() {
+        let spec = IntroSpec::MENU;
+        assert_eq!(spec.ease, Ease::Out, "a glide, not a spring");
+        let mut last = 0.0_f32;
+        for i in 0..=100 {
+            let (f, _) = intro_frame(spec.duration * i as f32 / 100.0, 0, spec);
+            assert!(f.scale[0] <= 1.0 + 1e-6, "no overshoot at {i}: {f:?}");
+            assert!(f.scale[0] >= last - 1e-6, "it only grows at {i}");
+            last = f.scale[0];
+        }
+        let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
+        let quarter = spec.from_scale + (1.0 - spec.from_scale) * 0.25;
+        assert!(early.scale[0] > quarter, "ease-out leads: {early:?}");
     }
 
     #[test]
@@ -291,6 +314,59 @@ mod tests {
         assert!(!done, "a longer exit is still running at the intro's span");
         let (end, done) = outro_frame_with(spec.duration * 2.0, 0, spec, slow);
         assert!(done && end.scale[0] == spec.from_scale, "it ends gone");
+    }
+
+    #[test]
+    fn an_interrupted_entrance_leaves_from_where_it_got_to() {
+        let spec = IntroSpec::MENU;
+        let cut = spec.duration * 0.4;
+        let (was, _) = intro_frame(cut, 0, spec);
+        let (start, done) = outro_frame_from(0.0, 0, spec, cut, Reverse::default());
+        assert!(!done);
+        assert!(
+            (start.scale[0] - was.scale[0]).abs() < 1e-6,
+            "it leaves from 40%, not from rest: {start:?}"
+        );
+        assert!(start.scale[0] < 1.0, "it never jumped to whole");
+        let (gone, done) = outro_frame_from(cut, 0, spec, cut, Reverse::default());
+        assert!(done, "the exit is only as long as the part that played");
+        assert_eq!(gone.scale[0], spec.from_scale);
+        assert_eq!(gone.opacity, 0.0);
+    }
+
+    #[test]
+    fn an_interrupted_exit_mirrors_the_entrance_it_cut_short() {
+        let spec = IntroSpec::MENU;
+        let cut = spec.duration * 0.4;
+        for i in 1..40 {
+            let e = cut * i as f32 / 40.0;
+            let (out, _) = outro_frame_from(e, 0, spec, cut, Reverse::default());
+            let (back, _) = intro_frame(cut - e, 0, spec);
+            assert!(
+                (out.scale[0] - back.scale[0]).abs() < 1e-5
+                    && (out.opacity - back.opacity).abs() < 1e-5,
+                "the exit mirrors the entrance at {e}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_interrupted_exit_still_honours_its_own_duration() {
+        let spec = IntroSpec::MENU;
+        let cut = spec.duration * 0.4;
+        let slow = Reverse::new().lasting(spec.duration);
+        let (_, done) = outro_frame_from(cut, 0, spec, cut, slow);
+        assert!(!done, "an explicit length wins over the cut");
+        let (end, done) = outro_frame_from(spec.duration, 0, spec, cut, slow);
+        assert!(done && end.scale[0] == spec.from_scale);
+    }
+
+    #[test]
+    fn a_cut_at_the_very_start_has_nothing_to_unwind() {
+        let spec = IntroSpec::MENU;
+        let (frame, done) = outro_frame_from(0.0, 0, spec, 0.0, Reverse::default());
+        assert!(done, "nothing played, nothing to reverse");
+        assert_eq!(frame.scale[0], spec.from_scale);
     }
 
     #[test]

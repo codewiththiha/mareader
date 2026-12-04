@@ -54,7 +54,7 @@ impl Reverse {
     ///
     /// At zero it returns `from`; at the outro's end, zero (the entrance's
     /// start). `fallback` times the exit when no duration was set.
-    pub(crate) fn source_time(self, elapsed: f32, from: f32, fallback: f32) -> f32 {
+    pub fn source_time(self, elapsed: f32, from: f32, fallback: f32) -> f32 {
         let dur = self.duration.unwrap_or(fallback);
         if dur <= 0.0 {
             return 0.0;
