@@ -130,11 +130,8 @@ impl PageAiUi {
             ctx.data_mut(|d| d.insert_temp(side_id, (born, below)));
         }
         let now = ctx.input(|i| i.time);
-        let k = ((now - m.born.unwrap_or(now)) / APPEAR).clamp(0.0, 1.0) as f32;
-        if k < 1.0 {
-            ctx.request_repaint();
-        }
-        let look = (pos, k, below);
+        let elapsed = (now - m.born.unwrap_or(now)).max(0.0) as f32;
+        let look = (pos, elapsed, at);
         let rect = page_popup(ctx, Id::new("page-ai-menu"), look, t, |ui| {
             close = match step.clone() {
                 Step::Tasks => self.tasks(ui, ledger, &m, ai, &mut step, out),
@@ -550,8 +547,6 @@ fn popup(ctx: &Context, id: Id, at: egui::Pos2, t: &Tokens, add: impl FnOnce(&mu
     rect
 }
 
-/// Seconds the page's menu takes to come in.
-const APPEAR: f64 = 0.16;
 /// Room kept between the menu, its word and the window's edges.
 const GAP: f32 = 6.0;
 const EDGE: f32 = 8.0;
@@ -595,22 +590,19 @@ fn place(
     (pos2(x.max(room.left() + EDGE), y), true)
 }
 
-/// The page's menu at `pos`, fading and sliding in as `k` goes to 1.
+/// The page's menu at `pos`, opening out of the corner it was asked at.
 fn page_popup(
     ctx: &Context,
     id: Id,
-    (pos, k, below): (Pos2, f32, bool),
+    (pos, elapsed, at): (Pos2, f32, Pos2),
     t: &Tokens,
     add: impl FnOnce(&mut Ui),
 ) -> Rect {
-    let ease = crate::motion::ease_out(k);
-    let rise = (1.0 - ease) * 6.0 * if below { -1.0 } else { 1.0 };
-    let rect = z_order::area(ctx, Tier::PageCard, id)
-        .fixed_pos(pos + vec2(0.0, rise))
+    let shown = z_order::area(ctx, Tier::PageCard, id)
+        .fixed_pos(pos)
         // Placed by hand: egui's own keeping-in would fight it.
         .constrain(false)
         .show(ctx, |ui| {
-            ui.multiply_opacity(ease);
             Frame::menu(ui.style())
                 .fill(t.paper)
                 .stroke(Stroke::new(1.0, t.line))
@@ -621,9 +613,12 @@ fn page_popup(
                     add(ui);
                     shared::close_on_key(ui);
                 });
-        })
-        .response
-        .rect;
+        });
+    let rect = shown.response.rect;
+    // The same opening every menu gets, out of the corner it was asked at.
+    let anchor = Rect::from_pos(at);
+    let pivot = shared::popup::pivot(rect, Some(anchor));
+    shared::popup::bloom(ctx, id, shown.response.layer_id, rect, pivot, elapsed);
     // A menu summoned here: toasts give it the room.
     crate::toast::keep_clear(ctx, rect);
     rect

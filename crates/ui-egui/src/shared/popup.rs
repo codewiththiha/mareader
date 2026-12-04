@@ -18,8 +18,8 @@ const GHOST: &str = "popup-ghost";
 /// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
 
-/// A popup's last painted shapes, replayed shrinking on close.
-#[derive(Clone, Default)]
+/// A popup's last painted shapes, replayed shutting on close.
+#[derive(Clone)]
 struct Ghost {
     shapes: PaintList,
     /// The resting box, whose far corner the bloom pulls into place.
@@ -28,6 +28,18 @@ struct Ghost {
     closed_at: Option<f64>,
     /// The entrance seconds the close unwinds from.
     from: f32,
+}
+
+impl Default for Ghost {
+    fn default() -> Self {
+        Self {
+            shapes: PaintList::default(),
+            menu: Rect::ZERO,
+            pivot: Pos2::ZERO,
+            closed_at: None,
+            from: 0.0,
+        }
+    }
 }
 
 /// Shows `popup`, blooming it in and shrinking it back out on close.
@@ -274,14 +286,7 @@ fn outro(ctx: &Context, id: Id, from: f32) {
 ///
 /// The card opens out of `pivot` and the contents are revealed inside it at
 /// their resting size, so text is never squashed on the way in.
-fn paint_ghost(
-    ctx: &Context,
-    id: Id,
-    shapes: &PaintList,
-    menu: Rect,
-    pivot: Pos2,
-    frame: Frame,
-) {
+fn paint_ghost(ctx: &Context, id: Id, shapes: &PaintList, menu: Rect, pivot: Pos2, frame: Frame) {
     let mut painter = ctx.layer_painter(ghost_layer(id));
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
@@ -522,8 +527,14 @@ mod tests {
         });
         assert!(ghost(&ctx, first).is_none(), "the exit was cut");
         assert!(!Popup::is_id_open(&ctx, first), "the first menu shut");
-        assert!(taken_over(&ctx, first, Id::new(STACK)), "the second holds the floor");
-        assert!(!taken_over(&ctx, second, Id::new(STACK)), "the holder is not cut short");
+        assert!(
+            taken_over(&ctx, first, Id::new(STACK)),
+            "the second holds the floor"
+        );
+        assert!(
+            !taken_over(&ctx, second, Id::new(STACK)),
+            "the holder is not cut short"
+        );
         at(&ctx, 0.4, || closed(&ctx, first, Some(Id::new(STACK))));
         assert!(ghost(&ctx, first).is_none(), "no ghost ever comes back");
     }
@@ -594,7 +605,10 @@ mod tests {
         let half = box_at(0.5);
         assert_eq!(half.min, menu().min, "the corner never moves");
         assert!((half.width() - menu().width() * 0.5).abs() < 1e-3);
-        assert!((half.max - menu().center()).length() < 1e-3, "far corner pulled");
+        assert!(
+            (half.max - menu().center()).length() < 1e-3,
+            "far corner pulled"
+        );
         assert_eq!(box_at(1.0), menu(), "whole at rest");
         // A menu that flipped above opens downward from its bottom edge.
         let flipped = opened_box(menu(), menu().right_bottom(), 0.5);
