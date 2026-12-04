@@ -67,6 +67,7 @@ fn main() -> Result<(), String> {
     let mut film = 0usize;
     let mut film_click = None;
     let mut film_hover = None;
+    let mut film_cmd = None;
     let mut film_activity = false;
     for kv in args {
         let (k, v) = kv
@@ -344,6 +345,7 @@ fn main() -> Result<(), String> {
             "film" => film = v.parse().map_err(|_| "film=frames")?,
             "film_click" => film_click = Some(v.replace('_', " ")),
             "film_hover" => film_hover = Some(v.replace('_', " ")),
+            "film_cmd" => film_cmd = Some(v.to_owned()),
             "film_activity" => film_activity = v == "true",
             _ => app.set_option(k, v)?,
         }
@@ -624,6 +626,10 @@ fn main() -> Result<(), String> {
     }
     finish.press(&mut harness)?;
     if film > 0 {
+        if let Some(key) = &film_cmd {
+            harness.state_mut().set_option(key, "true")?;
+            harness.run_steps(1);
+        }
         return capture_film(
             &mut harness,
             &finish,
