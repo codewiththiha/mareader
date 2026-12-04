@@ -624,7 +624,15 @@ fn main() -> Result<(), String> {
     }
     finish.press(&mut harness)?;
     if film > 0 {
-        return capture_film(&mut harness, &finish, &out, film, film_click, film_hover, film_activity);
+        return capture_film(
+            &mut harness,
+            &finish,
+            &out,
+            film,
+            film_click,
+            film_hover,
+            film_activity,
+        );
     }
     let image = finish.touch(harness.render()?);
     image.save(&out).map_err(|e| e.to_string())?;
