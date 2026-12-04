@@ -480,7 +480,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         .align_alternatives(&[])
         .gap(0.0)
         .frame(frame);
-    shared::popup::show_skip_on_stack(popup, |ui| {
+    shared::popup::show_title_menu(popup, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
             BarPage::Library(_) | BarPage::Dictionary(_) | BarPage::Space => None,

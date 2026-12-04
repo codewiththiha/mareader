@@ -43,7 +43,7 @@ pub(super) fn show(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) 
         .align(egui::RectAlign::BOTTOM_END)
         .gap(6.0)
         .width(MENU_W);
-    shared::popup::show_skip_on_stack(popup, |ui| {
+    shared::popup::show_title_menu(popup, |ui| {
         ui.set_width(MENU_W);
         ui.spacing_mut().item_spacing.y = 2.0;
         view_menu::pin_row(ui, bar.pinned, out);

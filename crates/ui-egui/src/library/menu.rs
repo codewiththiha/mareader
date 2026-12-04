@@ -37,7 +37,7 @@ pub fn button(
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
         .width(WIDTH);
-    shared::popup::show_skip_on_stack(popup, |ui| {
+    shared::popup::show_title_menu(popup, |ui| {
         shared::menu_style(ui, WIDTH);
         // Every change shows at once; the menu stays open to chain them.
         let mut next = *view;

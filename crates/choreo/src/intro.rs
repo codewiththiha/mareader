@@ -93,10 +93,10 @@ impl IntroSpec {
         arrival: Arrival::Scale,
     };
 
-    /// A popup menu opening out of the corner it opens against: the box
+    /// A title-bar menu opening out of the corner it opens against: the box
     /// pulls its far corner into place, quick to arrive, gentle to land.
     pub const MENU: Self = Self {
-        duration: 0.16,
+        duration: 0.12,
         stagger: 0.0,
         distance: 0.0,
         from_scale: 1.0,
@@ -104,6 +104,19 @@ impl IntroSpec {
         curves: Curves::INHERIT,
         fade_lead: 1.6,
         arrival: Arrival::Expand,
+    };
+
+    /// An ordinary popup blooming from its trigger corner: the whole card
+    /// scales up together, quick to arrive, gentle to land.
+    pub const POPUP: Self = Self {
+        duration: 0.14,
+        stagger: 0.0,
+        distance: 0.0,
+        from_scale: 0.70,
+        ease: Ease::Out,
+        curves: Curves::INHERIT,
+        fade_lead: 1.6,
+        arrival: Arrival::Scale,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -335,6 +348,26 @@ mod tests {
         }
         let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
         assert!(early.sweep > 0.25, "ease-out leads: {early:?}");
+    }
+
+    #[test]
+    fn the_two_popup_modes_differ_only_in_what_grows() {
+        let title = IntroSpec::MENU;
+        let plain = IntroSpec::POPUP;
+        assert_eq!(title.arrival, Arrival::Expand);
+        assert_eq!(plain.arrival, Arrival::Scale);
+        assert_eq!(title.ease, plain.ease, "one feel, two modes");
+        assert_eq!(title.fade_lead, plain.fade_lead);
+        assert!(
+            title.duration <= plain.duration,
+            "the title box is quickest"
+        );
+        let (t, _) = intro_frame(title.duration * 0.5, 0, title);
+        let (p, _) = intro_frame(plain.duration * 0.5, 0, plain);
+        assert_eq!(t.scale, [1.0, 1.0], "the title contents never scale");
+        assert!(t.sweep < 1.0, "its box is still opening");
+        assert!(p.scale[0] < 1.0, "the plain card scales up");
+        assert_eq!(p.sweep, 1.0, "with no box to open");
     }
 
     #[test]
