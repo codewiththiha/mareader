@@ -28,6 +28,8 @@ pub struct ControlArgs {
     pub script: Option<PathBuf>,
     pub wait_frames: u32,
     pub mock_update: Option<MockUpdateArgs>,
+    /// Unlocks the Debug animation tab; only debug builds honour it.
+    pub debug_animation: bool,
 }
 
 impl Default for ControlArgs {
@@ -39,6 +41,7 @@ impl Default for ControlArgs {
             script: None,
             wait_frames: 10,
             mock_update: None,
+            debug_animation: false,
         }
     }
 }
@@ -88,6 +91,8 @@ where
             cfg.wait_frames = raw
                 .parse::<u32>()
                 .map_err(|_| format!("invalid --wait-frames {raw:?}"))?;
+        } else if text == "--debug-animation" {
+            cfg.debug_animation = true;
         } else if mock_update::parse_flag(&mut cfg.mock_update, text, &mut iter)? {
             continue;
         } else {
@@ -396,6 +401,17 @@ mod tests {
         assert_eq!(mock.platform, Some(UpdatePlatform::Mac));
         assert_eq!(mock.mode, Some(MockMode::Notify));
         assert_eq!(mock.file, Some(PathBuf::from("/tmp/notes.md")));
+    }
+
+    #[test]
+    fn parse_args_unlocks_animation_debug_without_isolating() {
+        let raw = ["--debug-animation", "book.pdf"]
+            .into_iter()
+            .map(OsString::from);
+        let (cfg, files) = parse_args(raw).expect("valid args");
+        assert!(cfg.debug_animation, "the flag is read");
+        assert!(!cfg.isolated(), "tuning rides a normal window");
+        assert_eq!(files, vec![PathBuf::from("book.pdf")]);
     }
 
     #[test]

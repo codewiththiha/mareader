@@ -101,6 +101,11 @@ impl PageAiUi {
         let anchor = anchor.flatten();
         let (menus, bubble) = (self.menu.clone(), self.bubble_menu);
         self.menu_rect = menus.map(|m| self.page_menu(ctx, ledger, m, anchor, (ai, &t), out));
+        // Once it stops showing, the context menu fades away in place.
+        if self.menu_rect.is_none() {
+            let group = crate::shared::popup_tuning::Group::Context;
+            shared::popup::fade_hand(ctx, Id::new("page-ai-menu"), group);
+        }
         self.bubble_rect = bubble.map(|m| self.bubble_menu(ctx, (ledger, main), m, &t, out));
     }
 
@@ -618,7 +623,16 @@ fn page_popup(
     // The same opening every menu gets, out of the corner it was asked at.
     let anchor = Rect::from_pos(at);
     let pivot = shared::popup::pivot(rect, Some(anchor));
-    shared::popup::bloom(ctx, id, shown.response.layer_id, rect, pivot, elapsed);
+    let group = crate::shared::popup_tuning::Group::Context;
+    shared::popup::bloom(
+        ctx,
+        id,
+        shown.response.layer_id,
+        rect,
+        pivot,
+        elapsed,
+        group,
+    );
     // A menu summoned here: toasts give it the room.
     crate::toast::keep_clear(ctx, rect);
     rect

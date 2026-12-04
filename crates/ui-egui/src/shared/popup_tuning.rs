@@ -1,0 +1,200 @@
+//! Debug-only live tuning of popup motion, split by menu family.
+//!
+//! Compiled out of release builds. In debug builds the `--debug-animation`
+//! flag unlocks it, and the Debug settings tab edits these values live.
+
+use egui::Context;
+#[cfg(debug_assertions)]
+use egui::Id;
+use mareader_choreo::{Fade, IntroSpec};
+
+/// Which family of popups a tuning applies to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// Menus hanging off the title bar.
+    TitleBar,
+    /// Right-click context menus, as the page menu.
+    Context,
+    /// Every other popup: pickers, popovers, library menus.
+    Other,
+}
+
+impl Group {
+    /// Every family, in the order the tab shows them.
+    #[cfg(debug_assertions)]
+    pub const ALL: [Group; 3] = [Group::TitleBar, Group::Context, Group::Other];
+
+    /// The tab's heading for this family.
+    #[cfg(debug_assertions)]
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::TitleBar => "Title-bar menus",
+            Group::Context => "Context menus",
+            Group::Other => "Other popups",
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    fn key(self) -> Id {
+        match self {
+            Group::TitleBar => Id::new("popup-tuning-title-bar"),
+            Group::Context => Id::new("popup-tuning-context"),
+            Group::Other => Id::new("popup-tuning-other"),
+        }
+    }
+}
+
+/// A family's live entrance and exit settings.
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    /// How the popup arrives.
+    pub intro: IntroSpec,
+    /// How it fades away.
+    pub fade: Fade,
+}
+
+#[cfg(debug_assertions)]
+impl Tuning {
+    /// The shipped preset a family starts from.
+    pub fn preset(_group: Group) -> Self {
+        Tuning {
+            intro: IntroSpec::POPUP,
+            fade: Fade::default(),
+        }
+    }
+}
+
+/// The shipped preset, so the temp store can drop an override.
+#[cfg(debug_assertions)]
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning::preset(Group::Other)
+    }
+}
+
+#[cfg(debug_assertions)]
+static UNLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Unlocks the Debug tab for this run; a no-op in release builds.
+pub fn unlock() {
+    #[cfg(debug_assertions)]
+    UNLOCKED.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the `--debug-animation` flag unlocked tuning this run.
+#[cfg(debug_assertions)]
+pub fn unlocked() -> bool {
+    UNLOCKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The live override for a family, if one has been set.
+#[cfg(debug_assertions)]
+pub fn get(ctx: &Context, group: Group) -> Option<Tuning> {
+    ctx.data(|d| d.get_temp::<Tuning>(group.key()))
+}
+
+/// Stores a live override for a family.
+#[cfg(debug_assertions)]
+pub fn set(ctx: &Context, group: Group, tuning: Tuning) {
+    ctx.data_mut(|d| d.insert_temp(group.key(), tuning));
+}
+
+/// Drops a family's override, back to its preset.
+#[cfg(debug_assertions)]
+pub fn clear(ctx: &Context, group: Group) {
+    ctx.data_mut(|d| d.remove_temp::<Tuning>(group.key()));
+}
+
+/// The entrance a family uses: its override when unlocked, else the preset.
+pub fn intro(ctx: &Context, group: Group, default: IntroSpec) -> IntroSpec {
+    #[cfg(debug_assertions)]
+    if unlocked()
+        && let Some(t) = get(ctx, group)
+    {
+        return t.intro;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = (ctx, group);
+    default
+}
+
+/// The fade a family uses: its override when unlocked, else the preset.
+pub fn fade(ctx: &Context, group: Group, default: Fade) -> Fade {
+    #[cfg(debug_assertions)]
+    if unlocked()
+        && let Some(t) = get(ctx, group)
+    {
+        return t.fade;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = (ctx, group);
+    default
+}
+
+/// A family's values as Rust preset code, to paste back into a preset.
+#[cfg(debug_assertions)]
+pub fn export(group: Group, t: Tuning) -> String {
+    let i = t.intro;
+    format!(
+        "// {}\nIntroSpec {{\n    duration: {:.3},\n    stagger: {:.3},\n    distance: {:.2},\n    from_scale: {:.3},\n    ease: Ease::{:?},\n    curves: Curves::INHERIT,\n    fade_lead: {:.2},\n    arrival: Arrival::{:?},\n}}\nFade {{ duration: {:.3}, ease: Ease::{:?} }}\n",
+        group.label(),
+        i.duration,
+        i.stagger,
+        i.distance,
+        i.from_scale,
+        i.ease,
+        i.fade_lead,
+        i.arrival,
+        t.fade.duration,
+        t.fade.ease,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn presets_start_from_the_shipped_popup_and_fade() {
+        for group in Group::ALL {
+            let t = Tuning::preset(group);
+            assert_eq!(t.intro, IntroSpec::POPUP, "{group:?} intro");
+            assert_eq!(t.fade, Fade::default(), "{group:?} fade");
+        }
+    }
+
+    #[test]
+    fn the_three_families_are_distinct() {
+        assert_eq!(Group::ALL.len(), 3, "title-bar, context, other");
+        let labels: Vec<_> = Group::ALL.iter().map(|g| g.label()).collect();
+        assert_eq!(labels[0], "Title-bar menus");
+        assert_eq!(labels[1], "Context menus");
+        assert_eq!(labels[2], "Other popups");
+    }
+
+    #[test]
+    fn an_override_round_trips_and_clears() {
+        let ctx = Context::default();
+        let group = Group::TitleBar;
+        assert!(get(&ctx, group).is_none(), "nothing set yet");
+        let mut t = Tuning::preset(group);
+        t.intro.duration = 0.4;
+        set(&ctx, group, t);
+        assert_eq!(get(&ctx, group), Some(t), "the override is kept");
+        assert!(get(&ctx, Group::Context).is_none(), "families are separate");
+        assert!(get(&ctx, Group::Other).is_none(), "families are separate");
+        clear(&ctx, group);
+        assert!(get(&ctx, group).is_none(), "clear drops it");
+    }
+
+    #[test]
+    fn export_reads_back_as_preset_code() {
+        let t = Tuning::preset(Group::Context);
+        let text = export(Group::Context, t);
+        assert!(text.contains("Context menus"), "it names the family");
+        assert!(text.contains("ease: Ease::Out"), "the curve is Rust code");
+        assert!(text.contains("arrival: Arrival::Scale"), "the mode too");
+        assert!(text.contains("from_scale: 0.350"), "numbers are shown");
+    }
+}

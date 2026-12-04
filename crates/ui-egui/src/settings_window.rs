@@ -16,6 +16,8 @@ use crate::ui_command::{Commands, Sent, UiCommand};
 use mareader_engine::command::Command;
 #[cfg(not(target_arch = "wasm32"))]
 mod ai;
+#[cfg(debug_assertions)]
+mod debug;
 mod dictionary;
 pub use dictionary::{ALL_LANGUAGES, DOWNLOADED_LANGUAGES, ELSEWHERE, MORE_LANGUAGES};
 mod downloads;
@@ -124,6 +126,11 @@ impl SettingsWindow {
 
     /// Whether the sidebar names `tab` this time.
     fn lists(&self, tab: Tab) -> bool {
+        // The Debug tab shows only once `--debug-animation` unlocked it.
+        #[cfg(debug_assertions)]
+        if tab == Tab::Debug {
+            return crate::shared::popup_tuning::unlocked() && tab.available();
+        }
         let study = tab != Tab::Study || !self.no_study;
         tab.available() && (!self.limited || tab.beyond_books()) && study
     }
@@ -239,6 +246,15 @@ impl SettingsWindow {
         let shown = self.tab();
         let mut group = None;
         let tabs: Vec<Tab> = Tab::ALL.into_iter().filter(|&t| self.lists(t)).collect();
+        // The Debug tab joins the App group last, only when unlocked.
+        #[cfg(debug_assertions)]
+        let tabs = {
+            let mut tabs = tabs;
+            if self.lists(Tab::Debug) {
+                tabs.push(Tab::Debug);
+            }
+            tabs
+        };
         for tab in tabs {
             if group != Some(tab.group()) {
                 ui.add_space(if group.is_some() { 14.0 } else { 6.0 });
@@ -371,6 +387,8 @@ fn tab_body(
         Tab::Ai | Tab::Skills | Tab::Models => pending(ui, "AI answers need the desktop app."),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
+        #[cfg(debug_assertions)]
+        Tab::Debug => debug::tab(ui),
     }
     let _ = live.ai;
 }
