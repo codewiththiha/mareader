@@ -16,6 +16,7 @@ use super::edges::Resize;
 use super::orb::show_orb;
 use super::{APPEAR, GLIDE, HIDDEN, MORPH, ReadAloudUi, Shape, Stage, Tint, ask, card, control};
 use super::{ease_out, edges};
+use crate::shared::engine;
 
 /// Per-frame animated morph, anchor, and colour state for the player bar.
 pub(super) struct Motion {
@@ -120,10 +121,10 @@ fn advance_motion(
     }
     shape.card = wanted && fits;
     let morph = motion::secs(ctx, MORPH);
-    let card_k = ctx.animate_bool_with_time(Id::new("read-aloud-card"), shape.card, morph);
+    let card_k = engine::follow_linear(ctx, Id::new("read-aloud-card"), f32::from(shape.card), morph);
     let k = crate::motion::smoothstep(card_k);
     let full = style == Look::Full && roomy;
-    let full_k = ctx.animate_bool_with_time(Id::new("read-aloud-full"), full, morph);
+    let full_k = engine::follow_linear(ctx, Id::new("read-aloud-full"), f32::from(full), morph);
     let f = crate::motion::smoothstep(full_k);
     let shown = advance_appear(ctx, shape, now);
     let at = advance_anchor(ctx, shape, pane, room, stage.reader, now);
@@ -376,7 +377,7 @@ fn show_ask_prompt(
         shape.asked = view.ask;
     }
     let ease = motion::secs(ctx, 0.18);
-    let asking = ctx.animate_bool_with_time(Id::new("read-aloud-asking"), view.ask.is_some(), ease);
+    let asking = engine::follow_linear(ctx, Id::new("read-aloud-asking"), f32::from(view.ask.is_some()), ease);
     if !place.parked
         && let (Some(part), true) = (shape.asked, asking > 0.0)
     {

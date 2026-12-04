@@ -9,6 +9,7 @@ use super::bar::{Motion, Placement};
 use super::control::Fit;
 use super::orb::orb_rect;
 use super::{Shape, Stage, card, control};
+use crate::shared::engine;
 
 /// Computes the bar rect after toast dodging and bottom-only parking.
 pub(super) fn place_bar(
@@ -44,7 +45,7 @@ pub(super) fn place_bar(
         shape.dodge_toast = Some(min_width.min(clear));
     }
     let dodging = toasts_in_way.is_some();
-    let dodge_k = ctx.animate_bool_with_time(Id::new("read-aloud-toast-dodge"), dodging, m.morph);
+    let dodge_k = engine::follow_linear(ctx, Id::new("read-aloud-toast-dodge"), f32::from(dodging), m.morph);
     if let Some(dodged) = shape.dodge_toast {
         width = card::lerp(width, dodged, crate::motion::smoothstep(dodge_k));
         rect = Rect::from_min_size(
@@ -114,7 +115,7 @@ fn resolve_obstruction(
     let obstructed = obstacle.is_some();
     let orb = obstructed && stage.parking == mareader_settings::EdgeParking::Tab;
     let parking = obstructed && stage.parking == mareader_settings::EdgeParking::Sliver;
-    let orb_k = ctx.animate_bool_with_time(Id::new("read-aloud-orb-move"), orb, m.morph);
+    let orb_k = engine::follow_linear(ctx, Id::new("read-aloud-orb-move"), f32::from(orb), m.morph);
     if orb && let Some(foe) = obstacle {
         shape.orb_target = Some(orb_rect(m.room, foe, stage.toasts));
     }
@@ -129,7 +130,7 @@ fn resolve_obstruction(
         0.0
     };
     let dropped =
-        ctx.animate_value_with_time(Id::new("read-aloud-under-drop"), drop_target, m.morph);
+        engine::follow_linear(ctx, Id::new("read-aloud-under-drop"), drop_target, m.morph);
     rect = rect.translate(egui::vec2(0.0, dropped.max(0.0)));
     let park_stage = m.room;
     if shape.parked.is_none() && parking {

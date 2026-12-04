@@ -205,17 +205,21 @@ const GLIDE: Glide = Glide {
 /// The value never jumps: it continues from where it is and the curve
 /// restarts towards the new place.
 pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, GLIDE)
+    follow_with(ctx, id, target, secs, Ease::Out)
 }
 
 /// A value that moves towards `target` at a steady rate, retargetable.
 ///
 /// The plain linear envelope: what a bool fade wants, with no curve.
 pub fn follow_linear(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    let glide = Glide {
-        ease: Ease::Linear,
-        ..GLIDE
-    };
+    follow_with(ctx, id, target, secs, Ease::Linear)
+}
+
+/// A value that glides towards `target` on a chosen curve, retargetable.
+///
+/// The curve flips on the way back, as a closing envelope wants.
+pub fn follow_with(ctx: &Context, id: Id, target: f32, secs: f32, ease: Ease) -> f32 {
+    let glide = Glide { ease, ..GLIDE };
     step(ctx, id, target, secs, glide)
 }
 
