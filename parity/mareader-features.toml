@@ -1826,6 +1826,22 @@ evidence = [
 notes = "The living grid's conflict-driven card reflow (the hole a carry opens, a stack forming, a shelf opening) rides mareader_choreo::Spring<2>, a pure critically-damped velocity integrator at L0; the grid keeps its own tuning (omega 30) and per-frame tracking while the engine owns the maths. Behaviour is identical to the former hand-rolled spring and the existing grid tests are unchanged"
 
 [[feature]]
+id = "motion.idle-wave"
+title = "Idle and glow periodic motion ride one general Wave oscillator and reveal curve"
+area = "K"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+ui_only = true
+evidence = [
+    "crates/choreo/src/curves.rs::a_wave_oscillates_about_its_bias_and_returns_each_cycle",
+    "crates/choreo/src/curves.rs::a_reveal_eases_from_zero_to_one_and_snaps_when_timeless",
+    "crates/choreo/src/idle.rs::a_pulse_fades_between_floor_and_full_without_scaling",
+    "crates/ui-egui/src/glow.rs::reduced_motion_holds_the_flare_and_snaps_focus_and_close",
+]
+notes = "The engine's general Wave (amp/rate/phase/bias, sine or cosine) is the shared building block of periodic motion: Idle::Breath and Idle::Pulse were refactored onto it, and the AI glow's travelling head, colour wander and breath now ride it instead of hand-rolled trig. entrance() routes through the general reveal curve (an Ease over the elapsed fraction). One implementation of the oscillator maths serves idle, glow and reveals alike; behaviour preserved and tests unchanged"
+
+[[feature]]
 id = "motion.master"
 title = "Animations master switch: off skips the in-between frames, never the end state"
 area = "K"

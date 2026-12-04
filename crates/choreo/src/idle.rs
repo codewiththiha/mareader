@@ -4,6 +4,7 @@
 
 use std::f32::consts::{GOLDEN_RATIO, SQRT_2, TAU};
 
+use crate::curves::Wave;
 use crate::frame::Frame;
 
 /// The reach and rate of an idle drift.
@@ -109,8 +110,14 @@ impl Idle {
             }
             Idle::Breath { amp, secs } => {
                 let period = if secs > 0.0 { secs } else { 1.0 };
-                let phase = TAU * (now as f32 / period as f32);
-                let scale = 1.0 + amp * phase.sin();
+                let scale = Wave {
+                    amp,
+                    rate_hz: 1.0 / period,
+                    phase: 0.0,
+                    bias: 1.0,
+                    cosine: false,
+                }
+                .at(now);
                 Frame {
                     scale: [scale, scale],
                     ..Frame::IDENTITY
@@ -118,10 +125,16 @@ impl Idle {
             }
             Idle::Pulse { floor, secs } => {
                 let period = if secs > 0.0 { secs } else { 1.0 };
-                let phase = (now / period).rem_euclid(1.0) as f32;
-                let lift = 0.5 - 0.5 * (phase * TAU).cos();
+                let opacity = Wave {
+                    amp: -(1.0 - floor) / 2.0,
+                    rate_hz: 1.0 / period,
+                    phase: 0.0,
+                    bias: (floor + 1.0) / 2.0,
+                    cosine: true,
+                }
+                .at(now);
                 Frame {
-                    opacity: floor + (1.0 - floor) * lift,
+                    opacity,
                     ..Frame::IDENTITY
                 }
             }

@@ -7,6 +7,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use egui::{Color32, Context, Id, Painter, Pos2, Rect, Shape, Vec2, pos2};
 
 use mareader_appearance::GlowPalette;
+use mareader_choreo::Wave;
 
 use crate::motion;
 use crate::shared::engine;
@@ -252,13 +253,20 @@ fn look_at(ctx: &Context, tokens: &Tokens, glow: Glow, length: f32, travel_time:
     let lap = (length / PACE).clamp(LAP.0, LAP.1);
     let t = ctx.input(|i| i.time);
     let phase = (travel_time / f64::from(lap)).rem_euclid(1.0) as f32;
-    let breath = (TAU * (t / BREATH).rem_euclid(1.0) as f32).cos();
+    let breath = Wave {
+        amp: 0.25,
+        rate_hz: 1.0 / BREATH,
+        phase: 0.0,
+        bias: 0.75,
+        cosine: true,
+    }
+    .at(t);
     let light = Light::new(&tokens.glow);
     match motion::reduced(ctx) {
         true => Look {
             head: 0.125,
             drift: 0.0,
-            strength: glow.strength * (0.75 + 0.25 * breath),
+            strength: glow.strength * breath,
             ..Look::new(light, glow)
         },
         false => Look {
@@ -282,12 +290,29 @@ fn wake(ctx: &Context, length: f32) {
 
 /// The arc's middle at `phase` of its lap, quick then slow.
 fn head(phase: f32) -> f32 {
-    phase + EASE * (TAU * phase).sin() / TAU
+    let sway = Wave {
+        amp: 1.0,
+        rate_hz: 1.0,
+        phase: 0.0,
+        bias: 0.0,
+        cosine: false,
+    }
+    .at(f64::from(phase));
+    phase + EASE * sway / TAU
 }
 
 /// How far the colours have wandered by `t`, in turns of the palette.
 fn drift(t: f64) -> f32 {
-    (t * 0.04).rem_euclid(1.0) as f32 + 0.05 * (t * 0.6).sin() as f32
+    let turn = (t * 0.04).rem_euclid(1.0) as f32;
+    let wobble = Wave {
+        amp: 0.05,
+        rate_hz: 0.6 / f64::from(TAU),
+        phase: 0.0,
+        bias: 0.0,
+        cosine: false,
+    }
+    .at(t);
+    turn + wobble
 }
 
 /// The colour `share` of the way round a short glow now, as a pane's

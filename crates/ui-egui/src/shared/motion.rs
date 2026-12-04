@@ -110,21 +110,17 @@ pub fn reduced(ctx: &Context) -> bool {
 /// How far a view has opened, eased; 1 once settled.
 pub fn entrance(ctx: &Context, opened: f64, now: f64, enter: f32) -> f32 {
     let span = secs(ctx, enter);
-    if span <= 0.0 {
-        return 1.0;
-    }
-    let x = ((now - opened) as f32 / span).clamp(0.0, 1.0);
-    if x < 1.0 {
+    let risen = mareader_choreo::reveal(now - opened, span, mareader_choreo::Ease::Out);
+    if risen < 1.0 {
         ctx.request_repaint();
     }
-    ease_out(x)
+    risen
 }
 
 /// Glides toward `target` with cubic ease-out; snaps when motion is off.
 ///
-/// The engine's follower carries the move, so it can be retargeted without
-/// the value jumping. A subject that has not been drawn for a couple of
-/// passes is new, so it starts at the target rather than sliding in.
+/// The engine's follower retargets without a jump. A subject unseen for a
+/// couple of passes is new, so it starts at the target rather than sliding in.
 pub fn slide(ctx: &Context, id: egui::Id, target: f32, dur: f32) -> f32 {
     crate::shared::engine::slide(ctx, id, target, dur)
 }
