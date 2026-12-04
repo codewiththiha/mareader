@@ -2,6 +2,7 @@
 
 use egui::{Context, Id, Rect, Vec2, pos2, vec2};
 use mareader_settings::WINDOW_MIN;
+use crate::shared::engine;
 
 /// Its size on first opening.
 pub(super) const START: Vec2 = vec2(380.0, 520.0);
@@ -25,7 +26,7 @@ impl Morph {
     pub(super) fn new(ctx: &Context, rect: Rect, folded: bool, stage: Rect, short: bool) -> Self {
         let secs = crate::motion::secs(ctx, FOLD);
         let id = Id::new("dict-window-fold");
-        let fold = ctx.animate_bool_with_time(id, folded, secs);
+        let fold = engine::follow_linear(ctx, id, f32::from(folded), secs);
         // Each end is kept as last seen, so the turn starts where it was.
         let kept = |which: &str| ctx.data(|d| d.get_temp::<Rect>(id.with(which)));
         let (open, pill) = match folded {

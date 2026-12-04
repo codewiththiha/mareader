@@ -11,6 +11,7 @@ use mareader_settings::DictionarySettings;
 use super::pickers::{Shelf, languages_row, pack_box};
 use super::{Voice, entry, look};
 use crate::icons::Icon;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::{shaped, shared};
@@ -696,9 +697,7 @@ fn row(ui: &mut Ui, e: &Entry, i: usize, on: bool, t: &Tokens) -> Response {
         });
     let rect = inner.response.rect;
     let resp = ui.interact(rect, ui.id().with(("dict-row", i)), Sense::click());
-    let lift = ui
-        .ctx()
-        .animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+    let lift = engine::follow_linear(ui.ctx(), resp.id, f32::from(resp.hovered()), 0.1);
     let fill = match on {
         true => t.selected,
         false => t.hover.gamma_multiply(lift),

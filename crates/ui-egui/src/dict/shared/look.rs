@@ -4,6 +4,7 @@ use super::super::Voice;
 use crate::icons::Icon;
 use crate::read_aloud::{SAY, STOP_SAYING};
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use egui::text::{LayoutJob, TextWrapping};
@@ -61,7 +62,7 @@ pub fn say(
     let t = Tokens::get(ui.ctx());
     let saying = voice.saying.as_deref() == Some(word);
     let (rect, r) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
-    let how = ui.ctx().animate_bool_with_time(r.id, saying, 0.15);
+    let how = engine::follow_linear(ui.ctx(), r.id, f32::from(saying), 0.15);
     let hover = r.hovered() as u8 as f32;
     let soft = t.accent_soft.lerp_to_gamma(t.accent, 0.12 * hover);
     let fill = soft.lerp_to_gamma(t.accent, how);
@@ -105,7 +106,7 @@ pub fn offer(ui: &mut Ui, offer: Offer, out: &mut Commands) {
     let text = format!("Get {a} {name} voice to hear these");
     let size = vec2(ui.available_width(), 34.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(r.id, r.hovered(), 0.12);
+    let hover = engine::follow_linear(ui.ctx(), r.id, f32::from(r.hovered()), 0.12);
     let fill = t.accent_soft.lerp_to_gamma(t.accent, 0.10 * hover);
     let painter = ui.painter();
     painter.rect_filled(rect, t.radius_lg, fill.gamma_multiply(0.7));
@@ -145,7 +146,7 @@ pub fn offer(ui: &mut Ui, offer: Offer, out: &mut Commands) {
 pub fn icon(ui: &mut Ui, icon: Icon, label: &str, size: Vec2) -> Response {
     let t = Tokens::get(ui.ctx());
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let lit = ui.ctx().animate_bool_with_time(r.id, r.hovered(), 0.1);
+    let lit = engine::follow_linear(ui.ctx(), r.id, f32::from(r.hovered()), 0.1);
     if lit > 0.0 {
         let spot = Rect::from_center_size(rect.center(), Vec2::splat(size.min_elem()));
         ui.painter()

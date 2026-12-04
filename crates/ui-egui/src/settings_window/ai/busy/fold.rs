@@ -5,6 +5,7 @@ use egui::{CursorIcon, Id, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 
 use super::super::super::ROW_H;
 use crate::fold;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 
 /// The section's title.
@@ -56,7 +57,12 @@ pub(super) fn title(ui: &mut Ui, n: usize, help: &[(&str, &str)]) -> f32 {
     ui.scope_builder(UiBuilder::new().max_rect(dot), |ui| {
         crate::help_dot::show(ui, NAME, help);
     });
-    let how = ui.ctx().animate_bool_responsive(key(), open);
+    let how = engine::follow(
+        ui.ctx(),
+        key(),
+        f32::from(open),
+        ui.ctx().global_style().animation_time,
+    );
     fold::paint_chevron_turn(ui, pos2(rect.right() - 12.0, y), how, ink);
     fold::pill(ui, n, rect.right() - 24.0, y);
     ui.add_space(6.0);

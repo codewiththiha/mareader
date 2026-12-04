@@ -8,6 +8,7 @@ use super::{
 };
 use crate::icons::Icon;
 use crate::platform::Platform;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::{keymap, shared};
@@ -539,7 +540,12 @@ fn reading(ui: &mut Ui, s: &mut ReadAloudSettings, tip: &str) {
 fn skip_row(ui: &mut Ui, label: &str, hint: &str, skip: &mut Skip) {
     switch_row(ui, label, hint, &mut skip.on);
     let id = ui.id().with(("skip how", label));
-    let open = ui.ctx().animate_bool_responsive(id, skip.on);
+    let open = engine::follow(
+        ui.ctx(),
+        id,
+        f32::from(skip.on),
+        ui.ctx().global_style().animation_time,
+    );
     if open <= 0.0 {
         return;
     }

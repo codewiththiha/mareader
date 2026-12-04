@@ -9,6 +9,7 @@ use super::super::{ROW_H, divider, group, row, section_help};
 use super::PICK_W;
 use crate::icons::Icon;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::z_order::{self, Tier};
 
@@ -236,9 +237,7 @@ fn item(
     let kind = egui::WidgetType::Other;
     r.widget_info(|| egui::WidgetInfo::labeled(kind, true, &spoken));
     let place = carry.map_or(i, |c| c.place(i));
-    let slot = ui
-        .ctx()
-        .animate_value_with_time(id.with("slot"), place as f32, 0.12);
+    let slot = engine::follow_linear(ui.ctx(), id.with("slot"), place as f32, 0.12);
     let shown = rect.translate(vec2(0.0, (slot - i as f32) * PITCH));
     if carry.is_some_and(|c| c.from == i) {
         hole(ui, shown);

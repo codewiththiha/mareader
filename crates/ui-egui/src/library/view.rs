@@ -19,6 +19,7 @@ use super::living::{Grab, Motion};
 use super::{LibraryUi, menus, search};
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
@@ -113,9 +114,7 @@ pub fn show(
     let plan = lib.organizer().review();
     // One last pass of light over the held covers as the plan lands.
     let landed = Id::new("library-plan-landed");
-    let settle = ui
-        .ctx()
-        .animate_bool_with_time(landed, plan.is_some(), 0.55);
+    let settle = engine::follow_linear(ui.ctx(), landed, f32::from(plan.is_some()), 0.55);
     let paused = lib.organizer().paused().map(Paused::short);
     let (picks, unfolded) = (lib.picks(), lib.unfolded());
     let searched = lib.searching().then(|| lib.search_text().trim());
@@ -795,9 +794,12 @@ fn grid_card(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) {
     let bounds = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * A4));
     let stack = stacked(ui, bounds, book.id, cx);
     let hovered = resp.hovered() && !resp.dragged();
-    let lift = ui
-        .ctx()
-        .animate_bool_with_time(ui.id().with(("lift", book.id)), hovered, 0.12);
+    let lift = engine::follow_linear(
+        ui.ctx(),
+        ui.id().with(("lift", book.id)),
+        f32::from(hovered),
+        0.12,
+    );
     let look = face::Look {
         fit: Some(cx.fit),
         fade,
@@ -860,9 +862,7 @@ fn stacked(ui: &Ui, bounds: Rect, id: BookId, cx: &Cx<'_>) -> f32 {
         return 0.0;
     }
     let on = cx.stacking == Some(id);
-    let k = ui
-        .ctx()
-        .animate_bool_with_time(ui.id().with(("stack", id)), on, 0.12);
+    let k = engine::follow_linear(ui.ctx(), ui.id().with(("stack", id)), f32::from(on), 0.12);
     if k > 0.0 {
         let t = cx.t;
         let plate = bounds.expand(bounds.width() * 0.04 * k);
