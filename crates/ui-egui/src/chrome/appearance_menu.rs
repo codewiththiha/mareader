@@ -332,7 +332,12 @@ fn fold(
     };
     let y = rect.center().y;
     let x = rect.left() + indent;
-    let how = engine::follow(ui.ctx(), id, f32::from(open), ui.ctx().global_style().animation_time);
+    let how = engine::follow(
+        ui.ctx(),
+        id,
+        f32::from(open),
+        ui.ctx().global_style().animation_time,
+    );
     crate::fold::paint_chevron_turn(ui, pos2(x + 8.0, y), how, t.muted);
     let font = FontId::proportional(t.text_small);
     let painter = ui.painter();

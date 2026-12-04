@@ -9,11 +9,11 @@ use egui::{
 };
 use mareader_study::mode::MAX_TRIES;
 
+use crate::shared::engine;
 use crate::shared::{
     self,
     choreo::{self, DriftSpec, Frame, IntroSpec},
 };
-use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::vocab;
 

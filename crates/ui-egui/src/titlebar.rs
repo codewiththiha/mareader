@@ -16,8 +16,8 @@ use crate::library::menu as library_menu;
 use crate::library::{crumbs, search};
 use crate::motion;
 use crate::platform::Platform;
-use crate::shared::{self, CaptionStyle};
 use crate::shared::engine;
+use crate::shared::{self, CaptionStyle};
 use crate::theme::{self, TITLE_BAR_H, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
 use crate::view_menu::{self, MenuContext, Tool};
@@ -200,12 +200,8 @@ impl TitleBar {
         let top = ctx.content_rect().top();
         let under = pinned && !self.chromeless;
         let id = Id::new(("titlebar-page-top", page));
-        top + engine::follow_linear(
-            ctx,
-            id,
-            f32::from(under),
-            motion::secs(ctx, FADE),
-        ) * TITLE_BAR_H
+        top + engine::follow_linear(ctx, id, f32::from(under), motion::secs(ctx, FADE))
+            * TITLE_BAR_H
     }
 
     /// Where the hover band ends; nothing interactive should sit above it.

@@ -1,8 +1,8 @@
 //! Geometry, fold morphing, and obstacle avoidance for the Dictionary window.
 
+use crate::shared::engine;
 use egui::{Context, Id, Rect, Vec2, pos2, vec2};
 use mareader_settings::WINDOW_MIN;
-use crate::shared::engine;
 
 /// Its size on first opening.
 pub(super) const START: Vec2 = vec2(380.0, 520.0);

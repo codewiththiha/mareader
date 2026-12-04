@@ -182,7 +182,12 @@ pub fn picker_box(
 ) -> Response {
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let open = Popup::is_id_open(ui.ctx(), id);
-    let lit = engine::follow_linear(ui.ctx(), id.with("lit"), f32::from(r.hovered() || open), 0.1);
+    let lit = engine::follow_linear(
+        ui.ctx(),
+        id.with("lit"),
+        f32::from(r.hovered() || open),
+        0.1,
+    );
     let fill = t.surface.lerp_to_gamma(t.hover, lit);
     let edge = Stroke::new(
         1.0,

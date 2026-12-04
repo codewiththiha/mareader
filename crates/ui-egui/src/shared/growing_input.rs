@@ -9,8 +9,8 @@ use egui::{
     StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 
-use crate::shared::{self, choreo};
 use crate::shared::engine;
+use crate::shared::{self, choreo};
 use crate::theme::Tokens;
 
 const CORNER: u8 = 12;
