@@ -33,7 +33,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 |---|---|
 | [`design.md`](design.md) | Design principles, `Tokens` theme system, colour/type/metrics, plus sub-specs in [`design/chrome-and-overlays.md`](design/chrome-and-overlays.md) and [`design/surfaces-and-motion.md`](design/surfaces-and-motion.md) |
 | [`ui-layers.md`](ui-layers.md) | Semantic `z_order::Tier` stacking model and `cargo xtask z-order` invariants |
-| [`animation-performance.md`](animation-performance.md) | Generated resting/part-atlas Lucide icon architecture and `egui` reactive motion scheduling |
+| [`animation-performance.md`](animation-performance.md) | Generated resting/part-atlas Lucide icon architecture, `egui` reactive motion scheduling, and the `mareader-choreo` engine's cost model |
 
 ## 4. Reading formats, layout & navigation
 

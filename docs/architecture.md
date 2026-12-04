@@ -25,6 +25,7 @@ the right place.
 |---|---|---|---|
 | L0 | `appearance` | **exists** | base mode, tint, texture, grain, presets; colour maths; the page filter chain as matrices |
 | L0 | `animated-icons` | **exists** | build-time-normalised Lucide animation packs as typed paths, ordered layers and timelines; bounded tiny-skia atlas rasterisation, with no UI toolkit dependency |
+| L0 | `choreo` | **exists** | keyframe motion for any shape or surface: `Timeline`/`Track`/`Key` sampled into a `Frame` with a `Mask`, nineteen channels, the `Ease` family, anchors and parametric shape morph, `Recipe`/`Effect` presets, the optional intro/idle/outro `Life`, and the retargetable `Follow`; pure, no clock, no threads |
 | L0 | `workspace` | **exists** | the pane split tree (≤ 4), layout, dividers, drop edges |
 | L0 | `fetch` | **exists** | resumable downloads from mirrors, checked by kind before kept; desktop only, empty in a browser |
 | L0 | `search` | **exists** | finding text in a document: case and diacritic folding, searchable page text, hit spans and snippets |
