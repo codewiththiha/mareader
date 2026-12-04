@@ -183,19 +183,40 @@ struct FollowState {
     pass: u64,
 }
 
+/// How a follower moves: its curve, and how it treats a new subject.
+#[derive(Clone, Copy)]
+struct Glide {
+    ease: Ease,
+    stale_snaps: bool,
+    threshold: f32,
+    from: Option<f32>,
+}
+
+/// The everyday glide: cubic out, retarget from the live value.
+const GLIDE: Glide = Glide {
+    ease: Ease::Out,
+    stale_snaps: false,
+    threshold: 1e-4,
+    from: None,
+};
+
 /// A value that glides towards `target` and can be retargeted mid-flight.
 ///
 /// The value never jumps: it continues from where it is and the curve
 /// restarts towards the new place.
 pub fn follow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, None, Ease::Out)
+    step(ctx, id, target, secs, GLIDE)
 }
 
 /// A value that moves towards `target` at a steady rate, retargetable.
 ///
 /// The plain linear envelope: what a bool fade wants, with no curve.
 pub fn follow_linear(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, None, Ease::Linear)
+    let glide = Glide {
+        ease: Ease::Linear,
+        ..GLIDE
+    };
+    step(ctx, id, target, secs, glide)
 }
 
 /// A value that glides towards `target`, and snaps when the subject is new.
@@ -203,7 +224,12 @@ pub fn follow_linear(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 /// A subject that has not been drawn for a couple of passes is new, so it
 /// never grows out of a size it left behind.
 pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, true, 0.25, None, Ease::Out)
+    let glide = Glide {
+        stale_snaps: true,
+        threshold: 0.25,
+        ..GLIDE
+    };
+    step(ctx, id, target, secs, glide)
 }
 
 /// A value that glides from `from` towards `target` the first time it is seen.
@@ -211,35 +237,28 @@ pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 /// A subject that is already known continues from where it is, so a new
 /// destination is reached without a jump.
 pub fn enter_from(ctx: &Context, id: Id, from: f32, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, Some(from), Ease::Out)
+    let glide = Glide {
+        from: Some(from),
+        ..GLIDE
+    };
+    step(ctx, id, target, secs, glide)
 }
 
 /// A value that glides towards `target`, and settles there on first sight.
 ///
 /// This is the everyday slide: a thumb, a checkbox, a segmented marker.
 pub fn slide(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
-    step(ctx, id, target, secs, false, 1e-4, None, Ease::Out)
+    step(ctx, id, target, secs, GLIDE)
 }
 
 /// Moves the value towards `target`, and asks for another frame while it moves.
-fn step(
-    ctx: &Context,
-    id: Id,
-    target: f32,
-    secs: f32,
-    stale_snaps: bool,
-    threshold: f32,
-    from: Option<f32>,
-    ease: Ease,
-) -> f32 {
+fn step(ctx: &Context, id: Id, target: f32, secs: f32, glide: Glide) -> f32 {
     let now = ctx.input(|i| i.time);
     let pass = ctx.cumulative_pass_nr();
     let span = motion::secs(ctx, secs) as f64;
     let (value, moving) = ctx.data_mut(|d| {
         let state = d.get_temp_mut_or_insert_with(id, FollowState::default);
-        let stale = stale_snaps && state.pass + 2 < pass;
-        state.pass = pass;
-        state.step(target, now, span, stale, threshold, from, ease)
+        state.step(target, now, span, pass, glide)
     });
     if moving {
         ctx.request_repaint();
@@ -249,21 +268,17 @@ fn step(
 
 impl FollowState {
     /// The value at `now`, and whether it is still moving.
-    fn step(
-        &mut self,
-        target: f32,
-        now: f64,
-        span: f64,
-        stale: bool,
-        threshold: f32,
-        from: Option<f32>,
-        ease: Ease,
-    ) -> (f32, bool) {
-        let mode = Mode::Tween { secs: span, ease };
+    fn step(&mut self, target: f32, now: f64, span: f64, pass: u64, glide: Glide) -> (f32, bool) {
+        let stale = glide.stale_snaps && self.pass + 2 < pass;
+        self.pass = pass;
+        let mode = Mode::Tween {
+            secs: span,
+            ease: glide.ease,
+        };
         if self.follow.is_none() {
-            let start = from.unwrap_or(target);
+            let start = glide.from.unwrap_or(target);
             self.follow = Some(Follow::starting([start], [target], mode, now));
-            if (start - target).abs() <= threshold {
+            if (start - target).abs() <= glide.threshold {
                 return (target, false);
             }
         }
@@ -275,7 +290,7 @@ impl FollowState {
             return (target, false);
         }
         let held = follow.target().first().copied().unwrap_or(0.0);
-        if (held - target).abs() > threshold {
+        if (held - target).abs() > glide.threshold {
             follow.retarget([target], now);
         }
         follow.set_mode(mode);

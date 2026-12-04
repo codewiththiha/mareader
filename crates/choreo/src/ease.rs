@@ -196,10 +196,7 @@ mod tests {
         for step in 0..=20 {
             let x = step as f32 / 20.0;
             let expected = 1.0 - (1.0 - x) * (1.0 - x);
-            assert!(
-                (Ease::OutPower(2.0).eval(x) - expected).abs() < 1e-6,
-                "at {x}"
-            );
+            assert!((Ease::OutPower(2.0).eval(x) - expected).abs() < 1e-6, "at {x}");
         }
     }
 

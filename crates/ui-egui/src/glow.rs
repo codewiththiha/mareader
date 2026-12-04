@@ -61,7 +61,8 @@ fn reach(rect: Rect) -> f32 {
 /// once the work ends. None while nothing shows.
 pub fn state(ctx: &Context, id: Id, working: bool) -> Option<Glow> {
     let strength = engine::follow_linear(ctx, id, f32::from(working), FADE);
-    let whole = engine::follow_linear(ctx, id.with("whole"), f32::from(!working), OPEN);
+    let open = f32::from(!working);
+    let whole = engine::follow_linear(ctx, id.with("whole"), open, OPEN);
     (strength > 0.0).then_some(Glow { strength, whole })
 }
 
@@ -95,12 +96,9 @@ impl Clock {
 pub(crate) fn retained_state(ctx: &Context, id: Id, working: bool, focused: bool) -> Option<Glow> {
     let active = working || focused;
     let mut glow = state(ctx, id, active)?;
-    let whole = engine::follow_linear(
-        ctx,
-        id.with("focus-whole"),
-        f32::from(focused || !active),
-        OPEN,
-    );
+    let key = id.with("focus-whole");
+    let lit = f32::from(focused || !active);
+    let whole = engine::follow_linear(ctx, key, lit, OPEN);
     glow.whole = glow.whole.max(whole);
     Some(glow)
 }

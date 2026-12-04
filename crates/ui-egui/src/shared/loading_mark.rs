@@ -34,12 +34,7 @@ fn laps() -> &'static [Timeline; 3] {
         let x = Channel::Offset(Axis::X);
         let y = Channel::Offset(Axis::Y);
         [
-            lap(&[
-                (x, 0.0, 0.0),
-                (x, q, FAR),
-                (y, 3.0 * q, 0.0),
-                (y, LAP, FAR),
-            ]),
+            lap(&[(x, 0.0, 0.0), (x, q, FAR), (y, 3.0 * q, 0.0), (y, LAP, FAR)]),
             lap(&[(x, 0.0, 0.0), (y, q, FAR), (y, 2.0 * q, 0.0)]),
             lap(&[(x, 2.0 * q, FAR), (x, 3.0 * q, 0.0), (y, 0.0, FAR)]),
         ]
