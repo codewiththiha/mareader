@@ -3,18 +3,20 @@
 use std::collections::{HashMap, HashSet};
 
 use egui::{Pos2, Vec2, vec2};
+use mareader_choreo::{Spring as CoreSpring, SpringTuning};
 
 use mareader_library::{BookId, ShelfId};
 
 use mareader_library::picks::Pick;
 
-/// How stiff the springs are: cards settle in about a fifth of a second.
-const OMEGA: f32 = 30.0;
-/// Closer and slower than these, a card is where it belongs.
-const NEAR: f32 = 0.25;
-const SLOW: f32 = 4.0;
-/// The longest step one integration takes, for steadiness.
-const STEP: f32 = 1.0 / 120.0;
+/// The grid's spring: cards settle in about a fifth of a second, critically
+/// damped so they never fly past their slot. The maths lives in the engine.
+const TUNING: SpringTuning = SpringTuning {
+    omega: 30.0,
+    near: 0.25,
+    slow: 4.0,
+    step: 1.0 / 120.0,
+};
 /// Rests before the hole moves, a stack forms, or a shelf opens.
 const HOLE_DWELL: f64 = 0.18;
 const STACK_DWELL: f64 = 0.3;
@@ -30,27 +32,28 @@ pub enum Slot {
 
 #[derive(Clone, Copy, Debug)]
 struct Spring {
-    pos: Vec2,
-    vel: Vec2,
+    core: CoreSpring<2>,
     seen: u64,
 }
 
 impl Spring {
+    /// A spring resting at `pos`, first drawn on `frame`.
+    fn at(pos: Vec2, seen: u64) -> Self {
+        Spring {
+            core: CoreSpring::at([pos.x, pos.y]),
+            seen,
+        }
+    }
+
     /// Critically damped toward `target`; true while still moving.
     fn step(&mut self, target: Vec2, dt: f32) -> bool {
-        let mut left = dt;
-        while left > 0.0 {
-            let h = left.min(STEP);
-            let pull = (target - self.pos) * (OMEGA * OMEGA) - self.vel * (2.0 * OMEGA);
-            self.vel += pull * h;
-            self.pos += self.vel * h;
-            left -= h;
-        }
-        let moving = (target - self.pos).length() > NEAR || self.vel.length() > SLOW;
-        if !moving {
-            (self.pos, self.vel) = (target, Vec2::ZERO);
-        }
-        moving
+        self.core.step([target.x, target.y], dt, TUNING)
+    }
+
+    /// Where the card is drawn this frame.
+    fn pos(&self) -> Vec2 {
+        let [x, y] = self.core.pos();
+        vec2(x, y)
     }
 }
 
@@ -212,14 +215,13 @@ impl Motion {
             return target;
         }
         let frame = self.frame;
-        let spring = self.springs.entry(slot).or_insert(Spring {
-            pos: target,
-            vel: Vec2::ZERO,
-            seen: frame,
-        });
+        let spring = self
+            .springs
+            .entry(slot)
+            .or_insert_with(|| Spring::at(target, frame));
         spring.seen = frame;
         self.busy |= spring.step(target, self.dt);
-        spring.pos
+        spring.pos()
     }
 
     /// Ends a frame: forgets cards not drawn; true while any moves.
@@ -289,11 +291,7 @@ impl Motion {
         let frame = self.frame;
         for (n, pick) in lift.moving.into_iter().enumerate() {
             // A selection fans out a little as it lands.
-            let spring = Spring {
-                pos: from + vec2(n as f32 * 4.0, n as f32 * 4.0),
-                vel: Vec2::ZERO,
-                seen: frame,
-            };
+            let spring = Spring::at(from + vec2(n as f32 * 4.0, n as f32 * 4.0), frame);
             self.springs.insert(Slot::Card(pick), spring);
         }
     }

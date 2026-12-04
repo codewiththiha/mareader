@@ -27,6 +27,7 @@ mod intro;
 mod life;
 mod recipe;
 mod shape;
+mod spring;
 mod timeline;
 mod track;
 mod transform;
@@ -44,6 +45,7 @@ pub use intro::{IntroSpec, intro_frame};
 pub use life::Life;
 pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
+pub use spring::{Spring, SpringTuning};
 pub use timeline::Timeline;
 pub use track::{Key, Track};
 pub use transform::Subject;
@@ -59,6 +61,7 @@ mod tests {
         "idle.rs",
         "intro.rs",
         "life.rs",
+        "spring.rs",
         "timeline.rs",
         "track.rs",
     ];
