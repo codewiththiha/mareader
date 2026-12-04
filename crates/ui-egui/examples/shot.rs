@@ -70,6 +70,7 @@ fn main() -> Result<(), String> {
     let mut film_cmd = None;
     let mut film_key = None;
     let mut film_activity = false;
+    let mut carry_labels = None;
     for kv in args {
         let (k, v) = kv
             .split_once('=')
@@ -100,6 +101,12 @@ fn main() -> Result<(), String> {
                     return Err("carry=x1,y1,x2,y2".into());
                 };
                 carry = Some((egui::pos2(*x1, *y1), egui::pos2(*x2, *y2)));
+            }
+            // A held drag between two labelled cards: `carry_labels=From,To`.
+            "carry_labels" => {
+                let v = v.replace('_', " ");
+                let (from, to) = v.split_once(',').ok_or("carry_labels=From,To")?;
+                carry_labels = Some((from.to_owned(), to.to_owned()));
             }
             // The read-aloud pin, once open: `pin=page:char`.
             "pin" => {
@@ -521,6 +528,19 @@ fn main() -> Result<(), String> {
         let from = pin.ok_or("no pin to nudge")?.rect().center();
         carry = Some((from, from + by));
     }
+    if let Some((from_label, to_label)) = &carry_labels {
+        let from = harness
+            .query_by_label(from_label)
+            .ok_or(format!("no card named {from_label}"))?
+            .rect()
+            .center();
+        let to = harness
+            .query_by_label(to_label)
+            .ok_or(format!("no card named {to_label}"))?
+            .rect()
+            .center();
+        carry = Some((from, to));
+    }
     let held = carry.map(|c| (c, false));
     if let Some(((from, to), release)) = drag.map(|d| (d, true)).or(held) {
         let press = |pos, pressed| egui::Event::PointerButton {
@@ -539,7 +559,14 @@ fn main() -> Result<(), String> {
         if release {
             harness.event(press(to, false));
         }
-        harness.run_steps(if release { 4 } else { 50 });
+        let settle = if release {
+            4
+        } else if film > 0 {
+            10
+        } else {
+            50
+        };
+        harness.run_steps(settle);
     }
     if let Some((start, end)) = thumb_menu {
         for page in start..=end {
