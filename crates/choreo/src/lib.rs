@@ -44,7 +44,7 @@ pub use follow::{BoolFollow, Follow, Mode};
 pub use frame::{Frame, Mask};
 pub use geometry::{Box2, Direction, Quad};
 pub use idle::{DriftSpec, Idle, drift};
-pub use intro::{IntroSpec, intro_frame, outro_frame, outro_frame_from, outro_frame_with};
+pub use intro::{Curves, IntroSpec, intro_frame, outro_frame, outro_frame_from, outro_frame_with};
 pub use life::{DEFAULT_OUTRO, Life};
 pub use outro::{Outro, Reverse};
 pub use recipe::Recipe;

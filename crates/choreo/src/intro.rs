@@ -6,6 +6,29 @@ use crate::ease::Ease;
 use crate::frame::Frame;
 use crate::outro::Reverse;
 
+/// Per-channel curves; `None` inherits the spec's own curve.
+///
+/// An entrance grows, travels and fades. Each may follow the inherited curve
+/// or name its own, so one feel can be shared and then bent where it matters.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Curves {
+    /// The curve the grow follows.
+    pub scale: Option<Ease>,
+    /// The curve the travel follows.
+    pub rise: Option<Ease>,
+    /// The curve the fade follows.
+    pub fade: Option<Ease>,
+}
+
+impl Curves {
+    /// Nothing overridden: every channel inherits.
+    pub const INHERIT: Self = Self {
+        scale: None,
+        rise: None,
+        fade: None,
+    };
+}
+
 /// Parameters for a staggered entrance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IntroSpec {
@@ -17,10 +40,10 @@ pub struct IntroSpec {
     pub distance: f32,
     /// Starting scale (`1.0` = no scale change).
     pub from_scale: f32,
-    /// The curve each slot follows: `Spring` bounces, `Smooth` is symmetric.
+    /// The curve every channel inherits unless it names its own.
     pub ease: Ease,
-    /// The curve the fade follows; `Linear` fades evenly.
-    pub fade: Ease,
+    /// Per-channel curves that replace the inherited one.
+    pub curves: Curves,
     /// How far the fade leads the motion; `1.0` keeps them together.
     pub fade_lead: f32,
 }
@@ -33,7 +56,10 @@ impl IntroSpec {
         distance: 7.0,
         from_scale: 0.84,
         ease: Ease::Spring { zeta: 0.66 },
-        fade: Ease::Out,
+        curves: Curves {
+            fade: Some(Ease::Out),
+            ..Curves::INHERIT
+        },
         fade_lead: 1.6,
     };
 
@@ -44,7 +70,10 @@ impl IntroSpec {
         distance: 8.5,
         from_scale: 0.72,
         ease: Ease::Spring { zeta: 0.58 },
-        fade: Ease::Out,
+        curves: Curves {
+            fade: Some(Ease::Out),
+            ..Curves::INHERIT
+        },
         fade_lead: 1.6,
     };
 
@@ -56,7 +85,10 @@ impl IntroSpec {
         distance: 0.0,
         from_scale: 0.70,
         ease: Ease::Smooth,
-        fade: Ease::Linear,
+        curves: Curves {
+            fade: Some(Ease::Linear),
+            ..Curves::INHERIT
+        },
         fade_lead: 1.0,
     };
 
@@ -68,13 +100,50 @@ impl IntroSpec {
         distance: 7.0,
         from_scale: 1.0,
         ease: Ease::Spring { zeta: 0.6 },
-        fade: Ease::Out,
+        curves: Curves {
+            fade: Some(Ease::Out),
+            ..Curves::INHERIT
+        },
         fade_lead: 1.6,
     };
 
     /// Total seconds until `count` staggered slots have all settled.
     pub fn total_span(self, count: usize) -> f32 {
         self.duration + self.stagger * count.saturating_sub(1) as f32
+    }
+
+    /// The curve the grow follows: its own, or the inherited one.
+    pub fn scale_ease(self) -> Ease {
+        self.curves.scale.unwrap_or(self.ease)
+    }
+
+    /// The curve the travel follows: its own, or the inherited one.
+    pub fn rise_ease(self) -> Ease {
+        self.curves.rise.unwrap_or(self.ease)
+    }
+
+    /// The curve the fade follows: its own, or the inherited one.
+    pub fn fade_ease(self) -> Ease {
+        self.curves.fade.unwrap_or(self.ease)
+    }
+
+    /// Gives the grow its own curve, leaving the others inherited.
+    pub fn with_scale_ease(mut self, ease: Ease) -> Self {
+        self.curves.scale = Some(ease);
+        self
+    }
+
+    /// Gives the travel its own curve, leaving the others inherited.
+    pub fn with_rise_ease(mut self, ease: Ease) -> Self {
+        self.curves.rise = Some(ease);
+        self
+    }
+
+    /// Gives the fade its own curve and lead.
+    pub fn with_fade(mut self, ease: Ease, lead: f32) -> Self {
+        self.curves.fade = Some(ease);
+        self.fade_lead = lead;
+        self
     }
 }
 
@@ -97,14 +166,15 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
         return (Frame::IDENTITY, true);
     }
     let u = (local / spec.duration).clamp(0.0, 1.0);
-    let travelled = spec.ease.eval(u);
-    let opacity = spec.fade.eval((u * spec.fade_lead).clamp(0.0, 1.0));
+    let grown = spec.scale_ease().eval(u);
+    let travelled = spec.rise_ease().eval(u);
+    let opacity = spec.fade_ease().eval((u * spec.fade_lead).clamp(0.0, 1.0));
     let frame = Frame {
         opacity,
         offset: [0.0, -spec.distance * (1.0 - travelled)],
         scale: [
-            spec.from_scale + (1.0 - spec.from_scale) * travelled,
-            spec.from_scale + (1.0 - spec.from_scale) * travelled,
+            spec.from_scale + (1.0 - spec.from_scale) * grown,
+            spec.from_scale + (1.0 - spec.from_scale) * grown,
         ],
         ..Frame::IDENTITY
     };
@@ -238,9 +308,67 @@ mod tests {
     }
 
     #[test]
+    fn every_channel_inherits_one_curve_by_default() {
+        let spec = IntroSpec {
+            duration: 0.4,
+            distance: 10.0,
+            from_scale: 0.5,
+            ease: Ease::In,
+            curves: Curves::INHERIT,
+            fade_lead: 1.0,
+            ..IntroSpec::MENU
+        };
+        assert_eq!(spec.scale_ease(), Ease::In);
+        assert_eq!(spec.rise_ease(), Ease::In);
+        assert_eq!(spec.fade_ease(), Ease::In);
+        let (f, _) = intro_frame(0.2, 0, spec);
+        let want = Ease::In.eval(0.5);
+        assert!((f.scale[0] - (0.5 + 0.5 * want)).abs() < 1e-5);
+        assert!((f.offset[1] - (-10.0 * (1.0 - want))).abs() < 1e-5);
+        assert!((f.opacity - want).abs() < 1e-5, "the fade inherits too");
+    }
+
+    #[test]
+    fn one_channel_can_replace_the_inherited_curve() {
+        let base = IntroSpec {
+            duration: 0.4,
+            distance: 10.0,
+            from_scale: 0.5,
+            ease: Ease::Linear,
+            curves: Curves::INHERIT,
+            fade_lead: 1.0,
+            ..IntroSpec::MENU
+        };
+        let spec = base.with_scale_ease(Ease::In);
+        assert_eq!(spec.scale_ease(), Ease::In, "the grow bent");
+        assert_eq!(spec.rise_ease(), Ease::Linear, "the travel inherits");
+        assert_eq!(spec.fade_ease(), Ease::Linear, "the fade inherits");
+        let (f, _) = intro_frame(0.2, 0, spec);
+        assert!(
+            (f.scale[0] - (0.5 + 0.5 * 0.125)).abs() < 1e-5,
+            "cubic grow"
+        );
+        assert!((f.offset[1] - -5.0).abs() < 1e-5, "linear travel");
+        assert!((f.opacity - 0.5).abs() < 1e-5, "linear fade");
+    }
+
+    #[test]
+    fn the_travel_and_the_fade_can_each_take_their_own_curve() {
+        let spec = IntroSpec::MENU
+            .with_rise_ease(Ease::Out)
+            .with_fade(Ease::In, 2.0);
+        assert_eq!(spec.scale_ease(), Ease::Smooth, "the grow still inherits");
+        assert_eq!(spec.rise_ease(), Ease::Out);
+        assert_eq!(spec.fade_ease(), Ease::In);
+        assert_eq!(spec.fade_lead, 2.0);
+        let (f, _) = intro_frame(spec.duration * 0.25, 0, spec);
+        assert!((f.opacity - 0.125).abs() < 1e-5, "ease-in fade, led 2x");
+    }
+
+    #[test]
     fn a_menu_fades_evenly_with_no_lead() {
         let spec = IntroSpec::MENU;
-        assert_eq!(spec.fade, Ease::Linear, "an even fade");
+        assert_eq!(spec.fade_ease(), Ease::Linear, "an even fade");
         assert_eq!(spec.fade_lead, 1.0, "the fade keeps pace with the size");
         for i in 1..20 {
             let p = i as f32 / 20.0;
