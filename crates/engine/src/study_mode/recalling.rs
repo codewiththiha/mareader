@@ -262,6 +262,11 @@ impl Recalling {
         self.recall.closing()
     }
 
+    /// When the dismissal began, if it is closing.
+    pub fn closing_start(&self) -> Option<f64> {
+        self.closing.map(|(start, _)| start)
+    }
+
     /// How far the closing has got, `0..=1`.
     ///
     /// A recall that is not closing has not begun to fade: it is at zero.
