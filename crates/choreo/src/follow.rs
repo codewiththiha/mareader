@@ -325,7 +325,10 @@ mod tests {
         b.step(false, 0.0, 1.0 / 60.0, 0.2);
         let up = b.step(true, 0.1, 1.0 / 60.0, 0.2);
         let down = b.step(false, 0.1 + 1.0 / 60.0, 1.0 / 60.0, 0.2);
-        assert!(down < up, "it turns back from the live value: {up} -> {down}");
+        assert!(
+            down < up,
+            "it turns back from the live value: {up} -> {down}"
+        );
     }
 
     #[test]
