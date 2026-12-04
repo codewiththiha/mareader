@@ -365,3 +365,58 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
     h.run_steps(35);
     assert_eq!(painted_ring_strength(&h.ctx, pane), 0.0);
 }
+
+#[test]
+fn a_quick_recall_close_fades_without_brightening_back() {
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::painted_alpha;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    // Dismiss while the entrance is still blooming, then watch the exit.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    let mut last = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    for _ in 0..20 {
+        h.run_steps(1);
+        let a = painted_alpha(&h.ctx, pane).unwrap_or_default();
+        assert!(a <= last + 1e-3, "the exit never brightens: {last} -> {a}");
+        last = a;
+    }
+}
+
+#[test]
+fn an_outside_click_keeps_the_recall_painting_as_it_fades() {
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::painted_alpha;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+    click(&mut h, "quick");
+    h.event(Event::PointerButton {
+        pos: egui::pos2(6.0, 6.0),
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.step();
+    let a = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    assert!(a > 0.0, "the surface keeps drawing on the dismiss pass: {a}");
+    h.run_steps(30);
+    assert!(recall(&h, pane).is_none(), "and it goes");
+}
