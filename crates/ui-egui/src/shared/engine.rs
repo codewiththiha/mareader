@@ -6,7 +6,7 @@
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
-use mareader_choreo::{BoolFollow, Ease, Effect, Follow, Frame, IntroSpec, Life, Mode};
+use mareader_choreo::{BoolFollow, Ease, Effect, Follow, Frame, IntroSpec, Life, Mode, Reverse};
 
 use crate::motion;
 
@@ -88,6 +88,23 @@ pub fn leave(ctx: &Context, id: Id, exit: Effect) {
         let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
         if !bound.life.exiting() {
             bound.life.with_outro(exit.bake());
+            bound.life.begin_exit(now);
+            bound.instant_exit = instant;
+        }
+    });
+}
+
+/// Starts an automatic exit: the subject's own entrance, played backwards.
+///
+/// `reverse` may retime and re-curve the exit; the default mirrors it.
+/// No entrance: nothing to reverse. Motion off ends the exit at once.
+pub fn leave_reversed(ctx: &Context, id: Id, reverse: Reverse) {
+    let now = ctx.input(|i| i.time);
+    let instant = !motion::enabled(ctx);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if !bound.life.exiting() {
+            bound.life.with_auto_outro(reverse);
             bound.life.begin_exit(now);
             bound.instant_exit = instant;
         }
@@ -434,6 +451,22 @@ mod tests {
         assert!(moving);
         assert!(!finished(&ctx, id));
         let _ = frame_at(&ctx, 0.4, id);
+        assert!(finished(&ctx, id), "the exit is over");
+    }
+
+    #[test]
+    fn a_reversed_exit_plays_the_entrance_backwards() {
+        let ctx = Context::default();
+        let id = Id::new("engine-reverse");
+        enter_spring(&ctx, id, IntroSpec::MENU, 0);
+        let _ = frame_at(&ctx, 0.0, id);
+        let _ = frame_at(&ctx, 0.5, id);
+        leave_reversed(&ctx, id, Reverse::default());
+        let (start, moving) = frame_at(&ctx, 0.5, id);
+        assert!(start.scale[0] > 0.99, "it leaves from rest: {start:?}");
+        assert!(moving, "the exit is under way");
+        let (end, _) = frame_at(&ctx, 0.9, id);
+        assert!(end.scale[0] < 0.75, "it shrinks to the spawn: {end:?}");
         assert!(finished(&ctx, id), "the exit is over");
     }
 
