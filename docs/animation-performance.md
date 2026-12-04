@@ -35,10 +35,10 @@ engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
   `Context::request_repaint_after` schedules exact frame deadlines (`GIF`/ atlas
   steps, read-aloud meters at `20–30 Hz`, film-grain steps); use
   `Context::repaint_causes()` to diagnose any surface that fails to settle.
-- **Numeric interpolation over stable layout:** Prefer `animate_bool_with_time`,
-  `animate_value_with_time`, and `motion::slide` over stable rectangles and
-  cheap painter geometry rather than rebuilding heavy layouts or uploading
-  per-frame textures.
+- **Numeric interpolation over stable layout:** Prefer the engine's
+  `follow_bool`/`follow_linear` (`BoolFollow`/`Follow`) and `motion::slide` over
+  stable rectangles and cheap painter geometry rather than rebuilding heavy
+  layouts or uploading per-frame textures.
 - **Respect the master motion switch:** Route durations through `motion::secs`
   so turning off Animations (or OS reduced-motion) snaps immediately to the
   resting state.
@@ -47,7 +47,8 @@ engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
   into a `Frame` with a `Mask`, nineteen channels (opacity, offset, scale,
   rotation, blur, brightness, tint, ring, sweep, deform, four corners), the
   `Ease` family, anchors and parametric shape morph, `Recipe`/`Effect` presets,
-  the optional intro/idle/outro `Life`, and the retargetable `Follow`.
+  the optional intro/idle/outro `Life`, the retargetable `Follow`, and the
+  `BoolFollow` rate envelope.
   `appearance::choreo` is a facade over it; `shared::engine` binds it to
   `egui::Context` pass lifetimes, `motion::secs` gating and repaint wakes
   (`30 Hz` while floating satellites are visible; `0 Hz` when settled or
@@ -57,7 +58,7 @@ engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
   snapshot during look/pane transitions and samples its fade from a `Recipe`
   timeline; `loading_mark.rs` repaints continuously only while visible, its hops
   and breath sampled from engine tracks and `Idle::Pulse`; the AI glow (`glow.rs`)
-  rides the engine's linear follower for its fade and open envelopes. Steady
+  rides the engine's `BoolFollow` rate follower for its fade and open envelopes. Steady
   `whole = 1.0` focus rings (`focus_ring.rs`) request zero frames once settled,
   build multi-line contours and wipe metrics on parked background threads
   (`focus_ring/workers.rs`), and pace active wipe intros and close fade-outs at
