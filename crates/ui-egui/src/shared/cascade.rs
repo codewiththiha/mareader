@@ -44,7 +44,7 @@ pub fn show<R>(
     let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
     let (mut state, open, mut reset) = advance_trigger(ui, trigger, &spec, now, pass);
     let popup = popup_beside(trigger, spec.popup_id, open, spec.width, spec.parent);
-    let shown = popup.show(|ui| {
+    let shown = super::popup::show(popup, |ui| {
         crate::z_order::register_popup(ui.ctx(), ui.layer_id());
         let out = body(ui);
         (ui.layer_id(), out)

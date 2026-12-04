@@ -235,28 +235,28 @@ fn folded(ui: &mut Ui, elided: &[Crumb], out: &mut Commands) {
         fold.pinned = !fold.pinned || down;
     }
     let open = fold.pinned || now - fold.over < GRACE;
-    let chosen = Popup::from_response(&r)
+    let popup = Popup::from_response(&r)
         .id(id)
         .open(open)
         .align(RectAlign::BOTTOM_START)
-        .gap(6.0)
-        .show(|ui| {
-            let wide = (ui.ctx().content_rect().width() - 24.0).max(160.0);
-            ui.set_max_width(wide);
-            ui.spacing_mut().item_spacing.x = GAP;
-            let mut chosen = false;
-            ui.horizontal_wrapped(|ui| {
-                for (n, crumb) in elided.iter().enumerate() {
-                    if n > 0 {
-                        chevron(ui);
-                    }
-                    let before = out.len();
-                    level_crumb(ui, crumb, out);
-                    chosen |= out.len() > before;
+        .gap(6.0);
+    let chosen = shared::popup::show(popup, |ui| {
+        let wide = (ui.ctx().content_rect().width() - 24.0).max(160.0);
+        ui.set_max_width(wide);
+        ui.spacing_mut().item_spacing.x = GAP;
+        let mut chosen = false;
+        ui.horizontal_wrapped(|ui| {
+            for (n, crumb) in elided.iter().enumerate() {
+                if n > 0 {
+                    chevron(ui);
                 }
-            });
-            chosen
+                let before = out.len();
+                level_crumb(ui, crumb, out);
+                chosen |= out.len() > before;
+            }
         });
+        chosen
+    });
     if let Some(ref c) = chosen {
         crate::z_order::register_popup(ui.ctx(), c.response.layer_id);
     }
@@ -305,37 +305,37 @@ fn current_menu(ui: &mut Ui, current: &Crumb, out: &mut Commands) {
         return;
     };
     let act = |a: ShelfAction| Sent::Engine(Command::Library(Action::Shelf(a)));
-    Popup::from_toggle_button_response(&r)
+    let popup = Popup::from_toggle_button_response(&r)
         .id(menu)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .align(RectAlign::BOTTOM_START)
         .gap(6.0)
-        .width(MENU_WIDTH)
-        .show(|ui| {
-            shared::menu_style(ui, MENU_WIDTH);
-            if shared::menu_row(ui, Icon::Rename, "Rename…", None, false).clicked() {
-                out.push(act(ShelfAction::StartRename(id)));
-            }
-            let copy = shared::menu_row(ui, Icon::Copy, "Duplicate", None, false);
-            let tip = "A second shelf of your own, holding the same books";
-            if copy.on_hover_text(tip).clicked() {
-                let picks = vec![mareader_library::picks::Pick::Shelf(id)];
-                out.push(Sent::Engine(Command::Library(Action::Book(
-                    BookAction::Duplicate(picks),
-                ))));
-            }
-            shared::menu_rule(ui);
-            if shared::menu_row_danger(ui, Icon::Remove, "Remove shelf").clicked() {
-                out.push(act(ShelfAction::Apart(id)));
-            }
-            if current.watched {
-                let note = "Cut from a watched folder: removing takes it off the list, and it \
-                            returns if the folder places a book here again.";
-                shared::menu_note(ui, note);
-            }
-            shared::close_on_key(ui);
-        });
+        .width(MENU_WIDTH);
+    shared::popup::show(popup, |ui| {
+        shared::menu_style(ui, MENU_WIDTH);
+        if shared::menu_row(ui, Icon::Rename, "Rename…", None, false).clicked() {
+            out.push(act(ShelfAction::StartRename(id)));
+        }
+        let copy = shared::menu_row(ui, Icon::Copy, "Duplicate", None, false);
+        let tip = "A second shelf of your own, holding the same books";
+        if copy.on_hover_text(tip).clicked() {
+            let picks = vec![mareader_library::picks::Pick::Shelf(id)];
+            out.push(Sent::Engine(Command::Library(Action::Book(
+                BookAction::Duplicate(picks),
+            ))));
+        }
+        shared::menu_rule(ui);
+        if shared::menu_row_danger(ui, Icon::Remove, "Remove shelf").clicked() {
+            out.push(act(ShelfAction::Apart(id)));
+        }
+        if current.watched {
+            let note = "Cut from a watched folder: removing takes it off the list, and it \
+                        returns if the folder places a book here again.";
+            shared::menu_note(ui, note);
+        }
+        shared::close_on_key(ui);
+    });
 }
 
 /// Focuses a fresh name field with all of it selected.

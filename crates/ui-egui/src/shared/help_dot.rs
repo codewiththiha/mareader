@@ -47,14 +47,14 @@ pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
         tip.popup = tip.popup.frame(frame).gap(6.0);
         tip.show(|ui| body(ui, &t, title, lines));
     }
-    Popup::from_toggle_button_response(&resp)
+    let popup = Popup::from_toggle_button_response(&resp)
         .id(id)
         .frame(frame)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_START)
-        .gap(6.0)
-        .show(|ui| body(ui, &t, title, lines));
+        .gap(6.0);
+    super::popup::show(popup, |ui| body(ui, &t, title, lines));
     resp
 }
 

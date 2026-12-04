@@ -222,36 +222,30 @@ fn more_button(
         .show(ctx, |ui| {
             let label = format!("More selection AI answers ({})", items.len());
             let r = draw(ui, rect.size(), "More…", &label, t);
-            egui::Popup::from_toggle_button_response(&r)
+            let popup = egui::Popup::from_toggle_button_response(&r)
                 .id(id.with("list"))
                 .sense(crate::shared::POPUP_SENSE)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .width(180.0)
-                .show(|ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(200.0)
-                        .show(ui, |ui| {
-                            for item in items {
-                                let title = format!("Open {} answer", item.ask.name);
-                                let r = ui.add(egui::Button::new(&item.ask.name));
-                                r.widget_info(|| {
-                                    egui::WidgetInfo::labeled(
-                                        egui::WidgetType::Button,
-                                        true,
-                                        &title,
-                                    )
-                                });
-                                if r.hovered() || r.has_focus() {
-                                    hovered.push(item.ask.id);
-                                }
-                                if r.clicked() {
-                                    out.push(Sent::Engine(Command::Skill(Action::Show(
-                                        item.ask.id,
-                                    ))));
-                                    ui.close();
-                                }
+                .width(180.0);
+            crate::shared::popup::show(popup, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(200.0)
+                    .show(ui, |ui| {
+                        for item in items {
+                            let title = format!("Open {} answer", item.ask.name);
+                            let r = ui.add(egui::Button::new(&item.ask.name));
+                            r.widget_info(|| {
+                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title)
+                            });
+                            if r.hovered() || r.has_focus() {
+                                hovered.push(item.ask.id);
                             }
-                        });
-                });
+                            if r.clicked() {
+                                out.push(Sent::Engine(Command::Skill(Action::Show(item.ask.id))));
+                                ui.close();
+                            }
+                        }
+                    });
+            });
         });
 }

@@ -50,30 +50,30 @@ pub(super) fn share(
     let menu = Id::new(("notes-export", reading.doc));
     let open = egui::Popup::is_id_open(ui.ctx(), menu);
     let r = shared::icon_button(ui, Icon::Download, "Export…", open);
-    egui::Popup::from_toggle_button_response(&r)
+    let popup = egui::Popup::from_toggle_button_response(&r)
         .id(menu)
         .sense(shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::BOTTOM_END)
         .width(shared::MENU_W)
-        .gap(4.0)
-        .show(|ui| {
-            shared::menu_style(ui, shared::MENU_W);
-            let what = format!("Export {}", tally());
-            shared::menu_section(ui, None, &what);
-            for format in Format::ALL {
-                let label = format!("{} (.{})", format.label(), format.extension());
-                if shared::menu_row(ui, Icon::Download, &label, None, false).clicked() {
-                    out.push(Sent::Engine(Command::Export {
-                        name: export::file_name(&reading.name, format),
-                        format,
-                        contents: render(format),
-                    }));
-                    ui.close();
-                }
+        .gap(4.0);
+    shared::popup::show(popup, |ui| {
+        shared::menu_style(ui, shared::MENU_W);
+        let what = format!("Export {}", tally());
+        shared::menu_section(ui, None, &what);
+        for format in Format::ALL {
+            let label = format!("{} (.{})", format.label(), format.extension());
+            if shared::menu_row(ui, Icon::Download, &label, None, false).clicked() {
+                out.push(Sent::Engine(Command::Export {
+                    name: export::file_name(&reading.name, format),
+                    format,
+                    contents: render(format),
+                }));
+                ui.close();
             }
-            shared::close_on_key(ui);
-        });
+        }
+        shared::close_on_key(ui);
+    });
     if shared::icon_button(ui, Icon::Copy, "Copy all as Markdown", false).clicked() {
         ui.ctx().copy_text(render(Format::Markdown));
         let copied = format!("Copied {}", tally());

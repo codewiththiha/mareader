@@ -89,16 +89,16 @@ pub fn button(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
 
 /// One menu for every way books arrive, anchored under `anchor`.
 fn menu(anchor: &Response, here: Here<'_>, t: &Tokens, out: &mut Commands) {
-    Popup::from_toggle_button_response(anchor)
+    let popup = Popup::from_toggle_button_response(anchor)
         .id(Id::new(ADD_MENU))
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .gap(6.0)
-        .width(WIDTH)
-        .show(|ui| {
-            contents(ui, here, t, out);
-            crate::shared::close_on_key(ui);
-        });
+        .width(WIDTH);
+    crate::shared::popup::show(popup, |ui| {
+        contents(ui, here, t, out);
+        crate::shared::close_on_key(ui);
+    });
 }
 
 fn contents(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
