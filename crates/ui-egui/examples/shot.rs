@@ -534,11 +534,13 @@ fn main() -> Result<(), String> {
             .ok_or(format!("no card named {from_label}"))?
             .rect()
             .center();
-        let to = harness
+        let to_rect = harness
             .query_by_label(to_label)
             .ok_or(format!("no card named {to_label}"))?
-            .rect()
-            .center();
+            .rect();
+        // Aim at the card's left quarter, not its middle: the middle asks to
+        // stack (which only acts on release), the edge moves the hole.
+        let to = to_rect.left_center() + egui::vec2(to_rect.width() * 0.15, 0.0);
         carry = Some((from, to));
     }
     let held = carry.map(|c| (c, false));
@@ -562,7 +564,7 @@ fn main() -> Result<(), String> {
         let settle = if release {
             4
         } else if film > 0 {
-            10
+            0
         } else {
             50
         };
