@@ -26,10 +26,7 @@ pub struct Spring<const N: usize> {
 impl<const N: usize> Spring<N> {
     /// A spring at rest at `pos`.
     pub fn at(pos: [f32; N]) -> Self {
-        Spring {
-            pos,
-            vel: [0.0; N],
-        }
+        Spring { pos, vel: [0.0; N] }
     }
 
     /// Where the spring is now.
@@ -123,7 +120,11 @@ mod tests {
         assert!(spring.vel()[0] > 1.0, "built up speed: {:?}", spring.vel());
         // A tiny step toward a new target keeps the old momentum almost intact.
         spring.step([-100.0], 1.0 / 10_000.0, TUNING);
-        assert!(spring.vel()[0] > 0.0, "momentum carried: {:?}", spring.vel());
+        assert!(
+            spring.vel()[0] > 0.0,
+            "momentum carried: {:?}",
+            spring.vel()
+        );
     }
 
     #[test]
