@@ -54,7 +54,7 @@ pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
         .width(WIDTH);
-    shared::popup::show(popup, |ui| contents(ui, cx, out));
+    shared::popup::show_skip_on_stack(popup, |ui| contents(ui, cx, out));
 }
 
 fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
