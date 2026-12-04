@@ -19,6 +19,8 @@ pub enum Ease {
     InOut,
     /// `t` raised to a power; `0.5` is the midpoint.
     Power(f32),
+    /// One minus `(1-t)^p`: quick start, gentle landing; `2` is quadratic.
+    OutPower(f32),
     /// A damped spring that may overshoot once.
     Spring { zeta: f32 },
     /// A swing that settles; the period is how long a swing takes.
@@ -49,6 +51,7 @@ impl Ease {
                 }
             }
             Self::Power(p) => x.powf(p),
+            Self::OutPower(p) => 1.0 - (1.0 - x).powf(p),
             Self::Spring { zeta } => spring(zeta, x),
             Self::Elastic { period } => elastic(x, period),
             Self::Back { overshoot } => back(x, overshoot),
@@ -149,13 +152,14 @@ mod tests {
     use super::*;
 
     /// The curves that must land on their ends.
-    const CURVES: [Ease; 10] = [
+    const CURVES: [Ease; 11] = [
         Ease::Linear,
         Ease::In,
         Ease::Out,
         Ease::Smooth,
         Ease::InOut,
         Ease::Power(2.0),
+        Ease::OutPower(2.0),
         Ease::Spring { zeta: 0.6 },
         Ease::Elastic { period: 0.3 },
         Ease::Back { overshoot: 1.7 },
@@ -184,6 +188,18 @@ mod tests {
             let x = step as f32 / 20.0;
             let expected = 1.0 - (1.0 - x).powi(3);
             assert!((Ease::Out.eval(x) - expected).abs() < 1e-6, "at {x}");
+        }
+    }
+
+    #[test]
+    fn out_power_is_the_quadratic_the_crossfade_used() {
+        for step in 0..=20 {
+            let x = step as f32 / 20.0;
+            let expected = 1.0 - (1.0 - x) * (1.0 - x);
+            assert!(
+                (Ease::OutPower(2.0).eval(x) - expected).abs() < 1e-6,
+                "at {x}"
+            );
         }
     }
 

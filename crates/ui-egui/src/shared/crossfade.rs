@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use egui::{Color32, Context};
 use mareader_appearance::{FilmGrain, Rgb};
+use mareader_choreo::{Ease, Recipe, Timeline};
 use mareader_workspace::PaneId;
 
 use crate::theme::Tokens;
@@ -45,15 +46,21 @@ struct Active {
     from: LookSnap,
     start: f64,
     progress: f32,
+    fade: Timeline,
 }
 
 impl LookFade {
     /// Starts a live fade from `from` at `now`.
     pub fn start(&mut self, now: f64, from: LookSnap) {
+        let fade = Recipe::new()
+            .ease(Ease::OutPower(2.0))
+            .fade(0.0, 1.0, f64::from(FADE))
+            .build();
         self.active = Some(Active {
             from,
             start: now,
             progress: 0.0,
+            fade,
         });
     }
 
@@ -67,13 +74,13 @@ impl LookFade {
         let Some(active) = &mut self.active else {
             return false;
         };
-        let t = ((ctx.input(|i| i.time) - active.start) as f32 / FADE).clamp(0.0, 1.0);
-        if t >= 1.0 {
+        let elapsed = ctx.input(|i| i.time) - active.start;
+        if elapsed >= f64::from(FADE) {
             self.active = None;
             return false;
         }
-        // Ease out: most of the change lands early, settling softly.
-        active.progress = 1.0 - (1.0 - t) * (1.0 - t);
+        let (frame, _) = active.fade.sample(elapsed.max(0.0));
+        active.progress = frame.opacity;
         ctx.request_repaint();
         true
     }
