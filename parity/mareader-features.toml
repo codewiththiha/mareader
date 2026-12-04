@@ -1793,6 +1793,21 @@ evidence = [
 notes = "The active pane's book and page, saved with the settings; a launch without a file argument reopens it. A moved file or a dropped one (bytes) leaves the window empty"
 
 [[feature]]
+id = "motion.engine"
+title = "One keyframe motion engine: any shape or surface takes intro, idle and outro presets"
+area = "K"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+ui_only = true
+evidence = [
+    "crates/choreo/src/lib.rs::the_evaluation_path_allocates_nothing",
+    "crates/ui-egui/src/shared/engine.rs::an_entrance_moves_and_then_settles",
+    "crates/ui-egui/tests/study_recall.rs::the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes",
+]
+notes = "mareader-choreo (L0) owns timelines, channels, easings, anchors, morph, presets, Life and Follow; the egui adapter binds them to pass lifetimes and the motion policy. The recall input and satellites share one intro and one closing outro, the focus ring rides the ring/sweep channels, and followers retarget without a jump; choreo_perf enforces the cost budgets"
+
+[[feature]]
 id = "motion.master"
 title = "Animations master switch: off skips the in-between frames, never the end state"
 area = "K"
