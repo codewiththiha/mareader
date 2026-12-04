@@ -34,7 +34,11 @@ impl Wave {
     pub fn at(self, t: f64) -> f32 {
         let turns = (self.rate_hz * t + f64::from(self.phase)).rem_euclid(1.0);
         let angle = TAU * turns as f32;
-        let osc = if self.cosine { angle.cos() } else { angle.sin() };
+        let osc = if self.cosine {
+            angle.cos()
+        } else {
+            angle.sin()
+        };
         self.bias + self.amp * osc
     }
 }
@@ -169,7 +173,7 @@ mod tests {
             cosine: true,
         };
         assert!((wave.at(0.0) - 1.0).abs() < 1e-6, "cosine starts at peak");
-        assert!((wave.at(1.0) - 0.75).abs() < 1e-6, "a quarter turn is bias");
+        assert!((wave.at(0.5) - 0.75).abs() < 1e-6, "a quarter turn is bias");
         assert!((wave.at(2.0) - 1.0).abs() < 1e-5, "a full cycle returns");
     }
 
