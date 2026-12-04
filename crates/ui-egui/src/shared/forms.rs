@@ -3,6 +3,7 @@
 use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::icons::Icon;
+use crate::shared::engine;
 use crate::theme::Tokens;
 
 use super::buttons::small_icon_button;
@@ -72,7 +73,12 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
 
 pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
     let t = Tokens::get(ui.ctx());
-    let how = ui.ctx().animate_bool_responsive(resp.id, on);
+    let how = engine::follow(
+        ui.ctx(),
+        resp.id,
+        f32::from(on),
+        ui.ctx().global_style().animation_time,
+    );
     let mut track = t.track.lerp_to_gamma(t.accent, how);
     if resp.hovered() {
         track = track.lerp_to_gamma(t.ink, 0.08);

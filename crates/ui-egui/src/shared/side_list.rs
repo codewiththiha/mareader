@@ -10,6 +10,7 @@ use egui::{
 
 use crate::icons::Icon;
 use crate::shared::{self, cascade};
+use crate::shared::engine;
 use crate::theme::Tokens;
 
 const LIST_H: f32 = 240.0;
@@ -278,9 +279,12 @@ fn arrows(ui: &Ui) -> i8 {
 /// shows, and slides in once something is typed. True when Enter picks
 /// the lit match.
 fn find(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, focus: bool) -> bool {
-    let k = ui
-        .ctx()
-        .animate_bool_with_time(id.with("find-in"), !query.is_empty(), SLIDE);
+    let k = engine::follow_linear(
+        ui.ctx(),
+        id.with("find-in"),
+        f32::from(!query.is_empty()),
+        SLIDE,
+    );
     let width = ui.available_width();
     let (room, _) = ui.allocate_exact_size(vec2(width, FIELD_H * k), Sense::hover());
     let top = pos2(room.left(), room.bottom() - FIELD_H);

@@ -6,6 +6,7 @@ use mareader_settings::{FloatingLabelStyle, LayoutSettings};
 
 use crate::documents::Reading;
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::titlebar::FADE;
 use crate::z_order::{self, Tier};
@@ -65,7 +66,7 @@ pub fn show(
     let limit = budget(pane, reading.page) * layout.floating_label_max_pct / 100.0;
     let persist = layout.floating_label_persist;
     let wanted = layout.floating_label && (persist || (chrome.bar.is_none() && width <= limit));
-    let fade = ctx.animate_bool_with_time(id, wanted, motion::secs(ctx, FADE));
+    let fade = engine::follow_linear(ctx, id, f32::from(wanted), motion::secs(ctx, FADE));
     if fade <= 0.0 {
         return;
     }

@@ -4,6 +4,7 @@ use egui::{Color32, Id, Layout, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, ve
 
 use crate::icons::Icon;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 
 /// The title row's height.
@@ -52,7 +53,7 @@ pub fn title(ui: &mut Ui, id: Id, name: &str, count: Option<usize>) -> Fold {
     let font = theme::medium(t.text_small);
     let left = egui::Align2::LEFT_CENTER;
     painter.text(pos2(rect.left() + 10.0, y), left, name, font, ink);
-    let how = ui.ctx().animate_bool_responsive(id, open);
+    let how = engine::follow(ui.ctx(), id, f32::from(open), ui.ctx().global_style().animation_time);
     paint_chevron_turn(ui, pos2(rect.right() - 14.0, y), how, ink);
     if let Some(count) = count {
         pill(ui, count, rect.right() - 26.0, y);

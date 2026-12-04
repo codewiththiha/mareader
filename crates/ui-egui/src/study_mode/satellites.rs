@@ -13,6 +13,7 @@ use crate::shared::{
     self,
     choreo::{self, DriftSpec, Frame, IntroSpec},
 };
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::vocab;
 
@@ -227,9 +228,10 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
             sat.outward_down,
         );
         let alive = i < available;
-        let life = ctx.animate_bool_with_time(
+        let life = engine::follow_linear(
+            ctx,
             sat.id.with(("heart-life", i)),
-            alive,
+            f32::from(alive),
             crate::motion::secs(&ctx, 0.28),
         );
         let recoil = if life > 0.01 && life < 0.99 {
