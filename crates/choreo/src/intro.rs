@@ -1,6 +1,6 @@
 //! The staggered entrance a group of subjects plays together.
 //!
-//! Each slot waits its turn, then eases in. The opacity leads the curve.
+//! Each slot waits its turn, then eases in; the fade may lead the motion.
 
 use crate::ease::Ease;
 use crate::frame::Frame;
@@ -17,8 +17,12 @@ pub struct IntroSpec {
     pub distance: f32,
     /// Starting scale (`1.0` = no scale change).
     pub from_scale: f32,
-    /// The curve each slot follows: `Spring` bounces, `Out` glides.
+    /// The curve each slot follows: `Spring` bounces, `Smooth` is symmetric.
     pub ease: Ease,
+    /// The curve the fade follows; `Linear` fades evenly.
+    pub fade: Ease,
+    /// How far the fade leads the motion; `1.0` keeps them together.
+    pub fade_lead: f32,
 }
 
 impl IntroSpec {
@@ -29,6 +33,8 @@ impl IntroSpec {
         distance: 7.0,
         from_scale: 0.84,
         ease: Ease::Spring { zeta: 0.66 },
+        fade: Ease::Out,
+        fade_lead: 1.6,
     };
 
     /// Livelier pop for attempt hearts and small status glyphs.
@@ -38,16 +44,20 @@ impl IntroSpec {
         distance: 8.5,
         from_scale: 0.72,
         ease: Ease::Spring { zeta: 0.58 },
+        fade: Ease::Out,
+        fade_lead: 1.6,
     };
 
-    /// A popup menu blooming out of the corner it opens against: it starts
-    /// noticeably small, then eases home without bouncing.
+    /// A popup menu blooming out of the corner it opens against: symmetric
+    /// in and out, so the close reads as the open played backwards.
     pub const MENU: Self = Self {
         duration: 0.22,
         stagger: 0.0,
         distance: 0.0,
         from_scale: 0.70,
-        ease: Ease::Out,
+        ease: Ease::Smooth,
+        fade: Ease::Linear,
+        fade_lead: 1.0,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -58,6 +68,8 @@ impl IntroSpec {
         distance: 7.0,
         from_scale: 1.0,
         ease: Ease::Spring { zeta: 0.6 },
+        fade: Ease::Out,
+        fade_lead: 1.6,
     };
 
     /// Total seconds until `count` staggered slots have all settled.
@@ -86,7 +98,7 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
     }
     let u = (local / spec.duration).clamp(0.0, 1.0);
     let travelled = spec.ease.eval(u);
-    let opacity = Ease::Out.eval((u * 1.6).clamp(0.0, 1.0));
+    let opacity = spec.fade.eval((u * spec.fade_lead).clamp(0.0, 1.0));
     let frame = Frame {
         opacity,
         offset: [0.0, -spec.distance * (1.0 - travelled)],
@@ -210,9 +222,9 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_eases_out_and_never_bounces_past_its_place() {
+    fn a_menu_eases_smoothly_and_never_bounces_past_its_place() {
         let spec = IntroSpec::MENU;
-        assert_eq!(spec.ease, Ease::Out, "a glide, not a spring");
+        assert_eq!(spec.ease, Ease::Smooth, "symmetric in and out");
         let mut last = 0.0_f32;
         for i in 0..=100 {
             let (f, _) = intro_frame(spec.duration * i as f32 / 100.0, 0, spec);
@@ -222,7 +234,40 @@ mod tests {
         }
         let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
         let quarter = spec.from_scale + (1.0 - spec.from_scale) * 0.25;
-        assert!(early.scale[0] > quarter, "ease-out leads: {early:?}");
+        assert!(early.scale[0] < quarter, "it starts gently: {early:?}");
+    }
+
+    #[test]
+    fn a_menu_fades_evenly_with_no_lead() {
+        let spec = IntroSpec::MENU;
+        assert_eq!(spec.fade, Ease::Linear, "an even fade");
+        assert_eq!(spec.fade_lead, 1.0, "the fade keeps pace with the size");
+        for i in 1..20 {
+            let p = i as f32 / 20.0;
+            let (f, _) = intro_frame(spec.duration * p, 0, spec);
+            assert!((f.opacity - p).abs() < 1e-5, "even fade at {p}: {f:?}");
+        }
+    }
+
+    #[test]
+    fn a_menu_close_is_the_open_played_backwards() {
+        let spec = IntroSpec::MENU;
+        let span = 1.0 - spec.from_scale;
+        for i in 0..=20 {
+            let p = i as f32 / 20.0;
+            let (open, _) = intro_frame(spec.duration * p, 0, spec);
+            let (shut, _) = outro_frame(spec.duration * p, 0, spec);
+            let grown = (open.scale[0] - spec.from_scale) / span;
+            let shrunk = (1.0 - shut.scale[0]) / span;
+            assert!(
+                (grown - shrunk).abs() < 1e-5,
+                "the same size change at {p}: {grown} vs {shrunk}"
+            );
+            assert!(
+                (open.opacity + shut.opacity - 1.0).abs() < 1e-5,
+                "the fades are complementary at {p}"
+            );
+        }
     }
 
     #[test]
