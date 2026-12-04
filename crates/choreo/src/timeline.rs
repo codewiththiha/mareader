@@ -71,6 +71,21 @@ impl Timeline {
         (frame, mask, moving)
     }
 
+    /// This timeline played backwards: `elapsed` into an exit of `duration`.
+    ///
+    /// `ease` curves the exit's progress; `Linear` mirrors the original,
+    /// inheriting its feel. Works for any keys or curves the timeline holds.
+    pub fn reverse_sample(&self, elapsed: f64, duration: f64, ease: Ease) -> (Frame, Mask) {
+        let span = self.duration();
+        let progress = if duration <= 0.0 {
+            1.0
+        } else {
+            (elapsed / duration).clamp(0.0, 1.0)
+        };
+        let at = span * (1.0 - f64::from(ease.eval(progress as f32)));
+        self.sample(at)
+    }
+
     /// How long the timeline runs.
     pub fn duration(&self) -> f64 {
         self.tracks
@@ -173,5 +188,43 @@ mod tests {
         let track = tl.get(Channel::Opacity);
         assert!(track.is_some_and(|t| t.len() == 2));
         assert!(tl.get(Channel::Ring).is_none());
+    }
+
+    #[test]
+    fn a_reverse_mirrors_the_original_at_every_instant() {
+        let tl = ramp();
+        let dur = tl.duration();
+        for i in 0..=20 {
+            let e = dur * f64::from(i) / 20.0;
+            let (back, mask) = tl.reverse_sample(e, dur, Ease::Linear);
+            let (forward, _) = tl.sample(dur - e);
+            assert!(
+                (back.opacity - forward.opacity).abs() < 1e-5
+                    && (back.offset[1] - forward.offset[1]).abs() < 1e-4,
+                "the reverse mirrors at {e}"
+            );
+            assert!(mask.has(Channel::Opacity), "it drives the same channels");
+        }
+    }
+
+    #[test]
+    fn a_reverse_leaves_from_the_end_and_lands_at_the_start() {
+        let tl = ramp();
+        let dur = tl.duration();
+        let (start, _) = tl.reverse_sample(0.0, dur, Ease::Linear);
+        assert_eq!(start.opacity, 1.0, "it leaves from rest");
+        assert_eq!(start.offset[1], 0.0);
+        let (end, _) = tl.reverse_sample(dur, dur, Ease::Linear);
+        assert_eq!(end.opacity, 0.0, "it lands where the intro began");
+        assert_eq!(end.offset[1], 8.0);
+    }
+
+    #[test]
+    fn a_reverse_can_run_at_its_own_pace() {
+        let tl = ramp();
+        let dur = tl.duration();
+        let (mid, _) = tl.reverse_sample(dur, dur * 2.0, Ease::Linear);
+        let (half, _) = tl.sample(dur * 0.5);
+        assert_eq!(mid, half, "half reversed at the original span");
     }
 }

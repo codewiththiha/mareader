@@ -25,6 +25,7 @@ mod geometry;
 mod idle;
 mod intro;
 mod life;
+mod outro;
 mod recipe;
 mod shape;
 mod spring;
@@ -43,8 +44,9 @@ pub use follow::{BoolFollow, Follow, Mode};
 pub use frame::{Frame, Mask};
 pub use geometry::{Box2, Direction, Quad};
 pub use idle::{DriftSpec, Idle, drift};
-pub use intro::{IntroSpec, intro_frame, outro_frame};
-pub use life::Life;
+pub use intro::{IntroSpec, intro_frame, outro_frame, outro_frame_with};
+pub use life::{DEFAULT_OUTRO, Life};
+pub use outro::{Outro, Reverse};
 pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
 pub use spring::{Spring, SpringTuning};
@@ -63,6 +65,7 @@ mod tests {
         "idle.rs",
         "intro.rs",
         "life.rs",
+        "outro.rs",
         "spring.rs",
         "timeline.rs",
         "track.rs",

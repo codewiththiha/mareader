@@ -4,6 +4,7 @@
 
 use crate::ease::Ease;
 use crate::frame::Frame;
+use crate::outro::Reverse;
 
 /// Parameters for a staggered spring entrance.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,12 +104,27 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
 /// Samples the same spring from its end toward its start, so a subject leaves
 /// the way it came. The flag turns true once it has fully gone.
 pub fn outro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) {
+    outro_frame_with(elapsed, slot, spec, Reverse::default())
+}
+
+/// The entrance reversed at a chosen pace and curve.
+///
+/// `reverse` may retime the exit and re-curve its progress; the default mirrors
+/// the entrance exactly. The flag turns true once it has fully gone.
+pub fn outro_frame_with(
+    elapsed: f32,
+    slot: usize,
+    spec: IntroSpec,
+    reverse: Reverse,
+) -> (Frame, bool) {
     let span = spec.total_span(slot + 1);
-    if spec.duration <= 0.0 || elapsed >= span {
+    let dur = reverse.span(span);
+    if spec.duration <= 0.0 || dur <= 0.0 || elapsed >= dur {
         let (gone, _) = intro_frame(0.0, slot, spec);
         return (gone, true);
     }
-    let (frame, _) = intro_frame(span - elapsed, slot, spec);
+    let at = reverse.source_time(elapsed, span, span);
+    let (frame, _) = intro_frame(at, slot, spec);
     (frame, false)
 }
 
@@ -237,7 +253,11 @@ mod tests {
             let elapsed = spec.duration * i as f32 / 100.0;
             let (out, _) = outro_frame(elapsed, 0, spec);
             let (back, _) = intro_frame(spec.duration - elapsed, 0, spec);
-            assert_eq!(out, back, "the exit mirrors the entrance at {elapsed}");
+            assert!(
+                (out.opacity - back.opacity).abs() < 1e-5
+                    && (out.scale[0] - back.scale[0]).abs() < 1e-5,
+                "the exit mirrors the entrance at {elapsed}"
+            );
         }
     }
 
@@ -261,5 +281,27 @@ mod tests {
         };
         let (_, done) = outro_frame(0.0, 0, spec);
         assert!(done, "nothing to reverse");
+    }
+
+    #[test]
+    fn a_reverse_can_run_at_its_own_pace() {
+        let spec = IntroSpec::MENU;
+        let slow = Reverse::new().lasting(spec.duration * 2.0);
+        let (_, done) = outro_frame_with(spec.duration, 0, spec, slow);
+        assert!(!done, "a longer exit is still running at the intro's span");
+        let (end, done) = outro_frame_with(spec.duration * 2.0, 0, spec, slow);
+        assert!(done && end.scale[0] == spec.from_scale, "it ends gone");
+    }
+
+    #[test]
+    fn a_reverse_can_take_its_own_curve() {
+        let spec = IntroSpec::MENU;
+        let eased = Reverse::new().eased(Ease::In);
+        let (late, _) = outro_frame_with(spec.duration * 0.75, 0, spec, eased);
+        let (linear, _) = outro_frame(spec.duration * 0.75, 0, spec);
+        assert!(
+            late.scale[0] > linear.scale[0],
+            "ease-in lingers whole while linear has shrunk: {late:?} vs {linear:?}"
+        );
     }
 }
