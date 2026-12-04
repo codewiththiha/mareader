@@ -387,9 +387,15 @@ fn a_quick_recall_close_fades_without_brightening_back() {
         });
         h.step();
     }
-    // Dismiss while the entrance is still blooming, then watch the exit.
+    // Let the recall open and its entrance bloom, but not settle.
+    h.run_steps(3);
+    assert!(recall(&h, pane).is_some(), "the recall opened");
     h.key_press(egui::Key::Escape);
-    h.run_steps(1);
+    let mut waited = 0;
+    while !recall(&h, pane).is_some_and(Recalling::closing) && waited < 10 {
+        h.run_steps(1);
+        waited += 1;
+    }
     let mut last = painted_alpha(&h.ctx, pane).unwrap_or_default();
     for _ in 0..20 {
         h.run_steps(1);
