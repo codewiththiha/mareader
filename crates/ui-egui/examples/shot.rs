@@ -538,8 +538,7 @@ fn main() -> Result<(), String> {
             .query_by_label(to_label)
             .ok_or(format!("no card named {to_label}"))?
             .rect();
-        // Aim at the card's left quarter, not its middle: the middle asks to
-        // stack (which only acts on release), the edge moves the hole.
+        // The card's edge moves the hole; its middle only asks to stack.
         let to = to_rect.left_center() + egui::vec2(to_rect.width() * 0.15, 0.0);
         carry = Some((from, to));
     }
