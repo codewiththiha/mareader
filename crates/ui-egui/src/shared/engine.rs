@@ -463,10 +463,10 @@ mod tests {
         let _ = frame_at(&ctx, 0.5, id);
         leave_reversed(&ctx, id, Reverse::default());
         let (start, moving) = frame_at(&ctx, 0.5, id);
-        assert!(start.scale[0] > 0.99, "it leaves from rest: {start:?}");
+        assert!(start.sweep > 0.99, "it leaves from rest: {start:?}");
         assert!(moving, "the exit is under way");
         let (end, _) = frame_at(&ctx, 0.9, id);
-        assert!(end.scale[0] < 0.75, "it shrinks to the spawn: {end:?}");
+        assert!(end.sweep < 0.05, "it shuts to the corner: {end:?}");
         assert!(finished(&ctx, id), "the exit is over");
     }
 

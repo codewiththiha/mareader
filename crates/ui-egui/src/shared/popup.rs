@@ -1,11 +1,11 @@
-//! Menus that bloom out of their trigger, and shrink back on close.
+//! Menus that open out of their trigger, and shut back on close.
 //!
-//! A paint-only bloom ([`IntroSpec::MENU`]) fades and grows each popup about
-//! the corner nearest its trigger; a close unwinds it from where it reached.
+//! A paint-only bloom ([`IntroSpec::MENU`]) pulls the box out of its trigger
+//! corner, revealing contents at rest; a close shuts it from where it reached.
 
 use egui::{
-    Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Ui, emath::TSTransform,
-    layers::PaintList, pos2,
+    Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Shape, Ui, layers::PaintList,
+    pos2,
 };
 use mareader_choreo::{Frame, IntroSpec, Reverse, intro_frame, outro_frame_from};
 
@@ -15,13 +15,15 @@ use crate::motion;
 const OPENED: &str = "popup-opened-at";
 /// The last resting shapes, kept so a close can replay them.
 const GHOST: &str = "popup-ghost";
-/// Which skip-on-stack menu holds the floor, shared by all of them.
+/// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
 
 /// A popup's last painted shapes, replayed shrinking on close.
 #[derive(Clone, Default)]
 struct Ghost {
     shapes: PaintList,
+    /// The resting box, whose far corner the bloom pulls into place.
+    menu: Rect,
     pivot: Pos2,
     closed_at: Option<f64>,
     /// The entrance seconds the close unwinds from.
@@ -33,7 +35,7 @@ struct Ghost {
 /// Drop-in for `.show(body)`: painted shapes bloom about the trigger while
 /// layout, focus and hit-testing stay at rest. Motion off shows it whole.
 pub fn show<R>(popup: Popup<'_>, body: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<R>> {
-    show_with(popup, false, body)
+    show_with(popup, None, body)
 }
 
 /// Shows `popup` with skip-on-stack: the next such menu cuts this one short.
@@ -44,13 +46,25 @@ pub fn show_skip_on_stack<R>(
     popup: Popup<'_>,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
-    show_with(popup, true, body)
+    show_with(popup, Some(Id::new(STACK)), body)
+}
+
+/// Shows `popup` in a named stack: the next menu in it cuts this one short.
+///
+/// Submenus share their enclosing menu's stack, so siblings replace each other
+/// at once while the menu holding them keeps its own full exit.
+pub fn show_in_stack<R>(
+    popup: Popup<'_>,
+    stack: Id,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<InnerResponse<R>> {
+    show_with(popup, Some(stack), body)
 }
 
 /// Both entries: `stacked` only decides who may cut whom short.
 fn show_with<R>(
     popup: Popup<'_>,
-    stacked: bool,
+    stack: Option<Id>,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
     let ctx = popup.ctx().clone();
@@ -62,26 +76,42 @@ fn show_with<R>(
         body(ui)
     });
     let Some(inner) = shown.as_ref() else {
-        closed(&ctx, id, stacked);
+        closed(&ctx, id, stack);
         return None;
     };
-    if stacked {
-        claim_stack(&ctx, id);
+    if let Some(stack) = stack {
+        claim_stack(&ctx, id, stack);
     }
     // Read the cursor point back: right-click stores it during `show`.
     let anchor = anchor.or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
-    let pivot = pivot(inner.response.rect, anchor);
-    remember(&ctx, id, inner.response.layer_id, pivot);
+    let menu = inner.response.rect;
+    let pivot = pivot(menu, anchor);
+    remember(&ctx, id, inner.response.layer_id, menu, pivot);
     // egui measures a new popup invisibly; the clock starts when it is seen.
     if sizing {
         return shown;
     }
     let frame = entrance(&ctx, id);
     if frame != Frame::IDENTITY {
-        paint_bloom(&ctx, id, inner.response.layer_id, pivot, frame);
+        paint_bloom(&ctx, id, inner.response.layer_id, menu, pivot, frame);
         ctx.request_repaint();
     }
     shown
+}
+
+/// Blooms a layer the caller already showed, for menus placed by hand.
+///
+/// `elapsed` is the seconds since it opened; the paint moves, the layout stays.
+pub(crate) fn bloom(ctx: &Context, id: Id, layer: LayerId, menu: Rect, pivot: Pos2, elapsed: f32) {
+    if !motion::enabled(ctx) {
+        return;
+    }
+    let (frame, settled) = intro_frame(elapsed, 0, IntroSpec::MENU);
+    if settled {
+        return;
+    }
+    paint_bloom(ctx, id, layer, menu, pivot, frame);
+    ctx.request_repaint();
 }
 
 /// The menu's entrance frame now: small and faint, growing to whole.
@@ -100,11 +130,11 @@ fn entrance(ctx: &Context, id: Id) -> Frame {
     if settled { Frame::IDENTITY } else { frame }
 }
 
-/// Repaints the menu faded and scaled, so the card fades with its contents.
+/// Repaints the menu opening and fading, so the card moves with its contents.
 ///
 /// The shapes move to the motion layer and the live layer is emptied: widgets,
 /// focus and hit-testing stay at rest while only the paint animates.
-fn paint_bloom(ctx: &Context, id: Id, layer: LayerId, pivot: Pos2, frame: Frame) {
+fn paint_bloom(ctx: &Context, id: Id, layer: LayerId, menu: Rect, pivot: Pos2, frame: Frame) {
     let Some(shapes) = ctx.graphics(|g| g.get(layer).cloned()) else {
         return;
     };
@@ -113,7 +143,7 @@ fn paint_bloom(ctx: &Context, id: Id, layer: LayerId, pivot: Pos2, frame: Frame)
             *list = PaintList::default();
         }
     });
-    paint_ghost(ctx, id, &shapes, pivot, frame);
+    paint_ghost(ctx, id, &shapes, menu, pivot, frame);
 }
 
 /// Re-opening mid-exit picks the entrance up where the exit had reached.
@@ -144,11 +174,11 @@ fn progress(ctx: &Context, id: Id, now: f64) -> f32 {
 }
 
 /// A close: unwind from the progress reached, unless a stack mate took over.
-fn closed(ctx: &Context, id: Id, stacked: bool) {
+fn closed(ctx: &Context, id: Id, stack: Option<Id>) {
     let now = ctx.input(|i| i.time);
     let from = progress(ctx, id, now);
     ctx.data_mut(|d| d.remove_temp::<f64>(id.with(OPENED)));
-    if stacked && taken_over(ctx, id) {
+    if stack.is_some_and(|stack| taken_over(ctx, id, stack)) {
         forget(ctx, id);
         return;
     }
@@ -156,21 +186,18 @@ fn closed(ctx: &Context, id: Id, stacked: bool) {
 }
 
 /// Claims the floor, cutting the previous holder short with no exit.
-fn claim_stack(ctx: &Context, id: Id) {
-    let key = Id::new(STACK);
-    let previous = ctx.data(|d| d.get_temp::<Option<Id>>(key)).flatten();
+fn claim_stack(ctx: &Context, id: Id, stack: Id) {
+    let previous = ctx.data(|d| d.get_temp::<Option<Id>>(stack)).flatten();
     if let Some(previous) = previous.filter(|p| *p != id) {
         Popup::close_id(ctx, previous);
         forget(ctx, previous);
     }
-    ctx.data_mut(|d| d.insert_temp(key, Some(id)));
+    ctx.data_mut(|d| d.insert_temp(stack, Some(id)));
 }
 
 /// Whether another skip-on-stack menu has the floor.
-fn taken_over(ctx: &Context, id: Id) -> bool {
-    let holder = ctx
-        .data(|d| d.get_temp::<Option<Id>>(Id::new(STACK)))
-        .flatten();
+fn taken_over(ctx: &Context, id: Id, stack: Id) -> bool {
+    let holder = ctx.data(|d| d.get_temp::<Option<Id>>(stack)).flatten();
     holder.is_some_and(|holder| holder != id)
 }
 
@@ -198,7 +225,7 @@ fn ghost_layer(id: Id) -> LayerId {
 }
 
 /// Keeps this open frame's resting shapes for the close that may follow.
-fn remember(ctx: &Context, id: Id, layer: LayerId, pivot: Pos2) {
+fn remember(ctx: &Context, id: Id, layer: LayerId, menu: Rect, pivot: Pos2) {
     if !motion::enabled(ctx) {
         return;
     }
@@ -207,6 +234,7 @@ fn remember(ctx: &Context, id: Id, layer: LayerId, pivot: Pos2) {
     };
     let ghost = Ghost {
         shapes,
+        menu,
         pivot,
         closed_at: None,
         from: IntroSpec::MENU.total_span(1),
@@ -237,36 +265,74 @@ fn outro(ctx: &Context, id: Id, from: f32) {
         ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
         return;
     }
-    paint_ghost(ctx, id, &ghost.shapes, ghost.pivot, frame);
+    paint_ghost(ctx, id, &ghost.shapes, ghost.menu, ghost.pivot, frame);
     ctx.data_mut(|d| d.insert_temp(key, ghost));
     ctx.request_repaint();
 }
 
 /// Paints shapes on the motion layer: no widgets, so nothing to hit or read.
-fn paint_ghost(ctx: &Context, id: Id, shapes: &PaintList, pivot: Pos2, frame: Frame) {
+///
+/// The card opens out of `pivot` and the contents are revealed inside it at
+/// their resting size, so text is never squashed on the way in.
+fn paint_ghost(
+    ctx: &Context,
+    id: Id,
+    shapes: &PaintList,
+    menu: Rect,
+    pivot: Pos2,
+    frame: Frame,
+) {
     let mut painter = ctx.layer_painter(ghost_layer(id));
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
-    let transform = about(pivot, frame.scale[0]);
+    let sweep = frame.sweep.clamp(0.0, 1.0);
+    let open = opened_box(menu, pivot, sweep);
     for clipped in shapes.all_entries() {
         let mut clipped = clipped.clone();
-        clipped.transform(transform);
+        if !open_card(&mut clipped.shape, menu, open, sweep) {
+            clipped.clip_rect = clipped.clip_rect.intersect(open);
+        }
         painter.set_clip_rect(clipped.clip_rect);
         painter.add(clipped.shape);
     }
 }
 
-/// A scale about `pivot`: the corner the menu grows from and shrinks back to.
-fn about(pivot: Pos2, scale: f32) -> TSTransform {
-    TSTransform::from_translation(pivot.to_vec2())
-        * TSTransform::from_scaling(scale)
-        * TSTransform::from_translation(-pivot.to_vec2())
+/// The part of `menu` opened so far: `pivot` held, the far corner pulled out.
+fn opened_box(menu: Rect, pivot: Pos2, sweep: f32) -> Rect {
+    let reach = |to: f32, from: f32| from + (to - from) * sweep;
+    Rect::from_min_max(
+        pos2(reach(menu.min.x, pivot.x), reach(menu.min.y, pivot.y)),
+        pos2(reach(menu.max.x, pivot.x), reach(menu.max.y, pivot.y)),
+    )
+}
+
+/// Opens the card itself to `open`; false for anything the box only reveals.
+fn open_card(shape: &mut Shape, menu: Rect, open: Rect, sweep: f32) -> bool {
+    let Shape::Rect(card) = shape else {
+        return false;
+    };
+    // Anything as wide and tall as the menu is its card; rows never are.
+    if card.rect.width() < menu.width() - 2.0 || card.rect.height() < menu.height() - 2.0 {
+        return false;
+    }
+    card.rect = open;
+    let r = &mut card.corner_radius;
+    r.nw = shrunk(r.nw, sweep);
+    r.ne = shrunk(r.ne, sweep);
+    r.sw = shrunk(r.sw, sweep);
+    r.se = shrunk(r.se, sweep);
+    true
+}
+
+/// A corner radius kept in proportion as the box opens.
+fn shrunk(radius: u8, sweep: f32) -> u8 {
+    (f32::from(radius) * sweep).round().clamp(0.0, 255.0) as u8
 }
 
 /// The point on `menu` nearest the trigger: the corner it grows out of.
 ///
 /// Clamping the anchor's centre into the menu lands on the edge it opened
 /// against, so a flipped menu pivots on the opposite corner automatically.
-fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
+pub(crate) fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
     let Some(anchor) = anchor else {
         return menu.center();
     };
@@ -311,38 +377,79 @@ mod tests {
     }
 
     #[test]
-    fn the_bloom_paints_the_menu_faded_as_well_as_small() {
+    fn the_bloom_opens_the_card_and_reveals_the_rows_inside_it() {
         let ctx = Context::default();
-        let id = Id::new("fading-menu");
+        let id = Id::new("opening-menu");
         let layer = LayerId::new(Order::Foreground, id.with("live"));
+        let row = Rect::from_min_size(menu().min + vec2(8.0, 8.0), vec2(120.0, 24.0));
         at(&ctx, 0.0, || entrance(&ctx, id));
         // Paint and read inside one frame: egui drains layers at the pass end.
-        let (frame, live_empty, cards) = at(&ctx, 0.05, || {
-            ctx.layer_painter(layer)
-                .rect_filled(menu(), 0.0, Color32::WHITE);
+        let (frame, live_empty, cards, rows) = at(&ctx, 0.05, || {
+            let painter = ctx.layer_painter(layer);
+            painter.rect_filled(menu(), 8.0, Color32::WHITE);
+            painter.rect_filled(row, 0.0, Color32::BLACK);
             let frame = entrance(&ctx, id);
-            paint_bloom(&ctx, id, layer, menu().center(), frame);
+            paint_bloom(&ctx, id, layer, menu(), menu().min, frame);
             let live = ctx.graphics(|g| g.get(layer).cloned()).unwrap_or_default();
             let moving = ctx
                 .graphics(|g| g.get(ghost_layer(id)).cloned())
                 .unwrap_or_default();
             let mut cards = Vec::new();
+            let mut rows = Vec::new();
             for clipped in moving.all_entries() {
                 if let Shape::Rect(rect) = &clipped.shape {
-                    cards.push((rect.fill.a(), rect.rect.width()));
+                    let seen = (rect.rect.width(), rect.fill.a(), clipped.clip_rect);
+                    // The fade premultiplies colour; rows keep their width.
+                    match (rect.rect.width() - row.width()).abs() < 1e-3 {
+                        true => rows.push(seen),
+                        false => cards.push(seen),
+                    }
                 }
             }
-            (frame, live.is_empty(), cards)
+            (frame, live.is_empty(), cards, rows)
         });
-        assert!(
-            frame.opacity > 0.0 && frame.opacity < 1.0,
-            "a fade: {frame:?}"
-        );
+        assert!(frame.opacity > 0.0 && frame.opacity < 1.0, "a fade");
         assert!(live_empty, "the live layer handed over its paint");
-        assert_eq!(cards.len(), 1, "the card faded, not only its contents");
-        let (alpha, width) = cards[0];
+        assert_eq!(cards.len(), 1, "the card itself was painted");
+        let (width, alpha, _) = cards[0];
+        assert!(width > 0.0 && width < menu().width(), "opening: {width}");
         assert!(alpha > 0 && alpha < 255, "faded, not solid: {alpha}");
-        assert!(width < menu().width(), "and smaller: {width}");
+        assert_eq!(rows.len(), 1, "the row came too");
+        let (wide, _, clip) = rows[0];
+        assert_eq!(wide, row.width(), "rows keep their size, never squashed");
+        let open = opened_box(menu(), menu().min, frame.sweep);
+        assert_eq!(clip.intersect(open), clip, "the row is revealed by the box");
+    }
+
+    #[test]
+    fn a_named_stack_cuts_a_sibling_but_never_the_menu_holding_it() {
+        let ctx = Context::default();
+        let holder = Id::new("appearance");
+        let stack = holder.with("submenu-stack");
+        let first = Id::new("translate");
+        let second = Id::new("simplify");
+        at(&ctx, 0.0, || {
+            let layer = painted(&ctx, holder);
+            remember(&ctx, holder, layer, menu(), menu().center());
+            claim_stack(&ctx, holder, Id::new(STACK));
+            let layer = painted(&ctx, first);
+            remember(&ctx, first, layer, menu(), menu().min);
+            Popup::open_id(&ctx, first);
+            claim_stack(&ctx, first, stack);
+        });
+        at(&ctx, 0.1, || {
+            closed(&ctx, first, Some(stack));
+            claim_stack(&ctx, second, stack);
+        });
+        assert!(ghost(&ctx, first).is_none(), "the sibling left at once");
+        assert!(!Popup::is_id_open(&ctx, first), "and shut");
+        assert!(ghost(&ctx, holder).is_some(), "the holder was not cut");
+        assert!(
+            !taken_over(&ctx, holder, Id::new(STACK)),
+            "the menu holding them keeps the floor"
+        );
+        at(&ctx, 0.2, || closed(&ctx, holder, Some(Id::new(STACK))));
+        assert!(ghost(&ctx, holder).is_some(), "the parent keeps its exit");
     }
 
     #[test]
@@ -351,20 +458,20 @@ mod tests {
         let id = Id::new("spam-click");
         let cut = f64::from(IntroSpec::MENU.duration) * 0.4;
         at(&ctx, 0.0, || {
-            assert!(entrance(&ctx, id).scale[0] < 1.0, "the bloom is under way");
+            assert!(entrance(&ctx, id).sweep < 1.0, "the bloom is under way");
             let layer = painted(&ctx, id);
-            remember(&ctx, id, layer, menu().center());
+            remember(&ctx, id, layer, menu(), menu().center());
         });
         at(&ctx, cut, || {
             let reached = progress(&ctx, id, cut);
             assert!((reached - cut as f32).abs() < 1e-4, "40% in: {reached}");
-            closed(&ctx, id, false);
+            closed(&ctx, id, None);
         });
         let held = ghost(&ctx, id).expect("the exit is playing");
         assert!((held.from - cut as f32).abs() < 1e-4, "it unwinds 40%");
         assert!(!held.shapes.is_empty(), "it replays the shapes");
         // A full-span exit would still be running here; the cut one is over.
-        at(&ctx, cut * 2.0 + 0.01, || closed(&ctx, id, false));
+        at(&ctx, cut * 2.0 + 0.01, || closed(&ctx, id, None));
         assert!(ghost(&ctx, id).is_none(), "the short exit has finished");
     }
 
@@ -376,9 +483,9 @@ mod tests {
         at(&ctx, 0.0, || {
             entrance(&ctx, id);
             let layer = painted(&ctx, id);
-            remember(&ctx, id, layer, menu().center());
+            remember(&ctx, id, layer, menu(), menu().center());
         });
-        at(&ctx, cut, || closed(&ctx, id, false));
+        at(&ctx, cut, || closed(&ctx, id, None));
         let mid = cut + cut * 0.5;
         let (scale, was) = at(&ctx, mid, || {
             let held = ghost(&ctx, id).expect("still leaving");
@@ -403,21 +510,21 @@ mod tests {
         let second = Id::new("view-menu");
         at(&ctx, 0.0, || {
             let layer = painted(&ctx, first);
-            remember(&ctx, first, layer, menu().center());
+            remember(&ctx, first, layer, menu(), menu().center());
             Popup::open_id(&ctx, first);
-            claim_stack(&ctx, first);
+            claim_stack(&ctx, first, Id::new(STACK));
         });
         // The first menu closes on the same frame the second one opens.
         at(&ctx, 0.3, || {
-            closed(&ctx, first, true);
+            closed(&ctx, first, Some(Id::new(STACK)));
             assert!(ghost(&ctx, first).is_some(), "it would play an exit");
-            claim_stack(&ctx, second);
+            claim_stack(&ctx, second, Id::new(STACK));
         });
         assert!(ghost(&ctx, first).is_none(), "the exit was cut");
         assert!(!Popup::is_id_open(&ctx, first), "the first menu shut");
-        assert!(taken_over(&ctx, first), "the second holds the floor");
-        assert!(!taken_over(&ctx, second), "the holder is not cut short");
-        at(&ctx, 0.4, || closed(&ctx, first, true));
+        assert!(taken_over(&ctx, first, Id::new(STACK)), "the second holds the floor");
+        assert!(!taken_over(&ctx, second, Id::new(STACK)), "the holder is not cut short");
+        at(&ctx, 0.4, || closed(&ctx, first, Some(Id::new(STACK))));
         assert!(ghost(&ctx, first).is_none(), "no ghost ever comes back");
     }
 
@@ -428,10 +535,10 @@ mod tests {
         let stacked = Id::new("stacked-menu");
         at(&ctx, 0.0, || {
             let layer = painted(&ctx, plain);
-            remember(&ctx, plain, layer, menu().center());
-            claim_stack(&ctx, stacked);
+            remember(&ctx, plain, layer, menu(), menu().center());
+            claim_stack(&ctx, stacked, Id::new(STACK));
         });
-        at(&ctx, 0.3, || closed(&ctx, plain, false));
+        at(&ctx, 0.3, || closed(&ctx, plain, None));
         assert!(
             ghost(&ctx, plain).is_some(),
             "an undeclared menu keeps its exit"
@@ -480,19 +587,18 @@ mod tests {
     }
 
     #[test]
-    fn the_bloom_transform_holds_its_pivot_still() {
-        let p = pos2(100.0, 60.0);
-        let t = about(p, 0.7);
-        let held = t.mul_pos(p);
-        assert!(
-            (held - p).length() < 1e-3,
-            "the pivot never moves: {held:?}"
-        );
-        let corner = t.mul_pos(pos2(200.0, 60.0));
-        let want = pos2(170.0, 60.0);
-        assert!(
-            (corner - want).length() < 1e-3,
-            "it scales about it: {corner:?}"
-        );
+    fn the_opening_box_holds_its_corner_and_pulls_the_far_one() {
+        let box_at = |k| opened_box(menu(), menu().min, k);
+        assert_eq!(box_at(0.0).min, menu().min, "shut at the corner");
+        assert_eq!(box_at(0.0).size(), egui::Vec2::ZERO, "nothing showing");
+        let half = box_at(0.5);
+        assert_eq!(half.min, menu().min, "the corner never moves");
+        assert!((half.width() - menu().width() * 0.5).abs() < 1e-3);
+        assert!((half.max - menu().center()).length() < 1e-3, "far corner pulled");
+        assert_eq!(box_at(1.0), menu(), "whole at rest");
+        // A menu that flipped above opens downward from its bottom edge.
+        let flipped = opened_box(menu(), menu().right_bottom(), 0.5);
+        assert_eq!(flipped.max, menu().right_bottom(), "that corner holds");
+        assert!(flipped.min.y > menu().min.y, "it opens upward");
     }
 }

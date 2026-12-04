@@ -6,6 +6,18 @@ use crate::ease::Ease;
 use crate::frame::Frame;
 use crate::outro::Reverse;
 
+/// How a subject arrives: shrunk to size, or opened out to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Arrival {
+    /// The whole subject scales about its anchor, contents and all.
+    #[default]
+    Scale,
+    /// The subject's box opens from the anchor corner along `sweep`;
+    /// its contents keep their size and are revealed as the box grows.
+    /// The box never passes its layout, so a spring cannot overshoot it.
+    Expand,
+}
+
 /// Per-channel curves; `None` inherits the spec's own curve.
 ///
 /// An entrance grows, travels and fades. Each may follow the inherited curve
@@ -46,6 +58,8 @@ pub struct IntroSpec {
     pub curves: Curves,
     /// How far the fade leads the motion; `1.0` keeps them together.
     pub fade_lead: f32,
+    /// Whether the grow scales the subject or opens its box.
+    pub arrival: Arrival,
 }
 
 impl IntroSpec {
@@ -61,6 +75,7 @@ impl IntroSpec {
             ..Curves::INHERIT
         },
         fade_lead: 1.6,
+        arrival: Arrival::Scale,
     };
 
     /// Livelier pop for attempt hearts and small status glyphs.
@@ -75,18 +90,20 @@ impl IntroSpec {
             ..Curves::INHERIT
         },
         fade_lead: 1.6,
+        arrival: Arrival::Scale,
     };
 
-    /// A popup menu blooming out of the corner it opens against: quick to
-    /// arrive, gentle to land, with the fade leading the growth.
+    /// A popup menu opening out of the corner it opens against: the box
+    /// pulls its far corner into place, quick to arrive, gentle to land.
     pub const MENU: Self = Self {
-        duration: 0.22,
+        duration: 0.16,
         stagger: 0.0,
         distance: 0.0,
-        from_scale: 0.70,
+        from_scale: 1.0,
         ease: Ease::Out,
         curves: Curves::INHERIT,
         fade_lead: 1.6,
+        arrival: Arrival::Expand,
     };
 
     /// An input field bouncing up into place from below, text kept crisp
@@ -102,6 +119,7 @@ impl IntroSpec {
             ..Curves::INHERIT
         },
         fade_lead: 1.6,
+        arrival: Arrival::Scale,
     };
 
     /// Total seconds until `count` staggered slots have all settled.
@@ -136,6 +154,12 @@ impl IntroSpec {
         self
     }
 
+    /// Chooses whether the grow scales the subject or opens its box.
+    pub fn with_arrival(mut self, arrival: Arrival) -> Self {
+        self.arrival = arrival;
+        self
+    }
+
     /// Gives the fade its own curve and lead.
     pub fn with_fade(mut self, ease: Ease, lead: f32) -> Self {
         self.curves.fade = Some(ease);
@@ -155,6 +179,10 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
             opacity: 0.0,
             offset: [0.0, -spec.distance],
             scale: [spec.from_scale, spec.from_scale],
+            sweep: match spec.arrival {
+                Arrival::Scale => 1.0,
+                Arrival::Expand => 0.0,
+            },
             ..Frame::IDENTITY
         };
         return (hidden, false);
@@ -166,13 +194,16 @@ pub fn intro_frame(elapsed: f32, slot: usize, spec: IntroSpec) -> (Frame, bool) 
     let grown = spec.scale_ease().eval(u);
     let travelled = spec.rise_ease().eval(u);
     let opacity = spec.fade_ease().eval((u * spec.fade_lead).clamp(0.0, 1.0));
+    let size = spec.from_scale + (1.0 - spec.from_scale) * grown;
+    let (scale, sweep) = match spec.arrival {
+        Arrival::Scale => ([size, size], 1.0),
+        Arrival::Expand => ([1.0, 1.0], grown.clamp(0.0, 1.0)),
+    };
     let frame = Frame {
         opacity,
         offset: [0.0, -spec.distance * (1.0 - travelled)],
-        scale: [
-            spec.from_scale + (1.0 - spec.from_scale) * grown,
-            spec.from_scale + (1.0 - spec.from_scale) * grown,
-        ],
+        scale,
+        sweep,
         ..Frame::IDENTITY
     };
     (frame, false)
@@ -276,14 +307,17 @@ mod tests {
     }
 
     #[test]
-    fn a_menu_grows_from_small_without_travelling() {
+    fn a_menu_opens_its_box_without_travelling_or_squashing() {
         let spec = IntroSpec::MENU;
+        assert_eq!(spec.arrival, Arrival::Expand, "the box opens");
         let (start, settled) = intro_frame(0.0, 0, spec);
         assert!(!settled);
         assert_eq!(start.offset, [0.0, 0.0], "the pivot carries the direction");
-        assert!(start.scale[0] < 0.8 && start.scale[0] > 0.5, "starts small");
+        assert_eq!(start.sweep, 0.0, "shut at the corner it opens against");
+        assert_eq!(start.scale, [1.0, 1.0], "its contents keep their size");
         let (mid, _) = intro_frame(spec.duration * 0.6, 0, spec);
-        assert!(mid.scale[0] > start.scale[0], "it grows");
+        assert!(mid.sweep > start.sweep, "it opens");
+        assert_eq!(mid.scale, [1.0, 1.0], "still no squash");
         let (done, settled) = intro_frame(spec.duration, 0, spec);
         assert!(settled && done == Frame::IDENTITY);
     }
@@ -295,13 +329,37 @@ mod tests {
         let mut last = 0.0_f32;
         for i in 0..=100 {
             let (f, _) = intro_frame(spec.duration * i as f32 / 100.0, 0, spec);
-            assert!(f.scale[0] <= 1.0 + 1e-6, "no overshoot at {i}: {f:?}");
-            assert!(f.scale[0] >= last - 1e-6, "it only grows at {i}");
-            last = f.scale[0];
+            assert!(f.sweep <= 1.0 + 1e-6, "no overshoot at {i}: {f:?}");
+            assert!(f.sweep >= last - 1e-6, "it only opens at {i}");
+            last = f.sweep;
         }
         let (early, _) = intro_frame(spec.duration * 0.25, 0, spec);
-        let quarter = spec.from_scale + (1.0 - spec.from_scale) * 0.25;
-        assert!(early.scale[0] > quarter, "ease-out leads: {early:?}");
+        assert!(early.sweep > 0.25, "ease-out leads: {early:?}");
+    }
+
+    #[test]
+    fn a_scaling_subject_leaves_the_wipe_alone() {
+        let spec = IntroSpec::SATELLITE;
+        assert_eq!(spec.arrival, Arrival::Scale);
+        for i in 0..=10 {
+            let (f, _) = intro_frame(spec.duration * i as f32 / 10.0, 0, spec);
+            assert_eq!(f.sweep, 1.0, "no box to open at {i}");
+        }
+    }
+
+    #[test]
+    fn any_subject_can_choose_to_open_its_box_instead() {
+        let spec = IntroSpec::SATELLITE
+            .with_arrival(Arrival::Expand)
+            .with_scale_ease(Ease::Linear);
+        let (f, _) = intro_frame(spec.duration * 0.5, 0, spec);
+        assert_eq!(f.scale, [1.0, 1.0], "the grow went to the box");
+        assert!((f.sweep - 0.5).abs() < 1e-6, "half open: {f:?}");
+        let (shut, _) = intro_frame(0.0, 0, spec);
+        assert_eq!(shut.sweep, 0.0, "and it starts shut");
+        let bouncy = IntroSpec::SATELLITE.with_arrival(Arrival::Expand);
+        let (over, _) = intro_frame(bouncy.duration * 0.5, 0, bouncy);
+        assert_eq!(over.sweep, 1.0, "a spring never opens past its layout");
     }
 
     #[test]
@@ -313,6 +371,7 @@ mod tests {
             ease: Ease::In,
             curves: Curves::INHERIT,
             fade_lead: 1.0,
+            arrival: Arrival::Scale,
             ..IntroSpec::MENU
         };
         assert_eq!(spec.scale_ease(), Ease::In);
@@ -334,6 +393,7 @@ mod tests {
             ease: Ease::Linear,
             curves: Curves::INHERIT,
             fade_lead: 1.0,
+            arrival: Arrival::Scale,
             ..IntroSpec::MENU
         };
         let spec = base.with_scale_ease(Ease::In);
@@ -371,7 +431,7 @@ mod tests {
         assert!(early.opacity > 0.7, "well opaque early: {early:?}");
         let (late, _) = intro_frame(spec.duration * 0.7, 0, spec);
         assert_eq!(late.opacity, 1.0, "solid before the size settles");
-        assert!(late.scale[0] < 1.0, "while the bloom is still growing");
+        assert!(late.sweep < 1.0, "while the box is still opening");
     }
 
     #[test]
@@ -382,7 +442,7 @@ mod tests {
             let (shut, _) = outro_frame(spec.duration * p, 0, spec);
             let (back, _) = intro_frame(spec.duration * (1.0 - p), 0, spec);
             assert!(
-                (shut.scale[0] - back.scale[0]).abs() < 1e-5
+                (shut.sweep - back.sweep).abs() < 1e-5
                     && (shut.opacity - back.opacity).abs() < 1e-5,
                 "the close is the open rewound at {p}"
             );
@@ -454,10 +514,10 @@ mod tests {
         let (start, _) = outro_frame(0.0, 0, spec);
         let (mid, _) = outro_frame(spec.duration * 0.75, 0, spec);
         let (end, _) = outro_frame(spec.duration, 0, spec);
-        assert_eq!(start.scale[0], 1.0, "it leaves from rest");
-        assert!(mid.scale[0] < 1.0, "shrinking by the late exit: {mid:?}");
-        assert!(end.scale[0] < mid.scale[0], "and keeps shrinking");
-        assert_eq!(end.scale[0], spec.from_scale, "home to the spawn size");
+        assert_eq!(start.sweep, 1.0, "it leaves from rest");
+        assert!(mid.sweep < 1.0, "shutting by the late exit: {mid:?}");
+        assert!(end.sweep < mid.sweep, "and keeps shutting");
+        assert_eq!(end.sweep, 0.0, "home to the corner it opened from");
     }
 
     #[test]
@@ -488,13 +548,13 @@ mod tests {
         let (start, done) = outro_frame_from(0.0, 0, spec, cut, Reverse::default());
         assert!(!done);
         assert!(
-            (start.scale[0] - was.scale[0]).abs() < 1e-6,
+            (start.sweep - was.sweep).abs() < 1e-6,
             "it leaves from 40%, not from rest: {start:?}"
         );
-        assert!(start.scale[0] < 1.0, "it never jumped to whole");
+        assert!(start.sweep < 1.0, "it never jumped to whole");
         let (gone, done) = outro_frame_from(cut, 0, spec, cut, Reverse::default());
         assert!(done, "the exit is only as long as the part that played");
-        assert_eq!(gone.scale[0], spec.from_scale);
+        assert_eq!(gone.sweep, 0.0);
         assert_eq!(gone.opacity, 0.0);
     }
 
@@ -540,8 +600,8 @@ mod tests {
         let (late, _) = outro_frame_with(spec.duration * 0.75, 0, spec, eased);
         let (linear, _) = outro_frame(spec.duration * 0.75, 0, spec);
         assert!(
-            late.scale[0] > linear.scale[0],
-            "ease-in lingers whole while linear has shrunk: {late:?} vs {linear:?}"
+            late.sweep > linear.sweep,
+            "ease-in lingers open while linear has closed: {late:?} vs {linear:?}"
         );
     }
 }

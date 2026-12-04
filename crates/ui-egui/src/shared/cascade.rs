@@ -44,7 +44,9 @@ pub fn show<R>(
     let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
     let (mut state, open, mut reset) = advance_trigger(ui, trigger, &spec, now, pass);
     let popup = popup_beside(trigger, spec.popup_id, open, spec.width, spec.parent);
-    let shown = super::popup::show(popup, |ui| {
+    // Siblings in one menu replace each other at once; the menu itself stays.
+    let stack = ui.layer_id().id.with("submenu-stack");
+    let shown = super::popup::show_in_stack(popup, stack, |ui| {
         crate::z_order::register_popup(ui.ctx(), ui.layer_id());
         let out = body(ui);
         (ui.layer_id(), out)
@@ -84,6 +86,14 @@ fn advance_trigger(
     now: f64,
     pass: u64,
 ) -> (State, bool, bool) {
+    // A greyed-out row never opens, however long the pointer rests on it.
+    if !ui.is_enabled() {
+        let shut = State {
+            pass,
+            ..State::default()
+        };
+        return (shut, false, true);
+    }
     let mut state: State = ui.data_mut(|d| d.get_temp(spec.id)).unwrap_or_default();
     if state.pass == 0 || state.pass + 1 < pass {
         state = State::default();
@@ -167,4 +177,53 @@ pub fn popup_beside<'a>(
         popup = popup.anchor(anchor).align(side).align_alternatives(&[]);
     }
     popup
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Context, RawInput, Sense, vec2};
+
+    /// Two frames with the pointer on the row: egui learns the layer first.
+    fn hovered(ctx: &Context, enabled: bool) -> bool {
+        let mut open = false;
+        for frame in 0..2 {
+            let input = RawInput {
+                time: Some(f64::from(frame) * 0.016),
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+                events: vec![egui::Event::PointerMoved(pos2(20.0, 20.0))],
+                ..Default::default()
+            };
+            let mut full = ctx.run_ui(input, |ui| {
+                if !enabled {
+                    ui.disable();
+                }
+                let (_, trigger) = ui.allocate_exact_size(vec2(80.0, 30.0), Sense::click());
+                if enabled && frame == 1 {
+                    assert!(trigger.contains_pointer(), "the pointer rests on it");
+                }
+                let spec = Spec {
+                    id: Id::new("row"),
+                    popup_id: Id::new("list"),
+                    width: 120.0,
+                    parent: None,
+                    enter_opens: false,
+                    hold_open: false,
+                };
+                open = show(ui, &trigger, spec, |ui| ui.label("choice"), |_| false).open;
+            });
+            full.textures_delta.clear();
+        }
+        open
+    }
+
+    #[test]
+    fn a_resting_pointer_opens_a_live_row() {
+        assert!(hovered(&Context::default(), true), "hover opens it");
+    }
+
+    #[test]
+    fn a_greyed_out_row_never_opens_under_the_pointer() {
+        assert!(!hovered(&Context::default(), false), "disabled stays shut");
+    }
 }
