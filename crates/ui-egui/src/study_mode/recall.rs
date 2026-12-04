@@ -9,7 +9,7 @@ use egui::{
     Color32, Context, CornerRadius, FontId, Id, Key, Margin, Modifiers, Rect, RichText, Sense,
     Shadow, Stroke, StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
 };
-use mareader_choreo::{Ease, reveal};
+use mareader_choreo::{IntroSpec, intro_frame};
 use mareader_engine::study_mode::{Action, Ask, Recalling};
 use mareader_study::mode::{MAX_TRIES, Outcome, Phase, Verdict};
 use mareader_workspace::PaneId;
@@ -40,8 +40,8 @@ const WIDTH: f32 = 324.0;
 const SATELLITE_GAP: f32 = 7.0;
 /// How long the recall takes to fade out when it is dismissed.
 const CLOSING_SECS: f32 = 0.24;
-/// How long the input takes to fade in, a calm reveal rather than a spring.
-const INPUT_ENTER: f32 = 0.18;
+/// How long the input takes to bounce up into place from below.
+const INPUT_ENTER: f32 = 0.32;
 /// How far the satellites lag the input on their way out.
 const SATELLITE_LAG: f32 = 0.3;
 
@@ -92,19 +92,28 @@ struct Motion {
     satellites: f32,
     /// Whether the recall is on its way out.
     leaving: bool,
+    /// How far below its resting place the input sits, bouncing up on entrance.
+    lift: f32,
 }
 
 impl Motion {
     /// The motion at `now`; the entrance is held once the exit begins.
     fn of(recalling: &Recalling, opened: f64, now: f64, enter: f32) -> Self {
+        // Held at close-start: a close fades down, never brightening back.
         let held = recalling.closing_start().unwrap_or(now);
-        let entrance = reveal(held - opened, enter, Ease::Out);
+        let spec = IntroSpec {
+            duration: enter,
+            ..IntroSpec::INPUT
+        };
+        let (entrance, _) = intro_frame((held - opened).max(0.0) as f32, 0, spec);
         let closing = recalling.closing_progress(now);
         let satellites = ((closing - SATELLITE_LAG) / (1.0 - SATELLITE_LAG)).clamp(0.0, 1.0);
         Self {
-            input: entrance.clamp(0.0, 1.0) * (1.0 - closing),
+            input: entrance.opacity.clamp(0.0, 1.0) * (1.0 - closing),
             satellites: 1.0 - satellites,
             leaving: recalling.closing(),
+            // The spring offsets up; flip it so the field rises from below.
+            lift: -entrance.offset[1],
         }
     }
 }
@@ -155,7 +164,12 @@ pub fn show(
             Id::new(("study-recall-satellites", pane)),
             motion.satellites,
         );
+        d.insert_temp(Id::new(("study-recall-lift", pane)), motion.lift);
     });
+    // Keep the bounce rising until it settles (the satellites drive the exit).
+    if motion.lift != 0.0 {
+        ctx.request_repaint();
+    }
     let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;
         match side {
@@ -210,6 +224,11 @@ pub fn painted_alpha(ctx: &Context, pane: PaneId) -> Option<f32> {
 /// How solid the recall painted its satellites in the latest pass.
 pub fn painted_satellites(ctx: &Context, pane: PaneId) -> Option<f32> {
     ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-satellites", pane))))
+}
+
+/// How far below its resting place the recall input painted in the latest pass.
+pub fn painted_lift(ctx: &Context, pane: PaneId) -> Option<f32> {
+    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-lift", pane))))
 }
 
 /// The ask that closes the recall, with the closing the motion allows.
@@ -454,6 +473,7 @@ fn input_box(
         .max_height(max_h)
         .alpha(motion.input)
         .inert(motion.leaving)
+        .rise(motion.lift)
         .show(ui);
 
     if !judging && !motion.leaving {

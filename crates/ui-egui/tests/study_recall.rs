@@ -275,6 +275,45 @@ fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
 }
 
 #[test]
+fn the_recall_input_bounces_up_from_below_and_lands() {
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::painted_lift;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+
+    // Open the recall, then watch the input rise frame by frame.
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    let mut lifts = Vec::new();
+    for _ in 0..30 {
+        h.run_steps(1);
+        lifts.push(painted_lift(&h.ctx, pane).unwrap_or_default());
+    }
+    let highest = lifts.iter().copied().fold(0.0f32, f32::max);
+    let lowest = lifts.iter().copied().fold(f32::INFINITY, f32::min);
+    let last = *lifts.last().unwrap();
+    assert!(highest > 3.0, "the input starts below its place: {lifts:?}");
+    assert!(
+        lowest < -0.05,
+        "it overshoots above the resting place: {lifts:?}"
+    );
+    assert!(last.abs() < 0.05, "and lands: {lifts:?}");
+}
+
+#[test]
 fn with_animations_off_the_recall_goes_at_once() {
     let (mut h, pane, _shelves) = recalling("ready");
     click(&mut h, "quick");
