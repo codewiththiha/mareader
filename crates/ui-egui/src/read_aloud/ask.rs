@@ -164,9 +164,9 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
-    let hot = engine::follow_linear(ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
+    let hot = engine::follow_linear(&ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
     let down = engine::follow_linear(
-        ctx,
+        &ctx,
         r.id.with("down"),
         f32::from(r.is_pointer_button_down_on()),
         quick,

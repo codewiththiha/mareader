@@ -214,7 +214,7 @@ impl<'a> InputField<'a> {
         let btn = (self.height - 14.0).clamp(18.0, 24.0);
         let clear_shown = if self.clearable {
             let secs = crate::motion::secs(&ctx, FOCUS_TIME);
-            engine::follow_linear(ctx, id.with("clear"), f32::from(has_text), secs)
+            engine::follow_linear(&ctx, id.with("clear"), f32::from(has_text), secs)
         } else {
             0.0
         };

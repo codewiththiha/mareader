@@ -229,7 +229,7 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
         );
         let alive = i < available;
         let life = engine::follow_linear(
-            ctx,
+            &ctx,
             sat.id.with(("heart-life", i)),
             f32::from(alive),
             crate::motion::secs(&ctx, 0.28),

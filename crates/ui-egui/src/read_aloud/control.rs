@@ -255,15 +255,15 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, view.ready, label));
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
-    let hot = engine::follow_linear(ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
+    let hot = engine::follow_linear(&ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
     let down = engine::follow_linear(
-        ctx,
+        &ctx,
         r.id.with("down"),
         f32::from(r.is_pointer_button_down_on()),
         quick,
     );
     let morph = engine::follow_linear(
-        ctx,
+        &ctx,
         r.id.with("morph"),
         f32::from(view.playing),
         motion::secs(&ctx, 0.18),
@@ -365,7 +365,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     let read = view.at.unwrap_or(0.0);
     let shown = match (dragging, pointer) {
         (true, Some(p)) => p,
-        _ => engine::follow_linear(ctx, id.with("at"), read, motion::secs(&ctx, 0.25)),
+        _ => engine::follow_linear(&ctx, id.with("at"), read, motion::secs(&ctx, 0.25)),
     };
     let value = f64::from(shown) * 100.0;
     r.widget_info(|| {
@@ -376,7 +376,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     });
     let quick = motion::secs(&ctx, 0.12);
     let hot = engine::follow_linear(
-        ctx,
+        &ctx,
         id.with("hot"),
         f32::from(view.seek && (r.hovered() || dragging)),
         quick,
