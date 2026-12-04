@@ -200,7 +200,7 @@ impl TitleBar {
         let top = ctx.content_rect().top();
         let under = pinned && !self.chromeless;
         let id = Id::new(("titlebar-page-top", page));
-        top + engine::follow_linear(ctx, id, f32::from(under), motion::secs(ctx, FADE))
+        top + engine::follow_bool(ctx, id, under, motion::secs(ctx, FADE))
             * TITLE_BAR_H
     }
 
@@ -253,12 +253,7 @@ impl TitleBar {
         );
         self.update_hover(ctx, band);
         let visible = self.visible(bar.pinned);
-        let fade = engine::follow_linear(
-            ctx,
-            Id::new("titlebar"),
-            f32::from(visible),
-            motion::secs(ctx, FADE),
-        );
+        let fade = engine::follow_bool(ctx, Id::new("titlebar"), visible, motion::secs(ctx, FADE));
         self.opacity = fade;
         if fade <= 0.0 {
             return;

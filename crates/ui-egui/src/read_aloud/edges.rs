@@ -58,7 +58,7 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
 /// A short bar just inside the edge, shown while it can be dragged.
 fn grip(ui: &Ui, (rect, x, side): (Rect, f32, f32), hot: bool, colour: egui::Color32) {
     let id = ui.id().with(("read-aloud-grip", side as i32));
-    let k = engine::follow_linear(ui.ctx(), id, f32::from(hot), motion::secs(ui.ctx(), 0.15));
+    let k = engine::follow_bool(ui.ctx(), id, hot, motion::secs(ui.ctx(), 0.15));
     if k <= 0.01 {
         return;
     }

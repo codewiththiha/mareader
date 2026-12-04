@@ -64,12 +64,7 @@ pub(super) fn show(ctx: &Context, back: &mut Return, pane: Rect, bar: bool) -> b
     if now < started + 5.0 {
         ctx.request_repaint_after_secs((started + 5.0 - now).min(0.25) as f32);
     }
-    let amount = engine::follow_linear(
-        ctx,
-        id.with("expand"),
-        f32::from(expanded),
-        crate::motion::secs(ctx, 0.25),
-    );
+    let amount = engine::follow_bool(ctx, id.with("expand"), expanded, crate::motion::secs(ctx, 0.25));
     let label = if back.notes.is_some() {
         "Go back to notes"
     } else {

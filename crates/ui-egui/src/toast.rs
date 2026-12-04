@@ -443,12 +443,7 @@ impl Toasts {
                 out.push(Sent::Ui(UiCommand::CloseToast(id)));
             }
         }
-        let opened = engine::follow_linear(
-            ctx,
-            egui::Id::new("toasts-open"),
-            f32::from(self.open),
-            FADE,
-        );
+        let opened = engine::follow_bool(ctx, egui::Id::new("toasts-open"), self.open, FADE);
         if self.live.is_empty() {
             self.hovered = false;
             self.seen = None;

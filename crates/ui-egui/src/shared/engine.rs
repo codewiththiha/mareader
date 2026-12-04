@@ -183,6 +183,14 @@ struct FollowState {
     pass: u64,
 }
 
+/// A bool's rate-integrator memory, as egui's own bool envelope keeps it.
+#[derive(Clone, Copy, Default)]
+struct BoolState {
+    last: f32,
+    tick: f64,
+    seen: bool,
+}
+
 /// How a follower moves: its curve, and how it treats a new subject.
 #[derive(Clone, Copy)]
 struct Glide {
@@ -221,6 +229,48 @@ pub fn follow_linear(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
 pub fn follow_with(ctx: &Context, id: Id, target: f32, secs: f32, ease: Ease) -> f32 {
     let glide = Glide { ease, ..GLIDE };
     step(ctx, id, target, secs, glide)
+}
+
+/// A bool that fades at a steady rate, as egui's `animate_bool_with_time`.
+///
+/// Unlike a tween it advances on the very frame the target flips, so a
+/// gate that opens on `> 0` opens at once rather than a frame late.
+pub fn follow_bool(ctx: &Context, id: Id, target: bool, secs: f32) -> f32 {
+    follow_bool_with(ctx, id, target, secs, Ease::Linear)
+}
+
+/// A bool fade on a chosen curve, flipped on the way back as egui does.
+///
+/// The rate integrator feeds the curve; closing mirrors it, so the fade
+/// out reads as the fade in reversed.
+pub fn follow_bool_with(ctx: &Context, id: Id, target: bool, secs: f32, ease: Ease) -> f32 {
+    let secs = motion::secs(ctx, secs);
+    let (start, end) = if target { (0.0, 1.0) } else { (1.0, 0.0) };
+    let now = ctx.input(|i| i.time);
+    let stable_dt = ctx.input(|i| i.stable_dt);
+    let value = ctx.data_mut(|d| {
+        let st = d.get_temp_mut_or_insert_with(id, BoolState::default);
+        if !st.seen {
+            st.seen = true;
+            st.last = end;
+            st.tick = now - f64::from(stable_dt);
+            end
+        } else {
+            let elapsed = ((now - st.tick) as f32).min(stable_dt);
+            let next = st.last + (end - start) * elapsed / secs;
+            st.last = if next.is_finite() { next.clamp(0.0, 1.0) } else { end };
+            st.tick = now;
+            st.last
+        }
+    });
+    if 0.0 < value && value < 1.0 {
+        ctx.request_repaint();
+    }
+    if target {
+        ease.eval(value)
+    } else {
+        1.0 - ease.eval(1.0 - value)
+    }
 }
 
 /// A value that glides towards `target`, and snaps when the subject is new.
@@ -507,6 +557,46 @@ mod tests {
             (after - before).abs() < 1e-3,
             "a new aim continues from where it was: {before} then {after}"
         );
+    }
+
+    /// The bool envelope at `time`, aimed at `target` over a fixed span.
+    fn bool_chase(ctx: &Context, id: Id, time: f64, target: bool) -> f32 {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..Default::default()
+        };
+        let mut out = 0.0;
+        let mut full = ctx.run_ui(input, |ui| {
+            out = follow_bool(ui.ctx(), id, target, 0.4);
+        });
+        full.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn a_bool_follower_moves_on_the_frame_it_is_toggled() {
+        let ctx = Context::default();
+        let id = Id::new("engine-bool-toggle");
+        assert_eq!(bool_chase(&ctx, id, 0.0, false), 0.0, "first sight settles");
+        let toggled = bool_chase(&ctx, id, 0.1, true);
+        assert!(toggled > 0.0, "the toggle frame already moves: {toggled}");
+        let mut last = toggled;
+        for step in 1..=120 {
+            last = bool_chase(&ctx, id, 0.1 + f64::from(step) / 60.0, true);
+        }
+        assert_eq!(last, 1.0, "it reaches the target a frame at a time");
+    }
+
+    #[test]
+    fn a_bool_follower_with_motion_off_lands_at_once() {
+        let ctx = Context::default();
+        let settings = mareader_settings::MotionSettings {
+            enabled: false,
+            ..Default::default()
+        };
+        motion::set(&ctx, &settings, false);
+        let id = Id::new("engine-bool-off");
+        assert_eq!(bool_chase(&ctx, id, 0.0, true), 1.0, "no in-between frames");
     }
 
     #[test]

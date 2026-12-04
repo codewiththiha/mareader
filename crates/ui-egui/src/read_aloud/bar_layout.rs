@@ -45,12 +45,7 @@ pub(super) fn place_bar(
         shape.dodge_toast = Some(min_width.min(clear));
     }
     let dodging = toasts_in_way.is_some();
-    let dodge_k = engine::follow_linear(
-        ctx,
-        Id::new("read-aloud-toast-dodge"),
-        f32::from(dodging),
-        m.morph,
-    );
+    let dodge_k = engine::follow_bool(ctx, Id::new("read-aloud-toast-dodge"), dodging, m.morph);
     if let Some(dodged) = shape.dodge_toast {
         width = card::lerp(width, dodged, crate::motion::smoothstep(dodge_k));
         rect = Rect::from_min_size(
@@ -120,7 +115,7 @@ fn resolve_obstruction(
     let obstructed = obstacle.is_some();
     let orb = obstructed && stage.parking == mareader_settings::EdgeParking::Tab;
     let parking = obstructed && stage.parking == mareader_settings::EdgeParking::Sliver;
-    let orb_k = engine::follow_linear(ctx, Id::new("read-aloud-orb-move"), f32::from(orb), m.morph);
+    let orb_k = engine::follow_bool(ctx, Id::new("read-aloud-orb-move"), orb, m.morph);
     if orb && let Some(foe) = obstacle {
         shape.orb_target = Some(orb_rect(m.room, foe, stage.toasts));
     }

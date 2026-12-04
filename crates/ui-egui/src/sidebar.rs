@@ -187,7 +187,7 @@ impl Sidebar {
         } else {
             0.0
         };
-        let t = engine::follow_with(ctx, Id::new(id), f32::from(self.open), secs, Ease::InOut);
+        let t = engine::follow_bool_with(ctx, Id::new(id), self.open, secs, Ease::InOut);
         (WIDTH * t).round()
     }
 

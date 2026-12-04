@@ -71,7 +71,7 @@ fn takes_pointer(ctx: &Context, toasts: &Toasts, aside: bool, seen: Option<Rect>
 /// The stack's opacity, easing toward faint while aside.
 fn faint(ctx: &Context, id: Id, aside: bool) -> f32 {
     let time = crate::motion::secs(ctx, ASIDE_FOR);
-    let p = engine::follow_linear(ctx, id.with("aside"), f32::from(aside), time);
+    let p = engine::follow_bool(ctx, id.with("aside"), aside, time);
     1.0 - (1.0 - ASIDE) * p
 }
 
@@ -221,12 +221,7 @@ pub(super) fn closed(
     let badge = Rect::from_min_size(pos2(place.corner.x - 22.0, badge_top), vec2(22.0, 22.0));
     let over_badge = ctx.pointer_hover_pos().is_some_and(|p| badge.contains(p));
     let fan = toasts.hovered && up > 1 && !over_badge;
-    let fan_k = engine::follow_linear(
-        ctx,
-        Id::new("toast-fan"),
-        f32::from(fan),
-        crate::motion::secs(ctx, SETTLE),
-    );
+    let fan_k = engine::follow_bool(ctx, Id::new("toast-fan"), fan, crate::motion::secs(ctx, SETTLE));
     let step = egui::lerp(PEEK..=front + SPACE, fan_k);
     let top = place.corner.y - front - step * behind;
     let strip = Rect::from_min_max(

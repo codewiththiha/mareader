@@ -26,7 +26,7 @@ impl Morph {
     pub(super) fn new(ctx: &Context, rect: Rect, folded: bool, stage: Rect, short: bool) -> Self {
         let secs = crate::motion::secs(ctx, FOLD);
         let id = Id::new("dict-window-fold");
-        let fold = engine::follow_linear(ctx, id, f32::from(folded), secs);
+        let fold = engine::follow_bool(ctx, id, folded, secs);
         // Each end is kept as last seen, so the turn starts where it was.
         let kept = |which: &str| ctx.data(|d| d.get_temp::<Rect>(id.with(which)));
         let (open, pill) = match folded {

@@ -130,7 +130,7 @@ pub fn show(
         && origin.is_some_and(|p| home.contains(p) && ctx.layer_id_at(p) == Some(own));
     let tabbing = crate::focus::within(ctx, home);
     bar.update_hover(ctx, (pane, own), typing || dragging || tabbing);
-    let fade = engine::follow_linear(ctx, id, f32::from(bar.shown), motion::secs(ctx, FADE));
+    let fade = engine::follow_bool(ctx, id, bar.shown, motion::secs(ctx, FADE));
     let t = Tokens::get(ctx);
     let painter = z_order::canvas_painter(ctx).with_clip_rect(pane);
     if layout.progress_bar && reading.document.is_complete() {
@@ -156,7 +156,7 @@ pub fn show(
         let badge = Rect::from_min_size(pane.max - size - Vec2::splat(COUNTER_INSET), size);
         let covered = look.toasts.is_some_and(|r| r.expand(8.0).intersects(badge));
         let time = motion::secs(ctx, FADE);
-        let away = engine::follow_linear(ctx, id.with("under-toasts"), f32::from(covered), time);
+        let away = engine::follow_bool(ctx, id.with("under-toasts"), covered, time);
         let show = (1.0 - fade) * (1.0 - away);
         let ink = t.ink.gamma_multiply(0.85 * show);
         let galley = painter.layout_no_wrap(text, theme::medium(11.0), ink);

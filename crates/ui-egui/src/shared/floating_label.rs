@@ -66,7 +66,7 @@ pub fn show(
     let limit = budget(pane, reading.page) * layout.floating_label_max_pct / 100.0;
     let persist = layout.floating_label_persist;
     let wanted = layout.floating_label && (persist || (chrome.bar.is_none() && width <= limit));
-    let fade = engine::follow_linear(ctx, id, f32::from(wanted), motion::secs(ctx, FADE));
+    let fade = engine::follow_bool(ctx, id, wanted, motion::secs(ctx, FADE));
     if fade <= 0.0 {
         return;
     }

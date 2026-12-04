@@ -214,7 +214,7 @@ impl<'a> InputField<'a> {
         let btn = (self.height - 14.0).clamp(18.0, 24.0);
         let clear_shown = if self.clearable {
             let secs = crate::motion::secs(&ctx, FOCUS_TIME);
-            engine::follow_linear(&ctx, id.with("clear"), f32::from(has_text), secs)
+            engine::follow_bool(&ctx, id.with("clear"), has_text, secs)
         } else {
             0.0
         };
@@ -359,14 +359,9 @@ fn horizontal_pad(height: f32, pill: bool) -> f32 {
 fn animate_state(ctx: &egui::Context, id: Id, focused: bool, hovered: bool) -> (f32, f32) {
     let focus_secs = crate::motion::secs(ctx, FOCUS_TIME);
     let hover_secs = crate::motion::secs(ctx, HOVER_TIME);
-    let raw = engine::follow_linear(ctx, id.with("lit"), f32::from(focused), focus_secs);
+    let raw = engine::follow_bool(ctx, id.with("lit"), focused, focus_secs);
     let lit = crate::motion::ease_out(raw);
-    let hov = engine::follow_linear(
-        ctx,
-        id.with("hov"),
-        f32::from(hovered && !focused),
-        hover_secs,
-    );
+    let hov = engine::follow_bool(ctx, id.with("hov"), hovered && !focused, hover_secs);
     (lit, hov)
 }
 

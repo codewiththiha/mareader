@@ -60,9 +60,8 @@ fn reach(rect: Rect) -> f32 {
 /// The glow of something working, kept by `id`: it flares into a ring and fades
 /// once the work ends. None while nothing shows.
 pub fn state(ctx: &Context, id: Id, working: bool) -> Option<Glow> {
-    let strength = engine::follow_linear(ctx, id, f32::from(working), FADE);
-    let open = f32::from(!working);
-    let whole = engine::follow_linear(ctx, id.with("whole"), open, OPEN);
+    let strength = engine::follow_bool(ctx, id, working, FADE);
+    let whole = engine::follow_bool(ctx, id.with("whole"), !working, OPEN);
     (strength > 0.0).then_some(Glow { strength, whole })
 }
 
@@ -97,8 +96,7 @@ pub(crate) fn retained_state(ctx: &Context, id: Id, working: bool, focused: bool
     let active = working || focused;
     let mut glow = state(ctx, id, active)?;
     let key = id.with("focus-whole");
-    let lit = f32::from(focused || !active);
-    let whole = engine::follow_linear(ctx, key, lit, OPEN);
+    let whole = engine::follow_bool(ctx, key, focused || !active, OPEN);
     glow.whole = glow.whole.max(whole);
     Some(glow)
 }

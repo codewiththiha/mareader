@@ -71,12 +71,7 @@ pub(crate) fn show(
         place.clock.advance(now, working);
         let id = Id::new(("skill-glow", place.id.0));
         let normal = crate::glow::retained_state(ctx, id, working, focused);
-        let soft = engine::follow_linear(
-            ctx,
-            id.with("hover"),
-            f32::from(hovered.contains(&place.id) && !active),
-            crate::motion::secs(ctx, 0.3),
-        ) * 0.65;
+        let soft = engine::follow_bool(ctx, id.with("hover"), hovered.contains(&place.id) && !active, crate::motion::secs(ctx, 0.3)) * 0.65;
         let (glow, reach) = match normal {
             Some(g) if g.strength >= soft => (Some(g), 1.0),
             _ if soft > 0.0 => (

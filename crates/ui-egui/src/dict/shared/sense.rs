@@ -118,7 +118,7 @@ pub fn sense(ui: &mut Ui, e: &Entry, s: &Said<'_>, t: &Tokens, out: &mut Command
         Sense::hover()
     };
     let r = ui.interact(rect, ui.id().with(("dict-sense", s.at)), sense);
-    let lift = engine::follow_linear(ui.ctx(), r.id, f32::from(r.hovered()), 0.12);
+    let lift = engine::follow_bool(ui.ctx(), r.id, r.hovered(), 0.12);
     if s.click {
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
