@@ -355,7 +355,7 @@ fn main() -> Result<(), String> {
         .with_pixels_per_point(edit::SCALE)
         .with_step_dt(1.0 / 60.0)
         .wgpu()
-        .with_max_steps(64)
+        .with_max_steps(600)
         .build_eframe(|_| app);
     harness.run_steps(4);
     if let Some(key) = ai_key {
@@ -626,8 +626,9 @@ fn main() -> Result<(), String> {
     }
     finish.press(&mut harness)?;
     if film > 0 {
-        if let Some(key) = &film_cmd {
-            harness.state_mut().set_option(key, "true")?;
+        if let Some(spec) = &film_cmd {
+            let (key, value) = spec.split_once(':').unwrap_or((spec, "true"));
+            harness.state_mut().set_option(key, value)?;
             harness.run_steps(1);
         }
         return capture_film(
