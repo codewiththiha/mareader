@@ -10,9 +10,9 @@ use mareader_engine::read_aloud::parts::Kind;
 
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
-use crate::shared::engine;
 
 /// The pill's height, and its gap above the player.
 const HEIGHT: f32 = 44.0;
@@ -165,7 +165,12 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_linear(ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
-    let down = engine::follow_linear(ctx, r.id.with("down"), f32::from(r.is_pointer_button_down_on()), quick);
+    let down = engine::follow_linear(
+        ctx,
+        r.id.with("down"),
+        f32::from(r.is_pointer_button_down_on()),
+        quick,
+    );
     if r.hovered() {
         ctx.set_cursor_icon(CursorIcon::PointingHand);
     }

@@ -2,6 +2,7 @@
 
 use super::rate_label;
 use crate::icons::anim::{self, Act as IconAct};
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
@@ -17,7 +18,6 @@ use mareader_engine::{
     read_aloud::player::{Act, View},
 };
 use mareader_settings::{Highlight, Player, ReadAloudSettings};
-use crate::shared::engine;
 
 /// The pill's height, and its buttons'.
 pub(super) const HEIGHT: f32 = 44.0;
@@ -224,7 +224,12 @@ fn card_button(ui: &mut Ui, slot: Rect, card: f32) -> Option<bool> {
     let rect = Rect::from_center_size(slot.center(), egui::Vec2::splat(BUTTON));
     let r = ui.interact(rect, ui.id().with("read-aloud-card"), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    let hot = engine::follow_linear(ui.ctx(), r.id, f32::from(r.hovered()), motion::secs(ui.ctx(), 0.12));
+    let hot = engine::follow_linear(
+        ui.ctx(),
+        r.id,
+        f32::from(r.hovered()),
+        motion::secs(ui.ctx(), 0.12),
+    );
     (ui.painter()).circle_filled(rect.center(), BUTTON / 2.0, t.hover.gamma_multiply(hot));
     let mark = Rect::from_center_size(rect.center(), egui::Vec2::splat(ICON));
     let turn = std::f32::consts::PI * card;
@@ -251,9 +256,19 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_linear(ctx, r.id.with("hot"), f32::from(r.hovered()), quick);
-    let down = engine::follow_linear(ctx, r.id.with("down"), f32::from(r.is_pointer_button_down_on()), quick);
+    let down = engine::follow_linear(
+        ctx,
+        r.id.with("down"),
+        f32::from(r.is_pointer_button_down_on()),
+        quick,
+    );
     let morph =
-        engine::follow_linear(ctx, r.id.with("morph"), f32::from(view.playing), motion::secs(&ctx, 0.18));
+        engine::follow_linear(
+            ctx,
+            r.id.with("morph"),
+            f32::from(view.playing),
+            motion::secs(&ctx, 0.18),
+        );
     let scale = 1.0 + 0.06 * hot - 0.08 * down;
     let radius = PLAY / 2.0 * scale;
     let fill = if view.ready {
@@ -361,7 +376,12 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
         info
     });
     let quick = motion::secs(&ctx, 0.12);
-    let hot = engine::follow_linear(ctx, id.with("hot"), f32::from(view.seek && (r.hovered() || dragging)), quick);
+    let hot = engine::follow_linear(
+        ctx,
+        id.with("hot"),
+        f32::from(view.seek && (r.hovered() || dragging)),
+        quick,
+    );
     let thick = 4.0 + 2.0 * hot;
     let bar = Rect::from_center_size(rail.center(), vec2(rail.width(), thick));
     let round = CornerRadius::same(3);

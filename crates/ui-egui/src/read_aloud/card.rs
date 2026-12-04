@@ -13,9 +13,9 @@ use mareader_engine::read_aloud::player::Lyrics;
 
 use crate::icons::Icon;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::toast::IslandNote;
-use crate::shared::engine;
 
 pub(super) const HEIGHT: f32 = 224.0;
 /// The full card's least width; it keeps the bar's if wider.

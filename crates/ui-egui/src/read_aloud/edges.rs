@@ -4,8 +4,8 @@ use egui::{CornerRadius, CursorIcon, Rect, Sense, Ui, pos2, vec2};
 
 use crate::motion;
 use crate::shared;
-use crate::theme::Tokens;
 use crate::shared::engine;
+use crate::theme::Tokens;
 
 /// Points either side of an edge that take the pointer.
 const GRAB: f32 = 5.0;

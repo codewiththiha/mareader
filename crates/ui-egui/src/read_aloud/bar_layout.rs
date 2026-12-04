@@ -45,7 +45,12 @@ pub(super) fn place_bar(
         shape.dodge_toast = Some(min_width.min(clear));
     }
     let dodging = toasts_in_way.is_some();
-    let dodge_k = engine::follow_linear(ctx, Id::new("read-aloud-toast-dodge"), f32::from(dodging), m.morph);
+    let dodge_k = engine::follow_linear(
+        ctx,
+        Id::new("read-aloud-toast-dodge"),
+        f32::from(dodging),
+        m.morph,
+    );
     if let Some(dodged) = shape.dodge_toast {
         width = card::lerp(width, dodged, crate::motion::smoothstep(dodge_k));
         rect = Rect::from_min_size(

@@ -6,6 +6,7 @@ use mareader_engine::read_aloud::state::{About, State as ReadAloudState, remembe
 use mareader_settings::{Player as Look, ReadAloudSettings};
 
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
@@ -16,7 +17,6 @@ use super::edges::Resize;
 use super::orb::show_orb;
 use super::{APPEAR, GLIDE, HIDDEN, MORPH, ReadAloudUi, Shape, Stage, Tint, ask, card, control};
 use super::{ease_out, edges};
-use crate::shared::engine;
 
 /// Per-frame animated morph, anchor, and colour state for the player bar.
 pub(super) struct Motion {
@@ -121,7 +121,12 @@ fn advance_motion(
     }
     shape.card = wanted && fits;
     let morph = motion::secs(ctx, MORPH);
-    let card_k = engine::follow_linear(ctx, Id::new("read-aloud-card"), f32::from(shape.card), morph);
+    let card_k = engine::follow_linear(
+        ctx,
+        Id::new("read-aloud-card"),
+        f32::from(shape.card),
+        morph,
+    );
     let k = crate::motion::smoothstep(card_k);
     let full = style == Look::Full && roomy;
     let full_k = engine::follow_linear(ctx, Id::new("read-aloud-full"), f32::from(full), morph);
@@ -377,7 +382,12 @@ fn show_ask_prompt(
         shape.asked = view.ask;
     }
     let ease = motion::secs(ctx, 0.18);
-    let asking = engine::follow_linear(ctx, Id::new("read-aloud-asking"), f32::from(view.ask.is_some()), ease);
+    let asking = engine::follow_linear(
+        ctx,
+        Id::new("read-aloud-asking"),
+        f32::from(view.ask.is_some()),
+        ease,
+    );
     if !place.parked
         && let (Some(part), true) = (shape.asked, asking > 0.0)
     {
