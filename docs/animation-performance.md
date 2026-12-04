@@ -54,11 +54,14 @@ engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
   hidden). `cargo xtask trapped` keeps toolkit-free files out of
   `crates/ui-egui/src`.
 - **Special-case budgets:** `crossfade.rs` uploads a single cached viewport
-  snapshot during look/pane transitions; `loading_mark.rs` repaints continuously
-  only while visible on screen; steady `whole = 1.0` focus rings (`focus_ring.rs`)
-  request zero frames once settled, build multi-line contours and wipe metrics
-  on parked background threads (`focus_ring/workers.rs`), and pace active wipe
-  intros and close fade-outs at `60 Hz`.
+  snapshot during look/pane transitions and samples its fade from a `Recipe`
+  timeline; `loading_mark.rs` repaints continuously only while visible, its hops
+  and breath sampled from engine tracks and `Idle::Pulse`; the AI glow (`glow.rs`)
+  rides the engine's linear follower for its fade and open envelopes. Steady
+  `whole = 1.0` focus rings (`focus_ring.rs`) request zero frames once settled,
+  build multi-line contours and wipe metrics on parked background threads
+  (`focus_ring/workers.rs`), and pace active wipe intros and close fade-outs at
+  `60 Hz`.
 
 ## The motion engine's cost model (`mareader-choreo`)
 
