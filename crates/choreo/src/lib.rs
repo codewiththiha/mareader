@@ -48,7 +48,7 @@ pub use intro::{
     Arrival, Curves, IntroSpec, intro_frame, outro_frame, outro_frame_from, outro_frame_with,
 };
 pub use life::{DEFAULT_OUTRO, Life};
-pub use outro::{Fade, Outro, Reverse, fade_frame};
+pub use outro::{Exit, Fade, Outro, Reverse, exit_frame, fade_frame};
 pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
 pub use spring::{Spring, SpringTuning};

@@ -6,7 +6,7 @@
 use egui::Context;
 #[cfg(debug_assertions)]
 use egui::Id;
-use mareader_choreo::{Fade, IntroSpec};
+use mareader_choreo::{Exit, IntroSpec};
 
 /// Which family of popups a tuning applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,8 +50,8 @@ impl Group {
 pub struct Tuning {
     /// How the popup arrives.
     pub intro: IntroSpec,
-    /// How it fades away.
-    pub fade: Fade,
+    /// How it leaves: fade, reverse, or vanish.
+    pub exit: Exit,
 }
 
 #[cfg(debug_assertions)]
@@ -60,7 +60,7 @@ impl Tuning {
     pub fn preset(_group: Group) -> Self {
         Tuning {
             intro: IntroSpec::POPUP,
-            fade: Fade::default(),
+            exit: Exit::default(),
         }
     }
 }
@@ -119,13 +119,13 @@ pub fn intro(ctx: &Context, group: Group, default: IntroSpec) -> IntroSpec {
     default
 }
 
-/// The fade a family uses: its override when unlocked, else the preset.
-pub fn fade(ctx: &Context, group: Group, default: Fade) -> Fade {
+/// The exit a family uses: its override when unlocked, else the preset.
+pub fn exit(ctx: &Context, group: Group, default: Exit) -> Exit {
     #[cfg(debug_assertions)]
     if unlocked()
         && let Some(t) = get(ctx, group)
     {
-        return t.fade;
+        return t.exit;
     }
     #[cfg(not(debug_assertions))]
     let _ = (ctx, group);
@@ -136,8 +136,25 @@ pub fn fade(ctx: &Context, group: Group, default: Fade) -> Fade {
 #[cfg(debug_assertions)]
 pub fn export(group: Group, t: Tuning) -> String {
     let i = t.intro;
+    let exit = match t.exit {
+        Exit::Fade(f) => format!(
+            "Exit::Fade(Fade {{ duration: {:.3}, ease: Ease::{:?} }})",
+            f.duration, f.ease
+        ),
+        Exit::Reverse(r) => match r.duration {
+            Some(d) => format!(
+                "Exit::Reverse(Reverse {{ duration: Some({d:.3}), ease: Ease::{:?} }})",
+                r.ease
+            ),
+            None => format!(
+                "Exit::Reverse(Reverse {{ duration: None, ease: Ease::{:?} }})",
+                r.ease
+            ),
+        },
+        Exit::Instant => "Exit::Instant".to_string(),
+    };
     format!(
-        "// {}\nIntroSpec {{\n    duration: {:.3},\n    stagger: {:.3},\n    distance: {:.2},\n    from_scale: {:.3},\n    ease: Ease::{:?},\n    curves: Curves::INHERIT,\n    fade_lead: {:.2},\n    arrival: Arrival::{:?},\n}}\nFade {{ duration: {:.3}, ease: Ease::{:?} }}\n",
+        "// {}\nIntroSpec {{\n    duration: {:.3},\n    stagger: {:.3},\n    distance: {:.2},\n    from_scale: {:.3},\n    ease: Ease::{:?},\n    curves: Curves::INHERIT,\n    fade_lead: {:.2},\n    arrival: Arrival::{:?},\n}}\n{}\n",
         group.label(),
         i.duration,
         i.stagger,
@@ -146,8 +163,7 @@ pub fn export(group: Group, t: Tuning) -> String {
         i.ease,
         i.fade_lead,
         i.arrival,
-        t.fade.duration,
-        t.fade.ease,
+        exit,
     )
 }
 
@@ -156,11 +172,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn presets_start_from_the_shipped_popup_and_fade() {
+    fn presets_start_from_the_shipped_popup_and_exit() {
         for group in Group::ALL {
             let t = Tuning::preset(group);
             assert_eq!(t.intro, IntroSpec::POPUP, "{group:?} intro");
-            assert_eq!(t.fade, Fade::default(), "{group:?} fade");
+            assert_eq!(t.exit, Exit::default(), "{group:?} exit");
         }
     }
 
@@ -196,5 +212,22 @@ mod tests {
         assert!(text.contains("ease: Ease::Out"), "the curve is Rust code");
         assert!(text.contains("arrival: Arrival::Scale"), "the mode too");
         assert!(text.contains("from_scale: 0.350"), "numbers are shown");
+        assert!(
+            text.contains("Exit::Fade(Fade { duration: 0.120, ease: Ease::Out })"),
+            "the default exit is pasteable code"
+        );
+    }
+
+    #[test]
+    fn export_renders_each_exit_variant() {
+        let mut t = Tuning::preset(Group::Other);
+        t.exit = Exit::Reverse(mareader_choreo::Reverse::new().eased(mareader_choreo::Ease::In));
+        let text = export(Group::Other, t);
+        assert!(
+            text.contains("Exit::Reverse(Reverse { duration: None, ease: Ease::In })"),
+            "a reverse with no set length: {text}"
+        );
+        t.exit = Exit::Instant;
+        assert!(export(Group::Other, t).contains("Exit::Instant"), "instant");
     }
 }

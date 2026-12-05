@@ -4,7 +4,7 @@
 //! menus at once; copy a family's values to paste them back into a preset.
 
 use egui::{Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2};
-use mareader_choreo::{Arrival, Ease};
+use mareader_choreo::{Arrival, Ease, Exit, Fade, Reverse};
 
 use crate::shared::combo;
 use crate::shared::popup_tuning::{self, Group, Tuning};
@@ -12,7 +12,7 @@ use crate::theme::Tokens;
 
 use super::shared::{divider, group, note, row, section};
 
-/// The curve kinds the dropdown offers, each with a starting shape.
+/// The curve kinds the dropdown offers; Custom is the hand-shaped one.
 const KINDS: [(&str, Ease); 12] = [
     ("Linear", Ease::Linear),
     ("Ease in", Ease::In),
@@ -26,7 +26,7 @@ const KINDS: [(&str, Ease); 12] = [
     ("Back", Ease::Back { overshoot: 1.7 }),
     ("Bounce", Ease::Bounce),
     (
-        "Bezier",
+        "Custom",
         Ease::Bezier {
             x1: 0.42,
             y1: 0.0,
@@ -38,8 +38,8 @@ const KINDS: [(&str, Ease); 12] = [
 
 /// The whole tab: a tuning section for each menu family.
 pub(super) fn tab(ui: &mut Ui) {
-    let intro = "Live tuning for the real menus, with no preview. Changes apply \
-        at once; copy a family's values to hardcode them into a preset.";
+    let intro = "Live tuning for the real menus, with no menu preview. Changes \
+        apply at once; copy a family's values to hardcode them into a preset.";
     note(ui, intro);
     for family in Group::ALL {
         section(ui, family.label());
@@ -47,7 +47,7 @@ pub(super) fn tab(ui: &mut Ui) {
     }
 }
 
-/// One family's entrance and fade, stored back only when it changes.
+/// One family's entrance and exit, stored back only when it changes.
 fn family_controls(ui: &mut Ui, family: Group) {
     let before = popup_tuning::get(ui.ctx(), family);
     let baseline = before.unwrap_or_else(|| Tuning::preset(family));
@@ -55,7 +55,7 @@ fn family_controls(ui: &mut Ui, family: Group) {
     group(ui, |ui| {
         intro_rows(ui, &mut tuning);
         divider(ui);
-        fade_rows(ui, &mut tuning);
+        exit_rows(ui, &mut tuning);
     });
     if tuning != baseline {
         popup_tuning::set(ui.ctx(), family, tuning);
@@ -75,18 +75,61 @@ fn intro_rows(ui: &mut Ui, tuning: &mut Tuning) {
     curve_editor(ui, "Curve", &mut i.ease);
 }
 
-/// The exit knobs: how long the fade takes and the curve it follows.
-fn fade_rows(ui: &mut Ui, tuning: &mut Tuning) {
-    slider(
-        ui,
-        "Fade out",
-        &mut tuning.fade.duration,
-        0.0..=0.5,
-        0.005,
-        3,
-        " s",
-    );
-    curve_editor(ui, "Fade curve", &mut tuning.fade.ease);
+/// The exit knobs: pick a mode, then tune only what that mode uses.
+fn exit_rows(ui: &mut Ui, tuning: &mut Tuning) {
+    exit_mode_row(ui, &mut tuning.exit);
+    match &mut tuning.exit {
+        Exit::Fade(fade) => {
+            slider(
+                ui,
+                "Fade out",
+                &mut fade.duration,
+                0.0..=0.5,
+                0.005,
+                3,
+                " s",
+            );
+            curve_editor(ui, "Fade curve", &mut fade.ease);
+        }
+        Exit::Reverse(rev) => {
+            reverse_duration(ui, rev);
+            curve_editor(ui, "Reverse curve", &mut rev.ease);
+        }
+        Exit::Instant => note(ui, "Gone on the first frame; nothing to tune."),
+    }
+}
+
+/// Fade holds the pose, Reverse unwinds the entrance, Instant vanishes.
+fn exit_mode_row(ui: &mut Ui, exit: &mut Exit) {
+    let mode = exit_mode(*exit);
+    row(ui, "Exit", "", |ui| {
+        for (i, name) in ["Fade", "Reverse", "Instant"].iter().enumerate() {
+            if ui.selectable_label(i == mode, *name).clicked() && i != mode {
+                *exit = match i {
+                    0 => Exit::Fade(Fade::default()),
+                    1 => Exit::Reverse(Reverse::default()),
+                    _ => Exit::Instant,
+                };
+            }
+        }
+    });
+}
+
+/// The dropdown index of an exit mode.
+fn exit_mode(exit: Exit) -> usize {
+    match exit {
+        Exit::Fade(_) => 0,
+        Exit::Reverse(_) => 1,
+        Exit::Instant => 2,
+    }
+}
+
+/// A reverse length; zero mirrors the entrance's own span.
+fn reverse_duration(ui: &mut Ui, rev: &mut Reverse) {
+    let mut secs = rev.duration.unwrap_or(0.0);
+    slider(ui, "Reverse out", &mut secs, 0.0..=0.6, 0.005, 3, " s");
+    rev.duration = if secs <= 0.0 { None } else { Some(secs) };
+    note(ui, "0 s mirrors the entrance's own length.");
 }
 
 /// A labelled slider that shows its value to `decimals` with a suffix.
@@ -118,7 +161,7 @@ fn arrival_row(ui: &mut Ui, arrival: &mut Arrival) {
     });
 }
 
-/// A curve dropdown, its parameters, and a draggable pad for Bezier.
+/// A curve dropdown, its parameters, and a bar that Custom lets you drag.
 fn curve_editor(ui: &mut Ui, label: &str, ease: &mut Ease) {
     ui.push_id(label, |ui| {
         let kind = kind_index(*ease);
@@ -136,7 +179,7 @@ fn curve_editor(ui: &mut Ui, label: &str, ease: &mut Ease) {
                 });
         });
         ease_params(ui, ease);
-        bezier_pad(ui, ease);
+        curve_bar(ui, ease);
     });
 }
 
@@ -176,32 +219,28 @@ fn ease_params(ui: &mut Ui, ease: &mut Ease) {
     }
 }
 
-/// A unit-square pad: drag the two control points to shape the bezier.
-fn bezier_pad(ui: &mut Ui, ease: &mut Ease) {
-    let Ease::Bezier { x1, y1, x2, y2 } = ease else {
-        return;
-    };
+/// A unit-square bar of the curve; Custom shows handles you can drag.
+fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     let t = Tokens::get(ui.ctx());
     let side = 160.0;
     ui.add_space(6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
     let to_screen = |x: f32, y: f32| pos2(rect.left() + x * side, rect.bottom() - y * side);
-    let curve = Ease::Bezier {
-        x1: *x1,
-        y1: *y1,
-        x2: *x2,
-        y2: *y2,
-    };
+    let curve = *ease;
     let painter = ui.painter();
     painter.rect_filled(rect, t.radius, t.card);
     painter.rect_stroke(rect, t.radius, Stroke::new(1.0, t.line), StrokeKind::Inside);
-    let mut prev = to_screen(0.0, 0.0);
+    let mut prev = to_screen(0.0, curve.eval(0.0).clamp(0.0, 1.0));
     for k in 1..=32 {
         let x = k as f32 / 32.0;
         let p = to_screen(x, curve.eval(x).clamp(0.0, 1.0));
         painter.line_segment([prev, p], Stroke::new(2.0, t.accent));
         prev = p;
     }
+    let Ease::Bezier { x1, y1, x2, y2 } = ease else {
+        note(ui, "Choose Custom to drag this curve.");
+        return;
+    };
     let h1 = to_screen(*x1, (*y1).clamp(0.0, 1.0));
     let h2 = to_screen(*x2, (*y2).clamp(0.0, 1.0));
     painter.line_segment([to_screen(0.0, 0.0), h1], Stroke::new(1.0, t.muted));

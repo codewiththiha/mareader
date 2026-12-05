@@ -7,7 +7,7 @@ use egui::{
     Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
     layers::PaintList, pos2,
 };
-use mareader_choreo::{Arrival, Fade, Frame, IntroSpec, fade_frame, intro_frame};
+use mareader_choreo::{Arrival, Exit, Frame, IntroSpec, exit_frame, intro_frame};
 
 use crate::motion;
 use crate::shared::popup_tuning::{self, Group};
@@ -337,10 +337,9 @@ fn remember(
     ctx.data_mut(|d| d.insert_temp(id.with(GHOST), ghost));
 }
 
-/// Fades the remembered shapes away in place, then lets them go.
+/// Plays the remembered shapes out, then lets them go.
 ///
-/// The pose the entrance reached is held; only the opacity falls, so the menu
-/// leaves without shrinking back into its trigger.
+/// The exit fades in place by default; Debug may reverse it or vanish.
 fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     let key = id.with(GHOST);
     if !motion::enabled(ctx) {
@@ -358,9 +357,8 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     let start = ghost.closed_at.unwrap_or(now);
     let elapsed = (now - start).max(0.0) as f32;
     let spec = popup_tuning::intro(ctx, group, ghost.look.spec());
-    let (pose, _) = intro_frame(ghost.from, 0, spec);
-    let fade = popup_tuning::fade(ctx, group, Fade::default());
-    let (frame, done) = fade_frame(elapsed, pose, fade);
+    let exit = popup_tuning::exit(ctx, group, Exit::default());
+    let (frame, done) = exit_frame(elapsed, ghost.from, spec, exit);
     if done {
         ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
         return;
@@ -471,6 +469,7 @@ pub(crate) fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
 mod tests {
     use super::*;
     use egui::{Color32, Shape, vec2};
+    use mareader_choreo::Fade;
 
     fn menu() -> Rect {
         Rect::from_min_size(pos2(100.0, 60.0), vec2(200.0, 240.0))
@@ -788,6 +787,55 @@ mod tests {
         assert!(
             (widths[0] - menu().width()).abs() < 1e-3,
             "it holds its full size while fading: {widths:?}"
+        );
+    }
+
+    #[test]
+    fn a_debug_reverse_exit_shrinks_the_card_back() {
+        let ctx = Context::default();
+        let id = Id::new("reverse-out");
+        popup_tuning::unlock();
+        let mut tuning = popup_tuning::Tuning::preset(Group::Other);
+        tuning.exit = Exit::Reverse(mareader_choreo::Reverse::default());
+        popup_tuning::set(&ctx, Group::Other, tuning);
+        at(&ctx, 0.0, || {
+            entrance(&ctx, id, Look::Bloom, Group::Other);
+            let layer = painted(&ctx, id);
+            remember(
+                &ctx,
+                id,
+                layer,
+                menu(),
+                menu().min,
+                Look::Bloom,
+                Group::Other,
+            );
+        });
+        let settled = f64::from(IntroSpec::POPUP.duration) + 0.02;
+        at(&ctx, settled, || {
+            entrance(&ctx, id, Look::Bloom, Group::Other)
+        });
+        at(&ctx, settled, || {
+            closed(&ctx, id, None, Look::Bloom, Group::Other)
+        });
+        let mid = settled + f64::from(IntroSpec::POPUP.duration) * 0.5;
+        let widths = at(&ctx, mid, || {
+            closed(&ctx, id, None, Look::Bloom, Group::Other);
+            let moving = ctx
+                .graphics(|g| g.get(ghost_layer(id)).cloned())
+                .unwrap_or_default();
+            moving
+                .all_entries()
+                .filter_map(|c| match &c.shape {
+                    Shape::Rect(r) => Some(r.rect.width()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        });
+        assert!(!widths.is_empty(), "the card is still painted mid-exit");
+        assert!(
+            widths[0] < menu().width() - 1.0,
+            "a reverse shrinks back, unlike a fade: {widths:?}"
         );
     }
 

@@ -5,6 +5,7 @@
 
 use crate::ease::Ease;
 use crate::frame::Frame;
+use crate::intro::{IntroSpec, intro_frame, outro_frame_from};
 use crate::timeline::Timeline;
 
 /// How an automatic reversal is timed and eased.
@@ -119,6 +120,46 @@ pub fn fade_frame(elapsed: f32, from: Frame, fade: Fade) -> (Frame, bool) {
     (Frame { opacity, ..from }, false)
 }
 
+/// How a popup leaves, chosen live: fade, reverse its entrance, or vanish.
+///
+/// Production keeps the default fade; the Debug tab may pick any of these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Exit {
+    /// Hold the reached pose and drop only the opacity.
+    Fade(Fade),
+    /// Unwind the entrance from the pose it reached.
+    Reverse(Reverse),
+    /// Gone on the first frame, with nothing to play.
+    Instant,
+}
+
+impl Default for Exit {
+    fn default() -> Self {
+        Exit::Fade(Fade::default())
+    }
+}
+
+/// The frame `elapsed` into an exit from entrance time `from`, and done.
+///
+/// `Fade` holds the pose `from` reached; `Reverse` unwinds the entrance from
+/// there; `Instant` is gone at once.
+pub fn exit_frame(elapsed: f32, from: f32, spec: IntroSpec, exit: Exit) -> (Frame, bool) {
+    match exit {
+        Exit::Fade(fade) => {
+            let (pose, _) = intro_frame(from, 0, spec);
+            fade_frame(elapsed, pose, fade)
+        }
+        Exit::Reverse(rev) => outro_frame_from(elapsed, 0, spec, from, rev),
+        Exit::Instant => (
+            Frame {
+                opacity: 0.0,
+                ..Frame::IDENTITY
+            },
+            true,
+        ),
+    }
+}
+
 /// What a subject does when it leaves.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Outro {
@@ -208,5 +249,39 @@ mod tests {
         assert_eq!(start.opacity, 0.5, "it fades from where it was");
         let (mid, _) = fade_frame(0.1, pose, Fade::lasting(0.2).eased(Ease::Linear));
         assert!((mid.opacity - 0.25).abs() < 1e-6, "half of half: {mid:?}");
+    }
+
+    #[test]
+    fn an_exit_defaults_to_a_fade() {
+        assert_eq!(Exit::default(), Exit::Fade(Fade::default()));
+    }
+
+    #[test]
+    fn a_fade_exit_holds_the_settled_pose() {
+        let spec = IntroSpec::POPUP;
+        let (mid, done) = exit_frame(0.06, spec.duration, spec, Exit::default());
+        assert!(!done && mid.scale == [1.0, 1.0], "the pose is held");
+        assert!(mid.opacity > 0.0 && mid.opacity < 1.0, "only opacity falls");
+    }
+
+    #[test]
+    fn a_reverse_exit_unwinds_from_the_reached_pose() {
+        let spec = IntroSpec::MENU;
+        let cut = spec.duration * 0.5;
+        let (start, done) = exit_frame(0.0, cut, spec, Exit::Reverse(Reverse::default()));
+        let (reached, _) = intro_frame(cut, 0, spec);
+        assert!(!done, "still leaving");
+        assert!(
+            (start.sweep - reached.sweep).abs() < 1e-5,
+            "it leaves from where it got to"
+        );
+        let (gone, done) = exit_frame(cut, cut, spec, Exit::Reverse(Reverse::default()));
+        assert!(done && gone.opacity == 0.0, "fully unwound");
+    }
+
+    #[test]
+    fn an_instant_exit_is_gone_at_once() {
+        let (frame, done) = exit_frame(0.0, 0.1, IntroSpec::MENU, Exit::Instant);
+        assert!(done && frame.opacity == 0.0, "no exit to wait out");
     }
 }
