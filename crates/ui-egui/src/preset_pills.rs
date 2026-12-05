@@ -1,8 +1,8 @@
 //! Preset pills packed into rows that fill the width as fully as possible.
 
 use egui::{
-    CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType,
-    pos2, vec2,
+    Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
+    WidgetType, pos2, vec2,
 };
 use mareader_appearance::{Appearance, Preset};
 use mareader_engine::command::Command;
@@ -107,26 +107,25 @@ fn pill(
     let size = vec2(ui.available_width(), style.height);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hot = ui.rect_contains_pointer(rect);
-    let fill = if selected {
-        t.accent_soft
+    let look = p.appearance.ui_tokens();
+    let rgb = |c: mareader_appearance::Rgb| Color32::from_rgb(c.0, c.1, c.2);
+    let accent = rgb(look.accent);
+    let fill = rgb(look.accent_soft);
+    let weight = if selected {
+        2.0
     } else if hot {
-        t.hover
+        1.5
     } else {
-        t.surface
-    };
-    let border = if selected {
-        Stroke::new(1.5, t.accent)
-    } else {
-        Stroke::new(1.0, t.line)
+        1.0
     };
     ui.painter().rect(
         rect,
         CornerRadius::same(style.radius),
         fill,
-        border,
+        Stroke::new(weight, accent),
         StrokeKind::Inside,
     );
-    let colour = if selected { t.accent } else { t.ink };
+    let colour = accent;
     let font = FontId::proportional(style.font);
     let room = rect.width() - style.pad_x * 2.0;
     let name = shared::elided(ui, &p.name, font, colour, room);
