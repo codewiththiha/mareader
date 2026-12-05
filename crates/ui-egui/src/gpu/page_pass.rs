@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use eframe::egui_wgpu::{self, CallbackResources, ScreenDescriptor, wgpu};
-use egui::{Color32, Pos2, Rect, emath::TSTransform};
+use egui::{Color32, Pos2, Rect};
 use mareader_appearance::{Blend, PageTone};
 
 use super::buffers::{FrameStaging, INSTANCE, TONE_BYTES};
@@ -104,22 +104,6 @@ impl Quad {
     pub fn round_to(&mut self, frame: Rect, radius: f32) {
         self.round = frame;
         self.radius = radius;
-    }
-
-    /// The same quad under a bloom's move/scale, faded by `opacity`.
-    ///
-    /// The payload is absolute, so epaint's rect-only callback transform
-    /// cannot reach it; the engine rebuilds it here instead.
-    pub(crate) fn transformed(&self, t: TSTransform, opacity: f32) -> Self {
-        let mut q = self.clone();
-        q.rect = t * q.rect;
-        q.clip = t * q.clip;
-        q.round = t * q.round;
-        q.radius *= t.scaling;
-        q.anchor.origin = t * q.anchor.origin;
-        q.anchor.zoom *= t.scaling;
-        q.tint = q.tint.gamma_multiply(opacity);
-        q
     }
 }
 
@@ -434,19 +418,6 @@ impl PagesCallback {
         };
         egui::Shape::Callback(egui_wgpu::Callback::new_paint_callback(clip, callback))
     }
-
-    /// The same pages under a bloom's move/scale, faded by `opacity`.
-    ///
-    /// `rect` is the callback's already-transformed rect; only the absolute
-    /// quad payload still needs the move, and the tint carries the fade.
-    pub(crate) fn transformed(&self, rect: Rect, t: TSTransform, opacity: f32) -> egui::Shape {
-        let quads = self
-            .quads
-            .iter()
-            .map(|q| q.transformed(t, opacity))
-            .collect();
-        Self::with(self.pass.clone(), rect, quads, self.under)
-    }
 }
 
 impl egui_wgpu::CallbackTrait for PagesCallback {
@@ -526,63 +497,6 @@ impl egui_wgpu::CallbackTrait for PagesCallback {
             (prepared.first, &prepared.offsets),
             &self.quads,
             |q| scissor(q.intersect(clip), prepared.area, prepared.px),
-        );
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::{pos2, vec2};
-
-    fn quad() -> Quad {
-        Quad::backdrop(
-            Rect::from_min_size(pos2(100.0, 100.0), vec2(80.0, 60.0)),
-            6.0,
-            PageTone::NONE,
-            Anchor {
-                origin: pos2(100.0, 100.0),
-                zoom: 0.34,
-            },
-        )
-    }
-
-    fn scaled_about(pivot: Pos2, scale: f32) -> TSTransform {
-        TSTransform {
-            translation: pivot.to_vec2() * (1.0 - scale),
-            scaling: scale,
-        }
-    }
-
-    #[test]
-    fn a_bloom_scales_the_quad_about_its_pivot() {
-        let q = quad().transformed(scaled_about(pos2(180.0, 100.0), 0.5), 1.0);
-        assert!((q.rect.min - pos2(140.0, 100.0)).length() < 1e-3);
-        assert!((q.rect.max - pos2(180.0, 130.0)).length() < 1e-3);
-        assert!((q.radius - 3.0).abs() < 1e-4, "the corner scales too");
-        assert!((q.anchor.zoom - 0.17).abs() < 1e-4, "zoom follows the card");
-    }
-
-    #[test]
-    fn the_pattern_stays_on_the_same_content_point() {
-        let t = scaled_about(pos2(180.0, 100.0), 0.5);
-        let q = quad();
-        let moved = q.transformed(t, 1.0);
-        let p = pos2(130.0, 120.0);
-        let before = (p - q.anchor.origin) / q.anchor.zoom;
-        let after = (t * p - moved.anchor.origin) / moved.anchor.zoom;
-        assert!((before - after).length() < 1e-3, "the texture rides along");
-    }
-
-    #[test]
-    fn opacity_fades_the_whole_tint_for_a_premultiplied_target() {
-        let q = quad().transformed(TSTransform::IDENTITY, 0.5);
-        let a = f32::from(q.tint.a()) / 255.0;
-        assert!((a - 0.5).abs() < 0.01, "alpha carries the fade");
-        assert_eq!(
-            q.tint.r(),
-            q.tint.a(),
-            "rgb scales too, keeping premultiply"
         );
     }
 }

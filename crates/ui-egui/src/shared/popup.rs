@@ -523,8 +523,7 @@ fn paint_ghost(
     look: Look,
 ) {
     let mut painter = ctx.layer_painter(layer);
-    let opacity = frame.opacity.clamp(0.0, 1.0);
-    painter.set_opacity(opacity);
+    painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
     let whole = about(pivot, frame.scale[0]);
@@ -539,17 +538,6 @@ fn paint_ghost(
             }
             // Never reached by a still popup; at rest if it ever is.
             Look::Still => {}
-        }
-        // GPU payloads are absolute: epaint moves only the rect, so rebuild.
-        if let Shape::Callback(cb) = &clipped.shape {
-            let t = if look == Look::Bloom {
-                whole
-            } else {
-                TSTransform::IDENTITY
-            };
-            if let Some(shape) = crate::gpu::motion_callback(cb, t, opacity) {
-                clipped.shape = shape;
-            }
         }
         painter.set_clip_rect(clipped.clip_rect);
         painter.add(clipped.shape);

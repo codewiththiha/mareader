@@ -14,24 +14,6 @@ pub use glass::{Glass, Look, MAX_SLOTS, Reach};
 pub use grain::{GrainCallback, GrainPass, crawl_offset};
 pub use page_pass::{Anchor, GpuPage, PagePass, PagesCallback, Quad};
 
-/// Rebuilds a GPU callback so its payload moves and fades with the menu.
-///
-/// epaint transforms only a callback's rect and never its opacity, so the
-/// bloom rebuilds the pages and grain payloads here; foreign callbacks pass.
-pub(crate) fn motion_callback(
-    cb: &egui::PaintCallback,
-    t: egui::emath::TSTransform,
-    opacity: f32,
-) -> Option<egui::Shape> {
-    if let Some(pages) = cb.callback.downcast_ref::<PagesCallback>() {
-        return Some(pages.transformed(cb.rect, t, opacity));
-    }
-    if let Some(grain) = cb.callback.downcast_ref::<GrainCallback>() {
-        return Some(grain.transformed(cb.rect, t, opacity));
-    }
-    None
-}
-
 /// The renderer's device and queue, plus our pipelines for it.
 #[derive(Clone, Debug)]
 pub struct Gpu {
