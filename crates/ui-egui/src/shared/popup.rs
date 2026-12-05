@@ -39,6 +39,8 @@ const OPENED: &str = "popup-opened-at";
 const GHOST: &str = "popup-ghost";
 /// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
+/// A previous menu left to play its exit where it stood, after a move.
+const DETACHED: &str = "popup-detached";
 
 /// A popup's last painted shapes, replayed shutting on close.
 #[derive(Clone)]
@@ -122,6 +124,7 @@ fn show_with<R>(
     });
     let Some(inner) = shown.as_ref() else {
         closed(&ctx, id, stack, look, group);
+        tick_detached(&ctx, id, group);
         return None;
     };
     if let Some(stack) = stack {
@@ -131,11 +134,14 @@ fn show_with<R>(
     let anchor = anchor.or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
     let menu = inner.response.rect;
     let pivot = pivot(menu, anchor);
-    remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
+    // New spot, fresh open: detach the old exit and reset the clock.
+    restart_if_moved(&ctx, id, pivot, group);
     // egui measures a new popup invisibly; the clock starts when it is seen.
     if sizing {
+        remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
         return shown;
     }
+    remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     let frame = entrance(&ctx, id, look, group);
     if frame != Frame::IDENTITY {
         let spec = popup_tuning::intro(&ctx, group, look.spec(group));
@@ -143,6 +149,7 @@ fn show_with<R>(
         paint_bloom(&ctx, id, inner.response.layer_id, menu, pivot, frame, paint);
         ctx.request_repaint();
     }
+    tick_detached(&ctx, id, group);
     shown
 }
 
@@ -174,8 +181,10 @@ pub(crate) fn bloom(
         return;
     }
     let look = Look::Bloom;
+    restart_if_moved(ctx, id, pivot, group);
     // Keep the resting shapes so a close can fade them in place.
     remember(ctx, id, layer, menu, pivot, look, group);
+    tick_detached(ctx, id, group);
     let spec = popup_tuning::intro(ctx, group, look.spec(group));
     let (frame, settled) = intro_frame(elapsed, 0, spec);
     if settled {
@@ -190,6 +199,7 @@ pub(crate) fn bloom(
 /// Call each frame the menu is absent; a no-op once the fade has finished.
 pub(crate) fn fade_hand(ctx: &Context, id: Id, group: Group) {
     closed(ctx, id, None, Look::Bloom, group);
+    tick_detached(ctx, id, group);
 }
 
 /// The menu's entrance frame now: small and faint, growing to whole.
@@ -230,7 +240,7 @@ fn paint_bloom(
             *list = PaintList::default();
         }
     });
-    paint_ghost(ctx, id, &shapes, menu, pivot, frame, look);
+    paint_ghost(ctx, ghost_layer(id), &shapes, menu, pivot, frame, look);
 }
 
 /// Re-opening mid-exit picks the entrance up at the pose the fade holds.
@@ -297,8 +307,13 @@ fn forget(ctx: &Context, id: Id) {
 
 /// Empties the motion layer, so a cut-short menu leaves nothing on screen.
 fn clear_ghost_layer(ctx: &Context, id: Id) {
+    clear_layer(ctx, ghost_layer(id));
+}
+
+/// Empties any paint layer, so a finished or cut motion leaves nothing behind.
+fn clear_layer(ctx: &Context, layer: LayerId) {
     ctx.graphics_mut(|g| {
-        if let Some(list) = g.get_mut(ghost_layer(id)) {
+        if let Some(list) = g.get_mut(layer) {
             *list = PaintList::default();
         }
     });
@@ -307,6 +322,11 @@ fn clear_ghost_layer(ctx: &Context, id: Id) {
 /// The layer a menu's paint-only motion draws on: bloom and exit alike.
 fn ghost_layer(id: Id) -> LayerId {
     LayerId::new(Order::Foreground, id.with("popup-ghost-layer"))
+}
+
+/// The layer a replaced menu plays its exit on, apart from the new menu.
+fn detached_layer(id: Id) -> LayerId {
+    LayerId::new(Order::Foreground, id.with("popup-detached-layer"))
 }
 
 /// Keeps this open frame's resting shapes for the close that may follow.
@@ -365,7 +385,7 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     }
     paint_ghost(
         ctx,
-        id,
+        ghost_layer(id),
         &ghost.shapes,
         ghost.menu,
         ghost.pivot,
@@ -376,20 +396,82 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     ctx.request_repaint();
 }
 
+/// A re-open at a new spot restarts the intro and detaches the old exit.
+fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, group: Group) {
+    if !motion::enabled(ctx) {
+        return;
+    }
+    let Some(old) = ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST))) else {
+        return;
+    };
+    if (old.pivot - pivot).length() < 0.5 {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    let detached = match old.closed_at {
+        Some(_) => old,
+        None => Ghost {
+            closed_at: Some(now),
+            from: progress(ctx, id, now, old.look, group),
+            ..old
+        },
+    };
+    ctx.data_mut(|d| {
+        d.insert_temp(id.with(DETACHED), detached);
+        d.remove_temp::<f64>(id.with(OPENED));
+    });
+    clear_layer(ctx, ghost_layer(id));
+    clear_layer(ctx, detached_layer(id));
+}
+
+/// Advances a detached exit on its own layer, then lets it go when done.
+fn tick_detached(ctx: &Context, id: Id, group: Group) {
+    let key = id.with(DETACHED);
+    let Some(g) = ctx.data(|d| d.get_temp::<Ghost>(key)) else {
+        return;
+    };
+    let layer = detached_layer(id);
+    if !motion::enabled(ctx) {
+        ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
+        clear_layer(ctx, layer);
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    let elapsed = (now - g.closed_at.unwrap_or(now)).max(0.0) as f32;
+    let spec = popup_tuning::intro(ctx, group, g.look.spec(group));
+    let exit = popup_tuning::exit(ctx, group, group.exit());
+    let (frame, done) = exit_frame(elapsed, g.from, spec, exit);
+    if done {
+        ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
+        clear_layer(ctx, layer);
+        return;
+    }
+    paint_ghost(
+        ctx,
+        layer,
+        &g.shapes,
+        g.menu,
+        g.pivot,
+        frame,
+        paint_look(g.look, spec),
+    );
+    ctx.request_repaint();
+}
+
 /// Paints shapes on the motion layer: no widgets, so nothing to hit or read.
 ///
 /// `Bloom` scales the whole card about `pivot`. `Title` opens the card's box
 /// instead and reveals the contents inside it at their resting size.
 fn paint_ghost(
     ctx: &Context,
-    id: Id,
+    layer: LayerId,
     shapes: &PaintList,
     menu: Rect,
     pivot: Pos2,
     frame: Frame,
     look: Look,
 ) {
-    let mut painter = ctx.layer_painter(ghost_layer(id));
+    let mut painter = ctx.layer_painter(layer);
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
@@ -497,6 +579,19 @@ mod tests {
 
     fn ghost(ctx: &Context, id: Id) -> Option<Ghost> {
         ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
+    }
+
+    fn detached(ctx: &Context, id: Id) -> Option<Ghost> {
+        ctx.data(|d| d.get_temp::<Ghost>(id.with(DETACHED)))
+    }
+
+    /// Opens a Bloom menu at `pivot`, settles it, and keeps its resting shapes.
+    fn open_at(ctx: &Context, id: Id, pivot: Pos2, time: f64) {
+        at(ctx, time, || {
+            entrance(ctx, id, Look::Bloom, Group::Other);
+            let layer = painted(ctx, id);
+            remember(ctx, id, layer, menu(), pivot, Look::Bloom, Group::Other);
+        });
     }
 
     #[test]
@@ -747,6 +842,123 @@ mod tests {
         assert!(
             (open - want.sweep).abs() < 1e-4,
             "it picks up the pose the fade held: {open} vs {want:?}"
+        );
+        assert!(
+            ghost(&ctx, id).is_none(),
+            "the exit gave way to the entrance"
+        );
+    }
+
+    #[test]
+    fn re_opening_at_a_new_spot_restarts_the_intro_and_detaches_the_old_exit() {
+        let ctx = Context::default();
+        let id = Id::new("library-panel-back");
+        popup_tuning::unlock();
+        popup_tuning::set(
+            &ctx,
+            Group::Other,
+            popup_tuning::Tuning {
+                intro: IntroSpec::POPUP,
+                exit: Exit::default(),
+            },
+        );
+        let a = menu().min;
+        let b = a + vec2(320.0, 180.0);
+        open_at(&ctx, id, a, 0.0);
+        let settled = f64::from(IntroSpec::POPUP.duration) + 0.02;
+        at(&ctx, settled, || {
+            entrance(&ctx, id, Look::Bloom, Group::Other)
+        });
+        // A second right-click far away: same id, new pivot.
+        let moved = settled + 0.01;
+        let fresh = at(&ctx, moved, || {
+            restart_if_moved(&ctx, id, b, Group::Other);
+            let layer = painted(&ctx, id);
+            remember(&ctx, id, layer, menu(), b, Look::Bloom, Group::Other);
+            entrance(&ctx, id, Look::Bloom, Group::Other)
+        });
+        let old = detached(&ctx, id).expect("the previous menu is detached");
+        assert_eq!(old.pivot, a, "it keeps the spot it stood at");
+        assert!(old.closed_at.is_some(), "and is already leaving");
+        let span = IntroSpec::POPUP.total_span(1);
+        assert!((old.from - span).abs() < 1e-4, "it fades from whole");
+        assert_eq!(ghost(&ctx, id).expect("the new menu").pivot, b, "new spot");
+        assert!(fresh.scale[0] < 1.0, "the new menu plays a fresh intro");
+    }
+
+    #[test]
+    fn the_detached_exit_fades_where_it_stood_then_clears_its_own_layer() {
+        let ctx = Context::default();
+        let id = Id::new("same-book-twice");
+        popup_tuning::unlock();
+        popup_tuning::set(
+            &ctx,
+            Group::Other,
+            popup_tuning::Tuning {
+                intro: IntroSpec::POPUP,
+                exit: Exit::default(),
+            },
+        );
+        let a = menu().min;
+        let b = a + vec2(0.0, 260.0);
+        open_at(&ctx, id, a, 0.0);
+        let settled = f64::from(IntroSpec::POPUP.duration) + 0.02;
+        at(&ctx, settled, || {
+            entrance(&ctx, id, Look::Bloom, Group::Other)
+        });
+        let moved = settled + 0.01;
+        at(&ctx, moved, || {
+            restart_if_moved(&ctx, id, b, Group::Other);
+            let layer = painted(&ctx, id);
+            remember(&ctx, id, layer, menu(), b, Look::Bloom, Group::Other);
+            tick_detached(&ctx, id, Group::Other);
+        });
+        let mid = moved + f64::from(Fade::default().duration) * 0.5;
+        let (own, live) = at(&ctx, mid, || {
+            tick_detached(&ctx, id, Group::Other);
+            let own = ctx
+                .graphics(|g| g.get(detached_layer(id)).cloned())
+                .unwrap_or_default();
+            let live = ctx
+                .graphics(|g| g.get(ghost_layer(id)).cloned())
+                .unwrap_or_default();
+            (own, live)
+        });
+        assert!(!own.is_empty(), "the old menu fades on its own layer");
+        assert!(live.is_empty(), "apart from the new menu's layer");
+        assert!(detached(&ctx, id).is_some(), "still mid-fade");
+        let end = moved + f64::from(Fade::default().duration) + 0.02;
+        at(&ctx, end, || tick_detached(&ctx, id, Group::Other));
+        assert!(detached(&ctx, id).is_none(), "the detached exit finished");
+        let after = ctx
+            .graphics(|g| g.get(detached_layer(id)).cloned())
+            .unwrap_or_default();
+        assert!(after.is_empty(), "and left nothing on screen");
+    }
+
+    #[test]
+    fn re_opening_at_the_same_spot_keeps_the_resume_not_a_detach() {
+        let ctx = Context::default();
+        let id = Id::new("title-bar-menu");
+        let pivot = menu().center();
+        let cut = f64::from(IntroSpec::MENU.duration) * 0.5;
+        at(&ctx, 0.0, || {
+            entrance(&ctx, id, Look::Title, Group::Other);
+            let layer = painted(&ctx, id);
+            remember(&ctx, id, layer, menu(), pivot, Look::Title, Group::Other);
+        });
+        at(&ctx, cut, || {
+            closed(&ctx, id, None, Look::Title, Group::Other)
+        });
+        let mid = cut + cut * 0.5;
+        at(&ctx, mid, || {
+            // Same anchor: a fixed button, so no move and no detach.
+            restart_if_moved(&ctx, id, pivot, Group::Other);
+            entrance(&ctx, id, Look::Title, Group::Other);
+        });
+        assert!(
+            detached(&ctx, id).is_none(),
+            "a fixed anchor never detaches"
         );
         assert!(
             ghost(&ctx, id).is_none(),
