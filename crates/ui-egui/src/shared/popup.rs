@@ -7,7 +7,7 @@ use egui::{
     Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
     layers::PaintList, pos2,
 };
-use mareader_choreo::{Arrival, Exit, Frame, IntroSpec, exit_frame, intro_frame};
+use mareader_choreo::{Arrival, Frame, IntroSpec, exit_frame, intro_frame};
 
 use crate::motion;
 use crate::shared::popup_tuning::{self, Group};
@@ -24,10 +24,10 @@ pub enum Look {
 }
 
 impl Look {
-    /// The entrance this mode plays.
-    fn spec(self) -> IntroSpec {
+    /// The entrance this mode plays: the family's bloom, or the title box.
+    fn spec(self, group: Group) -> IntroSpec {
         match self {
-            Look::Bloom | Look::Still => IntroSpec::POPUP,
+            Look::Bloom | Look::Still => group.intro(),
             Look::Title => IntroSpec::MENU,
         }
     }
@@ -138,7 +138,7 @@ fn show_with<R>(
     }
     let frame = entrance(&ctx, id, look, group);
     if frame != Frame::IDENTITY {
-        let spec = popup_tuning::intro(&ctx, group, look.spec());
+        let spec = popup_tuning::intro(&ctx, group, look.spec(group));
         let paint = paint_look(look, spec);
         paint_bloom(&ctx, id, inner.response.layer_id, menu, pivot, frame, paint);
         ctx.request_repaint();
@@ -176,7 +176,7 @@ pub(crate) fn bloom(
     let look = Look::Bloom;
     // Keep the resting shapes so a close can fade them in place.
     remember(ctx, id, layer, menu, pivot, look, group);
-    let spec = popup_tuning::intro(ctx, group, look.spec());
+    let spec = popup_tuning::intro(ctx, group, look.spec(group));
     let (frame, settled) = intro_frame(elapsed, 0, spec);
     if settled {
         return;
@@ -204,7 +204,7 @@ fn entrance(ctx: &Context, id: Id, look: Look, group: Group) -> Frame {
     resume(ctx, id, now);
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with(OPENED), || now));
     let elapsed = (now - opened).max(0.0) as f32;
-    let spec = popup_tuning::intro(ctx, group, look.spec());
+    let spec = popup_tuning::intro(ctx, group, look.spec(group));
     let (frame, settled) = intro_frame(elapsed, 0, spec);
     if settled { Frame::IDENTITY } else { frame }
 }
@@ -251,7 +251,7 @@ fn resume(ctx: &Context, id: Id, now: f64) {
 
 /// How far the entrance had got when the menu closed.
 fn progress(ctx: &Context, id: Id, now: f64, look: Look, group: Group) -> f32 {
-    let span = popup_tuning::intro(ctx, group, look.spec()).total_span(1);
+    let span = popup_tuning::intro(ctx, group, look.spec(group)).total_span(1);
     let Some(opened) = ctx.data(|d| d.get_temp::<f64>(id.with(OPENED))) else {
         return span;
     };
@@ -325,7 +325,7 @@ fn remember(
     let Some(shapes) = ctx.graphics(|g| g.get(layer).cloned()) else {
         return;
     };
-    let span = popup_tuning::intro(ctx, group, look.spec()).total_span(1);
+    let span = popup_tuning::intro(ctx, group, look.spec(group)).total_span(1);
     let ghost = Ghost {
         shapes,
         menu,
@@ -356,8 +356,8 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     }
     let start = ghost.closed_at.unwrap_or(now);
     let elapsed = (now - start).max(0.0) as f32;
-    let spec = popup_tuning::intro(ctx, group, ghost.look.spec());
-    let exit = popup_tuning::exit(ctx, group, Exit::default());
+    let spec = popup_tuning::intro(ctx, group, ghost.look.spec(group));
+    let exit = popup_tuning::exit(ctx, group, group.exit());
     let (frame, done) = exit_frame(elapsed, ghost.from, spec, exit);
     if done {
         ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
@@ -469,7 +469,7 @@ pub(crate) fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
 mod tests {
     use super::*;
     use egui::{Color32, Shape, vec2};
-    use mareader_choreo::Fade;
+    use mareader_choreo::{Exit, Fade};
 
     fn menu() -> Rect {
         Rect::from_min_size(pos2(100.0, 60.0), vec2(200.0, 240.0))
@@ -671,6 +671,16 @@ mod tests {
     fn a_quick_second_click_fades_from_the_pose_it_reached() {
         let ctx = Context::default();
         let id = Id::new("spam-click");
+        // Pin a known spec so timing here is fixed, not the shipped preset.
+        popup_tuning::unlock();
+        popup_tuning::set(
+            &ctx,
+            Group::Other,
+            popup_tuning::Tuning {
+                intro: IntroSpec::MENU,
+                exit: Exit::default(),
+            },
+        );
         let cut = f64::from(IntroSpec::MENU.duration) * 0.4;
         at(&ctx, 0.0, || {
             assert!(
@@ -748,6 +758,16 @@ mod tests {
     fn a_closing_menu_fades_in_place_instead_of_shrinking_back() {
         let ctx = Context::default();
         let id = Id::new("fade-out");
+        // Pin a known spec so timing here is fixed, not the shipped preset.
+        popup_tuning::unlock();
+        popup_tuning::set(
+            &ctx,
+            Group::Other,
+            popup_tuning::Tuning {
+                intro: IntroSpec::POPUP,
+                exit: Exit::default(),
+            },
+        );
         at(&ctx, 0.0, || {
             entrance(&ctx, id, Look::Bloom, Group::Other);
             let layer = painted(&ctx, id);
@@ -795,8 +815,10 @@ mod tests {
         let ctx = Context::default();
         let id = Id::new("reverse-out");
         popup_tuning::unlock();
-        let mut tuning = popup_tuning::Tuning::preset(Group::Other);
-        tuning.exit = Exit::Reverse(mareader_choreo::Reverse::default());
+        let tuning = popup_tuning::Tuning {
+            intro: IntroSpec::POPUP,
+            exit: Exit::Reverse(mareader_choreo::Reverse::default()),
+        };
         popup_tuning::set(&ctx, Group::Other, tuning);
         at(&ctx, 0.0, || {
             entrance(&ctx, id, Look::Bloom, Group::Other);
