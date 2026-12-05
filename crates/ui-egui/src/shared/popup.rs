@@ -212,25 +212,6 @@ pub(crate) fn fade_hand(ctx: &Context, id: Id, group: Group) {
     closed(ctx, id, None, Look::Bloom, group);
 }
 
-/// Entrance fraction at which a menu reveals its held-back GPU previews.
-pub(crate) const PREVIEW_REVEAL: f32 = 0.8;
-
-/// How far this menu's entrance has got, 0..1; 1 once settled or motion off.
-///
-/// Lets a menu hold heavy content (GPU previews) back until it is nearly whole.
-pub(crate) fn intro_progress(ctx: &Context, id: Id, group: Group) -> f32 {
-    if !motion::enabled(ctx) {
-        return 1.0;
-    }
-    let Some(opened) = ctx.data(|d| d.get_temp::<f64>(id.with(OPENED))) else {
-        return 0.0;
-    };
-    let span = popup_tuning::intro(ctx, group, Look::Bloom.spec(group)).total_span(1);
-    let now = ctx.input(|i| i.time);
-    let elapsed = (now - opened).max(0.0) as f32;
-    (elapsed / span.max(1e-3)).min(1.0)
-}
-
 /// The menu's entrance frame now: small and faint, growing to whole.
 ///
 /// [`Frame::IDENTITY`] once settled (and with motion off), so the resting menu
@@ -649,20 +630,6 @@ mod tests {
 
     fn ghost(ctx: &Context, id: Id) -> Option<Ghost> {
         ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
-    }
-
-    #[test]
-    fn intro_progress_climbs_from_zero_to_one_as_the_entrance_plays() {
-        let ctx = Context::default();
-        let id = Id::new("appearance");
-        assert_eq!(intro_progress(&ctx, id, Group::TitleBar), 0.0, "not opened");
-        at(&ctx, 0.0, || {
-            entrance(&ctx, id, Look::Bloom, Group::TitleBar)
-        });
-        let early = at(&ctx, 0.05, || intro_progress(&ctx, id, Group::TitleBar));
-        assert!(early > 0.0 && early < PREVIEW_REVEAL, "held back: {early}");
-        let late = at(&ctx, 10.0, || intro_progress(&ctx, id, Group::TitleBar));
-        assert_eq!(late, 1.0, "settled reveals the previews");
     }
 
     #[test]

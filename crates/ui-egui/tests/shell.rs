@@ -31,8 +31,6 @@ fn open_appearance(h: &mut Harness<'static, MareaderApp>) {
     h.run_steps(2);
     h.get_by_label("Appearance").click();
     h.run_steps(2);
-    // Preset previews reveal once the entrance settles (~80%).
-    wait(h, 1.0);
 }
 
 /// [`with`], with the engine's own two files kept in `dir`.

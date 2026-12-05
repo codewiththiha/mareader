@@ -495,11 +495,6 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             text: reader.and_then(|r| r.text),
             // The shelf has no page to texture.
             texture: reader.is_some(),
-            intro: crate::shared::popup::intro_progress(
-                ui.ctx(),
-                id,
-                crate::shared::popup_tuning::Group::TitleBar,
-            ),
         };
         match bar.appearance_menu {
             AppearanceMenuStyle::Classic => crate::appearance_menu::show(ui, &cx, out),
