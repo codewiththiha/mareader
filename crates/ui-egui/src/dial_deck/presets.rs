@@ -64,28 +64,31 @@ pub(super) fn presets_tab(
     ui.data_mut(|d| d.insert_temp(id, draft));
 
     ui.add_space(8.0);
-    egui::ScrollArea::vertical()
-        .id_salt("dial-deck-presets-scroll")
-        .max_height(GALLERY_MAX_H)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let groups = group_presets(cx.presets);
-            let show_headings = groups.len() > 1;
-            for (idx, group) in groups.iter().enumerate() {
-                if idx > 0 {
-                    ui.add_space(8.0);
+    // Hold the gallery back until the entrance is nearly whole, then reveal.
+    if cx.intro >= shared::popup::PREVIEW_REVEAL {
+        egui::ScrollArea::vertical()
+            .id_salt("dial-deck-presets-scroll")
+            .max_height(GALLERY_MAX_H)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let groups = group_presets(cx.presets);
+                let show_headings = groups.len() > 1;
+                for (idx, group) in groups.iter().enumerate() {
+                    if idx > 0 {
+                        ui.add_space(8.0);
+                    }
+                    if show_headings {
+                        let heading = RichText::new(group.name)
+                            .font(theme::medium(11.5))
+                            .color(t.muted);
+                        ui.label(heading);
+                        ui.add_space(4.0);
+                    }
+                    preset_rows(ui, cx, &group.presets, a, out, &t);
                 }
-                if show_headings {
-                    let heading = RichText::new(group.name)
-                        .font(theme::medium(11.5))
-                        .color(t.muted);
-                    ui.label(heading);
-                    ui.add_space(4.0);
-                }
-                preset_rows(ui, cx, &group.presets, a, out, &t);
-            }
-        });
+            });
+    }
 }
 
 fn header_row(ui: &mut Ui, presets: &[Preset], a: &Appearance, draft: &mut Draft, t: &Tokens) {

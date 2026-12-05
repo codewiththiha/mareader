@@ -191,6 +191,8 @@ fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
     ]);
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run_steps(3);
+    // Preset previews reveal once the entrance settles (~80%).
+    h.run_steps(60);
     assert!(
         h.query_by_role_and_label(Role::CheckBox, "Theme per pane")
             .is_some()

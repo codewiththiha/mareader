@@ -71,6 +71,8 @@ pub struct MenuContext<'a> {
     pub texture: bool,
     /// A book's quick text dials while one is active; none hides them.
     pub text: Option<QuickText>,
+    /// The entrance progress 0..1; previews wait until it is nearly done.
+    pub intro: f32,
 }
 
 use mareader_engine::appearance_menu::{
@@ -200,7 +202,8 @@ fn presets_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mu
         start_draft(ui.ctx());
         ui.data_mut(|d| d.insert_persisted(fold_id("presets"), true));
     }
-    if open || save {
+    // Hold the previews back until the entrance is nearly whole, then unfold.
+    if (open && cx.intro >= shared::popup::PREVIEW_REVEAL) || save {
         presets(ui, cx, a, out);
         save_form(ui, cx.user, a, out);
     }
