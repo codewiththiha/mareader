@@ -10,7 +10,8 @@ use mareader_settings::TextSettings;
 use crate::dial_deck::{mode_icon, noise_label};
 use crate::gpu::Gpu;
 use crate::icons::Icon;
-use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle, PreviewStyle};
+use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle};
+use crate::preset_pills;
 use crate::shared;
 use crate::shared::engine;
 use crate::theme::Tokens;
@@ -32,11 +33,6 @@ const INTENSITY_ON: u8 = 25;
 pub const MAX_HEIGHT: f32 = 512.0;
 /// Kept clear between the popover and the window's foot.
 const FOOT_MARGIN: f32 = 16.0;
-const CARD_RADIUS: f32 = 6.0;
-/// A card's page height per width, then the name strip below it.
-const CARD_ASPECT: f32 = 0.7;
-const CARD_NAME: f32 = 14.0;
-const CARD_GAP: f32 = 6.0;
 const SWATCH: f32 = 20.0;
 /// Named landmarks on the hue circle, as mareader's.
 const HUES: [(u16, &str); 7] = [
@@ -579,89 +575,18 @@ fn presets(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Comm
                 continue;
             }
         }
-        cards(ui, cx, &group.presets, a, out);
+        let t = Tokens::get(ui.ctx());
+        preset_pills::rows(ui, &group.presets, cx.user, a, out, &t, &PILL);
     }
 }
 
-/// One group's cards in rows; a short last row is centred.
-fn cards(
-    ui: &mut Ui,
-    cx: &MenuContext<'_>,
-    presets: &[&Preset],
-    a: &mut Appearance,
-    out: &mut Commands,
-) {
-    let (cols, name_size) = fitting_columns(ui, presets);
-    let w = card_width(ui.available_width(), cols);
-    let h = w * CARD_ASPECT + CARD_NAME;
-    for row in presets.chunks(cols) {
-        let used = row.len() as f32 * w + (row.len().max(1) - 1) as f32 * CARD_GAP;
-        let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
-        let mut x = band.left() + (band.width() - used) / 2.0;
-        for p in row {
-            let cell = Rect::from_min_size(pos2(x, band.top()), vec2(w, h));
-            let mut child = ui.new_child(UiBuilder::new().max_rect(cell));
-            card(&mut child, cx, p, name_size, a, out);
-            x += w + CARD_GAP;
-        }
-    }
-}
-
-/// Columns for `n` cards: five, or four when five would orphan one.
-fn columns(n: usize) -> usize {
-    if n > 5 && n % 5 == 1 { 4 } else { 5 }
-}
-
-/// Columns and name size so every name shows whole, five across if any.
-fn fitting_columns(ui: &Ui, presets: &[&Preset]) -> (usize, f32) {
-    let t = Tokens::get(ui.ctx());
-    let base = t.text_small - 1.0;
-    let widest = |size: f32| {
-        let font = FontId::proportional(size);
-        let width = |p: &&Preset| {
-            let g = ui
-                .painter()
-                .layout_no_wrap(p.name.clone(), font.clone(), t.ink);
-            g.size().x
-        };
-        presets.iter().map(width).fold(0.0, f32::max)
-    };
-    let room = ui.available_width();
-    let first = columns(presets.len());
-    // Smaller type first, by a point at most; then fewer, wider cards.
-    for cols in (3..=first).rev() {
-        for size in [base, base - 0.5, base - 1.0] {
-            if widest(size) <= name_room(card_width(room, cols)) {
-                return (orphanless(cols, presets.len()), size);
-            }
-        }
-    }
-    (3, base)
-}
-
-/// One card alone on a row looks lost; narrower ones still fit.
-fn orphanless(cols: usize, n: usize) -> usize {
-    if cols < columns(n) && n > cols && n % cols == 1 {
-        cols - 1
-    } else {
-        cols
-    }
-}
-
-fn card_width(room: f32, cols: usize) -> f32 {
-    (room - CARD_GAP * (cols - 1) as f32) / cols as f32
-}
-
-/// A centred name may run into the gaps either side of its card.
-fn name_room(card: f32) -> f32 {
-    card + CARD_GAP - 2.0
-}
-
-const PREVIEW: PreviewStyle = PreviewStyle {
-    radius: CARD_RADIUS,
-    shrink: Vec2::new(0.18, 0.24),
-    line_shares: [1.0, 0.97, 0.55],
-    ink_alpha: 0.7,
+const PILL: preset_pills::PillStyle = preset_pills::PillStyle {
+    font: 11.0,
+    pad_x: 10.0,
+    height: 24.0,
+    radius: 12,
+    delete: DELETE,
+    delete_always: false,
 };
 
 const DELETE: DeleteStyle = DeleteStyle {
@@ -681,49 +606,6 @@ const DRAFT_STYLE: DraftStyle = DraftStyle {
     button_height: 24.0,
     muted_when_empty: false,
 };
-
-/// One preset; picks it on click, and the user's own show a delete.
-fn card(
-    ui: &mut Ui,
-    cx: &MenuContext<'_>,
-    p: &Preset,
-    name_size: f32,
-    a: &mut Appearance,
-    out: &mut Commands,
-) {
-    let t = Tokens::get(ui.ctx());
-    let selected = p.appearance == *a;
-    let w = ui.available_width();
-    let size = vec2(w, w * CARD_ASPECT + CARD_NAME);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let page = Rect::from_min_size(rect.min, vec2(w, w * CARD_ASPECT));
-    let hot = ui.rect_contains_pointer(rect);
-    preset_cards::paint_page(ui, cx.gpu, page, &p.appearance, &PREVIEW);
-    let border = match (selected, hot) {
-        (true, _) => Stroke::new(2.0, t.accent),
-        (false, true) => Stroke::new(2.0, t.muted),
-        (false, false) => Stroke::new(1.0, t.line),
-    };
-    let r = CornerRadius::same(CARD_RADIUS as u8);
-    ui.painter()
-        .rect_stroke(page, r, border, StrokeKind::Inside);
-    let font = FontId::proportional(name_size);
-    let colour = if selected { t.accent } else { t.ink };
-    let name = preset_cards::elided(ui, &p.name, font, colour, name_room(w));
-    let at = pos2(
-        rect.center().x - name.size().x / 2.0,
-        rect.bottom() - name.size().y,
-    );
-    ui.painter().galley(at, name, colour);
-    let label = p.name.clone();
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, &label));
-    let own = cx.user.iter().any(|u| u.id == p.id);
-    if own && hot && preset_cards::delete_badge(ui, page, p, true, &DELETE, &t).clicked() {
-        out.push(Sent::Engine(Command::DeletePreset(p.id.clone())));
-    } else if resp.on_hover_text(&p.name).clicked() {
-        *a = p.appearance;
-    }
-}
 
 /// Opens the naming form; the header's + calls it.
 fn start_draft(ctx: &Context) {

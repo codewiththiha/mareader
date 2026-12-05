@@ -48,27 +48,6 @@ fn film_grain_multiplies_light_and_screens_dark_as_the_reference() -> Out {
 }
 
 #[test]
-fn preset_cards_carry_their_own_texture_and_grain() -> Out {
-    let loud = [
-        ("texture", "grid"),
-        ("grain", "static"),
-        ("grain_intensity", "100"),
-        ("save_preset", "Loud"),
-        ("preset", "sepia"),
-        ("open", "appearance"),
-    ];
-    let mut h = reader(&loud);
-    h.run_steps(4);
-    let image = h.render()?;
-    let ppp = image.width() as f32 / SIZE.x;
-    let loud = card_spread(&image, h.get_by_label("Loud").rect(), ppp);
-    let plain = card_spread(&image, h.get_by_label("Sepia").rect(), ppp);
-    assert!(plain < 1.5, "Sepia's card is flat paper: {plain}");
-    assert!(loud > 4.0, "Loud's card shows its grain: {loud}");
-    Ok(())
-}
-
-#[test]
 fn split_panes_fill_with_their_own_paper() -> Out {
     let mut h = reader(&[("panes", "2"), ("independent", "true")]);
     h.run_steps(2);

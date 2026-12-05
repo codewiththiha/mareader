@@ -1,25 +1,18 @@
-//! Shared preset preview cards, delete badges, and inline save form.
+//! Shared preset delete badges and the inline save form.
 
 use std::sync::Arc;
 
 use egui::{
     Button, Color32, CornerRadius, CursorIcon, FontId, Galley, Key, Rect, Response, RichText,
-    Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
 };
-use mareader_appearance::{Appearance, FilmGrain, Preset, section_names};
+use mareader_appearance::{Appearance, Preset, section_names};
 use mareader_engine::command::Command;
 
-use crate::gpu::{Anchor, Gpu, GrainCallback, PagesCallback, Quad, crawl_offset};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-
-/// A preset card's texture against a page's, as mareader's preview.
-const CARD_ZOOM: f32 = 0.34;
-
-/// Preview text-line spacing, as a share of the content height.
-const LINE_PITCH: f32 = 0.22;
 
 /// A preset being named; it lives in egui's memory while the form shows.
 #[derive(Clone, Default)]
@@ -28,14 +21,6 @@ pub(crate) struct Draft {
     pub name: String,
     pub group: String,
     pub focus: bool,
-}
-
-/// Visual geometry for a mini page preview card.
-pub(crate) struct PreviewStyle {
-    pub radius: f32,
-    pub shrink: Vec2,
-    pub line_shares: [f32; 3],
-    pub ink_alpha: f32,
 }
 
 /// Visual styling for the inline preset save form.
@@ -56,51 +41,6 @@ pub(crate) struct DeleteStyle {
     pub use_paper_fill: bool,
     pub hover_cursor: bool,
     pub tooltip: bool,
-}
-
-/// Paints a mini page preview in the look's own paper, texture, and grain.
-pub(crate) fn paint_page(
-    ui: &Ui,
-    gpu: Option<&Gpu>,
-    page: Rect,
-    look: &Appearance,
-    style: &PreviewStyle,
-) {
-    let tokens = look.ui_tokens();
-    let rgb = |v: mareader_appearance::Rgb| Color32::from_rgb(v.0, v.1, v.2);
-    let painter = ui.painter();
-    let clip = page.intersect(ui.clip_rect());
-    match gpu {
-        Some(gpu) => {
-            let anchor = Anchor {
-                origin: page.min,
-                zoom: CARD_ZOOM,
-            };
-            let mut quad = Quad::backdrop(page, style.radius, look.page_tone(), anchor);
-            quad.clip = clip;
-            painter.add(PagesCallback::shape(gpu.pass.clone(), page, vec![quad]));
-        }
-        None => {
-            let r = CornerRadius::same(style.radius as u8);
-            painter.rect_filled(page, r, rgb(tokens.paper));
-        }
-    }
-    let inner = page.shrink2(vec2(
-        page.width() * style.shrink.x,
-        page.height() * style.shrink.y,
-    ));
-    let ink = rgb(tokens.ink).gamma_multiply(style.ink_alpha);
-    let pitch = inner.height() * LINE_PITCH;
-    for (idx, share) in style.line_shares.into_iter().enumerate() {
-        let y = inner.top() + idx as f32 * pitch;
-        let line = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width() * share, 1.0));
-        painter.rect_filled(line, CornerRadius::same(1), ink);
-    }
-    if let (Some(gpu), Some(grain)) = (gpu, FilmGrain::of(look)) {
-        let offset = crawl_offset(ui.ctx(), grain);
-        let card = (page, style.radius);
-        painter.add(GrainCallback::card(gpu.grain.clone(), card, grain, offset));
-    }
 }
 
 /// Lays out a single-line elided label fitting within `width`.

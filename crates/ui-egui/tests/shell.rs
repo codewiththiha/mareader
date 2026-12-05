@@ -260,25 +260,42 @@ fn a_preset_swatch_applies_its_look() {
 }
 
 #[test]
-fn preset_cards_are_wide_enough_for_their_names() {
+fn preset_pills_are_content_sized_and_share_rows() {
     let mut h = harness(MareaderApp::default());
     open_appearance(&mut h);
-    // "Parchment" was cut to "Parchme…"; one row stays, the name fits.
-    let card = h.get_by_label("Parchment").rect();
-    let first = h.get_by_label("Sepia").rect();
-    assert_eq!(card.top(), first.top(), "the five share a row");
-    let font = egui::FontId::proportional(10.0);
-    let name = h.ctx.fonts_mut(|f| {
-        f.layout_no_wrap("Parchment".into(), font, egui::Color32::WHITE)
-            .size()
-            .x
-    });
-    // A centred name may use the 6 pt gaps beside its card.
+    let long = h.get_by_label("Parchment").rect();
+    let short = h.get_by_label("Night").rect();
     assert!(
-        name <= card.width() + 4.0,
-        "{name:.1} in {:.1}",
-        card.width()
+        long.width() > short.width() + 4.0,
+        "a longer name earns a wider pill: {:.1} vs {:.1}",
+        long.width(),
+        short.width()
     );
+    let mut rows = std::collections::BTreeSet::new();
+    for label in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
+        rows.insert(h.get_by_label(label).rect().top().to_bits());
+    }
+    assert!(rows.len() < 5, "the five pack into fewer than five rows");
+}
+
+#[test]
+fn preset_pills_are_wide_enough_for_their_names() {
+    let mut h = harness(MareaderApp::default());
+    open_appearance(&mut h);
+    let font = egui::FontId::proportional(11.0);
+    for label in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
+        let pill = h.get_by_label(label).rect();
+        let name = h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(label.into(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        assert!(
+            name <= pill.width(),
+            "{label}: {name:.1} of text in a {:.1} pill",
+            pill.width()
+        );
+    }
 }
 
 #[test]
