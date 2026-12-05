@@ -69,18 +69,20 @@ pub(crate) fn paint_page(
     let rgb = |v: mareader_appearance::Rgb| Color32::from_rgb(v.0, v.1, v.2);
     let painter = ui.painter();
     let clip = page.intersect(ui.clip_rect());
-    let tone = look.page_tone();
-    // The shader's paper colour, so rest adds texture, not a colour jump.
-    let r = CornerRadius::same(style.radius as u8);
-    painter.rect_filled(page, r, themed_paper(tone));
-    if let Some(gpu) = gpu {
-        let anchor = Anchor {
-            origin: page.min,
-            zoom: CARD_ZOOM,
-        };
-        let mut quad = Quad::backdrop(page, style.radius, tone, anchor);
-        quad.clip = clip;
-        painter.add(PagesCallback::shape(gpu.pass.clone(), page, vec![quad]));
+    match gpu {
+        Some(gpu) => {
+            let anchor = Anchor {
+                origin: page.min,
+                zoom: CARD_ZOOM,
+            };
+            let mut quad = Quad::backdrop(page, style.radius, look.page_tone(), anchor);
+            quad.clip = clip;
+            painter.add(PagesCallback::shape(gpu.pass.clone(), page, vec![quad]));
+        }
+        None => {
+            let r = CornerRadius::same(style.radius as u8);
+            painter.rect_filled(page, r, rgb(tokens.paper));
+        }
     }
     let inner = page.shrink2(vec2(
         page.width() * style.shrink.x,
@@ -103,14 +105,6 @@ pub(crate) fn paint_page(
         let card = (page, style.radius);
         painter.add(GrainCallback::card(gpu.grain.clone(), card, grain, offset));
     }
-}
-
-/// The paper colour a white page rests in under `tone` — the shader's oracle.
-///
-/// The bloom base uses it so settling into the GPU preview adds texture only.
-fn themed_paper(tone: mareader_appearance::PageTone) -> Color32 {
-    let p = mareader_appearance::Rgb::from_unit(tone.apply([1.0; 3]));
-    Color32::from_rgb(p.0, p.1, p.2)
 }
 
 /// Lays out a single-line elided label fitting within `width`.
@@ -236,34 +230,4 @@ pub(crate) fn draft_form(
             *draft = Draft::default();
         }
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mareader_appearance::BaseMode;
-
-    #[test]
-    fn the_bloom_base_is_the_themed_paper_the_gpu_rests_in() {
-        let look = Appearance {
-            base: BaseMode::Dark,
-            tint_hue: 200,
-            tint_strength: 80,
-            ..Appearance::default()
-        };
-        let tone = look.page_tone();
-        let base = themed_paper(tone);
-        let oracle = mareader_appearance::Rgb::from_unit(tone.apply([1.0; 3]));
-        assert_eq!(
-            base,
-            Color32::from_rgb(oracle.0, oracle.1, oracle.2),
-            "the base matches the shader oracle"
-        );
-        let raw = look.ui_tokens().paper;
-        assert_ne!(
-            base,
-            Color32::from_rgb(raw.0, raw.1, raw.2),
-            "not the raw unfiltered token"
-        );
-    }
 }
