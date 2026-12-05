@@ -18,6 +18,7 @@ use crate::ui_command::{Commands, Sent};
 use super::shared::{note, section};
 
 const GAP: f32 = 8.0;
+const FLOW_GAP: f32 = 12.0;
 const PAD_Y: f32 = 8.0;
 const MIN_SQUARE: f32 = 72.0;
 
@@ -49,11 +50,10 @@ impl Variant {
     }
 }
 
-/// A label's background: bare text, a rounded card, or a full pill.
+/// A label's background: bare text or a full pill.
 #[derive(Clone, Copy)]
 enum Skin {
     Bare,
-    Card,
     Pill,
 }
 
@@ -73,7 +73,7 @@ pub(super) fn tab(ui: &mut Ui, s: &mut Settings, out: &mut Commands) {
         Variant::Cards => flow(ui, &presets, current, &t, out, Skin::Pill),
         Variant::Square => square(ui, &presets, current, &t, out),
         Variant::List => flow(ui, &presets, current, &t, out, Skin::Bare),
-        Variant::Masonry => flow(ui, &presets, current, &t, out, Skin::Card),
+        Variant::Masonry => flow(ui, &presets, current, &t, out, Skin::Bare),
     }
 }
 
@@ -182,7 +182,7 @@ fn draw_bg(ui: &Ui, rect: Rect, radius: f32, selected: bool, t: &Tokens) {
         .rect_stroke(rect, r, border, StrokeKind::Inside);
 }
 
-/// Content-sized labels packed into full rows, spread space-between.
+/// Content-sized labels in fullest rows, left-aligned with a normal gap.
 fn flow(
     ui: &mut Ui,
     presets: &[Preset],
@@ -194,8 +194,7 @@ fn flow(
     let w = ui.available_width();
     let font = theme::medium(t.text);
     let pad_x = match skin {
-        Skin::Bare => 8.0,
-        Skin::Card => 12.0,
+        Skin::Bare => 0.0,
         Skin::Pill => 16.0,
     };
     let h = t.text + PAD_Y * 2.0;
@@ -209,20 +208,12 @@ fn flow(
                 + pad_x * 2.0
         })
         .collect();
-    for row in pack_rows(&widths, w) {
-        let sum: f32 = row.iter().map(|&i| widths[i]).sum();
-        let n = row.len();
-        let gap = if n > 1 {
-            ((w - sum) / (n - 1) as f32).max(0.0)
-        } else {
-            0.0
-        };
+    // Reserve one normal gap per neighbour while packing the rows.
+    let packed: Vec<f32> = widths.iter().map(|x| x + FLOW_GAP).collect();
+    for row in pack_rows(&packed, w + FLOW_GAP) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for (k, &i) in row.iter().enumerate() {
-                if k > 0 {
-                    ui.add_space(gap);
-                }
+            ui.spacing_mut().item_spacing.x = FLOW_GAP;
+            for &i in &row {
                 let p = &presets[i];
                 let (rect, resp) =
                     ui.allocate_exact_size(vec2(widths[i].min(w), h), Sense::click());
@@ -230,19 +221,22 @@ fn flow(
                 resp.widget_info(|| {
                     WidgetInfo::selected(WidgetType::Button, true, selected, p.name.clone())
                 });
-                match skin {
-                    Skin::Bare => {}
-                    Skin::Card => draw_bg(ui, rect, 8.0, selected, t),
-                    Skin::Pill => draw_bg(ui, rect, h / 2.0, selected, t),
+                if matches!(skin, Skin::Pill) {
+                    draw_bg(ui, rect, h / 2.0, selected, t);
                 }
-                centered(ui, rect, &p.name, theme_color(&p.appearance), t);
+                let color = theme_color(&p.appearance);
+                let galley = ui
+                    .painter()
+                    .layout_no_wrap(p.name.clone(), font.clone(), color);
+                ui.painter()
+                    .galley(rect.center() - galley.size() / 2.0, galley, color);
                 hand(ui, &resp);
                 if resp.clicked() {
                     apply(out, p.appearance);
                 }
             }
         });
-        ui.add_space(GAP);
+        ui.add_space(FLOW_GAP);
     }
 }
 
