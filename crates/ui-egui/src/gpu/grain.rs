@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 
 use eframe::egui_wgpu::{self, CallbackResources, ScreenDescriptor, wgpu};
-use egui::Rect;
+use egui::{Rect, emath::TSTransform};
 use mareader_appearance::{FilmGrain, crawl};
 use wgpu::util::DeviceExt as _;
 
@@ -156,6 +156,25 @@ impl GrainCallback {
             group: OnceLock::new(),
         };
         egui::Shape::Callback(egui_wgpu::Callback::new_paint_callback(area, callback))
+    }
+
+    /// The same grain under a bloom's move/scale, faded by `opacity`.
+    ///
+    /// The area and corners ride with the card; the layer's own opacity
+    /// carries the fade, since epaint cannot tint a callback.
+    pub(crate) fn transformed(&self, rect: Rect, t: TSTransform, opacity: f32) -> egui::Shape {
+        let mut grain = self.grain;
+        grain.opacity *= opacity;
+        let callback = Self {
+            pass: self.pass.clone(),
+            grain,
+            offset: self.offset,
+            area: t * self.area,
+            radius: self.radius * t.scaling,
+            scale: self.scale,
+            group: OnceLock::new(),
+        };
+        egui::Shape::Callback(egui_wgpu::Callback::new_paint_callback(rect, callback))
     }
 }
 
