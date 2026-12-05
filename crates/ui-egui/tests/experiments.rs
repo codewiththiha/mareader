@@ -74,3 +74,49 @@ fn an_experiments_pick_is_selected_in_the_real_appearance_menu() {
         );
     }
 }
+
+/// Opens Experiments, picks a layout, then opens the real appearance popover.
+fn pick_then_open_menu(
+    h: &mut egui_kittest::Harness<'static, mareader_ui_egui::MareaderApp>,
+    layout: &str,
+) {
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Experiments)));
+    h.run_steps(6);
+    h.get_by_label(layout).click();
+    h.run_steps(3);
+    h.state_mut().queue(Sent::Ui(UiCommand::CloseSettings));
+    h.run_steps(2);
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run_steps(4);
+}
+
+#[test]
+fn experiments_square_restyles_the_real_appearance_menu() {
+    mareader_ui_egui::shared::debug::unlock();
+    let mut h = reader(&[("pdf", "sample:3"), ("animations", "false")]);
+    pick_then_open_menu(&mut h, "Square labels");
+    let cell = h.get_by_label("Night").rect();
+    assert!(
+        cell.height() >= 55.0,
+        "square cells are tall: {}",
+        cell.height()
+    );
+    assert!(
+        (cell.width() - cell.height()).abs() < 2.0,
+        "a square cell is as wide as tall: {cell:?}"
+    );
+}
+
+#[test]
+fn experiments_list_restyles_the_real_appearance_menu() {
+    mareader_ui_egui::shared::debug::unlock();
+    let mut h = reader(&[("pdf", "sample:3"), ("animations", "false")]);
+    pick_then_open_menu(&mut h, "List");
+    let row = h.get_by_label("Night").rect();
+    assert!(
+        row.height() < 45.0,
+        "the real menu is a short list row, not a thumbnail card: {}",
+        row.height()
+    );
+}

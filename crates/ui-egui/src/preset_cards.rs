@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{
     Button, Color32, CornerRadius, CursorIcon, FontId, Galley, Key, Rect, Response, RichText,
-    Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_appearance::{Appearance, FilmGrain, Preset, section_names};
 use mareader_engine::command::Command;
@@ -230,4 +230,69 @@ pub(crate) fn draft_form(
             *draft = Draft::default();
         }
     });
+}
+
+/// The Experiments tab's preview of the shipped card grid, CPU-painted.
+pub(crate) fn preview_grid(
+    ui: &mut Ui,
+    presets: &[&Preset],
+    current: Appearance,
+    t: &Tokens,
+    pick: &mut dyn FnMut(Appearance),
+) {
+    let cols = 3;
+    let gap = 6.0;
+    let w = (ui.available_width() - gap * (cols - 1) as f32) / cols as f32;
+    let h = w * 0.7 + 14.0;
+    let style = PreviewStyle {
+        radius: 6.0,
+        shrink: Vec2::new(0.18, 0.24),
+        line_shares: [1.0, 0.97, 0.55],
+        ink_alpha: 0.7,
+    };
+    for row in presets.chunks(cols) {
+        let (band, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+        let mut x = band.left();
+        for p in row {
+            let cell = Rect::from_min_size(pos2(x, band.top()), vec2(w, h));
+            let mut child = ui.new_child(UiBuilder::new().max_rect(cell));
+            preview_card(&mut child, p, current, t, &style, pick);
+            x += w + gap;
+        }
+    }
+}
+
+fn preview_card(
+    ui: &mut Ui,
+    p: &Preset,
+    current: Appearance,
+    t: &Tokens,
+    style: &PreviewStyle,
+    pick: &mut dyn FnMut(Appearance),
+) {
+    let selected = p.appearance == current;
+    let w = ui.available_width();
+    let size = vec2(w, w * 0.7 + 14.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let page = Rect::from_min_size(rect.min, vec2(w, w * 0.7));
+    paint_page(ui, None, page, &p.appearance, style);
+    let border = if selected {
+        Stroke::new(2.0, t.accent)
+    } else {
+        Stroke::new(1.0, t.line)
+    };
+    ui.painter()
+        .rect_stroke(page, CornerRadius::same(6), border, StrokeKind::Inside);
+    let font = FontId::proportional(t.text);
+    let colour = if selected { t.accent } else { t.ink };
+    let name = elided(ui, &p.name, font, colour, w);
+    let at = pos2(
+        rect.center().x - name.size().x / 2.0,
+        rect.bottom() - name.size().y,
+    );
+    ui.painter().galley(at, name, colour);
+    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, &p.name));
+    if resp.clicked() {
+        pick(p.appearance);
+    }
 }

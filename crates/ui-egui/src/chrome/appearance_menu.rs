@@ -579,8 +579,37 @@ fn presets(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Comm
                 continue;
             }
         }
-        cards(ui, cx, &group.presets, a, out);
+        draw_group(ui, cx, &group.presets, a, out);
     }
+}
+
+/// A group's presets: shipped cards, or the chosen Experiments layout in debug.
+#[cfg(debug_assertions)]
+fn draw_group(
+    ui: &mut Ui,
+    cx: &MenuContext<'_>,
+    presets: &[&Preset],
+    a: &mut Appearance,
+    out: &mut Commands,
+) {
+    let variant = crate::preset_presentation::chosen(ui);
+    if variant == crate::preset_presentation::Variant::Preview {
+        cards(ui, cx, presets, a, out);
+    } else {
+        let t = Tokens::get(ui.ctx());
+        crate::preset_presentation::present(ui, presets, *a, variant, &t, &mut |look| *a = look);
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn draw_group(
+    ui: &mut Ui,
+    cx: &MenuContext<'_>,
+    presets: &[&Preset],
+    a: &mut Appearance,
+    out: &mut Commands,
+) {
+    cards(ui, cx, presets, a, out);
 }
 
 /// One group's cards in rows; a short last row is centred.
