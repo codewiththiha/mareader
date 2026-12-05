@@ -142,8 +142,10 @@ fn show_with<R>(
     if let Some(stack) = stack {
         claim_stack(&ctx, id, stack);
     }
-    // Read the cursor point back: right-click stores it during `show`.
-    let anchor = anchor.or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
+    // Read the cursor after show: the pre-read anchor is stale on re-open.
+    let anchor = egui::Popup::position_of_id(&ctx, id)
+        .map(Rect::from_pos)
+        .or(anchor);
     let menu = inner.response.rect;
     let pivot = pivot(menu, anchor);
     restart_if_moved(&ctx, id, pivot, look, group);
@@ -1201,6 +1203,25 @@ mod tests {
             (new_pivot.unwrap() - pool[0].ghost.pivot).length() > 1.0,
             "the new menu blooms at the new cursor"
         );
+    }
+
+    #[test]
+    fn a_second_right_click_up_left_leaves_no_mini_ghost() {
+        let ctx = Context::default();
+        let popup_id = Id::new("surface").with("popup");
+        right_click(&ctx, 0.0, pos2(700.0, 520.0));
+        for step in 1..=8 {
+            surface(&ctx, f64::from(step) * 0.1, vec![]);
+        }
+        right_click(&ctx, 1.0, pos2(120.0, 120.0));
+        surface(&ctx, 1.1, vec![]);
+        surface(&ctx, 1.2, vec![]);
+        assert!(
+            Popup::is_id_open(&ctx, popup_id),
+            "the moved menu stays open"
+        );
+        let pool = detached_pool(&ctx);
+        assert_eq!(pool.len(), 1, "only the old menu detaches, no mini ghost");
     }
 
     #[test]
