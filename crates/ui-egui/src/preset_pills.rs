@@ -15,6 +15,9 @@ use crate::ui_command::{Commands, Sent};
 /// One gap for both directions, so rows and columns breathe alike.
 const GAP: f32 = 6.0;
 
+/// Room left under the last row, so the next control is not glued to it.
+const BOTTOM: f32 = 8.0;
+
 /// Packing works in quarter pixels so fractional text widths still fit exactly.
 const UNIT: f32 = 4.0;
 
@@ -26,6 +29,12 @@ pub(crate) struct PillStyle {
     pub radius: u8,
     pub delete: DeleteStyle,
     pub delete_always: bool,
+    pub justify: bool,
+}
+
+/// The built-ins are a fixed set, so they may share a row out evenly.
+pub(crate) fn fixed_group(user: &[Preset], presets: &[&Preset]) -> bool {
+    presets.iter().all(|p| !user.iter().any(|u| u.id == p.id))
 }
 
 /// Draws a group's presets as packed pills; clicking one applies its look.
@@ -58,21 +67,29 @@ pub(crate) fn rows(
         .map(|w| ((w + GAP) * UNIT).ceil() as usize)
         .collect();
     let packed = pack(&costs, cap);
+    let even = style.justify && packed.len() == 1;
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = 0.0;
     for (idx, row) in packed.iter().enumerate() {
         if idx > 0 {
             ui.add_space(GAP);
         }
+        let gap = if even && row.len() > 1 {
+            let used: f32 = row.iter().map(|&i| widths[i]).sum();
+            ((room - used) / (row.len() - 1) as f32).max(GAP)
+        } else {
+            GAP
+        };
         let (band, _) = ui.allocate_exact_size(vec2(room, style.height), Sense::hover());
         let mut x = band.left();
         for &i in row {
             let cell = Rect::from_min_size(pos2(x, band.top()), vec2(widths[i], style.height));
             let mut child = ui.new_child(UiBuilder::new().max_rect(cell));
             pill(&mut child, presets[i], user, a, out, t, style);
-            x += widths[i] + GAP;
+            x += widths[i] + gap;
         }
     }
+    ui.add_space(BOTTOM);
     ui.spacing_mut().item_spacing.y = spacing;
 }
 

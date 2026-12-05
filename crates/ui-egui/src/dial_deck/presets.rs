@@ -25,6 +25,7 @@ const PILL: preset_pills::PillStyle = preset_pills::PillStyle {
     radius: 12,
     delete: DELETE,
     delete_always: true,
+    justify: false,
 };
 
 const DELETE: DeleteStyle = DeleteStyle {
@@ -79,7 +80,11 @@ pub(super) fn presets_tab(
                     ui.label(heading);
                     ui.add_space(4.0);
                 }
-                preset_pills::rows(ui, &group.presets, cx.user, a, out, &t, &PILL);
+                let style = preset_pills::PillStyle {
+                    justify: preset_pills::fixed_group(cx.user, &group.presets),
+                    ..PILL
+                };
+                preset_pills::rows(ui, &group.presets, cx.user, a, out, &t, &style);
             }
         });
 }

@@ -576,7 +576,11 @@ fn presets(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Comm
             }
         }
         let t = Tokens::get(ui.ctx());
-        preset_pills::rows(ui, &group.presets, cx.user, a, out, &t, &PILL);
+        let style = preset_pills::PillStyle {
+            justify: preset_pills::fixed_group(cx.user, &group.presets),
+            ..PILL
+        };
+        preset_pills::rows(ui, &group.presets, cx.user, a, out, &t, &style);
     }
 }
 
@@ -587,6 +591,7 @@ const PILL: preset_pills::PillStyle = preset_pills::PillStyle {
     radius: 12,
     delete: DELETE,
     delete_always: false,
+    justify: false,
 };
 
 const DELETE: DeleteStyle = DeleteStyle {

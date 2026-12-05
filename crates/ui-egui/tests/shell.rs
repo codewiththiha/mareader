@@ -282,6 +282,44 @@ fn preset_pills_are_content_sized_and_share_rows() {
 }
 
 #[test]
+fn the_fixed_builtins_share_the_row_out_evenly() {
+    let mut h = with(&[("save_preset", "Owl")]);
+    open_appearance(&mut h);
+    let names = ["Cinema", "Parchment", "Night", "Green", "Sepia"];
+    let mut row: Vec<_> = names.iter().map(|n| h.get_by_label(n).rect()).collect();
+    row.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    let gaps: Vec<f32> = row.windows(2).map(|p| p[1].left() - p[0].right()).collect();
+    for g in &gaps {
+        assert!(
+            (g - gaps[0]).abs() < 0.6,
+            "every built-in gap matches: {gaps:?}"
+        );
+    }
+    let span = row[4].right() - row[0].left();
+    let room = h.get_by_label("Custom").rect().width();
+    assert!(
+        (span - room).abs() < 1.5,
+        "the five reach both edges: {span:.1} of {room:.1}"
+    );
+}
+
+#[test]
+fn the_last_pill_row_leaves_room_before_the_next_control() {
+    let mut h = with(&[("save_preset", "Owl")]);
+    open_appearance(&mut h);
+    let mut bottom = f32::MIN;
+    for n in ["Cinema", "Parchment", "Night", "Green", "Sepia"] {
+        bottom = bottom.max(h.get_by_label(n).rect().bottom());
+    }
+    let next = h.get_by_label("Custom").rect().top();
+    assert!(
+        next - bottom >= 7.5,
+        "a margin keeps the next control clear: {:.1}",
+        next - bottom
+    );
+}
+
+#[test]
 fn pill_gaps_are_even_across_and_down() {
     let owned: Vec<_> = (0..8)
         .map(|i| ("save_preset", format!("Preset{i}/Wide")))
