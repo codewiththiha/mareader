@@ -21,6 +21,9 @@ const CARD_ZOOM: f32 = 0.34;
 /// Preview text-line spacing, as a share of the content height.
 const LINE_PITCH: f32 = 0.22;
 
+/// The longest a preset name may be when created.
+pub(crate) const MAX_NAME_CHARS: usize = 24;
+
 /// A preset being named; it lives in egui's memory while the form shows.
 #[derive(Clone, Default)]
 pub(crate) struct Draft {
@@ -169,6 +172,7 @@ pub(crate) fn draft_form(
         let name = shared::input(&mut draft.name)
             .hint("Preset name")
             .label("Preset name")
+            .char_limit(MAX_NAME_CHARS)
             .compact()
             .show(ui)
             .response;

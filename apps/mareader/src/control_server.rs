@@ -28,8 +28,10 @@ pub struct ControlArgs {
     pub script: Option<PathBuf>,
     pub wait_frames: u32,
     pub mock_update: Option<MockUpdateArgs>,
-    /// Unlocks the Debug animation tab; only debug builds honour it.
+    /// Deprecated alias for `debug`; only debug builds honour it.
     pub debug_animation: bool,
+    /// Unlocks the Debug section (animation + experiments); debug builds only.
+    pub debug: bool,
 }
 
 impl Default for ControlArgs {
@@ -42,6 +44,7 @@ impl Default for ControlArgs {
             wait_frames: 10,
             mock_update: None,
             debug_animation: false,
+            debug: false,
         }
     }
 }
@@ -93,6 +96,8 @@ where
                 .map_err(|_| format!("invalid --wait-frames {raw:?}"))?;
         } else if text == "--debug-animation" {
             cfg.debug_animation = true;
+        } else if text == "--debug" {
+            cfg.debug = true;
         } else if mock_update::parse_flag(&mut cfg.mock_update, text, &mut iter)? {
             continue;
         } else {
@@ -411,6 +416,15 @@ mod tests {
         let (cfg, files) = parse_args(raw).expect("valid args");
         assert!(cfg.debug_animation, "the flag is read");
         assert!(!cfg.isolated(), "tuning rides a normal window");
+        assert_eq!(files, vec![PathBuf::from("book.pdf")]);
+    }
+
+    #[test]
+    fn parse_args_unlocks_the_debug_section_without_isolating() {
+        let raw = ["--debug", "book.pdf"].into_iter().map(OsString::from);
+        let (cfg, files) = parse_args(raw).expect("valid args");
+        assert!(cfg.debug, "the flag is read");
+        assert!(!cfg.isolated(), "debug rides a normal window");
         assert_eq!(files, vec![PathBuf::from("book.pdf")]);
     }
 

@@ -1,7 +1,7 @@
-//! The Debug tab: live popup-animation tuning, one section per menu family.
+//! The Animation tab: live popup-animation tuning, one section per menu family.
 //!
-//! Debug builds only, unlocked by `--debug-animation`. Edits drive the real
-//! menus at once; copy a family's values to paste them back into a preset.
+//! Debug builds only, unlocked by `--debug`. Edits drive the real menus at
+//! once; copy a family's values to paste them back into a preset.
 
 use egui::{Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2};
 use mareader_choreo::{Arrival, Ease, Exit, Fade, Reverse};

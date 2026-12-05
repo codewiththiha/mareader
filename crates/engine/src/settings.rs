@@ -31,6 +31,9 @@ pub enum Tab {
     /// Live popup-animation tuning; debug builds, unlocked by a flag.
     #[cfg(debug_assertions)]
     Debug,
+    /// Preset-presentation experiments; debug builds, unlocked by a flag.
+    #[cfg(debug_assertions)]
+    Experiments,
     /// A downloaded voice model's voices; shown once it is ready.
     Model(&'static mareader_speech::Model),
 }
@@ -68,7 +71,9 @@ impl Tab {
             Tab::Motion => "Motion",
             Tab::Updates => "Updates",
             #[cfg(debug_assertions)]
-            Tab::Debug => "Debug",
+            Tab::Debug => "Animation",
+            #[cfg(debug_assertions)]
+            Tab::Experiments => "Experiments",
             Tab::Model(m) => m.name,
         }
     }
@@ -86,7 +91,9 @@ impl Tab {
             "study" | "study_mode" | "study-mode" => Some(Tab::Study),
             "skill" | "selection_ai" => Some(Tab::Skills),
             #[cfg(debug_assertions)]
-            "debug" | "animation-debug" => Some(Tab::Debug),
+            "debug" | "animation-debug" | "animation" => Some(Tab::Debug),
+            #[cfg(debug_assertions)]
+            "experiments" | "experiment" => Some(Tab::Experiments),
             _ => Self::ALL
                 .into_iter()
                 .find(|t| t.label().eq_ignore_ascii_case(&s)),
@@ -101,7 +108,7 @@ impl Tab {
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
             Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates => "App",
             #[cfg(debug_assertions)]
-            Tab::Debug => "App",
+            Tab::Debug | Tab::Experiments => "Debug",
         }
     }
 
@@ -111,7 +118,7 @@ impl Tab {
         let study = matches!(self, T::Highlights | T::Vocabulary | T::Dictionary);
         let voices = matches!(self, T::ReadAloud | T::Model(_));
         #[cfg(debug_assertions)]
-        if self == T::Debug {
+        if matches!(self, T::Debug | T::Experiments) {
             return true;
         }
         study || voices || matches!(self, T::Ai | T::Skills | T::Models | T::Updates)
@@ -121,7 +128,7 @@ impl Tab {
     pub fn available(self) -> bool {
         let ai = matches!(self, Tab::Ai | Tab::Skills | Tab::Models);
         #[cfg(debug_assertions)]
-        if self == Tab::Debug {
+        if matches!(self, Tab::Debug | Tab::Experiments) {
             return cfg!(not(target_arch = "wasm32"));
         }
         !(ai || self == Tab::Updates) || cfg!(not(target_arch = "wasm32"))

@@ -1,7 +1,7 @@
 //! Debug-only live tuning of popup motion, split by menu family.
 //!
-//! Compiled out of release builds. In debug builds the `--debug-animation`
-//! flag unlocks it, and the Debug settings tab edits these values live.
+//! Compiled out of release builds. In debug builds the `--debug` flag unlocks
+//! the Debug section, and the Animation tab edits these values live.
 
 use egui::Context;
 #[cfg(debug_assertions)]
@@ -127,19 +127,15 @@ impl Default for Tuning {
     }
 }
 
-#[cfg(debug_assertions)]
-static UNLOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Unlocks the Debug tab for this run; a no-op in release builds.
+/// Unlocks the Debug section for this run; a no-op in release builds.
 pub fn unlock() {
-    #[cfg(debug_assertions)]
-    UNLOCKED.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::shared::debug::unlock();
 }
 
-/// Whether the `--debug-animation` flag unlocked tuning this run.
+/// Whether a debug flag unlocked the section this run.
 #[cfg(debug_assertions)]
 pub fn unlocked() -> bool {
-    UNLOCKED.load(std::sync::atomic::Ordering::Relaxed)
+    crate::shared::debug::unlocked()
 }
 
 /// The live override for a family, if one has been set.
