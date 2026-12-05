@@ -37,6 +37,8 @@ impl Look {
 const OPENED: &str = "popup-opened-at";
 /// The last resting shapes, kept so a close can replay them.
 const GHOST: &str = "popup-ghost";
+/// The last bloom pivot, a cheap point for the move check.
+const PIVOT: &str = "popup-pivot";
 /// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
 /// Previous menus left to fade where they stood, after the cursor moved.
@@ -309,6 +311,7 @@ fn forget(ctx: &Context, id: Id) {
     ctx.data_mut(|d| {
         d.remove_temp::<f64>(id.with(OPENED));
         d.remove_temp::<Ghost>(id.with(GHOST));
+        d.remove_temp::<Pos2>(id.with(PIVOT));
     });
     clear_ghost_layer(ctx, id);
 }
@@ -353,22 +356,24 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
     if look == Look::Still || !motion::enabled(ctx) {
         return;
     }
+    let Some(last) = ctx.data(|d| d.get_temp::<Pos2>(id.with(PIVOT))) else {
+        return;
+    };
+    if (last - pivot).length() < 0.5 {
+        return;
+    }
     let Some(mut ghost) = ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST))) else {
         return;
     };
-    if (ghost.pivot - pivot).length() < 0.5 {
-        return;
-    }
     let now = ctx.input(|i| i.time);
     if ghost.closed_at.is_none() {
         ghost.from = progress(ctx, id, now, look, group);
         ghost.closed_at = Some(now);
     }
     let layer = detached_layer(ctx);
-    let mut pool = ctx.data(|d| {
-        d.get_temp::<Vec<Detached>>(Id::new(DETACHED))
-            .unwrap_or_default()
-    });
+    let mut pool = ctx
+        .data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED)))
+        .unwrap_or_default();
     while pool.len() >= MAX_DETACHED {
         let evicted = pool.remove(0);
         clear_layer(ctx, evicted.layer);
@@ -388,18 +393,23 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
 /// Advances every detached fade one frame, painting each on its own layer and
 /// dropping it once its exit has played out.
 fn tick_detached(ctx: &Context) {
-    let mut pool = ctx.data(|d| {
-        d.get_temp::<Vec<Detached>>(Id::new(DETACHED))
-            .unwrap_or_default()
-    });
+    // show_with runs per row; advance the shared pool only once a frame.
+    let frame = ctx.cumulative_frame_nr();
+    let ticked = Id::new(DETACHED).with("ticked");
+    if ctx.data(|d| d.get_temp::<u64>(ticked)) == Some(frame) {
+        return;
+    }
+    let Some(mut pool) = ctx.data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED))) else {
+        return;
+    };
     if pool.is_empty() {
         return;
     }
+    ctx.data_mut(|d| d.insert_temp(ticked, frame));
     if !motion::enabled(ctx) {
         for det in &pool {
             clear_layer(ctx, det.layer);
         }
-        ctx.data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED)));
         return;
     }
     let now = ctx.input(|i| i.time);
@@ -454,7 +464,10 @@ fn remember(
         from: span,
         look,
     };
-    ctx.data_mut(|d| d.insert_temp(id.with(GHOST), ghost));
+    ctx.data_mut(|d| {
+        d.insert_temp(id.with(GHOST), ghost);
+        d.insert_temp(id.with(PIVOT), pivot);
+    });
 }
 
 /// Plays the remembered shapes out, then lets them go.
