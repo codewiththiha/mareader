@@ -20,7 +20,7 @@ const GALLERY_MAX_H: f32 = 224.0;
 
 const PILL: preset_pills::PillStyle = preset_pills::PillStyle {
     font: 10.5,
-    pad_x: 9.0,
+    pad_x: 7.0,
     height: 23.0,
     radius: 12,
     delete: DELETE,

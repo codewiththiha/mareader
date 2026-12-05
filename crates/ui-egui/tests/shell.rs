@@ -271,11 +271,47 @@ fn preset_pills_are_content_sized_and_share_rows() {
         long.width(),
         short.width()
     );
-    let mut rows = std::collections::BTreeSet::new();
-    for label in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
-        rows.insert(h.get_by_label(label).rect().top().to_bits());
+    let first = h.get_by_label("Cinema").rect().top();
+    for label in ["Sepia", "Green", "Night", "Parchment"] {
+        let top = h.get_by_label(label).rect().top();
+        assert!(
+            (top - first).abs() < 0.5,
+            "{label} belongs on the first row with the other four"
+        );
     }
-    assert!(rows.len() < 5, "the five pack into fewer than five rows");
+}
+
+#[test]
+fn pill_gaps_are_even_across_and_down() {
+    let owned: Vec<_> = (0..8)
+        .map(|i| ("save_preset", format!("Preset{i}/Wide")))
+        .collect();
+    let looks: Vec<_> = owned.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mut h = with(&looks);
+    open_appearance(&mut h);
+    let mut rects: Vec<_> = (0..8)
+        .map(|i| h.get_by_label(&format!("Preset{i}")).rect())
+        .collect();
+    rects.sort_by(|a, b| {
+        a.top()
+            .total_cmp(&b.top())
+            .then(a.left().total_cmp(&b.left()))
+    });
+    let mut rows: Vec<Vec<egui::Rect>> = Vec::new();
+    for r in rects {
+        match rows.last_mut() {
+            Some(row) if (row[0].top() - r.top()).abs() < 0.5 => row.push(r),
+            _ => rows.push(vec![r]),
+        }
+    }
+    assert!(rows.len() > 1, "eight names wrap onto more than one row");
+    let across = rows[0][1].left() - rows[0][0].right();
+    let down = rows[1][0].top() - rows[0][0].bottom();
+    assert!(
+        (across - down).abs() < 0.75,
+        "even breathing room: {across:.2} across vs {down:.2} down"
+    );
+    assert!(across < 7.5, "the gap stays tight: {across:.2}");
 }
 
 #[test]

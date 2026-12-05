@@ -12,11 +12,8 @@ use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 
-/// Room between two pills on a row.
-const GAP: f32 = 8.0;
-
-/// Room between one row of pills and the next.
-const ROW_GAP: f32 = 8.0;
+/// One gap for both directions, so rows and columns breathe alike.
+const GAP: f32 = 6.0;
 
 /// Packing works in quarter pixels so fractional text widths still fit exactly.
 const UNIT: f32 = 4.0;
@@ -60,9 +57,12 @@ pub(crate) fn rows(
         .iter()
         .map(|w| ((w + GAP) * UNIT).ceil() as usize)
         .collect();
-    for (idx, row) in pack(&costs, cap).iter().enumerate() {
+    let packed = pack(&costs, cap);
+    let spacing = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    for (idx, row) in packed.iter().enumerate() {
         if idx > 0 {
-            ui.add_space(ROW_GAP);
+            ui.add_space(GAP);
         }
         let (band, _) = ui.allocate_exact_size(vec2(room, style.height), Sense::hover());
         let mut x = band.left();
@@ -73,6 +73,7 @@ pub(crate) fn rows(
             x += widths[i] + GAP;
         }
     }
+    ui.spacing_mut().item_spacing.y = spacing;
 }
 
 /// One pill: its name centred, the current look accent-filled.

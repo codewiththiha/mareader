@@ -582,7 +582,7 @@ fn presets(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Comm
 
 const PILL: preset_pills::PillStyle = preset_pills::PillStyle {
     font: 11.0,
-    pad_x: 10.0,
+    pad_x: 7.0,
     height: 24.0,
     radius: 12,
     delete: DELETE,
