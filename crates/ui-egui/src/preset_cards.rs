@@ -69,20 +69,17 @@ pub(crate) fn paint_page(
     let rgb = |v: mareader_appearance::Rgb| Color32::from_rgb(v.0, v.1, v.2);
     let painter = ui.painter();
     let clip = page.intersect(ui.clip_rect());
-    match gpu {
-        Some(gpu) => {
-            let anchor = Anchor {
-                origin: page.min,
-                zoom: CARD_ZOOM,
-            };
-            let mut quad = Quad::backdrop(page, style.radius, look.page_tone(), anchor);
-            quad.clip = clip;
-            painter.add(PagesCallback::shape(gpu.pass.clone(), page, vec![quad]));
-        }
-        None => {
-            let r = CornerRadius::same(style.radius as u8);
-            painter.rect_filled(page, r, rgb(tokens.paper));
-        }
+    // Flat paper base the bloom scales and fades; GPU previews rest on top.
+    let r = CornerRadius::same(style.radius as u8);
+    painter.rect_filled(page, r, rgb(tokens.paper));
+    if let Some(gpu) = gpu {
+        let anchor = Anchor {
+            origin: page.min,
+            zoom: CARD_ZOOM,
+        };
+        let mut quad = Quad::backdrop(page, style.radius, look.page_tone(), anchor);
+        quad.clip = clip;
+        painter.add(PagesCallback::shape(gpu.pass.clone(), page, vec![quad]));
     }
     let inner = page.shrink2(vec2(
         page.width() * style.shrink.x,

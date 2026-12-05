@@ -528,6 +528,10 @@ fn paint_ghost(
     let open = opened_box(menu, pivot, sweep);
     let whole = about(pivot, frame.scale[0]);
     for clipped in shapes.all_entries() {
+        // GPU previews cannot bloom; the flat base animates, they show at rest.
+        if matches!(clipped.shape, Shape::Callback(_)) {
+            continue;
+        }
         let mut clipped = clipped.clone();
         match look {
             Look::Bloom => clipped.transform(whole),
@@ -630,6 +634,40 @@ mod tests {
 
     fn ghost(ctx: &Context, id: Id) -> Option<Ghost> {
         ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
+    }
+
+    #[test]
+    fn gpu_previews_sit_out_the_bloom_while_the_flat_base_animates() {
+        let ctx = Context::default();
+        let id = Id::new("appearance");
+        let layer = LayerId::new(Order::Foreground, id.with("live"));
+        at(&ctx, 0.0, || {
+            entrance(&ctx, id, Look::Bloom, Group::TitleBar)
+        });
+        let moving = at(&ctx, 0.05, || {
+            let painter = ctx.layer_painter(layer);
+            painter.rect_filled(menu(), 8.0, Color32::WHITE);
+            painter.add(Shape::Callback(egui::PaintCallback {
+                rect: menu(),
+                callback: std::sync::Arc::new(()),
+            }));
+            let frame = entrance(&ctx, id, Look::Bloom, Group::TitleBar);
+            paint_bloom(&ctx, id, layer, menu(), menu().min, frame, Look::Bloom);
+            ctx.graphics(|g| g.get(ghost_layer(id)).cloned())
+                .unwrap_or_default()
+        });
+        let mut base_width = None;
+        let mut callbacks = 0;
+        for clipped in moving.all_entries() {
+            match &clipped.shape {
+                Shape::Rect(r) => base_width = Some(r.rect.width()),
+                Shape::Callback(_) => callbacks += 1,
+                _ => {}
+            }
+        }
+        assert_eq!(callbacks, 0, "the GPU preview sits out the bloom");
+        let w = base_width.expect("the flat base blooms with the menu");
+        assert!(w < menu().width(), "the base is mid-bloom, not at rest");
     }
 
     #[test]
