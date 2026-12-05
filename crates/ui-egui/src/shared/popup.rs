@@ -39,12 +39,6 @@ const OPENED: &str = "popup-opened-at";
 const GHOST: &str = "popup-ghost";
 /// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
-/// Previous menus left to fade where they stood, after the cursor moved.
-const DETACHED: &str = "popup-detached";
-/// The next detached layer's serial, so concurrent fades never share one.
-const DETACHED_NEXT: &str = "popup-detached-next";
-/// A leak guard on concurrent fades; human clicking never reaches it.
-const MAX_DETACHED: usize = 16;
 
 /// A popup's last painted shapes, replayed shutting on close.
 #[derive(Clone)]
@@ -71,13 +65,6 @@ impl Default for Ghost {
             look: Look::Bloom,
         }
     }
-}
-
-/// A replaced menu fading out where it stood, on its own paint layer.
-#[derive(Clone)]
-struct Detached {
-    ghost: Ghost,
-    layer: LayerId,
 }
 
 /// Shows `popup` as an ordinary bloom: the whole card scales up and back.
@@ -127,7 +114,7 @@ fn show_with<R>(
 ) -> Option<InnerResponse<R>> {
     let ctx = popup.ctx().clone();
     let id = popup.get_id();
-    let anchor_before = popup.get_anchor_rect();
+    let anchor = popup.get_anchor_rect();
     let mut sizing = false;
     let shown = popup.show(|ui| {
         sizing = ui.is_sizing_pass();
@@ -135,32 +122,27 @@ fn show_with<R>(
     });
     let Some(inner) = shown.as_ref() else {
         closed(&ctx, id, stack, look, group);
-        tick_detached(&ctx, id, group);
         return None;
     };
     if let Some(stack) = stack {
         claim_stack(&ctx, id, stack);
     }
-    // Read the cursor AFTER show: egui stores the new right-click point there.
-    let anchor = egui::Popup::position_of_id(&ctx, id)
-        .map(Rect::from_pos)
-        .or(anchor_before);
+    // Read the cursor point back: right-click stores it during `show`.
+    let anchor = anchor.or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
     let menu = inner.response.rect;
     let pivot = pivot(menu, anchor);
-    // New spot, fresh open: detach the old exit and reset the clock.
-    restart_if_moved(&ctx, id, pivot, group);
     remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     // egui measures a new popup invisibly; the clock starts when it is seen.
-    if !sizing {
-        let frame = entrance(&ctx, id, look, group);
-        if frame != Frame::IDENTITY {
-            let spec = popup_tuning::intro(&ctx, group, look.spec(group));
-            let paint = paint_look(look, spec);
-            paint_bloom(&ctx, id, inner.response.layer_id, menu, pivot, frame, paint);
-            ctx.request_repaint();
-        }
+    if sizing {
+        return shown;
     }
-    tick_detached(&ctx, id, group);
+    let frame = entrance(&ctx, id, look, group);
+    if frame != Frame::IDENTITY {
+        let spec = popup_tuning::intro(&ctx, group, look.spec(group));
+        let paint = paint_look(look, spec);
+        paint_bloom(&ctx, id, inner.response.layer_id, menu, pivot, frame, paint);
+        ctx.request_repaint();
+    }
     shown
 }
 
@@ -192,10 +174,8 @@ pub(crate) fn bloom(
         return;
     }
     let look = Look::Bloom;
-    restart_if_moved(ctx, id, pivot, group);
     // Keep the resting shapes so a close can fade them in place.
     remember(ctx, id, layer, menu, pivot, look, group);
-    tick_detached(ctx, id, group);
     let spec = popup_tuning::intro(ctx, group, look.spec(group));
     let (frame, settled) = intro_frame(elapsed, 0, spec);
     if settled {
@@ -210,7 +190,6 @@ pub(crate) fn bloom(
 /// Call each frame the menu is absent; a no-op once the fade has finished.
 pub(crate) fn fade_hand(ctx: &Context, id: Id, group: Group) {
     closed(ctx, id, None, Look::Bloom, group);
-    tick_detached(ctx, id, group);
 }
 
 /// The menu's entrance frame now: small and faint, growing to whole.
@@ -251,7 +230,7 @@ fn paint_bloom(
             *list = PaintList::default();
         }
     });
-    paint_ghost(ctx, ghost_layer(id), &shapes, menu, pivot, frame, look);
+    paint_ghost(ctx, id, &shapes, menu, pivot, frame, look);
 }
 
 /// Re-opening mid-exit picks the entrance up at the pose the fade holds.
@@ -318,13 +297,8 @@ fn forget(ctx: &Context, id: Id) {
 
 /// Empties the motion layer, so a cut-short menu leaves nothing on screen.
 fn clear_ghost_layer(ctx: &Context, id: Id) {
-    clear_layer(ctx, ghost_layer(id));
-}
-
-/// Empties any paint layer, so a finished or cut motion leaves nothing behind.
-fn clear_layer(ctx: &Context, layer: LayerId) {
     ctx.graphics_mut(|g| {
-        if let Some(list) = g.get_mut(layer) {
+        if let Some(list) = g.get_mut(ghost_layer(id)) {
             *list = PaintList::default();
         }
     });
@@ -333,11 +307,6 @@ fn clear_layer(ctx: &Context, layer: LayerId) {
 /// The layer a menu's paint-only motion draws on: bloom and exit alike.
 fn ghost_layer(id: Id) -> LayerId {
     LayerId::new(Order::Foreground, id.with("popup-ghost-layer"))
-}
-
-/// The layer one replaced menu fades on, apart from every other.
-fn detached_layer(id: Id, serial: u64) -> LayerId {
-    LayerId::new(Order::Foreground, id.with(("popup-detached-layer", serial)))
 }
 
 /// Keeps this open frame's resting shapes for the close that may follow.
@@ -396,7 +365,7 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     }
     paint_ghost(
         ctx,
-        ghost_layer(id),
+        id,
         &ghost.shapes,
         ghost.menu,
         ghost.pivot,
@@ -407,111 +376,20 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     ctx.request_repaint();
 }
 
-/// A re-open at a new spot restarts the intro and detaches the old exit.
-///
-/// Each move appends to a pool, so every rapid move keeps its own fade.
-fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, group: Group) {
-    if !motion::enabled(ctx) {
-        return;
-    }
-    let Some(old) = ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST))) else {
-        return;
-    };
-    if (old.pivot - pivot).length() < 0.5 {
-        return;
-    }
-    let now = ctx.input(|i| i.time);
-    let ghost = match old.closed_at {
-        Some(_) => old,
-        None => Ghost {
-            closed_at: Some(now),
-            from: progress(ctx, id, now, old.look, group),
-            ..old
-        },
-    };
-    let serial = ctx.data_mut(|d| {
-        let next = d.get_temp_mut_or_insert_with(id.with(DETACHED_NEXT), || 0u64);
-        let serial = *next;
-        *next = serial + 1;
-        serial
-    });
-    let layer = detached_layer(id, serial);
-    let dropped = ctx.data_mut(|d| {
-        let mut pool = d
-            .get_temp::<Vec<Detached>>(id.with(DETACHED))
-            .unwrap_or_default();
-        let dropped = (pool.len() >= MAX_DETACHED).then(|| pool.remove(0).layer);
-        pool.push(Detached { ghost, layer });
-        d.insert_temp(id.with(DETACHED), pool);
-        d.remove_temp::<f64>(id.with(OPENED));
-        dropped
-    });
-    if let Some(layer) = dropped {
-        clear_layer(ctx, layer);
-    }
-    clear_layer(ctx, ghost_layer(id));
-}
-
-/// Advances every detached exit on its own layer, pruning the finished.
-fn tick_detached(ctx: &Context, id: Id, group: Group) {
-    let key = id.with(DETACHED);
-    let Some(pool) = ctx.data(|d| d.get_temp::<Vec<Detached>>(key)) else {
-        return;
-    };
-    if pool.is_empty() {
-        return;
-    }
-    if !motion::enabled(ctx) {
-        for gone in &pool {
-            clear_layer(ctx, gone.layer);
-        }
-        ctx.data_mut(|d| d.remove_temp::<Vec<Detached>>(key));
-        return;
-    }
-    let now = ctx.input(|i| i.time);
-    let mut live = Vec::new();
-    for gone in pool {
-        let g = &gone.ghost;
-        let elapsed = (now - g.closed_at.unwrap_or(now)).max(0.0) as f32;
-        let spec = popup_tuning::intro(ctx, group, g.look.spec(group));
-        let exit = popup_tuning::exit(ctx, group, group.exit());
-        let (frame, done) = exit_frame(elapsed, g.from, spec, exit);
-        if done {
-            clear_layer(ctx, gone.layer);
-            continue;
-        }
-        paint_ghost(
-            ctx,
-            gone.layer,
-            &g.shapes,
-            g.menu,
-            g.pivot,
-            frame,
-            paint_look(g.look, spec),
-        );
-        live.push(gone);
-    }
-    let any = !live.is_empty();
-    ctx.data_mut(|d| d.insert_temp(key, live));
-    if any {
-        ctx.request_repaint();
-    }
-}
-
 /// Paints shapes on the motion layer: no widgets, so nothing to hit or read.
 ///
 /// `Bloom` scales the whole card about `pivot`. `Title` opens the card's box
 /// instead and reveals the contents inside it at their resting size.
 fn paint_ghost(
     ctx: &Context,
-    layer: LayerId,
+    id: Id,
     shapes: &PaintList,
     menu: Rect,
     pivot: Pos2,
     frame: Frame,
     look: Look,
 ) {
-    let mut painter = ctx.layer_painter(layer);
+    let mut painter = ctx.layer_painter(ghost_layer(id));
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
@@ -619,129 +497,6 @@ mod tests {
 
     fn ghost(ctx: &Context, id: Id) -> Option<Ghost> {
         ctx.data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
-    }
-
-    fn detached(ctx: &Context, id: Id) -> Vec<Detached> {
-        ctx.data(|d| {
-            d.get_temp::<Vec<Detached>>(id.with(DETACHED))
-                .unwrap_or_default()
-        })
-    }
-
-    /// A real right-click: drives `show` through egui's own popup, which stores
-    /// the cursor DURING `show` (PointerFixed), exactly as the app does.
-    fn right_click(ctx: &Context, id: Id, at: Pos2, time: f64) -> Option<Rect> {
-        let input = egui::RawInput {
-            time: Some(time),
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 900.0))),
-            events: vec![egui::Event::PointerMoved(at)],
-            ..Default::default()
-        };
-        let mut rect = None;
-        let mut full = ctx.run_ui(input, |_| {
-            let layer = LayerId::new(Order::Foreground, id);
-            let popup = egui::Popup::new(id, ctx.clone(), egui::PopupAnchor::PointerFixed, layer)
-                .open_memory(egui::SetOpenCommand::Bool(true))
-                .kind(egui::PopupKind::Menu);
-            rect = show(popup, |ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(140.0, 90.0), egui::Sense::hover());
-                ui.painter().rect_filled(r, 0.0, Color32::WHITE);
-            })
-            .map(|inner| inner.response.rect);
-        });
-        full.textures_delta.clear();
-        rect
-    }
-
-    #[test]
-    fn a_second_right_click_elsewhere_fades_the_old_menu_and_intros_the_new() {
-        let ctx = Context::default();
-        let id = Id::new("library-panel-back").with("popup");
-        let a = pos2(200.0, 150.0);
-        let b = pos2(600.0, 500.0);
-        // First open: a sizing pass, a visible frame, then settle at A.
-        right_click(&ctx, id, a, 0.0);
-        right_click(&ctx, id, a, 0.05);
-        let rect_a = right_click(&ctx, id, a, 0.60).expect("settled at A");
-        let rect_b = right_click(&ctx, id, b, 0.65).expect("open at B");
-        assert_ne!(rect_a, rect_b, "the menu really moved");
-        let pool = detached(&ctx, id);
-        assert_eq!(pool.len(), 1, "the old menu detached");
-        assert_eq!(
-            pool[0].ghost.menu, rect_a,
-            "the old ghost keeps the OLD rect"
-        );
-        let new = ghost(&ctx, id).expect("the new menu");
-        assert_eq!(new.menu, rect_b, "the new ghost is at the NEW rect");
-        let opened = ctx
-            .data(|d| d.get_temp::<f64>(id.with(OPENED)))
-            .expect("the entrance clock");
-        assert!(
-            (opened - 0.65).abs() < 1e-6,
-            "the clock reset for a fresh intro"
-        );
-        // The next frame at B must NOT detach again (the stale-anchor bug did).
-        right_click(&ctx, id, b, 0.70);
-        assert_eq!(detached(&ctx, id).len(), 1, "no spurious second detach");
-    }
-
-    #[test]
-    fn every_rapid_right_click_keeps_its_own_fade() {
-        let ctx = Context::default();
-        let id = Id::new("library-panel-back").with("popup");
-        let spots = [
-            pos2(150.0, 120.0),
-            pos2(420.0, 120.0),
-            pos2(150.0, 420.0),
-            pos2(420.0, 420.0),
-        ];
-        right_click(&ctx, id, spots[0], 0.0);
-        let mut rects = vec![right_click(&ctx, id, spots[0], 0.05).expect("open")];
-        let mut t = 0.05;
-        for &spot in &spots[1..] {
-            t += 0.03; // well inside one fade span, so none finish yet
-            rects.push(right_click(&ctx, id, spot, t).expect("open"));
-        }
-        let pool = detached(&ctx, id);
-        assert_eq!(pool.len(), 3, "every move kept its own fade");
-        for (i, gone) in pool.iter().enumerate() {
-            assert_eq!(gone.ghost.menu, rects[i], "fade {i} holds its own rect");
-            assert_eq!(gone.layer, detached_layer(id, i as u64), "its own layer");
-        }
-        assert_eq!(ghost(&ctx, id).expect("current").menu, rects[3], "new menu");
-    }
-
-    #[test]
-    fn the_detached_pool_is_bounded() {
-        let ctx = Context::default();
-        let id = Id::new("burst").with("popup");
-        right_click(&ctx, id, pos2(100.0, 100.0), 0.0);
-        right_click(&ctx, id, pos2(100.0, 100.0), 0.05);
-        let mut t = 0.05;
-        for i in 0..(MAX_DETACHED + 5) {
-            t += 0.002; // a fast burst, all inside one fade span
-            let spot = pos2(100.0 + 30.0 * (i as f32 + 1.0), 100.0);
-            right_click(&ctx, id, spot, t);
-        }
-        assert_eq!(detached(&ctx, id).len(), MAX_DETACHED, "the pool is capped");
-    }
-
-    #[test]
-    fn right_clicking_the_same_spot_keeps_the_menu_without_a_detach() {
-        let ctx = Context::default();
-        let id = Id::new("same-spot").with("popup");
-        let a = pos2(220.0, 180.0);
-        right_click(&ctx, id, a, 0.0);
-        right_click(&ctx, id, a, 0.05);
-        right_click(&ctx, id, a, 0.10);
-        assert!(detached(&ctx, id).is_empty(), "no move, no detach");
-        let opened = ctx
-            .data(|d| d.get_temp::<f64>(id.with(OPENED)))
-            .expect("the entrance clock");
-        assert!(
-            (opened - 0.05).abs() < 1e-6,
-            "the intro clock was not reset"
-        );
     }
 
     #[test]
