@@ -81,7 +81,7 @@ pub(super) fn presets_tab(
                     ui.label(heading);
                     ui.add_space(4.0);
                 }
-                draw_rows(ui, cx, &group.presets, a, out, &t);
+                preset_rows(ui, cx, &group.presets, a, out, &t);
             }
         });
 }
@@ -182,36 +182,6 @@ fn draft_card(
         muted_when_empty: true,
     };
     preset_cards::draft_form(ui, user, look, d, out, &style, t);
-}
-
-/// A group's presets: shipped cards, or the chosen Experiments layout in debug.
-#[cfg(debug_assertions)]
-fn draw_rows(
-    ui: &mut Ui,
-    cx: &MenuContext<'_>,
-    presets: &[&Preset],
-    a: &mut Appearance,
-    out: &mut Commands,
-    t: &Tokens,
-) {
-    let variant = crate::preset_presentation::chosen(ui);
-    if variant == crate::preset_presentation::Variant::Preview {
-        preset_rows(ui, cx, presets, a, out, t);
-    } else {
-        crate::preset_presentation::present(ui, presets, *a, variant, t, &mut |look| *a = look);
-    }
-}
-
-#[cfg(not(debug_assertions))]
-fn draw_rows(
-    ui: &mut Ui,
-    cx: &MenuContext<'_>,
-    presets: &[&Preset],
-    a: &mut Appearance,
-    out: &mut Commands,
-    t: &Tokens,
-) {
-    preset_rows(ui, cx, presets, a, out, t);
 }
 
 fn preset_rows(

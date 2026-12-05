@@ -11,8 +11,6 @@ mod dial_deck;
 #[cfg(not(target_arch = "wasm32"))]
 mod dictionary;
 mod epub_pictures;
-#[cfg(debug_assertions)]
-mod experiments;
 mod find;
 mod focus;
 mod gpu;

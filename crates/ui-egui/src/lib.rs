@@ -34,8 +34,6 @@ pub mod page_bar;
 pub mod pages;
 pub mod panes;
 pub mod pdf_view;
-#[cfg(debug_assertions)]
-pub mod preset_presentation;
 pub mod read_aloud;
 pub mod reading;
 pub mod resize;

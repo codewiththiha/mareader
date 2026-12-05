@@ -19,8 +19,6 @@ mod ai;
 #[cfg(debug_assertions)]
 mod debug;
 mod dictionary;
-#[cfg(debug_assertions)]
-mod experiments;
 pub use dictionary::{ALL_LANGUAGES, DOWNLOADED_LANGUAGES, ELSEWHERE, MORE_LANGUAGES};
 mod downloads;
 mod fonts;
@@ -128,10 +126,10 @@ impl SettingsWindow {
 
     /// Whether the sidebar names `tab` this time.
     fn lists(&self, tab: Tab) -> bool {
-        // The Debug section shows only once a debug flag unlocked it.
+        // The Debug tab shows only once `--debug-animation` unlocked it.
         #[cfg(debug_assertions)]
-        if matches!(tab, Tab::Debug | Tab::Experiments) {
-            return crate::shared::debug::unlocked() && tab.available();
+        if tab == Tab::Debug {
+            return crate::shared::popup_tuning::unlocked() && tab.available();
         }
         let study = tab != Tab::Study || !self.no_study;
         tab.available() && (!self.limited || tab.beyond_books()) && study
@@ -248,14 +246,11 @@ impl SettingsWindow {
         let shown = self.tab();
         let mut group = None;
         let tabs: Vec<Tab> = Tab::ALL.into_iter().filter(|&t| self.lists(t)).collect();
-        // The Debug section joins last, only when a debug flag unlocked it.
         #[cfg(debug_assertions)]
         let tabs = {
             let mut tabs = tabs;
-            for tab in [Tab::Debug, Tab::Experiments] {
-                if self.lists(tab) {
-                    tabs.push(tab);
-                }
+            if self.lists(Tab::Debug) {
+                tabs.push(Tab::Debug);
             }
             tabs
         };
@@ -393,8 +388,6 @@ fn tab_body(
         Tab::Panes => panes(ui, s, cx),
         #[cfg(debug_assertions)]
         Tab::Debug => debug::tab(ui),
-        #[cfg(debug_assertions)]
-        Tab::Experiments => experiments::tab(ui, s, out),
     }
     let _ = live.ai;
 }

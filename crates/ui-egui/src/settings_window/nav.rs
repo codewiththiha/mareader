@@ -75,9 +75,7 @@ impl TabIcon for Tab {
             Tab::Motion => Icon::Motion,
             Tab::Updates => Icon::Download,
             #[cfg(debug_assertions)]
-            Tab::Debug => Icon::Motion,
-            #[cfg(debug_assertions)]
-            Tab::Experiments => Icon::Levels,
+            Tab::Debug => Icon::Levels,
             Tab::Study => Icon::Key,
             Tab::Model(model) => Icon::engine(model.id).unwrap_or(Icon::VoiceModel),
         }
