@@ -202,6 +202,11 @@ pub fn painter(ctx: &Context, tier: Tier, id: impl Into<Id>) -> Painter {
     ctx.layer_painter(layer(tier, id.into()))
 }
 
+/// Painter for an existing `layer`, such as a menu's own motion layer.
+pub fn painter_on(ctx: &Context, layer: LayerId) -> Painter {
+    ctx.layer_painter(layer)
+}
+
 /// Painter appending directly onto the document canvas layer after pages.
 pub fn canvas_painter(ctx: &Context) -> Painter {
     ctx.layer_painter(LayerId::background())

@@ -4,13 +4,14 @@
 //! open its box instead, and a submenu does not move at all.
 
 use egui::{
-    Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
+    Context, Id, InnerResponse, LayerId, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
     layers::PaintList, pos2,
 };
 use mareader_choreo::{Arrival, Frame, IntroSpec, exit_frame, intro_frame};
 
 use crate::motion;
 use crate::shared::popup_tuning::{self, Group};
+use crate::z_order::{self, Tier};
 
 /// How a popup arrives; the caller picks, and the close mirrors it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,7 +348,7 @@ fn clear_ghost_layer(ctx: &Context, id: Id) {
 
 /// The layer a menu's paint-only motion draws on: bloom and exit alike.
 fn ghost_layer(id: Id) -> LayerId {
-    LayerId::new(Order::Foreground, id.with("popup-ghost-layer"))
+    z_order::layer(Tier::Popover, id.with("popup-ghost-layer"))
 }
 
 /// Empties one motion layer, so a finished or evicted fade leaves nothing.
@@ -367,7 +368,7 @@ fn detached_layer(ctx: &Context) -> LayerId {
         d.insert_temp(Id::new(DETACHED_NEXT), next + 1);
         next
     });
-    LayerId::new(Order::Foreground, Id::new(DETACHED).with(serial))
+    z_order::layer(Tier::Popover, Id::new(DETACHED).with(serial))
 }
 
 /// A re-open at a new spot: leave the old menu fading where it stood and
@@ -542,7 +543,7 @@ fn paint_ghost(
     frame: Frame,
     look: Look,
 ) {
-    let mut painter = ctx.layer_painter(layer);
+    let mut painter = z_order::painter_on(ctx, layer);
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
@@ -621,7 +622,7 @@ pub(crate) fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Color32, Shape, vec2};
+    use egui::{Color32, Order, Shape, vec2};
     use mareader_choreo::{Exit, Fade};
 
     fn menu() -> Rect {
