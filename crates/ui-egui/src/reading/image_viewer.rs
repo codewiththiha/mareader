@@ -194,7 +194,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
                 viewer.zoom_to(scale * by, (scale, fit), pointer);
             }
         }
-        if back.dragged() {
+        if back.dragged_by(egui::PointerButton::Primary) {
             viewer.pan += back.drag_delta();
         }
         if back.double_clicked() {
@@ -236,7 +236,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
         if back.clicked() && outside {
             press = Some(Press::Close);
         }
-        if back.dragged() {
+        if back.dragged_by(egui::PointerButton::Primary) {
             ctx.set_cursor_icon(CursorIcon::Grabbing);
         } else if back.hovered()
             && (extra.x > 0.0 || extra.y > 0.0)

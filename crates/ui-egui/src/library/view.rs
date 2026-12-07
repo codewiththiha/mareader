@@ -431,10 +431,10 @@ fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response 
         cx.out.push(Sent::Engine(Command::OpenBook(book.id)));
     }
     let held = cx.held.contains(&book.id);
-    if resp.drag_started() && !held {
+    if resp.drag_started_by(egui::PointerButton::Primary) && !held {
         lift(&resp, Pick::Book(book.id), cx);
     }
-    if held && resp.dragged() {
+    if held && resp.dragged_by(egui::PointerButton::Primary) {
         ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
     }
     crate::shared::context_menu(&resp, |ui| match picked {
@@ -467,7 +467,7 @@ fn long_press(ui: &Ui, resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) -> bo
         }
         return fired && resp.clicked();
     }
-    let held = resp.is_pointer_button_down_on() && !resp.dragged();
+    let held = resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) && !resp.dragged_by(egui::PointerButton::Primary);
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
@@ -575,7 +575,7 @@ fn shelf_hit(
         cx.out
             .push(Sent::Engine(Command::Library(Action::Shelf(click))));
     }
-    if resp.drag_started() {
+    if resp.drag_started_by(egui::PointerButton::Primary) {
         lift(&resp, Pick::Shelf(id), cx);
     }
     let keep = ui.input(|i| i.modifiers.alt);
@@ -803,7 +803,7 @@ fn grid_card(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) {
     card_ring(&resp, t);
     let bounds = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * A4));
     let stack = stacked(ui, bounds, book.id, cx);
-    let hovered = resp.hovered() && !resp.dragged();
+    let hovered = resp.hovered() && !resp.dragged_by(egui::PointerButton::Primary);
     let lift = engine::follow_bool(ui.ctx(), ui.id().with(("lift", book.id)), hovered, 0.12);
     let look = face::Look {
         fit: Some(cx.fit),

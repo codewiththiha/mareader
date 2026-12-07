@@ -207,13 +207,13 @@ fn dividers(ui: &mut Ui, tree: &PaneTree, area: Rect, out: &mut Commands) {
             ui.id().with(("divider", d.path.clone())),
             Sense::DRAG,
         );
-        if resp.hovered() || resp.dragged() {
+        if resp.hovered() || resp.dragged_by(egui::PointerButton::Primary) {
             ui.ctx().set_cursor_icon(match d.axis {
                 SplitAxis::Horizontal => CursorIcon::ResizeColumn,
                 SplitAxis::Vertical => CursorIcon::ResizeRow,
             });
         }
-        if let (true, Some(p)) = (resp.dragged(), resp.interact_pointer_pos()) {
+        if let (true, Some(p)) = (resp.dragged_by(egui::PointerButton::Primary), resp.interact_pointer_pos()) {
             let ratio = match d.axis {
                 SplitAxis::Horizontal => (p.x - d.parent.x) / d.parent.w.max(1.0),
                 SplitAxis::Vertical => (p.y - d.parent.y) / d.parent.h.max(1.0),

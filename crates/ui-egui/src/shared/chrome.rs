@@ -104,7 +104,7 @@ fn caption_colours(
     resp: &Response,
     t: &Tokens,
 ) -> (Color32, Color32) {
-    let down = resp.is_pointer_button_down_on();
+    let down = resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down());
     let hot = resp.hovered() || down;
     match (style, close) {
         (CaptionStyle::Windows, true) if hot => {

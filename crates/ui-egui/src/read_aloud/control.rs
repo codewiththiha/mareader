@@ -191,7 +191,7 @@ fn icon_button(ui: &mut Ui, slot: Rect, icon: Icon, label: &str, enabled: bool) 
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     let time = motion::secs(ui.ctx(), 0.12);
     let hot = engine::follow_bool(ui.ctx(), r.id, enabled && r.hovered(), time);
-    let fill = if r.is_pointer_button_down_on() {
+    let fill = if r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()) {
         t.pressed
     } else {
         t.hover
@@ -254,7 +254,7 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     let down = engine::follow_bool(
         &ctx,
         r.id.with("down"),
-        r.is_pointer_button_down_on(),
+        r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()),
         quick,
     );
     let morph = engine::follow_bool(
@@ -356,7 +356,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
         .hover_pos()
         .or(r.interact_pointer_pos())
         .map(|p| share_at(p.x));
-    let dragging = r.dragged() && view.seek;
+    let dragging = r.dragged_by(egui::PointerButton::Primary) && view.seek;
     let read = view.at.unwrap_or(0.0);
     let shown = match (dragging, pointer) {
         (true, Some(p)) => p,
@@ -397,7 +397,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     if let (true, Some(share)) = (view.seek && (r.hovered() || dragging), pointer) {
         bubble(ui, rect, share, view);
     }
-    let let_go = r.drag_stopped() || r.clicked();
+    let let_go = r.drag_stopped_by(egui::PointerButton::Primary) || r.clicked();
     let share = r.interact_pointer_pos().map(|p| share_at(p.x));
     share.filter(|_| let_go && view.seek)
 }

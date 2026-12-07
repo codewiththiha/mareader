@@ -66,7 +66,7 @@ pub fn say(
     let hover = r.hovered() as u8 as f32;
     let soft = t.accent_soft.lerp_to_gamma(t.accent, 0.12 * hover);
     let fill = soft.lerp_to_gamma(t.accent, how);
-    let press = if r.is_pointer_button_down_on() {
+    let press = if r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()) {
         0.92
     } else {
         1.0

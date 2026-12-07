@@ -55,7 +55,7 @@ fn hit(ui: &mut Ui, rect: Rect, link: &Link, cx: &mut Cx<'_>) -> egui::Response 
         cx.out
             .push(Sent::Engine(Command::Library(Action::Reveal(target(link)))));
     }
-    if resp.drag_started() {
+    if resp.drag_started_by(egui::PointerButton::Primary) {
         lift(&resp, pick, cx);
     }
     crate::shared::context_menu(&resp, |ui| match picked {

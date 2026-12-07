@@ -272,7 +272,7 @@ impl TitleBar {
                 let drag = ui.interact(band, Id::new("titlebar-drag"), Sense::CLICK | Sense::DRAG);
                 if visible && drag.double_clicked() {
                     out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
-                } else if visible && drag.drag_started() {
+                } else if visible && drag.drag_started_by(egui::PointerButton::Primary) {
                     out.push(Sent::Ui(UiCommand::Window(WindowCommand::StartDrag)));
                 }
                 let live = visible;

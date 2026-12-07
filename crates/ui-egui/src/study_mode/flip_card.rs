@@ -178,7 +178,7 @@ pub fn show(
     if s.turn != target || s.dx != 0.0 || s.fly.is_some() {
         ctx.request_repaint();
     }
-    if resp.dragged() {
+    if resp.dragged_by(egui::PointerButton::Primary) {
         ctx.set_cursor_icon(CursorIcon::Grabbing);
     } else if resp.hovered() {
         ctx.set_cursor_icon(CursorIcon::PointingHand);
@@ -256,10 +256,10 @@ impl State {
         moving: bool,
     ) -> Option<Gesture> {
         let mut gesture = None;
-        if resp.dragged() {
+        if resp.dragged_by(egui::PointerButton::Primary) {
             self.dx += resp.drag_delta().x;
         }
-        if resp.drag_stopped() {
+        if resp.drag_stopped_by(egui::PointerButton::Primary) {
             let vx = ui.input(|i| i.pointer.velocity().x);
             let step = settle(self.dx, vx, resp.rect.width(), at, count);
             if step != 0 {
@@ -269,7 +269,7 @@ impl State {
         if resp.clicked() {
             gesture = Some(Gesture::Turn);
         }
-        if !resp.dragged() && !matches!(gesture, Some(Gesture::Step(_))) {
+        if !resp.dragged_by(egui::PointerButton::Primary) && !matches!(gesture, Some(Gesture::Step(_))) {
             self.dx = spring(self.dx, dt, moving);
         }
         gesture

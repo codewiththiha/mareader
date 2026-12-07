@@ -79,14 +79,14 @@ pub fn rect_edges(
     for (i, (dx, dy)) in SIDES.into_iter().enumerate() {
         let zone = band(bounds, grip, dx, dy);
         let resp = ui.interact(zone, Id::new((salt, i)), Sense::drag());
-        if resp.hovered() || resp.dragged() {
+        if resp.hovered() || resp.dragged_by(egui::PointerButton::Primary) {
             ui.ctx().set_cursor_icon(cursor_for(dx, dy));
         }
-        if resp.dragged() {
+        if resp.dragged_by(egui::PointerButton::Primary) {
             on_drag(dx, dy, resp.drag_delta());
             dragging = true;
         }
-        released |= resp.drag_stopped();
+        released |= resp.drag_stopped_by(egui::PointerButton::Primary);
     }
     (released, dragging)
 }

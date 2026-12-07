@@ -87,7 +87,7 @@ pub(super) fn aloud_row(
     };
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-    if resp.is_pointer_button_down_on() {
+    if resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(8), t.pressed);
     } else if resp.hovered() || resp.has_focus() {

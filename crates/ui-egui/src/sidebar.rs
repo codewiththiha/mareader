@@ -309,7 +309,7 @@ impl Sidebar {
         let drag = ui.interact(rect, Id::new("sidebar-drag"), Sense::CLICK | Sense::DRAG);
         if drag.double_clicked() {
             out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
-        } else if drag.drag_started() {
+        } else if drag.drag_started_by(egui::PointerButton::Primary) {
             out.push(Sent::Ui(UiCommand::Window(WindowCommand::StartDrag)));
         }
         let mut row = rect;

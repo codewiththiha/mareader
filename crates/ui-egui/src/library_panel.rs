@@ -552,7 +552,7 @@ fn row_actions(
     out: &mut Commands,
 ) {
     let missing = matches!(line, Line::Book { missing: true, .. });
-    if resp.drag_started() && !missing {
+    if resp.drag_started_by(egui::PointerButton::Primary) && !missing {
         let book = match line {
             Line::Book { id, .. } => Some(*id),
             Line::Shelf { .. } => None,

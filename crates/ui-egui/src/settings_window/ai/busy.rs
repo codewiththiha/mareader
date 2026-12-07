@@ -128,7 +128,7 @@ fn list(ui: &mut Ui, ai: &AiSettings, ids: &mut Vec<PresetId>) -> bool {
     for (i, (p, line)) in shown.iter().zip(&lines).enumerate() {
         let (r, by) = item(ui, (p, line), (i, n), carry);
         asked = by.map(|by| (i, by)).or(asked);
-        if r.drag_stopped() {
+        if r.drag_stopped_by(egui::PointerButton::Primary) {
             dropped = Some(i);
         }
         divider(ui);

@@ -307,8 +307,8 @@ fn choice(
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    if !on && (resp.hovered() || resp.is_pointer_button_down_on()) {
-        let wash = if resp.is_pointer_button_down_on() {
+    if !on && (resp.hovered() || resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down())) {
+        let wash = if resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) {
             0.08
         } else {
             0.04

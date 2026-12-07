@@ -248,7 +248,7 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     painter.circle_filled(h1, 6.0, t.accent);
     painter.circle_filled(h2, 6.0, t.accent);
     let drag = |resp: &egui::Response, x: &mut f32, y: &mut f32| {
-        if resp.dragged()
+        if resp.dragged_by(egui::PointerButton::Primary)
             && let Some(p) = resp.interact_pointer_pos()
         {
             *x = ((p.x - rect.left()) / side).clamp(0.0, 1.0);
@@ -267,7 +267,7 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     );
     drag(&r1, x1, y1);
     drag(&r2, x2, y2);
-    if r1.dragged() || r2.dragged() {
+    if r1.dragged_by(egui::PointerButton::Primary) || r2.dragged_by(egui::PointerButton::Primary) {
         ui.ctx().request_repaint();
     }
     note(ui, "Drag the handles to shape the curve.");

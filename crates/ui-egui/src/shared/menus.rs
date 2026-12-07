@@ -16,7 +16,7 @@ use super::popovers::{
 };
 
 pub(super) fn paint_menu_row_bg(ui: &Ui, rect: Rect, resp: &Response, on: bool, t: &Tokens) {
-    let fill = if resp.is_pointer_button_down_on() {
+    let fill = if resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) {
         Some(t.pressed)
     } else if resp.hovered() || resp.has_focus() {
         Some(t.hover)

@@ -119,7 +119,7 @@ fn paint_header_bar(
     out: &mut Commands,
 ) -> (bool, bool) {
     let grab = ui.interact(head, Id::new("dict-window-head"), Sense::click_and_drag());
-    if grab.dragged() {
+    if grab.dragged_by(egui::PointerButton::Primary) {
         *rect = rect.translate(grab.drag_delta());
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     }
@@ -144,7 +144,7 @@ fn paint_header_bar(
         ui.multiply_opacity(head_shown);
         header(ui, head, morph.fold > 0.5, &named, t, out);
     });
-    (grab.dragged(), grab.drag_stopped())
+    (grab.dragged_by(egui::PointerButton::Primary), grab.drag_stopped_by(egui::PointerButton::Primary))
 }
 
 fn paint_body(

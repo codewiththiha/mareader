@@ -202,7 +202,7 @@ pub fn long_press(ui: &Ui, resp: &Response, page: usize, picks: &mut Picks) -> b
         return fired && resp.clicked();
     }
     // A press that wanders is no long press.
-    let held = resp.is_pointer_button_down_on() && !moved;
+    let held = resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) && !moved;
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
@@ -356,7 +356,7 @@ fn header(ui: &mut Ui, picks: &mut Picks, t: &Tokens) {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Clear selection")
     });
     if clear.hovered() || clear.has_focus() {
-        let fill = if clear.is_pointer_button_down_on() {
+        let fill = if clear.is_pointer_button_down_on() && clear.ctx.input(|i| i.pointer.primary_down()) {
             t.pressed
         } else {
             t.hover
@@ -392,7 +392,7 @@ fn tile(ui: &mut Ui, icon: Icon, label: &str, width: f32, t: &Tokens) -> Respons
     let rest = t
         .paper
         .lerp_to_gamma(t.ink, if t.dark { 0.055 } else { 0.04 });
-    let fill = if r.is_pointer_button_down_on() {
+    let fill = if r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()) {
         t.pressed
     } else if r.hovered() || r.has_focus() {
         t.hover

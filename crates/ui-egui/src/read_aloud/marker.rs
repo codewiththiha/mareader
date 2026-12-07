@@ -199,11 +199,11 @@ fn handle_pointer(
     // Held from where the press began, not where the drag was noticed.
     let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
     if let (Some(r), Some(p), Some((_, bar))) = (&r, origin, m.last)
-        && r.drag_started()
+        && r.drag_started_by(egui::PointerButton::Primary)
     {
         m.held = Some(p - bar.center());
     }
-    let dragging = r.as_ref().is_some_and(|r| r.dragged()) && m.held.is_some();
+    let dragging = r.as_ref().is_some_and(|r| r.dragged_by(egui::PointerButton::Primary)) && m.held.is_some();
     let mut place = m.snapped.then_some(Place::Word(m.spot));
     let mut free_at = None;
     if dragging && let (Some(p), Some(off)) = (pointer, m.held) {
@@ -211,7 +211,7 @@ fn handle_pointer(
     }
     let mut let_go = false;
     if let (Some(r), Some(off)) = (&r, m.held)
-        && r.drag_stopped()
+        && r.drag_stopped_by(egui::PointerButton::Primary)
     {
         // Let go anywhere, it takes the nearest word.
         let hot = pointer

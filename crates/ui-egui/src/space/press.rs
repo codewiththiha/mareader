@@ -41,7 +41,7 @@ where
             ..Outcome::default()
         };
     }
-    let held = response.is_pointer_button_down_on() && !moved;
+    let held = response.is_pointer_button_down_on() && response.ctx.input(|i| i.pointer.primary_down()) && !moved;
     let Some(start) = start.filter(|_| held && !fired) else {
         return Outcome::default();
     };

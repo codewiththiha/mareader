@@ -53,7 +53,7 @@ fn cell_button(ui: &mut Ui, task: PageTask, size: Vec2, t: &Tokens) -> Response 
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let fill = match (
-        resp.is_pointer_button_down_on(),
+        resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()),
         resp.hovered() || resp.has_focus(),
     ) {
         (true, _) => Some(t.pressed),

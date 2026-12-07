@@ -168,7 +168,7 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     let down = engine::follow_bool(
         &ctx,
         r.id.with("down"),
-        r.is_pointer_button_down_on(),
+        r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()),
         quick,
     );
     if r.hovered() {
