@@ -30,37 +30,37 @@ pub fn button(
     let id = Id::new(LIBRARY_VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::ViewOptions, "View options", open);
-    Popup::from_toggle_button_response(&r)
+    let popup = Popup::from_toggle_button_response(&r)
         .id(id)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
-        .width(WIDTH)
-        .show(|ui| {
-            shared::menu_style(ui, WIDTH);
-            // Every change shows at once; the menu stays open to chain them.
-            let mut next = *view;
-            if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
-                out.push(Sent::Engine(Command::Library(Action::Shelf(
-                    ShelfAction::New,
-                ))));
-                ui.close();
-            }
-            let organizer = super::menus::Organizer {
-                busy: library.organizing,
-                paused: library.paused.as_deref(),
-            };
-            super::menus::organize_rows(ui, organizer, out);
-            crate::view_menu::pin_row(ui, pinned, out);
-            crate::view_menu::shortcuts_row(ui, platform, out);
-            shared::menu_rule(ui);
-            contents(ui, &mut next, auto);
-            if next != *view {
-                out.push(Sent::Engine(Command::SetLibraryView(next)));
-            }
-            shared::close_on_key(ui);
-        });
+        .width(WIDTH);
+    shared::popup::show_title_menu(popup, |ui| {
+        shared::menu_style(ui, WIDTH);
+        // Every change shows at once; the menu stays open to chain them.
+        let mut next = *view;
+        if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
+            out.push(Sent::Engine(Command::Library(Action::Shelf(
+                ShelfAction::New,
+            ))));
+            ui.close();
+        }
+        let organizer = super::menus::Organizer {
+            busy: library.organizing,
+            paused: library.paused.as_deref(),
+        };
+        super::menus::organize_rows(ui, organizer, out);
+        crate::view_menu::pin_row(ui, pinned, out);
+        crate::view_menu::shortcuts_row(ui, platform, out);
+        shared::menu_rule(ui);
+        contents(ui, &mut next, auto);
+        if next != *view {
+            out.push(Sent::Engine(Command::SetLibraryView(next)));
+        }
+        shared::close_on_key(ui);
+    });
 }
 
 fn contents(ui: &mut Ui, view: &mut View, auto: u8) {

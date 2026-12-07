@@ -704,13 +704,13 @@ fn library_heading(ui: &mut Ui, cx: &PanelContext<'_>, t: &Tokens, out: &mut Com
     }
     Icon::Plus.paint(ui, button.shrink(4.0), if open { t.ink } else { t.muted });
     let resp = resp.on_hover_text("New shelf, import or organize");
-    Popup::from_toggle_button_response(&resp)
+    let popup = Popup::from_toggle_button_response(&resp)
         .id(id)
         .sense(shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .width(shared::MENU_W)
-        .gap(4.0)
-        .show(|ui| library_menu(ui, cx.organizer, out));
+        .gap(4.0);
+    shared::popup::show(popup, |ui| library_menu(ui, cx.organizer, out));
     rect
 }
 

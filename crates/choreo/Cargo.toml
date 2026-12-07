@@ -9,4 +9,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# Reverse a new Life's entrance into an outro. Off by default; per-Life wins.
+auto-outro = []
+
 [dependencies]

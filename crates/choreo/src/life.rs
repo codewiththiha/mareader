@@ -1,11 +1,12 @@
 //! The life of a subject: an entrance, an idle, and an exit.
 //!
-//! The exit composes over the settled entrance: a timeline only overrides
-//! the channels it names.
+//! The exit is bespoke, nothing, or the entrance reversed; a bespoke timeline
+//! only overrides the channels it names.
 
 use crate::frame::Frame;
 use crate::idle::Idle;
 use crate::intro::{IntroSpec, intro_frame};
+use crate::outro::{Outro, Reverse};
 use crate::timeline::Timeline;
 
 /// How a subject appears.
@@ -23,18 +24,44 @@ pub enum Entrance {
     },
 }
 
+/// The outro a new [`Life`] starts with.
+///
+/// Off unless the crate's `auto-outro` feature is on: then an entrance alone
+/// implies a reversed exit. A life may always override this for itself.
+#[cfg(feature = "auto-outro")]
+pub const DEFAULT_OUTRO: Outro = Outro::Auto(Reverse {
+    duration: None,
+    ease: crate::ease::Ease::Linear,
+});
+/// The outro a new [`Life`] starts with: none, unless `auto-outro` is on.
+#[cfg(not(feature = "auto-outro"))]
+pub const DEFAULT_OUTRO: Outro = Outro::None;
+
 /// The life of a subject.
 ///
 /// The subject appears at [`Life::enter_at`] and leaves at
 /// [`Life::begin_exit`]; both are told, never guessed.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Life {
     entrance: Entrance,
     intro: Option<Timeline>,
     idle: Idle,
-    outro: Option<Timeline>,
+    outro: Outro,
     entered: f64,
     exit_started: Option<f64>,
+}
+
+impl Default for Life {
+    fn default() -> Self {
+        Life {
+            entrance: Entrance::None,
+            intro: None,
+            idle: Idle::None,
+            outro: DEFAULT_OUTRO,
+            entered: 0.0,
+            exit_started: None,
+        }
+    }
 }
 
 impl Life {
@@ -64,9 +91,27 @@ impl Life {
         self
     }
 
-    /// Gives the subject an exit.
+    /// Gives the subject a bespoke exit timeline.
     pub fn with_outro(&mut self, outro: Timeline) -> &mut Self {
-        self.outro = Some(outro);
+        self.outro = Outro::Only(outro);
+        self
+    }
+
+    /// Gives the subject an automatic exit: its entrance, reversed.
+    pub fn with_auto_outro(&mut self, reverse: Reverse) -> &mut Self {
+        self.outro = Outro::Auto(reverse);
+        self
+    }
+
+    /// Takes the exit away: the subject vanishes at once when it leaves.
+    pub fn no_outro(&mut self) -> &mut Self {
+        self.outro = Outro::None;
+        self
+    }
+
+    /// Sets the whole exit policy at once.
+    pub fn with_outro_policy(&mut self, outro: Outro) -> &mut Self {
+        self.outro = outro;
         self
     }
 
@@ -120,25 +165,55 @@ impl Life {
 
     /// Whether the exit is still running at `now`.
     pub fn outro_running(&self, now: f64) -> bool {
-        match (self.outro.as_ref(), self.exit_started) {
-            (Some(outro), Some(start)) => (now - start) < outro.duration(),
-            _ => false,
+        match self.exit_started {
+            Some(start) => (now - start) < self.outro_duration(),
+            None => false,
         }
     }
 
     /// Whether the subject has finished leaving by `now`.
     pub fn finished(&self, now: f64) -> bool {
-        match (self.outro.as_ref(), self.exit_started) {
-            (Some(outro), Some(start)) => (now - start) >= outro.duration(),
-            (None, Some(_)) => true,
-            _ => false,
+        match self.exit_started {
+            Some(start) => (now - start) >= self.outro_duration(),
+            None => false,
+        }
+    }
+
+    /// How long the entrance runs, in seconds.
+    fn entrance_span(&self) -> f64 {
+        match self.entrance {
+            Entrance::Spring { spec, slot } => f64::from(spec.total_span(slot + 1)),
+            Entrance::None => self.intro.as_ref().map_or(0.0, Timeline::duration),
+        }
+    }
+
+    /// How long the exit runs, in seconds.
+    fn outro_duration(&self) -> f64 {
+        match &self.outro {
+            Outro::Only(outro) => outro.duration(),
+            Outro::Auto(reverse) if self.has_entrance() => {
+                f64::from(reverse.span(self.exit_from()))
+            }
+            _ => 0.0,
+        }
+    }
+
+    /// The entrance time the exit reverses out of.
+    ///
+    /// An entrance cut short leaves from where it reached, so the exit is only
+    /// as long as the part that actually played.
+    fn exit_from(&self) -> f32 {
+        let span = self.entrance_span();
+        match self.exit_started {
+            Some(start) => (start - self.entered).clamp(0.0, span) as f32,
+            None => span as f32,
         }
     }
 
     /// The frame at `now`.
     pub fn sample(&self, now: f64) -> Frame {
         let mut frame = self.entrance_frame(now);
-        if let (Some(outro), Some(start)) = (&self.outro, self.exit_started) {
+        if let (Outro::Only(outro), Some(start)) = (&self.outro, self.exit_started) {
             let (exit, mask) = outro.sample((now - start).max(0.0));
             frame = frame.overlay(exit, mask);
         }
@@ -147,12 +222,19 @@ impl Life {
     }
 
     /// The entrance's frame alone, stopped where the exit found it.
+    ///
+    /// An automatic exit runs this same entrance backward from where it was,
+    /// so the subject leaves the way it came without a jump.
     fn entrance_frame(&self, now: f64) -> Frame {
         let elapsed = (now - self.entered).max(0.0);
-        let at = match self.exit_started {
+        let mut at = match self.exit_started {
             Some(start) => (start - self.entered).clamp(0.0, elapsed),
             None => elapsed,
         };
+        if let (Outro::Auto(reverse), Some(start)) = (&self.outro, self.exit_started) {
+            let from = self.exit_from();
+            at = f64::from(reverse.source_time((now - start) as f32, from, from));
+        }
         match self.entrance {
             Entrance::Spring { spec, slot } => {
                 let (frame, _) = intro_frame(at as f32, slot, spec);
@@ -173,9 +255,17 @@ impl Life {
         self.intro.as_ref()
     }
 
-    /// The exit, if there is one.
+    /// The bespoke exit timeline, if one was set.
     pub fn outro(&self) -> Option<&Timeline> {
-        self.outro.as_ref()
+        match &self.outro {
+            Outro::Only(outro) => Some(outro),
+            _ => None,
+        }
+    }
+
+    /// The whole exit policy.
+    pub fn outro_policy(&self) -> &Outro {
+        &self.outro
     }
 
     /// The idle motion.
@@ -326,5 +416,138 @@ mod tests {
         let (stopped, _) = entrance().sample(0.1);
         assert_eq!(frame.scale, stopped.scale, "the entrance stopped");
         assert!(frame.opacity < 1.0, "the exit is fading it");
+    }
+
+    #[test]
+    fn an_auto_outro_reverses_a_spring_entrance() {
+        let spec = IntroSpec::MENU;
+        let mut life = Life::new();
+        life.with_spring(spec, 0)
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(1.0);
+        let start = life.sample(1.0);
+        assert_eq!(start.scale[0], 1.0, "it leaves from rest");
+        assert!(life.outro_running(1.1), "the exit is under way");
+        let end = life.sample(1.0 + f64::from(spec.duration));
+        assert_eq!(end.scale[0], spec.from_scale, "back to the spawn size");
+        assert_eq!(end.opacity, 0.0, "and faded out");
+        assert!(life.finished(1.0 + f64::from(spec.duration)), "it is gone");
+    }
+
+    #[test]
+    fn an_auto_outro_reverses_a_timeline_entrance() {
+        let mut life = Life::new();
+        life.with_intro(entrance())
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(2.0);
+        let start = life.sample(2.0);
+        assert_eq!(start.opacity, 1.0, "it leaves from rest");
+        assert_eq!(start.scale[0], 1.0);
+        let end = life.sample(3.0);
+        assert!(end.opacity < 0.01, "back to the fade's start: {end:?}");
+        assert!((end.scale[0] - 0.5).abs() < 1e-4, "back to the pop's start");
+    }
+
+    #[test]
+    fn an_auto_outro_mirrors_the_entrance_exactly() {
+        let spec = IntroSpec::MENU;
+        let mut life = Life::new();
+        life.with_spring(spec, 0)
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(1.0);
+        for i in 1..28 {
+            let e = f64::from(spec.duration) * f64::from(i) / 28.0;
+            let out = life.sample(1.0 + e);
+            let (back, _) = intro_frame(spec.duration - e as f32, 0, spec);
+            assert!(
+                (out.scale[0] - back.scale[0]).abs() < 1e-3,
+                "the exit mirrors the entrance at {e}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_auto_outro_can_be_retimed() {
+        let mut life = Life::new();
+        life.with_spring(IntroSpec::MENU, 0)
+            .with_auto_outro(Reverse::new().lasting(0.5))
+            .enter_at(0.0);
+        life.begin_exit(1.0);
+        assert!(life.outro_running(1.4), "a longer exit still runs");
+        assert!(!life.finished(1.4));
+        assert!(life.finished(1.5), "it ends at its own pace");
+    }
+
+    #[test]
+    fn an_auto_outro_does_not_jump_on_a_mid_flight_exit() {
+        let spec = IntroSpec::MENU;
+        let mut life = Life::new();
+        life.with_spring(spec, 0)
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(0.1);
+        let out = life.sample(0.1);
+        let (was, _) = intro_frame(0.1, 0, spec);
+        assert!(
+            (out.scale[0] - was.scale[0]).abs() < 1e-4,
+            "it leaves from where it was, not from rest"
+        );
+    }
+
+    #[test]
+    fn an_auto_outro_is_only_as_long_as_the_entrance_that_played() {
+        let spec = IntroSpec::MENU;
+        let cut = f64::from(spec.duration) * 0.4;
+        let mut life = Life::new();
+        life.with_spring(spec, 0)
+            .with_auto_outro(Reverse::default())
+            .enter_at(0.0);
+        life.begin_exit(cut);
+        assert!(life.outro_running(cut), "the exit begins at once");
+        let end = cut * 2.0 + 0.01;
+        assert!(life.finished(end), "40% in means 40% out, not a full span");
+        let (gone, _) = intro_frame(0.0, 0, spec);
+        assert_eq!(life.sample(end).scale, gone.scale, "it ends gone");
+    }
+
+    #[test]
+    fn an_auto_outro_can_be_disabled() {
+        let mut life = Life::new();
+        life.with_spring(IntroSpec::MENU, 0)
+            .with_auto_outro(Reverse::default())
+            .no_outro()
+            .enter_at(0.0);
+        life.begin_exit(1.0);
+        assert_eq!(life.outro_policy(), &Outro::None);
+        assert!(life.finished(1.0), "no exit to play: it vanishes");
+    }
+
+    #[test]
+    fn an_auto_outro_can_be_replaced_by_a_bespoke_one() {
+        let mut life = Life::new();
+        life.with_spring(IntroSpec::MENU, 0)
+            .with_auto_outro(Reverse::default())
+            .with_outro(exit())
+            .enter_at(0.0);
+        life.begin_exit(1.0);
+        assert!(life.outro().is_some(), "the bespoke timeline wins");
+        assert!(life.finished(1.5), "it runs the bespoke exit's length");
+    }
+
+    #[test]
+    fn an_auto_outro_with_no_entrance_finishes_at_once() {
+        let mut life = Life::new();
+        life.with_auto_outro(Reverse::default()).enter_at(0.0);
+        life.begin_exit(5.0);
+        assert!(life.finished(5.0), "nothing to reverse");
+    }
+
+    #[test]
+    fn a_new_life_takes_the_crate_default_outro() {
+        let life = Life::new();
+        assert_eq!(life.outro_policy(), &DEFAULT_OUTRO);
     }
 }

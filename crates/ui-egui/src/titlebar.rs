@@ -470,7 +470,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let hang = pos2(screen.right() - FLYOUT_MARGIN, screen.top() + TITLE_BAR_H);
     let mut frame = egui::Frame::popup(ui.style());
     frame.shadow = egui::Shadow::NONE;
-    egui::Popup::from_toggle_button_response(&r)
+    let popup = egui::Popup::from_toggle_button_response(&r)
         .id(id)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -479,28 +479,28 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         // An edge flyout never changes sides.
         .align_alternatives(&[])
         .gap(0.0)
-        .frame(frame)
-        .show(|ui| {
-            let reader = match &bar.page {
-                BarPage::Reader(reader) => Some(reader),
-                BarPage::Library(_) | BarPage::Dictionary(_) | BarPage::Space => None,
-            };
-            let cx = crate::appearance_menu::MenuContext {
-                current: bar.appearance,
-                independence: reader.and_then(|r| r.independence),
-                presets: bar.presets,
-                user: bar.user_presets,
-                gpu: bar.gpu,
-                ink: reader.and_then(|r| r.ink),
-                text: reader.and_then(|r| r.text),
-                // The shelf has no page to texture.
-                texture: reader.is_some(),
-            };
-            match bar.appearance_menu {
-                AppearanceMenuStyle::Classic => crate::appearance_menu::show(ui, &cx, out),
-                AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
-            }
-        });
+        .frame(frame);
+    shared::popup::show_title_menu(popup, |ui| {
+        let reader = match &bar.page {
+            BarPage::Reader(reader) => Some(reader),
+            BarPage::Library(_) | BarPage::Dictionary(_) | BarPage::Space => None,
+        };
+        let cx = crate::appearance_menu::MenuContext {
+            current: bar.appearance,
+            independence: reader.and_then(|r| r.independence),
+            presets: bar.presets,
+            user: bar.user_presets,
+            gpu: bar.gpu,
+            ink: reader.and_then(|r| r.ink),
+            text: reader.and_then(|r| r.text),
+            // The shelf has no page to texture.
+            texture: reader.is_some(),
+        };
+        match bar.appearance_menu {
+            AppearanceMenuStyle::Classic => crate::appearance_menu::show(ui, &cx, out),
+            AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
+        }
+    });
     if !open && !egui::Popup::is_id_open(ui.ctx(), id) {
         crate::appearance_menu::forget_draft(ui.ctx());
         crate::dial_deck::forget_draft(ui.ctx());

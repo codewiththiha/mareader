@@ -24,6 +24,8 @@ pub mod menus;
 pub mod motion;
 pub mod pickers;
 pub mod popovers;
+pub mod popup;
+pub mod popup_tuning;
 pub mod scroll;
 pub mod segmented;
 pub mod selection;

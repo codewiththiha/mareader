@@ -28,6 +28,9 @@ pub enum Tab {
     Motion,
     /// Software update checks, auto-update, and version status.
     Updates,
+    /// Live popup-animation tuning; debug builds, unlocked by a flag.
+    #[cfg(debug_assertions)]
+    Debug,
     /// A downloaded voice model's voices; shown once it is ready.
     Model(&'static mareader_speech::Model),
 }
@@ -64,6 +67,8 @@ impl Tab {
             Tab::Panes => "Panes",
             Tab::Motion => "Motion",
             Tab::Updates => "Updates",
+            #[cfg(debug_assertions)]
+            Tab::Debug => "Debug",
             Tab::Model(m) => m.name,
         }
     }
@@ -80,6 +85,8 @@ impl Tab {
             "update" | "updates" => Some(Tab::Updates),
             "study" | "study_mode" | "study-mode" => Some(Tab::Study),
             "skill" | "selection_ai" => Some(Tab::Skills),
+            #[cfg(debug_assertions)]
+            "debug" | "animation-debug" => Some(Tab::Debug),
             _ => Self::ALL
                 .into_iter()
                 .find(|t| t.label().eq_ignore_ascii_case(&s)),
@@ -93,6 +100,8 @@ impl Tab {
             Tab::Highlights | Tab::Vocabulary | Tab::Dictionary => "Study",
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
             Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates => "App",
+            #[cfg(debug_assertions)]
+            Tab::Debug => "App",
         }
     }
 
@@ -101,12 +110,20 @@ impl Tab {
         use Tab as T;
         let study = matches!(self, T::Highlights | T::Vocabulary | T::Dictionary);
         let voices = matches!(self, T::ReadAloud | T::Model(_));
+        #[cfg(debug_assertions)]
+        if self == T::Debug {
+            return true;
+        }
         study || voices || matches!(self, T::Ai | T::Skills | T::Models | T::Updates)
     }
 
     /// Every tab always shows, so the list never shifts under the pointer.
     pub fn available(self) -> bool {
         let ai = matches!(self, Tab::Ai | Tab::Skills | Tab::Models);
+        #[cfg(debug_assertions)]
+        if self == Tab::Debug {
+            return cfg!(not(target_arch = "wasm32"));
+        }
         !(ai || self == Tab::Updates) || cfg!(not(target_arch = "wasm32"))
     }
 }

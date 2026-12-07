@@ -74,6 +74,8 @@ impl TabIcon for Tab {
             Tab::Panes => Icon::SplitRight,
             Tab::Motion => Icon::Motion,
             Tab::Updates => Icon::Download,
+            #[cfg(debug_assertions)]
+            Tab::Debug => Icon::Levels,
             Tab::Study => Icon::Key,
             Tab::Model(model) => Icon::engine(model.id).unwrap_or(Icon::VoiceModel),
         }

@@ -218,17 +218,17 @@ pub fn picker_box(
         true => PopupCloseBehavior::IgnoreClicks,
         false => PopupCloseBehavior::CloseOnClick,
     };
-    Popup::from_toggle_button_response(&r)
+    let popup = Popup::from_toggle_button_response(&r)
         .id(id)
         .sense(POPUP_SENSE)
         .close_behavior(close)
         .align(RectAlign::BOTTOM_START)
         .gap(4.0)
-        .width(width)
-        .show(|ui| {
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.set_min_width(width - 12.0);
-            list(ui);
-        });
+        .width(width);
+    super::popup::show(popup, |ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.set_min_width(width - 12.0);
+        list(ui);
+    });
     r
 }

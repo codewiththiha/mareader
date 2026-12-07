@@ -693,14 +693,14 @@ fn menu(
     add: impl FnOnce(&mut Ui),
 ) -> egui::Response {
     let r = ui.add(button);
-    egui::Popup::menu(&r)
+    let popup = egui::Popup::menu(&r)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .gap(6.0)
-        .width(width)
-        .show(|ui| {
-            ui.set_width(width);
-            add(ui);
-        });
+        .width(width);
+    crate::shared::popup::show(popup, |ui| {
+        ui.set_width(width);
+        add(ui);
+    });
     r
 }
 

@@ -114,21 +114,21 @@ fn style(
         0 => button.on_disabled_hover_text("Pick a highlight to restyle it"),
         _ => button,
     };
-    egui::Popup::from_toggle_button_response(&button)
+    let popup = egui::Popup::from_toggle_button_response(&button)
         .id(Id::new(STYLE_ID))
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::BOTTOM_START)
-        .gap(6.0)
-        .show(|ui| {
-            ui.set_width(232.0);
-            let what = match looks.len() {
-                1 => "Style of 1 highlight".to_owned(),
-                n => format!("Style of {n} highlights"),
-            };
-            ui.label(RichText::new(what).size(t.text_small).color(t.muted));
-            ui.add_space(4.0);
-            restyle::group(ui, looks, pens, t, out);
-            crate::shared::close_on_key(ui);
-        });
+        .gap(6.0);
+    crate::shared::popup::show(popup, |ui| {
+        ui.set_width(232.0);
+        let what = match looks.len() {
+            1 => "Style of 1 highlight".to_owned(),
+            n => format!("Style of {n} highlights"),
+        };
+        ui.label(RichText::new(what).size(t.text_small).color(t.muted));
+        ui.add_space(4.0);
+        restyle::group(ui, looks, pens, t, out);
+        crate::shared::close_on_key(ui);
+    });
 }

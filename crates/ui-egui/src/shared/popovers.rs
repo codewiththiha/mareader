@@ -92,7 +92,7 @@ fn context_menu_inner(
         true => popup.anchor(resp.rect),
         false => popup,
     };
-    popup.show(|ui| {
+    super::popup::show(popup, |ui| {
         menu_style(ui, width);
         let _act = anim::announce(ui, Act::Hover);
         add(ui);

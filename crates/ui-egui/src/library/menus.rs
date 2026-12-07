@@ -483,39 +483,39 @@ fn add_to_shelf(ui: &mut Ui, bar: &Bar<'_>, out: &mut Commands) {
     };
     let mut choices: Vec<&Shelf> = bar.model.shelves().filter(|s| fits(s.id)).collect();
     choices.sort_by(|a, b| natural(&a.name.value, &b.name.value));
-    Popup::from_toggle_button_response(&r)
+    let popup = Popup::from_toggle_button_response(&r)
         .id(Id::new(ADD_TO_SHELF))
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .align(RectAlign::TOP_START)
         .gap(6.0)
-        .width(shared::MENU_W)
-        .show(|ui| {
-            shared::menu_style(ui, shared::MENU_W);
-            shared::menu_section(ui, None, "Add to shelf");
-            egui::ScrollArea::vertical()
-                .max_height(260.0)
-                .show(ui, |ui| {
-                    for s in &choices {
-                        let row = shared::menu_row(ui, Icon::Shelf, &s.name.value, None, false);
-                        if row.clicked() {
-                            let mv = Move {
-                                from: bar.at,
-                                to: Some(s.id),
-                                keep: true,
-                                ..carried.clone()
-                            };
-                            shelf(out, ShelfAction::Carry(mv));
-                            act(out, Action::Pick(PickAction::Clear));
-                        }
+        .width(shared::MENU_W);
+    shared::popup::show(popup, |ui| {
+        shared::menu_style(ui, shared::MENU_W);
+        shared::menu_section(ui, None, "Add to shelf");
+        egui::ScrollArea::vertical()
+            .max_height(260.0)
+            .show(ui, |ui| {
+                for s in &choices {
+                    let row = shared::menu_row(ui, Icon::Shelf, &s.name.value, None, false);
+                    if row.clicked() {
+                        let mv = Move {
+                            from: bar.at,
+                            to: Some(s.id),
+                            keep: true,
+                            ..carried.clone()
+                        };
+                        shelf(out, ShelfAction::Carry(mv));
+                        act(out, Action::Pick(PickAction::Clear));
                     }
-                });
-            shared::menu_rule(ui);
-            if shared::menu_row(ui, Icon::Plus, "New shelf", None, false).clicked() {
-                shelve_together(picks, out);
-            }
-            shared::close_on_key(ui);
-        });
+                }
+            });
+        shared::menu_rule(ui);
+        if shared::menu_row(ui, Icon::Plus, "New shelf", None, false).clicked() {
+            shelve_together(picks, out);
+        }
+        shared::close_on_key(ui);
+    });
 }
 
 /// A card's pick mark: a filled check if picked, else an empty ring.

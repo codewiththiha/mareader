@@ -47,14 +47,14 @@ pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let id = Id::new(VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Menu, "View & tools", open);
-    Popup::from_toggle_button_response(&r)
+    let popup = Popup::from_toggle_button_response(&r)
         .id(id)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_END)
         .gap(6.0)
-        .width(WIDTH)
-        .show(|ui| contents(ui, cx, out));
+        .width(WIDTH);
+    shared::popup::show_title_menu(popup, |ui| contents(ui, cx, out));
 }
 
 fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {

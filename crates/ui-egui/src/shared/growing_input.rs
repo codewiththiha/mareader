@@ -42,6 +42,7 @@ pub struct GrowingInput<'a> {
     max_height: f32,
     alpha: f32,
     inert: bool,
+    rise: f32,
 }
 
 /// Starts a shared minimalist [`GrowingInput`].
@@ -58,6 +59,7 @@ pub fn growing_input<'a>(text: &'a mut String, id: Id) -> GrowingInput<'a> {
         max_height: 220.0,
         alpha: 1.0,
         inert: false,
+        rise: 0.0,
     }
 }
 
@@ -111,6 +113,12 @@ impl<'a> GrowingInput<'a> {
         self
     }
 
+    /// Paints `rise` points below the layout slot, so an entrance bounces up.
+    pub fn rise(mut self, rise: f32) -> Self {
+        self.rise = rise;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> GrowingOutput {
         let t = Tokens::get(ui.ctx());
         let ctx = ui.ctx().clone();
@@ -124,7 +132,10 @@ impl<'a> GrowingInput<'a> {
 
         let target_h = measure_box_height(ui, self.text, self.hint, &font, text_w, self.max_height);
         let anim_h = choreo::grow(&ctx, self.id.with("grow-h"), target_h, GROW_SECS);
-        let (rect, shell) = ui.allocate_exact_size(vec2(width, anim_h), Sense::click());
+        // Reserve the slot; paint and hit `rise` points below it.
+        let (slot, _) = ui.allocate_exact_size(vec2(width, anim_h), Sense::hover());
+        let rect = slot.translate(vec2(0.0, self.rise));
+        let shell = ui.interact(rect, self.id.with("shell"), Sense::click());
 
         let focused = ui.memory(|m| m.has_focus(self.id));
         let hovered = shell.hovered() || ui.rect_contains_pointer(rect);
