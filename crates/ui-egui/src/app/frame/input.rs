@@ -88,8 +88,8 @@ impl MareaderApp {
         if !dialog && !egui::Popup::is_any_open(ctx) && !crate::image_viewer::is_open(ctx) {
             let (back, forward) = ctx.input(|i| {
                 (
-                    i.pointer.button_pressed(egui::PointerButton::Extra1),
-                    i.pointer.button_pressed(egui::PointerButton::Extra2),
+                    i.pointer.button_clicked(egui::PointerButton::Extra1),
+                    i.pointer.button_clicked(egui::PointerButton::Extra2),
                 )
             });
             if back {
