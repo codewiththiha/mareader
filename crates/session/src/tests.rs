@@ -1,3 +1,4 @@
+mod comic;
 mod epub;
 
 use std::time::{Duration, Instant};

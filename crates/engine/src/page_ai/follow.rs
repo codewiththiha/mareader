@@ -328,7 +328,7 @@ impl Ledger {
                     self.take(f, pane, (page, found), a, now);
                 }
             }
-            Document::Pdf(_) => {
+            Document::Pdf(_) | Document::Comic(_) => {
                 f.pending += pages.len();
                 let document = Arc::clone(&view.document);
                 let wake = Arc::clone(&self.waker);

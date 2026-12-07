@@ -28,7 +28,7 @@ pub(super) fn anchor([block, offset]: [usize; 2]) -> Anchor {
 pub fn base_page(document: &Document, at: [usize; 2]) -> Option<usize> {
     match document {
         Document::Epub { book, .. } => Some(book.base_locate(anchor(at))),
-        Document::Pdf(_) => None,
+        Document::Pdf(_) | Document::Comic(_) => None,
     }
 }
 
@@ -47,7 +47,7 @@ pub fn pages_of(document: &Document, span: &PageSpan) -> Option<(usize, usize)> 
             };
             Some((first, book.base_locate(end).max(first)))
         }
-        (Document::Pdf(_), PageSpan::Blocks { .. }) => None,
+        (Document::Pdf(_) | Document::Comic(_), PageSpan::Blocks { .. }) => None,
     }
 }
 

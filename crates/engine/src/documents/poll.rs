@@ -80,6 +80,9 @@ impl State {
                     let anchor = entry.and_then(|e| e.doc.target_anchor(&target));
                     let mut place = Place::new(doc);
                     place.book = book;
+                    if let Some(e) = entry {
+                        (place.rtl, place.lead) = (e.doc.right_to_left(), e.doc.lead());
+                    }
                     sink.opened(pane, &mut place, page, count, anchor);
                     self.panes.insert(pane, Slot::Open(place));
                 } else {
@@ -109,6 +112,9 @@ impl State {
                     let anchor = entry.and_then(|e| e.doc.target_anchor(&target));
                     let mut place = Place::new(doc);
                     place.book = book;
+                    if let Some(e) = entry {
+                        (place.rtl, place.lead) = (e.doc.right_to_left(), e.doc.lead());
+                    }
                     sink.opened(pane, &mut place, page, count, anchor);
                     self.panes.insert(pane, Slot::Open(place));
                 }
@@ -191,13 +197,14 @@ impl State {
             .filter(|(_, s)| matches!(s, Slot::Open(place) if place.doc == old))
             .map(|(pane, _)| *pane)
             .collect();
-        let count = (self.session.as_ref())
+        let fixed = (self.session.as_ref())
             .and_then(|s| s.get(new))
             .filter(|e| !e.doc.is_reflowable())
-            .map(|e| e.doc.page_count());
+            .map(|e| (e.doc.page_count(), e.doc.right_to_left(), e.doc.lead()));
         for pane in panes {
-            match (count, self.panes.get_mut(&pane)) {
-                (Some(count), Some(Slot::Open(place))) => {
+            match (fixed, self.panes.get_mut(&pane)) {
+                (Some((count, rtl, lead)), Some(Slot::Open(place))) => {
+                    (place.rtl, place.lead) = (rtl, lead);
                     sink.reloaded_fixed(pane, place, new, count);
                 }
                 _ => self.retarget(pane, old, new, said, sink),

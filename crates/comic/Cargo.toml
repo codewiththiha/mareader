@@ -1,0 +1,28 @@
+[package]
+name = "mareader-comic"
+description = "CBZ, CB7, and CBR comic archives: progressive sizing, solid-block cache and tiles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+image = { workspace = true }
+imagesize = { workspace = true }
+mareader-pdf = { workspace = true }
+mareader-rar = { workspace = true }
+roxmltree = { workspace = true }
+sevenz-rust2 = { workspace = true }
+thiserror = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[[test]]
+name = "comic"
+path = "tests/main.rs"

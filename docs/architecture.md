@@ -30,6 +30,7 @@ the right place.
 | L0 | `search` | **exists** | finding text in a document: case and diacritic folding, searchable page text, hit spans and snippets |
 | L0 | `audio` | **exists** | a book's narration: clips decoded (symphonia), brought to the device's rate, sped up at the same pitch, and played on the system output (cpal); also samples a voice made in memory, queued behind what plays; silent in a browser |
 | L0 | `memory` | **exists** | freed heap handed back to the system when the app is quiet (`malloc_trim` on Linux, pressure relief on macOS, nothing on Windows, which returns it already); the one small audited `unsafe` file for it; used when caches rest and when a voice model unloads |
+| L0 | `rar` | **exists** | pure-Rust RAR 4.x and RAR 5.0 archive reader (`#![forbid(unsafe_code)]`, WASM-clean): VINT and fixed block headers, SFX stub scan, dual UTF-16/UTF-8 names, Store, RAR5 LZ77/Huffman + Delta/E8/E8E9/ARM filters, RAR4 v29 LZSS/Huffman + PPMd-H + standard RarVM filters, stateful solid cursoring and `sample::rar5_stored`; credits in its `NOTICE` |
 | L0 | `script` | **exists** | a book's scripts in a sandboxed JavaScript engine (Boa) over a small page model: elements, events, timers, form controls; pages written back as markup; desktop only |
 | L0 | `nn-core` | **exists** | CPU feature-dispatched kernels, bounded protobuf wire primitives and SplitMix64 stepping shared by the neural voice crates |
 | L0 | `kokoro` | **exists** | a small neural voice: Kokoro-82M's inference ported to candle, phonemes in and 24 kHz speech out, chunked at pauses, its noise seeded so equal text sounds equal; weights read from the downloaded PyTorch file or a GGUF build (16- or 8-bit, widened on load), voices from their PyTorch files; Kitten's smaller models of the same design read straight from their ONNX files (full or 8-bit; weights named by the module using them, sizes read off their shapes) with Kitten's alphabet and voices file; credits in its `NOTICE`; desktop only |
@@ -46,6 +47,7 @@ the right place.
 | L1 | `dict` | **exists** | dictionary packs: download with mirrors and resume, parquet → SQLite, card lookups, search, bridges through English; the app's one table of languages; downloads and lookups need the desktop |
 | L1 | `cefr` | **exists** | word levels: the CEFR dataset (download, parquet → SQLite), which words of a text are hard, a clicked word's role from the tagger; downloads and answers need the desktop |
 | L2 | `epub` | **exists** | rbook container, spine, ToC, XHTML+CSS subset → `reflow` blocks |
+| L2 | `comic` | **exists** | CBZ (ZIP), CB7 (7-Zip), and CBR (RAR4/RAR5) comic archives: streaming handles, progressive sizing, solid-stream and frame caches, tiles, `ComicInfo.xml` |
 | L2 | `settings` | **exists** | the persisted schema, defaults, ranges and migration |
 | L3 | `session` | **exists** | open documents shared by panes, the tile cache, the job scheduler |
 | L3 | `assist` | **exists** | AI tasks and their prompts, the providers behind one `Backend` seam, API keys (`docs/assist.md`); desktop only, the one exception to rule 3, listed in `xtask/src/wasm.rs` `EXEMPT` with its reason |

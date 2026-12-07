@@ -79,7 +79,7 @@ pub(crate) fn source_of(
             let [from, to] = span;
             Ok((source, PageSpan::Blocks { from, to }))
         }
-        Document::Pdf(_) => {
+        Document::Pdf(_) | Document::Comic(_) => {
             let layer = documents.text_layer(view.doc, page).ok_or("loading")?;
             let near: Vec<_> = [page.checked_sub(1), Some(page + 1)]
                 .into_iter()

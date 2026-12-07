@@ -4,12 +4,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
+use mareader_comic::{OpenComic, OpenStep as ComicStep};
 use mareader_epub::{OpenBook, OpenStep, OpenTarget};
 use mareader_pdf::RenderSession;
 use mareader_reflow::Typography;
 
 use super::Shared;
-use super::types::{BgJob, Job, Output, Primed, RetypesetTask};
+use super::types::{BgJob, Job, OpenResume, Output, Primed, RetypesetTask};
 use crate::document::TextFile;
 use crate::key::{Part, Want};
 use crate::{Document, OpenError, Prime, Source};
@@ -209,21 +210,24 @@ pub(super) fn finish(shared: &Shared, job: Job) {
         Job::Open {
             ticket,
             source,
+            name,
             typo,
             text,
             target,
-        } => Some(match open_document(source, &typo, text.as_ref(), target) {
-            Ok(Opened::Complete(doc)) => Output::Opened {
-                ticket,
-                result: Ok(doc),
+        } => Some(
+            match open_document(source, name.as_deref(), &typo, text.as_ref(), target) {
+                Ok(Opened::Complete(doc)) => Output::Opened {
+                    ticket,
+                    result: Ok(doc),
+                },
+                Ok(Opened::Preview(doc, state)) => Output::OpenPreview { ticket, doc, state },
+                Ok(Opened::Progress(state)) => Output::OpenProgress { ticket, state },
+                Err(error) => Output::Opened {
+                    ticket,
+                    result: Err(error),
+                },
             },
-            Ok(Opened::Preview(doc, state)) => Output::OpenPreview { ticket, doc, state },
-            Ok(Opened::Progress(state)) => Output::OpenProgress { ticket, state },
-            Err(error) => Output::Opened {
-                ticket,
-                result: Err(error),
-            },
-        }),
+        ),
         Job::Retypeset(task) => retypeset_job(task),
         Job::Background(bg) => run_bg_job(bg),
         Job::Work {
@@ -353,25 +357,51 @@ fn prime_pages(
     Some(out)
 }
 
-fn continue_open(ticket: u64, mut state: Box<OpenBook>, pause: &AtomicBool) -> Output {
+fn continue_open(ticket: u64, state: OpenResume, pause: &AtomicBool) -> Output {
     if pause.load(Ordering::Relaxed) {
         return Output::OpenProgress { ticket, state };
     }
-    let target = state.target().cloned();
-    match state.step_cancellable(pause) {
-        Ok(OpenStep::Continue) => Output::OpenProgress { ticket, state },
-        Ok(OpenStep::Preview(book)) => Output::OpenPreview {
-            ticket,
-            doc: Document::from_preview(book, target.as_ref()),
-            state,
-        },
-        Ok(OpenStep::Complete(book)) => Output::OpenComplete {
-            ticket,
-            doc: Document::from_book(book),
-        },
-        Err(error) => Output::OpenFailed {
-            ticket,
-            error: OpenError::Epub(error),
+    match state {
+        OpenResume::Epub(mut state) => {
+            let target = state.target().cloned();
+            match state.step_cancellable(pause) {
+                Ok(OpenStep::Continue) => Output::OpenProgress {
+                    ticket,
+                    state: OpenResume::Epub(state),
+                },
+                Ok(OpenStep::Preview(book)) => Output::OpenPreview {
+                    ticket,
+                    doc: Document::from_preview(book, target.as_ref()),
+                    state: OpenResume::Epub(state),
+                },
+                Ok(OpenStep::Complete(book)) => Output::OpenComplete {
+                    ticket,
+                    doc: Document::from_book(book),
+                },
+                Err(error) => Output::OpenFailed {
+                    ticket,
+                    error: OpenError::Epub(error),
+                },
+            }
+        }
+        OpenResume::Comic(mut state) => match state.step_cancellable(pause) {
+            Ok(ComicStep::Continue) => Output::OpenProgress {
+                ticket,
+                state: OpenResume::Comic(state),
+            },
+            Ok(ComicStep::Preview(comic)) => Output::OpenPreview {
+                ticket,
+                doc: Document::Comic(comic),
+                state: OpenResume::Comic(state),
+            },
+            Ok(ComicStep::Complete(comic)) => Output::OpenComplete {
+                ticket,
+                doc: Document::Comic(comic),
+            },
+            Err(error) => Output::OpenFailed {
+                ticket,
+                error: OpenError::Comic(error),
+            },
         },
     }
 }
@@ -411,19 +441,48 @@ fn commit(shared: &Shared, out: Output) {
 
 enum Opened {
     Complete(Document),
-    Preview(Document, Box<OpenBook>),
-    Progress(Box<OpenBook>),
+    Preview(Document, OpenResume),
+    Progress(OpenResume),
+}
+
+fn finish_comic_open(mut state: OpenComic) -> Result<Opened, OpenError> {
+    if !state.is_progressive() {
+        return Ok(Opened::Complete(Document::Comic(state.finish()?)));
+    }
+    match state.step()? {
+        ComicStep::Continue => Ok(Opened::Progress(OpenResume::Comic(Box::new(state)))),
+        ComicStep::Preview(comic) => Ok(Opened::Preview(
+            Document::Comic(comic),
+            OpenResume::Comic(Box::new(state)),
+        )),
+        ComicStep::Complete(comic) => Ok(Opened::Complete(Document::Comic(comic))),
+    }
 }
 
 fn open_document(
     source: Source,
+    name: Option<&str>,
     typo: &Typography,
     text: Option<&TextFile>,
     target: Option<OpenTarget>,
 ) -> Result<Opened, OpenError> {
-    let bytes = source.read()?;
     if let Some(file) = text {
+        let bytes = source.read()?;
         return Document::convert(&bytes, file, typo).map(Opened::Complete);
+    }
+    let comic_ext = name.and_then(mareader_comic::Kind::of_name);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Source::Path(ref path) = source
+        && (comic_ext.is_some() || mareader_comic::sniff_file(path).is_some())
+    {
+        std::fs::File::open(path).map_err(|e| OpenError::Unreadable(e.kind().to_string()))?;
+        let state = OpenComic::open_path(path, target.as_ref().map(|t| t.page))?;
+        return finish_comic_open(state);
+    }
+    let bytes = source.read()?;
+    if comic_ext.is_some() || mareader_comic::sniff(&bytes).is_some() {
+        let state = OpenComic::new(bytes, target.as_ref().map(|t| t.page))?;
+        return finish_comic_open(state);
     }
     if !mareader_epub::sniff(&bytes) {
         return Document::open(bytes, typo).map(Opened::Complete);
@@ -441,10 +500,10 @@ fn open_document(
     }
     let target = state.target().cloned();
     match state.step()? {
-        OpenStep::Continue => Ok(Opened::Progress(Box::new(state))),
+        OpenStep::Continue => Ok(Opened::Progress(OpenResume::Epub(Box::new(state)))),
         OpenStep::Preview(book) => Ok(Opened::Preview(
             Document::from_preview(book, target.as_ref()),
-            Box::new(state),
+            OpenResume::Epub(Box::new(state)),
         )),
         OpenStep::Complete(book) => Ok(Opened::Complete(Document::from_book(book))),
     }

@@ -18,6 +18,7 @@ workspace = true
 mareader-appearance = { workspace = true }
 mareader-audio = { workspace = true }
 mareader-cefr = { workspace = true }
+mareader-comic = { workspace = true }
 mareader-dict = { workspace = true }
 mareader-epub = { workspace = true }
 mareader-g2p = { workspace = true }

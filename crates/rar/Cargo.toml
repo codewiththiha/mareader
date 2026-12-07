@@ -1,0 +1,19 @@
+[package]
+name = "mareader-rar"
+description = "Pure-Rust RAR4 and RAR5 archive reader: solid streams, LZSS, PPMd-H and filters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+crc32fast = { workspace = true }
+thiserror = { workspace = true }
+
+[[test]]
+name = "rar"
+path = "tests/main.rs"

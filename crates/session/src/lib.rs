@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use mareader_epub::OpenBook;
+pub use mareader_comic::Kind as ComicKind;
 pub use mareader_epub::{OpenTarget, SpinePlace};
 
 pub use cover::{cover, describe, pictures};
@@ -39,7 +39,7 @@ pub use selection::{Caret, Selection};
 pub use typeset::{bundled, typography};
 
 use document::TextFile;
-use pool::{Output, Pool};
+use pool::{OpenResume, Output, Pool};
 use retype::Typesetting;
 
 /// Where a document's bytes come from; workers read paths.
@@ -95,6 +95,8 @@ pub enum OpenError {
     Pdf(#[from] mareader_pdf::OpenError),
     #[error(transparent)]
     Epub(#[from] mareader_epub::OpenError),
+    #[error(transparent)]
+    Comic(#[from] mareader_comic::OpenError),
 }
 
 impl OpenError {
@@ -104,6 +106,7 @@ impl OpenError {
             Self::Unreadable(_) => Some("Check that it still exists and can be read."),
             Self::Pdf(e) => e.hint(),
             Self::Epub(_) => None,
+            Self::Comic(e) => e.hint(),
         }
     }
 }
@@ -199,7 +202,7 @@ struct Opening {
     target: Option<OpenTarget>,
     target_page: usize,
     doc: Option<DocId>,
-    resume: Option<Box<OpenBook>>,
+    resume: Option<OpenResume>,
     completed: Option<Document>,
     pause: Arc<AtomicBool>,
     closed: Arc<AtomicBool>,
@@ -305,9 +308,9 @@ impl Session {
         });
         self.opening.insert(
             ticket,
-            Opening::pending(name, path, Arc::clone(&typo), target.clone()),
+            Opening::pending(name.clone(), path, Arc::clone(&typo), target.clone()),
         );
-        self.pool.open(ticket, source, typo, text, target);
+        self.pool.open(ticket, source, name, typo, text, target);
         Ticket(ticket)
     }
 

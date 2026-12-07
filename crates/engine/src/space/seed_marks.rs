@@ -99,7 +99,7 @@ pub(crate) fn seed_marks(model: &mut Library, now_ms: u64) -> usize {
 /// The `i`th mark's place: a page in a PDF, else a block of text.
 fn spot(format: Format, i: usize) -> Spot {
     match format {
-        Format::Pdf => Spot::Page {
+        Format::Pdf | Format::Cbz | Format::Cb7 | Format::Cbr => Spot::Page {
             page: 2 + 3 * i,
             rect: [0.1, 0.2, 0.8, 0.24],
         },

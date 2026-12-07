@@ -81,6 +81,27 @@ description = "EPUB electronic book"
 mime-type = "application/epub+zip"
 role = "viewer"
 
+[[package.metadata.packager.file-associations]]
+extensions = ["cbz"]
+name = "CBZ Comic Archive"
+description = "Comic book ZIP archive"
+mime-type = "application/vnd.comicbook+zip"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["cb7"]
+name = "CB7 Comic Archive"
+description = "Comic book 7z archive"
+mime-type = "application/x-cb7"
+role = "viewer"
+
+[[package.metadata.packager.file-associations]]
+extensions = ["cbr"]
+name = "CBR Comic Archive"
+description = "Comic book RAR archive"
+mime-type = "application/vnd.comicbook-rar"
+role = "viewer"
+
 # Text and Markdown open as EPUBs; mareader registered both.
 [[package.metadata.packager.file-associations]]
 extensions = ["txt", "text"]

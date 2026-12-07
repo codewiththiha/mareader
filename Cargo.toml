@@ -23,6 +23,8 @@ mareader-pdf = { path = "crates/pdf" }
 mareader-session = { path = "crates/session" }
 mareader-reflow = { path = "crates/reflow" }
 mareader-epub = { path = "crates/epub" }
+mareader-comic = { path = "crates/comic" }
+mareader-rar = { path = "crates/rar" }
 mareader-library = { path = "crates/library" }
 mareader-study = { path = "crates/study" }
 mareader-assist = { path = "crates/assist" }
@@ -79,7 +81,10 @@ rbook = { version = "0.7.12", default-features = false, features = ["threadsafe"
 html5ever = "0.40"
 # Book scripts: a pure-Rust engine, sandboxed, without Intl data.
 boa_engine = { version = "0.22", default-features = false }
-zip = { version = "9", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress"] }
+crc32fast = "1"
+imagesize = "0.13"
 # Neural voices run on candle, CPU first.
 candle-core = "0.9.2"
 candle-nn = "0.9.2"
@@ -105,7 +110,7 @@ cpal = "0.18"
 # The system's own voices; Linux reaches them through Speech Dispatcher.
 tts = "0.26"
 thin-vec = "0.2"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff"] }
 
 [workspace.lints.rust]
 # Audited modules allow `unsafe_code`; `cargo xtask unsafe` enforces the list.

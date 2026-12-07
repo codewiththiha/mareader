@@ -2,6 +2,8 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod ai_dictionary;
+#[cfg(not(target_arch = "wasm32"))]
+mod comics;
 mod filing;
 #[cfg(not(target_arch = "wasm32"))]
 mod jobs;

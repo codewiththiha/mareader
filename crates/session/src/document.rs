@@ -24,6 +24,7 @@ pub(crate) struct TextFile {
 /// An open document. An EPUB's layout unit shows as one point.
 pub enum Document {
     Pdf(mareader_pdf::Document),
+    Comic(mareader_comic::Comic),
     Epub {
         book: Box<Book>,
         sizes: Vec<PageSize>,
@@ -40,6 +41,7 @@ impl std::fmt::Debug for Document {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Pdf(d) => d.fmt(f),
+            Self::Comic(c) => c.fmt(f),
             Self::Epub { book, .. } => book.fmt(f),
         }
     }
@@ -48,6 +50,9 @@ impl std::fmt::Debug for Document {
 impl Document {
     /// Opens by content, not name: every EPUB is a zip, set in `typo`.
     pub fn open(bytes: Arc<Vec<u8>>, typo: &Typography) -> Result<Self, OpenError> {
+        if mareader_comic::sniff(&bytes).is_some() {
+            return Ok(Self::Comic(mareader_comic::Comic::open(bytes)?));
+        }
         if !mareader_epub::sniff(&bytes) {
             return Ok(Self::Pdf(mareader_pdf::Document::open(bytes)?));
         }
@@ -136,7 +141,7 @@ impl Document {
     /// A book's sound or video at `path`, read to hand to a player.
     pub fn media(&self, path: &str) -> Option<mareader_epub::Media> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.media(path),
         }
     }
@@ -144,7 +149,7 @@ impl Document {
     /// The subtitle files of a book's clip at `path`, for its player.
     pub fn subtitles(&self, path: &str) -> Vec<mareader_epub::Subtitle> {
         match self {
-            Self::Pdf(_) => Vec::new(),
+            Self::Pdf(_) | Self::Comic(_) => Vec::new(),
             Self::Epub { book, .. } => book.subtitles(path),
         }
     }
@@ -152,7 +157,7 @@ impl Document {
     /// What a book's trigger link `link` sets off.
     pub fn trigger(&self, link: usize) -> Vec<mareader_epub::Triggered> {
         match self {
-            Self::Pdf(_) => Vec::new(),
+            Self::Pdf(_) | Self::Comic(_) => Vec::new(),
             Self::Epub { book, .. } => book.trigger(link),
         }
     }
@@ -160,7 +165,7 @@ impl Document {
     /// A book's scripted chapters, for a script engine to run.
     pub fn scripts(&self) -> Vec<mareader_epub::Scripted> {
         match self {
-            Self::Pdf(_) => Vec::new(),
+            Self::Pdf(_) | Self::Comic(_) => Vec::new(),
             Self::Epub { book, .. } => book.scripts(),
         }
     }
@@ -168,7 +173,7 @@ impl Document {
     /// A book's narration, if its chapters have media overlays.
     pub fn narration(&self) -> Option<Arc<mareader_epub::Narration>> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => {
                 let n = book.narration();
                 (!n.phrases.is_empty()).then(|| Arc::clone(n))
@@ -179,15 +184,17 @@ impl Document {
     /// A book's files, to read its narration's sound from.
     pub fn files(&self) -> Option<mareader_epub::Files> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.files(),
         }
     }
 
     /// At rest: a book lets go of layouts and decodes out of view.
     pub fn rest(&self) {
-        if let Self::Epub { book, .. } = self {
-            book.rest();
+        match self {
+            Self::Epub { book, .. } => book.rest(),
+            Self::Comic(comic) => comic.rest(),
+            Self::Pdf(_) => {}
         }
     }
 
@@ -204,7 +211,7 @@ impl Document {
     /// The results a book was asked to show; zero for none, or a PDF.
     pub fn inserts_key(&self) -> u64 {
         match self {
-            Self::Pdf(_) => 0,
+            Self::Pdf(_) | Self::Comic(_) => 0,
             Self::Epub { book, .. } => book.inserts_key(),
         }
     }
@@ -212,7 +219,7 @@ impl Document {
     /// Names a book's own layout, which results laid in keep.
     pub fn layout(&self) -> Option<u64> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => Some(book.layout()),
         }
     }
@@ -225,7 +232,7 @@ impl Document {
     /// The own page page `page` stands for; a PDF's pages are its own.
     pub fn to_base(&self, page: usize) -> usize {
         match self {
-            Self::Pdf(_) => page,
+            Self::Pdf(_) | Self::Comic(_) => page,
             Self::Epub { book, .. } => book.to_base(page),
         }
     }
@@ -233,7 +240,7 @@ impl Document {
     /// The page showing own page `page`.
     pub fn from_base(&self, page: usize) -> usize {
         match self {
-            Self::Pdf(_) => page,
+            Self::Pdf(_) | Self::Comic(_) => page,
             Self::Epub { book, .. } => book.from_base(page),
         }
     }
@@ -241,7 +248,7 @@ impl Document {
     /// The own pages page `page` stands for; a result's later ones, none.
     pub fn base_pages(&self, page: usize) -> std::ops::Range<usize> {
         match self {
-            Self::Pdf(_) => page..page + 1,
+            Self::Pdf(_) | Self::Comic(_) => page..page + 1,
             Self::Epub { book, .. } => book.base_pages(page),
         }
     }
@@ -250,6 +257,7 @@ impl Document {
     pub fn base_count(&self) -> usize {
         match self {
             Self::Pdf(d) => d.page_count(),
+            Self::Comic(c) => c.page_count(),
             Self::Epub { book, .. } => book.base_count(),
         }
     }
@@ -263,6 +271,7 @@ impl Document {
     pub fn global_page_count(&self) -> usize {
         match self {
             Self::Pdf(doc) => doc.page_count(),
+            Self::Comic(comic) => comic.page_count(),
             Self::Epub {
                 book,
                 page_offset,
@@ -298,7 +307,7 @@ impl Document {
 
     pub fn page_offset(&self) -> usize {
         match self {
-            Self::Pdf(_) => 0,
+            Self::Pdf(_) | Self::Comic(_) => 0,
             Self::Epub { page_offset, .. } => *page_offset,
         }
     }
@@ -307,6 +316,7 @@ impl Document {
     pub fn same_book(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Epub { book, .. }, Self::Epub { book: o, .. }) => book.same_book(o),
+            (Self::Comic(a), Self::Comic(b)) => a.same_book(b),
             _ => std::ptr::eq(self, other),
         }
     }
@@ -320,6 +330,7 @@ impl Document {
     pub fn same_page(&self, page: usize, other: &Self) -> Option<usize> {
         match (self, other) {
             (Self::Epub { book, .. }, Self::Epub { book: o, .. }) => book.same_page(page, o),
+            (Self::Comic(a), Self::Comic(b)) => a.same_page(page, b),
             _ => None,
         }
     }
@@ -328,6 +339,9 @@ impl Document {
     pub fn fallback_page(&self, page: usize, other: &Self) -> Option<usize> {
         match (self, other) {
             (Self::Epub { book, .. }, Self::Epub { book: o, .. }) => book.fallback_page(page, o),
+            (Self::Comic(a), Self::Comic(b)) if a.same_book(b) && page < b.page_count() => {
+                Some(page)
+            }
             _ => None,
         }
     }
@@ -335,7 +349,7 @@ impl Document {
     /// Where a reflowable page starts, to find again in other type.
     pub fn anchor(&self, page: usize) -> Option<Anchor> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.anchor(page),
         }
     }
@@ -343,7 +357,7 @@ impl Document {
     /// The page showing `anchor`; a PDF has none.
     pub fn locate(&self, anchor: Anchor) -> Option<usize> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => Some(book.locate(anchor)),
         }
     }
@@ -351,7 +365,7 @@ impl Document {
     /// A stable spine location for an EPUB anchor; none for PDFs.
     pub fn spine_place(&self, anchor: Anchor) -> Option<SpinePlace> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.spine_place(anchor),
         }
     }
@@ -359,7 +373,7 @@ impl Document {
     /// The anchor at a stable spine location, when it is in this book.
     pub fn anchor_spine(&self, place: &SpinePlace) -> Option<Anchor> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.anchor_spine(place),
         }
     }
@@ -367,7 +381,7 @@ impl Document {
     /// The local page showing a stable spine location, if available.
     pub fn locate_spine(&self, place: &SpinePlace) -> Option<usize> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.locate_spine(place),
         }
     }
@@ -405,7 +419,7 @@ impl Document {
     /// pages.
     pub fn bands(&self) -> Option<&[mareader_reflow::Band]> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => Some(book.bands()),
         }
     }
@@ -417,13 +431,18 @@ impl Document {
 
     /// Whether its pages turn right to left, as a book may ask.
     pub fn right_to_left(&self) -> bool {
-        matches!(self, Self::Epub { book, .. } if book.right_to_left())
+        match self {
+            Self::Epub { book, .. } => book.right_to_left(),
+            Self::Comic(c) => c.right_to_left(),
+            Self::Pdf(_) => false,
+        }
     }
 
     /// How many pages show alone before spreads pair them, as a book asks.
     pub fn lead(&self) -> usize {
         match self {
             Self::Epub { book, .. } => book.lead(),
+            Self::Comic(c) => c.lead(),
             Self::Pdf(_) => 0,
         }
     }
@@ -441,7 +460,7 @@ impl Document {
     /// Interactive or animated elements on `page`.
     pub fn page_interactive(&self, page: usize) -> &[InteractiveItem] {
         match self {
-            Self::Pdf(_) => &[],
+            Self::Pdf(_) | Self::Comic(_) => &[],
             Self::Epub { book, .. } => book.interactive(page),
         }
     }
@@ -466,13 +485,14 @@ impl Document {
     pub fn is_complete(&self) -> bool {
         match self {
             Self::Pdf(_) => true,
+            Self::Comic(c) => c.is_complete(),
             Self::Epub { book, .. } => book.is_complete(),
         }
     }
 
     pub(crate) fn has_typography(&self, typo: &Typography) -> bool {
         match self {
-            Self::Pdf(_) => true,
+            Self::Pdf(_) | Self::Comic(_) => true,
             Self::Epub { book, .. } => book.has_typography(typo),
         }
     }
@@ -484,6 +504,7 @@ impl Document {
     pub fn page_sizes(&self) -> &[PageSize] {
         match self {
             Self::Pdf(d) => d.page_sizes(),
+            Self::Comic(c) => c.page_sizes(),
             Self::Epub { sizes, .. } => sizes,
         }
     }
@@ -492,6 +513,7 @@ impl Document {
     pub fn outline(&self) -> &[OutlineEntry] {
         match self {
             Self::Pdf(d) => d.outline(),
+            Self::Comic(c) => c.outline(),
             Self::Epub { outline, .. } => outline,
         }
     }
@@ -500,6 +522,7 @@ impl Document {
     pub fn raw_title(&self) -> Option<&str> {
         match self {
             Self::Pdf(d) => d.raw_title(),
+            Self::Comic(c) => c.raw_title(),
             Self::Epub { book, .. } => book.title(),
         }
     }
@@ -513,6 +536,7 @@ impl Document {
     pub fn render(&self, page: usize, scale: f32) -> Result<Raster, RenderError> {
         let book = match self {
             Self::Pdf(d) => return d.render(page, scale),
+            Self::Comic(c) => return c.render(page, scale),
             Self::Epub { book, .. } => book,
         };
         let size = self.size(page)?;
@@ -533,6 +557,7 @@ impl Document {
     ) -> Result<Raster, RenderError> {
         let book = match self {
             Self::Pdf(d) => return d.render_tile(page, scale, col, row),
+            Self::Comic(c) => return c.render_tile(page, scale, col, row),
             Self::Epub { book, .. } => book,
         };
         let tiling = Tiling::new(self.size(page)?, scale);
@@ -544,6 +569,17 @@ impl Document {
     pub fn text_layer(&self, page: usize) -> Result<TextLayer, RenderError> {
         let book = match self {
             Self::Pdf(d) => return d.text_layer(page),
+            Self::Comic(_) => {
+                self.size(page)?;
+                return Ok(TextLayer {
+                    text: PageText::from_lines(std::iter::empty()),
+                    links: Vec::new(),
+                    places: Vec::new(),
+                    figures: Vec::new(),
+                    tables: Vec::new(),
+                    passages: Vec::new(),
+                });
+            }
             Self::Epub { book, .. } => book,
         };
         self.size(page)?;
@@ -597,7 +633,7 @@ impl Document {
     /// Page `page`'s pictures, spared the ink dial; a PDF lists none.
     pub fn pictures(&self, page: usize) -> Vec<Bounds> {
         match self {
-            Self::Pdf(_) => Vec::new(),
+            Self::Pdf(_) | Self::Comic(_) => Vec::new(),
             Self::Epub { book, .. } => book.pictures(page).into_iter().map(bounds).collect(),
         }
     }
@@ -606,6 +642,7 @@ impl Document {
     pub fn render_region(&self, page: usize, at: Bounds, side: u32) -> Result<Raster, RenderError> {
         match self {
             Self::Pdf(d) => d.render_region(page, at, side),
+            Self::Comic(c) => c.render_region(page, at, side),
             Self::Epub { .. } => Err(RenderError::Failed),
         }
     }
@@ -613,7 +650,7 @@ impl Document {
     /// A book's picture at a point of page `page`; a PDF has none.
     pub fn picture_at(&self, page: usize, (x, y): (f32, f32)) -> Option<Arc<Picture>> {
         match self {
-            Self::Pdf(_) => None,
+            Self::Pdf(_) | Self::Comic(_) => None,
             Self::Epub { book, .. } => book.picture_at(page, x, y),
         }
     }
@@ -621,7 +658,7 @@ impl Document {
     /// Page `page`'s colour glyphs, emoji mostly; a PDF lists none.
     pub fn emojis(&self, page: usize) -> Vec<Bounds> {
         match self {
-            Self::Pdf(_) => Vec::new(),
+            Self::Pdf(_) | Self::Comic(_) => Vec::new(),
             Self::Epub { book, .. } => book.emojis(page).into_iter().map(bounds).collect(),
         }
     }
@@ -629,17 +666,20 @@ impl Document {
     pub(crate) fn as_pdf(&self) -> Option<&mareader_pdf::Document> {
         match self {
             Self::Pdf(d) => Some(d),
-            Self::Epub { .. } => None,
+            Self::Comic(_) | Self::Epub { .. } => None,
         }
     }
 
     /// Page `page`'s paper colour; a book's is the theme's, so it has none.
     pub fn paper(&self, page: usize) -> Result<Paper, RenderError> {
-        if let Self::Pdf(d) = self {
-            return d.paper(page);
+        match self {
+            Self::Pdf(d) => d.paper(page),
+            Self::Comic(c) => c.paper(page),
+            Self::Epub { .. } => {
+                self.size(page)?;
+                Ok(Paper::default())
+            }
         }
-        self.size(page)?;
-        Ok(Paper::default())
     }
 
     fn size(&self, page: usize) -> Result<PageSize, RenderError> {

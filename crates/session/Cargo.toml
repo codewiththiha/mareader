@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+mareader-comic = { workspace = true }
 mareader-epub = { workspace = true }
 mareader-pdf = { workspace = true }
 mareader-reflow = { workspace = true }
