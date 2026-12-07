@@ -27,13 +27,16 @@ mod intro;
 mod life;
 mod recipe;
 mod shape;
+mod spring;
 mod timeline;
 mod track;
 mod transform;
 
 pub use anchor::Anchor;
 pub use channel::{Axis, Channel, Channel4, Corner};
-pub use curves::{ease_out, ring_envelope, smoothstep, span_prefix_share, stroke_sweep};
+pub use curves::{
+    Wave, ease_out, reveal, ring_envelope, smoothstep, span_prefix_share, stroke_sweep,
+};
 pub use ease::Ease;
 pub use effect::{DEFAULT_EASE, Effect};
 pub use follow::{Follow, Mode};
@@ -44,6 +47,7 @@ pub use intro::{IntroSpec, intro_frame};
 pub use life::Life;
 pub use recipe::Recipe;
 pub use shape::{Rounding, Shape};
+pub use spring::{Spring, SpringTuning};
 pub use timeline::Timeline;
 pub use track::{Key, Track};
 pub use transform::Subject;
@@ -59,6 +63,7 @@ mod tests {
         "idle.rs",
         "intro.rs",
         "life.rs",
+        "spring.rs",
         "timeline.rs",
         "track.rs",
     ];
