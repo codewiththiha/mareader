@@ -1,5 +1,6 @@
 //! Where the cards go: a pile in the corner, or opened into a short list.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Align, Align2, Button, Context, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin,
     Modifiers, Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2,
@@ -101,7 +102,7 @@ fn travel(live: &Live, place: &Place) -> (Vec2, f32) {
 
 /// Follows a drag, springs back when let go short, throws it when let go far.
 fn swipe(ctx: &Context, live: &mut Live, (resp, held): (&Response, bool), now: f64) -> f32 {
-    if resp.dragged_by(egui::PointerButton::Primary) && !held {
+    if resp.dragged_primary() && !held {
         live.drag += resp.drag_delta().x;
         live.dragging = true;
     }
@@ -112,7 +113,7 @@ fn swipe(ctx: &Context, live: &mut Live, (resp, held): (&Response, bool), now: f
     let time = if live.dragging { 0.0 } else { 0.16 };
     let shown = engine::follow_linear(ctx, Id::new(("toast-drag", live.id)), pulled, time);
     live.offset = shown;
-    if resp.drag_stopped_by(egui::PointerButton::Primary) {
+    if resp.drag_stopped_primary() {
         let flick = ctx.input(|i| i.pointer.velocity().x);
         if live.drag > THROW || (flick > FLICK && live.drag > 8.0) {
             live.gone = Some((now, Exit::Swipe(shown)));

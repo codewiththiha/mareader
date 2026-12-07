@@ -8,6 +8,7 @@ pub mod choreo;
 pub mod chrome;
 pub mod control;
 pub mod crossfade;
+pub mod drag_gate;
 pub mod dropdown;
 pub mod engine;
 pub mod feedback;

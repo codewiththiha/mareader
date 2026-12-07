@@ -1,5 +1,6 @@
 //! Shared egui popup menu rows, switches, captions, notes, and dividers.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, Frame, Margin, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, pos2,
     vec2,
@@ -16,7 +17,7 @@ use super::popovers::{
 };
 
 pub(super) fn paint_menu_row_bg(ui: &Ui, rect: Rect, resp: &Response, on: bool, t: &Tokens) {
-    let fill = if resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) {
+    let fill = if resp.pointer_down_primary() {
         Some(t.pressed)
     } else if resp.hovered() || resp.has_focus() {
         Some(t.hover)

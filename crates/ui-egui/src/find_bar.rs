@@ -1,5 +1,6 @@
 //! The floating find bar: a capsule for the query, and its results card.
 
+use crate::shared::drag_gate::DragGate;
 mod snippet;
 
 use egui::{
@@ -490,7 +491,7 @@ fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response 
     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
     let fill = match (
         on,
-        r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()),
+        r.pointer_down_primary(),
         r.hovered(),
     ) {
         (true, ..) => Some(t.selected),

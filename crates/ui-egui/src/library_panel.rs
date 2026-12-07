@@ -1,5 +1,6 @@
 //! The rail's Library panel: a shelf tree to click or drag onto panes.
 
+use crate::shared::drag_gate::DragGate;
 use crate::icons::Icon;
 use crate::library::Organizer;
 use crate::shared;
@@ -552,7 +553,7 @@ fn row_actions(
     out: &mut Commands,
 ) {
     let missing = matches!(line, Line::Book { missing: true, .. });
-    if resp.drag_started_by(egui::PointerButton::Primary) && !missing {
+    if resp.drag_started_primary() && !missing {
         let book = match line {
             Line::Book { id, .. } => Some(*id),
             Line::Shelf { .. } => None,

@@ -1,5 +1,6 @@
 //! The pane workspace; each pane draws in its own child `Ui`.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, CursorIcon, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
@@ -207,14 +208,14 @@ fn dividers(ui: &mut Ui, tree: &PaneTree, area: Rect, out: &mut Commands) {
             ui.id().with(("divider", d.path.clone())),
             Sense::DRAG,
         );
-        if resp.hovered() || resp.dragged_by(egui::PointerButton::Primary) {
+        if resp.hovered() || resp.dragged_primary() {
             ui.ctx().set_cursor_icon(match d.axis {
                 SplitAxis::Horizontal => CursorIcon::ResizeColumn,
                 SplitAxis::Vertical => CursorIcon::ResizeRow,
             });
         }
         if let (true, Some(p)) = (
-            resp.dragged_by(egui::PointerButton::Primary),
+            resp.dragged_primary(),
             resp.interact_pointer_pos(),
         ) {
             let ratio = match d.axis {

@@ -1,5 +1,6 @@
 //! A pin where reading aloud starts: dragged between words, read on rest.
 
+use crate::shared::drag_gate::DragGate;
 use std::sync::Arc;
 
 use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Ui, Vec2, vec2};
@@ -199,13 +200,13 @@ fn handle_pointer(
     // Held from where the press began, not where the drag was noticed.
     let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
     if let (Some(r), Some(p), Some((_, bar))) = (&r, origin, m.last)
-        && r.drag_started_by(egui::PointerButton::Primary)
+        && r.drag_started_primary()
     {
         m.held = Some(p - bar.center());
     }
     let dragging = r
         .as_ref()
-        .is_some_and(|r| r.dragged_by(egui::PointerButton::Primary))
+        .is_some_and(|r| r.dragged_primary())
         && m.held.is_some();
     let mut place = m.snapped.then_some(Place::Word(m.spot));
     let mut free_at = None;
@@ -214,7 +215,7 @@ fn handle_pointer(
     }
     let mut let_go = false;
     if let (Some(r), Some(off)) = (&r, m.held)
-        && r.drag_stopped_by(egui::PointerButton::Primary)
+        && r.drag_stopped_primary()
     {
         // Let go anywhere, it takes the nearest word.
         let hot = pointer

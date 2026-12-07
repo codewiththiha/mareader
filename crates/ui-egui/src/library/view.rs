@@ -1,5 +1,6 @@
 //! The library page: shelves and books as a grid of covers or a list.
 
+use crate::shared::drag_gate::DragGate;
 use egui::epaint::Shadow;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
@@ -431,10 +432,10 @@ fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response 
         cx.out.push(Sent::Engine(Command::OpenBook(book.id)));
     }
     let held = cx.held.contains(&book.id);
-    if resp.drag_started_by(egui::PointerButton::Primary) && !held {
+    if resp.drag_started_primary() && !held {
         lift(&resp, Pick::Book(book.id), cx);
     }
-    if held && resp.dragged_by(egui::PointerButton::Primary) {
+    if held && resp.dragged_primary() {
         ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
     }
     crate::shared::context_menu(&resp, |ui| match picked {
@@ -467,9 +468,8 @@ fn long_press(ui: &Ui, resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) -> bo
         }
         return fired && resp.clicked();
     }
-    let held = resp.is_pointer_button_down_on()
-        && resp.ctx.input(|i| i.pointer.primary_down())
-        && !resp.dragged_by(egui::PointerButton::Primary);
+    let held = resp.pointer_down_primary()
+        && !resp.dragged_primary();
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
@@ -577,7 +577,7 @@ fn shelf_hit(
         cx.out
             .push(Sent::Engine(Command::Library(Action::Shelf(click))));
     }
-    if resp.drag_started_by(egui::PointerButton::Primary) {
+    if resp.drag_started_primary() {
         lift(&resp, Pick::Shelf(id), cx);
     }
     let keep = ui.input(|i| i.modifiers.alt);
@@ -805,7 +805,7 @@ fn grid_card(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) {
     card_ring(&resp, t);
     let bounds = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * A4));
     let stack = stacked(ui, bounds, book.id, cx);
-    let hovered = resp.hovered() && !resp.dragged_by(egui::PointerButton::Primary);
+    let hovered = resp.hovered() && !resp.dragged_primary();
     let lift = engine::follow_bool(ui.ctx(), ui.id().with(("lift", book.id)), hovered, 0.12);
     let look = face::Look {
         fit: Some(cx.fit),

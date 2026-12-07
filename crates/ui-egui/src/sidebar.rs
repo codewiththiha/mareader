@@ -1,5 +1,6 @@
 //! One sidebar rail per window, docked or floating; it serves the focused pane.
 
+use crate::shared::drag_gate::DragGate;
 mod edge;
 mod hover;
 
@@ -309,7 +310,7 @@ impl Sidebar {
         let drag = ui.interact(rect, Id::new("sidebar-drag"), Sense::CLICK | Sense::DRAG);
         if drag.double_clicked() {
             out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
-        } else if drag.drag_started_by(egui::PointerButton::Primary) {
+        } else if drag.drag_started_primary() {
             out.push(Sent::Ui(UiCommand::Window(WindowCommand::StartDrag)));
         }
         let mut row = rect;

@@ -1,5 +1,6 @@
 //! Touch long-press selection shared by vocabulary and Notes rows.
 
+use crate::shared::drag_gate::DragGate;
 use std::hash::Hash;
 
 use egui::{Response, Ui};
@@ -41,9 +42,7 @@ where
             ..Outcome::default()
         };
     }
-    let held = response.is_pointer_button_down_on()
-        && response.ctx.input(|i| i.pointer.primary_down())
-        && !moved;
+    let held = response.pointer_down_primary() && !moved;
     let Some(start) = start.filter(|_| held && !fired) else {
         return Outcome::default();
     };

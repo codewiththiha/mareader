@@ -1,5 +1,6 @@
 //! Selecting text across a pane's pages, and the links among it.
 
+use crate::shared::drag_gate::DragGate;
 use std::sync::Arc;
 
 use egui::style::ScrollAnimation;
@@ -129,7 +130,7 @@ pub fn interact(
     let link = hovered.as_ref().and_then(|(p, (sheet, layer))| {
         let (x, y) = sheet.to_page(*p);
         let over_text = layer.text.char_at(x, y).is_some();
-        if over_text && !response.dragged_by(egui::PointerButton::Primary) {
+        if over_text && !response.dragged_primary() {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
         let link = layer.link_at(x, y)?;
@@ -145,13 +146,13 @@ pub fn interact(
     if response.hover_pos().is_some_and(|p| pages.empty(p)) {
         ui.ctx().set_cursor_icon(CursorIcon::Grab);
     }
-    if response.drag_started_by(egui::PointerButton::Primary) {
+    if response.drag_started_primary() {
         *selection = origin.and_then(|p| pages.caret(p)).map(|c| Selection {
             anchor: c,
             focus: c,
         });
     }
-    if response.dragged_by(egui::PointerButton::Primary) {
+    if response.dragged_primary() {
         ui.ctx().set_cursor_icon(CursorIcon::Text);
         if let Some(p) = response.interact_pointer_pos() {
             if let (Some(sel), Some(c)) = (selection.as_mut(), pages.caret(p)) {

@@ -1,5 +1,6 @@
 //! Sliding-pill segmented controls, card tab bars, and count-badged tabs.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Shadow, Shape, Stroke,
     StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
@@ -309,10 +310,10 @@ fn choice(
     }
     if !on
         && (resp.hovered()
-            || resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()))
+            || resp.pointer_down_primary())
     {
         let wash =
-            if resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) {
+            if resp.pointer_down_primary() {
                 0.08
             } else {
                 0.04

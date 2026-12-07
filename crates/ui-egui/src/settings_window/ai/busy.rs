@@ -1,6 +1,7 @@
 //! The AI tab's busy-model sections, drawn with egui: the backup models every
 //! task tries after its own, and which tasks go first in a model's line.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{Align, Align2, CursorIcon, FontId, Layout, Rect, Response, Sense, Ui, pos2, vec2};
 use mareader_settings::{AiSettings, Backups, Class, ModelPreset, PresetId, TaskId};
 
@@ -128,7 +129,7 @@ fn list(ui: &mut Ui, ai: &AiSettings, ids: &mut Vec<PresetId>) -> bool {
     for (i, (p, line)) in shown.iter().zip(&lines).enumerate() {
         let (r, by) = item(ui, (p, line), (i, n), carry);
         asked = by.map(|by| (i, by)).or(asked);
-        if r.drag_stopped_by(egui::PointerButton::Primary) {
+        if r.drag_stopped_primary() {
             dropped = Some(i);
         }
         divider(ui);

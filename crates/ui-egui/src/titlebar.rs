@@ -1,5 +1,6 @@
 //! The auto-hiding title bar, kept open by the pin or its popups.
 
+use crate::shared::drag_gate::DragGate;
 mod page_menu;
 
 use egui::text::{LayoutJob, TextWrapping};
@@ -272,7 +273,7 @@ impl TitleBar {
                 let drag = ui.interact(band, Id::new("titlebar-drag"), Sense::CLICK | Sense::DRAG);
                 if visible && drag.double_clicked() {
                     out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
-                } else if visible && drag.drag_started_by(egui::PointerButton::Primary) {
+                } else if visible && drag.drag_started_primary() {
                     out.push(Sent::Ui(UiCommand::Window(WindowCommand::StartDrag)));
                 }
                 let live = visible;

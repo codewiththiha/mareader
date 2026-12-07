@@ -1,5 +1,6 @@
 //! Dragging empty space pans and flings; held still in a split, it lifts.
 
+use crate::shared::drag_gate::DragGate;
 use egui::style::ScrollAnimation;
 use egui::{CursorIcon, Id, Pos2, Response, Shape, Stroke, Ui, Vec2};
 
@@ -95,7 +96,7 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
             ui.ctx().request_repaint();
         }
     }
-    if response.drag_started_by(egui::PointerButton::Primary) && from_empty {
+    if response.drag_started_primary() && from_empty {
         g.panning = true;
     }
     let panning = g.panning;
@@ -104,7 +105,7 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
         // The first step makes up the distance before a drag counts.
         let at = response.interact_pointer_pos();
         let delta = match (
-            response.drag_started_by(egui::PointerButton::Primary),
+            response.drag_started_primary(),
             origin,
             at,
         ) {
@@ -112,7 +113,7 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
             _ => response.drag_delta(),
         };
         ui.scroll_with_delta_animation(delta, ScrollAnimation::none());
-        if !response.dragged_by(egui::PointerButton::Primary) {
+        if !response.dragged_primary() {
             g.panning = false;
             if still < REST {
                 g.fling = speed;

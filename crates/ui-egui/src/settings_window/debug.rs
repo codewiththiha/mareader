@@ -3,6 +3,7 @@
 //! Debug builds only, unlocked by `--debug-animation`. Edits drive the real
 //! menus at once; copy a family's values to paste them back into a preset.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2};
 use mareader_choreo::{Arrival, Ease, Exit, Fade, Reverse};
 
@@ -248,7 +249,7 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     painter.circle_filled(h1, 6.0, t.accent);
     painter.circle_filled(h2, 6.0, t.accent);
     let drag = |resp: &egui::Response, x: &mut f32, y: &mut f32| {
-        if resp.dragged_by(egui::PointerButton::Primary)
+        if resp.dragged_primary()
             && let Some(p) = resp.interact_pointer_pos()
         {
             *x = ((p.x - rect.left()) / side).clamp(0.0, 1.0);
@@ -267,7 +268,7 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     );
     drag(&r1, x1, y1);
     drag(&r2, x2, y2);
-    if r1.dragged_by(egui::PointerButton::Primary) || r2.dragged_by(egui::PointerButton::Primary) {
+    if r1.dragged_primary() || r2.dragged_primary() {
         ui.ctx().request_repaint();
     }
     note(ui, "Drag the handles to shape the curve.");

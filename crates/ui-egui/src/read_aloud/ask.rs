@@ -1,5 +1,6 @@
 //! The question reading asks at a part it may pass over, as a table.
 
+use crate::shared::drag_gate::DragGate;
 use std::sync::Arc;
 
 use egui::{
@@ -168,7 +169,7 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     let down = engine::follow_bool(
         &ctx,
         r.id.with("down"),
-        r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()),
+        r.pointer_down_primary(),
         quick,
     );
     if r.hovered() {

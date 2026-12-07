@@ -1,5 +1,6 @@
 //! Chrome, header bar, and resize handles for the Dictionary window.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Align, Context, CursorIcon, Id, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2,
     vec2,
@@ -119,7 +120,7 @@ fn paint_header_bar(
     out: &mut Commands,
 ) -> (bool, bool) {
     let grab = ui.interact(head, Id::new("dict-window-head"), Sense::click_and_drag());
-    if grab.dragged_by(egui::PointerButton::Primary) {
+    if grab.dragged_primary() {
         *rect = rect.translate(grab.drag_delta());
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     }
@@ -145,8 +146,8 @@ fn paint_header_bar(
         header(ui, head, morph.fold > 0.5, &named, t, out);
     });
     (
-        grab.dragged_by(egui::PointerButton::Primary),
-        grab.drag_stopped_by(egui::PointerButton::Primary),
+        grab.dragged_primary(),
+        grab.drag_stopped_primary(),
     )
 }
 

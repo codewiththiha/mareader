@@ -1,5 +1,6 @@
 //! Shared resize edges and cursors for frameless viewports and floating cards.
 
+use crate::shared::drag_gate::DragGate;
 use egui::viewport::ResizeDirection;
 use egui::{Context, CursorIcon, Id, Rect, Sense, Ui, Vec2, ViewportCommand, pos2};
 
@@ -79,14 +80,14 @@ pub fn rect_edges(
     for (i, (dx, dy)) in SIDES.into_iter().enumerate() {
         let zone = band(bounds, grip, dx, dy);
         let resp = ui.interact(zone, Id::new((salt, i)), Sense::drag());
-        if resp.hovered() || resp.dragged_by(egui::PointerButton::Primary) {
+        if resp.hovered() || resp.dragged_primary() {
             ui.ctx().set_cursor_icon(cursor_for(dx, dy));
         }
-        if resp.dragged_by(egui::PointerButton::Primary) {
+        if resp.dragged_primary() {
             on_drag(dx, dy, resp.drag_delta());
             dragging = true;
         }
-        released |= resp.drag_stopped_by(egui::PointerButton::Primary);
+        released |= resp.drag_stopped_primary();
     }
     (released, dragging)
 }

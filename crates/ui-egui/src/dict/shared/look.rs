@@ -1,5 +1,6 @@
 //! The Dictionary's own parts: its search field, pickers, keys and cards.
 
+use crate::shared::drag_gate::DragGate;
 use super::super::Voice;
 use crate::icons::Icon;
 use crate::read_aloud::{SAY, STOP_SAYING};
@@ -66,7 +67,7 @@ pub fn say(
     let hover = r.hovered() as u8 as f32;
     let soft = t.accent_soft.lerp_to_gamma(t.accent, 0.12 * hover);
     let fill = soft.lerp_to_gamma(t.accent, how);
-    let press = if r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()) {
+    let press = if r.pointer_down_primary() {
         0.92
     } else {
         1.0

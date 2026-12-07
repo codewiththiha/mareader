@@ -1,5 +1,6 @@
 //! A book's picture opened over the window: the wheel zooms, a drag pans.
 
+use crate::shared::drag_gate::DragGate;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -194,7 +195,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
                 viewer.zoom_to(scale * by, (scale, fit), pointer);
             }
         }
-        if back.dragged_by(egui::PointerButton::Primary) {
+        if back.dragged_primary() {
             viewer.pan += back.drag_delta();
         }
         if back.double_clicked() {
@@ -236,7 +237,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
         if back.clicked() && outside {
             press = Some(Press::Close);
         }
-        if back.dragged_by(egui::PointerButton::Primary) {
+        if back.dragged_primary() {
             ctx.set_cursor_icon(CursorIcon::Grabbing);
         } else if back.hovered()
             && (extra.x > 0.0 || extra.y > 0.0)

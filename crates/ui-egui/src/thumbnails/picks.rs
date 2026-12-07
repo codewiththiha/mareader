@@ -1,5 +1,6 @@
 //! Pages picked in the thumbnail grid, and the menus that act on them.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{Align2, CornerRadius, FontId, Id, Rect, Response, RichText, Sense, Ui, pos2, vec2};
 use mareader_session::{DocId, Document};
 use mareader_settings::{CefrLevel, PageTask, Settings, WordOutput};
@@ -203,7 +204,7 @@ pub fn long_press(ui: &Ui, resp: &Response, page: usize, picks: &mut Picks) -> b
     }
     // A press that wanders is no long press.
     let held =
-        resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) && !moved;
+        resp.pointer_down_primary() && !moved;
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
@@ -358,7 +359,7 @@ fn header(ui: &mut Ui, picks: &mut Picks, t: &Tokens) {
     });
     if clear.hovered() || clear.has_focus() {
         let fill =
-            if clear.is_pointer_button_down_on() && clear.ctx.input(|i| i.pointer.primary_down()) {
+            if clear.pointer_down_primary() {
                 t.pressed
             } else {
                 t.hover
@@ -394,7 +395,7 @@ fn tile(ui: &mut Ui, icon: Icon, label: &str, width: f32, t: &Tokens) -> Respons
     let rest = t
         .paper
         .lerp_to_gamma(t.ink, if t.dark { 0.055 } else { 0.04 });
-    let fill = if r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()) {
+    let fill = if r.pointer_down_primary() {
         t.pressed
     } else if r.hovered() || r.has_focus() {
         t.hover

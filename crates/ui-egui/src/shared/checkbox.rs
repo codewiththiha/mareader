@@ -1,5 +1,6 @@
 //! Polished, theme-matched animated checkbox control.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, CursorIcon, Rect, Response, Sense, Stroke, StrokeKind, TextStyle,
     TextWrapMode, Ui, WidgetInfo, WidgetText, WidgetType, pos2, vec2,
@@ -76,7 +77,7 @@ fn paint_box(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
     let hot_t = f32::from(u8::from(enabled && resp.hovered()));
     let hot = motion::slide(ctx, resp.id.with("hot"), hot_t, HOVER_SECS);
     let press_t = f32::from(u8::from(
-        enabled && resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()),
+        enabled && resp.pointer_down_primary(),
     ));
     let press = motion::slide(ctx, resp.id.with("press"), press_t, PRESS_SECS);
     let box_rect = rect.shrink(0.8 * press);

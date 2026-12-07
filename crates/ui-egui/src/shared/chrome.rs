@@ -1,5 +1,6 @@
 //! Shared egui window captions, bar hairlines, and empty-panel placeholders.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{Color32, CornerRadius, Rect, Response, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::icons::Icon;
@@ -104,7 +105,7 @@ fn caption_colours(
     resp: &Response,
     t: &Tokens,
 ) -> (Color32, Color32) {
-    let down = resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down());
+    let down = resp.pointer_down_primary();
     let hot = resp.hovered() || down;
     match (style, close) {
         (CaptionStyle::Windows, true) if hot => {

@@ -1,5 +1,6 @@
 //! Scratch-built 2D colour wheel and rotary dials for the Dial deck popover.
 
+use crate::shared::drag_gate::DragGate;
 use std::ops::RangeInclusive;
 
 use egui::{
@@ -136,12 +137,12 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
     if resp.double_clicked() && a.tint_strength != 0 {
         a.tint_strength = 0;
         changed = true;
-    } else if (resp.dragged_by(egui::PointerButton::Primary) || resp.clicked())
+    } else if (resp.dragged_primary() || resp.clicked())
         && let Some(p) = resp.interact_pointer_pos()
     {
         let delta = p - c;
         let outside_ring =
-            !resp.dragged_by(egui::PointerButton::Primary) && delta.length() > R_RING_OUT + 2.0;
+            !resp.dragged_primary() && delta.length() > R_RING_OUT + 2.0;
         if !outside_ring {
             let (hue, strength) = pointer_to_tint(delta, a.tint_hue);
             if (hue, strength) != (a.tint_hue, a.tint_strength) {
@@ -211,7 +212,7 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
         painter,
         c,
         a,
-        resp.hovered() || resp.dragged_by(egui::PointerButton::Primary),
+        resp.hovered() || resp.dragged_primary(),
         &t,
     );
     changed
@@ -486,11 +487,11 @@ fn interact_and_paint_dial(
                 changed = true;
             }
             ui.data_mut(|d| d.remove::<f32>(drag_mem));
-        } else if resp.drag_started_by(egui::PointerButton::Primary) {
+        } else if resp.drag_started_primary() {
             ui.data_mut(|d| d.insert_temp(drag_mem, *value));
         }
 
-        if resp.dragged_by(egui::PointerButton::Primary) {
+        if resp.dragged_primary() {
             let delta = resp.drag_delta();
             let travel = (-delta.y + delta.x * 0.5) / DRAG_TRAVEL_PX;
             let raw = ui.data(|d| d.get_temp::<f32>(drag_mem)).unwrap_or(*value);
@@ -501,11 +502,11 @@ fn interact_and_paint_dial(
                 *value = snapped;
                 changed = true;
             }
-        } else if resp.drag_stopped_by(egui::PointerButton::Primary) {
+        } else if resp.drag_stopped_primary() {
             ui.data_mut(|d| d.remove::<f32>(drag_mem));
         }
 
-        if resp.hovered() || resp.dragged_by(egui::PointerButton::Primary) {
+        if resp.hovered() || resp.dragged_primary() {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
         }
         if resp.hovered() {
@@ -599,7 +600,7 @@ fn paint_dial_face(
         }
     }
 
-    let hot = enabled && (resp.hovered() || resp.dragged_by(egui::PointerButton::Primary));
+    let hot = enabled && (resp.hovered() || resp.dragged_primary());
     if enabled {
         painter.circle_filled(c + vec2(0.0, 1.0), r_cap, Color32::from_black_alpha(26));
     }
@@ -613,7 +614,7 @@ fn paint_dial_face(
             (false, false) => 0.02,
         },
     );
-    let cap_border = if resp.dragged_by(egui::PointerButton::Primary) || resp.has_focus() {
+    let cap_border = if resp.dragged_primary() || resp.has_focus() {
         Stroke::new(1.2, t.accent)
     } else if hot {
         Stroke::new(1.0, blend(t.line, t.ink, 0.22))

@@ -1,5 +1,6 @@
 //! Link cards and rows: pointers that light what they point at.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use mareader_library::{Link, LinkTo};
 
@@ -55,7 +56,7 @@ fn hit(ui: &mut Ui, rect: Rect, link: &Link, cx: &mut Cx<'_>) -> egui::Response 
         cx.out
             .push(Sent::Engine(Command::Library(Action::Reveal(target(link)))));
     }
-    if resp.drag_started_by(egui::PointerButton::Primary) {
+    if resp.drag_started_primary() {
         lift(&resp, pick, cx);
     }
     crate::shared::context_menu(&resp, |ui| match picked {

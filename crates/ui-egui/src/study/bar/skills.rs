@@ -1,5 +1,6 @@
 //! Text-only skill rows in the selection menu.
 
+use crate::shared::drag_gate::DragGate;
 use egui::{Align2, CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use mareader_settings::{PageTask, Skill};
 
@@ -58,7 +59,7 @@ fn row(ui: &mut Ui, label: &str, arrow: bool) -> Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    if response.is_pointer_button_down_on() && response.ctx.input(|i| i.pointer.primary_down()) {
+    if response.pointer_down_primary() {
         ui.painter().rect_filled(rect, 6.0, t.pressed);
     } else if response.hovered() || response.has_focus() {
         ui.painter().rect_filled(rect, 6.0, t.hover);
