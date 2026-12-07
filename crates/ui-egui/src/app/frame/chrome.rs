@@ -246,8 +246,7 @@ impl MareaderApp {
     }
 
     pub(super) fn finish(&mut self, ctx: &Context, outside: bool, commands: Commands) {
-        // Extra mouse buttons fire on press, checked after the UI pass
-        // so they never interfere with Primary clicks.
+        // Extra mouse buttons fire on press, after the UI pass.
         if !egui::Popup::is_any_open(ctx) && !crate::image_viewer::is_open(ctx) {
             let (back, forward) = ctx.input(|i| {
                 (
