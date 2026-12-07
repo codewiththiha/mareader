@@ -85,19 +85,6 @@ impl MareaderApp {
         }
         self.page_word_card(ctx);
         self.ui.study_mode.keys(ctx, &self.session, &mut commands);
-        if !dialog && !egui::Popup::is_any_open(ctx) && !crate::image_viewer::is_open(ctx) {
-            let (back, forward) = ctx.input(|i| {
-                (
-                    i.pointer.button_clicked(egui::PointerButton::Extra1),
-                    i.pointer.button_clicked(egui::PointerButton::Extra2),
-                )
-            });
-            if back {
-                commands.push(Sent::Engine(Command::NavigateBack));
-            } else if forward {
-                commands.push(Sent::Engine(Command::NavigateForward));
-            }
-        }
         let read = commands.len();
         keymap::read(ctx, self.ui.platform, route, &mut commands);
         // The shortcut gives an idle open window the keys before closing it.

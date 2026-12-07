@@ -246,6 +246,28 @@ impl MareaderApp {
     }
 
     pub(super) fn finish(&mut self, ctx: &Context, outside: bool, commands: Commands) {
+        // Extra mouse buttons fire on press, checked after the UI pass
+        // so they never interfere with Primary clicks.
+        if !egui::Popup::is_any_open(ctx) && !crate::image_viewer::is_open(ctx) {
+            let (back, forward) = ctx.input(|i| {
+                (
+                    i.pointer.button_pressed(egui::PointerButton::Extra1),
+                    i.pointer.button_pressed(egui::PointerButton::Extra2),
+                )
+            });
+            let mut nav = Vec::new();
+            if back {
+                nav.push(Sent::Engine(Command::NavigateBack));
+            } else if forward {
+                nav.push(Sent::Engine(Command::NavigateForward));
+            }
+            if !nav.is_empty() {
+                for command in nav {
+                    self.apply(ctx, command);
+                }
+                ctx.request_repaint();
+            }
+        }
         // Applied after drawing, so the next frame must show the result.
         if !commands.is_empty() {
             ctx.request_repaint();
