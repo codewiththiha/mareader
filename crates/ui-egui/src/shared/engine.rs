@@ -6,7 +6,7 @@
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
-use mareader_choreo::{Ease, Effect, Follow, Frame, IntroSpec, Life, Mode};
+use mareader_choreo::{BoolFollow, Ease, Effect, Follow, Frame, IntroSpec, Life, Mode};
 
 use crate::motion;
 
@@ -183,14 +183,6 @@ struct FollowState {
     pass: u64,
 }
 
-/// A bool's rate-integrator memory, as egui's own bool envelope keeps it.
-#[derive(Clone, Copy, Default)]
-struct BoolState {
-    last: f32,
-    tick: f64,
-    seen: bool,
-}
-
 /// How a follower moves: its curve, and how it treats a new subject.
 #[derive(Clone, Copy)]
 struct Glide {
@@ -245,27 +237,11 @@ pub fn follow_bool(ctx: &Context, id: Id, target: bool, secs: f32) -> f32 {
 /// out reads as the fade in reversed.
 pub fn follow_bool_with(ctx: &Context, id: Id, target: bool, secs: f32, ease: Ease) -> f32 {
     let secs = motion::secs(ctx, secs);
-    let (start, end) = if target { (0.0, 1.0) } else { (1.0, 0.0) };
     let now = ctx.input(|i| i.time);
-    let stable_dt = ctx.input(|i| i.stable_dt);
+    let dt = ctx.input(|i| i.stable_dt);
     let value = ctx.data_mut(|d| {
-        let st = d.get_temp_mut_or_insert_with(id, BoolState::default);
-        if !st.seen {
-            st.seen = true;
-            st.last = end;
-            st.tick = now - f64::from(stable_dt);
-            end
-        } else {
-            let elapsed = ((now - st.tick) as f32).min(stable_dt);
-            let next = st.last + (end - start) * elapsed / secs;
-            st.last = if next.is_finite() {
-                next.clamp(0.0, 1.0)
-            } else {
-                end
-            };
-            st.tick = now;
-            st.last
-        }
+        d.get_temp_mut_or_insert_with(id, BoolFollow::default)
+            .step(target, now, dt, secs)
     });
     if 0.0 < value && value < 1.0 {
         ctx.request_repaint();

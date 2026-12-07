@@ -146,6 +146,47 @@ impl<const N: usize> Follow<N> {
     }
 }
 
+/// A bool's rate envelope, as egui's `animate_bool_with_time` keeps it.
+///
+/// First sight settles at the end; after that the value steps toward the
+/// target at a steady rate, each step capped to one frame's worth of time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BoolFollow {
+    last: f32,
+    tick: f64,
+    seen: bool,
+}
+
+impl BoolFollow {
+    /// The raw `0..=1` value at `now`, stepping toward `target` over `secs`.
+    ///
+    /// `dt` caps one step so a long gap never jumps the whole way; a
+    /// non-positive `secs` lands at the target at once.
+    pub fn step(&mut self, target: bool, now: f64, dt: f32, secs: f32) -> f32 {
+        let (start, end) = if target { (0.0, 1.0) } else { (1.0, 0.0) };
+        if !self.seen {
+            self.seen = true;
+            self.last = end;
+            self.tick = now - f64::from(dt);
+            return end;
+        }
+        if secs <= 0.0 {
+            self.last = end;
+            self.tick = now;
+            return end;
+        }
+        let elapsed = ((now - self.tick) as f32).min(dt);
+        let next = self.last + (end - start) * elapsed / secs;
+        self.last = if next.is_finite() {
+            next.clamp(0.0, 1.0)
+        } else {
+            end
+        };
+        self.tick = now;
+        self.last
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,5 +292,49 @@ mod tests {
         let (value, moving) = follow.sample(0.5);
         assert_eq!(value, [5.0]);
         assert!(moving, "the move is still running even so");
+    }
+
+    #[test]
+    fn a_bool_follower_settles_at_first_sight() {
+        let mut b = BoolFollow::default();
+        assert_eq!(b.step(true, 0.0, 1.0 / 60.0, 0.2), 1.0);
+    }
+
+    #[test]
+    fn a_bool_follower_steps_on_the_toggle_frame() {
+        let mut b = BoolFollow::default();
+        b.step(false, 0.0, 1.0 / 60.0, 0.2);
+        let v = b.step(true, 1.0 / 60.0, 1.0 / 60.0, 0.2);
+        assert!(v > 0.0 && v < 1.0, "it moves at once: {v}");
+    }
+
+    #[test]
+    fn a_bool_follower_reaches_the_target_over_time() {
+        let mut b = BoolFollow::default();
+        b.step(false, 0.0, 1.0 / 60.0, 0.2);
+        let mut v = 0.0;
+        for i in 1..=30 {
+            v = b.step(true, f64::from(i) / 60.0, 1.0 / 60.0, 0.2);
+        }
+        assert_eq!(v, 1.0);
+    }
+
+    #[test]
+    fn a_bool_follower_retargets_from_where_it_is() {
+        let mut b = BoolFollow::default();
+        b.step(false, 0.0, 1.0 / 60.0, 0.2);
+        let up = b.step(true, 0.1, 1.0 / 60.0, 0.2);
+        let down = b.step(false, 0.1 + 1.0 / 60.0, 1.0 / 60.0, 0.2);
+        assert!(
+            down < up,
+            "it turns back from the live value: {up} -> {down}"
+        );
+    }
+
+    #[test]
+    fn a_bool_follower_with_no_time_lands_at_once() {
+        let mut b = BoolFollow::default();
+        b.step(false, 0.0, 1.0 / 60.0, 0.2);
+        assert_eq!(b.step(true, 0.1, 1.0 / 60.0, 0.0), 1.0);
     }
 }

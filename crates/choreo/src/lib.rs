@@ -39,7 +39,7 @@ pub use curves::{
 };
 pub use ease::Ease;
 pub use effect::{DEFAULT_EASE, Effect};
-pub use follow::{Follow, Mode};
+pub use follow::{BoolFollow, Follow, Mode};
 pub use frame::{Frame, Mask};
 pub use geometry::{Box2, Direction, Quad};
 pub use idle::{DriftSpec, Idle, drift};

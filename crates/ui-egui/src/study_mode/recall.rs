@@ -9,7 +9,7 @@ use egui::{
     Color32, Context, CornerRadius, FontId, Id, Key, Margin, Modifiers, Rect, RichText, Sense,
     Shadow, Stroke, StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
 };
-use mareader_choreo::{IntroSpec, intro_frame};
+use mareader_choreo::{Ease, reveal};
 use mareader_engine::study_mode::{Action, Ask, Recalling};
 use mareader_study::mode::{MAX_TRIES, Outcome, Phase, Verdict};
 use mareader_workspace::PaneId;
@@ -40,6 +40,8 @@ const WIDTH: f32 = 324.0;
 const SATELLITE_GAP: f32 = 7.0;
 /// How long the recall takes to fade out when it is dismissed.
 const CLOSING_SECS: f32 = 0.24;
+/// How long the input takes to fade in, a calm reveal rather than a spring.
+const INPUT_ENTER: f32 = 0.18;
 /// How far the satellites lag the input on their way out.
 const SATELLITE_LAG: f32 = 0.3;
 
@@ -93,14 +95,14 @@ struct Motion {
 }
 
 impl Motion {
-    /// The motion of the surface at `now`.
-    fn of(recalling: &Recalling, opened: f64, now: f64) -> Self {
-        let elapsed = (now - opened).max(0.0) as f32;
-        let (entrance, _) = intro_frame(elapsed, 0, IntroSpec::SATELLITE);
+    /// The motion at `now`; the entrance is held once the exit begins.
+    fn of(recalling: &Recalling, opened: f64, now: f64, enter: f32) -> Self {
+        let held = recalling.closing_start().unwrap_or(now);
+        let entrance = reveal(held - opened, enter, Ease::Out);
         let closing = recalling.closing_progress(now);
         let satellites = ((closing - SATELLITE_LAG) / (1.0 - SATELLITE_LAG)).clamp(0.0, 1.0);
         Self {
-            input: entrance.opacity.clamp(0.0, 1.0) * (1.0 - closing),
+            input: entrance.clamp(0.0, 1.0) * (1.0 - closing),
             satellites: 1.0 - satellites,
             leaving: recalling.closing(),
         }
@@ -120,12 +122,12 @@ pub fn show(
     let pane = recalling.pane;
 
     let ring_at = crate::focus_ring::ring_rect(at);
-    if clicked_outside(ctx, draft.last_rect, ring_at)
+    // Keep drawing on the dismiss pass so the open clock never resets.
+    if !recalling.closing()
+        && clicked_outside(ctx, draft.last_rect, ring_at)
         && dismissible_on_outside(recalling.recall.phase)
     {
         send(out, recall(pane, close(ctx)));
-        draft.last_rect = None;
-        return;
     }
 
     let id = Id::new(("study-recall", pane));
@@ -141,7 +143,12 @@ pub fn show(
     };
     let opened = Bubble::opened_at(ctx, id).unwrap_or(now);
     let gap = crate::focus_ring::RING_GAP;
-    let motion = Motion::of(recalling, opened, now);
+    let motion = Motion::of(
+        recalling,
+        opened,
+        now,
+        crate::motion::secs(ctx, INPUT_ENTER),
+    );
     ctx.data_mut(|d| {
         d.insert_temp(Id::new(("study-recall-alpha", pane)), motion.input);
         d.insert_temp(
