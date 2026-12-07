@@ -9,6 +9,7 @@ use egui::{
     Color32, Context, CornerRadius, FontId, Id, Key, Margin, Modifiers, Rect, RichText, Sense,
     Shadow, Stroke, StrokeKind, TextFormat, Ui, Vec2, pos2, vec2,
 };
+use mareader_choreo::{IntroSpec, intro_frame};
 use mareader_engine::study_mode::{Action, Ask, Recalling};
 use mareader_study::mode::{MAX_TRIES, Outcome, Phase, Verdict};
 use mareader_workspace::PaneId;
@@ -37,6 +38,10 @@ pub const HINT: &str = "Meaning, in any language…";
 
 const WIDTH: f32 = 324.0;
 const SATELLITE_GAP: f32 = 7.0;
+/// How long the recall takes to fade out when it is dismissed.
+const CLOSING_SECS: f32 = 0.24;
+/// How far the satellites lag the input on their way out.
+const SATELLITE_LAG: f32 = 0.3;
 
 #[derive(Clone)]
 struct MissBanner {
@@ -76,6 +81,32 @@ impl Draft {
     }
 }
 
+/// How the recall surface is moving: its entrance, and its leaving.
+#[derive(Clone, Copy, Debug)]
+struct Motion {
+    /// How solid the input paints, `0..=1`.
+    input: f32,
+    /// How solid the satellites paint, `0..=1`.
+    satellites: f32,
+    /// Whether the recall is on its way out.
+    leaving: bool,
+}
+
+impl Motion {
+    /// The motion of the surface at `now`.
+    fn of(recalling: &Recalling, opened: f64, now: f64) -> Self {
+        let elapsed = (now - opened).max(0.0) as f32;
+        let (entrance, _) = intro_frame(elapsed, 0, IntroSpec::SATELLITE);
+        let closing = recalling.closing_progress(now);
+        let satellites = ((closing - SATELLITE_LAG) / (1.0 - SATELLITE_LAG)).clamp(0.0, 1.0);
+        Self {
+            input: entrance.opacity.clamp(0.0, 1.0) * (1.0 - closing),
+            satellites: 1.0 - satellites,
+            leaving: recalling.closing(),
+        }
+    }
+}
+
 /// Anchors the minimalist recall input and satellites beside `at` in `room`.
 pub fn show(
     ctx: &Context,
@@ -92,7 +123,7 @@ pub fn show(
     if clicked_outside(ctx, draft.last_rect, ring_at)
         && dismissible_on_outside(recalling.recall.phase)
     {
-        send(out, recall(pane, Ask::Close));
+        send(out, recall(pane, close(ctx)));
         draft.last_rect = None;
         return;
     }
@@ -110,29 +141,37 @@ pub fn show(
     };
     let opened = Bubble::opened_at(ctx, id).unwrap_or(now);
     let gap = crate::focus_ring::RING_GAP;
+    let motion = Motion::of(recalling, opened, now);
+    ctx.data_mut(|d| {
+        d.insert_temp(Id::new(("study-recall-alpha", pane)), motion.input);
+        d.insert_temp(
+            Id::new(("study-recall-satellites", pane)),
+            motion.satellites,
+        );
+    });
     let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;
         match side {
             Side::Above => {
                 // Satellites ride above feedback so input hugs the word.
-                satellite_bar(ui, id, recalling, draft, opened, false, &t, out);
-                animated_miss_banner(ui, id, recalling, draft, true, &t);
+                satellite_bar(ui, id, recalling, draft, opened, false, &motion, &t, out);
+                animated_miss_banner(ui, id, recalling, draft, true, &motion, &t);
                 ui.add_space(SATELLITE_GAP);
-                main_surface(ui, recalling, draft, cap, &t, out);
+                main_surface(ui, recalling, draft, cap, &motion, &t, out);
             }
             Side::Below => {
                 // Input hugs the word on top; feedback sits before satellites.
-                main_surface(ui, recalling, draft, cap, &t, out);
+                main_surface(ui, recalling, draft, cap, &motion, &t, out);
                 ui.add_space(SATELLITE_GAP);
-                animated_miss_banner(ui, id, recalling, draft, false, &t);
-                satellite_bar(ui, id, recalling, draft, opened, true, &t, out);
+                animated_miss_banner(ui, id, recalling, draft, false, &motion, &t);
+                satellite_bar(ui, id, recalling, draft, opened, true, &motion, &t, out);
             }
         }
     });
     draft.last_rect = Some(rect);
 
     if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-        send(out, recall(pane, Ask::Close));
+        send(out, recall(pane, close(ctx)));
     }
 }
 
@@ -156,6 +195,25 @@ fn recall(pane: PaneId, ask: Ask) -> Action {
     Action::Recall { pane, ask }
 }
 
+/// How solid the recall painted its input in the latest pass, for tests.
+pub fn painted_alpha(ctx: &Context, pane: PaneId) -> Option<f32> {
+    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-alpha", pane))))
+}
+
+/// How solid the recall painted its satellites in the latest pass.
+pub fn painted_satellites(ctx: &Context, pane: PaneId) -> Option<f32> {
+    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-satellites", pane))))
+}
+
+/// The ask that closes the recall, with the closing the motion allows.
+///
+/// With motion off there is no closing: the recall goes at once.
+fn close(ctx: &Context) -> Ask {
+    Ask::Close {
+        secs: f64::from(crate::motion::secs(ctx, CLOSING_SECS)),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn satellite_bar(
     ui: &mut Ui,
@@ -164,6 +222,7 @@ fn satellite_bar(
     draft: &Draft,
     opened: f64,
     outward_down: bool,
+    motion: &Motion,
     t: &Tokens,
     out: &mut Commands,
 ) {
@@ -186,6 +245,7 @@ fn satellite_bar(
         opened,
         pos_opened: draft.pos_seen_at.unwrap_or(opened),
         outward_down,
+        exit: motion.satellites,
     };
     if satellites::show(ui, &sat, t) {
         send(out, recall(recalling.pane, Ask::Reveal));
@@ -199,6 +259,7 @@ fn animated_miss_banner(
     recalling: &Recalling,
     draft: &mut Draft,
     above_input: bool,
+    motion: &Motion,
     t: &Tokens,
 ) {
     let raw_miss = recalling.recall.phase == Phase::Result && recalling.recall.can_try();
@@ -225,7 +286,7 @@ fn animated_miss_banner(
         ui,
         id,
         &miss,
-        presence,
+        presence * motion.input,
         (above_input, active),
         recalling.recall.attempts,
         draft,
@@ -345,12 +406,15 @@ fn main_surface(
     recalling: &Recalling,
     draft: &mut Draft,
     cap: f32,
+    motion: &Motion,
     t: &Tokens,
     out: &mut Commands,
 ) {
     match recalling.recall.phase {
-        Phase::Input | Phase::Judging => input_box(ui, recalling, draft, cap, out),
-        Phase::Result if recalling.recall.can_try() => input_box(ui, recalling, draft, cap, out),
+        Phase::Input | Phase::Judging => input_box(ui, recalling, draft, cap, motion, out),
+        Phase::Result if recalling.recall.can_try() => {
+            input_box(ui, recalling, draft, cap, motion, out)
+        }
         Phase::Result => {
             // Zero hearts left: auto-reveal and morph into the meaning card.
             send(out, recall(recalling.pane, Ask::Reveal));
@@ -362,7 +426,14 @@ fn main_surface(
     }
 }
 
-fn input_box(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, cap: f32, out: &mut Commands) {
+fn input_box(
+    ui: &mut Ui,
+    recalling: &Recalling,
+    draft: &mut Draft,
+    cap: f32,
+    motion: &Motion,
+    out: &mut Commands,
+) {
     let pane = recalling.pane;
     let judging = recalling.recall.phase == Phase::Judging;
     let ready = !draft.text.trim().is_empty();
@@ -374,9 +445,11 @@ fn input_box(ui: &mut Ui, recalling: &Recalling, draft: &mut Draft, cap: f32, ou
         .enter_sends(true)
         .busy(judging)
         .max_height(max_h)
+        .alpha(motion.input)
+        .inert(motion.leaving)
         .show(ui);
 
-    if !judging {
+    if !judging && !motion.leaving {
         let tries = recalling.recall.attempts;
         if draft.focused != Some(tries) {
             if draft.focused.replace(tries).is_some() {
@@ -488,7 +561,7 @@ fn failed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
         ui.label(RichText::new(kept).size(t.text_small).color(t.muted));
         ui.horizontal(|ui| {
             if ui.button(CANCEL).clicked() {
-                send(out, recall(pane, Ask::Close));
+                send(out, recall(pane, close(ui.ctx())));
             }
             let retry = shared::primary_button(ui, Some(Icon::Rescan), RETRY, t.accent, t);
             if ui.add(retry).clicked() {

@@ -27,7 +27,7 @@ pub use backs::{Backs, Shown, Writer};
 pub use deck_job::{Built, DeckJob, Doing, Tags};
 pub use known::Known;
 pub use open::Rest;
-pub use recalling::{Ask, Recalling, Word};
+pub use recalling::{Ask, Pending, Recalling, Word};
 pub use run::{Ahead, DeckState, Open, Prior, Run, Setup};
 pub use stand::{Stand, Stands};
 

@@ -9,6 +9,7 @@ pub mod chrome;
 pub mod control;
 pub mod crossfade;
 pub mod dropdown;
+pub mod engine;
 pub mod feedback;
 pub mod floating_label;
 pub mod fold;

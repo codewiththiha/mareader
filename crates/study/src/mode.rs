@@ -23,7 +23,7 @@ pub use cards::{
 pub use deck::{Allowance, Card, Deck, Location, MOST_CARDS, Sighting, also_as, build};
 pub use judge::{Attempt, Judge, JudgeJob, Judged, Judgement, practice_verdict};
 pub use keys::{Key, bases, lemma, proper};
-pub use recall::{Done, MAX_TRIES, Outcome, Phase, Recall, Verdict};
+pub use recall::{Done, MAX_TRIES, Outcome, Phase, Recall, Standing, Verdict};
 
 /// The two ways to study while reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

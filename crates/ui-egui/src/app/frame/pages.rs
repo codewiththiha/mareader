@@ -346,6 +346,7 @@ impl MareaderApp {
                 let active_recall = session
                     .study_mode()
                     .recalling(id)
+                    .filter(|r| !r.closing())
                     .map(|r| (r.word.page, r.word.chars.start));
                 let focus = crate::focus_ring::step_pane(
                     ctx,

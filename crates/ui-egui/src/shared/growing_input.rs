@@ -39,6 +39,8 @@ pub struct GrowingInput<'a> {
     enter_sends: bool,
     busy: bool,
     max_height: f32,
+    alpha: f32,
+    inert: bool,
 }
 
 /// Starts a shared minimalist [`GrowingInput`].
@@ -53,6 +55,8 @@ pub fn growing_input<'a>(text: &'a mut String, id: Id) -> GrowingInput<'a> {
         enter_sends: false,
         busy: false,
         max_height: 220.0,
+        alpha: 1.0,
+        inert: false,
     }
 }
 
@@ -94,6 +98,18 @@ impl<'a> GrowingInput<'a> {
         self
     }
 
+    /// How solid the input paints, `0..=1`.
+    pub fn alpha(mut self, alpha: f32) -> Self {
+        self.alpha = alpha.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Takes no answer and asks for no focus.
+    pub fn inert(mut self, inert: bool) -> Self {
+        self.inert = inert;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> GrowingOutput {
         let t = Tokens::get(ui.ctx());
         let ctx = ui.ctx().clone();
@@ -102,7 +118,8 @@ impl<'a> GrowingInput<'a> {
         let font = FontId::proportional(t.text);
 
         let focused_before = ui.memory(|m| m.has_focus(self.id));
-        let key_sent = !self.busy && consume_submit_key(ui, focused_before, self.enter_sends);
+        let key_sent =
+            !self.busy && !self.inert && consume_submit_key(ui, focused_before, self.enter_sends);
 
         let target_h = measure_box_height(ui, self.text, self.hint, &font, text_w, self.max_height);
         let anim_h = choreo::grow(&ctx, self.id.with("grow-h"), target_h, GROW_SECS);
@@ -111,15 +128,17 @@ impl<'a> GrowingInput<'a> {
         let focused = ui.memory(|m| m.has_focus(self.id));
         let hovered = shell.hovered() || ui.rect_contains_pointer(rect);
         let lit = focus_factor(&ctx, self.id, focused);
-        paint_minimal_box(ui, rect, (lit, hovered && !focused), &t);
+        paint_minimal_box(ui, rect, (lit, hovered && !focused), &t, self.alpha);
 
         let inner = Rect::from_min_max(
             pos2(rect.left() + PAD_LEFT, rect.top() + PAD_Y),
             pos2(rect.right() - PAD_RIGHT, rect.bottom() - PAD_Y),
         );
-        let flags = (self.enter_sends, self.busy);
-        let response = show_editor(ui, self.id, self.text, self.hint, &font, inner, flags, &t);
-        if shell.clicked() && !response.has_focus() {
+        let flags = (self.enter_sends, self.busy, self.inert);
+        let response = show_editor(
+            ui, self.id, self.text, self.hint, &font, inner, flags, &t, self.alpha,
+        );
+        if shell.clicked() && !response.has_focus() && !self.inert {
             response.request_focus();
         }
         let clicked = paint_send_overlay(
@@ -129,6 +148,7 @@ impl<'a> GrowingInput<'a> {
             (self.send_label, self.send_shortcut),
             (self.send_enabled && !self.busy, self.busy),
             &t,
+            self.alpha,
         );
         let submitted = (key_sent || clicked) && self.send_enabled && !self.busy;
         GrowingOutput {
@@ -211,14 +231,14 @@ fn focus_factor(ctx: &egui::Context, id: Id, focused: bool) -> f32 {
     crate::motion::ease_out(raw)
 }
 
-fn paint_minimal_box(ui: &Ui, rect: Rect, (lit, hov): (f32, bool), t: &Tokens) {
+fn paint_minimal_box(ui: &Ui, rect: Rect, (lit, hov): (f32, bool), t: &Tokens, alpha: f32) {
     let painter = ui.painter();
     let radius = CornerRadius::same(CORNER);
     let shade = Shadow {
         offset: [0, 5],
         blur: 16,
         spread: 0,
-        color: t.shadow.gamma_multiply(0.72),
+        color: t.shadow.gamma_multiply(0.72 * alpha),
     };
     painter.add(shade.as_shape(rect, radius));
     if lit > 0.01 {
@@ -226,7 +246,7 @@ fn paint_minimal_box(ui: &Ui, rect: Rect, (lit, hov): (f32, bool), t: &Tokens) {
         painter.rect_filled(
             rect.expand(2.5),
             halo_r,
-            t.accent.gamma_multiply(0.11 * lit),
+            t.accent.gamma_multiply(0.11 * lit * alpha),
         );
     }
     let hover_edge = t.line.lerp_to_gamma(t.muted, if hov { 0.4 } else { 0.0 });
@@ -234,8 +254,8 @@ fn paint_minimal_box(ui: &Ui, rect: Rect, (lit, hov): (f32, bool), t: &Tokens) {
     painter.rect(
         rect,
         radius,
-        t.paper,
-        Stroke::new(1.0, border),
+        t.paper.gamma_multiply(alpha),
+        Stroke::new(1.0, border.gamma_multiply(alpha)),
         StrokeKind::Inside,
     );
 }
@@ -248,8 +268,9 @@ fn show_editor(
     hint: &str,
     font: &FontId,
     inner: Rect,
-    (enter_sends, busy): (bool, bool),
+    (enter_sends, busy, inert): (bool, bool, bool),
     t: &Tokens,
+    alpha: f32,
 ) -> Response {
     let mut child = ui.new_child(
         UiBuilder::new()
@@ -261,12 +282,12 @@ fn show_editor(
         .max_height(inner.height().max(18.0))
         .auto_shrink([false, false])
         .show(&mut child, |ui| {
-            let hint_text = RichText::new(hint).color(t.muted.gamma_multiply(0.72));
+            let hint_text = RichText::new(hint).color(t.muted.gamma_multiply(0.72 * alpha));
             let mut edit = TextEdit::multiline(text)
                 .id(id)
                 .hint_text(hint_text)
                 .font(font.clone())
-                .text_color(t.ink)
+                .text_color(t.ink.gamma_multiply(alpha))
                 .desired_rows(1)
                 .desired_width(inner.width())
                 .lock_focus(true)
@@ -275,7 +296,7 @@ fn show_editor(
             if enter_sends {
                 edit = edit.return_key(Some(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter)));
             }
-            ui.add_enabled(!busy, edit)
+            ui.add_enabled(!busy && !inert, edit)
         })
         .inner
 }
@@ -288,6 +309,7 @@ fn paint_send_overlay(
     (label, shortcut): (&str, Option<&str>),
     (enabled, busy): (bool, bool),
     t: &Tokens,
+    alpha: f32,
 ) -> bool {
     let centre = pos2(rect.right() - 19.0, rect.bottom() - 19.0);
     let spot = Rect::from_center_size(centre, Vec2::splat(SEND_HIT));
@@ -297,7 +319,11 @@ fn paint_send_overlay(
                 .max_rect(spot)
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
-        child.add(egui::Spinner::new().size(13.0).color(t.accent));
+        child.add(
+            egui::Spinner::new()
+                .size(13.0)
+                .color(t.accent.gamma_multiply(alpha)),
+        );
         return false;
     }
     let sense = if enabled {
@@ -318,7 +344,8 @@ fn paint_send_overlay(
         t.accent
     } else {
         t.ink.gamma_multiply(0.74)
-    };
+    }
+    .gamma_multiply(alpha);
     paint_arrow_right(ui.painter(), centre + vec2(1.5 * nudge, 0.0), 14.0, color);
     if hot {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

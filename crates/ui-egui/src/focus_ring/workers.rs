@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::{OnceLock, mpsc};
 
 use egui::{Context, Pos2, Rect, pos2};
-use mareader_appearance::choreo::span_prefix_share;
+use mareader_choreo::span_prefix_share;
 
 use crate::glow::outline::{self, Cache};
 

@@ -259,10 +259,31 @@ impl Session {
             return false;
         }
         let mut changed = self.tick_study_recall();
+        changed |= self.tick_study_closing(now);
         for pane in self.study_mode.panes() {
             changed |= self.tick_study_pane(pane, now);
         }
         changed || self.study_mode.busy()
+    }
+
+    /// Keeps a dismissed recall on screen until its closing has run out.
+    ///
+    /// The recall asks for frames while it fades, so the outro is seen.
+    fn tick_study_closing(&mut self, now: f64) -> bool {
+        let Some(pane) = self.study_mode.recalling_pane() else {
+            return false;
+        };
+        let Some(recalling) = self.study_mode.recalling(pane) else {
+            return false;
+        };
+        if !recalling.closing() {
+            return false;
+        }
+        if recalling.closing_settled(now) {
+            self.study_recall_settle(pane);
+            return true;
+        }
+        true
     }
 
     fn tick_study_pane(&mut self, pane: PaneId, now: f64) -> bool {

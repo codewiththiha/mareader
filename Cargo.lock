@@ -3648,6 +3648,7 @@ dependencies = [
 name = "mareader-appearance"
 version = "0.0.7"
 dependencies = [
+ "mareader-choreo",
  "serde",
  "serde_json",
 ]
@@ -3685,6 +3686,10 @@ dependencies = [
  "rusqlite",
  "tempfile",
 ]
+
+[[package]]
+name = "mareader-choreo"
+version = "0.0.7"
 
 [[package]]
 name = "mareader-cli"
@@ -3973,6 +3978,7 @@ dependencies = [
  "mareader-assist",
  "mareader-audio",
  "mareader-cefr",
+ "mareader-choreo",
  "mareader-dict",
  "mareader-engine",
  "mareader-epub",

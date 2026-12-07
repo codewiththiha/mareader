@@ -8,7 +8,7 @@ mod workers;
 use std::sync::{Arc, Mutex};
 
 use egui::{Context, Id, Rect, Ui};
-use mareader_appearance::choreo::{ring_envelope, stroke_sweep};
+use mareader_choreo::{ring_envelope, stroke_sweep};
 use mareader_library::MarkId;
 use mareader_pdf::Bounds;
 use mareader_workspace::PaneId;

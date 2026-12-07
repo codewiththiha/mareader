@@ -22,10 +22,7 @@ use super::backs::Writer;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// Opens a recall on the word at `chars` of `page`.
-    Open {
-        page: usize,
-        chars: Range<usize>,
-    },
+    Open { page: usize, chars: Range<usize> },
     /// Sends an answer to be judged.
     Answer(String),
     /// Back to the answer box after a miss, or after the judge failed.
@@ -34,7 +31,32 @@ pub enum Ask {
     Reveal,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
-    Close,
+    /// Closes it; `secs` is how long it may fade out before it goes.
+    ///
+    /// Zero closes it at once, which is what a client with motion off asks
+    /// for and what a script means by "close".
+    Close {
+        /// How long the closing may take, in seconds.
+        secs: f64,
+    },
+}
+
+/// What still has to happen when a closing recall settles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Pending {
+    /// The recall ended; it is saved as `done`.
+    Ended(Done),
+    /// The recall was abandoned; what it learned is kept.
+    Abandoned(Done),
+}
+
+impl Pending {
+    /// The outcome the recall leaves behind.
+    pub fn done(&self) -> Done {
+        match self {
+            Pending::Ended(done) | Pending::Abandoned(done) => *done,
+        }
+    }
 }
 
 /// The word a recall asks about, where the page shows it.
@@ -84,6 +106,10 @@ pub struct Recalling {
     /// The back being written, and who was asked, whose cache it goes in.
     back_job: Option<(String, Box<CardJob>)>,
     judging: Option<Box<JudgeJob>>,
+    /// When the dismissal began and how long it may take, if closing.
+    closing: Option<(f64, f64)>,
+    /// What still has to happen once the closing settles.
+    pending: Option<Pending>,
 }
 
 impl Recalling {
@@ -103,6 +129,8 @@ impl Recalling {
             looked_up: false,
             back_job: None,
             judging: None,
+            closing: None,
+            pending: None,
         };
         if let Some(writer) = writer {
             let wanted = recalling.word.wanted();
@@ -218,6 +246,52 @@ impl Recalling {
         Some(format!("Hint: a synonym starts with “{first}”."))
     }
 
+    /// Starts the closing, remembering what still has to be saved.
+    ///
+    /// The recall stays on screen while it fades out.
+    pub fn begin_close(&mut self, now: f64, pending: Pending, secs: f64) {
+        if self.closing.is_none() {
+            self.closing = Some((now, secs.max(0.0)));
+            self.pending = Some(pending);
+            self.recall.begin_close();
+        }
+    }
+
+    /// Whether the recall is on its way out.
+    pub fn closing(&self) -> bool {
+        self.recall.closing()
+    }
+
+    /// How far the closing has got, `0..=1`.
+    ///
+    /// A recall that is not closing has not begun to fade: it is at zero.
+    pub fn closing_progress(&self, now: f64) -> f32 {
+        match self.closing {
+            Some((start, secs)) => {
+                if secs <= 0.0 {
+                    return 1.0;
+                }
+                (((now - start) / secs).clamp(0.0, 1.0)) as f32
+            }
+            None => 0.0,
+        }
+    }
+
+    /// Whether the closing has run its time.
+    ///
+    /// A recall that is not closing has nothing to wait for.
+    pub fn closing_settled(&self, now: f64) -> bool {
+        match self.closing {
+            Some((start, secs)) => (now - start) >= secs,
+            None => true,
+        }
+    }
+
+    /// What still has to happen once the closing settles.
+    pub fn pending(&self) -> Option<Pending> {
+        self.pending
+    }
+
     /// How the recall ends if `outcome` is asked for now; none when it can't.
     pub fn ending(&self, outcome: Outcome) -> Option<Done> {
         let fits = match outcome {
@@ -252,6 +326,37 @@ mod tests {
             cards: Arc::new(practice),
             backs: Backs::default(),
         }
+    }
+
+    #[test]
+    fn a_dismissed_recall_fades_before_it_goes() {
+        let mut r = Recalling::new(PaneId(1), word(), None, String::new());
+        assert!(!r.closing(), "it is still open");
+        assert_eq!(r.closing_progress(0.0), 0.0, "nothing to fade yet");
+        let pending = Pending::Abandoned(r.recall.finish(Outcome::Learning));
+        r.begin_close(0.0, pending, 0.24);
+        assert!(r.closing());
+        assert_eq!(r.closing_progress(0.0), 0.0, "it starts at the beginning");
+        assert_eq!(r.closing_progress(0.12), 0.5, "it is half way");
+        assert!(!r.closing_settled(0.12));
+        assert!(r.closing_settled(0.24), "the closing is over");
+        assert_eq!(
+            r.pending().map(|p| p.done().outcome),
+            Some(Outcome::Learning)
+        );
+    }
+
+    #[test]
+    fn a_closing_that_starts_twice_keeps_the_first_time() {
+        let mut r = Recalling::new(PaneId(1), word(), None, String::new());
+        let pending = Pending::Abandoned(r.recall.finish(Outcome::Learning));
+        r.begin_close(1.0, pending, 0.24);
+        r.begin_close(5.0, pending, 0.24);
+        assert_eq!(
+            r.closing_progress(1.12),
+            0.5,
+            "the first close still counts"
+        );
     }
 
     #[test]

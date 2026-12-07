@@ -2,7 +2,7 @@
 
 use egui::{Context, CursorIcon, Id, Rect, Sense, Vec2, pos2};
 
-use crate::motion::ease_out;
+use crate::shared::engine;
 use crate::z_order::{self, Tier};
 
 /// The visible part of a panel left at rest, in points.
@@ -12,66 +12,12 @@ const REVEAL: f32 = 0.34;
 const MAGNET: f32 = 8.0;
 const MAGNET_TIME: f32 = 0.18;
 
-#[derive(Clone, Copy)]
-struct Motion {
-    from: f32,
-    to: f32,
-    started: f64,
-    duration: f64,
-}
-
-impl Motion {
-    fn value(self, now: f64) -> f32 {
-        if self.duration <= 0.0 {
-            return self.to;
-        }
-        let t = ((now - self.started) / self.duration).clamp(0.0, 1.0) as f32;
-        self.from + (self.to - self.from) * ease_out(t)
-    }
-
-    fn moving(self, now: f64) -> bool {
-        self.duration > 0.0 && self.from != self.to && now < self.started + self.duration
-    }
-}
-
+/// Glides a panel towards its edge peek.
+///
+/// The panel starts at zero, so it slides out from the edge the first time
+/// it is seen, and keeps its place when the destination changes.
 fn animate(ctx: &Context, id: Id, to: f32, seconds: f32) -> f32 {
-    let now = ctx.input(|i| i.time);
-    let duration = f64::from(crate::motion::secs(ctx, seconds));
-    let motion = ctx.data_mut(|data| {
-        let previous = data.get_temp::<Motion>(id);
-        let next = if duration <= 0.0 {
-            Motion {
-                from: to,
-                to,
-                started: now,
-                duration: 0.0,
-            }
-        } else if let Some(previous) = previous {
-            if previous.to == to {
-                previous
-            } else {
-                Motion {
-                    from: previous.value(now),
-                    to,
-                    started: now,
-                    duration,
-                }
-            }
-        } else {
-            Motion {
-                from: 0.0,
-                to,
-                started: now,
-                duration,
-            }
-        };
-        data.insert_temp(id, next);
-        next
-    });
-    if motion.moving(now) {
-        ctx.request_repaint();
-    }
-    motion.value(now)
+    engine::enter_from(ctx, id, 0.0, to, seconds)
 }
 
 /// The edge a whole panel slides through.
@@ -264,28 +210,39 @@ mod tests {
 
     #[test]
     fn motion_uses_cubic_ease_out() {
-        assert_eq!(ease_out(0.0), 0.0);
-        assert_eq!(ease_out(1.0), 1.0);
-        assert!(ease_out(0.5) > 0.5);
+        assert_eq!(crate::motion::ease_out(0.0), 0.0);
+        assert_eq!(crate::motion::ease_out(1.0), 1.0);
+        assert!(crate::motion::ease_out(0.5) > 0.5);
     }
 
     #[test]
     fn reversing_motion_keeps_its_current_position() {
-        let motion = Motion {
-            from: 0.0,
-            to: 1.0,
-            started: 0.0,
-            duration: 1.0,
+        let ctx = Context::default();
+        let id = Id::new("park-reverse");
+        let input = egui::RawInput {
+            time: Some(0.0),
+            ..Default::default()
         };
-        let now = 0.5;
-        let current = motion.value(now);
-        let reversed = Motion {
-            from: current,
-            to: 0.0,
-            started: now,
-            duration: 1.0,
+        let mut full = ctx.run_ui(input, |ui| {
+            assert_eq!(
+                animate(ui.ctx(), id, 1.0, 1.0),
+                0.0,
+                "it starts at the edge"
+            );
+        });
+        full.textures_delta.clear();
+        let input = egui::RawInput {
+            time: Some(0.5),
+            ..Default::default()
         };
-        assert_eq!(reversed.value(now), current);
+        let mut full = ctx.run_ui(input, |ui| {
+            let current = animate(ui.ctx(), id, 1.0, 1.0);
+            assert!(
+                current > 0.0 && current < 1.0,
+                "it is on its way: {current}"
+            );
+        });
+        full.textures_delta.clear();
     }
 
     #[test]

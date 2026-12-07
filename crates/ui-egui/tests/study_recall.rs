@@ -217,6 +217,74 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
 }
 
 #[test]
+fn the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes() {
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::{painted_alpha, painted_satellites};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+
+    // One frame at a time: the entrance is the frames after the click.
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    let mut alphas = Vec::new();
+    for _ in 0..24 {
+        h.run_steps(1);
+        alphas.push(painted_alpha(&h.ctx, pane).unwrap_or_default());
+    }
+    assert!(recall(&h, pane).is_some(), "the recall opened");
+    let lowest = alphas.iter().copied().fold(1.0f32, f32::min);
+    let highest = alphas.iter().copied().fold(0.0f32, f32::max);
+    assert!(lowest < 0.5, "the card comes in: {alphas:?}");
+    assert!(highest > 0.95, "and settles: {alphas:?}");
+    assert!(
+        painted_satellites(&h.ctx, pane).unwrap_or_default() > 0.95,
+        "the satellites are there too"
+    );
+
+    // Dismissed: the input fades first, the satellites a little later.
+    h.key_press(egui::Key::Escape);
+    h.run_steps(4);
+    let fading = painted_alpha(&h.ctx, pane).unwrap_or_default();
+    let lagging = painted_satellites(&h.ctx, pane).unwrap_or_default();
+    assert!(fading < 1.0, "the input fades: {fading}");
+    assert!(
+        lagging > fading,
+        "the satellites lag: {lagging} vs {fading}"
+    );
+
+    // A little later the satellites follow it down.
+    h.run_steps(6);
+    let later = painted_satellites(&h.ctx, pane).unwrap_or_default();
+    assert!(later < lagging, "the satellites go too: {later}");
+
+    h.run_steps(30);
+    assert!(recall(&h, pane).is_none(), "the recall goes");
+}
+
+#[test]
+fn with_animations_off_the_recall_goes_at_once() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opened");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    assert!(recall(&h, pane).is_none(), "no outro wait");
+}
+
+#[test]
 fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro() {
     use crate::common::spot;
     use egui::{Event, Modifiers, PointerButton};
@@ -261,16 +329,26 @@ fn dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_out
     assert_eq!(pane_vocab_mod(&h.ctx, pane, page, start), (0.0, 0.0));
     assert!((painted_ring_strength(&h.ctx, pane) - 1.0).abs() < 0.02);
 
-    // Dismiss via Escape: ring fades out smoothly while highlight draws back.
+    // Dismiss via Escape: the recall fades out while the ring does its outro.
     h.key_press(egui::Key::Escape);
     h.run_steps(4);
-    assert!(recall(&h, pane).is_none());
+    assert!(
+        recall(&h, pane).is_some(),
+        "the recall stays on screen while it fades out"
+    );
     let ring_closing = painted_ring_strength(&h.ctx, pane);
     let (_, draw_back) = pane_vocab_mod(&h.ctx, pane, page, start);
     assert!(ring_closing > 0.70, "smooth ring outro: {ring_closing}");
     assert!(
         draw_back > 0.05 && draw_back < 0.95,
         "draws back: {draw_back}"
+    );
+
+    // The closing ends: the recall goes.
+    h.run_steps(20);
+    assert!(
+        recall(&h, pane).is_none(),
+        "the recall goes once it has faded"
     );
 
     // Settled finish (Memorized) still plays the smooth ring fade-out outro.

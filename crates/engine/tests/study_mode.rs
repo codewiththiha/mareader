@@ -70,7 +70,7 @@ fn a_recall_opens_only_in_reactive_mode() {
     assert!(session.study_mode().recalling(pane).is_none());
     let close = Action::Recall {
         pane,
-        ask: Ask::Close,
+        ask: Ask::Close { secs: 0.0 },
     };
     assert!(
         !session.execute(Command::StudyMode(close), 1.0).dirty,

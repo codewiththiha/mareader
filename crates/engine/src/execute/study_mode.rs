@@ -57,7 +57,7 @@ pub(super) fn run(session: &mut Session, action: Action, now: f64) -> Done {
             say(session, Toast::info(mode::READ_BACK));
         }
         Action::Recall { pane, ask } => {
-            return match session.study_recall(pane, ask) {
+            return match session.study_recall(pane, ask, now) {
                 Ok(moved) => changed(moved),
                 Err(why) => Done::refused(why),
             };

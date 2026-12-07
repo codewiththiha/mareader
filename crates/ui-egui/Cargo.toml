@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 mareader-appearance = { workspace = true }
+# The motion engine: timelines, presets and a life for each subject.
+mareader-choreo = { workspace = true }
 # The app without a window: what outlives a frame lives there (L5).
 mareader-engine = { workspace = true }
 mareader-workspace = { workspace = true }
