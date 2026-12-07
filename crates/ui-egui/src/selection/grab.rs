@@ -48,13 +48,22 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
         let p = &i.pointer;
         let dt = i.stable_dt.min(0.1);
         let still = p.time_since_last_movement();
-        (p.any_pressed(), dt, p.velocity(), still, p.press_origin())
+        (
+            p.primary_pressed(),
+            dt,
+            p.velocity(),
+            still,
+            p.press_origin(),
+        )
     });
-    let (now, latest, down) = ui.input(|i| (i.time, i.pointer.latest_pos(), i.pointer.any_down()));
+    let (now, latest, down) =
+        ui.input(|i| (i.time, i.pointer.latest_pos(), i.pointer.primary_down()));
     let mut out = Grabbed::default();
     if pressed {
         g.fling = Vec2::ZERO;
-        let mine = response.is_pointer_button_down_on();
+        // Primary only: back/forward (Extra1/Extra2) must not start a hold.
+        let mine =
+            response.interact_pointer_pos().is_some() && ui.input(|i| i.pointer.primary_down());
         g.held = (mine && from_empty && can_lift).then_some(now);
     }
     if g.lifted {
