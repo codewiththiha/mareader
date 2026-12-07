@@ -64,6 +64,12 @@ fn main() -> Result<(), String> {
     let mut thumb_menu = None;
     let mut table_question = false;
     let mut finish = edit::Finish::default();
+    let mut film = 0usize;
+    let mut film_click = None;
+    let mut film_hover = None;
+    let mut film_cmd = None;
+    let mut film_key = None;
+    let mut film_activity = false;
     for kv in args {
         let (k, v) = kv
             .split_once('=')
@@ -336,6 +342,13 @@ fn main() -> Result<(), String> {
             | "recall" | "skill" | "page_skill" | "study_focus" => {
                 deferred.push((k.to_owned(), v.to_owned()));
             }
+            // A motion proof: dump N frames after a late trigger fires.
+            "film" => film = v.parse().map_err(|_| "film=frames")?,
+            "film_click" => film_click = Some(v.replace('_', " ")),
+            "film_hover" => film_hover = Some(v.replace('_', " ")),
+            "film_cmd" => film_cmd = Some(v.to_owned()),
+            "film_key" => film_key = Some(v.to_owned()),
+            "film_activity" => film_activity = v == "true",
             _ => app.set_option(k, v)?,
         }
     }
@@ -344,7 +357,7 @@ fn main() -> Result<(), String> {
         .with_pixels_per_point(edit::SCALE)
         .with_step_dt(1.0 / 60.0)
         .wgpu()
-        .with_max_steps(64)
+        .with_max_steps(600)
         .build_eframe(|_| app);
     harness.run_steps(4);
     if let Some(key) = ai_key {
@@ -386,7 +399,7 @@ fn main() -> Result<(), String> {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Library(action)));
-        harness.run_steps(4);
+        harness.run_steps(24);
         harness.state_mut().queue(Sent::Engine(Command::ShowSpace(
             mareader_engine::space::Room::Words,
         )));
@@ -614,9 +627,82 @@ fn main() -> Result<(), String> {
         harness.run_steps(45);
     }
     finish.press(&mut harness)?;
+    if film > 0 {
+        if let Some(spec) = &film_cmd {
+            let (key, value) = spec.split_once(':').unwrap_or((spec, "true"));
+            harness.state_mut().set_option(key, value)?;
+            harness.run_steps(1);
+        }
+        if let Some(name) = &film_key {
+            let key = egui::Key::from_name(name).ok_or(format!("no key named {name}"))?;
+            harness.key_press(key);
+            harness.run_steps(1);
+        }
+        return capture_film(
+            &mut harness,
+            &finish,
+            &out,
+            film,
+            film_click,
+            film_hover,
+            film_activity,
+        );
+    }
     let image = finish.touch(harness.render()?);
     image.save(&out).map_err(|e| e.to_string())?;
     println!("{out}");
+    Ok(())
+}
+
+/// Fires one late trigger, then dumps `film` consecutive frames as OUT-###.png.
+///
+/// The page is settled first, so the only motion in the strip is the
+/// trigger's own: the engine driving the surface, frame by frame.
+fn capture_film(
+    harness: &mut Harness<'_, MareaderApp>,
+    finish: &edit::Finish,
+    out: &str,
+    film: usize,
+    click: Option<String>,
+    hover: Option<String>,
+    activity: bool,
+) -> Result<(), String> {
+    if let Some(label) = click {
+        let node = harness
+            .query_by_label(&label)
+            .ok_or(format!("nothing named {label}"))?;
+        node.click();
+        harness.run_steps(1);
+    }
+    if let Some(label) = hover {
+        harness
+            .query_by_label(&label)
+            .ok_or(format!("nothing named {label}"))?
+            .hover();
+        harness.run_steps(1);
+    }
+    if activity {
+        use mareader_engine::page_ai::{Action, How};
+        use mareader_settings::PageTask;
+        let pane = harness.state().active_pane();
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::PageAi(Action::Run {
+                pane,
+                page: 0,
+                task: PageTask::Simplify,
+                how: How::default(),
+            })));
+        harness.run_steps(1);
+    }
+    let stem = out.trim_end_matches(".png");
+    for i in 0..film {
+        let image = finish.touch(harness.render()?);
+        let path = format!("{stem}-{i:03}.png");
+        image.save(&path).map_err(|e| e.to_string())?;
+        harness.run_steps(1);
+    }
+    println!("{out} film={film}");
     Ok(())
 }
 
