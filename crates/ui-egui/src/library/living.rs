@@ -25,6 +25,7 @@ pub(super) const OPEN_DWELL: f64 = 0.7;
 /// What can sit in a slot and move.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
+    Session(usize),
     Card(Pick),
     /// The plus card that ends the grid.
     Add,

@@ -147,14 +147,14 @@ fn the_title_centres_truncates_and_hides_for_want_of_room() {
     let centre = (l + r) / 2.0;
     assert!((centre - SIZE.x / 2.0).abs() < 2.0, "{l}..{r} off centre");
     let pinned = [("pdf", "sample:3"), ("pinned", "true")];
-    let narrow = with(&pinned, egui::vec2(380.0, 600.0));
+    let narrow = with(&pinned, egui::vec2(440.0, 600.0));
     let at = title_box(&narrow, title);
     let full = r - l;
     assert!(
         at.is_some_and(|(l, r)| r - l < full - 4.0),
         "{at:?}, full {full}"
     );
-    let tiny = with(&pinned, egui::vec2(250.0, 600.0));
+    let tiny = with(&pinned, egui::vec2(320.0, 600.0));
     assert_eq!(title_box(&tiny, title), None, "no room, no title");
     let empty = with(&[("pinned", "true")], SIZE);
     assert_eq!(title_box(&empty, title), None, "nothing open, no title");
@@ -163,7 +163,7 @@ fn the_title_centres_truncates_and_hides_for_want_of_room() {
 #[test]
 fn a_narrow_bar_folds_dictionary_into_the_menu() {
     let pinned = [("pdf", "sample:3"), ("pinned", "true")];
-    let mut h = with(&pinned, egui::vec2(380.0, 600.0));
+    let mut h = with(&pinned, egui::vec2(460.0, 600.0));
     assert!(h.query_by_label("Dictionary").is_none(), "no room for it");
     h.state_mut().queue(Sent::Ui(UiCommand::ShowViewMenu));
     h.run();

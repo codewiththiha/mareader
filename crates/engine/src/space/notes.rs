@@ -10,7 +10,8 @@ use super::Shelf;
 use crate::notes_panel::{query, reading_order};
 
 /// The chips over the notes: everything, those written in, or bookmarks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kept {
     #[default]
     All,
@@ -51,7 +52,8 @@ impl Kept {
 }
 
 /// Which notes show; the window keeps it while the page is away.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct NotesFilter {
     pub text: String,
     pub book: Option<BookId>,

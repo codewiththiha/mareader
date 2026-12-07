@@ -125,12 +125,12 @@ fn a_narrow_bar_folds_tools_into_the_menu() {
     app.set_option("platform", "windows").ok();
     app.set_option("workers", "0").ok();
     app.set_option("pdf", "sample:3").ok();
-    let mut h = sized(app, egui::vec2(600.0, 600.0));
-    h.hover_at(egui::pos2(300.0, 20.0));
+    let mut h = sized(app, egui::vec2(660.0, 600.0));
+    h.hover_at(egui::pos2(330.0, 20.0));
     h.run_steps(8);
     assert!(h.query_by_label("Search").is_some(), "room for Search");
-    h.set_size(egui::vec2(480.0, 600.0));
-    h.hover_at(egui::pos2(240.0, 20.0));
+    h.set_size(egui::vec2(520.0, 600.0));
+    h.hover_at(egui::pos2(260.0, 20.0));
     h.run_steps(8);
     assert!(h.query_by_label("Search").is_none(), "it folds");
     h.get_by_label("View & tools").click();

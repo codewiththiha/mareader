@@ -597,6 +597,35 @@ fn row_menu(
     out: &mut Commands,
 ) {
     let mut show_library = false;
+    if let Line::Book {
+        id, missing: false, ..
+    } = line
+    {
+        if shared::menu_row(ui, Icon::Book, "Open", None, false).clicked() {
+            send_and_close(
+                ui,
+                out,
+                Command::PlaceBook {
+                    book: *id,
+                    pane: None,
+                    placement: Placement::Into,
+                },
+            );
+        }
+        if shared::menu_row(ui, Icon::SplitRight, "Open in split", None, false).clicked() {
+            let split = mareader_workspace::Edge::Right;
+            send_and_close(
+                ui,
+                out,
+                Command::PlaceBook {
+                    book: *id,
+                    pane: None,
+                    placement: Placement::Edge(split),
+                },
+            );
+        }
+        shared::menu_rule(ui);
+    }
     if let Line::Shelf { id, .. } = line {
         if shared::menu_row(ui, Icon::FolderPlus, "New shelf inside", None, false).clicked() {
             let act = Action::Shelf(ShelfAction::NewIn(Some(*id)));

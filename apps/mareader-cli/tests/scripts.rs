@@ -1,4 +1,4 @@
-//! End-to-end headless tests for `mareader-cli` and its six JSONL scripts.
+//! End-to-end headless tests for `mareader-cli` and its seven JSONL scripts.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
@@ -379,4 +379,48 @@ fn script_05_import_folder_and_list_library() {
     let reloaded = run_cli(Some(&state), &["inspect"], &[]);
     let kept = reloaded["library"]["books"].as_array().expect("books");
     assert_eq!(kept.len(), 2, "persisted library lost books: {kept:?}");
+}
+
+#[test]
+fn script_07_route_history_and_recent_sessions_persist_and_restore() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let state = tmp.path().join("state");
+    let pdf_a = tmp.path().join("alpha.pdf");
+    let pdf_b = tmp.path().join("beta.pdf");
+    let pdf_c = tmp.path().join("gamma.pdf");
+    write_sample_pdf(&pdf_a, 6);
+    write_sample_pdf(&pdf_b, 8);
+    write_sample_pdf(&pdf_c, 5);
+
+    let path = script("07-route-history-sessions.jsonl");
+    let out = run_cli(
+        Some(&state),
+        &["run", path.to_str().expect("utf8")],
+        &[("PDF_A", &pdf_a), ("PDF_B", &pdf_b), ("PDF_C", &pdf_c)],
+    );
+    assert_eq!(out["steps"], 7);
+    assert_eq!(out["state"]["route"], "reader");
+    assert_eq!(out["state"]["can_go_back"], true);
+    let panes = out["state"]["panes"].as_array().expect("panes");
+    assert_eq!(panes.len(), 2, "restored 2-pane session: {panes:?}");
+    assert_eq!(panes[0]["page"], 2);
+    assert_eq!(panes[1]["page"], 4);
+
+    let recents = out["state"]["recent_sessions"]
+        .as_array()
+        .expect("recent_sessions");
+    assert!(
+        recents.iter().any(|r| r["pane_count"] == 2),
+        "2-pane session recorded: {recents:?}"
+    );
+
+    let reloaded = run_cli(Some(&state), &["inspect"], &[]);
+    assert_eq!(reloaded["route"], "reader");
+    assert_eq!(reloaded["can_go_back"], true);
+    let saved_panes = reloaded["panes"].as_array().expect("panes");
+    assert_eq!(
+        saved_panes.len(),
+        2,
+        "reloaded 2-pane layout: {saved_panes:?}"
+    );
 }

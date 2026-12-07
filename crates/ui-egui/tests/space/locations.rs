@@ -118,7 +118,9 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
         .filter(|(x, y)| lit.get_pixel(*x, *y) != faded.get_pixel(*x, *y))
         .count();
     assert!(changed > 10, "word outline visibly fades: {changed} pixels");
-    h.get_by_label("Go back to vocabs").click();
+    h.hover_at(egui::pos2(200.0, 20.0));
+    h.run_steps(5);
+    h.get_by_label("Back").click();
     h.run_steps(15);
     assert_eq!(h.state().session().room(), Room::Words);
     press(&mut h, &format!("Show where {lemma} was met"));
@@ -133,7 +135,9 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
             .iter()
             .any(|s| s.page == page)
     );
-    h.get_by_label("Go back to vocabs").click();
+    h.hover_at(egui::pos2(200.0, 20.0));
+    h.run_steps(5);
+    h.get_by_label("Back").click();
     h.run_steps(15);
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("other.pdf");

@@ -104,6 +104,10 @@ pub enum Command {
         edge: Edge,
         area: Bounds,
     },
+    /// Navigates backward one stop in the session's route/sub-route history.
+    NavigateBack,
+    /// Navigates forward one stop in the session's route/sub-route history.
+    NavigateForward,
     /// Highlights the pane's selection and opens a note on it.
     Note(PaneId),
     /// Shows a file in a pane, replacing what it showed.
@@ -112,6 +116,8 @@ pub enum Command {
     OpenBook(BookId),
     /// Opens a highlight's, note's or bookmark's book at where it is.
     OpenMark(mareader_library::MarkId),
+    /// Restores a recent reading session by 0-based MRU index.
+    OpenRecentSession(usize),
     OpenSettings(Tab),
     /// A page key: nearly a screen along a strip, a turn when paged.
     Page {
@@ -141,6 +147,8 @@ pub enum Command {
     },
     /// Drives the read-aloud player controls (pause, skip, seek, stop).
     ReadAloudAct(crate::read_aloud::player::Act),
+    /// Removes a recent reading session by 0-based MRU index.
+    RemoveRecentSession(usize),
     /// Settings at a model's voices in `language`, opened and lit.
     RevealVoice(&'static Model, &'static str),
     /// Keeps `look` as a preset, in a section when `group` names one.

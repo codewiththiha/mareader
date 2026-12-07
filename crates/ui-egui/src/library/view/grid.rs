@@ -9,6 +9,7 @@ use mareader_library::BookId;
 
 use super::super::add::Here;
 use super::super::living::{Aim, Rested, Slot};
+use super::sessions::{self, Pinned};
 use super::{
     A4, CARD_TEXT, Cx, GAP, Item, add, centred, cover, line, margin, paper, plate, prefetch,
 };
@@ -23,7 +24,13 @@ use mareader_engine::library::{Carry, ShelfAction};
 use mareader_library::picks::Pick;
 
 /// The cards in rows; a carried card opens a hole the rest move around.
-pub(super) fn show(ui: &mut Ui, items: &[Item<'_>], columns: u8, cx: &mut Cx<'_>) {
+pub(super) fn show(
+    ui: &mut Ui,
+    pinned: &[Pinned<'_>],
+    items: &[Item<'_>],
+    columns: u8,
+    cx: &mut Cx<'_>,
+) {
     let cols = usize::from(columns.max(1));
     let width = ui.available_width();
     let card = ((width - GAP * (cols - 1) as f32) / cols as f32).max(1.0);
@@ -47,7 +54,7 @@ pub(super) fn show(ui: &mut Ui, items: &[Item<'_>], columns: u8, cx: &mut Cx<'_>
         Some(lift) => rest.len() + lift.hole.size,
         None => items.len(),
     };
-    let slots = cards + usize::from(cx.adding.is_some());
+    let slots = pinned.len() + cards + usize::from(cx.adding.is_some());
     let rows = slots.div_ceil(cols);
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-grid")
@@ -63,6 +70,7 @@ pub(super) fn show(ui: &mut Ui, items: &[Item<'_>], columns: u8, cx: &mut Cx<'_>
         cx.motion.origin = origin;
         cx.motion.card = vec2(card, height);
         let fill = Fill {
+            pinned,
             items,
             rest: &rest,
             cols,
@@ -81,6 +89,10 @@ pub(super) fn show(ui: &mut Ui, items: &[Item<'_>], columns: u8, cx: &mut Cx<'_>
             );
             let rect = |at: Vec2| Rect::from_min_size(origin + at, fill.card);
             match fill.at(slot, cx) {
+                Some(InSlot::Session(entry)) => {
+                    let at = cx.motion.place(Slot::Session(entry.index), target);
+                    sessions::card(ui, rect(at), entry, cx);
+                }
                 Some(InSlot::Card(item)) => {
                     let at = cx.motion.place(Slot::Card(item.pick()), target);
                     match item {
@@ -110,7 +122,8 @@ pub(super) fn show(ui: &mut Ui, items: &[Item<'_>], columns: u8, cx: &mut Cx<'_>
 }
 
 /// What the grid shows in a slot this frame.
-enum InSlot<'a> {
+enum InSlot<'a, 'b> {
+    Session(&'b Pinned<'a>),
     Card(Item<'a>),
     Hole,
     Add(Here<'a>),
@@ -118,6 +131,7 @@ enum InSlot<'a> {
 
 /// The grid's shape this frame, for finding what sits where.
 struct Fill<'a, 'b> {
+    pinned: &'b [Pinned<'a>],
     items: &'b [Item<'a>],
     rest: &'b [usize],
     cols: usize,
@@ -126,9 +140,13 @@ struct Fill<'a, 'b> {
     rows: usize,
 }
 
-impl<'a> Fill<'a, '_> {
-    /// What `slot` holds: a card, the hole, the plus card, or nothing.
-    fn at(&self, slot: usize, cx: &Cx<'a>) -> Option<InSlot<'a>> {
+impl<'a, 'b> Fill<'a, 'b> {
+    /// What `slot` holds: a session, a card, the hole, or the plus card.
+    fn at(&self, slot: usize, cx: &Cx<'a>) -> Option<InSlot<'a, 'b>> {
+        if let Some(entry) = self.pinned.get(slot) {
+            return Some(InSlot::Session(entry));
+        }
+        let slot = slot - self.pinned.len();
         let (item, end) = match &cx.motion.lift {
             None => (self.items.get(slot), slot == self.items.len()),
             Some(lift) => {
@@ -211,26 +229,31 @@ fn carry_over(ui: &Ui, fill: &Fill<'_, '_>, carry: &Carry, cx: &mut Cx<'_>) {
         && row >= 0.0
         && on_card
     {
-        let slot = row as usize * fill.cols + col as usize;
-        let across = inside.x / fill.card.x;
-        let middle = (0.25..=0.75).contains(&across);
-        let rest = lift.hole.rest_at(slot);
-        let item = rest
-            .and_then(|r| fill.rest.get(r))
-            .and_then(|&n| fill.items.get(n));
-        halves = rest
-            .filter(|_| item.is_some())
-            .map(|r| r + usize::from(across > 0.5));
-        want = match item {
-            // A shelf's middle takes the card in, and opens on a rest.
-            Some(Item::Shelf(shelf)) if middle => {
-                cx.filing = Some(shelf.id);
-                Some(Aim::Open(shelf.id))
-            }
-            // A book's middle makes a shelf of both, on a rest.
-            Some(Item::Book(book)) if middle && carry.has_books() => Some(Aim::Stack(book.id)),
-            _ => halves.map(Aim::Hole),
-        };
+        let raw_slot = row as usize * fill.cols + col as usize;
+        if let Some(slot) = raw_slot.checked_sub(fill.pinned.len()) {
+            let across = inside.x / fill.card.x;
+            let middle = (0.25..=0.75).contains(&across);
+            let rest = lift.hole.rest_at(slot);
+            let item = rest
+                .and_then(|r| fill.rest.get(r))
+                .and_then(|&n| fill.items.get(n));
+            halves = rest
+                .filter(|_| item.is_some())
+                .map(|r| r + usize::from(across > 0.5));
+            want = match item {
+                // A shelf's middle takes the card in, and opens on a rest.
+                Some(Item::Shelf(shelf)) if middle => {
+                    cx.filing = Some(shelf.id);
+                    Some(Aim::Open(shelf.id))
+                }
+                // A book's middle makes a shelf of both, on a rest.
+                Some(Item::Book(book)) if middle && carry.has_books() => Some(Aim::Stack(book.id)),
+                _ => halves.map(Aim::Hole),
+            };
+        } else {
+            halves = Some(0);
+            want = Some(Aim::Hole(0));
+        }
     }
     let now = ui.input(|i| i.time);
     if let Some(lift) = &mut cx.motion.lift {

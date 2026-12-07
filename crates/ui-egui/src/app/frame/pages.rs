@@ -326,6 +326,7 @@ impl MareaderApp {
             self.ui
                 .dict
                 .page(ui, session, &dictionary_look, page_top, commands);
+            session.sync_dict_query(self.ui.dict.page_text().to_owned());
             return;
         }
         let mut library_rect = None;

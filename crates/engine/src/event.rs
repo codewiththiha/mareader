@@ -38,6 +38,8 @@ pub enum Event {
     Toast(Toast),
     /// The active page changed; overlays of the previous page should settle.
     RouteChanged(Route),
+    /// A history stop or saved session restored sub-route state (Space/Dict).
+    RouteRestored,
     /// Open the settings window on this tab.
     OpenSettings(Tab),
     /// Reveal a model's voice fold for `language` inside settings.

@@ -42,6 +42,9 @@ pub(super) fn run(session: &mut Session, intent: Command, now: f64) {
         }
         Command::Library(action) => library(session, action, now),
         Command::ForgetPositions { books, paths } => {
+            let path_refs: Vec<&std::path::Path> =
+                paths.iter().map(std::path::PathBuf::as_path).collect();
+            session.prune_deleted_books(&books, &path_refs);
             let panes = showing(session, &books, &paths);
             for toast in session.restart_documents_at_start(&panes) {
                 note(session, toast);
@@ -51,9 +54,12 @@ pub(super) fn run(session: &mut Session, intent: Command, now: f64) {
     }
 }
 
-/// Where a click opens a book; Do nothing is for the rail, as the pages
-/// have nothing to drag to.
+/// Where a click opens a book; leaving a multi-pane reader from another
+/// route starts a fresh single-pane session instead of splitting further.
 fn clicked(session: &Session) -> Placement {
+    if session.route() != Route::Reader && session.tree().len() > 1 {
+        return Placement::Into;
+    }
     match session.settings().workspace.library_click {
         LibraryClick::Split => Placement::Beside,
         LibraryClick::Replace | LibraryClick::DragOnly => Placement::Into,
@@ -120,9 +126,14 @@ fn open_book(
         return;
     }
     let dropped = pane.is_some();
+    let explicit_edge = matches!(placement, Placement::Edge(_));
+    let explicit_split = matches!(placement, Placement::Beside | Placement::Edge(_));
+    let multi_from_page =
+        session.route() != Route::Reader && session.tree().len() > 1 && !dropped && !explicit_split;
     let panes = session.tree().panes();
     let showing = panes.into_iter().find(|&p| session.book_in(p) == Some(id));
-    if let (false, Some(showing)) = (dropped, showing) {
+    if let (false, false, false, Some(showing)) = (dropped, explicit_edge, multi_from_page, showing)
+    {
         go(session, Route::Reader);
         session.focus(showing);
         let doc = session.documents().document_of(showing);
@@ -166,6 +177,10 @@ fn open_book(
 
 fn library(session: &mut Session, action: Action, now: f64) {
     match action {
+        Action::Search(SearchAction::Focus) => {
+            run_library_act(session, action.clone(), now);
+            session.emit(Event::Library(action));
+        }
         Action::Search(SearchAction::Choose(_) | SearchAction::ChooseLit) => {
             session.emit(Event::Library(action.clone()));
             run_library_act(session, action, now);
@@ -181,6 +196,8 @@ fn library(session: &mut Session, action: Action, now: f64) {
 }
 
 fn run_library_act(session: &mut Session, action: Action, now: f64) {
+    let was_place = (session.library().at(), session.library().scope);
+    let (removed_books, removed_paths) = removed_targets(session, &action);
     for ask in session.library_act(action, now) {
         match ask {
             Out::Toast(toast) => note(session, toast),
@@ -189,6 +206,38 @@ fn run_library_act(session: &mut Session, action: Action, now: f64) {
             }
         }
     }
+    if !removed_books.is_empty() || !removed_paths.is_empty() {
+        let refs: Vec<&std::path::Path> = removed_paths
+            .iter()
+            .map(std::path::PathBuf::as_path)
+            .collect();
+        session.prune_deleted_books(&removed_books, &refs);
+    }
+    let next_place = (session.library().at(), session.library().scope);
+    if session.route() == Route::Library && next_place != was_place {
+        session.record_library_subroute(was_place, next_place);
+    }
+}
+
+fn removed_targets(session: &Session, action: &Action) -> (Vec<BookId>, Vec<std::path::PathBuf>) {
+    let ids = match action {
+        Action::Book(BookAction::Remove { books, .. })
+        | Action::Book(BookAction::RemoveMissing { books, .. }) => books.clone(),
+        _ => return (Vec::new(), Vec::new()),
+    };
+    let model = session.library_model();
+    let mut paths = Vec::new();
+    for &id in &ids {
+        if let Some(book) = model.book(id) {
+            for loc in &book.locations {
+                paths.push(loc.path.clone());
+                if let Some(from) = &loc.from {
+                    paths.push(from.clone());
+                }
+            }
+        }
+    }
+    (ids, paths)
 }
 
 /// Actions needing search focus, popups, or the AI organizer.

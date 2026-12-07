@@ -61,6 +61,20 @@ reference = ["crates/app-chrome/src/titlebar/root.rs"]
 notes = "The rail's width feeds BarContext.left_inset; over a rail the macOS lights move to its header"
 
 [[feature]]
+id = "chrome.route-history"
+title = "Universal title bar Back and Forward across routes, shelves and sessions, with shortcuts and mouse buttons"
+area = "A"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+command = "route.back"
+evidence = [
+    "crates/engine/tests/history_resume.rs::multipane_session_and_history_persist_and_reopen_across_launches",
+    "crates/ui-egui/tests/navigation.rs::shortcuts_mouse_and_titlebar_step_through_route_and_shelf_history",
+]
+notes = "RouteHistory records Reader layouts, Library shelves and scopes, Space rooms and Dictionary queries across launches; Back and Forward sit on every route's bar, bound to Cmd+[/], Cmd+Left/Right or Alt+Left/Right and mouse Extra1/Extra2"
+
+[[feature]]
 id = "chrome.titlebar-title"
 title = "Document title in the bar: centred, truncated when space runs out, hidden when there is none"
 area = "A"
@@ -836,6 +850,21 @@ evidence = [
 ]
 reference = ["crates/library-core/src/book/mod.rs"]
 notes = "Read separately makes a second book of the file with its own id, name, place and shelves; file facts stay shared (owner, 2026-10-13; M5 slice 5)"
+
+[[feature]]
+id = "library.recent-sessions"
+title = "Pinned single- and multi-pane recent reading sessions at the front of the library"
+area = "C"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+command = "session.open-recent"
+evidence = [
+    "crates/engine/tests/history_resume.rs::opening_from_non_reader_route_resets_multipane_to_single_and_keeps_recent",
+    "crates/engine/tests/history_resume.rs::removing_books_and_serializing_blobs_prunes_history_and_recent_sessions",
+    "crates/ui-egui/tests/navigation.rs::library_pins_recent_sessions_with_configurable_cap_and_empty_search_suggestions",
+]
+notes = "Top-level Library grid and list pin up to workspace.recent_sessions (0..=8, default 3) recent single-book covers and 2x2 multi-pane plates; opening a single book from Library resets multi-pane layouts while Open in split extends them"
 
 [[feature]]
 id = "pdf.open"
@@ -1779,7 +1808,7 @@ notes = "Edits apply on the frame; eframe writes at most every 500 ms on its per
 
 [[feature]]
 id = "settings.last-document"
-title = "Restore the last opened document on launch"
+title = "Restore the last opened workspace, panes and route history on launch"
 area = "J"
 tier = "P1"
 milestone = "M2"
@@ -1789,8 +1818,9 @@ reference = ["crates/reader-core/src/settings/mod.rs"]
 evidence = [
     "crates/ui-egui/tests/reading/reload.rs::the_book_read_at_exit_reopens_on_its_page",
     "crates/ui-egui/tests/reading/typography.rs::a_dropped_book_or_an_empty_window_leaves_nothing_to_reopen",
+    "crates/engine/tests/history_resume.rs::multipane_session_and_history_persist_and_reopen_across_launches",
 ]
-notes = "The active pane's book and page, saved with the settings; a launch without a file argument reopens it. A moved file or a dropped one (bytes) leaves the window empty"
+notes = "session.json v2 persists the full PaneTree, per-pane books/pages/modes, route history and recent sessions (migrating legacy v1 last_document); missing or byte-dropped books prune cleanly"
 
 [[feature]]
 id = "motion.engine"

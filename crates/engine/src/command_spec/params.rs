@@ -187,6 +187,9 @@ pub(crate) const PINNED: &[(&str, &str)] = &[("pinned", "bool")];
 /// Which page fills the window.
 pub(crate) const ROUTE: &[(&str, &str)] = &[("route", "reader|library|dictionary|space")];
 
+/// Zero-based index into the recent sessions list.
+pub(crate) const RECENT_INDEX: &[(&str, &str)] = &[("index", "int")];
+
 /// The library page's layout and order.
 pub(crate) const VIEW: &[(&str, &str)] = &[("view", "object")];
 

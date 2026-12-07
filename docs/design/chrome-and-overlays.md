@@ -30,10 +30,13 @@ over the panes, so content never moves when it appears.
 - **Fading out, it ignores clicks**, so a click meant for the page lands there.
 - **Window moves.** Dragging the empty bar moves the window; double-click
   toggles maximise.
-- **Layout.** `egui::Sides`: leading cluster (sidebar, library) and trailing
-  cluster (search, appearance, settings, pin, then the captions). No split
-  buttons (owner, 2026-10-17): panes split by dragging a book from the
-  sidebar's Library panel onto a pane edge. The title is centred on the window when it fits, else in the gap,
+- **Layout.** `egui::Sides`: leading cluster (`Back`, `Forward`, then the
+  route's sidebar/library/dictionary/Space buttons and shelf breadcrumbs) and
+  trailing cluster (search, appearance, settings on non-Reader pages, overflow
+  menu, then the captions). `Back` and `Forward` step through `RouteHistory`
+  (`⌘[`/`⌘]`, `⌘←`/`⌘→` or `Alt+←`/`Alt+→`, mouse `Extra1`/`Extra2`). No split
+  buttons (owner, 2026-10-17): panes split by dragging a book onto a pane edge
+  or choosing **Open in split**. The title is centred on the window when it fits, else in the gap,
   truncated with an ellipsis, and hidden when the gap is under 48 pt.
 - **Document controls.** When documents open, the trailing cluster gains
   the pane's own controls (zoom, view mode).

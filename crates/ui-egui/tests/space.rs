@@ -15,7 +15,7 @@ use mareader_engine::space::{Room, Tally, tally};
 use mareader_library::WordStatus;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::space::open_sentence;
-use mareader_ui_egui::ui_command::{Sent, UiCommand};
+use mareader_ui_egui::ui_command::Sent;
 
 use crate::common::{act, press, reader};
 
@@ -154,8 +154,9 @@ fn a_library_cards_counts_open_space_on_that_book() -> Out {
     assert_eq!(h.state().session().room(), Room::Words);
     let all = format!("All {}", n.words);
     assert!(h.query_by_label(&all).is_some(), "that book's alone");
-    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.get_by_label("Back").click();
     h.run();
+    assert_eq!(h.state().route(), Route::Library);
     let noted = counts.values().find(|n| n.notes > 0);
     let notes = match noted.ok_or("a book with notes")?.notes {
         1 => "1 note".to_owned(),

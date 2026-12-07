@@ -34,6 +34,8 @@ const BARE: &[&str] = &[
     "page.last",
     "read.stop",
     "read.toggle",
+    "route.back",
+    "route.forward",
     "voice.stop-try",
     "voice.try",
     "word.stop",

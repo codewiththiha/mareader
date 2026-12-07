@@ -48,6 +48,17 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         out.push(Sent::Engine(Command::OpenBook(id)));
         ui.close();
     }
+    let open_split = ui.add_enabled_ui(!missing, |ui| {
+        shared::menu_row(ui, Icon::SplitRight, "Open in split", None, false)
+    });
+    if open_split.inner.clicked() {
+        out.push(Sent::Engine(Command::PlaceBook {
+            book: id,
+            pane: None,
+            placement: mareader_engine::documents::Placement::Edge(mareader_workspace::Edge::Right),
+        }));
+        ui.close();
+    }
     if shared::menu_row(ui, Icon::SelectSeveral, "Select", None, false).clicked() {
         act(out, Action::Pick(PickAction::Toggle(Pick::Book(id))));
         ui.close();

@@ -41,7 +41,8 @@ pub enum Action {
 }
 
 /// A row per book's sighting, or a row per word.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Scope {
     #[default]
     Books,
@@ -60,7 +61,8 @@ impl Scope {
 }
 
 /// The status tabs above the rows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Tab {
     #[default]
     All,
@@ -92,7 +94,8 @@ impl Tab {
 }
 
 /// What the rows are grouped under.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Group {
     None,
     /// Not offered when merged: a merged row has many books.
@@ -127,7 +130,8 @@ impl Group {
 }
 
 /// The rows' order inside each group.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Sort {
     #[default]
     Recent,
@@ -158,7 +162,8 @@ impl Sort {
 }
 
 /// Which words show, and how; empty fields filter nothing.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Filter {
     /// Matched in the lemma, the meaning and the sentence, any case.
     pub text: String,

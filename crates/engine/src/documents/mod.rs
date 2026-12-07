@@ -45,6 +45,8 @@ pub struct OpenRequest {
     pub pages: usize,
     /// Read as this library book, a twin perhaps; none: the file's own.
     pub book: Option<BookId>,
+    /// Per-pane view mode restored on open when set.
+    pub mode: Option<crate::pane::ViewMode>,
 }
 
 /// A document's current global position and resume data.
@@ -73,6 +75,7 @@ impl OpenRequest {
             spine: None,
             pages: 0,
             book: None,
+            mode: None,
         }
     }
 
@@ -87,6 +90,7 @@ impl OpenRequest {
             spine: None,
             pages: 0,
             book: None,
+            mode: None,
         }
     }
 

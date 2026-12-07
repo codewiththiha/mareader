@@ -335,6 +335,7 @@ fn a_card_menu_offers_what_a_book_can_do() {
     h.run();
     let entries = [
         "Open",
+        "Open in split",
         "Select",
         "Rename…",
         "Duplicate",

@@ -105,6 +105,14 @@ impl Session {
         self.routed = routing_now;
     }
 
+    /// Resets per-pane look overrides and re-randomizes split panes freshly.
+    pub(crate) fn randomize_pane_looks(&mut self, now: f64) {
+        self.looks = PaneLooks::default();
+        self.routed = Routing::default();
+        self.random = splitmix(self.random ^ now.to_bits());
+        self.reconcile_looks(now);
+    }
+
     /// Applies an appearance control edit to the focused pane or window.
     pub(super) fn set_appearance(&mut self, look: Appearance) {
         let routing = self.routing();

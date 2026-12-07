@@ -284,7 +284,18 @@ impl Page {
                 self.chosen = i;
                 draft.remember(&asked);
             }
-            Some(Act::Search(word)) => self.search(&word),
+            Some(Act::Search(word)) => {
+                let prev = self.text.trim().to_owned();
+                self.search(&word);
+                if !self.small && prev != word.trim() {
+                    session.sync_dict_query(prev);
+                    session.execute(
+                        Command::ShowRoute(mareader_engine::route::Route::Dictionary),
+                        now,
+                    );
+                    session.sync_dict_query(word);
+                }
+            }
             None => {}
         }
         if draft != *s {

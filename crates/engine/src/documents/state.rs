@@ -33,6 +33,7 @@ pub struct Opening {
     pub spine: Option<SpinePlace>,
     pub pages: usize,
     pub book: Option<BookId>,
+    pub mode: Option<ViewMode>,
 }
 
 /// What a pane holds in the engine's document ledger.
@@ -204,6 +205,7 @@ impl State {
             request.pages,
         );
         let book = request.book;
+        let mode = request.mode;
         let typo = self.want(pane);
         let target = OpenTarget {
             page,
@@ -221,6 +223,9 @@ impl State {
                 let anchor = entry.and_then(|e| e.doc.target_anchor(&target));
                 let mut p = Place::new(doc);
                 p.book = book;
+                if let Some(m) = mode {
+                    p.mode = m;
+                }
                 sink.opened(pane, &mut p, page, count, anchor);
                 self.set_slot(pane, Some(Slot::Open(p)), sink);
                 return None;
@@ -242,6 +247,7 @@ impl State {
             spine,
             pages,
             book,
+            mode,
         };
         let had_old = self.panes.contains_key(&pane);
         self.set_slot(pane, Some(Slot::Opening(opening)), sink);
@@ -270,14 +276,23 @@ impl State {
 
     /// Changes `pane`'s view mode; true when the mode actually changed.
     pub fn set_mode(&mut self, pane: PaneId, mode: ViewMode) -> bool {
-        let Some(place) = self.place_mut(pane) else {
-            return false;
-        };
-        if place.mode == mode {
-            return false;
+        match self.panes.get_mut(&pane) {
+            Some(Slot::Open(place)) => {
+                if place.mode == mode {
+                    return false;
+                }
+                place.mode = mode;
+                true
+            }
+            Some(Slot::Opening(opening)) => {
+                if opening.mode.unwrap_or_default() == mode {
+                    return false;
+                }
+                opening.mode = Some(mode);
+                true
+            }
+            None => false,
         }
-        place.mode = mode;
-        true
     }
 
     pub fn close_pane(&mut self, pane: PaneId, sink: &mut dyn Sink) {

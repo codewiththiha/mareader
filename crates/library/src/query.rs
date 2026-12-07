@@ -122,6 +122,60 @@ impl Query {
 }
 
 impl Library {
+    /// Default suggestions when the search field is focused with blank text.
+    pub fn suggest_default(&self, limit: usize) -> Vec<Suggestion> {
+        if limit == 0 {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(limit);
+        let mut seen = std::collections::HashSet::new();
+        for book in self.recent().into_iter().filter(|b| !b.missing()) {
+            if out.len() >= limit.min(4) {
+                break;
+            }
+            if seen.insert(book.id) {
+                out.push(Suggestion {
+                    target: Target::Book(book.id),
+                    hit: Hit::default(),
+                });
+            }
+        }
+        let mut shelves: Vec<_> = self
+            .shelves()
+            .filter(|s| !self.path_to(s.id).is_empty())
+            .collect();
+        shelves.sort_by(|a, b| natural(&a.name.value, &b.name.value));
+        for shelf in shelves {
+            if out.len() >= limit {
+                break;
+            }
+            out.push(Suggestion {
+                target: Target::Shelf(shelf.id),
+                hit: Hit::default(),
+            });
+            if out.len() >= limit.min(6) {
+                break;
+            }
+        }
+        if out.len() < limit {
+            let mut rest: Vec<_> = self
+                .books()
+                .filter(|b| !b.missing() && !seen.contains(&b.id))
+                .collect();
+            rest.sort_by(|a, b| natural(&a.title.value, &b.title.value));
+            for book in rest {
+                if out.len() >= limit {
+                    break;
+                }
+                out.push(Suggestion {
+                    target: Target::Book(book.id),
+                    hit: Hit::default(),
+                });
+            }
+        }
+        out
+    }
+
     /// The books and shelves `query` is likely about, best first.
     pub fn suggest(&self, query: &Query, limit: usize) -> Vec<Suggestion> {
         if query.is_empty() {

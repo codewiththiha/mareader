@@ -23,7 +23,7 @@ use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
 use crate::view_menu::{self, MenuContext, Tool};
 use crate::z_order::{self, Tier};
 use crate::zoom::ZoomState;
-use mareader_engine::command::Independence;
+use mareader_engine::command::{Command, Independence};
 use mareader_engine::library::{Crumb, Field};
 use mareader_engine::pane::ViewMode;
 use mareader_engine::route::Route;
@@ -67,6 +67,8 @@ pub struct BarContext<'a> {
     pub gpu: Option<&'a Gpu>,
     /// What shows behind the bar: glass, a tint or a solid fill.
     pub backdrop: &'a Backdrop,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
     /// The route's own controls.
     pub page: BarPage<'a>,
 }
@@ -75,15 +77,9 @@ pub struct BarContext<'a> {
 pub enum BarPage<'a> {
     Reader(ReaderBar),
     Library(LibraryBar<'a>),
-    Dictionary(DictionaryBar),
-    /// Space's bar: the library, the dictionary, and back to the library.
+    Dictionary,
+    /// Space's bar: the library, the dictionary, and Space itself.
     Space,
-}
-
-/// The dictionary's bar: a way to the library, and back.
-pub struct DictionaryBar {
-    /// The pressed Dictionary button's name: where it returns to.
-    pub back: &'static str,
 }
 
 /// Rail, folding tools and the overflow menu act on the panes.
@@ -114,8 +110,8 @@ pub struct LibraryBar<'a> {
     pub view: &'a View,
     /// The grid's automatic column count, for the menu's stepper.
     pub auto_columns: u8,
-    /// Panes wait behind the page; the pressed Library button returns.
-    pub can_return: bool,
+    /// Number of recent reading sessions pinned at the front (`0` hides).
+    pub recent_sessions: u8,
     /// The way up from the open shelf; empty at the top level.
     pub trail: Vec<Crumb>,
     pub renaming: Option<ShelfId>,
@@ -138,7 +134,7 @@ fn tools() -> [Tool; 1] {
 
 /// Whether Dictionary keeps its button, then how many tools fit.
 fn fitting(bar: &BarContext<'_>, reader: &ReaderBar, row_width: f32) -> (bool, usize) {
-    let lead = if reader.sidebar_toggle { 2.0 } else { 1.0 } * TOOL_W;
+    let lead = if reader.sidebar_toggle { 4.0 } else { 3.0 } * TOOL_W;
     let captions = match captions(bar) {
         Some(CaptionStyle::Windows) => 3.0 * 46.0 + 4.0,
         Some(CaptionStyle::Gnome) => 3.0 * 24.0 + 2.0 * 8.0 + 4.0,
@@ -322,7 +318,7 @@ impl TitleBar {
             BarPage::Library(library) => {
                 search_field(ui, &library.search, (lead_end, trail_start), &mut field)
             }
-            BarPage::Reader(_) | BarPage::Dictionary(_) | BarPage::Space => {
+            BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space => {
                 title(ui, bar.title, lead_end, trail_start)
             }
         }
@@ -345,6 +341,24 @@ fn leading(
 ) -> (f32, Commands) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut out = Commands::new();
+    let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
+    let r = shared::icon_button_enabled(
+        ui,
+        Icon::ChevronLeft,
+        "Back",
+        bar.can_go_back,
+        back_keys.as_deref(),
+    );
+    out.extend(clicked(r, Sent::Engine(Command::NavigateBack)));
+    let fwd_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateForward));
+    let r = shared::icon_button_enabled(
+        ui,
+        Icon::ChevronRight,
+        "Forward",
+        bar.can_go_forward,
+        fwd_keys.as_deref(),
+    );
+    out.extend(clicked(r, Sent::Engine(Command::NavigateForward)));
     let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowDictionary));
     let dictionary = |ui: &mut egui::Ui, label: &str, on: bool| {
         let r = shared::icon_button_keyed(ui, Icon::Dictionary, label, on, keys.as_deref());
@@ -362,29 +376,27 @@ fn leading(
                 out.extend(dictionary(ui, "Dictionary", reader.dictionary));
             }
         }
-        BarPage::Dictionary(page) => {
+        BarPage::Dictionary => {
             let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
-            // Pressed, it undoes itself, as the library's does.
-            out.extend(dictionary(ui, page.back, true));
+            out.extend(dictionary(ui, "Dictionary", true));
         }
         BarPage::Space => {
             let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             out.extend(dictionary(ui, "Dictionary", false));
-            out.extend(page_menu::space(ui, page_menu::BACK, true, Route::Library));
+            out.extend(page_menu::space(ui, page_menu::SPACE, true, Route::Space));
         }
         BarPage::Library(library) => {
-            // Pressed, it undoes itself; with nothing open there's no way back.
-            if library.can_return {
-                let r = shared::icon_button(ui, Icon::Library, "Back to reading", true);
-                out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
-            }
             out.extend(dictionary(ui, "Dictionary", false));
             out.extend(page_menu::space(ui, page_menu::SPACE, false, Route::Space));
-            // The crumbs leave the search field its narrowest width.
-            let room = end.map(|end| end - ui.cursor().min.x - SEARCH_MIN - 24.0);
-            crumbs::show(ui, &library.trail, library.renaming, room, &mut out);
+            // At the root, Home yields before colliding with trailing icons.
+            let fit =
+                library.trail.len() > 1 || end.is_none_or(|end| end - ui.cursor().min.x >= 52.0);
+            if fit {
+                let room = end.map(|end| end - ui.cursor().min.x - SEARCH_MIN - 24.0);
+                crumbs::show(ui, &library.trail, library.renaming, room, &mut out);
+            }
         }
     }
     (ui.min_rect().right(), out)
@@ -416,7 +428,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     };
     let (dictionary, fit) = match &bar.page {
         BarPage::Reader(reader) => fitting(bar, reader, width),
-        BarPage::Library(_) | BarPage::Dictionary(_) | BarPage::Space => (true, 0),
+        BarPage::Library(_) | BarPage::Dictionary | BarPage::Space => (true, 0),
     };
     let (shown, folded) = tools.split_at(fit.min(tools.len()));
     let mut folded = folded.to_vec();
@@ -442,7 +454,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
             library_menu::button(ui, library, pinned, bar.platform, &mut out);
         }
         // The page's own choices sit on it; the menu keeps the pin.
-        BarPage::Dictionary(_) | BarPage::Space => page_menu::show(ui, bar, &mut out),
+        BarPage::Dictionary | BarPage::Space => page_menu::show(ui, bar, &mut out),
     }
     appearance_button(ui, bar, &mut out);
     if !matches!(bar.page, BarPage::Reader(_)) {
@@ -483,7 +495,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     shared::popup::show_title_menu(popup, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
-            BarPage::Library(_) | BarPage::Dictionary(_) | BarPage::Space => None,
+            BarPage::Library(_) | BarPage::Dictionary | BarPage::Space => None,
         };
         let cx = crate::appearance_menu::MenuContext {
             current: bar.appearance,

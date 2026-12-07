@@ -213,7 +213,7 @@ impl State {
         }
     }
 
-    /// The best few books and shelves for what's typed.
+    /// The best few books and shelves for what's typed (or default picks).
     pub fn suggestions(&mut self) -> Rc<[Suggestion]> {
         let revision = self.model.revision();
         if let Some((held, query, found)) = &self.search.suggestions
@@ -222,7 +222,12 @@ impl State {
         {
             return Rc::clone(found);
         }
-        let found: Rc<[Suggestion]> = self.model.suggest(&self.search.query, SUGGEST_LIMIT).into();
+        let items = if self.search.query.is_empty() {
+            self.model.suggest_default(SUGGEST_LIMIT)
+        } else {
+            self.model.suggest(&self.search.query, SUGGEST_LIMIT)
+        };
+        let found: Rc<[Suggestion]> = items.into();
         let query = self.search.query.clone();
         self.search.suggestions = Some((revision, query, Rc::clone(&found)));
         found
@@ -284,8 +289,12 @@ impl State {
     pub(crate) fn search_act(&mut self, action: SearchAction, now: f64) {
         let s = &mut self.search;
         match action {
-            // The app focuses the field; it holds the context.
-            SearchAction::Focus => {}
+            // Focusing opens default or query suggestions immediately.
+            SearchAction::Focus | SearchAction::Suggest => {
+                let rows = self.suggestions().len();
+                self.search.open = rows > 0;
+                self.search.lit = (!self.search.query.is_empty() && rows > 0).then_some(0);
+            }
             SearchAction::Text(text) => s.set_text(text),
             SearchAction::Move(by) => self.move_lit(by),
             SearchAction::Choose(target) => self.choose(target, now),
@@ -314,7 +323,7 @@ impl State {
     fn move_lit(&mut self, by: i32) {
         let rows = self.suggestions().len();
         let s = &mut self.search;
-        if s.query.is_empty() || rows == 0 {
+        if rows == 0 {
             return;
         }
         if !s.open {

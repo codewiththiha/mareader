@@ -108,12 +108,3 @@ pub(super) fn link(ui: &mut Ui, words: egui::RichText, wrap: bool, label: &str) 
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
     resp
 }
-
-/// The way back to Space's hub, over a tool's title; true when clicked.
-pub(super) fn back(ui: &mut Ui, t: &Tokens) -> bool {
-    let r = text_button(ui, (Icon::ChevronLeft, "Back to Space"), BACK, t.muted);
-    r.clicked()
-}
-
-/// The back button's full name.
-pub(super) const BACK: &str = "Back to Space";

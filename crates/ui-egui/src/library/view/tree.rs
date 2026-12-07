@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use egui::{FontId, Id, Rect, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use mareader_library::{Library, Shelf, ShelfId, View};
 
+use super::sessions::{self, Pinned};
 use super::{
     A4, Cx, Item, ROW_GAP, ROW_H, ROW_INSET, add, backing, badges, centred, line, links, list_row,
     lit_ring, margin, prefetch, shelf_detail, shelf_hit,
@@ -78,19 +79,24 @@ fn grow<'a>(
     }
 }
 
-pub(super) fn list(ui: &mut Ui, rows: &[Row<'_>], cx: &mut Cx<'_>) {
+pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mut Cx<'_>) {
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-list")
         .auto_shrink(false)
         .content_margin(margin(cx));
     let lit = cx.scroll_to.and(cx.lit);
     if let Some(at) = lit.and_then(|l| rows.iter().position(|r| r.item.pick() == l.pick)) {
-        area = area.vertical_scroll_offset(centred(ui, at, ROW_H));
+        area = area.vertical_scroll_offset(centred(ui, pinned.len() + at, ROW_H));
     }
     let items: Vec<Item<'_>> = rows.iter().map(|r| r.item).collect();
-    let slots = rows.len() + usize::from(cx.adding.is_some());
+    let slots = pinned.len() + rows.len() + usize::from(cx.adding.is_some());
     area.show_rows(ui, ROW_H, slots, |ui, range| {
-        for at in range.clone() {
+        for raw in range.clone() {
+            if let Some(entry) = pinned.get(raw) {
+                sessions::row(ui, entry, cx);
+                continue;
+            }
+            let at = raw - pinned.len();
             let Some(row) = rows.get(at) else {
                 let size = vec2(ui.available_width(), ROW_H);
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -108,7 +114,11 @@ pub(super) fn list(ui: &mut Ui, rows: &[Row<'_>], cx: &mut Cx<'_>) {
             }
         }
         cx.level = cx.at;
-        prefetch(cx.covers, &items, range, 1);
+        let item_start = range.start.saturating_sub(pinned.len());
+        let item_end = range.end.saturating_sub(pinned.len());
+        if item_start < item_end {
+            prefetch(cx.covers, &items, item_start..item_end, 1);
+        }
     });
 }
 

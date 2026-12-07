@@ -55,15 +55,22 @@ pub fn button(
         crate::view_menu::pin_row(ui, pinned, out);
         crate::view_menu::shortcuts_row(ui, platform, out);
         shared::menu_rule(ui);
-        contents(ui, &mut next, auto);
+        let mut recent = library.recent_sessions;
+        contents(ui, &mut next, auto, &mut recent);
         if next != *view {
             out.push(Sent::Engine(Command::SetLibraryView(next)));
+        }
+        if recent != library.recent_sessions {
+            out.push(Sent::Engine(Command::SetField {
+                path: "workspace.recent_sessions".to_owned(),
+                value: recent.to_string(),
+            }));
         }
         shared::close_on_key(ui);
     });
 }
 
-fn contents(ui: &mut Ui, view: &mut View, auto: u8) {
+fn contents(ui: &mut Ui, view: &mut View, auto: u8, recent: &mut u8) {
     shared::menu_section(ui, None, "Layout");
     for (layout, icon, label) in [
         (Layout::Grid, Icon::Grid, "Grid"),
@@ -127,6 +134,34 @@ fn contents(ui: &mut Ui, view: &mut View, auto: u8) {
                 view.home = home;
             }
         }
+    });
+    recent_sessions(ui, recent);
+}
+
+fn recent_sessions(ui: &mut Ui, recent: &mut u8) {
+    let max = mareader_settings::MAX_PINNED_SESSIONS;
+    ui.horizontal(|ui| {
+        ui.add_space(ui.spacing().button_padding.x);
+        ui.label("Recent sessions");
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let more = ui.add_enabled_ui(*recent < max, |ui| {
+                shared::small_icon_button(ui, Icon::Plus, "More recent sessions")
+            });
+            let text = match *recent {
+                0 => "Off".to_owned(),
+                n => n.to_string(),
+            };
+            ui.add_sized([28.0, 24.0], egui::Label::new(RichText::new(text).strong()));
+            let fewer = ui.add_enabled_ui(*recent > 0, |ui| {
+                shared::small_icon_button(ui, Icon::Minus, "Fewer recent sessions")
+            });
+            if more.inner.clicked() {
+                *recent = recent.saturating_add(1).min(max);
+            }
+            if fewer.inner.clicked() {
+                *recent = recent.saturating_sub(1);
+            }
+        });
     });
 }
 

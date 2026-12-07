@@ -168,7 +168,7 @@ fn pdf_highlight_from_notes_glows_without_search() -> Out {
 }
 
 #[test]
-fn motion_off_snaps_the_return() -> Out {
+fn motion_off_returns_to_highlighted_word_on_back() -> Out {
     let raven = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../epub/tests/books/the-raven-gutenberg-17192.epub")
         .canonicalize()?;
@@ -189,15 +189,13 @@ fn motion_off_snaps_the_return() -> Out {
     h.run_steps(5);
     h.get_by_label("Show in book").click();
     h.run_steps(30);
-    let full = h.get_by_label("Go back to vocabs").rect();
-    h.run_steps(340);
-    let folded = h.get_by_label("Go back to vocabs").rect();
-    h.hover_at(folded.center());
+    assert_eq!(h.state().route(), Route::Reader);
+    h.hover_at(egui::pos2(200.0, 20.0));
     h.run_steps(3);
-    let hovered = h.get_by_label("Go back to vocabs").rect();
-    assert!(
-        (hovered.width() - full.width()).abs() < 1.0,
-        "motion disabled snaps open"
-    );
+    h.get_by_label("Back").click();
+    h.run_steps(5);
+    assert_eq!(h.state().route(), Route::Space);
+    assert_eq!(h.state().session().room(), Room::Words);
+    assert!(h.query_by_label("Details for lintel").is_some());
     Ok(())
 }

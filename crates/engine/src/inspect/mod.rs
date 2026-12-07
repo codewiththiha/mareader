@@ -51,8 +51,36 @@ pub fn session_state(session: &Session) -> Value {
     let book_count = model.books().count();
     let shelf_count = model.shelves().count();
     let folder_count = model.folders().count();
+    let recent_sessions: Vec<Value> = session
+        .recent_sessions()
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let titles: Vec<String> = item
+                .panes
+                .iter()
+                .map(|s| {
+                    s.doc
+                        .path
+                        .file_stem()
+                        .and_then(|st| st.to_str())
+                        .unwrap_or("book")
+                        .to_owned()
+                })
+                .collect();
+            json!({
+                "index": idx,
+                "pane_count": item.panes.len(),
+                "titles": titles,
+            })
+        })
+        .collect();
     json!({
         "route": route_name(session.route()),
+        "can_go_back": session.can_go_back(),
+        "can_go_forward": session.can_go_forward(),
+        "history_len": session.route_history().len(),
+        "recent_sessions": recent_sessions,
         "active_pane": session.active().0,
         "opening": session.documents().opening(),
         "panes": panes,

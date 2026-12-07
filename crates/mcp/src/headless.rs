@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use mareader_engine::command::Command;
 use mareader_engine::event::Event;
 use mareader_engine::host::{Host, Shared};
 use mareader_engine::session::{Session, Waker};
@@ -122,8 +121,7 @@ impl HeadlessRuntime {
             persists,
         };
         let _ = rt.settle_jobs();
-        if let Some(req) = rt.session.resume_request() {
-            rt.session.execute(Command::Open(req), rt.clock);
+        if rt.session.resume_session(rt.clock) {
             let _ = rt.settle_jobs();
         }
         rt

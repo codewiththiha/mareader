@@ -34,8 +34,7 @@ impl Session {
                 Done::changed()
             }
             Command::ShowSpace(room) => {
-                self.room = room;
-                self.show(crate::route::Route::Space);
+                self.show_space_room(room);
                 Done::changed()
             }
             Command::SetAppearance(look) => {

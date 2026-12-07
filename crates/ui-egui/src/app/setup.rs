@@ -12,11 +12,11 @@ impl MareaderApp {
         if self.ui.resumed {
             return false;
         }
-        let Some(request) = self.session.resume_request() else {
+        if !self.session.resume_session(0.0) {
             return false;
-        };
+        }
         self.ui.resumed = true;
-        self.queue(Sent::Engine(Command::Open(request)));
+        self.drain_local();
         true
     }
 

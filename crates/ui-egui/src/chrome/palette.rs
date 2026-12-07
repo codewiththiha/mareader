@@ -337,11 +337,18 @@ fn matching_entries(session: &Session, platform: Platform, query: &str) -> Vec<E
             continue;
         }
         let disabled = (spec.can_run)(session).err();
+        let shortcut = spec
+            .params
+            .is_empty()
+            .then(|| (spec.parse)(session, &Value::Object(Map::new())).ok())
+            .flatten()
+            .and_then(|cmd| keymap::hint(platform, &Sent::Engine(cmd)))
+            .or_else(|| spec.shortcut.map(str::to_owned));
         entries.push(Entry {
             id: spec.id,
             title: spec.title,
             menu: spec.menu,
-            shortcut: spec.shortcut.map(str::to_owned),
+            shortcut,
             disabled,
             action: Action::Engine(spec),
         });

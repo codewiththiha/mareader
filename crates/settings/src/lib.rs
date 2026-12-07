@@ -60,7 +60,10 @@ pub use words::{
     WORD_LANGUAGES, WORD_PRESETS, WordFields, WordGroup, WordLayout, WordList, WordListSettings,
     WordOutput, WordPreset, WordSort,
 };
-pub use workspace::{Corners, EdgeParking, LibraryClick, PaneLook, WorkspaceSettings};
+pub use workspace::{
+    Corners, DEFAULT_PINNED_SESSIONS, EdgeParking, LibraryClick, MAX_PINNED_SESSIONS, PaneLook,
+    WorkspaceSettings,
+};
 
 /// Bumped with every migration step in `load.rs`.
 pub const SCHEMA_VERSION: u32 = 10;
@@ -122,7 +125,7 @@ impl Settings {
         self.study.sanitize();
         self.dictionary.sanitize();
         self.ai.sanitize();
-        self.workspace.look.sanitize();
+        self.workspace.sanitize();
         self.library.sanitize();
         self.read_aloud.sanitize();
         let builtin: Vec<String> = builtin_presets().into_iter().map(|p| p.id).collect();

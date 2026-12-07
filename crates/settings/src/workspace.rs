@@ -24,10 +24,18 @@ pub enum EdgeParking {
     Tab,
 }
 
+/// Maximum number of recent reading sessions pinned in the Library.
+pub const MAX_PINNED_SESSIONS: u8 = 8;
+
+/// Default number of recent reading sessions pinned in the Library.
+pub const DEFAULT_PINNED_SESSIONS: u8 = 3;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WorkspaceSettings {
     pub library_click: LibraryClick,
+    /// Number of recent reading sessions pinned in the Library (`0` hides).
+    pub recent_sessions: u8,
     pub edge_parking: EdgeParking,
     /// Each pane keeps its own appearance instead of sharing one.
     pub independent_themes: bool,
@@ -43,6 +51,7 @@ impl Default for WorkspaceSettings {
     fn default() -> Self {
         Self {
             library_click: LibraryClick::Replace,
+            recent_sessions: DEFAULT_PINNED_SESSIONS,
             edge_parking: EdgeParking::default(),
             independent_themes: false,
             shared_base_mode: true,
@@ -50,6 +59,13 @@ impl Default for WorkspaceSettings {
             independent_text: false,
             look: PaneLook::default(),
         }
+    }
+}
+
+impl WorkspaceSettings {
+    pub fn sanitize(&mut self) {
+        self.recent_sessions = self.recent_sessions.min(MAX_PINNED_SESSIONS);
+        self.look.sanitize();
     }
 }
 

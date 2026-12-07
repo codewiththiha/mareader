@@ -52,7 +52,7 @@ use crate::settings_window::SettingsWindow;
 use crate::sidebar::{Panel, RailContext, Sidebar};
 use crate::study::{Explained, Gloss, StudyUi};
 use crate::thumbnails::ThumbState;
-use crate::titlebar::{self, BarContext, BarPage, DictionaryBar, LibraryBar, ReaderBar, TitleBar};
+use crate::titlebar::{self, BarContext, BarPage, LibraryBar, ReaderBar, TitleBar};
 use crate::toast::Toasts;
 use crate::ui_command::Allows;
 use crate::ui_command::{Commands, Sent};

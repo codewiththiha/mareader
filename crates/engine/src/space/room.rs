@@ -1,7 +1,8 @@
 //! Space's rooms: the hub of its tools, and each tool's own page.
 
 /// The page Space shows: its hub, or one tool opened from it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Room {
     #[default]
     Hub,

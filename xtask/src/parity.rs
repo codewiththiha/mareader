@@ -10,6 +10,7 @@ pub const FILE: &str = "parity/mareader-features.toml";
 /// The registry's row files: `rows.rs`, then features' own.
 const SPECS_FILES: &[&str] = &[
     "crates/engine/src/command_spec/rows.rs",
+    "crates/engine/src/command_spec/panes.rs",
     "crates/engine/src/command_spec/rows_study.rs",
     "crates/engine/src/command_spec/rows_skills.rs",
 ];

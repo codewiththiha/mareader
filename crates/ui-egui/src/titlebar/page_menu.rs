@@ -11,9 +11,8 @@ use crate::shared;
 use crate::ui_command::{Commands, Sent};
 use crate::view_menu;
 
-/// The library bar's way into Space, and Space's pressed way back.
+/// The library bar's way into Space, and Space's active indicator.
 pub(super) const SPACE: &str = "Space";
-pub(super) const BACK: &str = "Back to the library";
 const MENU_W: f32 = 248.0;
 
 /// Space's button: a click shows `to`, which `label` names; Space opens at

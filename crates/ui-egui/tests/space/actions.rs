@@ -126,37 +126,13 @@ fn context_navigation_can_return_to_its_word() -> Out {
         !h.state().find().is_open(),
         "legacy rows do not open search"
     );
-    let expanded = h.get_by_label("Go back to vocabs").rect();
-    h.run_steps(340);
-    let folded = h.get_by_label("Go back to vocabs").rect();
-    assert!(
-        folded.width() < expanded.width(),
-        "return control folds after five seconds"
-    );
-    h.hover_at(folded.center());
-    h.run_steps(3);
-    let moving = h.get_by_label("Go back to vocabs").rect();
-    assert!(
-        moving.width() > folded.width() && moving.width() < expanded.width(),
-        "hover expansion animates between widths: {folded:?}, {moving:?}, {expanded:?}"
-    );
-    h.run_steps(20);
-    let hovered = h.get_by_label("Go back to vocabs").rect();
-    assert!(
-        hovered.width() > folded.width(),
-        "hover expands the control"
-    );
-    h.hover_at(egui::pos2(500.0, 300.0));
-    h.run_steps(3);
-    let closing = h.get_by_label("Go back to vocabs").rect();
-    assert!(
-        closing.width() < hovered.width() && closing.width() > folded.width(),
-        "collapse animates: {closing:?}"
-    );
-    h.run_steps(25);
-    h.get_by_label("Go back to vocabs").click();
+    assert!(h.query_by_label("Go back to vocabs").is_none());
+    h.hover_at(egui::pos2(200.0, 20.0));
+    h.run_steps(5);
+    h.get_by_label("Back").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Space);
+    assert_eq!(h.state().session().room(), Room::Words);
     assert!(h.query_by_label("Details for lintel").is_some());
     Ok(())
 }
@@ -229,95 +205,6 @@ fn ai_dictionary_deletion_requires_opt_in() {
         let found = dict.poll().1.into_iter().next().unwrap();
         assert_eq!(!found.saved.is_empty(), !opt_in);
     }
-}
-
-#[test]
-fn return_rises_above_an_expanding_ai_stack() -> Out {
-    use mareader_engine::page_ai::{Action as PageAi, How};
-    use mareader_settings::PageTask;
-    use mareader_ui_egui::activity::stack::STACK;
-
-    let raven = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../epub/tests/books/the-raven-gutenberg-17192.epub")
-        .canonicalize()?;
-    let mut h = reader(&[
-        ("epub", raven.to_str().ok_or("UTF-8 path")?),
-        ("provider", "ollama"),
-        ("page_ai_hold", "true"),
-    ]);
-    act(&mut h, Action::SeedWords);
-    h.state_mut()
-        .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
-    h.run_steps(3);
-    right_click(&mut h, "Details for lintel");
-    h.get_by_label("Show in book").click();
-    h.run_steps(30);
-    let pane = h.state().active_pane();
-    let rect = h
-        .state()
-        .pane_rects()
-        .iter()
-        .find(|(id, _)| *id == pane)
-        .ok_or("pane not drawn")?
-        .1;
-    let bar = mareader_ui_egui::z_order::layer(
-        mareader_ui_egui::z_order::Tier::PaneBar,
-        egui::Id::new(("page-bar", pane)),
-    );
-    let back = h.get_by_label("Go back to vocabs").rect();
-    h.hover_at(back.center());
-    h.run_steps(3);
-    h.hover_at(egui::pos2(back.center().x, rect.bottom() - 2.0));
-    h.run_steps(6);
-    assert!(
-        !h.ctx.memory(|m| m.areas().is_visible(&bar)),
-        "crossing under return waits"
-    );
-    h.run_steps(40);
-    assert!(
-        h.ctx.memory(|m| m.areas().is_visible(&bar)),
-        "resting opens the page bar"
-    );
-    h.hover_at(egui::pos2(400.0, 300.0));
-    h.run_steps(90);
-    for page in [1, 2] {
-        h.state_mut()
-            .queue(Sent::Engine(Command::PageAi(PageAi::Run {
-                pane,
-                page,
-                task: PageTask::Simplify,
-                how: How::default(),
-            })));
-        h.run_steps(20);
-    }
-    let stack = h.get_by_label(STACK).rect();
-    let back = h.get_by_label("Go back to vocabs").rect();
-    assert!(back.bottom() <= stack.top(), "folded: {back:?}, {stack:?}");
-    h.hover_at(stack.center());
-    for _ in 0..25 {
-        h.run_steps(1);
-        let stack = h.get_by_label(STACK).rect();
-        let back = h.get_by_label("Go back to vocabs").rect();
-        assert!(
-            back.bottom() <= stack.top(),
-            "expanding: {back:?}, {stack:?}"
-        );
-    }
-    let back = h.get_by_label("Go back to vocabs").rect();
-    h.hover_at(back.center());
-    h.run_steps(3);
-    h.hover_at(egui::pos2(2.0, back.center().y));
-    h.run_steps(6);
-    assert!(
-        !h.state().sidebar().is_open(),
-        "passing from return to the edge must not open the sidebar"
-    );
-    h.run_steps(40);
-    assert!(
-        h.state().sidebar().is_open(),
-        "a deliberate rest opens the sidebar"
-    );
-    Ok(())
 }
 
 #[test]

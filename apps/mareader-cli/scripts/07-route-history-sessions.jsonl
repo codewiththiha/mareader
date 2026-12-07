@@ -1,0 +1,8 @@
+# Script 7: split two books, step through route history, and restore a recent session.
+{"id": "reader.open", "params": {"path": "${PDF_A}", "page": 2}}
+{"id": "pane.split", "params": {"axis": "horizontal"}}
+{"id": "reader.open", "params": {"path": "${PDF_B}", "page": 4}}
+{"id": "route.show", "params": {"route": "library"}}
+{"id": "reader.open", "params": {"path": "${PDF_C}", "page": 1}}
+{"id": "route.back", "params": {}}
+{"id": "session.open-recent", "params": {"index": 1}}

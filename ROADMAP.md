@@ -5,7 +5,7 @@
 **Status:** Core reader, library, study tools, neural read-aloud, installers
 (`v0.0.7`), and the engine-first architecture (ADR 0007) are complete.
 Cross-device library sync (`docs/sync.md`) remains optional future work.
-**Parity:** 126 of 126 features (100 %; 87 command-backed, 39 `ui_only`,
+**Parity:** 128 of 128 features (100 %; 89 command-backed, 39 `ui_only`,
 2 dropped). Run `cargo xtask parity` for live counts.
 
 ## Shipped capabilities
@@ -48,6 +48,7 @@ post-release and architectural milestones:
 
 | Date | Milestone |
 |---|---|
+| 2026-12-06 | **Advanced route system & recent sessions:** universal title bar Back/Forward across routes, shelves, Space rooms, Dictionary queries, and multi-pane workspaces (`⌘[`/`⌘]`, `⌘←`/`⌘→`, `Alt+←`/`Alt+→`, mouse `Extra1`/`Extra2`), `session.json` v2 multi-pane layout persistence with fresh randomized pane looks, configurable pinned Recent Session cards/rows (`1`-book cover & `2×2` multi-pane plate), **Open in split**, and empty-query Library search suggestions ([`docs/library/home-and-grid.md`](docs/library/home-and-grid.md)) |
 | 2026-11-21 | **Study mode:** Proactive batches whose hard words become a timed deck before the pages unlock (dictionary or AI cards, made ahead while reading), Reactive recall of shaded words judged by the AI with three tries and a hint, the solved/missed look, Space for every studied word, and Settings › Study mode ([`docs/study-mode.md`](docs/study-mode.md)) |
 | 2026-11-15 | **Release `v0.0.7`:** unified lookup and AI word cards with CEFR badges and in-place tabs, searchable AI model picker with default provider URL toggle, animated checkboxes, streamlined Vocabulary shading, live GPU theme/blend fades with background saving, flicker-free Read Aloud voice switching, bottom-only read-aloud parking, and static window control icons ([`docs/releases/v0.0.7.md`](docs/releases/v0.0.7.md)) |
 | 2026-11-15 | **Release `v0.0.6`:** native ARM64 Windows and ARM64 Linux installers, built-in updater with silent Windows/AppImage updates, progressive EPUB opening and instant reflow, Dial deck Appearance popover, animated icons, command palette, EPUB CSS/picture theming, eight offline dictionary packs, and engine-first headless CLI / MCP control ([`docs/releases/v0.0.6.md`](docs/releases/v0.0.6.md)) |

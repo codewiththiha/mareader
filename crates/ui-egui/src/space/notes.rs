@@ -8,8 +8,7 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Galley, Rect, Sense, Stroke, StrokeKind, Ui,
 };
 use egui::{pos2, vec2};
-use mareader_engine::command::Command;
-use mareader_engine::space::{self, Kept, NoteGroup, NoteRow, NotesFilter, NotesView, Room};
+use mareader_engine::space::{self, Kept, NoteGroup, NoteRow, NotesFilter, NotesView};
 use mareader_settings::HighlightSettings;
 use std::sync::Arc;
 
@@ -21,7 +20,7 @@ use super::{
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::Commands;
 
 /// The page's own label, which tests and the titlebar find it by.
 pub const TITLE: &str = "Notes";
@@ -45,12 +44,8 @@ pub(super) fn controls(
     narrow: bool,
     cards_mode: &mut bool,
     t: &Tokens,
-    out: &mut Commands,
 ) {
     ui.spacing_mut().item_spacing.y = 8.0;
-    if narrow && look::back(ui, t) {
-        out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
-    }
     header(ui, filter, t);
     let items = Kept::ALL.map(|k| (k, k.label(), view.counts[k as usize]));
     if ui.available_width() < 600.0 {

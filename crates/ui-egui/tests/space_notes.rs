@@ -13,7 +13,14 @@ type H = Harness<'static, MareaderApp>;
 /// Three books, marked, on Space's `room`, in a window wide enough for the
 /// rail.
 fn marked(room: &str) -> H {
-    let mut h = reader(&[("books", "3"), ("marks", "demo"), ("space", room)]);
+    let mut h = reader(&[("books", "3"), ("marks", "demo"), ("space", "hub")]);
+    if room != "hub" {
+        let target = Room::parse(room).expect("room");
+        h.state_mut()
+            .queue(mareader_ui_egui::ui_command::Sent::Engine(
+                mareader_engine::command::Command::ShowSpace(target),
+            ));
+    }
     h.set_size(egui::vec2(1280.0, 900.0));
     h.run();
     h
@@ -63,7 +70,7 @@ fn a_chip_and_a_book_narrow_the_rows() {
     h.run();
     let all = format!("All {held}");
     assert!(h.query_by_label(&all).is_some(), "{title}'s own {held}");
-    h.get_by_label("Back to Space").click();
+    h.get_by_label("Back").click();
     h.run();
     assert_eq!(h.state().session().room(), Room::Hub);
 }
@@ -157,7 +164,9 @@ fn note_navigation_returns_to_filtered_notes() -> Result<(), Box<dyn std::error:
     h.get_by_label("Show in book").click();
     h.run_steps(30);
     assert_eq!(h.state().route(), Route::Reader);
-    h.get_by_label("Go back to notes").click();
+    h.hover_at(egui::pos2(200.0, 20.0));
+    h.run_steps(5);
+    h.get_by_label("Back").click();
     h.run_steps(10);
     assert_eq!(h.state().session().room(), Room::Notes);
     assert!(
@@ -204,18 +213,17 @@ fn ai_tab_filters_marks_and_all_keeps_both_kinds() {
 }
 
 #[test]
-fn both_room_sidebars_return_to_space_at_the_bottom() {
+fn titlebar_back_and_forward_step_between_space_rooms() {
     for room in ["notes", "words"] {
         let mut h = marked(room);
-        let button = h.get_by_label("Back to Space");
-        let rect = button.rect();
-        assert!(
-            rect.bottom() > 800.0,
-            "{room} back button stays at the foot: {rect:?}"
-        );
-        button.click();
+        let expected = Room::parse(room).expect("room");
+        assert_eq!(h.state().session().room(), expected);
+        h.get_by_label("Back").click();
         h.run_steps(5);
         assert_eq!(h.state().session().room(), Room::Hub);
+        h.get_by_label("Forward").click();
+        h.run_steps(5);
+        assert_eq!(h.state().session().room(), expected);
     }
 }
 
@@ -225,7 +233,7 @@ fn narrow_room_back_control_still_reaches_the_hub() {
         let mut h = marked(room);
         h.set_size(egui::vec2(400.0, 650.0));
         h.run_steps(5);
-        h.get_by_label("Back to Space").click();
+        h.get_by_label("Back").click();
         h.run_steps(5);
         assert_eq!(h.state().session().room(), Room::Hub);
     }
@@ -284,7 +292,9 @@ fn highlight_and_bookmark_clicks_offer_the_reader_return() -> Result<(), Box<dyn
         h.get_by_label("Show in book").click();
         h.run_steps(30);
         assert_eq!(h.state().route(), Route::Reader);
-        h.get_by_label("Go back to notes").click();
+        h.hover_at(egui::pos2(200.0, 20.0));
+        h.run_steps(5);
+        h.get_by_label("Back").click();
         h.run_steps(8);
         assert_eq!(h.state().session().room(), Room::Notes);
         assert!(h.query_by_label(label).is_some(), "returned to {label}");
@@ -370,7 +380,9 @@ fn saved_ai_selection_opens_and_returns_to_its_tab() -> Result<(), Box<dyn std::
         glow::shown(&h.ctx) > 0,
         "the reader shows the AI selection outline"
     );
-    h.get_by_label("Go back to notes").click();
+    h.hover_at(egui::pos2(200.0, 20.0));
+    h.run_steps(5);
+    h.get_by_label("Back").click();
     h.run_steps(8);
     assert_eq!(h.state().session().room(), Room::Notes);
     assert!(

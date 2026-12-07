@@ -109,7 +109,7 @@ impl MareaderApp {
                 let library = LibraryBar {
                     view: &library_view,
                     auto_columns: ui_library::view::page_columns(rect.width()),
-                    can_return: self.reading(),
+                    recent_sessions: self.settings().workspace.recent_sessions,
                     trail: state.trail(),
                     renaming: state.renaming(),
                     search: state.field(),
@@ -125,11 +125,11 @@ impl MareaderApp {
                 };
                 (title, self.settings().appearance, BarPage::Library(library))
             }
-            Route::Dictionary => {
-                let back = self.dict_back_label();
-                let page = BarPage::Dictionary(DictionaryBar { back });
-                ("Dictionary", self.settings().appearance, page)
-            }
+            Route::Dictionary => (
+                "Dictionary",
+                self.settings().appearance,
+                BarPage::Dictionary,
+            ),
             Route::Space => (
                 self.space_title(),
                 self.settings().appearance,
@@ -151,6 +151,8 @@ impl MareaderApp {
             user_presets: &user_presets,
             gpu: self.ui.documents.gpu(),
             backdrop,
+            can_go_back: self.session.can_go_back(),
+            can_go_forward: self.session.can_go_forward(),
             page,
         };
         self.ui.titlebar.show(ctx, &bar, commands);

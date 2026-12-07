@@ -81,13 +81,13 @@ pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
         .inner;
     if ui.data_mut(|d| d.remove_temp::<bool>(Id::new(FOCUS_ASK))) == Some(true) {
         super::crumbs::select_all(&res.response, id, &text);
-    }
-    // Typing, or coming back to a search, lists what it finds.
-    let back = res.response.gained_focus() && !text.trim().is_empty();
-    if res.cleared {
+        act(out, SearchAction::Suggest);
+    } else if res.cleared {
         act(out, SearchAction::Clear);
-    } else if res.response.changed() || back {
+    } else if res.response.changed() {
         act(out, SearchAction::Text(text));
+    } else if res.response.gained_focus() {
+        act(out, SearchAction::Suggest);
     }
     let pass = ui.ctx().cumulative_pass_nr();
     ui.data_mut(|d| d.insert_temp(Id::new(PANEL).with("anchor"), (rect, pass)));
@@ -95,7 +95,7 @@ pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
 
 /// Taken before the field sees them, so they move through suggestions.
 fn keys(ui: &mut Ui, field: &Field, out: &mut Commands) {
-    let shown = field.open && !field.text.trim().is_empty();
+    let shown = field.open;
     let mut asked = Vec::new();
     let mut leave = false;
     ui.input_mut(|i| {
@@ -136,7 +136,7 @@ pub fn suggestions(ctx: &Context, session: &mut Session, covers: &mut Covers, ou
         .zip(ctx.pointer_hover_pos())
         .is_some_and(|(r, p)| r.contains(p));
     let lib = session.library();
-    let showing = lib.search.open && lib.searching() && (focused(ctx) || hovered);
+    let showing = lib.search.open && (focused(ctx) || hovered);
     let found = if anchor.is_some() && showing {
         session.library_suggestions()
     } else {

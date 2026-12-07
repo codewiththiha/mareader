@@ -354,6 +354,9 @@ impl Sink for UiSink<'_> {
         anchor: Option<Anchor>,
     ) {
         let mut view = PdfView::new();
+        if place.mode != ViewMode::default() {
+            view.apply_mode(place, place.mode, 0.0);
+        }
         if page > 0 {
             view.go_to(place, page, count);
         }

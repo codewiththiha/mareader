@@ -18,6 +18,8 @@ use mareader_ui_egui::ui_command::{Sent, UiCommand};
 mod edit;
 #[path = "shot_parts/packs.rs"]
 mod packs;
+#[path = "shot_parts/sessions.rs"]
+mod sessions;
 #[path = "shot_parts/stress.rs"]
 mod stress;
 #[path = "shot_parts/waits.rs"]
@@ -60,6 +62,7 @@ fn main() -> Result<(), String> {
     let mut clicks = Vec::new();
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
+    let mut seed_recent_sessions = false;
     let mut notes_stress = false;
     let mut thumb_menu = None;
     let mut table_question = false;
@@ -276,6 +279,7 @@ fn main() -> Result<(), String> {
             "click" => clicks.push(v.replace('_', " ")),
             "seed_space_after_open" => seed_space_after_open = v == "true",
             "seed_space_masonry" => seed_space_masonry = v == "true",
+            "recent_sessions_demo" => seed_recent_sessions = v == "true",
             "notes_stress" => {
                 notes_stress = v == "true";
                 if notes_stress {
@@ -396,6 +400,9 @@ fn main() -> Result<(), String> {
     }
     if notes_stress {
         stress::show(&mut harness);
+    }
+    if seed_recent_sessions {
+        sessions::seed(&mut harness)?;
     }
     if seed_space_masonry || seed_space_after_open {
         let action = if seed_space_masonry {

@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use crate::command::Command;
-use crate::command_spec::{json, names};
+use crate::command_spec::{CommandSpec, json, names, row};
 use crate::session::Session;
 
 /// `pane.split`: which way the new seam runs.
@@ -68,8 +68,58 @@ pub(crate) fn zoom(_at: &Session, params: &Value) -> Result<Command, String> {
     Ok(Command::Zoom(zoom))
 }
 
+/// `route.back`, `route.forward` and recent-session rows.
+pub(crate) const ROUTE_BACK: CommandSpec = row(
+    "route.back",
+    "Navigates backward one stop in route history.",
+    super::params::NONE,
+    super::anywhere,
+    route_back,
+);
+pub(crate) const ROUTE_FORWARD: CommandSpec = row(
+    "route.forward",
+    "Navigates forward one stop in route history.",
+    super::params::NONE,
+    super::anywhere,
+    route_forward,
+);
+pub(crate) const OPEN_RECENT: CommandSpec = row(
+    "session.open-recent",
+    "Restores a recent reading session by index.",
+    super::params::RECENT_INDEX,
+    super::anywhere,
+    open_recent,
+);
+pub(crate) const REMOVE_RECENT: CommandSpec = row(
+    "session.remove-recent",
+    "Removes a recent reading session by index.",
+    super::params::RECENT_INDEX,
+    super::anywhere,
+    remove_recent,
+);
+
 /// `route.show`: which page fills the window.
 pub(crate) fn show_route(_at: &Session, params: &Value) -> Result<Command, String> {
     let route = json::one_of(params, "route", names::ROUTE)?;
     Ok(Command::ShowRoute(route))
+}
+
+/// `route.back`: steps back one stop in route history.
+pub(crate) fn route_back(_at: &Session, _params: &Value) -> Result<Command, String> {
+    Ok(Command::NavigateBack)
+}
+
+/// `route.forward`: steps forward one stop in route history.
+pub(crate) fn route_forward(_at: &Session, _params: &Value) -> Result<Command, String> {
+    Ok(Command::NavigateForward)
+}
+
+/// `session.open-recent`: restores a recent reading session by index.
+pub(crate) fn open_recent(_at: &Session, params: &Value) -> Result<Command, String> {
+    Ok(Command::OpenRecentSession(json::count(params, "index")?))
+}
+
+/// `session.remove-recent`: removes a recent reading session by index.
+pub(crate) fn remove_recent(_at: &Session, params: &Value) -> Result<Command, String> {
+    Ok(Command::RemoveRecentSession(json::count(params, "index")?))
 }

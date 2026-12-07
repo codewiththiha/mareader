@@ -238,13 +238,14 @@
   matches, the page says so and offers "Show the N matches elsewhere" and
   Clear the search. Going into a shelf ends the search (it was found);
   going up keeps it.
-- **Suggestions** list under the field: the best seven books and shelves
-  from the whole library, each with its thumbnail or shelf mark, the
-  matched letters picked out, and the author underneath (or the address,
-  when that's what matched; a shelf's parents for a shelf). Down opens the
-  list or moves down, Up moves up and closes it from the top row. Enter or
-  a click shows the chosen one. Enter with nothing lit closes the list and
-  keeps the filter.
+- **Suggestions** list under the field: when the query is empty, focusing the
+  field or pressing Down suggests up to seven recently read books and shelves
+  (`Library::suggest_default`); once typing begins, it lists the best seven
+  matches across the whole library with matched letters picked out and the
+  author underneath (or the address, when that's what matched; a shelf's
+  parents for a shelf). Down opens the list or moves down, Up moves up and
+  closes it from the top row. Enter or a click shows the chosen one. Enter
+  with nothing lit closes the list and keeps the filter.
 - **Showing a choice.** A book visible where you are is ringed in place.
   Otherwise the page goes to the top level, where the search lists every
   match; a shelf chosen from inside another shelf opens its parent. The card is scrolled to the middle

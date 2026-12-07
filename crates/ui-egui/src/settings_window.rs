@@ -722,6 +722,20 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
     });
     let page = "The Library page follows this too; with Do nothing it opens in the focused pane.";
     note(ui, page);
+    section(ui, "Library page");
+    group(ui, |ui| {
+        let hint = "Pin single- and multi-book sessions at the front of the Library";
+        row(ui, "Recent sessions", hint, |ui| {
+            let mut count = f32::from(w.recent_sessions);
+            let max = f32::from(mareader_settings::MAX_PINNED_SESSIONS);
+            let show = |v: f32| match v.round() as u8 {
+                0 => "Off".to_owned(),
+                n => n.to_string(),
+            };
+            crate::shared::stepper(ui, &mut count, 0.0..=max, 1.0, show, "recent sessions");
+            w.recent_sessions = count.round().clamp(0.0, max) as u8;
+        });
+    });
     section(ui, "Floating windows at the edge");
     group(ui, |ui| {
         for (i, (choice, title, detail)) in [

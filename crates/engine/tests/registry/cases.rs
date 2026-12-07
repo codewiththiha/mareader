@@ -395,6 +395,18 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             r#"{"action":"seek","share":0.5}"#,
             Command::ReadAloudAct(ReadAct::Seek(0.5)),
         ),
+        ("route.back", "{}", Command::NavigateBack),
+        ("route.forward", "{}", Command::NavigateForward),
+        (
+            "session.open-recent",
+            r#"{"index":2}"#,
+            Command::OpenRecentSession(2),
+        ),
+        (
+            "session.remove-recent",
+            r#"{"index":1}"#,
+            Command::RemoveRecentSession(1),
+        ),
     ]
 }
 

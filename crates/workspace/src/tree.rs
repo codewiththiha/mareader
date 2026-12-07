@@ -148,9 +148,12 @@ pub enum TreeError {
     Itself,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase", tag = "kind")]
 enum Node {
-    Leaf(PaneId),
+    Leaf {
+        id: PaneId,
+    },
     Split {
         axis: SplitAxis,
         ratio: f32,
@@ -173,10 +176,23 @@ pub struct Divider {
     pub at: f32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PaneTree {
     root: Node,
     next: u64,
+}
+
+impl<'de> Deserialize<'de> for PaneTree {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Raw {
+            root: Node,
+            #[serde(default)]
+            next: u64,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        PaneTree::sanitized(raw.root, raw.next).map_err(serde::de::Error::custom)
+    }
 }
 
 impl Default for PaneTree {
@@ -189,15 +205,56 @@ impl PaneTree {
     /// A workspace with one empty pane, `PaneId(1)`.
     pub fn new() -> Self {
         Self {
-            root: Node::Leaf(PaneId(1)),
+            root: Node::Leaf { id: PaneId(1) },
             next: 2,
         }
+    }
+
+    fn sanitized(mut root: Node, next: u64) -> Result<Self, &'static str> {
+        fn clean(n: &mut Node, seen: &mut Vec<PaneId>, depth: usize) -> Result<(), &'static str> {
+            if depth > MAX_PANES {
+                return Err("pane tree exceeds maximum split depth");
+            }
+            match n {
+                Node::Leaf { id } => {
+                    if id.0 == 0 || seen.contains(id) {
+                        return Err("pane tree has invalid or duplicate pane id");
+                    }
+                    seen.push(*id);
+                    if seen.len() > MAX_PANES {
+                        return Err("pane tree exceeds MAX_PANES");
+                    }
+                }
+                Node::Split {
+                    ratio,
+                    first,
+                    second,
+                    ..
+                } => {
+                    *ratio = if ratio.is_finite() {
+                        ratio.clamp(MIN_RATIO, 1.0 - MIN_RATIO)
+                    } else {
+                        0.5
+                    };
+                    clean(first, seen, depth + 1)?;
+                    clean(second, seen, depth + 1)?;
+                }
+            }
+            Ok(())
+        }
+        let mut seen = Vec::with_capacity(MAX_PANES);
+        clean(&mut root, &mut seen, 0)?;
+        let max_id = seen.iter().map(|p| p.0).max().unwrap_or(1);
+        Ok(Self {
+            root,
+            next: next.max(max_id.saturating_add(1)),
+        })
     }
 
     pub fn panes(&self) -> Vec<PaneId> {
         fn walk(n: &Node, out: &mut Vec<PaneId>) {
             match n {
-                Node::Leaf(id) => out.push(*id),
+                Node::Leaf { id } => out.push(*id),
                 Node::Split { first, second, .. } => {
                     walk(first, out);
                     walk(second, out);
@@ -243,9 +300,9 @@ impl PaneTree {
         }
         fn walk(n: &mut Node, a: PaneId, b: PaneId) {
             match n {
-                Node::Leaf(id) if *id == a => *id = b,
-                Node::Leaf(id) if *id == b => *id = a,
-                Node::Leaf(_) => {}
+                Node::Leaf { id } if *id == a => *id = b,
+                Node::Leaf { id } if *id == b => *id = a,
+                Node::Leaf { .. } => {}
                 Node::Split { first, second, .. } => {
                     walk(first, a, b);
                     walk(second, a, b);
@@ -293,7 +350,7 @@ impl PaneTree {
         }
         fn replace(n: &mut Node, of: PaneId, new: PaneId, axis: SplitAxis, side: Side) -> bool {
             match n {
-                Node::Leaf(id) if *id == of => {
+                Node::Leaf { id } if *id == of => {
                     let (first, second) = match side {
                         Side::Before => (new, of),
                         Side::After => (of, new),
@@ -301,12 +358,12 @@ impl PaneTree {
                     *n = Node::Split {
                         axis,
                         ratio: 0.5,
-                        first: Box::new(Node::Leaf(first)),
-                        second: Box::new(Node::Leaf(second)),
+                        first: Box::new(Node::Leaf { id: first }),
+                        second: Box::new(Node::Leaf { id: second }),
                     };
                     true
                 }
-                Node::Leaf(_) => false,
+                Node::Leaf { .. } => false,
                 Node::Split { first, second, .. } => {
                     replace(first, of, new, axis, side) || replace(second, of, new, axis, side)
                 }
@@ -332,7 +389,7 @@ impl PaneTree {
         if !self.panes().contains(&pane) {
             return Err(TreeError::Missing(pane));
         }
-        if matches!(self.root, Node::Leaf(_)) {
+        if matches!(self.root, Node::Leaf { .. }) {
             return Err(TreeError::LastPane);
         }
         fn remove(n: &mut Node, pane: PaneId) -> bool {
@@ -340,8 +397,8 @@ impl PaneTree {
                 return false;
             };
             let survivor = match (first.as_ref(), second.as_ref()) {
-                (Node::Leaf(id), _) if *id == pane => Some(second.as_ref().clone()),
-                (_, Node::Leaf(id)) if *id == pane => Some(first.as_ref().clone()),
+                (Node::Leaf { id }, _) if *id == pane => Some(second.as_ref().clone()),
+                (_, Node::Leaf { id }) if *id == pane => Some(first.as_ref().clone()),
                 _ => None,
             };
             match survivor {
@@ -363,7 +420,7 @@ impl PaneTree {
     pub fn layout(&self, area: Bounds) -> Vec<(PaneId, Bounds)> {
         fn walk(n: &Node, b: Bounds, out: &mut Vec<(PaneId, Bounds)>) {
             match n {
-                Node::Leaf(id) => out.push((*id, b)),
+                Node::Leaf { id } => out.push((*id, b)),
                 Node::Split {
                     axis,
                     ratio,
@@ -421,7 +478,7 @@ impl PaneTree {
         for step in path {
             match n {
                 Node::Split { first, second, .. } => n = if *step { second } else { first },
-                Node::Leaf(_) => return false,
+                Node::Leaf { .. } => return false,
             }
         }
         match n {

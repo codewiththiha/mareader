@@ -22,7 +22,7 @@ pub(super) fn run(session: &mut Session, intent: Command, now: f64) -> Done {
             }
         }
         Command::SetRatio(..) => return session.apply(intent),
-        Command::Open(request) => open(session, request),
+        Command::Open(request) => open(session, request, now),
         Command::Export {
             name,
             format,
@@ -161,15 +161,29 @@ fn cycle(session: &mut Session, forward: bool) {
     session.emit(Event::ReleaseFocus);
 }
 
-fn open(session: &mut Session, request: OpenRequest) {
+fn open(session: &mut Session, request: OpenRequest, now: f64) {
     // Held while the library loads, to open where it was left.
     let Some(request) = session.library_resume(request) else {
         return;
     };
-    go(session, Route::Reader);
+    let from_other_route = session.route() != Route::Reader;
+    let multipane = session.tree().len() > 1;
+    let explicit_split = matches!(request.placement, Placement::Beside | Placement::Edge(_));
+    let reset_single = from_other_route && multipane && request.pane.is_none() && !explicit_split;
+    let mut placement = request.placement;
+    if reset_single {
+        session.push_stop(crate::history::RouteStop::Reader(
+            crate::history::ReaderSession::default(),
+        ));
+        session.reset_to_single_pane(now);
+        session.show_raw(Route::Reader);
+        placement = Placement::Into;
+    } else {
+        go(session, Route::Reader);
+    }
     let area = session.area();
     let mut pane = request.pane.unwrap_or(session.active());
-    let edge = match request.placement {
+    let edge = match placement {
         Placement::Into => None,
         Placement::Beside => Some(session.beside(pane, area)),
         Placement::Edge(edge) => Some(edge),
@@ -186,6 +200,7 @@ fn open(session: &mut Session, request: OpenRequest) {
         if let Some(toast) = session.open_pane(pane, request) {
             note(session, toast);
         }
+        session.refresh_live_places(|_, _| None);
     }
 }
 

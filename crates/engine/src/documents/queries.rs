@@ -148,7 +148,10 @@ impl State {
     }
 
     pub fn mode(&self, pane: PaneId) -> Option<ViewMode> {
-        Some(self.place(pane)?.mode)
+        match self.panes.get(&pane)? {
+            Slot::Opening(o) => Some(o.mode.unwrap_or_default()),
+            Slot::Open(place) => Some(place.mode),
+        }
     }
 
     pub fn current(&self, pane: PaneId) -> Option<usize> {

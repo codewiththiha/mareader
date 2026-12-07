@@ -72,7 +72,8 @@ pub enum Out {
 pub use mareader_library::{Pick, PickAction, Picks};
 
 /// Which books the library page lists.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Scope {
     #[default]
     All,
@@ -307,6 +308,8 @@ pub enum BookAction {
 pub enum SearchAction {
     /// Focuses the field with its text selected; Ctrl+F.
     Focus,
+    /// Opens default or active suggestions when the field gains focus.
+    Suggest,
     Text(String),
     /// Down opens the suggestions or lights the next; Up goes back.
     Move(i32),

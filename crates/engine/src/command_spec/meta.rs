@@ -71,6 +71,22 @@ fn can_split(session: &Session) -> Result<(), &'static str> {
     }
 }
 
+fn can_go_back(session: &Session) -> Result<(), &'static str> {
+    if session.can_go_back() {
+        Ok(())
+    } else {
+        Err("No earlier route in history")
+    }
+}
+
+fn can_go_forward(session: &Session) -> Result<(), &'static str> {
+    if session.can_go_forward() {
+        Ok(())
+    } else {
+        Err("No later route in history")
+    }
+}
+
 const FALLBACK: Meta = m("", None, None, always, true);
 
 #[rustfmt::skip]
@@ -118,7 +134,11 @@ const TABLE: &[(&str, Meta)] = &[
     ("reader.open-book", m("Open Library Book", Some("Library"), None, always, true)),
     ("reader.open-mark", m("Open Note in Book", Some("Library"), None, always, true)),
     ("reader.place-book", m("Place Book in Pane", Some("Library"), None, always, true)),
+    ("route.back", m("Navigate Back", Some("App"), Some("Alt+Left"), can_go_back, true)),
+    ("route.forward", m("Navigate Forward", Some("App"), Some("Alt+Right"), can_go_forward, true)),
     ("route.show", m("Switch Route", Some("App"), None, always, true)),
+    ("session.open-recent", m("Open Recent Session", Some("Library"), None, always, true)),
+    ("session.remove-recent", m("Remove Recent Session", Some("Library"), None, always, true)),
     ("settings.appearance", m("Set Appearance", Some("View"), None, in_reader, true)),
     ("settings.independence", m("Set Split Independence", Some("View"), None, in_reader, true)),
     ("settings.ink", m("Set Ink Contrast", Some("View"), None, in_reader, true)),

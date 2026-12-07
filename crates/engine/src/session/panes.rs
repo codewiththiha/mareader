@@ -3,6 +3,7 @@
 use mareader_workspace::{Bounds, Edge, MAX_PANES, PaneId, TreeError};
 
 use crate::event::Event;
+use crate::history::RouteStop;
 use crate::route::Route;
 use crate::toast::Toast;
 
@@ -31,8 +32,31 @@ impl Session {
         self.recent.extend(unseen);
     }
 
-    /// The page the window shows; only the Dictionary remembers where from.
+    /// Switches the active route and records a stop in route history.
     pub(crate) fn show(&mut self, route: Route) {
+        let next = match route {
+            Route::Reader => RouteStop::Reader(self.reader_snapshot()),
+            Route::Library => RouteStop::Library {
+                at: self.library.at(),
+                scope: self.library.scope,
+            },
+            Route::Dictionary => RouteStop::Dictionary {
+                query: self.dict_query.clone(),
+            },
+            Route::Space => {
+                let mut stop = self.space_state.clone();
+                stop.room = self.room;
+                RouteStop::Space(Box::new(stop))
+            }
+        };
+        if self.route != route || !self.current_stop().same_stop(&next) {
+            self.push_stop(next);
+        }
+        self.show_raw(route);
+    }
+
+    /// Updates route state and emits `RouteChanged` without pushing history.
+    pub(crate) fn show_raw(&mut self, route: Route) {
         let here = self.route;
         self.dict_from = match route {
             Route::Dictionary if here == Route::Dictionary => self.dict_from,
@@ -46,6 +70,26 @@ impl Session {
         if route != here || route == Route::Dictionary {
             self.emit(Event::RouteChanged(route));
         }
+    }
+
+    /// Switches Space room and records a distinct Space stop in route history.
+    pub(crate) fn show_space_room(&mut self, room: crate::space::Room) {
+        let mut next = self.space_state.clone();
+        next.room = room;
+        self.show_space_stop(next);
+    }
+
+    /// Switches to `next` Space stop and pushes a history entry if distinct.
+    pub fn show_space_stop(&mut self, next: crate::history::SpaceStop) {
+        let room = next.room;
+        let stop = RouteStop::Space(Box::new(next.clone()));
+        if self.route != Route::Space || self.room != room || !self.current_stop().same_stop(&stop)
+        {
+            self.push_stop(stop);
+        }
+        self.room = room;
+        self.space_state = next;
+        self.show_raw(Route::Space);
     }
 
     /// A new pane on `edge` of `pane`, in `area`; a refusal is a note.

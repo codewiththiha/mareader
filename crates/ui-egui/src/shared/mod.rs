@@ -36,8 +36,8 @@ pub mod text;
 pub use crate::{icons, modal, resize, theme};
 
 pub use buttons::{
-    icon_button, icon_button_keyed, icon_button_tagged, labelled, name, primary_button,
-    small_icon_button, tip,
+    icon_button, icon_button_enabled, icon_button_keyed, icon_button_tagged, labelled, name,
+    primary_button, small_icon_button, tip,
 };
 pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};

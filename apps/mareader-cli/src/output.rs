@@ -55,9 +55,30 @@ pub fn inspect_json(session: &Session) -> Value {
         .into_iter()
         .map(|pane| pane_json(session, pane))
         .collect();
+    let recent_sessions: Vec<Value> = session
+        .recent_sessions()
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let paths: Vec<String> = item
+                .panes
+                .iter()
+                .map(|s| s.doc.path.display().to_string())
+                .collect();
+            json!({
+                "index": index,
+                "pane_count": item.panes.len(),
+                "paths": paths,
+            })
+        })
+        .collect();
     let settings = serde_json::to_value(session.settings()).unwrap_or(Value::Null);
     json!({
         "route": route_name(session.route()),
+        "can_go_back": session.can_go_back(),
+        "can_go_forward": session.can_go_forward(),
+        "history_len": session.route_history().len(),
+        "recent_sessions": recent_sessions,
         "active": session.active().0,
         "panes": panes,
         "library": library_json(session),

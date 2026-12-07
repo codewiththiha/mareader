@@ -7,7 +7,7 @@ use std::path::Path;
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_dict::{PACKS, State, build, db_file};
 use mareader_engine::command::Command;
 use mareader_engine::route::Route;
@@ -257,7 +257,7 @@ fn the_shortcut_opens_the_page_and_escape_steps_back() {
     h.run();
     assert_eq!(h.state().route(), Route::Dictionary);
     // Cmd+D's bookmark never rode along with the Shift.
-    h.get_by_label("Back to reading");
+    assert!(!h.get_by_label("Back").accesskit_node().is_disabled());
     h.get_by_label(LABEL).type_text("quick");
     h.run_steps(30);
     h.key_press(egui::Key::Escape);
@@ -331,7 +331,7 @@ fn from_the_library_the_page_returns_to_the_library() {
     h.get_by_label("Dictionary").click();
     h.run();
     assert_eq!(h.state().route(), Route::Dictionary);
-    h.get_by_label("Back to the library").click();
+    h.get_by_label("Back").click();
     h.run();
     assert_eq!(h.state().route(), Route::Library);
     // The page's Library button goes there from the reader's side too.

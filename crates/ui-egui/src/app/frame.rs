@@ -1,6 +1,7 @@
 use super::appearance::{back_lights, stand_in_lights};
 use super::navigation::found_in;
 use super::*;
+use mareader_session::Anchor;
 
 mod chrome;
 mod input;
@@ -93,12 +94,16 @@ impl MareaderApp {
     /// Writes the engine's files when due, and books the frame that pays.
     fn keep(&mut self, ctx: &Context, now: f64) {
         // A launch that writes somewhere needs to know what was read.
-        let last = if self.session.persists() || crate::import::keeps() {
-            self.last_document()
+        let saving = self.session.persists() || crate::import::keeps();
+        let last = if saving { self.last_document() } else { None };
+        let anchors = if saving {
+            self.live_pane_anchors()
         } else {
-            None
+            Vec::new()
         };
-        if let Some(wait) = self.session.keep(now, last) {
+        if let Some(wait) = self.session.keep_with(now, last, |p, _| {
+            anchors.iter().find(|(id, _)| *id == p).map(|(_, a)| *a)
+        }) {
             ctx.request_repaint_after(Duration::from_secs_f64(wait));
         }
         self.drain(ctx);
@@ -107,6 +112,24 @@ impl MareaderApp {
     /// Writes everything owed: the library's rows and the engine's files.
     pub fn flush(&mut self) {
         let last = self.last_document();
-        self.session.settle(last);
+        let anchors = self.live_pane_anchors();
+        self.session.settle_with(last, |p, _| {
+            anchors.iter().find(|(id, _)| *id == p).map(|(_, a)| *a)
+        });
+    }
+
+    pub(super) fn live_pane_anchors(&self) -> Vec<(PaneId, Anchor)> {
+        let docs = self.documents();
+        let doc_state = self.session.documents();
+        self.session
+            .tree()
+            .panes()
+            .into_iter()
+            .filter_map(|p| {
+                let place = doc_state.place(p)?;
+                let anchor = docs.pane_view(p)?.place(place)?;
+                Some((p, anchor))
+            })
+            .collect()
     }
 }

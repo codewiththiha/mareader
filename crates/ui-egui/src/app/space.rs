@@ -19,6 +19,8 @@ impl MareaderApp {
             look: &self.session.settings().study.highlights,
         };
         let asked = self.ui.space.show(ui, from, top, out);
+        let stop = self.ui.space.to_stop(self.session.room());
+        self.session.sync_space_stop(stop);
         if let Some(word) = self.ui.space.take_lookup() {
             let ticket = self.session.dict_look_up(&word);
             self.ui.space.set_lookup_ticket(ticket);

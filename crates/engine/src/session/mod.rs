@@ -7,6 +7,7 @@ mod activity;
 mod ai_dict;
 mod dials;
 mod documents;
+mod history;
 mod library;
 mod looks;
 mod page_ai;
@@ -34,13 +35,14 @@ use mareader_workspace::{Bounds, PaneId, PaneTree};
 use crate::documents::{OpenRequest, State as DocumentsState};
 use crate::event::Event;
 use crate::guard;
+use crate::history::{ReaderSession, RecentSessions, RouteHistory, SpaceStop};
 use crate::host::Shared;
 use crate::journal::{Journal, Step};
 use crate::library::State as LibraryState;
 use crate::page_copy::PageCopy;
 use crate::pane_texts::PaneTexts;
 use crate::route::Route;
-use crate::save::{self, LastDocument, Loaded, Save};
+use crate::save::{self, LastDocument, Loaded, Save, SavedSession};
 use crate::search::Search;
 use crate::sounds::Sounds;
 use crate::toast::Toast;
@@ -81,8 +83,20 @@ pub struct Session {
     route: Route,
     /// Where the Dictionary page was opened from.
     dict_from: Option<Route>,
+    /// Current dictionary page search text tracked for history and resume.
+    dict_query: String,
     /// Space's hub, or the tool it was left on.
     pub(crate) room: crate::space::Room,
+    /// Current Space filter/reveal state tracked for history and resume.
+    space_state: SpaceStop,
+    /// Bounded browser-style route and sub-route history stack.
+    history: RouteHistory,
+    /// Bounded MRU list of single- and multi-pane reading sessions.
+    recent_sessions: RecentSessions,
+    /// Last non-empty reader snapshot, kept while visiting other routes.
+    held_reader: Option<ReaderSession>,
+    /// True while restoring a history stop so nested calls do not push again.
+    restoring_stop: bool,
     /// Split panes' own looks, and the routing they were last fitted to.
     looks: PaneLooks<PaneId>,
     routed: Routing,
@@ -128,6 +142,8 @@ pub struct Session {
     edge_tab: EdgeTab,
     /// Last document loaded from `session.json`, waiting to be resumed.
     last: Option<LastDocument>,
+    /// Full v2 saved session loaded from `session.json`, waiting to resume.
+    loaded_session: Option<SavedSession>,
     /// Results not yet drained, oldest first.
     events: Vec<Event>,
     /// Bounded command journal for inspection and replay.
@@ -192,7 +208,7 @@ impl Session {
         let loaded = save::load(save.dir());
         let mut session = Self::build(host, Arc::new(|| {}), save, loaded, true);
         if session.library.loading() {
-            let _ = session.library_receive(0.0);
+            let _ = session.tick(0.0);
         }
         session
     }
@@ -212,7 +228,13 @@ impl Session {
             recent: Vec::new(),
             route: Route::Reader,
             dict_from: None,
+            dict_query: String::new(),
             room: crate::space::Room::Hub,
+            space_state: SpaceStop::default(),
+            history: RouteHistory::default(),
+            recent_sessions: RecentSessions::default(),
+            held_reader: None,
+            restoring_stop: false,
             looks: PaneLooks::default(),
             routed: Routing::default(),
             texts: PaneTexts::default(),
@@ -236,6 +258,7 @@ impl Session {
             area: DEFAULT_AREA,
             edge_tab: EdgeTab::default(),
             last: loaded.last,
+            loaded_session: loaded.saved,
             events: Vec::new(),
             journal: Journal::default(),
             batch_depth: 0,
@@ -303,9 +326,20 @@ impl Session {
     /// The answer is the wait left when it skipped, for a frame to book.
     /// Any write failure leaves as an [`Event::Toast`].
     pub fn keep(&mut self, now: f64, last: Option<LastDocument>) -> Option<f64> {
+        self.keep_with(now, last, |_, _| None)
+    }
+
+    /// Remembers the full multi-pane session + history and writes when due.
+    pub fn keep_with(
+        &mut self,
+        now: f64,
+        last: Option<LastDocument>,
+        view_anchor: impl Fn(PaneId, &crate::reading::Place) -> Option<Anchor>,
+    ) -> Option<f64> {
         match guard::catch_panic(|| {
             self.save.poll();
-            self.save.note(last);
+            let saved = self.saved_session_with(last, view_anchor);
+            self.save.note_session(saved);
             let wait = self.save.write(now, &self.settings);
             self.emit_save_failure();
             wait
@@ -320,7 +354,20 @@ impl Session {
 
     /// Writes what is owed at once: the window is going.
     pub fn settle(&mut self, last: Option<LastDocument>) {
-        self.save.note(last);
+        self.settle_with(last, |_, _| None);
+    }
+
+    /// Writes the full session snapshot at once using live view anchors.
+    pub fn settle_with(
+        &mut self,
+        last: Option<LastDocument>,
+        view_anchor: impl Fn(PaneId, &crate::reading::Place) -> Option<Anchor>,
+    ) {
+        let saved = match last {
+            None if self.documents.doc_count() == 0 && self.route == Route::Reader => None,
+            other => self.saved_session_with(other, view_anchor),
+        };
+        self.save.note_session(saved);
         self.flush();
         self.updates.apply_on_exit(self.host.as_ref());
     }
@@ -383,7 +430,7 @@ impl Session {
 
     /// The two files' text, for a platform that has no files to write them to.
     pub fn blobs(&self) -> Result<save::Blobs, String> {
-        save::blobs(&self.settings, self.save.last())
+        save::session_blobs(&self.settings, self.save.saved(), self.save.last())
     }
 
     /// Builds an open request for the saved document if its file still exists.
@@ -408,6 +455,14 @@ impl Session {
 
     pub(crate) fn clear_last(&mut self) {
         self.last = None;
+        if let Some(saved) = self.loaded_session.take() {
+            if self.recent_sessions.is_empty() {
+                self.recent_sessions = saved.recent_sessions;
+            }
+            if self.history.is_empty() {
+                self.history = saved.history;
+            }
+        }
     }
 
     /// The machine it runs on, for a command that reaches the clipboard.

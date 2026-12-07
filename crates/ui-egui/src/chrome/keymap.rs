@@ -18,13 +18,57 @@ pub struct Binding {
 }
 
 /// Every bound shortcut; features add theirs here as they land.
-pub fn bindings(platform: Platform) -> [Binding; 40] {
+pub fn bindings(platform: Platform) -> [Binding; 44] {
     // Each desktop's own full-screen key.
     let fullscreen = match platform {
         Platform::Mac => KeyboardShortcut::new(Modifiers::CTRL | Modifiers::MAC_CMD, Key::F),
         Platform::Windows | Platform::Gnome => KeyboardShortcut::new(Modifiers::NONE, Key::F11),
     };
+    let (back_alt, forward_alt) = match platform {
+        Platform::Mac => (
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::ArrowLeft),
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::ArrowRight),
+        ),
+        Platform::Windows | Platform::Gnome => (
+            KeyboardShortcut::new(Modifiers::ALT, Key::ArrowLeft),
+            KeyboardShortcut::new(Modifiers::ALT, Key::ArrowRight),
+        ),
+    };
+    let (back_primary, forward_primary) = match platform {
+        Platform::Mac => (
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::OpenBracket),
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::CloseBracket),
+        ),
+        Platform::Windows | Platform::Gnome => (back_alt, forward_alt),
+    };
+    let (back_secondary, forward_secondary) = match platform {
+        Platform::Mac => (back_alt, forward_alt),
+        Platform::Windows | Platform::Gnome => (
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::OpenBracket),
+            KeyboardShortcut::new(Modifiers::COMMAND, Key::CloseBracket),
+        ),
+    };
     [
+        Binding {
+            label: "Back",
+            shortcut: back_primary,
+            command: Sent::Engine(Command::NavigateBack),
+        },
+        Binding {
+            label: "Forward",
+            shortcut: forward_primary,
+            command: Sent::Engine(Command::NavigateForward),
+        },
+        Binding {
+            label: "Back",
+            shortcut: back_secondary,
+            command: Sent::Engine(Command::NavigateBack),
+        },
+        Binding {
+            label: "Forward",
+            shortcut: forward_secondary,
+            command: Sent::Engine(Command::NavigateForward),
+        },
         Binding {
             label: "Command palette",
             shortcut: KeyboardShortcut::new(Modifiers::COMMAND, Key::K),
@@ -197,25 +241,29 @@ fn types(shortcut: &KeyboardShortcut) -> bool {
         PageDown, PageUp, Plus, Space,
     };
     let bare = shortcut.modifiers.is_none() || shortcut.modifiers == Modifiers::SHIFT;
-    bare && matches!(
-        shortcut.logical_key,
-        Plus | Equals
-            | A
-            | Minus
-            | ArrowLeft
-            | ArrowRight
-            | ArrowUp
-            | ArrowDown
-            | H
-            | J
-            | K
-            | L
-            | Space
-            | PageUp
-            | PageDown
-            | Home
-            | End
-    )
+    let cmd_arrow = shortcut.modifiers == Modifiers::COMMAND
+        && matches!(shortcut.logical_key, ArrowLeft | ArrowRight);
+    cmd_arrow
+        || (bare
+            && matches!(
+                shortcut.logical_key,
+                Plus | Equals
+                    | A
+                    | Minus
+                    | ArrowLeft
+                    | ArrowRight
+                    | ArrowUp
+                    | ArrowDown
+                    | H
+                    | J
+                    | K
+                    | L
+                    | Space
+                    | PageUp
+                    | PageDown
+                    | Home
+                    | End
+            ))
 }
 
 /// Arrows move egui's focus and Space presses buttons, while one has it.
@@ -324,7 +372,14 @@ const CONTROLS: &str = "Controls";
 fn section_of(command: &Sent) -> &'static str {
     use mareader_engine::command::Command as I;
     match command {
-        Sent::Engine(I::Arrow(_) | I::Page { .. } | I::FirstPage | I::LastPage) => "Moving around",
+        Sent::Engine(
+            I::NavigateBack
+            | I::NavigateForward
+            | I::Arrow(_)
+            | I::Page { .. }
+            | I::FirstPage
+            | I::LastPage,
+        ) => "Moving around",
         Sent::Engine(I::Zoom(_) | I::View(_) | I::AutoScroll) => "View",
         Sent::Ui(UiCommand::Chromeless | UiCommand::Window(_)) => "View",
         Sent::Ui(UiCommand::ShowFind | UiCommand::FindStep { .. }) => "Find",
@@ -396,12 +451,17 @@ mod tests {
         assert_eq!(hint(Platform::Mac, &zoom_in).as_deref(), Some("⌘+"));
         let fit = Sent::Engine(Command::Zoom(FIT_WIDTH));
         assert_eq!(hint(Platform::Windows, &fit).as_deref(), Some("Ctrl+0"));
+        let back = Sent::Engine(Command::NavigateBack);
+        assert_eq!(hint(Platform::Mac, &back).as_deref(), Some("⌘["));
+        assert_eq!(hint(Platform::Windows, &back).as_deref(), Some("Alt+←"));
     }
 
     #[test]
     fn the_sheet_lists_each_action_once_with_all_its_keys() {
         let sheet = sheet(Platform::Mac);
         let entries = || sheet.iter().flat_map(|s| &s.entries);
+        let back = entries().find(|e| e.label == "Back");
+        assert!(back.is_some_and(|e| e.keys == ["⌘[", "⌘←"]));
         let zoom_in: Vec<_> = entries().filter(|e| e.label == "Zoom in").collect();
         assert_eq!(zoom_in.len(), 1);
         assert_eq!(zoom_in[0].keys, ["⌘+", "+"], "= is listed as +");

@@ -55,6 +55,7 @@ pub fn browser(storage: Option<&Store<'_>>) -> Loaded {
     Loaded {
         settings,
         last,
+        saved: None,
         notes,
     }
 }

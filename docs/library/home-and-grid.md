@@ -167,39 +167,40 @@ on it; moving to another place restarts the clock.
 - **Code.** `long_press` in `library/view.rs`; `fanned` in
   `library/view/grid.rs`.
 
-## Routes: the reader and the library (2026-10-15)
+## Routes, history, and recent sessions
 
-The window shows one of two routes, `crates/engine/src/route.rs`'s `Route`:
-the reader (panes beside the rail) or the library (the shelf alone). The
-library replaces the panes without closing them, unlike mareader, which
-closes the book. `Route::allows` is one exhaustive table of which commands
-each route takes. The keymap skips bindings the route drops, so their keys
-reach the page's own widgets. The app drops the same commands from any
-other source, and the bar, rail and lights read the route, not flags.
+The window shows one of four routes (`crates/engine/src/route.rs`): `Reader`,
+`Library`, `Space`, or `Dictionary`. `Route::allows` is one exhaustive table of
+which commands each route takes, while `RouteHistory` (`crates/engine/src/history.rs`)
+records browser-like stops across routes, shelves, Space rooms, Dictionary
+queries, and multi-pane `ReaderSession` layouts in `session.json` v2.
 
 **No rail in the library.** The sidebar's panels (outline, pages) serve
 the focused document, which the library hides. The library draws no docked
 or overlay rail, no edge reveal and no toggle. The rail keeps its state, so
 going back finds it as it was. On macOS the bar's gutter hosts the lights.
 
-**The library's bar** keeps only what acts on the shelf or the window:
+**Recent sessions.** At the top level (unfiltered), the library pins up to
+`workspace.recent_sessions` (`0..=8`, default `3`, set in Settings › Panes or
+View options) single-book covers and 2×2 multi-pane plates ahead of the
+arranged shelves and books (`crates/ui-egui/src/library/view/sessions.rs`).
+Opening a single book from a non-Reader route resets multi-pane workspaces to
+one pane while keeping the prior split in `RecentSessions` and `RouteHistory`;
+**Open in split** extends the existing split instead.
+
+**The library's bar** keeps universal navigation plus shelf and window tools:
 
 | Item | Library | Why |
 |---|---|---|
-| Sidebar toggle | gone | No rail in the library (above). |
-| Library button | pressed, "Back to reading", only while a pane is open | Panes wait behind the page; with nothing open there is no way back. |
-| Title | the search field | The centre holds the library's search (slice 6); the breadcrumb (slice 4) takes the left. |
-| Settings | gone | Settings are about reading; the gear lives on the reader's bar, as in mareader. |
-| Search | gone | It finds in the focused document. The library's own search field replaces the title (slice 6). |
-| Split down, Split right | gone | They split panes, which the library hides. |
-| View & tools (☰) | replaced by View options | Its rows serve the panes: folded tools, view mode, zoom, the reader's shortcuts. Open… stays on the shelf, full screen on its key. |
-| View options | in the ☰ slot | mareader keeps the shelf's View menu in its bar; the slot keeps Pin and Appearance where the reader has them. |
-| Appearance | kept, without Page texture | The shelf has no page, as in mareader. The ink dial and per-pane switches go too. It edits the window's look, which the shelf wears. |
-| Pin | kept | The library's own pin, on by default. |
-| Window buttons | kept | The window's. |
+| Back / Forward | leading icons (`⌘[`/`⌘]`, `⌘←`/`⌘→` or `Alt+←`/`Alt+→`, mouse `Extra1`/`Extra2`) | Steps across route, shelf, Space, Dictionary, and multi-pane session stops. |
+| Dictionary & Space | leading icons | Opens the Dictionary or Space pages directly; root `Home` yields on narrow widths. |
+| Title | the search field | Centred search field; focusing an empty query suggests recent books and shelves. |
+| Settings | trailing gear | Opens Settings on non-Reader pages, where no reader overflow menu holds it. |
+| View options | in the ☰ slot | Layout, columns, cover fit, sort, Library scope, Recent sessions stepper, and Pin. |
+| Appearance | kept, without Page texture | Edits the window's look without per-pane ink/texture controls. |
+| Window buttons | kept | Native traffic lights (macOS) or frameless captions (Windows/Linux). |
 
-**Keys in the library.** Zoom, page moves, view modes, the sidebar, Split
-and Settings do nothing. Find focuses the library's search (slice 6). Open (⌘O) and full screen still work. The
-View menu command (`open=menu` in shots) opens the library's own menu.
-Escape and the Library button go back only while a pane has a document.
+**Keys in the library.** Zoom, page moves, view modes, the sidebar, and Split
+do nothing. Find (`⌘F`/`Ctrl+F`) focuses the library's search and opens default
+suggestions when empty. Open (`⌘O`), Back/Forward, and full screen still work.
 Entering the library closes the find bar and the settings window.

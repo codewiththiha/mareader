@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use mareader_engine::command::Command;
 use mareader_engine::event::Event;
 use mareader_engine::host::Shared;
 use mareader_engine::session::Session;
@@ -42,8 +41,7 @@ impl Runner {
             now: 0.0,
         };
         runner.settle_jobs();
-        if let Some(req) = runner.session.resume_request() {
-            runner.session.execute(Command::Open(req), runner.now);
+        if runner.session.resume_session(runner.now) {
             runner.settle_jobs();
         }
         runner

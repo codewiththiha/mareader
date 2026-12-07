@@ -14,7 +14,6 @@ mod notes;
 mod notes_list;
 mod press;
 mod rail;
-mod returning;
 mod rows;
 mod selection;
 mod sentence;
@@ -22,14 +21,12 @@ mod shared;
 mod top;
 
 use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2, vec2};
-use mareader_engine::command::Command;
 use mareader_engine::space::{self, Filter, NotesFilter, Room, View};
 use mareader_library::{BookId, Library};
 use mareader_settings::HighlightSettings;
 
-use crate::icons::Icon;
 use crate::theme::Tokens;
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::Commands;
 
 pub use hub::TITLE as HUB_TITLE;
 pub use notes::TITLE as NOTES_TITLE;
@@ -64,7 +61,6 @@ pub struct SpaceUi {
     lookup: Option<String>,
     selection: selection::Selection,
     selection_filter: Option<(Filter, bool)>,
-    return_to: Option<returning::Return>,
     reveal: Option<(u128, bool, f64)>,
     note_reveal: Option<(u128, bool, f64)>,
     delete_ai: Option<Vec<(String, Option<String>)>>,
@@ -141,45 +137,49 @@ impl SpaceUi {
         self.delete_error.take()
     }
 
-    pub fn remember_return(&mut self, book: BookId, row: u128, now: f64) {
-        self.return_to = Some(returning::Return::new(
-            book,
-            row,
-            self.filter.clone(),
-            self.cards,
-            now,
-        ));
+    pub fn remember_return(&mut self, row: u128, now: f64) {
+        self.reveal = Some((row, true, now + 5.0));
     }
 
-    pub fn remember_note_return(&mut self, book: BookId, row: u128) {
-        self.return_to = Some(returning::Return::notes(book, row, self.notes.clone()));
+    pub fn remember_note_return(&mut self, row: u128, now: f64) {
+        self.note_reveal = Some((row, true, now + 5.0));
     }
 
-    pub fn show_return(
-        &mut self,
-        ctx: &egui::Context,
-        book: Option<BookId>,
-        rect: Rect,
-        bar: bool,
-    ) -> Option<Room> {
-        let back = self.return_to.as_mut()?;
-        if Some(back.book) != book || !returning::show(ctx, back, rect, bar) {
-            return None;
+    /// Exports current Space filter, layout, and reveal state for persistence.
+    pub fn to_stop(&self, room: Room) -> mareader_engine::history::SpaceStop {
+        mareader_engine::history::SpaceStop {
+            room,
+            words: self.filter.clone(),
+            notes: self.notes.clone(),
+            cards: self.cards,
+            notes_cards: self.notes_cards,
+            reveal: self
+                .reveal
+                .map(|(r, _, _)| mareader_engine::history::format_row_key(r)),
+            note_reveal: self
+                .note_reveal
+                .map(|(r, _, _)| mareader_engine::history::format_row_key(r)),
         }
-        let back = self.return_to.take()?;
-        let reveal = Some((back.row, true, ctx.input(|i| i.time) + 5.0));
-        if let Some(filter) = back.notes {
-            self.notes = filter;
-            self.note_reveal = reveal;
-            self.notes_selection = note_selection::Selection::default();
-            Some(Room::Notes)
-        } else {
-            self.filter = back.filter;
-            self.cards = back.cards;
-            self.reveal = reveal;
-            self.selection = selection::Selection::default();
-            Some(Room::Words)
-        }
+    }
+
+    /// Restores Space filter, layout, and reveal state from a history stop.
+    pub fn apply_stop(&mut self, stop: &mareader_engine::history::SpaceStop, now: f64) {
+        self.filter = stop.words.clone();
+        self.notes = stop.notes.clone();
+        self.cards = stop.cards;
+        self.notes_cards = stop.notes_cards;
+        self.selection = selection::Selection::default();
+        self.notes_selection = note_selection::Selection::default();
+        self.reveal = stop
+            .reveal
+            .as_deref()
+            .and_then(mareader_engine::history::parse_row_key)
+            .map(|r| (r, true, now + 5.0));
+        self.note_reveal = stop
+            .note_reveal
+            .as_deref()
+            .and_then(mareader_engine::history::parse_row_key)
+            .map(|r| (r, true, now + 5.0));
     }
 
     pub fn escape(&mut self, _ctx: &egui::Context, room: Room) -> bool {
@@ -273,7 +273,7 @@ impl SpaceUi {
         }
         let view = space::view(lib, &self.filter);
         let filter = &mut self.filter;
-        let main = rail(ui, page, t, out, |ui| rail::show(ui, &view, filter, t));
+        let main = rail(ui, page, t, |ui| rail::show(ui, &view, filter, t));
         let col = column(page, main, MAX_W);
         ui.scope_builder(down(col), |ui| {
             self.word_column(ui, lib, &view, main == page, t, out)
@@ -303,7 +303,7 @@ impl SpaceUi {
         }
         let view = space::notes(from.lib, &self.notes);
         let book = &mut self.notes.book;
-        let main = rail(ui, page, t, out, |ui| {
+        let main = rail(ui, page, t, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             look::caption(ui, "Books", t);
             rail::books(ui, (&view.books, view.total), book, t);
@@ -313,7 +313,7 @@ impl SpaceUi {
         let filter = &mut self.notes;
         let cards_mode = self.notes_cards.get_or_insert(true);
         ui.scope_builder(down(col), |ui| {
-            notes::controls(ui, &view, filter, narrow, cards_mode, t, out);
+            notes::controls(ui, &view, filter, narrow, cards_mode, t);
             ui.add_space(4.0);
             let scroll = egui::ScrollArea::vertical()
                 .id_salt("space-notes")
@@ -334,24 +334,11 @@ impl SpaceUi {
         });
     }
 
-    fn command_deck(
-        &mut self,
-        ui: &mut Ui,
-        view: &View,
-        narrow: bool,
-        t: &Tokens,
-        out: &mut Commands,
-    ) -> bool {
+    fn command_deck(&mut self, ui: &mut Ui, view: &View, narrow: bool, t: &Tokens) -> bool {
         let mut export = false;
         ui.add_space(8.0);
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            if narrow
-                && crate::shared::small_icon_button(ui, Icon::ChevronLeft, "Back to Space")
-                    .clicked()
-            {
-                out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
-            }
             if top::compact_header(ui, &mut self.filter, narrow, t) {
                 export = true;
             }
@@ -415,7 +402,7 @@ impl SpaceUi {
         t: &Tokens,
         out: &mut Commands,
     ) -> Option<Ask> {
-        let export = self.command_deck(ui, view, narrow, t, out);
+        let export = self.command_deck(ui, view, narrow, t);
         self.selection.toolbar(ui, self.filter.scope, t);
         let scroll = egui::ScrollArea::vertical()
             .id_salt("space-page")
@@ -448,32 +435,18 @@ impl SpaceUi {
 }
 
 /// The rail down `page`'s left when wide enough; what remains of the page.
-fn rail(
-    ui: &mut Ui,
-    page: Rect,
-    t: &Tokens,
-    out: &mut Commands,
-    draw: impl FnOnce(&mut Ui),
-) -> Rect {
+fn rail(ui: &mut Ui, page: Rect, t: &Tokens, draw: impl FnOnce(&mut Ui)) -> Rect {
     if ui.max_rect().width() < RAIL_FROM {
         return page;
     }
     let rail = Rect::from_min_max(page.min, pos2(page.left() + RAIL_W, page.bottom()));
     ui.painter().rect_filled(rail, 0.0, t.card);
     let inner = rail.shrink2(vec2(20.0, 24.0));
-    let split = (inner.bottom() - 42.0).max(inner.top());
-    let content = Rect::from_min_max(inner.min, pos2(inner.right(), split));
     let scroll = egui::ScrollArea::vertical()
         .id_salt("space-rail")
         .auto_shrink([false, false]);
-    ui.scope_builder(down(content), |ui| {
+    ui.scope_builder(down(inner), |ui| {
         scroll.show(ui, draw);
-    });
-    let footer = Rect::from_min_max(pos2(inner.left(), split), inner.max);
-    ui.scope_builder(down(footer), |ui| {
-        if look::back(ui, t) {
-            out.push(Sent::Engine(Command::ShowSpace(Room::Hub)));
-        }
     });
     page.with_min_x(rail.right())
 }

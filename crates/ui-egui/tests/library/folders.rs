@@ -54,11 +54,13 @@ fn the_library_shows_no_rail_and_only_its_own_bar_tools() {
     for gone in reader_only {
         assert!(h.query_by_label(gone).is_none(), "{gone} in the library");
     }
-    for kept in ["Back to reading", "View options", "Appearance", "Settings"] {
+    for kept in ["Back", "Forward", "View options", "Appearance", "Settings"] {
         assert!(h.query_by_label(kept).is_some(), "{kept} missing");
     }
+    assert!(!h.get_by_label("Back").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Forward").accesskit_node().is_disabled());
     assert!(h.state().sidebar().is_open(), "kept for the way back");
-    h.get_by_label("Back to reading").click();
+    h.get_by_label("Back").click();
     h.run();
     assert!(!h.state().library_showing());
     assert!(h.query_by_label("Close sidebar").is_some());
@@ -94,9 +96,16 @@ fn the_library_settings_list_only_what_it_uses() {
 
 #[test]
 fn an_empty_library_offers_no_way_back() {
+    let mut app = MareaderApp::default();
+    app.set_option("workers", "0").unwrap();
+    app.set_option("pinned", "true").unwrap();
+    let h = harness(app);
+    assert!(h.get_by_label("Back").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Forward").accesskit_node().is_disabled());
     let h = reader(&[("library", "show")]);
     assert!(h.query_by_label("Back to reading").is_none());
     assert!(h.query_by_label("View options").is_some());
+    assert!(h.get_by_label("Forward").accesskit_node().is_disabled());
 }
 
 #[test]
@@ -163,9 +172,12 @@ fn the_view_menu_key_opens_the_librarys_own_menu() {
 
 #[test]
 fn library_show_after_an_open_lands_in_the_library() {
-    let h = reader(&[("pdf", "sample:5"), ("library", "show")]);
+    let mut h = reader(&[("pdf", "sample:5"), ("library", "show")]);
     assert!(h.state().library_showing());
-    assert!(h.query_by_label("Back to reading").is_some());
+    assert!(!h.get_by_label("Back").accesskit_node().is_disabled());
+    h.get_by_label("Back").click();
+    h.run();
+    assert!(!h.state().library_showing());
 }
 
 #[test]

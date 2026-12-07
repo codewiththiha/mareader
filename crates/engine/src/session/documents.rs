@@ -97,11 +97,16 @@ impl Session {
             bytes: usize::MAX,
         };
         let mut sink = EventSink::default();
-        let toasts = self.documents.poll(budget, None, &mut sink);
-        self.events.extend(sink.events);
-        for toast in toasts {
-            self.emit(Event::Toast(toast));
+        for _ in 0..8 {
+            let toasts = self.documents.poll(budget, None, &mut sink);
+            for toast in toasts {
+                self.emit(Event::Toast(toast));
+            }
+            if !self.documents.opening() {
+                break;
+            }
         }
+        self.events.extend(sink.events);
     }
 
     /// Starts opening `request` into `pane` and records lifecycle events.

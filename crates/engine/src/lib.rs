@@ -23,6 +23,7 @@ pub mod event;
 mod execute;
 pub mod export;
 pub mod guard;
+pub mod history;
 pub mod host;
 pub mod inspect;
 pub mod journal;

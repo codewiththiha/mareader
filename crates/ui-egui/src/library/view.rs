@@ -36,6 +36,7 @@ mod grid;
 mod held;
 pub(super) mod links;
 mod ribbon;
+mod sessions;
 mod tally;
 mod tree;
 
@@ -118,8 +119,15 @@ pub fn show(
     let paused = lib.organizer().paused().map(Paused::short);
     let (picks, unfolded) = (lib.picks(), lib.unfolded());
     let searched = lib.searching().then(|| lib.search_text().trim());
-    let (model, covers, motion) = (lib.model(), &mut ui_lib.covers, &mut ui_lib.motion);
-    if model.is_empty() && model.shelves().next().is_none() {
+    let recent_cap = session.settings().workspace.recent_sessions;
+    let recent_raw = session.recent_sessions();
+    let model = lib.model();
+    let pinned_sessions = match (at, scope, searched) {
+        (None, Scope::All, None) => sessions::collect(model, recent_raw, recent_cap),
+        _ => Vec::new(),
+    };
+    let (covers, motion) = (&mut ui_lib.covers, &mut ui_lib.motion);
+    if model.is_empty() && model.shelves().next().is_none() && pinned_sessions.is_empty() {
         if !loading {
             empty_state(ui, full, model, &t, out);
         }
@@ -171,7 +179,7 @@ pub fn show(
         ))));
     }
     let hovering = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
-    if items.is_empty() {
+    if items.is_empty() && pinned_sessions.is_empty() {
         if let Some(text) = searched {
             no_match(&mut ui, text, listing.elsewhere, &t, out);
             ui_lib.file_target = None;
@@ -227,7 +235,8 @@ pub fn show(
         lit,
         scroll_to: lit
             .filter(|_| scroll)
-            .and_then(|l| sequence.iter().position(|p| *p == l.pick)),
+            .and_then(|l| sequence.iter().position(|p| *p == l.pick))
+            .map(|at| at + pinned_sessions.len()),
         adding,
         t: &t,
         out,
@@ -240,6 +249,7 @@ pub fn show(
     match view.layout {
         Layout::Grid => grid::show(
             &mut ui,
+            &pinned_sessions,
             &items,
             view.columns.unwrap_or(auto_columns(width)),
             &mut cx,
@@ -248,7 +258,7 @@ pub fn show(
             cx.motion.forget();
             let how = (view, unfolded, searched.is_some());
             let rows = tree::rows(model, &items, at, how);
-            tree::list(&mut ui, &rows, &mut cx);
+            tree::list(&mut ui, &pinned_sessions, &rows, &mut cx);
         }
     }
     // A grid carry shows the card itself; elsewhere a label says what.

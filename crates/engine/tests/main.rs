@@ -6,6 +6,8 @@ mod ai_dictionary;
 mod comics;
 mod filing;
 #[cfg(not(target_arch = "wasm32"))]
+mod history_resume;
+#[cfg(not(target_arch = "wasm32"))]
 mod jobs;
 mod registry;
 mod replay;

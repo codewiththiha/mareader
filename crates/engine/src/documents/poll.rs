@@ -73,13 +73,16 @@ impl State {
             DocEvent::Paper { doc, page, result } => self.papers.insert(doc, page, result),
             DocEvent::Retypeset { old, new, .. } => transitions.push((true, old, new)),
             DocEvent::Preview { ticket, doc } => {
-                if let Some((pane, _, target, book)) = waiting(&self.panes, ticket) {
+                if let Some((pane, _, target, book, mode)) = waiting(&self.panes, ticket) {
                     let entry = session.get(doc);
                     let count = entry.map_or(0, |e| e.doc.page_count());
                     let page = landing(entry.map(|e| &*e.doc), &target);
                     let anchor = entry.and_then(|e| e.doc.target_anchor(&target));
                     let mut place = Place::new(doc);
                     place.book = book;
+                    if let Some(m) = mode {
+                        place.mode = m;
+                    }
                     if let Some(e) = entry {
                         (place.rtl, place.lead) = (e.doc.right_to_left(), e.doc.lead());
                     }
@@ -102,7 +105,7 @@ impl State {
                 }
             }
             DocEvent::Opened { ticket, result } => match (waiting(&self.panes, ticket), result) {
-                (Some((pane, name, target, book)), Ok(doc)) => {
+                (Some((pane, name, target, book, mode)), Ok(doc)) => {
                     let entry = session.get(doc);
                     if entry.is_some_and(|e| e.doc.cut_short()) {
                         toasts.push(cut_short(&name));
@@ -112,13 +115,16 @@ impl State {
                     let anchor = entry.and_then(|e| e.doc.target_anchor(&target));
                     let mut place = Place::new(doc);
                     place.book = book;
+                    if let Some(m) = mode {
+                        place.mode = m;
+                    }
                     if let Some(e) = entry {
                         (place.rtl, place.lead) = (e.doc.right_to_left(), e.doc.lead());
                     }
                     sink.opened(pane, &mut place, page, count, anchor);
                     self.panes.insert(pane, Slot::Open(place));
                 }
-                (Some((pane, name, _, _)), Err(e)) => {
+                (Some((pane, name, _, _, _)), Err(e)) => {
                     self.panes.remove(&pane);
                     sink.closed(pane);
                     toasts.push(open_failed(&name, &e));
@@ -247,10 +253,15 @@ impl State {
     }
 }
 
-fn waiting(
-    panes: &std::collections::BTreeMap<PaneId, Slot>,
-    ticket: Ticket,
-) -> Option<(PaneId, String, OpenTarget, Option<BookId>)> {
+type Waiting = (
+    PaneId,
+    String,
+    OpenTarget,
+    Option<BookId>,
+    Option<crate::pane::ViewMode>,
+);
+
+fn waiting(panes: &std::collections::BTreeMap<PaneId, Slot>, ticket: Ticket) -> Option<Waiting> {
     panes.iter().find_map(|(id, slot)| match slot {
         Slot::Opening(o) if o.ticket == ticket => Some((
             *id,
@@ -262,6 +273,7 @@ fn waiting(
                 pages: o.pages,
             },
             o.book,
+            o.mode,
         )),
         _ => None,
     })

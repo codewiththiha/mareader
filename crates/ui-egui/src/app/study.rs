@@ -238,6 +238,9 @@ impl MareaderApp {
 
     // The Dictionary page, searching for any word given.
     fn option_dict_page(&mut self, _key: &str, value: &str) -> Result<(), String> {
+        if value != "show" {
+            self.session.sync_dict_query(value.to_owned());
+        }
         // After a queued open, which would otherwise leave it.
         match self
             .ui

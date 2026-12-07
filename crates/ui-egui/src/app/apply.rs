@@ -23,6 +23,20 @@ impl MareaderApp {
                     shown: self.ui.dict.edge_tab_active(),
                     focused: ctx.memory(|m| m.has_focus(egui::Id::new(EDGE_TAB))),
                 });
+                let live_anchors = self.live_pane_anchors();
+                self.session.refresh_live_places(|p, _| {
+                    live_anchors
+                        .iter()
+                        .find(|(id, _)| *id == p)
+                        .map(|(_, a)| *a)
+                });
+                if self.session.route() == Route::Dictionary {
+                    self.session
+                        .sync_dict_query(self.ui.dict.page_text().to_owned());
+                } else if self.session.route() == Route::Space {
+                    let stop = self.ui.space.to_stop(self.session.room());
+                    self.session.sync_space_stop(stop);
+                }
                 self.session.execute(intent, now);
                 self.drain(ctx);
             }
@@ -41,6 +55,15 @@ impl MareaderApp {
     }
 
     fn handle_event(&mut self, ctx: &Context, event: Event) {
+        if matches!(event, Event::RouteRestored) {
+            let stop = self.session.space_stop().clone();
+            self.ui.space.apply_stop(&stop, ctx.input(|i| i.time));
+            if self.session.route() == Route::Dictionary {
+                let q = self.session.dict_query().to_owned();
+                self.ui.dict.search(&q);
+            }
+            return;
+        }
         let Some(event) = self.handle_local_event(event) else {
             return;
         };
@@ -86,6 +109,14 @@ impl MareaderApp {
         match event {
             Event::Toast(toast) => self.ui.toasts.push(toast),
             Event::RouteChanged(route) => self.arrived(route),
+            Event::RouteRestored => {
+                let stop = self.session.space_stop().clone();
+                self.ui.space.apply_stop(&stop, 0.0);
+                if self.session.route() == Route::Dictionary {
+                    let q = self.session.dict_query().to_owned();
+                    self.ui.dict.search(&q);
+                }
+            }
             Event::OpenSettings(tab) => self.open_settings(Some(tab)),
             Event::CloseSettings => self.ui.settings_window.close(),
             Event::PaneOpened {
@@ -345,13 +376,16 @@ impl MareaderApp {
                 self.find_vocab_in_book(ctx, book, word, row);
             }
             UiCommand::OpenSpaceNote { book, mark } => {
-                self.ui.space.remember_note_return(book, mark.0);
+                self.ui
+                    .space
+                    .remember_note_return(mark.0, ctx.input(|i| i.time));
                 self.prepare_note_location(ctx, book, mark);
                 self.apply(ctx, Sent::Engine(Command::OpenMark(mark)));
             }
-            UiCommand::OpenSpaceAi { book, id } => {
-                self.ui.space.remember_note_return(book, id.0);
-                self.ui.saved_ai_on_open = Some((id, ctx.input(|i| i.time)));
+            UiCommand::OpenSpaceAi { book: _, id } => {
+                let now = ctx.input(|i| i.time);
+                self.ui.space.remember_note_return(id.0, now);
+                self.ui.saved_ai_on_open = Some((id, now));
                 self.apply(
                     ctx,
                     Sent::Engine(Command::Library(
@@ -360,8 +394,14 @@ impl MareaderApp {
                 );
             }
             UiCommand::SpaceFor { room, book } => {
+                if self.session.route() == Route::Space {
+                    let prev = self.ui.space.to_stop(self.session.room());
+                    self.session.sync_space_stop(prev);
+                }
                 self.ui.space.focus(room, book);
-                self.apply(ctx, Sent::Engine(Command::ShowSpace(room)));
+                let next = self.ui.space.to_stop(room);
+                self.session.show_space_stop(next);
+                self.drain(ctx);
             }
             UiCommand::ShowFind => self.show_find(ctx),
             UiCommand::ShowSearch if self.ui.find.is_open() => self.ui.find.close(),
@@ -380,9 +420,7 @@ impl MareaderApp {
         word: mareader_library::WordId,
         row: u128,
     ) {
-        self.ui
-            .space
-            .remember_return(book, row, ctx.input(|i| i.time));
+        self.ui.space.remember_return(row, ctx.input(|i| i.time));
         let sighting = self
             .session
             .library_model()
@@ -470,6 +508,9 @@ impl MareaderApp {
 
     fn show_dictionary(&mut self) {
         match self.route() {
+            Route::Dictionary if self.session.can_go_back() => {
+                self.send(Command::NavigateBack);
+            }
             Route::Dictionary => self.go(self.dict_back()),
             // Over the page, unless Settings ask for the page.
             Route::Reader if self.settings().dictionary.opens == DictionaryOpens::Window => {

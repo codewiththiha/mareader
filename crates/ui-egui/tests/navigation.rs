@@ -265,3 +265,285 @@ fn spread_mode_keeps_a_cover_page_alone_and_pairs_the_rest() {
     assert_eq!(selected(&h, "Page 4"), Some(true));
     assert_eq!(selected(&h, "Page 5"), Some(true));
 }
+
+#[test]
+fn shortcuts_mouse_and_titlebar_step_through_route_and_shelf_history() {
+    use mareader_engine::library::{Action, ShelfAction};
+    use mareader_engine::route::Route;
+    use mareader_engine::space::Room;
+    use mareader_ui_egui::ui_command::UiCommand;
+
+    let mut h = book(&[
+        ("pdf", "sample:6"),
+        ("books", "4"),
+        ("shelves", "demo"),
+        ("platform", "mac"),
+        ("pinned", "true"),
+        ("animations", "false"),
+    ]);
+    assert_eq!(h.state().route(), Route::Reader);
+    assert!(h.get_by_label("Back").accesskit_node().is_disabled());
+    assert!(h.get_by_label("Forward").accesskit_node().is_disabled());
+
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+    assert!(!h.get_by_label("Back").accesskit_node().is_disabled());
+
+    let fiction = h
+        .state()
+        .library()
+        .shelves()
+        .find(|s| s.name.value == "Fiction")
+        .expect("Fiction shelf")
+        .id;
+    h.state_mut()
+        .queue(Sent::Engine(Command::Library(Action::Shelf(
+            ShelfAction::GoTo(Some(fiction)),
+        ))));
+    h.run();
+    assert_eq!(h.state().library_state().at(), Some(fiction));
+
+    h.state_mut()
+        .queue(Sent::Engine(Command::ShowSpace(Room::Hub)));
+    h.run();
+    assert_eq!(h.state().route(), Route::Space);
+    assert_eq!(h.state().session().room(), Room::Hub);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::OpenBracket);
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+    assert_eq!(h.state().library_state().at(), Some(fiction));
+    assert!(!h.get_by_label("Forward").accesskit_node().is_disabled());
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::ArrowLeft);
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+    assert_eq!(h.state().library_state().at(), None);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::CloseBracket);
+    h.run();
+    assert_eq!(h.state().library_state().at(), Some(fiction));
+
+    let away = egui::pos2(500.0, 350.0);
+    for (button, expected_route) in [
+        (egui::PointerButton::Extra1, Route::Library),
+        (egui::PointerButton::Extra2, Route::Library),
+    ] {
+        h.event(egui::Event::PointerButton {
+            pos: away,
+            button,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        });
+        h.event(egui::Event::PointerButton {
+            pos: away,
+            button,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        });
+        h.run();
+        assert_eq!(h.state().route(), expected_route);
+    }
+    assert_eq!(h.state().library_state().at(), Some(fiction));
+
+    h.get_by_label("Back").click();
+    h.run();
+    assert_eq!(h.state().library_state().at(), None);
+    h.get_by_label("Back").click();
+    h.run();
+    assert_eq!(h.state().route(), Route::Reader);
+}
+
+#[test]
+fn multipane_reader_resets_on_library_book_click_and_restores_on_back() {
+    use mareader_engine::route::Route;
+    use mareader_ui_egui::ui_command::UiCommand;
+    use mareader_workspace::SplitAxis;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let raw_a = dir.path().join("first.pdf");
+    let raw_b = dir.path().join("second.pdf");
+    let raw_c = dir.path().join("third.pdf");
+    std::fs::write(&raw_a, mareader_pdf::sample::pdf(6, "First Split")).expect("pdf a");
+    std::fs::write(&raw_b, mareader_pdf::sample::pdf(4, "Second Split")).expect("pdf b");
+    std::fs::write(&raw_c, mareader_pdf::sample::pdf(5, "Third Library Book")).expect("pdf c");
+    let path_a = raw_a.canonicalize().expect("canon a");
+    let path_b = raw_b.canonicalize().expect("canon b");
+    let path_c = raw_c.canonicalize().expect("canon c");
+
+    let mut h = book(&[
+        ("pdf", path_a.to_str().expect("utf8")),
+        ("pinned", "true"),
+        ("animations", "false"),
+    ]);
+    let open_c = mareader_engine::documents::OpenRequest::path(path_c.clone());
+    h.state_mut().queue(Sent::Engine(Command::Open(open_c)));
+    h.run();
+    let chosen = h
+        .state()
+        .library()
+        .book_at(&path_c)
+        .expect("recorded third book");
+
+    let open_a = mareader_engine::documents::OpenRequest::path(path_a);
+    h.state_mut().queue(Sent::Engine(Command::Open(open_a)));
+    h.run();
+    h.state_mut()
+        .queue(Sent::Engine(Command::Split(SplitAxis::Horizontal)));
+    h.run();
+    let open_b = mareader_engine::documents::OpenRequest::path(path_b);
+    h.state_mut().queue(Sent::Engine(Command::Open(open_b)));
+    h.run();
+    assert_eq!(h.state().panes().len(), 2);
+
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+
+    h.state_mut().queue(Sent::Engine(Command::OpenBook(chosen)));
+    h.run();
+    assert_eq!(h.state().route(), Route::Reader);
+    assert_eq!(h.state().panes().len(), 1);
+    assert_eq!(
+        h.state().session().book_in(h.state().active_pane()),
+        Some(chosen)
+    );
+
+    h.get_by_label("Back").click();
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+
+    h.get_by_label("Back").click();
+    h.run();
+    assert_eq!(h.state().route(), Route::Reader);
+    assert_eq!(h.state().panes().len(), 2);
+}
+
+#[test]
+fn library_pins_recent_sessions_with_configurable_cap_and_empty_search_suggestions() {
+    use mareader_engine::documents::Placement;
+    use mareader_engine::route::Route;
+    use mareader_ui_egui::ui_command::UiCommand;
+    use mareader_workspace::SplitAxis;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let raw_a = dir.path().join("alpha.pdf");
+    let raw_b = dir.path().join("beta.pdf");
+    let raw_c = dir.path().join("gamma.pdf");
+    std::fs::write(&raw_a, mareader_pdf::sample::pdf(5, "Alpha Study")).expect("pdf a");
+    std::fs::write(&raw_b, mareader_pdf::sample::pdf(4, "Beta Reference")).expect("pdf b");
+    std::fs::write(&raw_c, mareader_pdf::sample::pdf(6, "Gamma Notes")).expect("pdf c");
+    let path_a = raw_a.canonicalize().expect("canon a");
+    let path_b = raw_b.canonicalize().expect("canon b");
+    let path_c = raw_c.canonicalize().expect("canon c");
+
+    let mut h = book(&[
+        ("pdf", path_a.to_str().expect("utf8")),
+        ("pinned", "true"),
+        ("animations", "false"),
+    ]);
+    h.run();
+
+    // Open Beta in split for a 2-pane session, then Gamma alone.
+    h.state_mut()
+        .queue(Sent::Engine(Command::Split(SplitAxis::Horizontal)));
+    h.run();
+    let open_b = mareader_engine::documents::OpenRequest::path(path_b.clone());
+    h.state_mut().queue(Sent::Engine(Command::Open(open_b)));
+    h.run();
+    assert_eq!(h.state().panes().len(), 2);
+
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+
+    // Open Gamma as a single-pane session from Library.
+    let open_c = mareader_engine::documents::OpenRequest::path(path_c.clone());
+    h.state_mut().queue(Sent::Engine(Command::Open(open_c)));
+    h.run();
+    assert_eq!(h.state().panes().len(), 1);
+
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    assert_eq!(h.state().route(), Route::Library);
+
+    // Pinned recent session cards show at the front of Library.
+    let single_label = "Recent session: Gamma Notes";
+    let multi_label = "Recent session: Alpha Study · Beta Reference";
+    assert!(h.query_by_label(single_label).is_some());
+    assert!(h.query_by_label(multi_label).is_some());
+
+    // Empty-query search focus immediately opens recent book suggestions.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::F);
+    h.run();
+    assert!(h.state().library_state().field().open);
+    let sug_len = h
+        .state()
+        .session()
+        .library()
+        .search
+        .suggestions
+        .as_ref()
+        .map(|(_, _, rows)| rows.len())
+        .unwrap_or(0);
+    assert!(sug_len > 0);
+    h.key_press(Key::Escape);
+    h.run();
+    h.key_press(Key::Escape);
+    h.run();
+
+    // Clicking the multi-pane session card restores both Reader panes.
+    h.get_by_label(multi_label).click();
+    h.run();
+    assert_eq!(h.state().route(), Route::Reader);
+    assert_eq!(h.state().panes().len(), 2);
+
+    // Explicit PlaceBook Beside from Library splits instead of resetting.
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    let book_c = h.state().library().book_at(&path_c).expect("gamma id");
+    h.state_mut().queue(Sent::Engine(Command::PlaceBook {
+        book: book_c,
+        pane: None,
+        placement: Placement::Beside,
+    }));
+    h.run();
+    assert_eq!(h.state().route(), Route::Reader);
+    assert_eq!(h.state().panes().len(), 3);
+
+    // Setting workspace.recent_sessions = 0 hides all pinned session cards.
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    h.state_mut().queue(Sent::Engine(Command::SetField {
+        path: "workspace.recent_sessions".into(),
+        value: "0".into(),
+    }));
+    h.run();
+    assert!(h.query_by_label(single_label).is_none());
+    assert!(h.query_by_label(multi_label).is_none());
+
+    // Re-enabling recent_sessions shows pinned rows in List view too.
+    h.state_mut().queue(Sent::Engine(Command::SetField {
+        path: "workspace.recent_sessions".into(),
+        value: "3".into(),
+    }));
+    let mut list_view = h.state().settings().library;
+    list_view.layout = mareader_library::Layout::List;
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetLibraryView(list_view)));
+    h.run();
+    assert!(h.query_by_label(multi_label).is_some());
+
+    // Library with pinned session rows draws zero frames at rest.
+    h.hover_at(egui::pos2(600.0, 450.0));
+    let mut settled = false;
+    for _ in 0..180 {
+        h.step();
+        let out = h.output().viewport_output.get(&egui::ViewportId::ROOT);
+        if out.is_some_and(|v| v.repaint_delay == std::time::Duration::MAX) {
+            settled = true;
+            break;
+        }
+    }
+    assert!(settled, "Library with pinned recent sessions settles idle");
+}

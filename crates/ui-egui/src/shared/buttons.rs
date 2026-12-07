@@ -24,6 +24,25 @@ pub fn icon_button_keyed(
     icon_button_tagged(ui, icon, label, label, selected, keys)
 }
 
+/// A keyed icon button that can be disabled without eating bar drags.
+pub fn icon_button_enabled(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    keys: Option<&str>,
+) -> Response {
+    if enabled {
+        return icon_button_keyed(ui, icon, label, false, keys);
+    }
+    let t = Tokens::get(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(t.control), egui::Sense::hover());
+    let mark = egui::Rect::from_center_size(rect.center(), Vec2::splat(t.icon));
+    icon.paint(ui, mark, t.muted.gamma_multiply(0.42));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, label));
+    resp
+}
+
 /// A keyed icon button whose animation survives label changes.
 pub fn icon_button_tagged(
     ui: &mut Ui,

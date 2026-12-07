@@ -195,6 +195,10 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         | Command::PlaceBook { .. }
         | Command::Library(_)
         | Command::ForgetPositions { .. } => run_timed(session, intent, now, library::run),
+        Command::NavigateBack => session.navigate_back(now),
+        Command::NavigateForward => session.navigate_forward(now),
+        Command::OpenRecentSession(idx) => session.open_recent_session(idx, now),
+        Command::RemoveRecentSession(idx) => session.remove_recent_session(idx),
         Command::Update(action) => session.run_update(action),
     }
 }

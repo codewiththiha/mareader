@@ -134,6 +134,7 @@ Models|Models|Provider|model provider|conditional
 Models|Models|At once|model concurrency|conditional
 Models|Providers|API keys|credentials provider|conditional
 Panes|Library panel|Library panel|click open split panes|
+Panes|Library page|Recent sessions|pinned library sessions multipane|
 Panes|Floating windows at the edge|Floating windows at the edge|parking sliver edge tab|
 Panes|Split pane appearance|Outline thickness|pane border|conditional
 Panes|Split pane appearance|Outline colour|pane border color|conditional

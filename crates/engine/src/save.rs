@@ -3,15 +3,25 @@
 //! Front ends provide the directory; [`blobs`] serializes and [`parse`] loads
 //! the same files for windowed and headless clients.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod writer;
+
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use mareader_settings::Settings;
+use mareader_workspace::{PaneId, PaneTree};
+use serde::{Deserialize, Serialize};
 
+use crate::history::{PaneSlot, ReaderSession, RecentSessions, RouteHistory, RouteStop};
+use crate::pane::ViewMode;
+use crate::route::Route;
 use crate::session::Waker;
 
 /// Settings reach disk this long after a change, at most.
 pub const EVERY: f64 = 0.5;
+/// Schema version for multi-pane and route-history `session.json`.
+pub const SESSION_VERSION: u32 = 2;
 
 /// The user's choices, in `mareader_settings`' schema.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -22,7 +32,7 @@ pub const SESSION_FILE: &str = "session.json";
 pub type Blobs = [(&'static str, String); 2];
 
 /// What reopens at launch: the file read at exit, on its page.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastDocument {
     pub path: PathBuf,
     pub page: usize,
@@ -38,11 +48,102 @@ pub struct LastDocument {
     pub book: Option<mareader_library::BookId>,
 }
 
+/// Versioned v2 session state: active route, reader panes, history, recents.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedSession {
+    #[serde(default = "default_version")]
+    pub version: u32,
+    #[serde(default)]
+    pub route: Route,
+    #[serde(default)]
+    pub reader: ReaderSession,
+    #[serde(default, skip_serializing_if = "RouteHistory::is_empty")]
+    pub history: RouteHistory,
+    #[serde(default, skip_serializing_if = "RecentSessions::is_empty")]
+    pub recent_sessions: RecentSessions,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<LastDocument>,
+}
+
+const fn default_version() -> u32 {
+    SESSION_VERSION
+}
+
+impl Default for SavedSession {
+    fn default() -> Self {
+        Self {
+            version: SESSION_VERSION,
+            route: Route::Reader,
+            reader: ReaderSession::default(),
+            history: RouteHistory::default(),
+            recent_sessions: RecentSessions::default(),
+            last: None,
+        }
+    }
+}
+
+impl SavedSession {
+    /// Builds a 1-pane saved session from a single [`LastDocument`].
+    pub fn from_last(last: LastDocument) -> Self {
+        let reader = ReaderSession {
+            tree: PaneTree::new(),
+            active: PaneId(1),
+            recent: vec![PaneId(1)],
+            panes: vec![PaneSlot {
+                pane: PaneId(1),
+                doc: last.clone(),
+                mode: ViewMode::default(),
+            }],
+            live_open: false,
+        };
+        let mut history = RouteHistory::default();
+        history.sync_current(RouteStop::Reader(reader.clone()));
+        let mut recent_sessions = RecentSessions::default();
+        recent_sessions.record(reader.clone());
+        Self {
+            version: SESSION_VERSION,
+            route: Route::Reader,
+            reader,
+            history,
+            recent_sessions,
+            last: Some(last),
+        }
+    }
+
+    /// True when nothing meaningful is open or stored yet (`null` on disk).
+    pub fn is_empty(&self) -> bool {
+        self.route == Route::Reader
+            && self.reader.is_empty()
+            && self.history.len() <= 1
+            && self.recent_sessions.is_empty()
+            && self.last.is_none()
+    }
+
+    /// Cleans bounds, history caps, and optional file-presence checks.
+    pub fn sanitize(&mut self, check_files: bool) {
+        self.version = SESSION_VERSION;
+        self.reader.live_open = false;
+        let mut keep = |doc: &LastDocument| !check_files || doc.path.is_file();
+        if self.reader.has_persisted_panes() {
+            let _ = self.reader.retain_valid(&mut keep);
+        }
+        self.history.sanitize(&mut keep);
+        self.recent_sessions.sanitize(&mut keep);
+        if self.last.as_ref().is_some_and(|d| !keep(d)) {
+            self.last = None;
+        }
+        if self.last.is_none() {
+            self.last = self.reader.primary_document().cloned();
+        }
+    }
+}
+
 /// What a launch found: the choices, what to reopen, and any repair.
 #[derive(Debug, Default)]
 pub struct Loaded {
     pub settings: Settings,
     pub last: Option<LastDocument>,
+    pub saved: Option<SavedSession>,
     /// What could not be read, for the log and a toast.
     pub notes: Vec<String>,
 }
@@ -55,6 +156,7 @@ pub struct Save {
     failed: Option<String>,
     /// What was read, as the front end last reported it.
     last: Option<LastDocument>,
+    saved: Option<SavedSession>,
     inline: bool,
     #[cfg(not(target_arch = "wasm32"))]
     waker: Option<Waker>,
@@ -70,6 +172,7 @@ impl std::fmt::Debug for Save {
             .field("dirty", &self.dirty)
             .field("failed", &self.failed)
             .field("last", &self.last)
+            .field("saved", &self.saved)
             .field("inline", &self.inline)
             .finish()
     }
@@ -83,6 +186,7 @@ impl Default for Save {
             dirty: false,
             failed: None,
             last: None,
+            saved: None,
             inline: true,
             #[cfg(not(target_arch = "wasm32"))]
             waker: None,
@@ -99,6 +203,7 @@ impl Save {
             dir,
             wrote: f64::NEG_INFINITY,
             last: None,
+            saved: None,
             ..Self::default()
         }
     }
@@ -131,6 +236,11 @@ impl Save {
         self.last.as_ref()
     }
 
+    /// Full saved session snapshot, when present.
+    pub fn saved(&self) -> Option<&SavedSession> {
+        self.saved.as_ref()
+    }
+
     /// Something persisted changed; the next due write carries it.
     pub fn touch(&mut self) {
         self.dirty = true;
@@ -141,12 +251,30 @@ impl Save {
         self.dirty
     }
 
-    /// Remembers what was read; a difference owes a write.
+    /// Remembers a single document; a difference owes a write.
     pub fn note(&mut self, last: Option<LastDocument>) {
-        if self.last == last {
+        let saved = last.clone().map(SavedSession::from_last);
+        if self.last == last && self.saved == saved {
             return;
         }
         self.last = last;
+        self.saved = saved;
+        self.touch();
+    }
+
+    /// Remembers the full session snapshot; a difference owes a write.
+    pub fn note_session(&mut self, saved: Option<SavedSession>) {
+        let normalized = saved.filter(|s| !s.is_empty());
+        let last = normalized.as_ref().and_then(|s| {
+            s.last
+                .clone()
+                .or_else(|| s.reader.primary_document().cloned())
+        });
+        if self.saved == normalized && self.last == last {
+            return;
+        }
+        self.last = last;
+        self.saved = normalized;
         self.touch();
     }
 
@@ -155,7 +283,6 @@ impl Save {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(why) = self.writer.as_mut().and_then(writer::Writer::take_failure) {
             self.failed = Some(why);
-            // A refused write is still owed, so the next frame tries again.
             self.dirty = true;
         }
     }
@@ -173,7 +300,7 @@ impl Save {
         self.wrote = now;
         self.dirty = false;
         let dir = self.dir.clone()?;
-        let encoded = match blobs(settings, self.last.as_ref()) {
+        let encoded = match session_blobs(settings, self.saved.as_ref(), self.last.as_ref()) {
             Ok(encoded) => encoded,
             Err(why) => {
                 self.failed = Some(why);
@@ -188,7 +315,6 @@ impl Save {
             return None;
         }
         self.failed = write_blobs(&dir, &encoded).err();
-        // A refused write is still owed, so the next frame tries again.
         self.dirty = self.failed.is_some();
         None
     }
@@ -234,9 +360,7 @@ pub fn load(dir: Option<&Path>) -> Loaded {
     loaded
 }
 
-/// The two files' text made into a launch, wherever they were kept. A session
-/// file holding `null` is a flush that had nothing open: it reopens nothing and
-/// says nothing, because the engine wrote those four bytes itself.
+/// Decodes `settings.json` and `session.json` (supporting `null`, v1, and v2).
 pub fn parse(settings: Option<String>, session: Option<String>) -> Loaded {
     let mut notes = Vec::new();
     let choices = match settings {
@@ -247,28 +371,64 @@ pub fn parse(settings: Option<String>, session: Option<String>) -> Loaded {
             loaded.settings
         }
     };
-    let last = match session {
-        None => None,
-        Some(json) => match serde_json::from_str::<Option<LastDocument>>(&json) {
-            Ok(last) => last,
+    let (last, saved) = match session {
+        None => (None, None),
+        Some(json) => match parse_session(&json) {
+            Ok(pair) => pair,
             Err(why) => {
                 notes.push(format!("{SESSION_FILE} could not be read: {why}"));
-                None
+                (None, None)
             }
         },
     };
     Loaded {
         settings: choices,
         last,
+        saved,
         notes,
     }
 }
 
-/// The two files' text, as a flush writes them and a platform with no files
-/// keeps them: the names and the bytes are the engine's either way.
+fn parse_session(json: &str) -> Result<(Option<LastDocument>, Option<SavedSession>), String> {
+    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    if value.is_null() {
+        return Ok((None, None));
+    }
+    if value.get("version").is_some() || value.get("reader").is_some() {
+        let mut saved: SavedSession = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        saved.sanitize(false);
+        let last = saved
+            .last
+            .clone()
+            .or_else(|| saved.reader.primary_document().cloned());
+        return Ok((last, (!saved.is_empty()).then_some(saved)));
+    }
+    let last: LastDocument = serde_json::from_value(value).map_err(|e| e.to_string())?;
+    let saved = SavedSession::from_last(last.clone());
+    Ok((Some(last), Some(saved)))
+}
+
+/// Encodes `settings.json` and `session.json` from a single [`LastDocument`].
 pub fn blobs(settings: &Settings, last: Option<&LastDocument>) -> Result<Blobs, String> {
+    let saved = last.cloned().map(SavedSession::from_last);
+    session_blobs(settings, saved.as_ref(), last)
+}
+
+/// Encodes `settings.json` and v2 `session.json` (or `null` when empty).
+pub fn session_blobs(
+    settings: &Settings,
+    saved: Option<&SavedSession>,
+    last: Option<&LastDocument>,
+) -> Result<Blobs, String> {
     let choices = mareader_settings::to_json(settings);
-    let session = serde_json::to_string(&last).map_err(|e| format!("{SESSION_FILE}: {e}"))?;
+    let session = match saved.filter(|s| !s.is_empty()) {
+        Some(state) => serde_json::to_string(state),
+        None => match last {
+            Some(doc) => serde_json::to_string(&SavedSession::from_last(doc.clone())),
+            None => serde_json::to_string(&Option::<LastDocument>::None),
+        },
+    }
+    .map_err(|e| format!("{SESSION_FILE}: {e}"))?;
     Ok([(SETTINGS_FILE, choices), (SESSION_FILE, session)])
 }
 
@@ -301,152 +461,17 @@ fn read(dir: &Path, name: &str, notes: &mut Vec<String>) -> Option<String> {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-mod writer {
-    use std::fmt;
-    use std::path::PathBuf;
-    use std::sync::{Arc, Condvar, Mutex, PoisonError};
-    use std::thread::JoinHandle;
-
-    use crate::session::Waker;
-
-    use super::{Blobs, write_blobs};
-
-    struct Slot {
-        pending: Option<(PathBuf, Blobs)>,
-        writing: bool,
-        closed: bool,
-        failed: Option<String>,
-        waker: Option<Waker>,
-    }
-
-    /// Coalescing off-thread writer so atomic fsyncs never stall the UI frame.
-    pub(super) struct Writer {
-        shared: Arc<(Mutex<Slot>, Condvar)>,
-        handle: Option<JoinHandle<()>>,
-    }
-
-    impl fmt::Debug for Writer {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str("Writer")
-        }
-    }
-
-    fn lock(mutex: &Mutex<Slot>) -> std::sync::MutexGuard<'_, Slot> {
-        mutex.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    impl Writer {
-        pub(super) fn spawn() -> Self {
-            let shared = Arc::new((
-                Mutex::new(Slot {
-                    pending: None,
-                    writing: false,
-                    closed: false,
-                    failed: None,
-                    waker: None,
-                }),
-                Condvar::new(),
-            ));
-            let worker = Arc::clone(&shared);
-            let handle = std::thread::Builder::new()
-                .name("mareader-save".into())
-                .spawn(move || run(&worker))
-                .ok();
-            Self { shared, handle }
-        }
-
-        pub(super) fn enqueue(&mut self, dir: PathBuf, blobs: Blobs, waker: Option<&Waker>) {
-            if self.handle.is_none() {
-                let err = write_blobs(&dir, &blobs).err();
-                lock(&self.shared.0).failed = err;
-                return;
-            }
-            let (mutex, cvar) = &*self.shared;
-            let mut slot = lock(mutex);
-            slot.pending = Some((dir, blobs));
-            if let Some(waker) = waker {
-                slot.waker = Some(Arc::clone(waker));
-            }
-            cvar.notify_one();
-        }
-
-        pub(super) fn take_failure(&mut self) -> Option<String> {
-            lock(&self.shared.0).failed.take()
-        }
-
-        pub(super) fn drain(&mut self, drop_pending: bool) {
-            let (mutex, cvar) = &*self.shared;
-            let mut slot = lock(mutex);
-            if drop_pending {
-                slot.pending = None;
-            }
-            while slot.writing || (!drop_pending && slot.pending.is_some()) {
-                slot = cvar.wait(slot).unwrap_or_else(PoisonError::into_inner);
-            }
-        }
-    }
-
-    impl Drop for Writer {
-        fn drop(&mut self) {
-            let (mutex, cvar) = &*self.shared;
-            {
-                let mut slot = lock(mutex);
-                slot.closed = true;
-                cvar.notify_all();
-            }
-            if let Some(handle) = self.handle.take() {
-                let _ = handle.join();
-            }
-        }
-    }
-
-    fn run(shared: &(Mutex<Slot>, Condvar)) {
-        let (mutex, cvar) = shared;
-        loop {
-            let job = {
-                let mut slot = lock(mutex);
-                while slot.pending.is_none() && !slot.closed {
-                    slot = cvar.wait(slot).unwrap_or_else(PoisonError::into_inner);
-                }
-                match slot.pending.take() {
-                    Some(job) => {
-                        slot.writing = true;
-                        job
-                    }
-                    None => return,
-                }
-            };
-            let err = write_blobs(&job.0, &job.1).err();
-            let wake = {
-                let mut slot = lock(mutex);
-                let wake = err.as_ref().and_then(|_| slot.waker.clone());
-                if err.is_some() {
-                    slot.failed = err;
-                }
-                wake
-            };
-            if let Some(wake) = wake {
-                wake();
-            }
-            let mut slot = lock(mutex);
-            slot.writing = false;
-            cvar.notify_all();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use mareader_library::{BookId, SpinePosition};
+    use mareader_workspace::{Bounds, Side, SplitAxis};
 
     use super::*;
     use crate::host::Fake;
     use crate::session::Session;
 
-    /// A directory that goes when the test does.
     fn dir() -> Result<tempfile::TempDir, String> {
         tempfile::tempdir().map_err(|e| e.to_string())
     }
@@ -455,14 +480,12 @@ mod tests {
         std::fs::write(path, text).map_err(|e| e.to_string())
     }
 
-    /// Choices a round trip has to show, so defaults prove nothing.
     fn choices() -> Settings {
         let mut settings = Settings::default();
         settings.text.font_size = 21.0;
         settings
     }
 
-    /// A book read to a page, with the place that outlives a change of type.
     fn last(path: &Path) -> LastDocument {
         LastDocument {
             path: path.to_path_buf(),
@@ -479,7 +502,6 @@ mod tests {
         }
     }
 
-    /// A save that writes into `dir`, owing its first write.
     fn owing(dir: &Path) -> Save {
         let mut save = Save::new(Some(dir.to_path_buf()));
         save.touch();
@@ -503,6 +525,77 @@ mod tests {
     }
 
     #[test]
+    fn v1_and_v2_multipane_session_files_both_load_cleanly() -> Result<(), String> {
+        let dir = dir()?;
+        let a = dir.path().join("a.pdf");
+        let b = dir.path().join("b.pdf");
+        put(&a, "a")?;
+        put(&b, "b")?;
+        let v1 = serde_json::to_string(&last(&a)).map_err(|e| e.to_string())?;
+        let from_v1 = parse(None, Some(v1));
+        assert_eq!(from_v1.last.as_ref(), Some(&last(&a)));
+        assert_eq!(
+            from_v1.saved.as_ref().map(|s| s.reader.book_count()),
+            Some(1)
+        );
+
+        let mut tree = PaneTree::new();
+        let p2 = tree
+            .split(
+                PaneId(1),
+                SplitAxis::Horizontal,
+                Side::After,
+                Bounds::new(0.0, 0.0, 1200.0, 800.0),
+            )
+            .map_err(|e| e.to_string())?;
+        let reader = ReaderSession {
+            tree: tree.clone(),
+            active: p2,
+            recent: vec![p2, PaneId(1)],
+            panes: vec![
+                PaneSlot {
+                    pane: PaneId(1),
+                    doc: last(&a),
+                    mode: ViewMode::Single,
+                },
+                PaneSlot {
+                    pane: p2,
+                    doc: last(&b),
+                    mode: ViewMode::Spread,
+                },
+            ],
+            live_open: false,
+        };
+        let mut saved = SavedSession {
+            version: SESSION_VERSION,
+            route: Route::Library,
+            reader,
+            history: RouteHistory::default(),
+            recent_sessions: RecentSessions::default(),
+            last: Some(last(&b)),
+        };
+        saved.history.push(
+            RouteStop::Reader(saved.reader.clone()),
+            RouteStop::Library {
+                at: None,
+                scope: crate::library::Scope::All,
+            },
+        );
+        saved.recent_sessions.record(saved.reader.clone());
+        let encoded = session_blobs(&choices(), Some(&saved), saved.last.as_ref())?;
+        let settings_text = encoded.first().map(|(_, t)| t.clone());
+        let session_text = encoded.get(1).map(|(_, t)| t.clone());
+        let round = parse(settings_text, session_text);
+        let got = round.saved.ok_or("expected v2 saved session")?;
+        assert_eq!(got.route, Route::Library);
+        assert_eq!(got.reader.tree, tree);
+        assert_eq!(got.reader.panes.len(), 2);
+        assert!(got.history.can_go_back());
+        assert_eq!(got.recent_sessions.items().len(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn the_two_files_travel_as_text_and_read_back() -> Result<(), String> {
         let dir = dir()?;
         let read = last(dir.path());
@@ -521,9 +614,6 @@ mod tests {
         Ok(())
     }
 
-    /// A flush with nothing open writes `null` for the last document, so
-    /// reading it back reopens nothing and owes no repair note. On a page the
-    /// same two blobs travel through the store.
     #[test]
     fn a_flush_with_nothing_open_travels_as_null_and_says_nothing() -> Result<(), String> {
         let made = blobs(&choices(), None)?;
@@ -555,7 +645,6 @@ mod tests {
         let loaded = load(Some(dir.path()));
         assert_eq!(loaded.settings, choices(), "the file beside it is read");
         assert!(loaded.notes.is_empty(), "{:?}", loaded.notes);
-        // The next write goes past the stale temp, which is still ignored.
         save.flush(&Settings::default());
         put(&stale, "{\"text\": ")?;
         assert_eq!(load(Some(dir.path())).settings, Settings::default());
@@ -576,7 +665,6 @@ mod tests {
     #[test]
     fn one_section_gone_leaves_the_rest_of_the_choices() -> Result<(), String> {
         let dir = dir()?;
-        // Real settings, with one section replaced by the wrong JSON shape.
         let value = serde_json::to_value(choices());
         let mut root = value.map_err(|e| e.to_string())?;
         let Some(map) = root.as_object_mut() else {
@@ -707,7 +795,6 @@ mod tests {
         let loaded = load(Some(dir.path()));
         assert_eq!(loaded.settings, choices());
         assert_eq!(loaded.last.as_ref(), Some(&last(&file)));
-        // A window left empty is written too, so the next launch starts clean.
         session.settle(None);
         assert_eq!(load(Some(dir.path())).last, None);
         assert!(session.drain().is_empty());
@@ -726,11 +813,9 @@ mod tests {
         save.touch();
         assert_eq!(save.write(0.0, &first), None);
         assert!(!save.dirty());
-        // Switching back inline waits for the queued background write.
         save.set_inline(true);
         assert!(load(Some(dir.path())).settings.paper.blend);
 
-        // A background write failure wakes the UI and re-marks the save dirty.
         let blocker = dir.path().join("not-a-dir");
         std::fs::write(&blocker, b"x").map_err(|e| e.to_string())?;
         let woken = Arc::new(AtomicUsize::new(0));

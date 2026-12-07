@@ -214,9 +214,9 @@ pub(crate) const ROWS: &[CommandSpec] = &[
     ),
     row(
         "reader.place-book",
-        "A library book placed from the rail: clicked, or dropped on a pane.",
+        "A library book placed from the rail or Library: clicked, split, or dropped.",
         keys::PLACE_BOOK,
-        reader_only,
+        anywhere,
         pages::place_book,
     ),
     row(
@@ -366,6 +366,8 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         anywhere,
         keeps::titlebar,
     ),
+    panes::ROUTE_BACK,
+    panes::ROUTE_FORWARD,
     row(
         "route.show",
         "Switches which page fills the window.",
@@ -373,6 +375,8 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         anywhere,
         panes::show_route,
     ),
+    panes::OPEN_RECENT,
+    panes::REMOVE_RECENT,
     rows_study::SPACE,
     rows_study::SPACE_SHOW,
     rows_study::OPEN_MARK,
