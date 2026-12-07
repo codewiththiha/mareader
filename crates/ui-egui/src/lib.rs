@@ -60,6 +60,7 @@ pub mod z_order;
 pub mod zoom;
 
 pub(crate) mod preset_cards;
+pub(crate) mod preset_pills;
 mod skill_outline;
 
 pub use app::MareaderApp;

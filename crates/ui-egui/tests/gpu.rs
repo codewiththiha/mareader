@@ -92,23 +92,6 @@ fn grained_by_reference(plain: &RgbaImage, grain: FilmGrain, ppp: f32, x: u32, y
     grain.over(base, p).map(|c| (c * 255.0).round() as u8)
 }
 
-/// How much the green channel varies over a card's plain paper.
-fn card_spread(image: &RgbaImage, card: egui::Rect, ppp: f32) -> f64 {
-    // Left of the lines, clear of the corner dot.
-    let w = card.width();
-    let x = (card.left() + w * 0.05) * ppp..(card.left() + w * 0.16) * ppp;
-    let y = (card.top() + w * 0.2) * ppp..(card.top() + w * 0.55) * ppp;
-    let mut values = Vec::new();
-    for py in y.start as u32..y.end as u32 {
-        for px in x.start as u32..x.end as u32 {
-            values.push(f64::from(image.get_pixel(px, py).0[1]));
-        }
-    }
-    let n = values.len().max(1) as f64;
-    let avg = values.iter().sum::<f64>() / n;
-    (values.iter().map(|v| (v - avg).powi(2)).sum::<f64>() / n).sqrt()
-}
-
 fn rgb_at(image: &RgbaImage, ppp: f32, at: egui::Pos2) -> [i32; 3] {
     let [r, g, b, _] = image.get_pixel((at.x * ppp) as u32, (at.y * ppp) as u32).0;
     [r, g, b].map(i32::from)

@@ -48,27 +48,6 @@ fn film_grain_multiplies_light_and_screens_dark_as_the_reference() -> Out {
 }
 
 #[test]
-fn preset_cards_carry_their_own_texture_and_grain() -> Out {
-    let loud = [
-        ("texture", "grid"),
-        ("grain", "static"),
-        ("grain_intensity", "100"),
-        ("save_preset", "Loud"),
-        ("preset", "sepia"),
-        ("open", "appearance"),
-    ];
-    let mut h = reader(&loud);
-    h.run_steps(4);
-    let image = h.render()?;
-    let ppp = image.width() as f32 / SIZE.x;
-    let loud = card_spread(&image, h.get_by_label("Loud").rect(), ppp);
-    let plain = card_spread(&image, h.get_by_label("Sepia").rect(), ppp);
-    assert!(plain < 1.5, "Sepia's card is flat paper: {plain}");
-    assert!(loud > 4.0, "Loud's card shows its grain: {loud}");
-    Ok(())
-}
-
-#[test]
 fn split_panes_fill_with_their_own_paper() -> Out {
     let mut h = reader(&[("panes", "2"), ("independent", "true")]);
     h.run_steps(2);
@@ -351,5 +330,35 @@ fn the_library_page_draws_under_a_glass_bar() -> Out {
     let image = h.render()?;
     let (bar, page) = (luma(&image, 450, 10), luma(&image, 450, 600));
     assert!((bar - page).abs() < 40, "bar {bar}, page {page}");
+    Ok(())
+}
+
+#[test]
+fn preset_pills_are_filled_with_their_own_theme_colour() -> Out {
+    let mut h = reader(&[("open", "appearance")]);
+    h.run_steps(6);
+    let image = h.render()?;
+    let ppp = image.width() as f32 / SIZE.x;
+    let presets = mareader_appearance::builtin_presets();
+    let mut fills = Vec::new();
+    for name in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
+        let p = presets
+            .iter()
+            .find(|p| p.name == name)
+            .ok_or("built-in preset")?;
+        let soft = p.appearance.ui_tokens().accent_soft;
+        let want = [i32::from(soft.0), i32::from(soft.1), i32::from(soft.2)];
+        let rect = h.get_by_label(name).rect();
+        // Inside the left padding, clear of the name's glyphs and the border.
+        let at = egui::pos2(rect.left() + 3.0, rect.center().y);
+        let got = rgb_at(&image, ppp, at);
+        assert!(apart(got, want) <= 14, "{name}: {got:?} vs {want:?}");
+        fills.push(want);
+    }
+    for (i, a) in fills.iter().enumerate() {
+        for b in &fills[i + 1..] {
+            assert!(apart(*a, *b) > 6, "each preset shows its own colour");
+        }
+    }
     Ok(())
 }

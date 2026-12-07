@@ -260,25 +260,116 @@ fn a_preset_swatch_applies_its_look() {
 }
 
 #[test]
-fn preset_cards_are_wide_enough_for_their_names() {
+fn preset_pills_are_content_sized_and_share_rows() {
     let mut h = harness(MareaderApp::default());
     open_appearance(&mut h);
-    // "Parchment" was cut to "Parchme…"; one row stays, the name fits.
-    let card = h.get_by_label("Parchment").rect();
-    let first = h.get_by_label("Sepia").rect();
-    assert_eq!(card.top(), first.top(), "the five share a row");
-    let font = egui::FontId::proportional(10.0);
-    let name = h.ctx.fonts_mut(|f| {
-        f.layout_no_wrap("Parchment".into(), font, egui::Color32::WHITE)
-            .size()
-            .x
-    });
-    // A centred name may use the 6 pt gaps beside its card.
+    let long = h.get_by_label("Parchment").rect();
+    let short = h.get_by_label("Night").rect();
     assert!(
-        name <= card.width() + 4.0,
-        "{name:.1} in {:.1}",
-        card.width()
+        long.width() > short.width() + 4.0,
+        "a longer name earns a wider pill: {:.1} vs {:.1}",
+        long.width(),
+        short.width()
     );
+    let first = h.get_by_label("Cinema").rect().top();
+    for label in ["Sepia", "Green", "Night", "Parchment"] {
+        let top = h.get_by_label(label).rect().top();
+        assert!(
+            (top - first).abs() < 0.5,
+            "{label} belongs on the first row with the other four"
+        );
+    }
+}
+
+#[test]
+fn the_fixed_builtins_share_the_row_out_evenly() {
+    let mut h = with(&[("save_preset", "Owl")]);
+    open_appearance(&mut h);
+    let names = ["Cinema", "Parchment", "Night", "Green", "Sepia"];
+    let mut row: Vec<_> = names.iter().map(|n| h.get_by_label(n).rect()).collect();
+    row.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    let gaps: Vec<f32> = row.windows(2).map(|p| p[1].left() - p[0].right()).collect();
+    for g in &gaps {
+        assert!(
+            (g - gaps[0]).abs() < 0.6,
+            "every built-in gap matches: {gaps:?}"
+        );
+    }
+    let span = row[4].right() - row[0].left();
+    let room = h.get_by_label("Custom").rect().width();
+    assert!(
+        (span - room).abs() < 1.5,
+        "the five reach both edges: {span:.1} of {room:.1}"
+    );
+}
+
+#[test]
+fn the_last_pill_row_leaves_room_before_the_next_control() {
+    let mut h = with(&[("save_preset", "Owl")]);
+    open_appearance(&mut h);
+    let mut bottom = f32::MIN;
+    for n in ["Cinema", "Parchment", "Night", "Green", "Sepia"] {
+        bottom = bottom.max(h.get_by_label(n).rect().bottom());
+    }
+    let next = h.get_by_label("Custom").rect().top();
+    assert!(
+        next - bottom >= 7.5,
+        "a margin keeps the next control clear: {:.1}",
+        next - bottom
+    );
+}
+
+#[test]
+fn pill_gaps_are_even_across_and_down() {
+    let owned: Vec<_> = (0..8)
+        .map(|i| ("save_preset", format!("Preset{i}/Wide")))
+        .collect();
+    let looks: Vec<_> = owned.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let mut h = with(&looks);
+    open_appearance(&mut h);
+    let mut rects: Vec<_> = (0..8)
+        .map(|i| h.get_by_label(&format!("Preset{i}")).rect())
+        .collect();
+    rects.sort_by(|a, b| {
+        a.top()
+            .total_cmp(&b.top())
+            .then(a.left().total_cmp(&b.left()))
+    });
+    let mut rows: Vec<Vec<egui::Rect>> = Vec::new();
+    for r in rects {
+        match rows.last_mut() {
+            Some(row) if (row[0].top() - r.top()).abs() < 0.5 => row.push(r),
+            _ => rows.push(vec![r]),
+        }
+    }
+    assert!(rows.len() > 1, "eight names wrap onto more than one row");
+    let across = rows[0][1].left() - rows[0][0].right();
+    let down = rows[1][0].top() - rows[0][0].bottom();
+    assert!(
+        (across - down).abs() < 0.75,
+        "even breathing room: {across:.2} across vs {down:.2} down"
+    );
+    assert!(across < 7.5, "the gap stays tight: {across:.2}");
+}
+
+#[test]
+fn preset_pills_are_wide_enough_for_their_names() {
+    let mut h = harness(MareaderApp::default());
+    open_appearance(&mut h);
+    let font = egui::FontId::proportional(11.0);
+    for label in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
+        let pill = h.get_by_label(label).rect();
+        let name = h.ctx.fonts_mut(|f| {
+            f.layout_no_wrap(label.into(), font.clone(), egui::Color32::WHITE)
+                .size()
+                .x
+        });
+        assert!(
+            name <= pill.width(),
+            "{label}: {name:.1} of text in a {:.1} pill",
+            pill.width()
+        );
+    }
 }
 
 #[test]
