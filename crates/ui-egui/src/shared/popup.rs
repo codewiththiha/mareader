@@ -88,7 +88,7 @@ struct Detached {
 /// Drop-in for `.show(body)`: painted shapes bloom about the trigger while
 /// layout, focus and hit-testing stay at rest. Motion off shows it whole.
 pub fn show<R>(popup: Popup<'_>, body: impl FnOnce(&mut Ui) -> R) -> Option<InnerResponse<R>> {
-    show_with(popup, None, Look::Bloom, Group::Other, body)
+    show_with(popup, None, Look::Bloom, Group::Other, None, body)
 }
 
 /// Shows a title-bar menu: it blooms, and the next one cuts it short.
@@ -104,6 +104,23 @@ pub fn show_title_menu<R>(
         Some(Id::new(STACK)),
         Look::Bloom,
         Group::TitleBar,
+        None,
+        body,
+    )
+}
+
+/// Title-bar menu that rests elsewhere but opens animating from `from`.
+pub fn show_title_menu_from<R>(
+    popup: Popup<'_>,
+    from: Rect,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<InnerResponse<R>> {
+    show_with(
+        popup,
+        Some(Id::new(STACK)),
+        Look::Bloom,
+        Group::TitleBar,
+        Some(from),
         body,
     )
 }
@@ -117,15 +134,18 @@ pub fn show_in_stack<R>(
     stack: Id,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
-    show_with(popup, Some(stack), Look::Still, Group::Other, body)
+    show_with(popup, Some(stack), Look::Still, Group::Other, None, body)
 }
 
 /// Every entry: `stack` decides who may cut whom short, `look` how it arrives.
+/// `anim_anchor` overrides only the opening pivot; the popup still rests at
+/// its own egui anchor.
 fn show_with<R>(
     popup: Popup<'_>,
     stack: Option<Id>,
     look: Look,
     group: Group,
+    anim_anchor: Option<Rect>,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
     let ctx = popup.ctx().clone();
@@ -144,12 +164,12 @@ fn show_with<R>(
     if let Some(stack) = stack {
         claim_stack(&ctx, id, stack);
     }
-    // Read the cursor after show: the pre-read anchor is stale on re-open.
-    let anchor = egui::Popup::position_of_id(&ctx, id)
-        .map(Rect::from_pos)
-        .or(anchor);
+    // Animation pivot: explicit anchor, else the trigger rect, else popup.
+    let pivot_anchor = anim_anchor
+        .or_else(|| anchor.filter(|r| r.width() > 0.0 && r.height() > 0.0))
+        .or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
     let menu = inner.response.rect;
-    let pivot = pivot(menu, anchor);
+    let pivot = pivot(menu, pivot_anchor);
     restart_if_moved(&ctx, id, pivot, look, group);
     remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     // egui measures a new popup invisibly; the clock starts when it is seen.

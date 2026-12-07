@@ -478,7 +478,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let id = Id::new(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
-    // The flyout hugs the bar and window edge without casting a shadow.
+    // The flyout rests at the window's right edge.
     let screen = ui.ctx().content_rect();
     let hang = pos2(screen.right() - FLYOUT_MARGIN, screen.top() + TITLE_BAR_H);
     let mut frame = egui::Frame::popup(ui.style());
@@ -493,7 +493,8 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         .align_alternatives(&[])
         .gap(0.0)
         .frame(frame);
-    shared::popup::show_title_menu(popup, |ui| {
+    // Opens animating from the icon, rests at the side.
+    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
             BarPage::Library(_) | BarPage::Dictionary | BarPage::Space => None,

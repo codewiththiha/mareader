@@ -230,7 +230,7 @@ fn the_appearance_popover_hangs_off_the_bar_near_the_edge() {
         .memory(|m| m.area_rect(id))
         .expect("the popover is laid out");
     let screen = h.ctx.content_rect();
-    // The flyout sits just inside the window edge.
+    // The flyout rests at the window edge, inset by the margin.
     let margin = mareader_ui_egui::titlebar::FLYOUT_MARGIN;
     let off_right = screen.right() - area.right();
     assert!(
