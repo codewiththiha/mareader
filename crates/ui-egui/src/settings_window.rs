@@ -246,7 +246,6 @@ impl SettingsWindow {
         let shown = self.tab();
         let mut group = None;
         let tabs: Vec<Tab> = Tab::ALL.into_iter().filter(|&t| self.lists(t)).collect();
-        // The Debug tab joins the App group last, only when unlocked.
         #[cfg(debug_assertions)]
         let tabs = {
             let mut tabs = tabs;
