@@ -1656,8 +1656,9 @@ evidence = [
     "crates/ui-egui/tests/study_recall.rs::i_don_t_know_shows_the_meaning_and_saves_it_as_missed",
     "crates/ui-egui/tests/study_recall.rs::with_asking_off_a_right_answer_is_memorized_at_once",
     "crates/ui-egui/tests/study_recall.rs::exhausting_all_three_hearts_morphs_automatically_into_the_meaning",
+    "crates/ui-egui/tests/study_recall.rs::dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro",
 ]
-notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, writes the word's back for the hint and the answer, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. A recalled word fades its shading under a steady focus ring while open, then drops its shading on completion (or sweeps it back on cancel)"
+notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, writes the word's back for the hint and the answer, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
 
 [[feature]]
 id = "study.space"

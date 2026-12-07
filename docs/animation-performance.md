@@ -50,4 +50,6 @@ transitions (`crates/ui-egui/src/shared/motion.rs`).
 - **Special-case budgets:** `crossfade.rs` uploads a single cached viewport
   snapshot during look/pane transitions; `loading_mark.rs` repaints continuously
   only while visible on screen; steady `whole = 1.0` focus rings (`focus_ring.rs`)
-  request zero frames once faded in.
+  request zero frames once settled, build multi-line contours and wipe metrics
+  on parked background threads (`focus_ring/workers.rs`), and pace active wipe
+  intros and close fade-outs at `60 Hz`.

@@ -164,7 +164,7 @@ pub fn chars(from: [usize; 2], to: [usize; 2]) -> Selection {
     }
 }
 
-/// Each mark's boxes in its pen, modulated by focus-ring fade or draw-back.
+/// Each mark's boxes in its pen, modulated by focus-ring hide or draw-back.
 pub fn add(
     placed: &[Placed],
     opacity: f32,
@@ -177,14 +177,8 @@ pub fn add(
         if eff_opacity <= 0.002 || progress <= 0.002 {
             continue;
         }
-        for rect in &mark.rects {
-            let visible = Rect::from_min_max(
-                rect.min,
-                pos2(rect.left() + rect.width() * progress, rect.bottom()),
-            );
-            if visible.is_positive() {
-                under.add(visible, mark.ink.pen, mark.ink.color, eff_opacity);
-            }
+        for visible in focus.slice_mark(mark.id, &mark.rects, progress) {
+            under.add(visible, mark.ink.pen, mark.ink.color, eff_opacity);
         }
     }
 }
@@ -434,8 +428,13 @@ pub fn ring(painter: &Painter, placed: &[Placed], picked: &[MarkId], color: Colo
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::vocab::{Look as VocabLook, Shading};
+    use mareader_appearance::{Appearance, BaseMode};
+    use mareader_settings::Reserved;
+    use mareader_workspace::PaneId;
 
     #[test]
     fn a_badge_sits_in_the_margin_or_raised_over_the_end() {
@@ -447,5 +446,66 @@ mod tests {
         let tight = Rect::from_min_max(pos2(0.0, 0.0), pos2(305.0, 600.0));
         let b = badge(line, Some(300.0), tight);
         assert!(b.width() <= 12.0 && b.center() == pos2(200.0, 50.0));
+    }
+
+    #[test]
+    fn dim_mode_lifted_white_text_wipes_in_lockstep_with_highlight_reverse_draw() {
+        let ctx = egui::Context::default();
+        let pane = PaneId(9);
+        let word_box = Rect::from_min_max(pos2(100.0, 200.0), pos2(220.0, 222.0));
+        let mut shaded = Shading::default();
+        shaded.push_for_test(0, 8..13, &[word_box]);
+        let look = VocabLook {
+            level: 3,
+            ink: Reserved {
+                pen: Pen::Full,
+                color: Rgb(0xc2, 0x8a, 0x12),
+            },
+            opacity: 0.42,
+            hover: false,
+            click: true,
+        };
+        let light_tone = Appearance::default().page_tone();
+        let dim_tone = Appearance {
+            base: BaseMode::Dim,
+            ..Default::default()
+        }
+        .page_tone();
+
+        for (t, expect_some) in [(1.0, true), (1.07, true), (1.16, true), (1.32, false)] {
+            let mut focus = crate::focus_ring::PaneFocus::default();
+            let mut full = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(t),
+                    ..Default::default()
+                },
+                |ui| {
+                    focus = crate::focus_ring::step_pane(ui.ctx(), pane, None, Some((0, 8)), None);
+                },
+            );
+            full.textures_delta.clear();
+
+            let mut light_under = Under::new(light_tone);
+            let mut dim_under = Under::new(dim_tone);
+            crate::vocab::add(&shaded, &look, Some(0), &focus, &mut light_under);
+            crate::vocab::add(&shaded, &look, Some(0), &focus, &mut dim_under);
+
+            assert_eq!(!light_under.fills.is_empty(), expect_some, "t={t}");
+            assert_eq!(!dim_under.lifts.is_empty(), expect_some, "t={t}");
+            if expect_some {
+                let fill_rect = light_under.fills[0].rect;
+                let (lift_area, lift_tone, _) = dim_under.lifts[0];
+                let white_quads = lifted(&dim_under.lifts, &[]);
+                assert_eq!(fill_rect, lift_area, "dim lift area matches fill at t={t}");
+                assert_eq!(
+                    white_quads[0].rect, fill_rect,
+                    "white ink clip matches wipe"
+                );
+                assert!(lift_tone.ink.unwrap()[0] > 0.9, "lifted white text ink");
+                if t > 1.0 {
+                    assert!(fill_rect.width() < word_box.width());
+                }
+            }
+        }
     }
 }

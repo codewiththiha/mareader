@@ -38,13 +38,13 @@ pub(super) struct Geometry {
     pub length: f32,
 }
 
-/// Build once in local coordinates so scrolling does not rebuild the mesh.
-pub(super) fn cached<'a>(
-    points: &[Pos2],
-    reach: f32,
-    caches: &'a mut Vec<Cache>,
-    key: (usize, usize),
-) -> Option<(Pos2, &'a Geometry)> {
+/// Reach in points for `reference` scaled by `reach_scale`.
+pub(crate) fn reach_for(reference: Rect, reach_scale: f32) -> f32 {
+    super::reach(reference) * reach_scale
+}
+
+/// Quantizes `points` around `points[0]` as `(origin, signature, local)`.
+pub(crate) fn prepare(points: &[Pos2], reach: f32) -> Option<(Pos2, u64, Vec<Pos2>)> {
     let origin = *points.first()?;
     if points.len() < 3 || points.len() > MAX_POINTS || points.iter().any(|p| !p.is_finite()) {
         return None;
@@ -70,23 +70,53 @@ pub(super) fn cached<'a>(
         p.y.to_bits().hash(&mut hash);
     }
     quantize(reach).to_bits().hash(&mut hash);
-    let signature = hash.finish();
+    Some((origin, hash.finish(), local))
+}
+
+pub(crate) fn has_cached(caches: &[Cache], key: (usize, usize), signature: u64) -> bool {
+    caches
+        .iter()
+        .any(|c| c.key == key && c.signature == signature)
+}
+
+/// Builds a triangulated outline cache entry off the UI thread.
+pub(crate) fn build_cache(
+    key: (usize, usize),
+    signature: u64,
+    local: &[Pos2],
+    reach: f32,
+) -> Option<Cache> {
+    let geometry = Arc::new(Geometry::build(local, reach)?);
+    Some(Cache {
+        key,
+        signature,
+        geometry,
+    })
+}
+
+pub(crate) fn insert_cache(caches: &mut Vec<Cache>, entry: Cache) {
+    caches.retain(|c| c.key != entry.key);
+    if caches.len() >= CACHE_LIMIT {
+        caches.remove(0);
+    }
+    caches.push(entry);
+}
+
+/// Build once in local coordinates so scrolling does not rebuild the mesh.
+pub(super) fn cached<'a>(
+    points: &[Pos2],
+    reach: f32,
+    caches: &'a mut Vec<Cache>,
+    key: (usize, usize),
+) -> Option<(Pos2, &'a Geometry)> {
+    let (origin, signature, local) = prepare(points, reach)?;
     let index = if let Some(index) = caches
         .iter()
         .position(|c| c.key == key && c.signature == signature)
     {
         index
     } else {
-        let geometry = Arc::new(Geometry::build(&local, reach)?);
-        caches.retain(|c| c.key != key);
-        if caches.len() >= CACHE_LIMIT {
-            caches.remove(0);
-        }
-        caches.push(Cache {
-            key,
-            signature,
-            geometry,
-        });
+        insert_cache(caches, build_cache(key, signature, &local, reach)?);
         caches.len() - 1
     };
     Some((origin, &caches.get(index)?.geometry))

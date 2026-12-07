@@ -108,7 +108,10 @@ pub(crate) fn retained_state(ctx: &Context, id: Id, working: bool, focused: bool
 pub struct Outline<'a>(OutlineKind<'a>);
 
 enum OutlineKind<'a> {
-    Rect(Rect),
+    Rect {
+        rect: Rect,
+        reach: Option<f32>,
+    },
     Path {
         points: &'a [Pos2],
         reference: Rect,
@@ -121,11 +124,19 @@ enum OutlineKind<'a> {
 
 impl From<Rect> for Outline<'_> {
     fn from(rect: Rect) -> Self {
-        Self(OutlineKind::Rect(rect))
+        Self(OutlineKind::Rect { rect, reach: None })
     }
 }
 
 impl<'a> Outline<'a> {
+    /// Analytic rounded-rect ring matching `reference`'s path reach.
+    pub(crate) fn rect_with_reference(rect: Rect, reference: Rect, reach_scale: f32) -> Self {
+        Self(OutlineKind::Rect {
+            rect,
+            reach: Some(reach(reference) * reach_scale),
+        })
+    }
+
     pub(crate) fn path(
         points: &'a [Pos2],
         reference: Rect,
@@ -199,8 +210,8 @@ fn paint_inner(
         look
     };
     let (mesh, length) = match outline.0 {
-        OutlineKind::Rect(rect) => {
-            let ring = Ring::new(rect, radius);
+        OutlineKind::Rect { rect, reach } => {
+            let ring = Ring::new(rect, radius, reach);
             let look = make_look(ring.length, ctx.input(|i| i.time));
             (ring.mesh(&look), ring.length)
         }
@@ -421,8 +432,8 @@ struct Ring {
 }
 
 impl Ring {
-    fn new(rect: Rect, radius: f32) -> Self {
-        let reach = reach(rect);
+    fn new(rect: Rect, radius: f32, reach_override: Option<f32>) -> Self {
+        let reach = reach_override.unwrap_or_else(|| reach(rect));
         let r = radius.clamp(0.0, rect.width().min(rect.height()) / 2.0);
         let step = ((rect.width() + rect.height()) / 60.0).clamp(2.0, 6.0);
         // Square corners bend too: the glow rounds them.
@@ -512,7 +523,7 @@ mod tests {
             (vec2(300.0, 40.0), 20.0),
         ];
         for (size, radius) in sizes {
-            let ring = Ring::new(Rect::from_min_size(Pos2::ZERO, size), radius);
+            let ring = Ring::new(Rect::from_min_size(Pos2::ZERO, size), radius, None);
             assert!(ring.shares.windows(2).all(|w| w[0] < w[1]), "{size:?}");
             assert!(ring.shares.last().is_some_and(|s| *s < 1.0));
             let first = ring.points.first().map(|p| p.0);

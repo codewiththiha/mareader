@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use egui::{CursorIcon, Id, Pos2, Rect, Ui, pos2};
+use egui::{CursorIcon, Id, Pos2, Rect, Ui};
 use mareader_settings::Reserved;
 
 use crate::selection::Pages;
@@ -93,6 +93,21 @@ impl Shading {
     pub fn rects_of(&self, w: &Shaded) -> &[Rect] {
         self.rects.get(w.rects.clone()).unwrap_or_default()
     }
+
+    #[cfg(test)]
+    pub(crate) fn push_for_test(&mut self, page: usize, chars: Range<usize>, boxes: &[Rect]) {
+        let start = self.rects.len();
+        self.rects.extend_from_slice(boxes);
+        if let Some(bounds) = boxes.iter().copied().reduce(|a, b| a.union(b)) {
+            self.words.push(Shaded {
+                page,
+                chars,
+                band: 3,
+                bounds,
+                rects: start..self.rects.len(),
+            });
+        }
+    }
 }
 
 impl std::ops::Deref for Shading {
@@ -143,7 +158,7 @@ pub fn place(
     out
 }
 
-/// Each shaded word in the reserved look, modulated by focus-ring fade or draw-back.
+/// Each shaded word in the reserved look, modulated by reverse wipe or draw-back.
 pub fn add(
     shaded: &Shading,
     look: &Look,
@@ -153,17 +168,19 @@ pub fn add(
 ) {
     for (i, word) in shaded.iter().enumerate() {
         let (alpha, progress) = focus.vocab_mod(word.page, word.chars.start);
-        let lift = if hovered == Some(i) { HOVER_LIFT } else { 0.0 };
+        let tracked = focus.is_vocab_tracked(word.page, word.chars.start);
+        let lift = if hovered == Some(i) && !tracked {
+            HOVER_LIFT
+        } else {
+            0.0
+        };
         let eff_opacity = (look.opacity + lift) * alpha;
         if eff_opacity <= 0.002 || progress <= 0.002 {
             continue;
         }
-        for r in shaded.rects_of(word) {
-            let visible =
-                Rect::from_min_max(r.min, pos2(r.left() + r.width() * progress, r.bottom()));
-            if visible.is_positive() {
-                under.add(visible, look.ink.pen, look.ink.color, eff_opacity);
-            }
+        let rects = shaded.rects_of(word);
+        for visible in focus.slice_vocab(word.page, word.chars.start, rects, progress) {
+            under.add(visible, look.ink.pen, look.ink.color, eff_opacity);
         }
     }
 }

@@ -131,6 +131,12 @@ fn under(cx: &mut ShowContext<'_>, ui: &mut Ui) {
             w.is_some_and(|w| placed.iter().any(|m| m.contains(w.bounds().center())))
         };
         let lit = on_word.filter(|i| !under_mark(*i));
+        if look.click
+            && let Some(pane) = view_cx.focus.pane()
+            && let Some(w) = lit.and_then(|i| shaded.get(i))
+        {
+            crate::focus_ring::prewarm_vocab(ui.ctx(), pane, shaded.rects_of(w));
+        }
         vocab::add(shaded, look, lit, &view_cx.focus, &mut under);
         let id = ui.id().with(("shade-rest", doc_id));
         if let Some(i) = vocab::dwell(ui, id, shaded, lit, look)
@@ -177,7 +183,14 @@ fn over(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     };
     study::marks::badges(ui, placed);
     study::marks::glow(ui, &t, placed, &view_cx.asking);
-    crate::focus_ring::paint(ui, &t, placed, &cx.paint.shaded, &view_cx.focus);
+    crate::focus_ring::paint(
+        ui,
+        &t,
+        placed,
+        &cx.paint.shaded,
+        &cx.paint.open,
+        &view_cx.focus,
+    );
     for s in sheets
         .iter()
         .filter(|s| view_cx.bookmarks.contains(&s.page))
