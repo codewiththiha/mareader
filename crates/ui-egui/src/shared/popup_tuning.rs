@@ -6,7 +6,7 @@
 use egui::Context;
 #[cfg(debug_assertions)]
 use egui::Id;
-use mareader_choreo::{Exit, IntroSpec};
+use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec};
 
 /// Which family of popups a tuning applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +42,60 @@ impl Group {
             Group::Other => Id::new("popup-tuning-other"),
         }
     }
+
+    /// The shipped entrance this family blooms with.
+    pub fn intro(self) -> IntroSpec {
+        match self {
+            Group::TitleBar => IntroSpec {
+                duration: 0.540,
+                stagger: 0.0,
+                distance: 6.5,
+                from_scale: 0.440,
+                ease: Ease::Elastic { period: 1.63 },
+                curves: Curves::INHERIT,
+                fade_lead: 0.70,
+                arrival: Arrival::Scale,
+            },
+            Group::Context => IntroSpec {
+                duration: 0.455,
+                stagger: 0.0,
+                distance: 0.0,
+                from_scale: 0.300,
+                ease: Ease::Elastic { period: 1.56 },
+                curves: Curves::INHERIT,
+                fade_lead: 0.75,
+                arrival: Arrival::Scale,
+            },
+            Group::Other => IntroSpec {
+                duration: 0.470,
+                stagger: 0.0,
+                distance: 7.0,
+                from_scale: 0.140,
+                ease: Ease::Elastic { period: 1.36 },
+                curves: Curves::INHERIT,
+                fade_lead: 1.65,
+                arrival: Arrival::Scale,
+            },
+        }
+    }
+
+    /// The shipped exit this family leaves with.
+    pub fn exit(self) -> Exit {
+        match self {
+            Group::TitleBar => Exit::Fade(Fade {
+                duration: 0.275,
+                ease: Ease::Out,
+            }),
+            Group::Context => Exit::Fade(Fade {
+                duration: 0.345,
+                ease: Ease::Out,
+            }),
+            Group::Other => Exit::Fade(Fade {
+                duration: 0.280,
+                ease: Ease::Out,
+            }),
+        }
+    }
 }
 
 /// A family's live entrance and exit settings.
@@ -57,10 +111,10 @@ pub struct Tuning {
 #[cfg(debug_assertions)]
 impl Tuning {
     /// The shipped preset a family starts from.
-    pub fn preset(_group: Group) -> Self {
+    pub fn preset(group: Group) -> Self {
         Tuning {
-            intro: IntroSpec::POPUP,
-            exit: Exit::default(),
+            intro: group.intro(),
+            exit: group.exit(),
         }
     }
 }
@@ -172,12 +226,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn presets_start_from_the_shipped_popup_and_exit() {
+    fn presets_start_from_the_shipped_family_values() {
         for group in Group::ALL {
             let t = Tuning::preset(group);
-            assert_eq!(t.intro, IntroSpec::POPUP, "{group:?} intro");
-            assert_eq!(t.exit, Exit::default(), "{group:?} exit");
+            assert_eq!(t.intro, group.intro(), "{group:?} intro");
+            assert_eq!(t.exit, group.exit(), "{group:?} exit");
         }
+        assert_eq!(Group::TitleBar.intro().duration, 0.540);
+        assert_eq!(Group::Other.intro().from_scale, 0.140);
+        assert_eq!(Group::Context.intro().distance, 0.0);
+        assert_eq!(
+            Group::TitleBar.exit(),
+            Exit::Fade(Fade {
+                duration: 0.275,
+                ease: Ease::Out
+            })
+        );
+        assert_eq!(
+            Group::Context.exit(),
+            Exit::Fade(Fade {
+                duration: 0.345,
+                ease: Ease::Out
+            })
+        );
+        assert_eq!(
+            Group::Other.exit(),
+            Exit::Fade(Fade {
+                duration: 0.280,
+                ease: Ease::Out
+            })
+        );
     }
 
     #[test]
@@ -209,12 +287,15 @@ mod tests {
         let t = Tuning::preset(Group::Context);
         let text = export(Group::Context, t);
         assert!(text.contains("Context menus"), "it names the family");
-        assert!(text.contains("ease: Ease::Out"), "the curve is Rust code");
-        assert!(text.contains("arrival: Arrival::Scale"), "the mode too");
-        assert!(text.contains("from_scale: 0.350"), "numbers are shown");
         assert!(
-            text.contains("Exit::Fade(Fade { duration: 0.120, ease: Ease::Out })"),
-            "the default exit is pasteable code"
+            text.contains("ease: Ease::Elastic { period: 1.56 }"),
+            "the curve is Rust code"
+        );
+        assert!(text.contains("arrival: Arrival::Scale"), "the mode too");
+        assert!(text.contains("from_scale: 0.300"), "numbers are shown");
+        assert!(
+            text.contains("Exit::Fade(Fade { duration: 0.345, ease: Ease::Out })"),
+            "the family exit is pasteable code"
         );
     }
 

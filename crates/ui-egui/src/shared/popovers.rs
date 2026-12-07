@@ -85,6 +85,13 @@ fn context_menu_inner(
     if (resp.secondary_clicked() || !open) && by_key {
         ctx.data_mut(|d| d.remove_temp::<bool>(keyed));
     }
+    // A second right-click while open is a move, not a dismiss.
+    let retrigger = resp.secondary_clicked() && open;
+    let close = if retrigger {
+        egui::PopupCloseBehavior::IgnoreClicks
+    } else {
+        close
+    };
     let popup = egui::Popup::context_menu(resp)
         .sense(POPUP_SENSE)
         .close_behavior(close);
