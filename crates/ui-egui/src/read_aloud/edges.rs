@@ -35,7 +35,8 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
         let r = ui.interact(band, id, Sense::click_and_drag());
         let label = format!("Resize player at its {name}");
         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, &label));
-        let held = r.dragged_by(egui::PointerButton::Primary) || r.drag_stopped_by(egui::PointerButton::Primary);
+        let held = r.dragged_by(egui::PointerButton::Primary)
+            || r.drag_stopped_by(egui::PointerButton::Primary);
         if r.hovered() || held {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
@@ -50,7 +51,12 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
             let to = now + 2.0 * side * r.drag_delta().x;
             asked = Some(Resize::To(to.clamp(least, most.max(least))));
         }
-        grip(ui, (rect, x, side), r.hovered() || r.dragged_by(egui::PointerButton::Primary), t.muted);
+        grip(
+            ui,
+            (rect, x, side),
+            r.hovered() || r.dragged_by(egui::PointerButton::Primary),
+            t.muted,
+        );
     }
     asked
 }

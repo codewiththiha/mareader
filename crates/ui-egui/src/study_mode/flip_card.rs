@@ -269,7 +269,9 @@ impl State {
         if resp.clicked() {
             gesture = Some(Gesture::Turn);
         }
-        if !resp.dragged_by(egui::PointerButton::Primary) && !matches!(gesture, Some(Gesture::Step(_))) {
+        if !resp.dragged_by(egui::PointerButton::Primary)
+            && !matches!(gesture, Some(Gesture::Step(_)))
+        {
             self.dx = spring(self.dx, dt, moving);
         }
         gesture

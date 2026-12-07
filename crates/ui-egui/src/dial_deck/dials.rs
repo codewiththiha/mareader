@@ -140,7 +140,8 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
         && let Some(p) = resp.interact_pointer_pos()
     {
         let delta = p - c;
-        let outside_ring = !resp.dragged_by(egui::PointerButton::Primary) && delta.length() > R_RING_OUT + 2.0;
+        let outside_ring =
+            !resp.dragged_by(egui::PointerButton::Primary) && delta.length() > R_RING_OUT + 2.0;
         if !outside_ring {
             let (hue, strength) = pointer_to_tint(delta, a.tint_hue);
             if (hue, strength) != (a.tint_hue, a.tint_strength) {
@@ -206,7 +207,13 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
         shared::tip(&dot_resp, &tip, None);
     }
 
-    paint_puck(painter, c, a, resp.hovered() || resp.dragged_by(egui::PointerButton::Primary), &t);
+    paint_puck(
+        painter,
+        c,
+        a,
+        resp.hovered() || resp.dragged_by(egui::PointerButton::Primary),
+        &t,
+    );
     changed
 }
 

@@ -488,7 +488,11 @@ fn case_button(ui: &mut Ui, t: &Tokens, on: bool) -> bool {
 fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(KNOB, KNOB), Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
-    let fill = match (on, r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()), r.hovered()) {
+    let fill = match (
+        on,
+        r.is_pointer_button_down_on() && r.ctx.input(|i| i.pointer.primary_down()),
+        r.hovered(),
+    ) {
         (true, ..) => Some(t.selected),
         (false, true, _) => Some(t.pressed),
         (false, false, true) => Some(t.hover),

@@ -213,7 +213,10 @@ fn dividers(ui: &mut Ui, tree: &PaneTree, area: Rect, out: &mut Commands) {
                 SplitAxis::Vertical => CursorIcon::ResizeRow,
             });
         }
-        if let (true, Some(p)) = (resp.dragged_by(egui::PointerButton::Primary), resp.interact_pointer_pos()) {
+        if let (true, Some(p)) = (
+            resp.dragged_by(egui::PointerButton::Primary),
+            resp.interact_pointer_pos(),
+        ) {
             let ratio = match d.axis {
                 SplitAxis::Horizontal => (p.x - d.parent.x) / d.parent.w.max(1.0),
                 SplitAxis::Vertical => (p.y - d.parent.y) / d.parent.h.max(1.0),

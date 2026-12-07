@@ -144,7 +144,10 @@ fn paint_header_bar(
         ui.multiply_opacity(head_shown);
         header(ui, head, morph.fold > 0.5, &named, t, out);
     });
-    (grab.dragged_by(egui::PointerButton::Primary), grab.drag_stopped_by(egui::PointerButton::Primary))
+    (
+        grab.dragged_by(egui::PointerButton::Primary),
+        grab.drag_stopped_by(egui::PointerButton::Primary),
+    )
 }
 
 fn paint_body(

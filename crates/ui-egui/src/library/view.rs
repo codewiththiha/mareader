@@ -467,7 +467,9 @@ fn long_press(ui: &Ui, resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) -> bo
         }
         return fired && resp.clicked();
     }
-    let held = resp.is_pointer_button_down_on() && resp.ctx.input(|i| i.pointer.primary_down()) && !resp.dragged_by(egui::PointerButton::Primary);
+    let held = resp.is_pointer_button_down_on()
+        && resp.ctx.input(|i| i.pointer.primary_down())
+        && !resp.dragged_by(egui::PointerButton::Primary);
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
