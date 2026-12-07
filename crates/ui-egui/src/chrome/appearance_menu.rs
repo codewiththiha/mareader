@@ -660,10 +660,8 @@ fn name_room(card: f32) -> f32 {
 const PREVIEW: PreviewStyle = PreviewStyle {
     radius: CARD_RADIUS,
     shrink: Vec2::new(0.18, 0.24),
-    line_shares: [1.0, 0.8, 0.6],
+    line_shares: [1.0, 0.97, 0.55],
     ink_alpha: 0.7,
-    dot_offset: Vec2::new(-7.0, 7.0),
-    dot_radius: 3.0,
 };
 
 const DELETE: DeleteStyle = DeleteStyle {

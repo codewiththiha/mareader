@@ -25,10 +25,8 @@ const GALLERY_MAX_H: f32 = 224.0;
 const PREVIEW: PreviewStyle = PreviewStyle {
     radius: CARD_RADIUS,
     shrink: Vec2::new(0.18, 0.25),
-    line_shares: [1.0, 0.78, 0.56],
+    line_shares: [1.0, 0.96, 0.52],
     ink_alpha: 0.68,
-    dot_offset: Vec2::new(-6.5, 6.5),
-    dot_radius: 2.6,
 };
 
 const DELETE: DeleteStyle = DeleteStyle {

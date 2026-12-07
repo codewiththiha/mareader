@@ -18,6 +18,9 @@ use crate::ui_command::{Commands, Sent};
 /// A preset card's texture against a page's, as mareader's preview.
 const CARD_ZOOM: f32 = 0.34;
 
+/// Preview text-line spacing, as a share of the content height.
+const LINE_PITCH: f32 = 0.22;
+
 /// A preset being named; it lives in egui's memory while the form shows.
 #[derive(Clone, Default)]
 pub(crate) struct Draft {
@@ -33,8 +36,6 @@ pub(crate) struct PreviewStyle {
     pub shrink: Vec2,
     pub line_shares: [f32; 3],
     pub ink_alpha: f32,
-    pub dot_offset: Vec2,
-    pub dot_radius: f32,
 }
 
 /// Visual styling for the inline preset save form.
@@ -89,17 +90,12 @@ pub(crate) fn paint_page(
         page.height() * style.shrink.y,
     ));
     let ink = rgb(tokens.ink).gamma_multiply(style.ink_alpha);
+    let pitch = inner.height() * LINE_PITCH;
     for (idx, share) in style.line_shares.into_iter().enumerate() {
-        let y = inner.top() + idx as f32 * inner.height() * 0.5;
-        let origin = pos2(inner.left(), y - 1.0);
-        let line = Rect::from_min_size(origin, vec2(inner.width() * share, 2.0));
+        let y = inner.top() + idx as f32 * pitch;
+        let line = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width() * share, 1.0));
         painter.rect_filled(line, CornerRadius::same(1), ink);
     }
-    painter.circle_filled(
-        page.right_top() + style.dot_offset,
-        style.dot_radius,
-        rgb(tokens.accent),
-    );
     if let (Some(gpu), Some(grain)) = (gpu, FilmGrain::of(look)) {
         let offset = crawl_offset(ui.ctx(), grain);
         let card = (page, style.radius);
