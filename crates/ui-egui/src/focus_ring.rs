@@ -25,7 +25,6 @@ const WIPE_OUT_SECS: f32 = 0.26;
 const RING_IN_SECS: f32 = 0.20;
 const RING_OUT_SECS: f32 = 0.50;
 const DRAW_BACK_SECS: f32 = 0.46;
-const CORNER_RADIUS: f32 = 6.0;
 const PREWARM_SLOT: usize = usize::MAX / 2;
 
 /// Outset from raw text bounds to the outer visible rim of the focus ring.
@@ -438,71 +437,31 @@ pub fn paint(
         if strength <= 0.005 || track.rects.is_empty() {
             continue;
         }
-        for (g_idx, group) in crate::skill_outline::shape::groups(&track.rects)
-            .into_iter()
-            .enumerate()
-        {
-            let Some(first) = group.first() else {
-                continue;
-            };
+        for group in crate::skill_outline::shape::groups(&track.rects) {
             if !group.iter().any(|r| clip.expand(24.0).intersects(*r)) {
                 continue;
             }
-            let reference = first.expand(0.5);
-            let reach = glow::outline::reach_for(reference, 1.0);
-            let pts = crate::skill_outline::shape::outline(group);
-            let key = (track.id * 64 + g_idx, pts.len());
-            let painted = if workers::ensure_ring_cached(ctx, buffers, key, &pts, reach)
-                && let Ok(mut rings) = buffers.rings.lock()
-            {
-                let outline = glow::Outline::path(&pts, reference, &mut rings, key, 0.0, 1.0);
-                glow::paint_accent(
+            // Snug per-line ring, hugging the highlight like the AI lookup.
+            let mut painted = false;
+            for line in group {
+                painted |= glow::paint_accent(
                     ctx,
                     ui.painter(),
                     tokens,
-                    outline,
-                    0.0,
+                    line.expand(0.5),
+                    2.5,
                     Glow {
                         strength,
                         whole: 1.0,
                     },
-                )
-            } else {
-                paint_analytic_group(ctx, ui, tokens, group, reference, strength)
-            };
+                );
+            }
             if painted {
                 strongest = strongest.max(strength);
             }
         }
     }
     *last_painted_strength = strongest;
-}
-
-fn paint_analytic_group(
-    ctx: &Context,
-    ui: &Ui,
-    tokens: &Tokens,
-    group: &[Rect],
-    reference: Rect,
-    strength: f32,
-) -> bool {
-    let pad = crate::skill_outline::shape::PAD;
-    let mut any = false;
-    for line in group {
-        let outline = glow::Outline::rect_with_reference(line.expand(pad), reference, 1.0);
-        any |= glow::paint_accent(
-            ctx,
-            ui.painter(),
-            tokens,
-            outline,
-            CORNER_RADIUS,
-            Glow {
-                strength,
-                whole: 1.0,
-            },
-        );
-    }
-    any
 }
 
 fn to_page_boxes(rects: &[Rect], sheets: &[Sheet]) -> Vec<(usize, Bounds)> {

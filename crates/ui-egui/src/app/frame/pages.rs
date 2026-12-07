@@ -395,7 +395,10 @@ impl MareaderApp {
     }
 
     /// Snapshots each pane's text settings before borrowing `session`.
-    fn highlight_reveal(&self, ctx: &Context) -> Option<(PaneId, mareader_library::MarkId, f32)> {
+    fn highlight_reveal(
+        &self,
+        ctx: &Context,
+    ) -> Option<(PaneId, mareader_library::MarkId, f32, bool)> {
         self.ui
             .vocab_location
             .as_ref()?
@@ -411,11 +414,12 @@ impl MareaderApp {
 }
 
 fn reveal_for_pane(
-    reveal: Option<(PaneId, mareader_library::MarkId, f32)>,
+    reveal: Option<(PaneId, mareader_library::MarkId, f32, bool)>,
     pane: PaneId,
 ) -> Option<(mareader_library::MarkId, f32)> {
-    let (owner, mark, progress) = reveal?;
-    (owner == pane).then_some((mark, progress))
+    let (owner, mark, progress, from_note) = reveal?;
+    // Note-route reveals skip the hide-then-redraw; vocab keeps it.
+    (owner == pane && !from_note).then_some((mark, progress))
 }
 
 fn text_for<'a>(

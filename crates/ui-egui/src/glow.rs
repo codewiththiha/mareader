@@ -127,14 +127,6 @@ impl From<Rect> for Outline<'_> {
 }
 
 impl<'a> Outline<'a> {
-    /// Analytic rounded-rect ring matching `reference`'s path reach.
-    pub(crate) fn rect_with_reference(rect: Rect, reference: Rect, reach_scale: f32) -> Self {
-        Self(OutlineKind::Rect {
-            rect,
-            reach: Some(reach(reference) * reach_scale),
-        })
-    }
-
     pub(crate) fn path(
         points: &'a [Pos2],
         reference: Rect,

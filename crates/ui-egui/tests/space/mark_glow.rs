@@ -98,7 +98,7 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| drawn.get_pixel(*x, *y) != drawing.get_pixel(*x, *y))
         .count();
-    assert!(reveal > 10, "the mark reveal progresses: {reveal}");
+    assert!(reveal < 10, "the note highlight stays put: {reveal}");
     let moved = (y0..y1)
         .flat_map(|y| (x0..x1).map(move |x| (x, y)))
         .filter(|(x, y)| first.get_pixel(*x, *y) != second.get_pixel(*x, *y))

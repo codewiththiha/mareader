@@ -18,7 +18,8 @@ pub(super) struct Location {
     requested: f64,
     pub(super) resolved: Option<Resolved>,
     pub(super) visible_at: Option<f64>,
-    cache: Vec<crate::glow::outline::Cache>,
+    /// True for note-route openings; skips highlight hide-then-redraw.
+    from_note: bool,
 }
 
 pub(super) struct Resolved {
@@ -32,7 +33,7 @@ impl Location {
         &self,
         now: f64,
         motion: bool,
-    ) -> Option<(PaneId, mareader_library::MarkId, f32)> {
+    ) -> Option<(PaneId, mareader_library::MarkId, f32, bool)> {
         let pane = self.resolved.as_ref()?.pane;
         let since = self.visible_at.unwrap_or(now);
         let elapsed = (now - since - 6.0).max(0.0);
@@ -43,7 +44,7 @@ impl Location {
         } else {
             0.0
         };
-        Some((pane, self.mark?, progress))
+        Some((pane, self.mark?, progress, self.from_note))
     }
 
     pub fn new(
@@ -52,6 +53,7 @@ impl Location {
         spot: Spot,
         source: String,
         requested: f64,
+        from_note: bool,
     ) -> Self {
         Self {
             mark,
@@ -61,7 +63,7 @@ impl Location {
             requested,
             resolved: None,
             visible_at: None,
-            cache: Vec::new(),
+            from_note,
         }
     }
 }
@@ -91,6 +93,7 @@ impl MareaderApp {
                     m.spot,
                     m.word.clone(),
                     ctx.input(|i| i.time),
+                    true,
                 )
             });
     }
@@ -156,7 +159,7 @@ impl MareaderApp {
             pane,
             *room,
             &resolved.spans,
-            (&mut location.visible_at, &mut location.cache),
+            &mut location.visible_at,
             now,
         );
         if location.visible_at.is_some_and(|at| now - at >= 6.8) {
@@ -204,17 +207,16 @@ fn text_span(doc: &mareader_session::Document, spot: Spot) -> Option<Spot> {
     }
 }
 
-/// Paint a traveling accent flare along the selected text's contour.
+/// Paints a snug accent flare hugging each line, like the AI lookup.
 fn draw(
     ctx: &Context,
     docs: DocumentsView<'_>,
     pane: PaneId,
     room: Rect,
     spans: &[(usize, Range<usize>)],
-    state: (&mut Option<f64>, &mut Vec<crate::glow::outline::Cache>),
+    visible_at: &mut Option<f64>,
     now: f64,
 ) {
-    let (visible_at, cache) = state;
     let tokens = theme::Tokens::get(ctx);
     let painter = z_order::painter(ctx, Tier::PaneMark, Id::new("vocab-location"));
     z_order::register(ctx, Tier::PaneMark, painter.layer_id());
@@ -246,26 +248,15 @@ fn draw(
             1.0
         };
         let painter = painter.with_clip_rect(clip);
-        for (group_index, group) in crate::skill_outline::shape::groups(&lines)
-            .into_iter()
-            .enumerate()
-        {
-            let points = crate::skill_outline::shape::outline(group);
-            if let Some(line) = group.first() {
-                let outline = crate::glow::Outline::path(
-                    &points,
-                    line.expand(0.5),
-                    cache,
-                    (sheet.page, group_index),
-                    now - since,
-                    1.0,
-                );
+        // Snug per-line ring, hugging the highlight like the AI lookup.
+        for group in crate::skill_outline::shape::groups(&lines) {
+            for line in group {
                 crate::glow::paint_accent(
                     ctx,
                     &painter,
                     &tokens,
-                    outline,
-                    0.0,
+                    line.expand(0.5),
+                    2.5,
                     crate::glow::Glow {
                         strength,
                         whole: 0.0,

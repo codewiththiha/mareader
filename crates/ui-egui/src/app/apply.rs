@@ -444,7 +444,14 @@ impl MareaderApp {
         self.ui.find.close();
         self.ui.find_on_open = None;
         self.ui.vocab_location = sighting.map(|(spot, source)| {
-            super::vocab_location::Location::new(mark, book, spot, source, ctx.input(|i| i.time))
+            super::vocab_location::Location::new(
+                mark,
+                book,
+                spot,
+                source,
+                ctx.input(|i| i.time),
+                false,
+            )
         });
         if self.ui.vocab_location.is_none() {
             self.ui.toasts.push(Toast::warning(
