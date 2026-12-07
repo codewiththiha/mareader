@@ -204,10 +204,7 @@ fn handle_pointer(
     {
         m.held = Some(p - bar.center());
     }
-    let dragging = r
-        .as_ref()
-        .is_some_and(|r| r.dragged_primary())
-        && m.held.is_some();
+    let dragging = r.as_ref().is_some_and(|r| r.dragged_primary()) && m.held.is_some();
     let mut place = m.snapped.then_some(Place::Word(m.spot));
     let mut free_at = None;
     if dragging && let (Some(p), Some(off)) = (pointer, m.held) {

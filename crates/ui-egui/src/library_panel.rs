@@ -1,9 +1,9 @@
 //! The rail's Library panel: a shelf tree to click or drag onto panes.
 
-use crate::shared::drag_gate::DragGate;
 use crate::icons::Icon;
 use crate::library::Organizer;
 use crate::shared;
+use crate::shared::drag_gate::DragGate;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, LibraryDialog, Sent, UiCommand};
 use crate::z_order::{self, Tier};

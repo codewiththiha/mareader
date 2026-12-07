@@ -1,10 +1,10 @@
 //! The Dictionary's own parts: its search field, pickers, keys and cards.
 
-use crate::shared::drag_gate::DragGate;
 use super::super::Voice;
 use crate::icons::Icon;
 use crate::read_aloud::{SAY, STOP_SAYING};
 use crate::shared;
+use crate::shared::drag_gate::DragGate;
 use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
@@ -67,11 +67,7 @@ pub fn say(
     let hover = r.hovered() as u8 as f32;
     let soft = t.accent_soft.lerp_to_gamma(t.accent, 0.12 * hover);
     let fill = soft.lerp_to_gamma(t.accent, how);
-    let press = if r.pointer_down_primary() {
-        0.92
-    } else {
-        1.0
-    };
+    let press = if r.pointer_down_primary() { 0.92 } else { 1.0 };
     ui.painter()
         .circle_filled(rect.center(), size / 2.0 * press, fill);
     let ink = t.accent.lerp_to_gamma(theme::ink_on(t.accent), how);

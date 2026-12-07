@@ -166,12 +166,7 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
-    let down = engine::follow_bool(
-        &ctx,
-        r.id.with("down"),
-        r.pointer_down_primary(),
-        quick,
-    );
+    let down = engine::follow_bool(&ctx, r.id.with("down"), r.pointer_down_primary(), quick);
     if r.hovered() {
         ctx.set_cursor_icon(CursorIcon::PointingHand);
     }

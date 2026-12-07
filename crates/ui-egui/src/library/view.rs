@@ -468,8 +468,7 @@ fn long_press(ui: &Ui, resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) -> bo
         }
         return fired && resp.clicked();
     }
-    let held = resp.pointer_down_primary()
-        && !resp.dragged_primary();
+    let held = resp.pointer_down_primary() && !resp.dragged_primary();
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };

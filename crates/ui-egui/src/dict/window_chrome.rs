@@ -145,10 +145,7 @@ fn paint_header_bar(
         ui.multiply_opacity(head_shown);
         header(ui, head, morph.fold > 0.5, &named, t, out);
     });
-    (
-        grab.dragged_primary(),
-        grab.drag_stopped_primary(),
-    )
+    (grab.dragged_primary(), grab.drag_stopped_primary())
 }
 
 fn paint_body(

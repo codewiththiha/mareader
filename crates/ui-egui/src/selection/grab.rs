@@ -104,11 +104,7 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         // The first step makes up the distance before a drag counts.
         let at = response.interact_pointer_pos();
-        let delta = match (
-            response.drag_started_primary(),
-            origin,
-            at,
-        ) {
+        let delta = match (response.drag_started_primary(), origin, at) {
             (true, Some(o), Some(p)) => p - o,
             _ => response.drag_delta(),
         };

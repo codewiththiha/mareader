@@ -308,16 +308,12 @@ fn choice(
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    if !on
-        && (resp.hovered()
-            || resp.pointer_down_primary())
-    {
-        let wash =
-            if resp.pointer_down_primary() {
-                0.08
-            } else {
-                0.04
-            };
+    if !on && (resp.hovered() || resp.pointer_down_primary()) {
+        let wash = if resp.pointer_down_primary() {
+            0.08
+        } else {
+            0.04
+        };
         (ui.painter()).rect_filled(cell, grid.round(INSET), t.ink.gamma_multiply(wash));
     }
     let ink = if on || resp.hovered() { t.ink } else { t.muted };

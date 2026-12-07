@@ -1,8 +1,8 @@
 //! The compact player: steps, play, a seek track with time left, and stop.
 
-use crate::shared::drag_gate::DragGate;
 use super::rate_label;
 use crate::icons::anim::{self, Act as IconAct};
+use crate::shared::drag_gate::DragGate;
 use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
@@ -252,12 +252,7 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
-    let down = engine::follow_bool(
-        &ctx,
-        r.id.with("down"),
-        r.pointer_down_primary(),
-        quick,
-    );
+    let down = engine::follow_bool(&ctx, r.id.with("down"), r.pointer_down_primary(), quick);
     let morph = engine::follow_bool(
         &ctx,
         r.id.with("morph"),

@@ -36,8 +36,7 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
         let r = ui.interact(band, id, Sense::click_and_drag());
         let label = format!("Resize player at its {name}");
         r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, &label));
-        let held = r.dragged_primary()
-            || r.drag_stopped_primary();
+        let held = r.dragged_primary() || r.drag_stopped_primary();
         if r.hovered() || held {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }

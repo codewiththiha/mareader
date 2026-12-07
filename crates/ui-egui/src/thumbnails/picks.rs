@@ -203,8 +203,7 @@ pub fn long_press(ui: &Ui, resp: &Response, page: usize, picks: &mut Picks) -> b
         return fired && resp.clicked();
     }
     // A press that wanders is no long press.
-    let held =
-        resp.pointer_down_primary() && !moved;
+    let held = resp.pointer_down_primary() && !moved;
     let Some(start) = start.filter(|_| held && !fired) else {
         return false;
     };
@@ -358,12 +357,11 @@ fn header(ui: &mut Ui, picks: &mut Picks, t: &Tokens) {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Clear selection")
     });
     if clear.hovered() || clear.has_focus() {
-        let fill =
-            if clear.pointer_down_primary() {
-                t.pressed
-            } else {
-                t.hover
-            };
+        let fill = if clear.pointer_down_primary() {
+            t.pressed
+        } else {
+            t.hover
+        };
         ui.painter().rect_filled(btn, CornerRadius::same(6), fill);
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

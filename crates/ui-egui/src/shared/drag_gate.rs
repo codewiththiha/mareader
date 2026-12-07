@@ -1,10 +1,9 @@
-//! Single injection point for Primary-button gating of drag and pointer-down.
+//! Primary-button gating for drag and pointer-down.
 
-//! egui 0.36 `Response` flags for `drag_started`/`dragged`/`drag_stopped` and
-//! `is_pointer_button_down_on` are NOT button-gated — back/forward (Extra1/Extra2)
-//! buttons trigger them too. This trait defines the gating rule ONCE so every
-//! call site goes through a Primary-only check. Replace `dragged()` etc. with
-//! the corresponding `dragged_primary()` method.
+//! egui 0.36 drag flags are not button-gated.
+//! Extra1/Extra2 trigger them too.
+//! This trait gates to Primary once, for all call sites.
+//! Replace dragged() etc. with dragged_primary().
 
 use egui::{PointerButton, Response};
 
