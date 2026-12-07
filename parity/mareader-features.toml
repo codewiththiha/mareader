@@ -1348,7 +1348,7 @@ evidence = [
   "crates/ui-egui/tests/shell.rs::the_appearance_popover_switches_mode_and_keeps_the_bar",
   "crates/ui-egui/tests/shell.rs::a_preset_swatch_applies_its_look",
   "crates/ui-egui/tests/shell/presets_and_panes.rs::a_hue_landmark_tints_at_a_gentle_strength",
-  "crates/ui-egui/tests/gpu/panes_and_books.rs::preset_cards_carry_their_own_texture_and_grain",
+  "crates/ui-egui/tests/gpu/panes_and_books.rs::preset_pills_are_filled_with_their_own_theme_colour",
   "crates/ui-egui/tests/reading/typography.rs::a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab",
 ]
 reference = ["crates/app-ui/src/components/menus/appearance_menu", "styles/components/appearance.css"]
