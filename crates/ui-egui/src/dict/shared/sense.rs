@@ -4,6 +4,7 @@ use super::super::{Voice, ai_edit};
 use super::entry;
 use super::look::{chip, say, tag};
 use crate::shaped;
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
 use egui::{
@@ -117,7 +118,7 @@ pub fn sense(ui: &mut Ui, e: &Entry, s: &Said<'_>, t: &Tokens, out: &mut Command
         Sense::hover()
     };
     let r = ui.interact(rect, ui.id().with(("dict-sense", s.at)), sense);
-    let lift = ui.ctx().animate_bool_with_time(r.id, r.hovered(), 0.12);
+    let lift = engine::follow_bool(ui.ctx(), r.id, r.hovered(), 0.12);
     if s.click {
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

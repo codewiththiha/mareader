@@ -25,6 +25,10 @@ in light, dark and one tint, at desktop and narrow sizes.
 - **Native over imitation.** Use egui's widgets, containers and interaction
   states. Hover responds at once, as egui does; animate only motion that
   explains something (the bar fading, the sidebar sliding, a zoom easing).
+- **Motion has a vocabulary.** A surface arrives (intro), lives (idle) and
+  leaves (outro), each optional; the presets come from one engine
+  (`mareader-choreo`), so arrivals and exits feel of a piece across the app.
+  The rules live in [`design/surfaces-and-motion.md`](design/surfaces-and-motion.md).
 - **Nothing interactive under the hover band.** The top 48 pt reveals the title
   bar, so pane controls sit below it.
 

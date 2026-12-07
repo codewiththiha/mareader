@@ -9,6 +9,7 @@ use egui::{
 };
 use mareader_study::mode::MAX_TRIES;
 
+use crate::shared::engine;
 use crate::shared::{
     self,
     choreo::{self, DriftSpec, Frame, IntroSpec},
@@ -227,7 +228,8 @@ fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {
             sat.outward_down,
         );
         let alive = i < available;
-        let life = ctx.animate_bool_with_time(
+        let life = engine::follow_bool(
+            &ctx,
             sat.id.with(("heart-life", i)),
             alive,
             crate::motion::secs(&ctx, 0.28),

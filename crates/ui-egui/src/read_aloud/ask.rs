@@ -10,6 +10,7 @@ use mareader_engine::read_aloud::parts::Kind;
 
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
 
@@ -163,8 +164,13 @@ fn button(ui: &mut Ui, rect: Rect, text: Arc<Galley>, label: &str, primary: bool
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
-    let hot = ctx.animate_bool_with_time(r.id.with("hot"), r.hovered(), quick);
-    let down = ctx.animate_bool_with_time(r.id.with("down"), r.is_pointer_button_down_on(), quick);
+    let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
+    let down = engine::follow_bool(
+        &ctx,
+        r.id.with("down"),
+        r.is_pointer_button_down_on(),
+        quick,
+    );
     if r.hovered() {
         ctx.set_cursor_icon(CursorIcon::PointingHand);
     }

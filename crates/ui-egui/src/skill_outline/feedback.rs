@@ -8,6 +8,7 @@ use mareader_workspace::PaneId;
 
 use crate::documents::DocumentsView;
 use crate::glow::Clock;
+use crate::shared::engine;
 
 #[derive(Clone)]
 pub(super) struct Place {
@@ -70,7 +71,8 @@ pub(crate) fn show(
         place.clock.advance(now, working);
         let id = Id::new(("skill-glow", place.id.0));
         let normal = crate::glow::retained_state(ctx, id, working, focused);
-        let soft = ctx.animate_bool_with_time(
+        let soft = engine::follow_bool(
+            ctx,
             id.with("hover"),
             hovered.contains(&place.id) && !active,
             crate::motion::secs(ctx, 0.3),

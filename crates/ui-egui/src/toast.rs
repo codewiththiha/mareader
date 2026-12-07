@@ -5,6 +5,7 @@ mod stack;
 
 pub(crate) use card::medium as island_font;
 
+use crate::shared::engine;
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
 use egui::{Context, Id, Rect, pos2};
@@ -442,7 +443,7 @@ impl Toasts {
                 out.push(Sent::Ui(UiCommand::CloseToast(id)));
             }
         }
-        let opened = ctx.animate_bool_with_time(egui::Id::new("toasts-open"), self.open, FADE);
+        let opened = engine::follow_bool(ctx, egui::Id::new("toasts-open"), self.open, FADE);
         if self.live.is_empty() {
             self.hovered = false;
             self.seen = None;

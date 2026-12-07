@@ -9,6 +9,7 @@ use egui::{
     StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 
+use crate::shared::engine;
 use crate::shared::{self, choreo};
 use crate::theme::Tokens;
 
@@ -227,7 +228,7 @@ fn measure_box_height(
 
 fn focus_factor(ctx: &egui::Context, id: Id, focused: bool) -> f32 {
     let secs = crate::motion::secs(ctx, FOCUS_SECS);
-    let raw = ctx.animate_bool_with_time(id.with("focus-lit"), focused, secs);
+    let raw = engine::follow_bool(ctx, id.with("focus-lit"), focused, secs);
     crate::motion::ease_out(raw)
 }
 
@@ -333,7 +334,8 @@ fn paint_send_overlay(
     };
     let resp = ui.interact(spot, id.with("send-arrow"), sense);
     let hot = enabled && resp.hovered();
-    let nudge = ui.ctx().animate_bool_with_time(
+    let nudge = engine::follow_bool(
+        ui.ctx(),
         id.with("send-nudge"),
         hot,
         crate::motion::secs(ui.ctx(), 0.12),

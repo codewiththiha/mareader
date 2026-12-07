@@ -16,6 +16,7 @@ use mareader_study::page::Rewritten;
 use mareader_workspace::PaneId;
 
 use crate::gpu::Gpu;
+use crate::shared::engine;
 use mareader_engine::page_ai::cards::Job as CardJob;
 use mareader_engine::page_ai::extract::{self, Source};
 use mareader_engine::page_ai::view::{AiView, group_span};
@@ -561,7 +562,7 @@ impl PageAiUi {
     fn wash(&mut self, ctx: &Context, pane: PaneId) -> Option<paint::Wash> {
         let open = self.menu.as_ref().is_some_and(|m| m.pane == pane);
         let id = Id::new(("page-ai-wash", pane));
-        let alpha = ctx.animate_bool_with_time(id, open, WASH_FADE);
+        let alpha = engine::follow_bool(ctx, id, open, WASH_FADE);
         let (at, pages) = self.washed.as_ref()?;
         if *at != pane {
             return None;
@@ -572,7 +573,7 @@ impl PageAiUi {
         }
         let hovered = ctx.data(|d| d.get_temp::<bool>(aloud_hot(pane)));
         let id = aloud_hot(pane).with("lit");
-        let hot = ctx.animate_bool_with_time(id, open && hovered == Some(true), 0.15);
+        let hot = engine::follow_bool(ctx, id, open && hovered == Some(true), 0.15);
         Some(paint::Wash {
             pages: pages.clone(),
             alpha,

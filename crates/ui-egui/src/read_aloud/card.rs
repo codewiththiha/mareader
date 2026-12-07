@@ -13,6 +13,7 @@ use mareader_engine::read_aloud::player::Lyrics;
 
 use crate::icons::Icon;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::toast::IslandNote;
 
@@ -103,7 +104,7 @@ pub(super) fn show(
     if with_cover {
         let r = live.then(|| reveal(ui, art, "read-aloud-cover"));
         let hot = (r.as_ref()).map_or(0.0, |r| {
-            ui.ctx().animate_bool_with_time(r.id, r.hovered(), 0.12)
+            engine::follow_bool(ui.ctx(), r.id, r.hovered(), 0.12)
         });
         let art = art.expand(2.0 * hot);
         ui.scope(|ui| {
@@ -373,9 +374,7 @@ fn drawn_cover(ui: &Ui, rect: Rect, title: &str) {
 /// Three bars rising and falling while it plays, resting low when not.
 fn dance(ui: &Ui, rect: Rect, playing: bool, colour: Color32) {
     let time = ui.input(|i| i.time) as f32;
-    let calm = ui
-        .ctx()
-        .animate_bool_with_time(ui.id().with("bars"), playing, 0.25);
+    let calm = engine::follow_bool(ui.ctx(), ui.id().with("bars"), playing, 0.25);
     for (i, speed) in [7.3f32, 9.1, 5.7].into_iter().enumerate() {
         let wave = 0.5 + 0.5 * (time * speed + i as f32 * 1.7).sin();
         let h = rect.height() * (0.25 + 0.75 * wave * calm);

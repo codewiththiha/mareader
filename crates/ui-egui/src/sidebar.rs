@@ -3,7 +3,6 @@
 mod edge;
 mod hover;
 
-use egui::emath::easing;
 use egui::{
     Align, Context, CornerRadius, Id, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
@@ -14,9 +13,11 @@ use crate::icons::anim::{self, Act};
 use crate::motion;
 use crate::platform::Platform;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::{self, TITLE_BAR_H, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
 use crate::z_order::{self, Tier};
+use mareader_choreo::Ease;
 
 pub const WIDTH: f32 = 288.0;
 /// The rail's slide, docked or floating, in seconds.
@@ -186,12 +187,7 @@ impl Sidebar {
         } else {
             0.0
         };
-        let t = ctx.animate_bool_with_time_and_easing(
-            Id::new(id),
-            self.open,
-            secs,
-            easing::cubic_in_out,
-        );
+        let t = engine::follow_bool_with(ctx, Id::new(id), self.open, secs, Ease::InOut);
         (WIDTH * t).round()
     }
 

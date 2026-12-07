@@ -3,8 +3,9 @@
 > **Index:** [`AGENTS.md`](../AGENTS.md) · [`Docs map`](README.md) · **Related:** [`design.md`](design.md) · [`design/surfaces-and-motion.md`](design/surfaces-and-motion.md) · [`memory.md`](memory.md) · [`adr/0004-lucide-icons.md`](adr/0004-lucide-icons.md)
 
 Active architecture and frame-scheduling rules for stock animated icons
-(`crates/animated-icons`, `crates/ui-egui/src/icons/`) and immediate-mode UI
-transitions (`crates/ui-egui/src/shared/motion.rs`).
+(`crates/animated-icons`, `crates/ui-egui/src/icons/`), immediate-mode UI
+transitions (`crates/ui-egui/src/shared/motion.rs`) and the shared motion
+engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
 
 ## Stock icon architecture (`crates/animated-icons` + `ui_egui::icons`)
 
@@ -41,15 +42,53 @@ transitions (`crates/ui-egui/src/shared/motion.rs`).
 - **Respect the master motion switch:** Route durations through `motion::secs`
   so turning off Animations (or OS reduced-motion) snaps immediately to the
   resting state.
-- **Pure curves as L0 data, `egui` only for pass state & wakes:** Curve math,
-  damped springs, staggered intros, and incommensurate harmonic drift live as
-  toolkit-free data in `mareader_appearance::choreo` (`cargo xtask trapped`
-  keeps toolkit-free files out of `crates/ui-egui/src`); `shared::choreo` adds
-  only `egui::Context` pass tracking, `motion::secs` gating, and repaint wakes
-  (`30 Hz` while floating satellites are visible; `0 Hz` when settled or hidden).
+- **One motion engine as L0 data, `egui` only for pass state & wakes:**
+  `mareader-choreo` owns the keyframe model — `Timeline → Track → Key` sampled
+  into a `Frame` with a `Mask`, nineteen channels (opacity, offset, scale,
+  rotation, blur, brightness, tint, ring, sweep, deform, four corners), the
+  `Ease` family, anchors and parametric shape morph, `Recipe`/`Effect` presets,
+  the optional intro/idle/outro `Life`, and the retargetable `Follow`.
+  `appearance::choreo` is a facade over it; `shared::engine` binds it to
+  `egui::Context` pass lifetimes, `motion::secs` gating and repaint wakes
+  (`30 Hz` while floating satellites are visible; `0 Hz` when settled or
+  hidden). `cargo xtask trapped` keeps toolkit-free files out of
+  `crates/ui-egui/src`.
 - **Special-case budgets:** `crossfade.rs` uploads a single cached viewport
-  snapshot during look/pane transitions; `loading_mark.rs` repaints continuously
-  only while visible on screen; steady `whole = 1.0` focus rings (`focus_ring.rs`)
-  request zero frames once settled, build multi-line contours and wipe metrics
-  on parked background threads (`focus_ring/workers.rs`), and pace active wipe
-  intros and close fade-outs at `60 Hz`.
+  snapshot during look/pane transitions and samples its fade from a `Recipe`
+  timeline; `loading_mark.rs` repaints continuously only while visible, its hops
+  and breath sampled from engine tracks and `Idle::Pulse`; the AI glow (`glow.rs`)
+  rides the engine's linear follower for its fade and open envelopes. Steady
+  `whole = 1.0` focus rings (`focus_ring.rs`) request zero frames once settled,
+  build multi-line contours and wipe metrics on parked background threads
+  (`focus_ring/workers.rs`), and pace active wipe intros and close fade-outs at
+  `60 Hz`.
+
+## The motion engine's cost model (`mareader-choreo`)
+
+- **Allocation-free evaluation:** sampling a `Life` or `Timeline` puts nothing
+  on the heap. A unit test scans the evaluation modules for heap patterns
+  (`vec!`, `String`, `format!`, `collect`, `Box`/`Arc`/`Rc`); a curve or channel
+  that allocates per sample fails the suite.
+- **The `moving` flag is the only repaint contract:** the adapter asks for
+  another frame while a subject moves, schedules `30 Hz` wakes for a visible
+  idle drift, and asks for nothing once settled or hidden. The engine itself
+  never touches `egui::Context`.
+- **Never on the UI thread:** the engine keeps no clock (callers pass `now`),
+  starts no threads, does no I/O and allocates nothing on the sampling path;
+  painting and wake scheduling belong to the adapter.
+- **Budgets are enforced, not aspirational:** `examples/choreo_perf.rs` fails
+  (exit 1) when a moving subject costs more than `5 µs` to sample, the engine
+  adds more than `166 µs` over the maths it replaced, a front-end frame passes
+  `16.67 ms`, the engine's share passes `1 %` of a 60 Hz frame, or 400,000
+  samples grow the heap past `4 MiB`.
+
+Measured on the CI runner (Apple M4, release, `choreo_perf`, 2026-12-04,
+pipeline `3151420553`):
+
+| Measure | Measured | Budget |
+|---|---|---|
+| Engine sample of a moving subject | 44 ns | 5,000 ns |
+| What the engine adds over the maths it replaced | 36 ns | 166,666 ns |
+| A front-end frame with a moving subject | 1,688 ns | 16,666,667 ns |
+| The engine's part of a 60 Hz frame | 4 ppm | 10,000 ppm |
+| Heap after 400,000 samples | 0.02 MiB | 4 MiB |

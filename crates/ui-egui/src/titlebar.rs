@@ -16,6 +16,7 @@ use crate::library::menu as library_menu;
 use crate::library::{crumbs, search};
 use crate::motion;
 use crate::platform::Platform;
+use crate::shared::engine;
 use crate::shared::{self, CaptionStyle};
 use crate::theme::{self, TITLE_BAR_H, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand, WindowCommand};
@@ -199,7 +200,7 @@ impl TitleBar {
         let top = ctx.content_rect().top();
         let under = pinned && !self.chromeless;
         let id = Id::new(("titlebar-page-top", page));
-        top + ctx.animate_bool_with_time(id, under, motion::secs(ctx, FADE)) * TITLE_BAR_H
+        top + engine::follow_bool(ctx, id, under, motion::secs(ctx, FADE)) * TITLE_BAR_H
     }
 
     /// Where the hover band ends; nothing interactive should sit above it.
@@ -251,8 +252,7 @@ impl TitleBar {
         );
         self.update_hover(ctx, band);
         let visible = self.visible(bar.pinned);
-        let fade =
-            ctx.animate_bool_with_time(Id::new("titlebar"), visible, motion::secs(ctx, FADE));
+        let fade = engine::follow_bool(ctx, Id::new("titlebar"), visible, motion::secs(ctx, FADE));
         self.opacity = fade;
         if fade <= 0.0 {
             return;

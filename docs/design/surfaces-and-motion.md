@@ -165,6 +165,16 @@ Lucide 1.34.0 geometry is compiled from build-only declarations behind
 
 ## Motion
 
+- **Intro, idle, outro — the motion vocabulary:** a surface may arrive
+  (*intro*), live while it stays (*idle*), and leave (*outro*); each is
+  optional and each keeps its own clock. They come from `mareader-choreo`
+  presets (`Recipe`, `Effect`, `Life`), so surfaces share one feel without
+  copying values. The recall input and its satellites share one staggered
+  spring intro and one closing outro (the satellites lag a third behind);
+  the focus ring rides the engine's ring and sweep channels; the read-aloud
+  player, parked panels and pill indicators glide on `Follow`, which
+  retargets when a pane closes instead of restarting. Motion off lands every
+  phase on its end state in the same frame.
 - **Animations** is the master switch (`crates/ui-egui/src/shared/motion.rs`). Off zeroes
   egui's `animation_time` and every motion duration; end states still arrive in
   the same frame. The system reduced-motion preference has the same authority.

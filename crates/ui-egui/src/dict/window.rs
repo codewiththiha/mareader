@@ -6,6 +6,7 @@ use mareader_engine::dict::{Action, Window};
 use mareader_engine::session::Session;
 use mareader_settings::DictionarySettings;
 
+use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 
@@ -54,7 +55,7 @@ const DODGE: f32 = 0.24;
 /// How far it has come in: 0 closed, 1 open; it keeps drawing until 0.
 pub fn appearing(ctx: &Context, open: bool) -> f32 {
     let secs = crate::motion::secs(ctx, APPEAR);
-    ctx.animate_bool_with_time(Id::new("dict-window-appear"), open, secs)
+    engine::follow_bool(ctx, Id::new("dict-window-appear"), open, secs)
 }
 
 /// Draws the window; returns its rect and whether the user interacted.
@@ -239,7 +240,7 @@ fn dodge_obstacles(
     }
     let dodging = (*f.evacuated).is_some_and(|(home, _)| covering(home, obstacles).is_some());
     let secs = crate::motion::secs(ctx, DODGE);
-    let k = ctx.animate_bool_with_time(Id::new("dict-window-dodge"), dodging, secs);
+    let k = engine::follow_bool(ctx, Id::new("dict-window-dodge"), dodging, secs);
     if let Some((home, aside)) = *f.evacuated {
         if k > 0.0 {
             let e = crate::motion::smoothstep(k);

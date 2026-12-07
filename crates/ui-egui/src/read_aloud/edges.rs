@@ -4,6 +4,7 @@ use egui::{CornerRadius, CursorIcon, Rect, Sense, Ui, pos2, vec2};
 
 use crate::motion;
 use crate::shared;
+use crate::shared::engine;
 use crate::theme::Tokens;
 
 /// Points either side of an edge that take the pointer.
@@ -57,9 +58,7 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
 /// A short bar just inside the edge, shown while it can be dragged.
 fn grip(ui: &Ui, (rect, x, side): (Rect, f32, f32), hot: bool, colour: egui::Color32) {
     let id = ui.id().with(("read-aloud-grip", side as i32));
-    let k = ui
-        .ctx()
-        .animate_bool_with_time(id, hot, motion::secs(ui.ctx(), 0.15));
+    let k = engine::follow_bool(ui.ctx(), id, hot, motion::secs(ui.ctx(), 0.15));
     if k <= 0.01 {
         return;
     }

@@ -1793,6 +1793,24 @@ evidence = [
 notes = "The active pane's book and page, saved with the settings; a launch without a file argument reopens it. A moved file or a dropped one (bytes) leaves the window empty"
 
 [[feature]]
+id = "motion.engine"
+title = "One keyframe motion engine: any shape or surface takes intro, idle and outro presets"
+area = "K"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+ui_only = true
+evidence = [
+    "crates/choreo/src/lib.rs::the_evaluation_path_allocates_nothing",
+    "crates/ui-egui/src/shared/engine.rs::an_entrance_moves_and_then_settles",
+    "crates/ui-egui/tests/study_recall.rs::the_recall_card_is_there_while_it_is_open_and_fades_as_it_goes",
+    "crates/choreo/src/ease.rs::out_power_is_the_quadratic_the_crossfade_used",
+    "crates/ui-egui/src/shared/loading_mark.rs::one_dot_moves_per_quarter",
+    "crates/ui-egui/src/glow.rs::reduced_motion_holds_the_flare_and_snaps_focus_and_close",
+]
+notes = "mareader-choreo (L0) owns timelines, channels, easings, anchors, morph, presets, Life and Follow; the egui adapter binds them to pass lifetimes and the motion policy. The recall input and satellites share one intro and one closing outro, the focus ring rides the ring/sweep channels, and followers retarget without a jump; the crossfade samples a Recipe timeline (Ease::OutPower), the loading mark rides engine tracks and Idle::Pulse, and the AI glow's fade/open envelopes ride the linear follower; choreo_perf enforces the cost budgets"
+
+[[feature]]
 id = "motion.master"
 title = "Animations master switch: off skips the in-between frames, never the end state"
 area = "K"

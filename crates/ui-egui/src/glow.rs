@@ -9,6 +9,7 @@ use egui::{Color32, Context, Id, Painter, Pos2, Rect, Shape, Vec2, pos2};
 use mareader_appearance::GlowPalette;
 
 use crate::motion;
+use crate::shared::engine;
 use crate::theme::Tokens;
 
 mod mesh;
@@ -59,9 +60,8 @@ fn reach(rect: Rect) -> f32 {
 /// The glow of something working, kept by `id`: it flares into a ring and fades
 /// once the work ends. None while nothing shows.
 pub fn state(ctx: &Context, id: Id, working: bool) -> Option<Glow> {
-    let strength = ctx.animate_bool_with_time(id, working, motion::secs(ctx, FADE));
-    let open = motion::secs(ctx, OPEN);
-    let whole = ctx.animate_bool_with_time(id.with("whole"), !working, open);
+    let strength = engine::follow_bool(ctx, id, working, FADE);
+    let whole = engine::follow_bool(ctx, id.with("whole"), !working, OPEN);
     (strength > 0.0).then_some(Glow { strength, whole })
 }
 
@@ -95,11 +95,8 @@ impl Clock {
 pub(crate) fn retained_state(ctx: &Context, id: Id, working: bool, focused: bool) -> Option<Glow> {
     let active = working || focused;
     let mut glow = state(ctx, id, active)?;
-    let whole = ctx.animate_bool_with_time(
-        id.with("focus-whole"),
-        focused || !active,
-        motion::secs(ctx, OPEN),
-    );
+    let key = id.with("focus-whole");
+    let whole = engine::follow_bool(ctx, key, focused || !active, OPEN);
     glow.whole = glow.whole.max(whole);
     Some(glow)
 }

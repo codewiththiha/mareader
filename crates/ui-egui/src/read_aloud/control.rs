@@ -2,6 +2,7 @@
 
 use super::rate_label;
 use crate::icons::anim::{self, Act as IconAct};
+use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
@@ -189,9 +190,7 @@ fn icon_button(ui: &mut Ui, slot: Rect, icon: Icon, label: &str, enabled: bool) 
     let r = ui.interact(rect, ui.id().with(("read-aloud", label)), sense);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     let time = motion::secs(ui.ctx(), 0.12);
-    let hot = ui
-        .ctx()
-        .animate_bool_with_time(r.id, enabled && r.hovered(), time);
+    let hot = engine::follow_bool(ui.ctx(), r.id, enabled && r.hovered(), time);
     let fill = if r.is_pointer_button_down_on() {
         t.pressed
     } else {
@@ -225,7 +224,7 @@ fn card_button(ui: &mut Ui, slot: Rect, card: f32) -> Option<bool> {
     let rect = Rect::from_center_size(slot.center(), egui::Vec2::splat(BUTTON));
     let r = ui.interact(rect, ui.id().with("read-aloud-card"), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    let hot = (ui.ctx()).animate_bool_with_time(r.id, r.hovered(), motion::secs(ui.ctx(), 0.12));
+    let hot = engine::follow_bool(ui.ctx(), r.id, r.hovered(), motion::secs(ui.ctx(), 0.12));
     (ui.painter()).circle_filled(rect.center(), BUTTON / 2.0, t.hover.gamma_multiply(hot));
     let mark = Rect::from_center_size(rect.center(), egui::Vec2::splat(ICON));
     let turn = std::f32::consts::PI * card;
@@ -251,10 +250,19 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, view.ready, label));
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
-    let hot = ctx.animate_bool_with_time(r.id.with("hot"), r.hovered(), quick);
-    let down = ctx.animate_bool_with_time(r.id.with("down"), r.is_pointer_button_down_on(), quick);
-    let morph =
-        ctx.animate_bool_with_time(r.id.with("morph"), view.playing, motion::secs(&ctx, 0.18));
+    let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
+    let down = engine::follow_bool(
+        &ctx,
+        r.id.with("down"),
+        r.is_pointer_button_down_on(),
+        quick,
+    );
+    let morph = engine::follow_bool(
+        &ctx,
+        r.id.with("morph"),
+        view.playing,
+        motion::secs(&ctx, 0.18),
+    );
     let scale = 1.0 + 0.06 * hot - 0.08 * down;
     let radius = PLAY / 2.0 * scale;
     let fill = if view.ready {
@@ -352,7 +360,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     let read = view.at.unwrap_or(0.0);
     let shown = match (dragging, pointer) {
         (true, Some(p)) => p,
-        _ => ctx.animate_value_with_time(id.with("at"), read, motion::secs(&ctx, 0.25)),
+        _ => engine::follow_linear(&ctx, id.with("at"), read, motion::secs(&ctx, 0.25)),
     };
     let value = f64::from(shown) * 100.0;
     r.widget_info(|| {
@@ -362,7 +370,8 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
         info
     });
     let quick = motion::secs(&ctx, 0.12);
-    let hot = ctx.animate_bool_with_time(
+    let hot = engine::follow_bool(
+        &ctx,
         id.with("hot"),
         view.seek && (r.hovered() || dragging),
         quick,
@@ -448,7 +457,7 @@ fn time_label(ui: &mut Ui, rect: Rect, view: &View<'_>) {
     let r = ui.interact(rect, ui.id().with("read-aloud-time"), Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
     let quick = motion::secs(ui.ctx(), 0.12);
-    let hot = (ui.ctx()).animate_bool_with_time(r.id, r.hovered(), quick);
+    let hot = engine::follow_bool(ui.ctx(), r.id, r.hovered(), quick);
     let ink = t.muted.lerp_to_gamma(t.ink, hot);
     let font = egui::FontId::proportional(t.text_small);
     let galley = ui.painter().layout_no_wrap(text, font, ink);
