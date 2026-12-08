@@ -1,9 +1,9 @@
 //! The packs on offer: which parquet joins which two languages.
 
-// Pinned to a wikidict commit, so a pack's bytes never change under it.
-const REPO: &str = "https://raw.githubusercontent.com/codewiththiha/wikidict/590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
-const CDN: &str = "https://cdn.jsdelivr.net/gh/codewiththiha/wikidict@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
-const FASTLY: &str = "https://fastly.jsdelivr.net/gh/codewiththiha/wikidict@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
+// Pinned to a commit of the packs repository, so its bytes never change.
+const REPO: &str = "https://raw.githubusercontent.com/codewiththiha/mareader-dict-packs/590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
+const CDN: &str = "https://cdn.jsdelivr.net/gh/codewiththiha/mareader-dict-packs@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
+const FASTLY: &str = "https://fastly.jsdelivr.net/gh/codewiththiha/mareader-dict-packs@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
 
 /// One downloadable dictionary, as mareader offers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +125,11 @@ mod tests {
                     .all(|u| u.ends_with(&format!("/{}.parquet", pack.id)))
             );
             assert!(urls.iter().all(|u| u.starts_with("https://")));
+            assert!(
+                urls.iter()
+                    .all(|u| u.contains("/codewiththiha/mareader-dict-packs")),
+                "every base names the repository: {urls:?}"
+            );
             assert_eq!(Pack::get(pack.id), Some(&pack));
         }
         assert_eq!(Pack::get("nope"), None);

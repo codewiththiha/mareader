@@ -178,11 +178,12 @@ slice 5.
 
 - **Packs.** Nine, English to Burmese, Chinese, French, German,
   Japanese, Korean, Russian, Spanish and Thai, built in
-  [wikidict](https://github.com/codewiththiha/wikidict) (its docs name each
-  source and licence). Each comes from GitHub, then two jsDelivr mirrors,
-  all pinned to one wikidict commit, two tries each. A download resumes from its part file
-  when the server honours the range and its start matches; anything that
-  isn't a parquet at both ends is dropped and the next mirror tried.
+  [mareader-dict-packs](https://github.com/codewiththiha/mareader-dict-packs)
+  (its docs name each source and licence). Each comes from GitHub, then two
+  jsDelivr mirrors, all pinned to one commit of it, two tries each. A
+  download resumes from its part file when the server honours the range and
+  its start matches; anything that isn't a parquet at both ends is dropped
+  and the next mirror tried.
   Pause keeps the part, Cancel and Remove delete it.
 - **Conversion.** The parquet is streamed row by row, by column
   name (word and definition required; part of speech, romanization and
