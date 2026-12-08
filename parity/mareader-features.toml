@@ -1596,7 +1596,7 @@ command = "route.show"
 reference = ["crates/reader-runtime/src/components/shell/sidebar/panels/dictionary/mod.rs", "crates/dict-core/src/bridge.rs"]
 evidence = [
     "crates/ui-egui/tests/dictionary.rs::the_panel_searches_every_pack_as_typed",
-    "crates/ui-egui/tests/dictionary.rs::the_shortcut_opens_the_page_and_escape_steps_back",
+    "crates/ui-egui/tests/dictionary.rs::the_shortcut_opens_the_page_and_escape_only_clears_it",
     "crates/ui-egui/tests/dictionary.rs::from_the_library_the_page_returns_to_the_library",
     "crates/ui-egui/tests/dictionary.rs::arrows_pick_a_result_and_enter_keeps_the_search",
     "crates/ui-egui/tests/dictionary.rs::an_answer_can_be_looked_up_in_turn",
