@@ -142,7 +142,11 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let id = egui::Id::new("dict-ai-languages");
     let detail = match fold_open(ui.ctx(), id) {
         true => format!("{} kept", langs.len()),
-        false => langs.iter().map(|l| language(l)).collect::<Vec<_>>().join(", "),
+        false => langs
+            .iter()
+            .map(|l| language(l))
+            .collect::<Vec<_>>()
+            .join(", "),
     };
     group(ui, |ui| {
         if !fold_row(ui, id, (KEPT_LANGUAGES, &detail)) {

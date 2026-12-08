@@ -272,7 +272,10 @@ fn settings_clear_one_language_from_the_ai_dictionary() {
     h.get_by_label("About Lookup card").click();
     h.run();
     // Folded at first: the rows wait behind the line that names them.
-    assert!(h.query_by_label("Clear: English").is_none(), "folded at first");
+    assert!(
+        h.query_by_label("Clear: English").is_none(),
+        "folded at first"
+    );
     h.get_by_label("Kept languages").click();
     h.run();
     let clears = h.query_all_by_label_contains("Clear: ");
