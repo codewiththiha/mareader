@@ -8,7 +8,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, BookAction};
 use mareader_library::{BookId, Library};
-use mareader_settings::LibraryClick;
+use mareader_settings::{HistoryReach, LibraryClick};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::sidebar::WIDTH;
 use mareader_ui_egui::ui_command::Sent;
@@ -245,6 +245,19 @@ fn the_workspace_tab_picks_what_a_click_does() {
     h.get_by_label("Do nothing").click();
     h.run();
     assert_eq!(click(&h), LibraryClick::DragOnly);
+}
+
+#[test]
+fn the_workspace_tab_picks_whether_back_and_forward_reopen_books() {
+    let mut h = reader(&[("settings", "panes")]);
+    let reach = |h: &Harness<'static, MareaderApp>| h.state().settings().workspace.history_reach;
+    assert_eq!(reach(&h), HistoryReach::RoutesAndBooks);
+    h.get_by_label("Routes only").click();
+    h.run();
+    assert_eq!(reach(&h), HistoryReach::Routes);
+    h.get_by_label("Routes and books").click();
+    h.run();
+    assert_eq!(reach(&h), HistoryReach::RoutesAndBooks);
 }
 
 #[test]
