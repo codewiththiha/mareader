@@ -4,13 +4,14 @@
 //! open its box instead, and a submenu does not move at all.
 
 use egui::{
-    Context, Id, InnerResponse, LayerId, Order, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
+    Context, Id, InnerResponse, LayerId, Popup, Pos2, Rect, Shape, Ui, emath::TSTransform,
     layers::PaintList, pos2,
 };
 use mareader_choreo::{Arrival, Frame, IntroSpec, exit_frame, intro_frame};
 
 use crate::motion;
 use crate::shared::popup_tuning::{self, Group};
+use crate::z_order::{self, Tier};
 
 /// How a popup arrives; the caller picks, and the close mirrors it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +80,7 @@ impl Default for Ghost {
 #[derive(Clone)]
 struct Detached {
     ghost: Ghost,
-    layer: LayerId,
+    id: Id,
     group: Group,
 }
 
@@ -270,7 +271,7 @@ fn paint_bloom(
             *list = PaintList::default();
         }
     });
-    paint_ghost(ctx, ghost_layer(id), &shapes, menu, pivot, frame, look);
+    paint_ghost(ctx, ghost_id(id), &shapes, menu, pivot, frame, look);
 }
 
 /// Re-opening mid-exit picks the entrance up at the pose the fade holds.
@@ -345,9 +346,22 @@ fn clear_ghost_layer(ctx: &Context, id: Id) {
     });
 }
 
+/// The pixel tier a popup's paint-only motion rides at: with its menu.
+const MOTION_TIER: Tier = Tier::Popover;
+
+/// The id of a menu's motion layer: bloom and exit alike.
+fn ghost_id(id: Id) -> Id {
+    id.with("popup-ghost-layer")
+}
+
 /// The layer a menu's paint-only motion draws on: bloom and exit alike.
 fn ghost_layer(id: Id) -> LayerId {
-    LayerId::new(Order::Foreground, id.with("popup-ghost-layer"))
+    motion_layer(ghost_id(id))
+}
+
+/// The layer for a motion id, declared through `z_order`.
+fn motion_layer(id: Id) -> LayerId {
+    z_order::layer(MOTION_TIER, id)
 }
 
 /// Empties one motion layer, so a finished or evicted fade leaves nothing.
@@ -359,15 +373,15 @@ fn clear_layer(ctx: &Context, layer: LayerId) {
     });
 }
 
-/// A fresh foreground layer for a detached fade, serialised so concurrent
+/// A fresh motion-layer id for a detached fade, serialised so concurrent
 /// fades never share one paint list.
-fn detached_layer(ctx: &Context) -> LayerId {
+fn detached_id(ctx: &Context) -> Id {
     let serial = ctx.data_mut(|d| {
         let next = d.get_temp::<u64>(Id::new(DETACHED_NEXT)).unwrap_or(0);
         d.insert_temp(Id::new(DETACHED_NEXT), next + 1);
         next
     });
-    LayerId::new(Order::Foreground, Id::new(DETACHED).with(serial))
+    Id::new(DETACHED).with(serial)
 }
 
 /// A re-open at a new spot: leave the old menu fading where it stood and
@@ -390,17 +404,17 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
         ghost.from = progress(ctx, id, now, look, group);
         ghost.closed_at = Some(now);
     }
-    let layer = detached_layer(ctx);
+    let detached = detached_id(ctx);
     let mut pool = ctx
         .data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED)))
         .unwrap_or_default();
     while pool.len() >= MAX_DETACHED {
         let evicted = pool.remove(0);
-        clear_layer(ctx, evicted.layer);
+        clear_layer(ctx, motion_layer(evicted.id));
     }
     pool.push(Detached {
         ghost,
-        layer,
+        id: detached,
         group,
     });
     clear_ghost_layer(ctx, id);
@@ -428,7 +442,7 @@ fn tick_detached(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(ticked, frame));
     if !motion::enabled(ctx) {
         for det in &pool {
-            clear_layer(ctx, det.layer);
+            clear_layer(ctx, motion_layer(det.id));
         }
         return;
     }
@@ -440,13 +454,13 @@ fn tick_detached(ctx: &Context) {
         let spec = popup_tuning::intro(ctx, det.group, ghost.look.spec(det.group));
         let exit = popup_tuning::exit(ctx, det.group, det.group.exit());
         let (frame, done) = exit_frame(elapsed, ghost.from, spec, exit);
-        clear_layer(ctx, det.layer);
+        clear_layer(ctx, motion_layer(det.id));
         if done {
             return false;
         }
         paint_ghost(
             ctx,
-            det.layer,
+            det.id,
             &ghost.shapes,
             ghost.menu,
             ghost.pivot,
@@ -518,7 +532,7 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     }
     paint_ghost(
         ctx,
-        ghost_layer(id),
+        ghost_id(id),
         &ghost.shapes,
         ghost.menu,
         ghost.pivot,
@@ -535,14 +549,14 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
 /// instead and reveals the contents inside it at their resting size.
 fn paint_ghost(
     ctx: &Context,
-    layer: LayerId,
+    id: Id,
     shapes: &PaintList,
     menu: Rect,
     pivot: Pos2,
     frame: Frame,
     look: Look,
 ) {
-    let mut painter = ctx.layer_painter(layer);
+    let mut painter = z_order::painter(ctx, MOTION_TIER, id);
     painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
@@ -621,7 +635,7 @@ pub(crate) fn pivot(menu: Rect, anchor: Option<Rect>) -> Pos2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Color32, Shape, vec2};
+    use egui::{Color32, LayerId, Order, Shape, vec2};
     use mareader_choreo::{Exit, Fade};
 
     fn menu() -> Rect {
@@ -1301,7 +1315,8 @@ mod tests {
         assert!(Popup::is_id_open(&ctx, popup_id), "the latest stays open");
         let pool = detached_pool(&ctx);
         assert_eq!(pool.len(), 2, "the two earlier menus each kept a fade");
-        assert_ne!(pool[0].layer, pool[1].layer, "concurrent fades never share");
+        let (a, b) = (motion_layer(pool[0].id), motion_layer(pool[1].id));
+        assert_ne!(a, b, "concurrent fades never share");
     }
 
     #[test]

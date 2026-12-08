@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Button, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modal, ModalResponse,
-    Rect, RichText, Stroke, Ui, pos2, vec2,
+    Rect, RichText, ScrollArea, Stroke, Ui, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -11,6 +11,12 @@ use crate::theme::{self, Tokens};
 
 /// Room for the switch beside a switch card's words.
 const SWITCH_ROOM: f32 = 48.0;
+
+/// What a card's frame, heading and buttons need; the body scrolls in the rest.
+const CHROME_ROOM: f32 = 150.0;
+
+/// Floor for the body, so a very short window still shows a row or two.
+const MIN_BODY_ROOM: f32 = 96.0;
 
 /// A modal card, always in the middle of the window.
 pub struct Dialog {
@@ -127,7 +133,12 @@ impl<'a> ConfirmAlert<'a> {
             ui.set_width(max_w);
             ui.spacing_mut().item_spacing.y = 10.0;
             heading(ui, self.mark, self.title, self.message, &t);
-            body(ui, &mut label);
+            let room = (ctx.content_rect().height() - CHROME_ROOM).max(MIN_BODY_ROOM);
+            ScrollArea::vertical()
+                .id_salt(self.id.with("body"))
+                .auto_shrink([false, true])
+                .max_height(room)
+                .show(ui, |ui| body(ui, &mut label));
             ui.add_space(2.0);
             let fill = if self.destructive { t.danger } else { t.accent };
             let enter = self.enter_confirms
@@ -209,8 +220,10 @@ pub fn heading(
 }
 
 /// A right-aligned row: the first button added sits rightmost.
+/// Cross-aligns `Min`: `Center` fills the row to the available height, and
+/// the card adopts that height, keeping the tallest size it ever had.
 pub fn buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.with_layout(Layout::right_to_left(Align::Center), add);
+    ui.with_layout(Layout::right_to_left(Align::Min), add);
 }
 
 /// The filled button that does the thing.
@@ -267,6 +280,8 @@ pub fn switch_card(
 mod tests {
     use std::path::Path;
 
+    use super::*;
+
     /// Rust files under `dir`, with their text.
     fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -280,6 +295,75 @@ mod tests {
                 out.push((path.display().to_string(), text));
             }
         }
+    }
+
+    /// The alert card's rect once it settles, drawing `first` rows then `then`.
+    fn probe(size: egui::Vec2, first: usize, then: usize) -> egui::Rect {
+        let mut h = crate::testing::ui_harness(size, 0u32, move |ui, frame| {
+            let rows = if *frame < 12 { first } else { then };
+            *frame += 1;
+            let _ = ConfirmAlert::new("probe", "Remove the shelf “Poetry”?", "Remove")
+                .width(440.0)
+                .show_with(ui.ctx(), |ui, _| {
+                    let mut on = false;
+                    for _ in 0..rows {
+                        switch_card(
+                            ui,
+                            &mut on,
+                            "Remove everything inside",
+                            "Off, its books stay in the library.",
+                            None,
+                            &Tokens::get(ui.ctx()),
+                        );
+                    }
+                });
+        });
+        h.run_steps(12);
+        h.run_steps(12);
+        let screen = h.ctx.content_rect();
+        let ids: Vec<egui::LayerId> = h.ctx.memory(|m| m.layer_ids().collect());
+        let mut card = egui::Rect::NOTHING;
+        for id in ids {
+            if let Some(rect) = h.ctx.memory(|m| m.area_rect(id.id)) {
+                let smaller = rect.width() < screen.width() - 1.0;
+                if smaller && rect.width() > card.width() {
+                    card = rect;
+                }
+            }
+        }
+        card
+    }
+
+    #[test]
+    fn the_card_hugs_its_rows() {
+        let size = egui::vec2(900.0, 700.0);
+        let one = probe(size, 1, 1).height();
+        let two = probe(size, 2, 2).height();
+        let back = probe(size, 2, 1).height();
+        assert!(two > one + 40.0, "a row adds its height: {one} -> {two}");
+        assert!(
+            (back - one).abs() < 1.0,
+            "the card keeps the size of a row that went: {one} snug, {back} after"
+        );
+    }
+
+    #[test]
+    fn a_tall_alert_stays_inside_a_short_window() {
+        let size = egui::vec2(900.0, 320.0);
+        let card = probe(size, 5, 5);
+        assert!(
+            card.height() <= size.y - 16.0,
+            "card {} in a {} window",
+            card.height(),
+            size.y
+        );
+    }
+
+    #[test]
+    fn the_card_ignores_the_window_height() {
+        let short = probe(egui::vec2(900.0, 700.0), 1, 1).height();
+        let tall = probe(egui::vec2(900.0, 1100.0), 1, 1).height();
+        assert!((short - tall).abs() < 1.0, "{short} at 700, {tall} at 1100");
     }
 
     #[test]
