@@ -5,8 +5,8 @@ use egui::{
 };
 use mareader_appearance::Rgb;
 use mareader_settings::{
-    AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, LayoutSettings, LibraryClick,
-    PageIndicatorStyle, PaneLook, PaperArea, Settings, StartupFit, Swatch,
+    AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
+    LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, Settings, StartupFit, Swatch,
 };
 
 use crate::icons::Icon;
@@ -707,6 +707,20 @@ const LIBRARY_CLICKS: [(LibraryClick, &str, &str); 3] = [
     ),
 ];
 
+/// The Back and Forward choices, in the tab's order.
+const HISTORY_REACH: [(HistoryReach, &str, &str); 2] = [
+    (
+        HistoryReach::RoutesAndBooks,
+        "Routes and books",
+        "Back and forward also reopen the books that were open.",
+    ),
+    (
+        HistoryReach::Routes,
+        "Routes only",
+        "Back and forward move between Library, Dictionary and Space and skip books.",
+    ),
+];
+
 fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
     let w = &mut s.workspace;
     section(ui, "Library panel");
@@ -735,6 +749,17 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
             crate::shared::stepper(ui, &mut count, 0.0..=max, 1.0, show, "recent sessions");
             w.recent_sessions = count.round().clamp(0.0, max) as u8;
         });
+    });
+    section(ui, "Back and forward");
+    group(ui, |ui| {
+        for (i, (choice, title, detail)) in HISTORY_REACH.into_iter().enumerate() {
+            if i > 0 {
+                divider(ui);
+            }
+            if choice_row(ui, title, detail, w.history_reach == choice) {
+                w.history_reach = choice;
+            }
+        }
     });
     section(ui, "Floating windows at the edge");
     group(ui, |ui| {

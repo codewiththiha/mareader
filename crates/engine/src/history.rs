@@ -283,22 +283,60 @@ impl RouteHistory {
 
     /// Saves `current` at `index`, steps back one stop, and returns the target.
     pub fn step_back(&mut self, current: RouteStop) -> Option<RouteStop> {
-        if !self.can_go_back() {
-            return None;
-        }
-        self.sync_current(current);
-        self.index -= 1;
-        self.entries.get(self.index).cloned()
+        self.step_back_where(current, |_| true)
     }
 
     /// Saves `current` at `index`, steps forward one stop, and returns it.
     pub fn step_forward(&mut self, current: RouteStop) -> Option<RouteStop> {
-        if !self.can_go_forward() {
-            return None;
-        }
+        self.step_forward_where(current, |_| true)
+    }
+
+    /// True when an earlier stop passing `keep` exists before `index`.
+    pub fn can_go_back_where(&self, keep: impl Fn(&RouteStop) -> bool) -> bool {
+        self.back_target(keep).is_some()
+    }
+
+    /// True when a later stop passing `keep` exists after `index`.
+    pub fn can_go_forward_where(&self, keep: impl Fn(&RouteStop) -> bool) -> bool {
+        self.forward_target(keep).is_some()
+    }
+
+    /// Saves `current`, moves to the nearest earlier stop passing `keep`,
+    /// and returns it. Skipped stops stay in the stack for later.
+    pub fn step_back_where(
+        &mut self,
+        current: RouteStop,
+        keep: impl Fn(&RouteStop) -> bool,
+    ) -> Option<RouteStop> {
+        let target = self.back_target(keep)?;
         self.sync_current(current);
-        self.index += 1;
-        self.entries.get(self.index).cloned()
+        self.index = target;
+        self.entries.get(target).cloned()
+    }
+
+    /// Saves `current`, moves to the nearest later stop passing `keep`,
+    /// and returns it. Skipped stops stay in the stack for later.
+    pub fn step_forward_where(
+        &mut self,
+        current: RouteStop,
+        keep: impl Fn(&RouteStop) -> bool,
+    ) -> Option<RouteStop> {
+        let target = self.forward_target(keep)?;
+        self.sync_current(current);
+        self.index = target;
+        self.entries.get(target).cloned()
+    }
+
+    fn back_target(&self, keep: impl Fn(&RouteStop) -> bool) -> Option<usize> {
+        let last = self.entries.len().checked_sub(1)?;
+        let from = self.index.min(last);
+        (0..from).rev().find(|&i| keep(&self.entries[i]))
+    }
+
+    fn forward_target(&self, keep: impl Fn(&RouteStop) -> bool) -> Option<usize> {
+        let last = self.entries.len().checked_sub(1)?;
+        let from = self.index.min(last);
+        ((from + 1)..=last).find(|&i| keep(&self.entries[i]))
     }
 
     /// Clamps `index`, drops invalid reader stops, and caps at [`MAX_HISTORY`].
@@ -495,6 +533,44 @@ mod tests {
         assert!(!h.can_go_forward(), "new branch truncates forward history");
         assert_eq!(h.current(), Some(&space));
         Ok(())
+    }
+
+    #[test]
+    fn route_only_steps_skip_book_stops_and_keep_them_for_later() {
+        let lib = RouteStop::Library {
+            at: None,
+            scope: LibraryScope::All,
+        };
+        let book = RouteStop::Reader(ReaderSession {
+            live_open: true,
+            ..ReaderSession::default()
+        });
+        let dict = RouteStop::Dictionary {
+            query: "lintel".into(),
+        };
+        let routes = |s: &RouteStop| !matches!(s, RouteStop::Reader(_));
+        let mut h = RouteHistory::default();
+        h.push(book.clone(), lib.clone());
+        h.push(lib.clone(), dict.clone());
+        assert!(h.can_go_back_where(routes));
+
+        // Dictionary back lands on the library; the book before it is skipped.
+        assert_eq!(h.step_back_where(dict.clone(), routes), Some(lib.clone()));
+        assert!(
+            !h.can_go_back_where(routes),
+            "only a book is left behind the library"
+        );
+        assert_eq!(h.step_back_where(lib.clone(), routes), None);
+        assert_eq!(h.index(), 1, "a refused step leaves the cursor alone");
+
+        // Forward skips the book too: the dictionary is the only route ahead.
+        assert_eq!(h.step_forward_where(lib.clone(), routes), Some(dict.clone()));
+        assert_eq!(h.len(), 3, "skipped stops stay in the stack");
+        assert!(!h.can_go_forward_where(routes));
+
+        // Unfiltered steps still reach the book.
+        assert_eq!(h.step_back(dict.clone()), Some(lib.clone()));
+        assert_eq!(h.step_back(lib.clone()), Some(book));
     }
 
     #[test]

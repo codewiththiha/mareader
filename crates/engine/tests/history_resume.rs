@@ -12,6 +12,7 @@ use mareader_engine::pane::ViewMode;
 use mareader_engine::route::Route;
 use mareader_engine::session::Session;
 use mareader_engine::space::Room;
+use mareader_settings::HistoryReach;
 use mareader_workspace::{PaneId, SplitAxis};
 
 fn write_pdf(dir: &std::path::Path, name: &str, pages: usize, title: &str) -> PathBuf {
@@ -312,4 +313,41 @@ fn removing_books_and_serializing_blobs_prunes_history_and_recent_sessions() {
     // RemoveRecentSession clears the remaining entry cleanly.
     s.execute(Command::RemoveRecentSession(0), 5.0);
     assert!(s.recent_sessions().is_empty());
+}
+
+#[test]
+fn routes_only_history_skips_books_both_ways_until_the_setting_changes() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pdf = write_pdf(dir.path(), "book.pdf", 8, "Book");
+    let mut s = Session::headless(Arc::new(Fake::under(dir.path())));
+
+    let mut routes = s.settings().clone();
+    routes.workspace.history_reach = HistoryReach::Routes;
+    s.execute(Command::SetSettings(Box::new(routes)), 0.5);
+    s.execute(Command::Open(OpenRequest::path(pdf)), 1.0);
+    s.pump();
+    s.execute(Command::ShowRoute(Route::Library), 2.0);
+    s.execute(Command::ShowRoute(Route::Dictionary), 3.0);
+
+    // The book sits behind the library, so Back stops at the library.
+    s.execute(Command::NavigateBack, 4.0);
+    assert_eq!(s.route(), Route::Library);
+    assert!(!s.can_go_back(), "the book is skipped, nothing is left");
+    s.execute(Command::NavigateBack, 5.0);
+    assert_eq!(s.route(), Route::Library, "Back does not reopen the book");
+
+    s.execute(Command::NavigateForward, 6.0);
+    assert_eq!(s.route(), Route::Dictionary);
+    assert!(!s.can_go_forward());
+
+    // Switching the setting back brings the book into Back again.
+    let mut everything = s.settings().clone();
+    everything.workspace.history_reach = HistoryReach::RoutesAndBooks;
+    s.execute(Command::SetSettings(Box::new(everything)), 7.0);
+    assert!(s.can_go_back());
+    s.execute(Command::NavigateBack, 8.0);
+    assert_eq!(s.route(), Route::Library);
+    s.execute(Command::NavigateBack, 9.0);
+    assert_eq!(s.route(), Route::Reader);
+    assert!(s.documents().current(s.active()).is_some());
 }

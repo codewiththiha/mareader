@@ -4,6 +4,7 @@ use std::path::Path;
 
 use mareader_library::BookId;
 use mareader_session::{Anchor, SpinePlace};
+use mareader_settings::HistoryReach;
 use mareader_workspace::{PaneId, PaneTree};
 
 use crate::documents::{OpenRequest, Placement};
@@ -17,15 +18,27 @@ use crate::toast::Toast;
 
 use super::{Done, Session};
 
+/// Stops Back and Forward may land on: every stop, or only route stops.
+fn reachable(routes_only: bool) -> impl Fn(&RouteStop) -> bool {
+    move |stop: &RouteStop| !routes_only || !matches!(stop, RouteStop::Reader(_))
+}
+
 impl Session {
-    /// True when an earlier route/session stop exists in history.
+    /// True when Back can reach an earlier stop under the history setting.
     pub fn can_go_back(&self) -> bool {
-        self.history.can_go_back()
+        self.history
+            .can_go_back_where(reachable(self.routes_only_history()))
     }
 
-    /// True when a forward route/session stop exists in history.
+    /// True when Forward can reach a later stop under the history setting.
     pub fn can_go_forward(&self) -> bool {
-        self.history.can_go_forward()
+        self.history
+            .can_go_forward_where(reachable(self.routes_only_history()))
+    }
+
+    /// True when the workspace setting limits Back and Forward to routes.
+    fn routes_only_history(&self) -> bool {
+        self.settings().workspace.history_reach == HistoryReach::Routes
     }
 
     /// Read-only view of the route history stack.
@@ -269,12 +282,13 @@ impl Session {
 
     /// Steps back one stop in route history and restores it.
     pub(crate) fn navigate_back(&mut self, now: f64) -> Done {
-        if !self.history.can_go_back() {
+        let keep = reachable(self.routes_only_history());
+        if !self.history.can_go_back_where(&keep) {
             return Done::quiet();
         }
         self.record_current_reader_session();
         let current = self.current_stop();
-        let Some(target) = self.history.step_back(current) else {
+        let Some(target) = self.history.step_back_where(current, &keep) else {
             return Done::quiet();
         };
         self.apply_stop(target, now);
@@ -283,12 +297,13 @@ impl Session {
 
     /// Steps forward one stop in route history and restores it.
     pub(crate) fn navigate_forward(&mut self, now: f64) -> Done {
-        if !self.history.can_go_forward() {
+        let keep = reachable(self.routes_only_history());
+        if !self.history.can_go_forward_where(&keep) {
             return Done::quiet();
         }
         self.record_current_reader_session();
         let current = self.current_stop();
-        let Some(target) = self.history.step_forward(current) else {
+        let Some(target) = self.history.step_forward_where(current, &keep) else {
             return Done::quiet();
         };
         self.apply_stop(target, now);

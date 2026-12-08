@@ -61,8 +61,8 @@ pub use words::{
     WordOutput, WordPreset, WordSort,
 };
 pub use workspace::{
-    Corners, DEFAULT_PINNED_SESSIONS, EdgeParking, LibraryClick, MAX_PINNED_SESSIONS, PaneLook,
-    WorkspaceSettings,
+    Corners, DEFAULT_PINNED_SESSIONS, EdgeParking, HistoryReach, LibraryClick, MAX_PINNED_SESSIONS,
+    PaneLook, WorkspaceSettings,
 };
 
 /// Bumped with every migration step in `load.rs`.

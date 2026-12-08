@@ -15,6 +15,17 @@ pub enum LibraryClick {
     DragOnly,
 }
 
+/// Which history stops Back and Forward step through.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HistoryReach {
+    /// Every stop, including the books that were open on each.
+    #[default]
+    RoutesAndBooks,
+    /// Only route stops (Library, Dictionary, Space); books are skipped.
+    Routes,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EdgeParking {
@@ -37,6 +48,8 @@ pub struct WorkspaceSettings {
     /// Number of recent reading sessions pinned in the Library (`0` hides).
     pub recent_sessions: u8,
     pub edge_parking: EdgeParking,
+    /// Whether Back and Forward also reopen books, or only move between routes.
+    pub history_reach: HistoryReach,
     /// Each pane keeps its own appearance instead of sharing one.
     pub independent_themes: bool,
     /// With independent themes, still share light, dark or dim.
@@ -53,6 +66,7 @@ impl Default for WorkspaceSettings {
             library_click: LibraryClick::Replace,
             recent_sessions: DEFAULT_PINNED_SESSIONS,
             edge_parking: EdgeParking::default(),
+            history_reach: HistoryReach::default(),
             independent_themes: false,
             shared_base_mode: true,
             independent_textures: false,
