@@ -147,6 +147,10 @@ impl MareaderApp {
             || self.ui.lifting.is_some();
         let mut free = escape && !modal && !egui::Popup::is_any_open(ctx);
         // The library page lets go of a selection, else goes back to reading.
+        // A selection answer's card closes first; its request keeps running.
+        if free && self.escape_card(commands) {
+            free = false;
+        }
         if free && route == Route::Library {
             self.escape_library();
             free = false;

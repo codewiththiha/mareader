@@ -69,6 +69,23 @@ impl MareaderApp {
         );
     }
 
+    /// Escape hides the newest selection answer card on screen. Its request keeps running.
+    pub(super) fn escape_card(&self, commands: &mut Commands) -> bool {
+        let docs = self.ui.documents.as_view(self.session.documents());
+        let asks = self.session.skills().asks();
+        let shown = asks.iter().rev().find(|ask| {
+            ask.open && crate::skill_card::in_view(ask, &self.ui.pane_rects, docs).is_some()
+        });
+        match shown {
+            Some(ask) => {
+                let close = mareader_engine::skills::Action::Close(ask.id);
+                commands.push(Sent::Engine(Command::Skill(close)));
+                true
+            }
+            None => false,
+        }
+    }
+
     /// An answer landed: in sight it shows itself; out of sight, the AI
     /// stack keeps a line with View, and a failure also toasts.
     pub(super) fn skill_landed(&mut self, ctx: &Context, id: AskId) {

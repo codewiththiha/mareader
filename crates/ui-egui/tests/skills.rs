@@ -366,6 +366,28 @@ fn selection_focus_stays_on_completion_and_close_plays_the_outro() {
 }
 
 #[test]
+fn escape_hides_the_answer_card_and_the_request_keeps_running() {
+    use mareader_engine::skills::Action;
+    use mareader_settings::{PageTask, Skill};
+    let mut h = reader(&[("pdf", "sample:12"), ("skill_answers", "silent")]);
+    select_text(&mut h, "quick brown");
+    let pane = h.state().active_pane();
+    let skill = Skill::Builtin(PageTask::Simplify);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Skill(Action::Run { pane, skill })));
+    h.run_steps(30);
+    let ask = h.state().skills().asks().first().unwrap().id;
+    assert!(h.state().skills().get(ask).unwrap().open);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(30);
+    assert!(
+        !h.state().skills().get(ask).unwrap().open,
+        "Escape hides the card"
+    );
+    assert!(h.state().skills().running(), "the request keeps running");
+}
+
+#[test]
 fn closing_a_working_selection_keeps_it_running() {
     use mareader_engine::skills::Action;
     use mareader_settings::{PageTask, Skill};
