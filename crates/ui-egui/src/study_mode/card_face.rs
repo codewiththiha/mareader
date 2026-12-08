@@ -316,9 +316,7 @@ impl Cards {
             }
         }
         self.pills(faces, out);
-        let Some((back, gap, total)) = chosen else {
-            return None;
-        };
+        let (back, gap, total) = chosen?;
         let over = total - area.height();
         let (hero_y, notes_y) = match over > 0.0 {
             true => {
