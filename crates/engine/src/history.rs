@@ -330,7 +330,9 @@ impl RouteHistory {
     fn back_target(&self, keep: impl Fn(&RouteStop) -> bool) -> Option<usize> {
         let last = self.entries.len().checked_sub(1)?;
         let from = self.index.min(last);
-        (0..from).rev().find(|&i| self.entries.get(i).is_some_and(&keep))
+        (0..from)
+            .rev()
+            .find(|&i| self.entries.get(i).is_some_and(&keep))
     }
 
     fn forward_target(&self, keep: impl Fn(&RouteStop) -> bool) -> Option<usize> {
