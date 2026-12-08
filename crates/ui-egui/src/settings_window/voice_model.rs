@@ -6,9 +6,8 @@ use mareader_speech::{Build, Item, Model, ModelVoice, Shelf, Stage};
 
 use super::downloads::{Buttons, muted};
 use super::read_aloud::{Voices, offer};
-use super::{
-    detail_row, detail_row_tip, divider, fold_row, folded, group, note, radio, row, section,
-};
+use super::{detail_row, detail_row_tip, divider, folded, group, note, radio, row, section};
+use crate::fold::{self, Head};
 use crate::dict::megabytes;
 use crate::icons::Icon;
 use crate::shared;
@@ -218,10 +217,13 @@ fn languages(
             (n, true) => format!("{n} voices"),
             (n, false) => format!("{n} voices · {here} downloaded"),
         };
-        if fold_row(ui, fold_id(model, language), (accent(language), &detail)) {
+        let id = fold_id(model, language);
+        let head = Head::Row { detail: &detail };
+        let fold = fold::head(ui, id, accent(language), head, false);
+        fold::body(ui, id, fold, None, |ui| {
             divider(ui);
             folded(ui, |ui| rows(ui, &voices));
-        }
+        });
     }
     pick
 }

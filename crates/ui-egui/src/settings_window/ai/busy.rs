@@ -8,6 +8,7 @@ use mareader_settings::{AiSettings, Backups, Class, ModelPreset, PresetId, TaskI
 use super::super::models::badge;
 use super::super::{ROW_H, divider, group, row, section_help};
 use super::PICK_W;
+use crate::fold::{self, Head, Shut};
 use crate::icons::Icon;
 use crate::shared;
 use crate::shared::engine;
@@ -23,6 +24,9 @@ const TOOLS_W: f32 = 84.0;
 /// The class picker's height: roomier than the Appearance menu's compact
 /// track, still inside a settings row.
 const CLASS_H: f32 = 30.0;
+/// The backups' title, and the id its fold keeps.
+const BACKUPS_NAME: &str = "Backup models";
+const BACKUPS_FOLD: &str = "ai-backups-fold";
 /// What the backups' "?" says.
 const BACKUPS_HELP: [(&str, &str); 4] = [
     (
@@ -88,15 +92,24 @@ enum Move {
 /// The ordered list every task falls back on, with a way to add more.
 fn backups(ui: &mut Ui, ai: &mut AiSettings) {
     let mut ids = ai.tasks.backups.ids(&ai.presets);
-    let how = fold::title(ui, ids.len(), &BACKUPS_HELP);
+    let id = egui::Id::new(BACKUPS_FOLD);
     let names: Vec<String> = ids
         .iter()
         .filter_map(|id| ai.preset(*id))
         .map(ModelPreset::title)
         .collect();
+    let head = Head::Title {
+        count: Some(ids.len()),
+        help: &BACKUPS_HELP,
+    };
+    let fold = fold::head(ui, id, BACKUPS_NAME, head, true);
+    let shut = Shut {
+        label: "Show all backups",
+        names: &names,
+    };
     let mut changed = false;
     group(ui, |ui| {
-        fold::body(ui, how, &names, |ui| {
+        fold::body(ui, id, fold, Some(shut), |ui| {
             changed |= list(ui, ai, &mut ids);
             changed |= add(ui, &ai.presets, &mut ids);
         });
@@ -104,7 +117,7 @@ fn backups(ui: &mut Ui, ai: &mut AiSettings) {
     if changed {
         ai.tasks.backups.arrange(ids);
     }
-    if how >= 1.0 {
+    if fold.how >= 1.0 {
         footer(ui, &mut ai.tasks.backups);
     }
 }
@@ -447,7 +460,6 @@ fn priority(ui: &mut Ui, ai: &mut AiSettings) {
     });
 }
 
-mod fold;
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]

@@ -285,7 +285,11 @@ impl SettingsWindow {
     ) {
         ui.add_space(4.0);
         let id = egui::Id::new(ENGINES);
-        let fold = crate::fold::title(ui, id, ENGINES, Some(models.len()));
+        let head = crate::fold::Head::Title {
+            count: Some(models.len()),
+            help: &[],
+        };
+        let fold = crate::fold::head(ui, id, ENGINES, head, false);
         let rows = models.iter().map(|m| {
             let tab = Tab::Model(m);
             (tab, m.id == engine || tab == shown)

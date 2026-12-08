@@ -95,7 +95,11 @@ fn contents(ui: &mut Ui, view: &mut View, auto: u8, recent: &mut u8) {
     });
     shared::menu_rule(ui);
     // Shut, it keeps the order in use and its direction.
-    let fold = crate::fold::title(ui, egui::Id::new(SORT_FOLD), SORT_FOLD, None);
+    let head = crate::fold::Head::Title {
+        count: None,
+        help: &[],
+    };
+    let fold = crate::fold::head(ui, egui::Id::new(SORT_FOLD), SORT_FOLD, head, false);
     let rows = SortKey::ALL.map(|key| (key, view.sort == key));
     let mut picked = None;
     crate::fold::rows(ui, fold, (ROW_H, 0.0), rows, |ui, key, live| {

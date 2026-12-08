@@ -6,9 +6,8 @@ use mareader_dict::{PACKS, Pack, State, language};
 use mareader_settings::{DictionaryOpens, DictionarySettings};
 
 use super::downloads::{Buttons, muted, progress};
-use super::{
-    choice_row, divider, fold_open, fold_row, folded, group, note, row, section_help, switch_row,
-};
+use super::{choice_row, divider, folded, group, note, row, section_help, switch_row};
+use crate::fold::{self, Head, Shut};
 use crate::dict::{count, megabytes};
 use crate::icons::Icon;
 use crate::shared;
@@ -26,8 +25,6 @@ pub const MORE_LANGUAGES: &str = "More languages";
 pub const DOWNLOADED_LANGUAGES: &str = "Downloaded languages";
 /// The same fold while no pack is on this device.
 pub const ALL_LANGUAGES: &str = "Available languages";
-/// The fold of the AI dictionary's kept languages, folded at first.
-pub const KEPT_LANGUAGES: &str = "Kept languages";
 
 pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mut Commands) {
     section_help(
@@ -75,18 +72,17 @@ fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     group(ui, |ui| {
         if !ready.is_empty() {
             let id = egui::Id::new("dict-downloaded-languages");
-            if ui.data(|d| d.get_temp::<bool>(id)).is_none() {
-                ui.data_mut(|d| d.insert_temp(id, true));
-            }
             let detail = format!("{} downloaded", ready.len());
-            if fold_row(ui, id, (DOWNLOADED_LANGUAGES, &detail)) {
+            let head = Head::Row { detail: &detail };
+            let fold = fold::head(ui, id, DOWNLOADED_LANGUAGES, head, true);
+            fold::body(ui, id, fold, None, |ui| {
                 folded(ui, |ui| {
                     for &pack in &ready {
                         divider(ui);
                         pack_row(ui, pack, dict, out);
                     }
                 });
-            }
+            });
         }
         for (i, &pack) in active.iter().enumerate() {
             if i > 0 || !ready.is_empty() {
@@ -102,59 +98,59 @@ fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
         }
         let id = egui::Id::new("dict-more-languages");
         // With nothing here yet, the choice is the point of the tab.
-        if here.is_empty() && ui.data(|d| d.get_temp::<bool>(id)).is_none() {
-            ui.data_mut(|d| d.insert_temp(id, true));
-        }
+        let start = here.is_empty();
         let title = match here.is_empty() {
             true => ALL_LANGUAGES,
             false => MORE_LANGUAGES,
         };
         // Open, the rows name them; folded, the line below does.
-        let detail = match fold_open(ui.ctx(), id) {
+        let detail = match fold::is_open(ui.ctx(), id, start) {
             true => format!("{} ready to download", more.len()),
             false => (more.iter().map(|p| language(p.target)))
                 .collect::<Vec<_>>()
                 .join(", "),
         };
-        if !fold_row(ui, id, (title, &detail)) {
-            return;
-        }
-        folded(ui, |ui| {
-            for &pack in &more {
-                divider(ui);
-                pack_row(ui, pack, dict, out);
-            }
+        let head = Head::Row { detail: &detail };
+        let fold = fold::head(ui, id, title, head, start);
+        fold::body(ui, id, fold, None, |ui| {
+            folded(ui, |ui| {
+                for &pack in &more {
+                    divider(ui);
+                    pack_row(ui, pack, dict, out);
+                }
+            });
         });
     });
 }
 
-/// The AI dictionary's languages, each cleared on a second press. Folded at
-/// first; open, the line counts them, folded, the line names them.
+/// The AI dictionary's languages, each cleared on a second press. Its title
+/// turns the fold, as the backups' does; shut, one line names them.
 fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let mut langs = dict.ai_languages().to_vec();
     if langs.is_empty() {
         return;
     }
     langs.sort_by_key(|l| language(l));
+    let names: Vec<String> = langs.iter().map(|l| language(l).to_string()).collect();
     let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
                them; cards and decks then ask the AI again.";
-    section_help(ui, "AI dictionary", &[("", why)]);
     let id = egui::Id::new("dict-ai-languages");
-    let detail = match fold_open(ui.ctx(), id) {
-        true => format!("{} kept", langs.len()),
-        false => langs
-            .iter()
-            .map(|l| language(l))
-            .collect::<Vec<_>>()
-            .join(", "),
+    let help = [("", why)];
+    let head = Head::Title {
+        count: Some(langs.len()),
+        help: &help,
+    };
+    let fold = fold::head(ui, id, "AI dictionary", head, false);
+    let shut = Shut {
+        label: "Show the kept languages",
+        names: &names,
     };
     group(ui, |ui| {
-        if !fold_row(ui, id, (KEPT_LANGUAGES, &detail)) {
-            return;
-        }
-        folded(ui, |ui| {
-            for lang in &langs {
-                divider(ui);
+        fold::body(ui, id, fold, Some(shut), |ui| {
+            for (i, lang) in langs.iter().enumerate() {
+                if i > 0 {
+                    divider(ui);
+                }
                 ai_row(ui, lang, out);
             }
         });

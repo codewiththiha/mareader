@@ -276,8 +276,8 @@ fn settings_clear_one_language_from_the_ai_dictionary() {
         h.query_by_label("Clear: English").is_none(),
         "folded at first"
     );
-    h.get_by_label("Kept languages").click();
-    h.run();
+    h.get_by_label("AI dictionary").click();
+    h.run_steps(30);
     let clears = h.query_all_by_label_contains("Clear: ");
     let labels = clears.filter_map(|n| n.accesskit_node().label());
     let rows: Vec<String> = labels.collect();

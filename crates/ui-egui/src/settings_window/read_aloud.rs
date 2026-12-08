@@ -3,9 +3,10 @@
 use super::downloads::muted;
 use super::voice_model::buttons;
 use super::{
-    ROW_H, build_picker as build_pick, divider, fold_row, group, idle_picker, note, pick_row,
+    ROW_H, build_picker as build_pick, divider, group, idle_picker, note, pick_row,
     read_aloud_language_picker, row, section, section_help, switch_row,
 };
+use crate::fold::{self, Head};
 use crate::icons::Icon;
 use crate::platform::Platform;
 use crate::shared::engine;
@@ -345,23 +346,24 @@ fn voice_list(
         .and_then(|p| voices.iter().find(|v| v.id == p))
         .map_or("System default", |v| v.name.as_str());
     let detail = format!("{name} · {}", count(shown.len()));
-    if !fold_row(ui, Id::new("read-aloud-voices"), ("Voices", &detail)) {
-        return None;
-    }
-    divider(ui);
+    let id = Id::new("read-aloud-voices");
+    let fold = fold::head(ui, id, "Voices", Head::Row { detail: &detail }, false);
     let mut pick = None;
-    ui.add_space(4.0);
-    if voice_row(ui, ("System default", ""), picked.is_none(), None, out) {
-        pick = Some(None);
-    }
-    for v in shown {
-        let on = picked == Some(v.id.as_str());
-        let saying = booth.trying_voice() == Some(v.id.as_str());
-        if voice_row(ui, (&v.name, &v.language), on, Some((&v.id, saying)), out) {
-            pick = Some(Some(v.id.clone()));
+    fold::body(ui, id, fold, None, |ui| {
+        divider(ui);
+        ui.add_space(4.0);
+        if voice_row(ui, ("System default", ""), picked.is_none(), None, out) {
+            pick = Some(None);
         }
-    }
-    ui.add_space(4.0);
+        for v in shown {
+            let on = picked == Some(v.id.as_str());
+            let saying = booth.trying_voice() == Some(v.id.as_str());
+            if voice_row(ui, (&v.name, &v.language), on, Some((&v.id, saying)), out) {
+                pick = Some(Some(v.id.clone()));
+            }
+        }
+        ui.add_space(4.0);
+    });
     pick
 }
 

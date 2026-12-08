@@ -1,6 +1,7 @@
-//! A fold keeping chosen rows while shut, other rows growing in.
+//! A fold: its head turns it, and its body eases open and shut. The head is
+//! either the title row itself, or an independent row with a detail line.
 
-use egui::{Color32, Id, Layout, Pos2, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{Color32, Context, CursorIcon, Id, Layout, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
 
 use crate::icons::Icon;
 use crate::shared;
@@ -9,7 +10,29 @@ use crate::theme::{self, Tokens};
 use mareader_choreo::Ease;
 
 /// The title row's height.
-pub const TITLE_H: f32 = 26.0;
+pub const TITLE_H: f32 = 22.0;
+/// An independent head row's height.
+const ROW_HEAD_H: f32 = 52.0;
+/// The shut line of a fold that names its contents: a settings row high.
+pub const SHUT_H: f32 = 44.0;
+/// The body's height before it has been measured once.
+const FALLBACK_H: f32 = 176.0;
+/// Asks a fold to open, come into view, and glow once.
+const REVEAL: &str = "settings-fold-reveal";
+const GLOW: f64 = 1.6;
+
+/// What a fold's head reads as.
+#[derive(Clone, Copy, Debug)]
+pub enum Head<'a> {
+    /// The title row turns the fold, with a count pill, and a "?" when
+    /// `help` is given.
+    Title {
+        count: Option<usize>,
+        help: &'a [(&'a str, &'a str)],
+    },
+    /// An independent row: the title over `detail`, its own chevron.
+    Row { detail: &'a str },
+}
 
 /// How open a fold is: as last clicked, and its eased share, 0 to 1.
 #[derive(Clone, Copy, Debug)]
@@ -18,9 +41,26 @@ pub struct Fold {
     pub how: f32,
 }
 
-/// Whether the fold `id` is open.
-pub fn is_open(ui: &Ui, id: Id) -> bool {
-    ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
+/// A fold's shut line: `names` in order, and what a click on it says.
+#[derive(Clone, Copy, Debug)]
+pub struct Shut<'a> {
+    pub label: &'a str,
+    pub names: &'a [String],
+}
+
+/// Whether the fold `id` is open, or `start_open` until it is first turned.
+pub fn is_open(ctx: &Context, id: Id, start_open: bool) -> bool {
+    ctx.data_mut(|d| d.get_persisted::<bool>(id))
+        .unwrap_or(start_open)
+}
+
+fn set(ctx: &Context, id: Id, open: bool) {
+    ctx.data_mut(|d| d.insert_persisted(id, open));
+}
+
+/// Asks the fold `id` to open, come into view, and glow once.
+pub fn reveal(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(Id::new(REVEAL), id));
 }
 
 /// Paints a `12pt` right chevron rotated toward `90°` by `how`.
@@ -31,29 +71,58 @@ pub fn paint_chevron_turn(ui: &mut Ui, center: Pos2, how: f32, tint: Color32) {
     icon.rotate(turn, Vec2::splat(0.5)).paint_at(ui, chevron);
 }
 
-/// The fold's title row, with a count pill when given; a click turns it.
-pub fn title(ui: &mut Ui, id: Id, name: &str, count: Option<usize>) -> Fold {
+/// A small count pill whose right edge is `right`, centred on `y`.
+pub fn pill(ui: &Ui, count: usize, right: f32, y: f32) {
+    shared::count_pill(ui, count, right, y);
+}
+
+/// The fold `id`'s head, drawn; a click on it turns the fold. `start_open`
+/// is its state until it is first turned.
+pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fold {
     let t = Tokens::get(ui.ctx());
-    let mut open = is_open(ui, id);
-    let size = vec2(ui.available_width(), TITLE_H);
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let mut open = is_open(ui.ctx(), id, start_open);
+    let now = ui.input(|i| i.time);
+    let asked = Id::new(REVEAL);
+    let revealed = ui.data(|d| d.get_temp::<Id>(asked)) == Some(id);
+    if revealed {
+        open = true;
+        set(ui.ctx(), id, true);
+        ui.data_mut(|d| {
+            d.remove::<Id>(asked);
+            d.insert_temp(id.with("glow"), now);
+        });
+    }
+    let (rect, r) = match head {
+        Head::Title { .. } => {
+            ui.add_space(12.0);
+            let (rect, _) = ui.allocate_exact_size(
+                vec2(ui.available_width(), TITLE_H),
+                Sense::hover(),
+            );
+            let r = ui.interact(rect, id.with("title"), Sense::click());
+            (rect, r)
+        }
+        Head::Row { .. } => ui.allocate_exact_size(
+            vec2(ui.available_width(), ROW_HEAD_H),
+            Sense::click(),
+        ),
+    };
+    if revealed {
+        r.scroll_to_me(None);
+    }
     if r.clicked() {
         open = !open;
-        ui.data_mut(|d| d.insert_temp(id, open));
+        set(ui.ctx(), id, open);
     }
-    let kind = egui::WidgetType::CollapsingHeader;
+    let kind = match head {
+        Head::Title { .. } => egui::WidgetType::CollapsingHeader,
+        Head::Row { .. } => egui::WidgetType::Button,
+    };
     r.widget_info(|| egui::WidgetInfo::selected(kind, true, open, name));
     let hot = r.hovered();
-    let painter = ui.painter();
     if hot {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        painter.rect_filled(rect, t.radius, t.hover);
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let y = rect.center().y;
-    let ink = if hot { t.ink } else { t.muted };
-    let font = theme::medium(t.text_small);
-    let left = egui::Align2::LEFT_CENTER;
-    painter.text(pos2(rect.left() + 10.0, y), left, name, font, ink);
     let how = engine::follow_bool_with(
         ui.ctx(),
         id,
@@ -61,16 +130,94 @@ pub fn title(ui: &mut Ui, id: Id, name: &str, count: Option<usize>) -> Fold {
         ui.ctx().global_style().animation_time,
         Ease::Out,
     );
-    paint_chevron_turn(ui, pos2(rect.right() - 14.0, y), how, ink);
-    if let Some(count) = count {
-        pill(ui, count, rect.right() - 26.0, y);
+    match head {
+        Head::Title { count, help } => {
+            let ink = if hot { t.ink } else { t.muted };
+            let y = rect.center().y;
+            let font = theme::medium(t.text_small);
+            let galley = ui.painter().layout_no_wrap(name.to_owned(), font, ink);
+            let words = galley.size().x;
+            ui.painter()
+                .galley(pos2(rect.left(), y - galley.size().y / 2.0), galley, ink);
+            if !help.is_empty() {
+                let dot = Rect::from_min_size(
+                    pos2(rect.left() + words + 6.0, y - 8.0),
+                    Vec2::splat(16.0),
+                );
+                ui.scope_builder(UiBuilder::new().max_rect(dot), |ui| {
+                    crate::help_dot::show(ui, name, help);
+                });
+            }
+            paint_chevron_turn(ui, pos2(rect.right() - 12.0, y), how, ink);
+            if let Some(count) = count {
+                pill(ui, count, rect.right() - 24.0, y);
+            }
+            ui.add_space(6.0);
+        }
+        Head::Row { detail } => {
+            glow(ui, id, rect, now);
+            let mid = rect.center().y;
+            let ink = if hot { t.accent } else { t.ink };
+            let text = Rect::from_min_max(rect.min, pos2(rect.right() - 26.0, rect.bottom()));
+            let painter = ui.painter().with_clip_rect(text);
+            let font = egui::FontId::proportional(t.text);
+            let top = pos2(rect.left(), mid - 9.0);
+            painter.text(top, egui::Align2::LEFT_CENTER, name, font, ink);
+            let small = egui::FontId::proportional(t.text_small);
+            let below = pos2(rect.left(), mid + 9.0);
+            painter.text(below, egui::Align2::LEFT_CENTER, detail, small, t.muted);
+            paint_chevron_turn(ui, pos2(rect.right() - 12.0, mid), how, t.muted);
+        }
     }
     Fold { open, how }
 }
 
-/// A small count pill whose right edge is `right`, centred on `y`.
-pub fn pill(ui: &Ui, count: usize, right: f32, y: f32) {
-    shared::count_pill(ui, count, right, y);
+/// The fold's body: `whole` while open, and between shut and open the two
+/// cross-fade as it grows. With `shut`, the shut line names the body.
+pub fn body(ui: &mut Ui, id: Id, fold: Fold, shut: Option<Shut>, whole: impl FnOnce(&mut Ui)) {
+    let shut_h = match shut {
+        Some(_) => SHUT_H,
+        None => 0.0,
+    };
+    let mut opened = false;
+    crossfade_body(
+        ui,
+        id.with("tall"),
+        fold.how,
+        (shut_h, FALLBACK_H),
+        whole,
+        |ui, line| {
+            if let Some(shut) = shut {
+                opened = summary(ui, line, id, shut);
+            }
+        },
+    );
+    if opened {
+        set(ui.ctx(), id, true);
+    }
+}
+
+/// The shut line: its names in order; true when clicked, to open the fold.
+fn summary(ui: &mut Ui, rect: Rect, id: Id, shut: Shut) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let r = ui.interact(rect, id.with("summary"), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, shut.label));
+    let ink = if r.hovered() { t.ink } else { t.muted };
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let words = match shut.names {
+        [] => "None".to_owned(),
+        names => names.join("  ›  "),
+    };
+    let font = egui::FontId::proportional(t.text);
+    let room = rect.width() - 8.0;
+    let mut job = egui::text::LayoutJob::simple_singleline(words, font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let at = pos2(rect.left() + 4.0, rect.center().y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, ink);
+    r.clicked()
 }
 
 /// Cross-fades an expandable body against a compact `shut` summary line.
@@ -108,6 +255,26 @@ pub fn crossfade_body(
     compact.set_clip_rect(clip);
     compact.multiply_opacity(1.0 - how);
     shut(&mut compact, line);
+}
+
+/// Glow once around a fold's head, fading, for a moment after a reveal.
+pub fn glow(ui: &Ui, id: Id, rect: Rect, now: f64) {
+    let Some(from) = ui.data(|d| d.get_temp::<f64>(id.with("glow"))) else {
+        return;
+    };
+    let age = now - from;
+    if !(0.0..GLOW).contains(&age) {
+        return;
+    }
+    let t = Tokens::get(ui.ctx());
+    let fade = 1.0 - (age / GLOW) as f32;
+    let pulse = 0.6 + 0.4 * (age * std::f64::consts::TAU * 1.25).cos() as f32;
+    let strength = (fade * pulse).clamp(0.0, 1.0);
+    let spot = rect.expand2(vec2(6.0, 0.0));
+    let fill = t.accent_soft.gamma_multiply(strength);
+    let edge = Stroke::new(1.5, t.accent.gamma_multiply(strength));
+    (ui.painter()).rect(spot, t.radius, fill, edge, egui::StrokeKind::Inside);
+    ui.ctx().request_repaint();
 }
 
 /// The fold's rows: kept rows always show; others grow in with the fold.
