@@ -317,19 +317,25 @@ fn the_library_page_opens_a_book_where_it_was_left() {
 }
 
 #[test]
-fn escape_leaves_the_library_only_for_something_to_read() {
+fn escape_never_leaves_the_library_by_itself() {
     let mut h = reader(&[("library", "show")]);
     assert!(h.query_by_label("Your library is empty").is_some());
     h.key_press(egui::Key::Escape);
     h.run();
-    assert!(h.state().library_showing(), "nothing open to go back to");
+    assert!(
+        h.state().library_showing(),
+        "nothing to clear, so nothing happens"
+    );
     open(&mut h, "pdf", "sample:5");
     assert!(!h.state().library_showing(), "an open shows the reader");
     h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
     h.run();
     h.key_press(egui::Key::Escape);
     h.run();
-    assert!(!h.state().library_showing());
+    assert!(
+        h.state().library_showing(),
+        "Escape does not go back to the reader"
+    );
 }
 
 #[test]

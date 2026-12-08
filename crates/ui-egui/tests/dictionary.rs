@@ -248,7 +248,7 @@ fn the_panel_searches_every_pack_as_typed() {
 }
 
 #[test]
-fn the_shortcut_opens_the_page_and_escape_steps_back() {
+fn the_shortcut_opens_the_page_and_escape_only_clears_it() {
     let dir = shelf();
     let mut h = reader(dir.path());
     full_page(&mut h);
@@ -266,7 +266,11 @@ fn the_shortcut_opens_the_page_and_escape_steps_back() {
     assert_eq!(h.state().route(), Route::Dictionary);
     h.key_press(egui::Key::Escape);
     h.run();
-    assert_eq!(h.state().route(), Route::Reader);
+    assert_eq!(
+        h.state().route(),
+        Route::Dictionary,
+        "Escape never goes back by itself"
+    );
 }
 
 #[test]

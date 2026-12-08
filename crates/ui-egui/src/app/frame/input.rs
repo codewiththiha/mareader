@@ -149,7 +149,7 @@ impl MareaderApp {
         let mut free = escape && !modal && !egui::Popup::is_any_open(ctx);
         // The library page lets go of a selection, else goes back to reading.
         if free && route == Route::Library {
-            self.escape_library(commands);
+            self.escape_library();
             free = false;
         }
         if free && route == Route::Space {
@@ -158,16 +158,9 @@ impl MareaderApp {
             }
             free = false;
         }
-        // The dictionary clears its search, else steps back.
+        // The dictionary clears its search. Escape never navigates back by itself.
         if free && route == Route::Dictionary {
-            if !self.ui.dict.page_escape() {
-                let back = if self.session.can_go_back() {
-                    Sent::Engine(Command::NavigateBack)
-                } else {
-                    Sent::Ui(UiCommand::ShowDictionary)
-                };
-                commands.push(back);
-            }
+            self.ui.dict.page_escape();
             free = false;
         }
         // Typing in the floating window: clear, then close.
@@ -218,7 +211,8 @@ impl MareaderApp {
         }
     }
 
-    fn escape_library(&mut self, commands: &mut Commands) {
+    /// The library clears a selection, then its search. Escape never navigates back by itself.
+    fn escape_library(&mut self) {
         if self.session.library().picks().active() {
             let clear = mareader_engine::library::Action::Pick(mareader_library::PickAction::Clear);
             self.send(Command::Library(clear));
@@ -227,10 +221,6 @@ impl MareaderApp {
                 mareader_engine::library::SearchAction::Clear,
             );
             self.send(Command::Library(clear));
-        } else if self.session.can_go_back() {
-            commands.push(Sent::Engine(Command::NavigateBack));
-        } else {
-            commands.push(Sent::Ui(UiCommand::ShowLibrary));
         }
     }
 

@@ -194,7 +194,10 @@ fn escape_peels_the_list_the_text_the_focus_then_the_page() {
     assert_eq!(text(&h), "");
     assert!(h.state().library_showing());
     escape(&mut h);
-    assert!(!h.state().library_showing());
+    assert!(
+        h.state().library_showing(),
+        "with nothing left to clear, Escape does nothing"
+    );
 }
 
 #[test]
