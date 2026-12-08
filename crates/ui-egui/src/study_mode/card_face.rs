@@ -136,13 +136,13 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
     y += 1.0;
     let chips = chips(painter, t, faces, width, notes);
     if chips.height > 0.0 {
-        y += 10.0;
+        y += 12.0;
         chips.placed((0.0, y), &mut out);
         y += chips.height;
     }
     let quote = quote(painter, t, &faces.usage, (width, notes));
     if quote.height > 0.0 {
-        y += 10.0;
+        y += 14.0;
         quote.placed((0.0, y), &mut out);
         y += quote.height;
     }
@@ -316,14 +316,21 @@ impl Cards {
             return None;
         };
         let over = total - area.height();
-        let (x, hero_y) = match over > 0.0 {
-            true => (area.left(), area.top() - scroll.clamp(0.0, over)),
-            false => (area.left(), area.top() + (area.height() - total) / 2.0),
+        let (hero_y, notes_y) = match over > 0.0 {
+            true => {
+                let top = area.top() - scroll.clamp(0.0, over);
+                (top, top + back.hero.height + gap)
+            }
+            // The meaning centres in the air the notes leave at the foot.
+            false => (
+                area.top() + (area.height() - total) / 2.0,
+                area.bottom() - back.notes.height,
+            ),
         };
-        let notes_at = hero_y + back.hero.height + gap;
+        let x = area.left();
         let mut text = Vec::new();
         back.hero.placed((x, hero_y), &mut text);
-        back.notes.placed((x, notes_at), &mut text);
+        back.notes.placed((x, notes_y), &mut text);
         if over <= 0.0 {
             out.extend(text);
             return None;
