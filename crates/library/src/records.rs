@@ -224,10 +224,10 @@ fn changes(library: &Library, dirty: &Dirty) -> Changes {
     out
 }
 
-/// A library from its rows, and how many rows couldn't be read.
-pub(crate) fn assemble(rows: Vec<Row>, clock: Clock) -> (Parts, usize) {
+/// A library from its rows, and one line per row that couldn't be read.
+pub(crate) fn assemble(rows: Vec<Row>, clock: Clock) -> (Parts, Vec<String>) {
     let mut parts = Parts::new(clock);
-    let mut skipped = 0;
+    let mut unread = Vec::new();
     let mut locations: HashMap<String, Vec<Location>> = HashMap::new();
     let mut states: HashMap<String, State> = HashMap::new();
     for row in rows {
@@ -272,7 +272,9 @@ pub(crate) fn assemble(rows: Vec<Row>, clock: Clock) -> (Parts, usize) {
                 parts.sightings.insert(s.id, s);
             }),
         };
-        skipped += usize::from(read.is_none());
+        if let Err(why) = read {
+            unread.push(format!("{} {}: {why}", row.kind.name(), row.id));
+        }
     }
     for book in parts.books.values_mut() {
         let id = book.id.to_string();
@@ -283,9 +285,9 @@ pub(crate) fn assemble(rows: Vec<Row>, clock: Clock) -> (Parts, usize) {
             parts.states.insert(book.id, state);
         }
     }
-    (parts, skipped)
+    (parts, unread)
 }
 
-fn parse<T: DeserializeOwned>(row: &Row) -> Option<T> {
-    serde_json::from_str(&row.body).ok()
+fn parse<T: DeserializeOwned>(row: &Row) -> Result<T, serde_json::Error> {
+    serde_json::from_str(&row.body)
 }

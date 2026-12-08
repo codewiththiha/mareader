@@ -61,6 +61,8 @@ pub struct Loaded {
     pub library: Library,
     /// Problems worth telling the reader, in their words.
     pub notes: Vec<String>,
+    /// One line per saved record the load couldn't read: its kind, id and why.
+    pub unread: Vec<String>,
     /// False when a newer Mareader wrote the files: they stay as they are.
     pub writable: bool,
     /// The open file saves go to; None when nothing may be written.
@@ -122,16 +124,21 @@ impl Folder {
         let Some(store) = self.open_store(&mut notes) else {
             return fresh(device, notes, false);
         };
-        let (mut library, store) = match legacy {
-            Some(parts) => self.migrate(parts, store, &mut notes),
+        let (mut library, store, unread) = match legacy {
+            Some(parts) => {
+                let (library, store) = self.migrate(parts, store, &mut notes);
+                (library, store, Vec::new())
+            }
             None => match read(&store, device) {
-                Ok((parts, skipped)) => {
-                    if skipped > 0 {
-                        let note =
-                            format!("{skipped} saved records couldn't be read; they're kept.");
+                Ok((parts, unread)) => {
+                    if !unread.is_empty() {
+                        let note = format!(
+                            "{} saved records couldn't be read; they're kept.",
+                            unread.len()
+                        );
                         notes.push(note);
                     }
-                    (Library::from_parts(parts), Some(store))
+                    (Library::from_parts(parts), Some(store), unread)
                 }
                 Err(e) => {
                     notes.push(format!("Couldn't read the library: {e}"));
@@ -154,6 +161,7 @@ impl Folder {
         Loaded {
             library,
             notes,
+            unread,
             writable: store.is_some(),
             store,
         }
@@ -311,13 +319,14 @@ fn fresh(device: DeviceId, notes: Vec<String>, writable: bool) -> Loaded {
     Loaded {
         library: Library::new(device),
         notes,
+        unread: Vec::new(),
         writable,
         store: None,
     }
 }
 
-/// The store's rows as a library, and how many couldn't be read.
-fn read(store: &Store, device: DeviceId) -> Result<(Parts, usize), String> {
+/// The store's rows as a library, and what couldn't be read.
+fn read(store: &Store, device: DeviceId) -> Result<(Parts, Vec<String>), String> {
     let rows = store.rows()?;
     let clock = store.meta("clock")?;
     let clock = clock.and_then(|c| serde_json::from_str(&c).ok());

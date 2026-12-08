@@ -30,6 +30,8 @@ pub struct ControlArgs {
     pub mock_update: Option<MockUpdateArgs>,
     /// Unlocks the Debug animation tab; only debug builds honour it.
     pub debug_animation: bool,
+    /// Logs each saved record a library load couldn't read, and why.
+    pub debug_library: bool,
 }
 
 impl Default for ControlArgs {
@@ -42,6 +44,7 @@ impl Default for ControlArgs {
             wait_frames: 10,
             mock_update: None,
             debug_animation: false,
+            debug_library: false,
         }
     }
 }
@@ -93,6 +96,8 @@ where
                 .map_err(|_| format!("invalid --wait-frames {raw:?}"))?;
         } else if text == "--debug-animation" {
             cfg.debug_animation = true;
+        } else if text == "--debug-library" {
+            cfg.debug_library = true;
         } else if mock_update::parse_flag(&mut cfg.mock_update, text, &mut iter)? {
             continue;
         } else {
@@ -401,6 +406,14 @@ mod tests {
         assert_eq!(mock.platform, Some(UpdatePlatform::Mac));
         assert_eq!(mock.mode, Some(MockMode::Notify));
         assert_eq!(mock.file, Some(PathBuf::from("/tmp/notes.md")));
+    }
+
+    #[test]
+    fn parse_args_reads_the_library_load_log_flag() {
+        let raw = ["--debug-library"].into_iter().map(OsString::from);
+        let (cfg, files) = parse_args(raw).expect("valid args");
+        assert!(cfg.debug_library, "the flag is read");
+        assert!(files.is_empty());
     }
 
     #[test]

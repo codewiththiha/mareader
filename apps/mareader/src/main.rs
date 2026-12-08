@@ -138,6 +138,9 @@ fn main() -> eframe::Result {
     if control_cfg.debug_animation {
         mareader_ui_egui::shared::popup_tuning::unlock();
     }
+    if control_cfg.debug_library {
+        mareader_engine::library::set_load_detail(true);
+    }
     let oneshot = match build_oneshot(&control_cfg) {
         Ok(shot) => shot,
         Err(why) => {

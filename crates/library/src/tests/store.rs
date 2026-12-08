@@ -258,3 +258,27 @@ fn erased_words_leave_the_files_while_the_store_stays_open() {
         assert!(!on_disk(secret), "{secret} is still on disk");
     }
 }
+
+#[test]
+fn a_broken_record_is_named_with_its_kind_and_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = Folder::new(dir.path());
+    let mut lib = Library::new(DEVICE);
+    lib.record_open(opened("/a.pdf", 1, Format::Pdf, None), 1_000);
+    save(&folder, &mut lib);
+    let conn = sql(dir.path());
+    conn.execute(
+        "INSERT INTO records(kind, id, body, seq) VALUES(?1, ?2, ?3, 1)",
+        ["book", "broken", "{ nope"],
+    )
+    .unwrap();
+    drop(conn);
+
+    let loaded = folder.load(DEVICE);
+    assert_eq!(loaded.unread.len(), 1, "{:?}", loaded.unread);
+    assert!(
+        loaded.unread[0].starts_with("book broken: "),
+        "{:?}",
+        loaded.unread
+    );
+}

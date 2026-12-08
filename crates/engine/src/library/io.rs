@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
@@ -214,11 +215,28 @@ impl Drop for Io {
     }
 }
 
+/// Set by `--debug-library`: a load logs each saved record it couldn't read.
+static LOAD_DETAIL: AtomicBool = AtomicBool::new(false);
+
+/// Turns the load's detail log on or off (`--debug-library`).
+pub fn set_load_detail(on: bool) {
+    LOAD_DETAIL.store(on, Ordering::Relaxed);
+}
+
 /// Does `job`, telling `post` how it goes and how it ended.
 fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
     let news = match job {
         Job::Load(folder, device) => {
             let mut loaded = folder.load(device);
+            if LOAD_DETAIL.load(Ordering::Relaxed) {
+                eprintln!(
+                    "[debug-library] {} saved records couldn't be read",
+                    loaded.unread.len()
+                );
+                for line in &loaded.unread {
+                    eprintln!("[debug-library]   {line}");
+                }
+            }
             *store = loaded.store.take();
             Some(News::Loaded(Box::new(loaded)))
         }

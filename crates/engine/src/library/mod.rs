@@ -29,7 +29,9 @@ mod shelving;
 mod state;
 pub use find::{file_name, folder_name};
 pub use folders::{Folders, Going, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
-pub use io::{Copies, CopyIn, Files, Io, Job, Measured, News, Probe, Tag, Walk, Walked};
+pub use io::{
+    Copies, CopyIn, Files, Io, Job, Measured, News, Probe, Tag, Walk, Walked, set_load_detail,
+};
 pub use moving::listed;
 pub use organizing::{
     Ask, Bound, Heard, Loose, Organizer, Paused, Proposal, Spot, Standing, apply, natural,
