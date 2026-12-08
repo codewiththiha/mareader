@@ -164,7 +164,8 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
         if text.is_empty() {
             continue;
         }
-        let galley = laid(painter, text, (font.clone(), color, false), f32::INFINITY);
+        let room = (width - 18.0).max(40.0);
+        let galley = laid(painter, text, (font.clone(), color, false), room);
         let size = galley.rect.size() + vec2(18.0, 9.0);
         if x > 0.0 && x + size.x > width {
             (x, y) = (0.0, y + high + 6.0);

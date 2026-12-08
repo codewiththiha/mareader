@@ -103,6 +103,15 @@ impl Pose {
     }
 }
 
+/// What a click at `at` does: say the word on the speaker, else turn.
+fn clicked(say: Option<Rect>, at: Option<Pos2>) -> Gesture {
+    let on_say = say.zip(at).is_some_and(|(rect, at)| rect.contains(at));
+    match on_say {
+        true => Gesture::Say,
+        false => Gesture::Turn,
+    }
+}
+
 /// Where a drag past an end stops following the pointer.
 pub fn band(dx: f32, at: usize, count: usize) -> f32 {
     let open = if dx < 0.0 { at + 1 < count } else { at > 0 };
@@ -280,13 +289,7 @@ impl State {
             }
         }
         if resp.clicked() {
-            let on_say = say
-                .zip(resp.interact_pointer_pos())
-                .is_some_and(|(rect, at)| rect.contains(at));
-            gesture = Some(match on_say {
-                true => Gesture::Say,
-                false => Gesture::Turn,
-            });
+            gesture = Some(clicked(say, resp.interact_pointer_pos()));
         }
         if !resp.dragged_primary() && !matches!(gesture, Some(Gesture::Step(_))) {
             self.dx = spring(self.dx, dt, moving);
@@ -480,9 +483,9 @@ impl Cards {
 mod tests {
     use std::f32::consts::PI;
 
-    use egui::{pos2, vec2};
+    use egui::{Rect, pos2, vec2};
 
-    use super::{Faces, Pose, TURN_HINT, band, settle, taught};
+    use super::{Faces, Gesture, Pose, TURN_HINT, band, clicked, settle, taught};
 
     fn pose(angle: f32) -> Pose {
         Pose {
@@ -543,6 +546,15 @@ mod tests {
         };
         assert_eq!(faces.label(false), format!("gaunt, {TURN_HINT}"));
         assert_eq!(faces.label(true), "very thin · adjective");
+    }
+
+    #[test]
+    fn a_click_on_the_speaker_says_the_word_instead_of_turning() {
+        let speaker = Rect::from_min_size(pos2(40.0, 40.0), vec2(24.0, 24.0));
+        assert_eq!(clicked(Some(speaker), Some(pos2(50.0, 50.0))), Gesture::Say);
+        assert_eq!(clicked(Some(speaker), Some(pos2(90.0, 50.0))), Gesture::Turn);
+        assert_eq!(clicked(None, Some(pos2(50.0, 50.0))), Gesture::Turn);
+        assert_eq!(clicked(Some(speaker), None), Gesture::Turn);
     }
 
     #[test]
