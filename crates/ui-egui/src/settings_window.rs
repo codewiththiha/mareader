@@ -707,19 +707,14 @@ const LIBRARY_CLICKS: [(LibraryClick, &str, &str); 3] = [
     ),
 ];
 
-/// The Back and Forward choices, in the tab's order.
-const HISTORY_REACH: [(HistoryReach, &str, &str); 2] = [
-    (
-        HistoryReach::RoutesAndBooks,
-        "Routes and books",
-        "Back and forward also reopen the books that were open.",
-    ),
-    (
-        HistoryReach::Routes,
-        "Routes only",
-        "Back and forward move between Library, Dictionary and Space and skip books.",
-    ),
+/// The History steps switcher's choices, in the tab's order.
+const HISTORY_REACH: [(HistoryReach, &str); 2] = [
+    (HistoryReach::RoutesAndBooks, "Routes and books"),
+    (HistoryReach::Routes, "Routes only"),
 ];
+
+/// Height of the History steps switcher, to sit in a settings row.
+const HISTORY_H: f32 = 28.0;
 
 fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
     let w = &mut s.workspace;
@@ -752,14 +747,20 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
     });
     section(ui, "Back and forward");
     group(ui, |ui| {
-        for (i, (choice, title, detail)) in HISTORY_REACH.into_iter().enumerate() {
-            if i > 0 {
-                divider(ui);
-            }
-            if choice_row(ui, title, detail, w.history_reach == choice) {
-                w.history_reach = choice;
-            }
-        }
+        let hint = "Routes only: Back and forward move between Library, Dictionary and Space";
+        row(ui, "History steps", hint, |ui| {
+            let mut reach = w.history_reach;
+            let all = HISTORY_REACH.map(|(choice, _)| choice);
+            let wide = crate::shared::segments_width(ui, &HISTORY_REACH.map(|(_, name)| name));
+            let name = |c: HistoryReach| {
+                let found = HISTORY_REACH.iter().find(|(choice, _)| *choice == c);
+                (None, found.map_or("", |(_, name)| *name))
+            };
+            ui.allocate_ui(vec2(wide, HISTORY_H), |ui| {
+                crate::shared::segments_of(ui, HISTORY_H, &mut reach, &all, 2, name);
+            });
+            w.history_reach = reach;
+        });
     });
     section(ui, "Floating windows at the edge");
     group(ui, |ui| {
