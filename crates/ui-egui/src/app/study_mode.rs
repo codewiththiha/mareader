@@ -19,19 +19,19 @@ impl MareaderApp {
     pub(super) fn show_study_mode(&mut self, ctx: &Context, out: &mut Commands) {
         let panes = self.tree().panes();
         self.ui.page_ai.study = Look::of(&self.session, &panes);
-        let state = self.session.study_mode();
-        let studying: Vec<PaneId> = panes.into_iter().filter(|&p| state.on(p)).collect();
-        self.ui.study_mode.begin(&studying);
         let now = ctx.input(|i| i.time);
-        let active = self.active();
-        let lock = self.session.settings().study.mode.lock;
-        let marks = self.ui.study_mode.marks(&self.session, active);
-        self.ui.thumbs.set_study(marks);
         let sounds = self.card_sounds(now);
         let heard = Heard {
             saying: self.session.read_aloud().saying(),
             sounds: &sounds,
         };
+        let state = self.session.study_mode();
+        let studying: Vec<PaneId> = panes.into_iter().filter(|&p| state.on(p)).collect();
+        self.ui.study_mode.begin(&studying);
+        let active = self.active();
+        let lock = self.session.settings().study.mode.lock;
+        let marks = self.ui.study_mode.marks(&self.session, active);
+        self.ui.thumbs.set_study(marks);
         let docs = self.ui.documents.as_view(self.session.documents());
         for &(id, rect) in &self.ui.pane_rects {
             let (Some(run), Some(reading)) = (state.run(id), docs.reading(id)) else {

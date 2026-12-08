@@ -23,10 +23,16 @@
 - **The deck:** flash cards centred in the pane, both ways. Small blocks
   sit in its top corners: the pages as bare numbers (*1 – 2*) on the left;
   the time left, when the deck has a limit, and a shuffle that only
-  reorders what is shown on the right. A card's front holds the word
-  alone, its band in the top right corner; nothing from the book's
-  sentence, which would give it away. Its back gives the meaning and the
-  word class, and an AI card adds its synonyms and an example of its own.
+  reorders what is shown on the right. A card's front holds the word,
+  its band in the top right corner, and under it how the word sounds in
+  the notation and accent Settings › Study › Pronunciation picks, with a
+  speaker beside it that says the word (and stops it) without turning the
+  card; nothing from the book's sentence, which would give it away. Its
+  back is a column, not one centred block: the meaning sets from the left,
+  a short rule divides it from the word class and an AI card's synonyms as
+  small pills, and the sentence the word was read in closes it as a soft
+  quote. A short back centres its meaning over notes pinned to the foot; a
+  long one shrinks by steps first, then scrolls.
   *Click to turn, drag to move on* shows on hover until the reader first
   turns, swipes or steps a card, and never again (a flag kept with the
   window's memory).

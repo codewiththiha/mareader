@@ -444,7 +444,7 @@ mod tests {
 
     fn cards(width: f32) -> Cards {
         let ctx = egui::Context::default();
-        ctx.run(RawInput::default(), |_| {});
+        ctx.run_ui(RawInput::default(), |_| {});
         let at = Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 300.0));
         Cards {
             painter: egui::Painter::new(ctx.clone(), LayerId::background(), at),
