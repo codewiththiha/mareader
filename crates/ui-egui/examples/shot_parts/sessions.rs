@@ -9,7 +9,8 @@ use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 use mareader_workspace::SplitAxis;
 
-pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> {
+/// Writes the four sample books and returns their paths, in book order 1 to 4.
+fn write_books() -> Result<Vec<PathBuf>, String> {
     let dir = std::env::temp_dir().join(format!("mareader-shot-sessions-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 
@@ -20,10 +21,68 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String>
         Ok(path.canonicalize().unwrap_or(path))
     };
 
-    let p1 = write("principia.pdf", 24, "Principia Mathematica")?;
-    let p2 = write("optics.pdf", 18, "Treatise on Light")?;
-    let p3 = write("notes.pdf", 14, "Field Notebook")?;
-    let p4 = write("essays.pdf", 16, "Selected Letters")?;
+    Ok(vec![
+        write("principia.pdf", 24, "Principia Mathematica")?,
+        write("optics.pdf", 18, "Treatise on Light")?,
+        write("notes.pdf", 14, "Field Notebook")?,
+        write("essays.pdf", 16, "Selected Letters")?,
+    ])
+}
+
+/// Builds a reader workspace from `plan` and shows it in Library as a recent session.
+///
+/// Tokens are joined by `_`: `oN` opens book N in the active pane, `h` and `v`
+/// split the active pane side by side or stacked, and `fN` focuses pane N.
+pub(super) fn seed_plan(harness: &mut Harness<'_, MareaderApp>, plan: &str) -> Result<(), String> {
+    let books = write_books()?;
+    for token in plan.split('_') {
+        let (head, rest) = token.split_at(token.len().min(1));
+        match (head, rest) {
+            ("o", n) => {
+                let index: usize = n.parse().map_err(|_| format!("bad book in {token}"))?;
+                let path = index
+                    .checked_sub(1)
+                    .and_then(|at| books.get(at))
+                    .ok_or_else(|| format!("no book {index}"))?
+                    .clone();
+                let mut request = OpenRequest::path(path);
+                request.page = index + 2;
+                harness
+                    .state_mut()
+                    .queue(Sent::Engine(Command::Open(request)));
+                harness.run_steps(12);
+            }
+            ("h", "") => {
+                harness
+                    .state_mut()
+                    .queue(Sent::Engine(Command::Split(SplitAxis::Horizontal)));
+                harness.run_steps(4);
+            }
+            ("v", "") => {
+                harness
+                    .state_mut()
+                    .queue(Sent::Engine(Command::Split(SplitAxis::Vertical)));
+                harness.run_steps(4);
+            }
+            ("f", n) => {
+                harness.state_mut().set_option("focus", n)?;
+                harness.run_steps(4);
+            }
+            _ => return Err(format!("unknown plan token {token}")),
+        }
+    }
+    harness.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    harness.run_steps(10);
+    harness.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
+    harness.run_steps(2);
+    Ok(())
+}
+
+pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> {
+    let books = write_books()?;
+    let [p1, p2, p3, p4]: [PathBuf; 4] = books
+        .try_into()
+        .map_err(|_| "expected four sample books".to_owned())?;
 
     // Build a 3-pane research session first.
     let mut r1 = OpenRequest::path(p1);
