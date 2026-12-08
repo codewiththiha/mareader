@@ -149,14 +149,12 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
     }
 }
 
-/// Small pills: the word's kind, then its kin, wrapped to `width`.
+/// Small pills for the word's kin, wrapped to `width`.
 fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
     let size = (t.text_small + notes).max(10.0);
     let font = theme::medium(size);
-    let all = [
-        (faces.class.as_str(), t.muted),
-        (faces.synonyms.as_str(), t.ink),
-    ];
+    let kin = faces.synonyms.trim_start_matches("Like: ");
+    let all = [(kin, t.ink)];
     if all.iter().all(|(text, _)| text.is_empty()) {
         return Piece::default();
     }
@@ -200,17 +198,10 @@ fn quote(painter: &Painter, t: &Tokens, usage: &str, (width, notes): (f32, f32))
     }
     let size = (t.text_small + notes).max(10.0);
     let font = FontId::proportional(size);
-    let room = (width - 24.0).max(40.0);
-    let galley = laid(painter, usage, (font, t.muted, true), room);
-    let height = galley.rect.height() + 14.0;
-    let panel = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
-    let bar = Rect::from_min_size(Pos2::ZERO, vec2(2.0, height));
+    let galley = laid(painter, usage, (font, t.muted, true), width);
+    let height = galley.rect.height();
     Piece {
-        shapes: vec![
-            Shape::rect_filled(panel, 6.0, t.card),
-            Shape::rect_filled(bar, 1.0, t.accent.gamma_multiply(0.55)),
-            Shape::galley(pos2(12.0, 7.0), galley, t.muted),
-        ],
+        shapes: vec![Shape::galley(Pos2::ZERO, galley, t.muted)],
         width,
         height,
     }
@@ -286,13 +277,13 @@ impl Cards {
         let top = -((word.rect.height() + below) / 2.0);
         out.push(centred(pos2(0.0, top), word.clone(), t.ink));
         let Some((piece, chip)) = sound else {
-            self.pills(faces, out);
+            self.pills(faces, out, false);
             return;
         };
         let at = (-piece.width / 2.0, top + word.rect.height() + SOUND_GAP);
         piece.placed(at, out);
         self.say.set(Some(chip.translate(vec2(at.0, at.1))));
-        self.pills(faces, out);
+        self.pills(faces, out, false);
     }
 
     /// The back; one too long for the card even at the smallest step
@@ -316,7 +307,7 @@ impl Cards {
                 break;
             }
         }
-        self.pills(faces, out);
+        self.pills(faces, out, true);
         let (back, gap, total) = chosen?;
         let over = total - area.height();
         let (hero_y, notes_y) = match over > 0.0 {
@@ -359,32 +350,44 @@ impl Cards {
         )
     }
 
-    /// The band top right; the time left top left, which card it is between
-    /// while there is room for it.
-    fn pills(&self, faces: &Faces, out: &mut Vec<Shape>) {
+    /// The band top right with the word's kind beside it on the back; the
+    /// time left top left, which card it is between while there is room.
+    fn pills(&self, faces: &Faces, out: &mut Vec<Shape>, kind: bool) {
         let r = self.local();
         let (inset, _) = margins(r.width());
         let t = &self.t;
         let font = theme::medium(t.text_small);
-        let right = r.right_top() + vec2(-inset, inset);
-        let left = r.left_top() + vec2(inset, inset);
-        let corners = [
-            (&faces.badge, t.accent, right, true),
-            (&faces.clock, t.ink, left, false),
-        ];
         let mut taken = 2.0 * inset;
-        for (text, color, corner, on_right) in corners {
+        let mut x = r.right() - inset;
+        let named = match kind {
+            true => faces.class.as_str(),
+            false => "",
+        };
+        let right = [(&faces.badge, t.accent), (&named, t.muted)];
+        for (text, color) in right {
             if text.is_empty() {
                 continue;
             }
             let galley = self.text(text, font.clone(), color, f32::INFINITY);
             let pill = galley.rect.size() + vec2(14.0, 6.0);
-            taken += pill.x;
-            let x = corner.x - if on_right { pill.x } else { 0.0 };
-            let rect = Rect::from_min_size(pos2(x, corner.y), pill);
+            x -= pill.x;
+            taken += pill.x + 6.0;
+            let rect = Rect::from_min_size(pos2(x, r.top() + inset), pill);
             out.push(Shape::rect_filled(rect, pill.y / 2.0, t.track));
             let at = pos2(rect.center().x, rect.top() + 3.0);
             out.push(centred(at, galley, color));
+            x -= 6.0;
+        }
+        let clock = &faces.clock;
+        if !clock.is_empty() {
+            let galley = self.text(clock, font.clone(), t.ink, f32::INFINITY);
+            let pill = galley.rect.size() + vec2(14.0, 6.0);
+            taken += pill.x;
+            let at = r.left_top() + vec2(inset, inset);
+            let rect = Rect::from_min_size(at, pill);
+            out.push(Shape::rect_filled(rect, pill.y / 2.0, t.track));
+            let at = pos2(rect.center().x, rect.top() + 3.0);
+            out.push(centred(at, galley, t.ink));
         }
         if faces.count.is_empty() {
             return;
