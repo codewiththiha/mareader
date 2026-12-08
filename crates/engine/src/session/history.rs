@@ -84,30 +84,6 @@ impl Session {
         }
     }
 
-    /// Keeps each pane whose new document is still opening on the document it showed
-    /// before, so a session recorded meanwhile does not show that pane as empty.
-    fn keep_loading_panes(&self, mut reader: ReaderSession) -> ReaderSession {
-        let Some(held) = &self.held_reader else {
-            return reader;
-        };
-        let mut panes = Vec::with_capacity(reader.tree.len());
-        for pane in reader.tree.panes() {
-            let kept = reader.panes.iter().find(|slot| slot.pane == pane);
-            let loading = self.documents.slot(pane).is_some();
-            match kept {
-                Some(slot) => panes.push(slot.clone()),
-                None if loading => {
-                    if let Some(old) = held.panes.iter().find(|slot| slot.pane == pane) {
-                        panes.push(old.clone());
-                    }
-                }
-                None => {}
-            }
-        }
-        reader.panes = panes;
-        reader
-    }
-
     /// Captures the live reader workspace using `view_anchor` for each pane.
     pub fn reader_snapshot_with(
         &self,
@@ -201,7 +177,7 @@ impl Session {
 
     /// Records the live reading workspace in `recent_sessions` if non-empty.
     pub(crate) fn record_current_reader_session(&mut self) {
-        let snap = self.keep_loading_panes(self.reader_snapshot());
+        let snap = self.reader_snapshot();
         if !snap.is_empty() {
             self.held_reader = Some(snap.clone());
             if snap.has_persisted_panes() {
@@ -220,7 +196,7 @@ impl Session {
             }
             return;
         }
-        let reader = self.keep_loading_panes(self.reader_snapshot_with(&view_anchor));
+        let reader = self.reader_snapshot_with(&view_anchor);
         if !reader.is_empty() {
             self.held_reader = Some(reader.clone());
             if reader.has_persisted_panes() {

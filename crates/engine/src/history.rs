@@ -52,6 +52,19 @@ impl Default for ReaderSession {
 }
 
 impl ReaderSession {
+    /// Gives each pane of the tree that has no document in this session the
+    /// document `from` shows for it.
+    fn keep_panes_from(&mut self, from: &ReaderSession) {
+        for pane in self.tree.panes() {
+            if self.panes.iter().any(|slot| slot.pane == pane) {
+                continue;
+            }
+            if let Some(slot) = from.panes.iter().find(|slot| slot.pane == pane) {
+                self.panes.push(slot.clone());
+            }
+        }
+    }
+
     /// True when no pane holds a document (persisted or in-memory).
     pub fn is_empty(&self) -> bool {
         self.panes.is_empty() && !self.live_open
@@ -419,9 +432,15 @@ impl RecentSessions {
     }
 
     /// Records `session` at the front, deduplicating matching book sets.
-    pub fn record(&mut self, session: ReaderSession) {
+    ///
+    /// A snapshot taken while the reader is torn down can lack a pane's document.
+    /// A stored session with the same pane tree keeps those panes' documents.
+    pub fn record(&mut self, mut session: ReaderSession) {
         if !session.has_persisted_panes() {
             return;
+        }
+        if let Some(full) = self.items.iter().find(|held| held.tree == session.tree) {
+            session.keep_panes_from(full);
         }
         self.items
             .retain(|existing| !existing.same_books_as(&session));
@@ -623,6 +642,42 @@ mod tests {
 
         recents.forget_books(&[BookId(2)], &[]);
         assert!(recents.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_partial_snapshot_keeps_the_panes_it_lost() -> Result<(), String> {
+        let mut tree = PaneTree::new();
+        let second = tree
+            .split(PaneId(1), SplitAxis::Horizontal, Side::After, AREA)
+            .map_err(|e| format!("{e:?}"))?;
+        let full = ReaderSession {
+            tree,
+            active: second,
+            recent: vec![second, PaneId(1)],
+            panes: vec![
+                PaneSlot {
+                    pane: PaneId(1),
+                    doc: doc("a", 1),
+                    mode: ViewMode::Single,
+                },
+                PaneSlot {
+                    pane: second,
+                    doc: doc("b", 2),
+                    mode: ViewMode::Spread,
+                },
+            ],
+            live_open: false,
+        };
+        let partial = ReaderSession {
+            panes: vec![full.panes[0].clone()],
+            ..full.clone()
+        };
+        let mut recents = RecentSessions::default();
+        recents.record(full);
+        recents.record(partial);
+        assert_eq!(recents.items().len(), 1);
+        assert_eq!(recents.items()[0].panes.len(), 2);
         Ok(())
     }
 
