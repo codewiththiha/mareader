@@ -78,6 +78,14 @@ pub(super) fn show(
             card: vec2(card, height),
             rows,
         };
+        // The Recent block sits under the pinned cards, so it is painted first.
+        for (row, block) in sessions::grid_block(pinned.len(), cols, pitch, fill.card) {
+            if range.contains(&row) {
+                let rect = block.translate(origin.to_vec2());
+                ui.painter()
+                    .add(sessions::block_shape(rect, cx.t.radius_lg, cx.t));
+            }
+        }
         let carry = DragAndDrop::payload::<Carry>(ui.ctx());
         if let Some(carry) = carry.filter(|_| cx.motion.lift.is_some()) {
             carry_over(ui, &fill, &carry, cx);
