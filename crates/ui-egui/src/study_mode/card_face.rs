@@ -269,6 +269,7 @@ fn speaker(t: &Tokens, saying: bool, chip: Rect, out: &mut Vec<Shape>) {
 impl Cards {
     /// The front: the word, the sound under it, and the corner pills.
     pub(super) fn front(&self, faces: &Faces, out: &mut Vec<Shape>) {
+        self.say.set(None);
         let r = self.local();
         let t = &self.t;
         let (_, side) = margins(r.width());
