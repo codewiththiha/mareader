@@ -58,7 +58,6 @@ impl Piece {
             out.push(shape);
         }
     }
-
 }
 
 /// The back's two parts: the meaning, then its notes.
@@ -154,7 +153,10 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
 fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
     let size = (t.text_small + notes).max(10.0);
     let font = theme::medium(size);
-    let all = [(faces.class.as_str(), t.muted), (faces.synonyms.as_str(), t.ink)];
+    let all = [
+        (faces.class.as_str(), t.muted),
+        (faces.synonyms.as_str(), t.ink),
+    ];
     if all.iter().all(|(text, _)| text.is_empty()) {
         return Piece::default();
     }
@@ -406,7 +408,13 @@ fn styled(
     (font_id, color, italics): (FontId, Color32, bool),
     width: f32,
 ) -> Arc<Galley> {
-    laid_as(painter, text, (font_id, color, italics), width, Align::Center)
+    laid_as(
+        painter,
+        text,
+        (font_id, color, italics),
+        width,
+        Align::Center,
+    )
 }
 
 /// `text` laid out from its left edge, `width` at most.

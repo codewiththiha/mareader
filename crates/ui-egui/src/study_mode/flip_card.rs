@@ -552,7 +552,10 @@ mod tests {
     fn a_click_on_the_speaker_says_the_word_instead_of_turning() {
         let speaker = Rect::from_min_size(pos2(40.0, 40.0), vec2(24.0, 24.0));
         assert_eq!(clicked(Some(speaker), Some(pos2(50.0, 50.0))), Gesture::Say);
-        assert_eq!(clicked(Some(speaker), Some(pos2(90.0, 50.0))), Gesture::Turn);
+        assert_eq!(
+            clicked(Some(speaker), Some(pos2(90.0, 50.0))),
+            Gesture::Turn
+        );
         assert_eq!(clicked(None, Some(pos2(50.0, 50.0))), Gesture::Turn);
         assert_eq!(clicked(Some(speaker), None), Gesture::Turn);
     }
