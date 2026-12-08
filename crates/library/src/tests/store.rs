@@ -17,6 +17,43 @@ fn sql(dir: &Path) -> Connection {
 }
 
 #[test]
+fn a_deck_s_leftover_does_not_come_back_from_the_file() {
+    use crate::{LearnedBy, NewWord, WordId, WordStatus};
+    let card = |lemma: &str, by: LearnedBy, status: WordStatus| NewWord {
+        lemma: lemma.into(),
+        pos: Some("noun".into()),
+        band: 5,
+        form: lemma.into(),
+        context: format!("A {lemma} stood there."),
+        meaning: "a beam".into(),
+        by,
+        status,
+        ..NewWord::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let folder = Folder::new(dir.path());
+    let mut lib = Library::new(DEVICE);
+    let book = lib.record_open(opened("/a.pdf", 1, Format::Pdf, None), 1_000);
+    let left = card("lintel", LearnedBy::Proactive, WordStatus::Learning);
+    let asked = card("sconce", LearnedBy::Reactive, WordStatus::Learning);
+    lib.record_word(book, left, 1_100);
+    lib.record_word(book, asked, 1_200);
+    save(&folder, &mut lib);
+
+    // The load drops the deck's card and keeps the one a recall wrote.
+    let mut back = folder.load(DEVICE).library;
+    let deck = WordId::of("lintel", Some("noun"));
+    let said = WordId::of("sconce", Some("noun"));
+    assert!(back.word(deck).is_none(), "the deck's leftover is gone");
+    assert!(back.word(said).is_some(), "the recall stays");
+    save(&folder, &mut back);
+
+    let again = folder.load(DEVICE).library;
+    assert!(again.word(deck).is_none(), "and it stays gone");
+    assert!(again.word(said).is_some());
+}
+
+#[test]
 fn a_save_writes_only_the_rows_that_changed() {
     let dir = tempfile::tempdir().unwrap();
     let folder = Folder::new(dir.path());

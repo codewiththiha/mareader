@@ -153,6 +153,10 @@ impl Folder {
             }
             !newer
         });
+        // Only a writable file keeps a removal.
+        if store.is_some() {
+            library.clean_deck_learning(0);
+        }
         self.adopt_states(&mut library, store.as_mut(), &mut notes);
         // Opening a copy once marked it opened by hand; it's ours again.
         let files = fs::canonicalize(self.store()).unwrap_or_else(|_| self.store());

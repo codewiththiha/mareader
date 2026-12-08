@@ -4,6 +4,8 @@ mod history;
 
 pub use history::{RecallAnswer, RecallHistory, RecallSession};
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -181,6 +183,13 @@ impl Library {
         self.words.get(&id).filter(|w| w.alive.value)
     }
 
+    /// The lemmas memorized in any book, as shading matches them.
+    pub fn memorized(&self) -> impl Iterator<Item = &str> {
+        self.words()
+            .filter(|w| w.status.value == WordStatus::Memorized)
+            .map(|w| w.lemma.as_str())
+    }
+
     /// Whether the reader memorized it, in any book.
     pub fn is_memorized(&self, lemma: &str, pos: Option<&str>) -> bool {
         let word = self.word(WordId::of(lemma, pos));
@@ -301,6 +310,35 @@ impl Library {
         put(&mut seen.first_try, new.first_try, at);
         put(&mut seen.seen, wall_ms, at);
         put(&mut seen.alive, true, at);
+    }
+
+    /// Forgets what a deck saved for cards nobody marked known.
+    ///
+    /// A word only a deck met, still learning, was left by the finish that
+    /// saved every card; its sightings go, and it goes with its last one.
+    pub fn clean_deck_learning(&mut self, wall_ms: u64) -> usize {
+        let mut recalled: BTreeSet<WordId> = BTreeSet::new();
+        let mut met: BTreeMap<WordId, Vec<BookId>> = BTreeMap::new();
+        for seen in self.sightings.values().filter(|s| s.alive.value) {
+            if seen.by.value == LearnedBy::Reactive {
+                recalled.insert(seen.word);
+            }
+            met.entry(seen.word).or_default().push(seen.book.value);
+        }
+        let deck: Vec<WordId> = self
+            .words()
+            .filter(|w| w.status.value == WordStatus::Learning)
+            .map(|w| w.id)
+            .filter(|id| !recalled.contains(id))
+            .collect();
+        let mut cleared = 0;
+        for id in deck {
+            for book in met.get(&id).cloned().unwrap_or_default() {
+                self.remove_word_from_book(book, id, wall_ms);
+            }
+            cleared += usize::from(self.word(id).is_none());
+        }
+        cleared
     }
 
     /// Sets living words' status; how many changed.
@@ -550,6 +588,47 @@ mod tests {
         assert_eq!(left, [WordId::of("lintel", Some("noun"))]);
     }
 
+    /// A word a recall wrote, which keeps its row.
+    fn recalled(lemma: &str, status: WordStatus) -> NewWord {
+        NewWord {
+            by: LearnedBy::Reactive,
+            tries: 2,
+            ..word(lemma, status)
+        }
+    }
+
+    #[test]
+    fn a_deck_leftover_goes_while_a_recall_and_a_marked_card_stay() {
+        let mut lib = Library::new(A);
+        let (one, two) = (book(&mut lib, "/a.epub", 1), book(&mut lib, "/b.epub", 2));
+        lib.record_word(one, word("lintel", WordStatus::Learning), 2_000);
+        lib.record_word(one, word("sconce", WordStatus::Memorized), 2_100);
+        lib.record_word(one, word("gaunt", WordStatus::Learning), 2_200);
+        lib.record_word(two, recalled("gaunt", WordStatus::Learning), 2_300);
+        assert_eq!(lib.clean_deck_learning(3_000), 1, "one word goes");
+        assert_eq!(status(&lib, "lintel"), None);
+        let mut kept: Vec<&str> = lib.words().map(|w| w.lemma.as_str()).collect();
+        kept.sort_unstable();
+        assert_eq!(kept, ["gaunt", "sconce"], "both stay");
+        assert_eq!(lib.sightings(one).len(), 2, "only the deck's left");
+        assert_eq!(lib.clean_deck_learning(3_100), 0, "the pass is spent");
+    }
+
+    #[test]
+    fn a_memorized_word_is_named_and_its_stamp_moves_with_it() {
+        let mut lib = Library::new(A);
+        let one = book(&mut lib, "/a.epub", 1);
+        let id = lib.record_word(one, word("lintel", WordStatus::Learning), 2_000);
+        assert_eq!(lib.memorized().count(), 0);
+        let before = lib.words_stamp();
+        let ids: Vec<WordId> = id.into_iter().collect();
+        lib.set_word_status(&ids, WordStatus::Memorized, 2_100);
+        assert_eq!(lib.memorized().collect::<Vec<_>>(), ["lintel"]);
+        assert_ne!(lib.words_stamp(), before, "shading replans on the change");
+        lib.set_word_status(&ids, WordStatus::Learning, 2_200);
+        assert_eq!(lib.memorized().count(), 0, "un-memorizing brings it back");
+    }
+
     #[test]
     fn a_card_never_lowers_a_memorized_word() {
         let mut lib = Library::new(A);
@@ -618,7 +697,7 @@ mod tests {
         };
         assert!(lib.set_unlocked(one, Some(gate), 2_000));
         assert!(!lib.set_unlocked(one, Some(gate), 2_100), "unchanged");
-        let mut occurrence = word("lintel", WordStatus::Learning);
+        let mut occurrence = word("lintel", WordStatus::Memorized);
         let spot = Spot::Blocks {
             from: [3, 12],
             to: [3, 19],
@@ -646,7 +725,7 @@ mod tests {
             Some(spot),
             "sync carries the spot"
         );
-        assert_eq!(status(&other, "lintel"), Some(WordStatus::Learning));
+        assert_eq!(status(&other, "lintel"), Some(WordStatus::Memorized));
     }
 
     #[test]

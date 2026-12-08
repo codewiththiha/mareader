@@ -234,6 +234,8 @@ impl Levels for Session {
 
 impl ShadingSource for Session {
     fn page(&mut self, doc: DocId, page: usize, layer: &Arc<TextLayer>, level: u8) -> Arc<Words> {
+        let model = &self.library.model;
+        self.vocab.known(model.words_stamp(), model.memorized());
         self.vocab.page(doc, page, layer, level)
     }
 }

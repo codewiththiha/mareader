@@ -242,9 +242,11 @@ slice 5.
   books alike using its reserved pen (Highlight, Half highlight, or
   Underline) and colour. A word counts as hard when it, a
   contraction's base or a part of a hyphenated compound is.
-  Pages are planned once per text layer, level and dataset, and capped
-  at 5,000 words; levels not yet known are asked off the frame and the
-  page repaints when they land.
+  Pages are planned once per text layer, level, dataset and the reader's
+  words, and capped at 5,000 words; levels not yet known are asked off the
+  frame and the page repaints when they land. A word the reader memorized
+  is not shaded — they said they know it — and un-memorizing it brings the
+  shading back with the words' next change.
 - **Reserved.** Like the AI's look, the CEFR look can't be taken by a
   highlighter, and the two can't share one. Settings › Vocabulary picks
   its pen and colour, offering neither a pen's own colour nor the AI's.

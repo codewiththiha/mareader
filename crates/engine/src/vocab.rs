@@ -3,11 +3,11 @@
 //! [`Vocab::page`] returns hard words and their text bounds; front ends place
 //! those bounds on rendered pages.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
-use mareader_cefr::{Part, Role, State, Ticket, Vocabulary};
+use mareader_cefr::{Part, Role, Span, State, Ticket, Vocabulary, normalize};
 use mareader_pdf::Bounds;
 use mareader_session::{DocId, TextLayer};
 
@@ -35,6 +35,8 @@ struct Memo {
     layer: usize,
     level: u8,
     generation: u64,
+    /// The memorized set it was planned against.
+    known: u64,
     /// When it was last asked for, to let the stalest go.
     used: u64,
     words: Arc<Words>,
@@ -46,6 +48,9 @@ pub struct Vocab {
     memo: HashMap<(DocId, usize), Memo>,
     /// Counts memo asks, to know the least recently used.
     asks: u64,
+    /// The words the reader memorized, normalized, and their library stamp.
+    known: HashSet<Box<str>>,
+    known_stamp: u64,
     /// The role asked for the open card, and its word, if any.
     role: Option<(Ticket, String)>,
     /// Study decks' tag asks: `None` while waiting, then the tag if any.
@@ -164,6 +169,25 @@ impl Tags for Vocab {
 }
 
 impl Vocab {
+    /// Takes the reader's memorized lemmas as of `stamp`, rebuilt when it moves.
+    pub fn known<'a>(&mut self, stamp: u64, lemmas: impl Iterator<Item = &'a str>) {
+        if stamp == self.known_stamp {
+            return;
+        }
+        self.known_stamp = stamp;
+        self.known = lemmas.map(|l| normalize(l).into_boxed_str()).collect();
+    }
+
+    /// Whether `span` of `text` is a word the reader already memorized.
+    fn hides(&self, text: &[char], span: &Span) -> bool {
+        if self.known.is_empty() {
+            return false;
+        }
+        let chars = text.get(span.start..span.end).unwrap_or_default();
+        let word: String = chars.iter().collect();
+        self.known.contains(normalize(&word).as_str())
+    }
+
     /// `page`'s hard words, planned again only when something changed.
     pub fn page(
         &mut self,
@@ -174,9 +198,10 @@ impl Vocab {
     ) -> Arc<Words> {
         let id = Arc::as_ptr(layer).addr();
         let generation = self.service.generation();
+        let known = self.known_stamp;
         self.asks += 1;
         if let Some(m) = self.memo.get_mut(&(doc, page))
-            && (m.layer, m.level, m.generation) == (id, level, generation)
+            && (m.layer, m.level, m.generation, m.known) == (id, level, generation, known)
         {
             m.used = self.asks;
             return Arc::clone(&m.words);
@@ -185,6 +210,9 @@ impl Vocab {
         let spans = self.service.plan_banded_chars(&text, level, PAGE_CAP);
         let mut words = Words::default();
         for (s, band) in spans {
+            if self.hides(&text, &s) {
+                continue;
+            }
             let first = index.get(s.start).copied().flatten();
             let last = s
                 .end
@@ -213,6 +241,7 @@ impl Vocab {
             layer: id,
             level,
             generation,
+            known,
             used: self.asks,
             words: Arc::clone(&words),
         };
@@ -245,5 +274,34 @@ impl Levels for Vocab {
 
     fn bands(&mut self, keys: &[String]) -> Vec<Option<u8>> {
         Vocab::bands(self, keys)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span(start: usize, end: usize) -> Span {
+        Span { start, end }
+    }
+
+    #[test]
+    fn a_memorized_word_is_not_shaded_again() {
+        let text: Vec<char> = "The Quick walk".chars().collect();
+        let mut vocab = Vocab::default();
+        vocab.known(1, ["quick"].into_iter());
+        assert!(vocab.hides(&text, &span(4, 9)), "Quick is the one kept");
+        assert!(!vocab.hides(&text, &span(10, 14)), "walk is still hard");
+    }
+
+    #[test]
+    fn the_memorized_set_waits_for_the_library_stamp_to_move() {
+        let mut vocab = Vocab::default();
+        vocab.known(1, ["run"].into_iter());
+        vocab.known(1, ["walk"].into_iter());
+        assert!(vocab.known.contains("run") && !vocab.known.contains("walk"));
+        vocab.known(2, ["walk"].into_iter());
+        assert!(vocab.known.contains("walk") && !vocab.known.contains("run"));
+        assert_eq!(vocab.known_stamp, 2);
     }
 }

@@ -266,7 +266,8 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
   as memorized; a reactive recall is saved with every try it took. Cards left
   unmarked keep no row — their meaning is in the AI dictionary anyway. A word
   met again in another book is a second sighting there with its own tries,
-  while memorizing it holds in every book.
+  while memorizing it holds in every book, and stops it being shaded as a
+  word above the reader's level.
 - **Space,** from the library bar or Settings › Study mode, lists them
   across books: a rail down the left (books with their format and count,
   levels, learned by, word class),

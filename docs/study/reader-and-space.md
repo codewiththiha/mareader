@@ -172,7 +172,8 @@
   memorized* off, a correct answer is memorized at once.
 - **Settled words:** a word recalled drops its vocabulary shading for the
   rest of the run without adding any highlight on the page, and opens no
-  recall again.
+  recall again. A memorized word is not shaded at all, in every book, until
+  it is un-memorized.
 - **Settings › Study mode** (`settings_window/study.rs`): listed only when
   an AI model or a dictionary pack could write cards. The mode, with a note
   naming the Vocabulary level it uses (set only in Vocabulary); Batches
