@@ -100,15 +100,20 @@ fn a_row_memorizes_and_forgets_its_word() {
 }
 
 #[test]
-fn escape_goes_back_to_the_hub_then_the_library() {
+fn escape_never_moves_between_space_rooms_by_itself() {
     let mut h = words();
     h.key_press(egui::Key::Escape);
     h.run();
     assert_eq!(h.state().route(), Route::Space);
-    assert_eq!(h.state().session().room(), Room::Hub);
+    assert_eq!(
+        h.state().session().room(),
+        Room::Words,
+        "nothing to clear, so nothing moves"
+    );
     h.key_press(egui::Key::Escape);
     h.run();
-    assert_eq!(h.state().route(), Route::Library);
+    assert_eq!(h.state().route(), Route::Space);
+    assert_eq!(h.state().session().room(), Room::Words);
 }
 
 #[test]

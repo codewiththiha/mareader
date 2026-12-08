@@ -1,7 +1,6 @@
 use super::*;
 use crate::ui_command::UiCommand;
 use mareader_engine::command::Command;
-use mareader_engine::space::Room;
 
 impl MareaderApp {
     pub(super) fn prepare(
@@ -152,10 +151,9 @@ impl MareaderApp {
             self.escape_library();
             free = false;
         }
+        // Space clears its delete prompt, picks, notes or card. Escape never moves between rooms.
         if free && route == Route::Space {
-            if !self.ui.space.escape(ctx, self.session.room()) {
-                commands.push(self.escape_space());
-            }
+            self.ui.space.escape(ctx, self.session.room());
             free = false;
         }
         // The dictionary clears its search. Escape never navigates back by itself.
@@ -201,14 +199,6 @@ impl MareaderApp {
             }
         }
         drop_target
-    }
-
-    /// A tool goes back to Space's hub, and the hub to the library.
-    fn escape_space(&self) -> Sent {
-        match self.session.room() {
-            Room::Hub => Sent::Ui(UiCommand::ShowLibrary),
-            Room::Words | Room::Notes => Sent::Engine(Command::ShowSpace(Room::Hub)),
-        }
     }
 
     /// The library clears a selection, then its search. Escape never navigates back by itself.
