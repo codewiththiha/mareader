@@ -564,7 +564,10 @@ mod tests {
         assert_eq!(h.index(), 1, "a refused step leaves the cursor alone");
 
         // Forward skips the book too: the dictionary is the only route ahead.
-        assert_eq!(h.step_forward_where(lib.clone(), routes), Some(dict.clone()));
+        assert_eq!(
+            h.step_forward_where(lib.clone(), routes),
+            Some(dict.clone())
+        );
         assert_eq!(h.len(), 3, "skipped stops stay in the stack");
         assert!(!h.can_go_forward_where(routes));
 
