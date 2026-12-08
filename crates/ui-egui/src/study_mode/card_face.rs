@@ -382,7 +382,6 @@ impl Cards {
             out.push(Shape::rect_filled(rect, pill.y / 2.0, t.track));
             let at = pos2(rect.center().x, rect.top() + 3.0);
             out.push(centred(at, galley, t.accent));
-            x -= 6.0;
         }
         let clock = &faces.clock;
         if !clock.is_empty() {
