@@ -24,8 +24,6 @@ const STEPS: [(f32, f32, f32); 5] = [
 const NARROW: f32 = 320.0;
 /// How far a long back's soft edges reach.
 const FADE: f32 = 18.0;
-/// The rule under the meaning, and the air around it.
-const RULE: f32 = 28.0;
 /// The speaker's size on the front, and its air from the sound line.
 const SPEAK: f32 = 24.0;
 const SOUND_GAP: f32 = 10.0;
@@ -126,12 +124,9 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
     let mut out = Vec::new();
     let mut y = 0.0;
     out.push(Shape::rect_filled(
-        Rect::from_min_size(Pos2::ZERO, vec2(RULE, 1.0)),
+        Rect::from_min_size(Pos2::ZERO, vec2(width, 1.0)),
         0.5,
-        match t.dark {
-            true => t.ink.gamma_multiply(0.35),
-            false => t.ink.gamma_multiply(0.22),
-        },
+        t.ink.gamma_multiply(0.16),
     ));
     y += 1.0;
     let chips = chips(painter, t, faces, width, notes);
@@ -176,7 +171,7 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
             high = 0.0;
         }
         let pill = Rect::from_min_size(pos2(x, y), size);
-        out.push(Shape::rect_filled(pill, size.y / 2.0, t.card));
+        out.push(Shape::rect_filled(pill, size.y / 2.0, t.track));
         let at = pill.min + vec2(9.0, 4.5);
         out.push(Shape::galley(at, galley, color));
         x += size.x + 6.0;
@@ -239,7 +234,7 @@ fn sound(painter: &Painter, t: &Tokens, faces: &Faces) -> Option<(Piece, Rect)> 
 fn speaker(t: &Tokens, saying: bool, chip: Rect, out: &mut Vec<Shape>) {
     let (fill, tone) = match saying {
         true => (t.accent_soft, t.accent),
-        false => (t.card, t.muted),
+        false => (t.track, t.muted),
     };
     let c = chip.center();
     let u = chip.width();
@@ -322,10 +317,11 @@ impl Cards {
                 (top, top + back.hero.height + gap)
             }
             // The meaning centres in the air the notes leave at the foot.
-            false => (
-                area.top() + (area.height() - total) / 2.0,
-                area.bottom() - back.notes.height,
-            ),
+            false => {
+                let notes_y = area.bottom() - back.notes.height;
+                let zone = (notes_y - gap - area.top()).max(back.hero.height);
+                (area.top() + (zone - back.hero.height) / 2.0, notes_y)
+            }
         };
         let x = area.left();
         let mut text = Vec::new();
