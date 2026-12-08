@@ -109,7 +109,7 @@ cargo run -p mareader-ui-egui --example shot -- /tmp/a.png \
 | `platform` | `mac`, `windows`, `gnome` (chrome to draw) |
 | `pinned`, `chromeless`, `animations` | `true` / `false` |
 | `panes` | 1–4 (splits the newest pane, alternating right and down) |
-| `open` | `appearance` (the popover), `settings`, `menu` (View & tools) |
+| `title_menu` | `view` (the page's own: View & tools, View options, or the page's), `appearance` |
 | `toast` | a message; `error:` before it for the error tone |
 | `settings` | a tab: `layout`, `theme`, `animations`, `vocabulary`, `dictionary`, `study`, `workspace` |
 | `sidebar` | `thumbnails`, `outline`, `library`, `closed` |

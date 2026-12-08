@@ -205,6 +205,12 @@ fn main() -> Result<(), String> {
                 }));
             }
             // The find bar, once open: `find=true`.
+            // The title bar's menus rest at the window's edge: open one to see it.
+            "title_menu" => match v {
+                "view" => queued.push(Sent::Ui(UiCommand::ShowViewMenu)),
+                "appearance" => queued.push(Sent::Ui(UiCommand::ShowAppearance)),
+                _ => return Err("title_menu=view or appearance".into()),
+            },
             "find" if v == "true" => queued.push(Sent::Ui(UiCommand::ShowFind)),
             // Searched, on the first hit from the page read: `find=fox`.
             "find" => {
