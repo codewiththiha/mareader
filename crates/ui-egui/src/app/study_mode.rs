@@ -10,7 +10,7 @@ use mareader_engine::activity::Key;
 use mareader_engine::command::Command;
 use mareader_engine::sounds::Heard;
 use mareader_engine::study_mode::{Action, Ask};
-use mareader_settings::{Provider, TaskId};
+use mareader_settings::{Notation, Provider, TaskId};
 use mareader_study::mode::{Mode, Practice};
 use std::ops::Range;
 
@@ -126,6 +126,9 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     if key == "study_cards" {
         return Some(practice(app, value));
     }
+    if key == "study_notation" {
+        return Some(notation(app, value));
+    }
     if key == "recall" {
         app.ui.study_mode.recall_shot = Some(value.to_owned());
         return Some(Ok(()));
@@ -174,6 +177,20 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     };
     app.queue(Sent::Engine(Command::StudyMode(action)));
     Some(Ok(()))
+}
+
+/// How a card writes its sound, for shots: `ipa`, `easy` or `raw`.
+fn notation(app: &mut MareaderApp, value: &str) -> Result<(), String> {
+    let notation = match value {
+        "ipa" => Notation::Ipa,
+        "easy" => Notation::Easy,
+        "raw" => Notation::Raw,
+        _ => return Err("study_notation: ipa, easy or raw".into()),
+    };
+    let mut settings = app.session.settings().clone();
+    settings.study.pronunciation.notation = notation;
+    app.set_settings(settings);
+    Ok(())
 }
 
 /// A scripted writer for the cards, with a model chosen so the AI writes them.

@@ -194,6 +194,7 @@
   opens a book in a new pane beside),
   `study_deck=reveal` (each pane's card turned), `study_deck=drag:-140`
   (held mid-swipe) or `study_deck=scroll:80` (a long back scrolled),
+  `study_notation=ipa|easy|raw` (how the cards write their sound),
   `study_cards=ready|ai|silent|failing|keyless` (a scripted AI that
   writes every back, for `ai` from a long JSON answer read as a model's
   would be, and judges "right" correct and "close" close, never answers,
