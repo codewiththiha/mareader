@@ -330,10 +330,17 @@ fn context_menu(cx: &mut ShowContext<'_>) {
         });
     } else if let (Some(at), None) = (cx.paint.did.context, &view_cx.picked)
         && !on_selection(&text, *selection, at)
-        && let Some(s) = sheets.iter().find(|s| s.shown.contains(at))
+        // Off every page, the pane's empty field counts as the nearest page's.
+        && let Some(s) = sheets.iter().find(|s| s.shown.contains(at)).or_else(|| {
+            sheets
+                .iter()
+                .min_by(|a, b| a.shown.distance_to_pos(at).total_cmp(&b.shown.distance_to_pos(at)))
+        })
     {
+        // The caret is found on the page, at the nearest point of it.
+        let on = at.clamp(s.rect.min, s.rect.max);
         let layer = text.texts.get(text.doc, s.page);
-        let (x, y) = s.to_page(at);
+        let (x, y) = s.to_page(on);
         let caret = (layer.as_ref()).filter(|l| l.text.on_line(x, y)).map(|l| {
             l.text
                 .char_at(x, y)

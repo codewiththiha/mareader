@@ -485,3 +485,18 @@ fn translation_submenu_escape_folds_before_the_page_menu_closes() -> Out {
 mod keyboard;
 mod position;
 mod translate;
+
+#[test]
+fn a_right_click_on_the_panes_empty_field_opens_the_page_menu() -> Out {
+    let mut h = reader(&[("pdf", "sample:5"), ("provider", "ollama")]);
+    let (_, sheet) = page(&h, 0)?;
+    // The strip above the page: the pane's empty field, off the page.
+    let field = Pos2::new(sheet.shown.center().x, sheet.shown.top() - 8.0);
+    assert!(!sheet.shown.contains(field), "off the page");
+    press(&mut h, field, PointerButton::Secondary);
+    assert!(
+        h.query_by_label("Summarize page").is_some(),
+        "the page menu"
+    );
+    Ok(())
+}
