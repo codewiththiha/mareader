@@ -158,6 +158,10 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
     if all.iter().all(|(text, _)| text.is_empty()) {
         return Piece::default();
     }
+    let (fill, edge) = match t.dark {
+        true => (t.track, None),
+        false => (t.card, Some(Stroke::new(1.0, t.line))),
+    };
     let mut out = Vec::new();
     let (mut x, mut y, mut high) = (0.0, 0.0, 0.0);
     for (text, color) in all {
@@ -172,13 +176,15 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
             high = 0.0;
         }
         let pill = Rect::from_min_size(pos2(x, y), size);
-        out.push(Shape::rect_filled(pill, size.y / 2.0, t.card));
-        out.push(Shape::rect_stroke(
-            pill,
-            size.y / 2.0,
-            Stroke::new(1.0, t.line),
-            StrokeKind::Inside,
-        ));
+        out.push(Shape::rect_filled(pill, size.y / 2.0, fill));
+        if let Some(edge) = edge {
+            out.push(Shape::rect_stroke(
+                pill,
+                size.y / 2.0,
+                edge,
+                StrokeKind::Inside,
+            ));
+        }
         let at = pill.min + vec2(9.0, 4.5);
         out.push(Shape::galley(at, galley, color));
         x += size.x + 6.0;
@@ -359,23 +365,24 @@ impl Cards {
         let font = theme::medium(t.text_small);
         let mut taken = 2.0 * inset;
         let mut x = r.right() - inset;
-        let named = match kind {
-            true => faces.class.as_str(),
-            false => "",
-        };
-        let right = [(faces.badge.as_str(), t.accent), (named, t.muted)];
-        for (text, color) in right {
-            if text.is_empty() {
-                continue;
-            }
-            let galley = self.text(text, font.clone(), color, f32::INFINITY);
+        // The word's kind, quietly before the band, on the back alone.
+        if kind && !faces.class.is_empty() {
+            let galley = self.text(&faces.class, font.clone(), t.muted, f32::INFINITY);
+            let width = galley.rect.width();
+            taken += width + 10.0;
+            let at = pos2(x - width / 2.0, r.top() + inset + 3.0);
+            out.push(centred(at, galley, t.muted));
+            x -= width + 10.0;
+        }
+        if !faces.badge.is_empty() {
+            let galley = self.text(&faces.badge, font.clone(), t.accent, f32::INFINITY);
             let pill = galley.rect.size() + vec2(14.0, 6.0);
             x -= pill.x;
             taken += pill.x + 6.0;
             let rect = Rect::from_min_size(pos2(x, r.top() + inset), pill);
             out.push(Shape::rect_filled(rect, pill.y / 2.0, t.track));
             let at = pos2(rect.center().x, rect.top() + 3.0);
-            out.push(centred(at, galley, color));
+            out.push(centred(at, galley, t.accent));
             x -= 6.0;
         }
         let clock = &faces.clock;
