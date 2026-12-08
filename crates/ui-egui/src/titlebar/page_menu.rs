@@ -35,14 +35,9 @@ pub(super) fn show(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) 
         _ => "Dictionary options",
     };
     let r = shared::icon_button(ui, Icon::Menu, label, open);
-    let popup = egui::Popup::from_toggle_button_response(&r)
-        .id(id)
-        .sense(crate::shared::POPUP_SENSE)
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .align(egui::RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .width(MENU_W);
-    shared::popup::show_title_menu(popup, |ui| {
+    // Rests at the window's edge beside Appearance, opening from its icon.
+    let popup = super::edge_menu(ui, &r, id).width(MENU_W);
+    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         ui.set_width(MENU_W);
         ui.spacing_mut().item_spacing.y = 2.0;
         view_menu::pin_row(ui, bar.pinned, out);

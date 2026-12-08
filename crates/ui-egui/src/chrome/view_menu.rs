@@ -1,8 +1,6 @@
 //! The title bar's menu: crowded-out tools, full screen, the shortcut list.
 
-use egui::{
-    Align, Id, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, RichText, Sense, Ui, pos2, vec2,
-};
+use egui::{Align, Id, Layout, Popup, Rect, RichText, Sense, Ui, pos2, vec2};
 
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
@@ -47,14 +45,9 @@ pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let id = Id::new(VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Menu, "View & tools", open);
-    let popup = Popup::from_toggle_button_response(&r)
-        .id(id)
-        .sense(crate::shared::POPUP_SENSE)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .align(RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .width(WIDTH);
-    shared::popup::show_title_menu(popup, |ui| contents(ui, cx, out));
+    // Rests at the window's edge beside Appearance, opening from its icon.
+    let popup = crate::titlebar::edge_menu(ui, &r, id).width(WIDTH);
+    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| contents(ui, cx, out));
 }
 
 fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {

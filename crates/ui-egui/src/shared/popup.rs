@@ -92,25 +92,10 @@ pub fn show<R>(popup: Popup<'_>, body: impl FnOnce(&mut Ui) -> R) -> Option<Inne
     show_with(popup, None, Look::Bloom, Group::Other, None, body)
 }
 
-/// Shows a title-bar menu: it blooms, and the next one cuts it short.
+/// Shows a title-bar menu: it blooms from `from`, its own button, and the next
+/// title-bar menu cuts it short with no exit to wait out.
 ///
-/// Opening another title-bar menu closes this one at once, with no exit to
-/// wait out. [`Look::Title`] opens a box instead, for a menu that wants it.
-pub fn show_title_menu<R>(
-    popup: Popup<'_>,
-    body: impl FnOnce(&mut Ui) -> R,
-) -> Option<InnerResponse<R>> {
-    show_with(
-        popup,
-        Some(Id::new(STACK)),
-        Look::Bloom,
-        Group::TitleBar,
-        None,
-        body,
-    )
-}
-
-/// Title-bar menu that rests elsewhere but opens animating from `from`.
+/// Every one of them rests at the window's edge (`crate::titlebar::edge_menu`).
 pub fn show_title_menu_from<R>(
     popup: Popup<'_>,
     from: Rect,

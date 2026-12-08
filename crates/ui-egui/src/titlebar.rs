@@ -342,8 +342,9 @@ fn leading(
 ) -> (f32, Commands) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut out = Commands::new();
+    // A step is pressed, not passed over: these chevrons wait for the click.
     let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
-    let r = shared::icon_button_enabled(
+    let r = shared::icon_button_on_press(
         ui,
         Icon::ChevronLeft,
         "Back",
@@ -352,7 +353,7 @@ fn leading(
     );
     out.extend(clicked(r, Sent::Engine(Command::NavigateBack)));
     let fwd_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateForward));
-    let r = shared::icon_button_enabled(
+    let r = shared::icon_button_on_press(
         ui,
         Icon::ChevronRight,
         "Forward",
@@ -473,17 +474,16 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     (ui.min_rect().left(), out)
 }
 
-/// Toggles the Appearance popover, which edits the look live.
-fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
-    let id = Id::new(APPEARANCE_POPOVER);
-    let open = egui::Popup::is_id_open(ui.ctx(), id);
-    let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
-    // The flyout rests at the window's right edge.
+/// A title bar menu that rests at the window's edge, as Appearance does: no gap
+/// under the bar, [`FLYOUT_MARGIN`] in from the side, and no shadow.
+///
+/// Pair it with [`shared::popup::show_title_menu_from`] and the button's rect.
+pub fn edge_menu<'a>(ui: &egui::Ui, r: &egui::Response, id: Id) -> egui::Popup<'a> {
     let screen = ui.ctx().content_rect();
     let hang = pos2(screen.right() - FLYOUT_MARGIN, screen.top() + TITLE_BAR_H);
     let mut frame = egui::Frame::popup(ui.style());
     frame.shadow = egui::Shadow::NONE;
-    let popup = egui::Popup::from_toggle_button_response(&r)
+    egui::Popup::from_toggle_button_response(r)
         .id(id)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -492,8 +492,16 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         // An edge flyout never changes sides.
         .align_alternatives(&[])
         .gap(0.0)
-        .frame(frame);
+        .frame(frame)
+}
+
+/// Toggles the Appearance popover, which edits the look live.
+fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
+    let id = Id::new(APPEARANCE_POPOVER);
+    let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
     // Opens animating from the icon, rests at the side.
+    let popup = edge_menu(ui, &r, id);
     shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),

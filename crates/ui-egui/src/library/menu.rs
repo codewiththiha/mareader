@@ -1,6 +1,6 @@
 //! The library's View menu: layout, columns, covers and order.
 
-use egui::{Id, Popup, PopupCloseBehavior, RectAlign, RichText, Ui};
+use egui::{Id, Popup, RichText, Ui};
 use mareader_library::{COLUMNS_MAX, COLUMNS_MIN, CoverFit, Home, Layout, SortKey, View};
 
 use crate::icons::Icon;
@@ -30,14 +30,9 @@ pub fn button(
     let id = Id::new(LIBRARY_VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::ViewOptions, "View options", open);
-    let popup = Popup::from_toggle_button_response(&r)
-        .id(id)
-        .sense(crate::shared::POPUP_SENSE)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-        .align(RectAlign::BOTTOM_END)
-        .gap(6.0)
-        .width(WIDTH);
-    shared::popup::show_title_menu(popup, |ui| {
+    // Rests at the window's edge beside Appearance, opening from its icon.
+    let popup = crate::titlebar::edge_menu(ui, &r, id).width(WIDTH);
+    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         shared::menu_style(ui, WIDTH);
         // Every change shows at once; the menu stays open to chain them.
         let mut next = *view;

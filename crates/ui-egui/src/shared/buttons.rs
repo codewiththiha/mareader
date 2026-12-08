@@ -43,6 +43,21 @@ pub fn icon_button_enabled(
     resp
 }
 
+/// [`icon_button_enabled`] whose glyph waits for a press, not a hover.
+///
+/// A bar's tools turn as the pointer reaches them; a history arrow steps the
+/// page, so its chevron swings when it is pressed.
+pub fn icon_button_on_press(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    enabled: bool,
+    keys: Option<&str>,
+) -> Response {
+    let _act = anim::announce(ui, Act::Click);
+    icon_button_enabled(ui, icon, label, enabled, keys)
+}
+
 /// A keyed icon button whose animation survives label changes.
 pub fn icon_button_tagged(
     ui: &mut Ui,
@@ -185,6 +200,63 @@ pub fn tip(resp: &Response, label: &str, keys: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_history_arrow_waits_for_the_press() {
+        use egui::{Event, Modifiers, PointerButton, Rect, pos2};
+
+        const TAG: &str = "Back";
+        let ctx = egui::Context::default();
+        let mut at = pos2(20.0, 20.0);
+        let mut runs = Vec::new();
+        for (n, time) in [0.0, 0.02, 0.04, 0.06].into_iter().enumerate() {
+            let events = match n {
+                // The pointer arrives and rests: a bar icon's usual trigger.
+                1 | 2 => vec![Event::PointerMoved(at)],
+                // Only the third frame presses.
+                3 => vec![
+                    Event::PointerMoved(at),
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::default(),
+                    },
+                    Event::PointerButton {
+                        pos: at,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::default(),
+                    },
+                ],
+                _ => vec![Event::PointerMoved(pos2(190.0, 190.0))],
+            };
+            let raw = egui::RawInput {
+                time: Some(time),
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), Vec2::splat(200.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(raw, |ui| {
+                // The title bar asks its icons to turn as the pointer arrives.
+                let _bar = anim::announce(ui, Act::Hover);
+                let resp = icon_button_on_press(ui, Icon::ChevronLeft, TAG, true, None);
+                at = resp.rect.center();
+                runs.push(
+                    ui.push_id(("icon-button", TAG), |ui| {
+                        crate::icons::anim::run_started(ui, Icon::ChevronLeft, TAG)
+                    })
+                    .inner,
+                );
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(
+            runs,
+            [false, false, false, true],
+            "the arrow must hold still under the pointer and swing on the press"
+        );
+    }
 
     #[test]
     fn a_tagged_toggle_keeps_the_run_its_old_label_started() {

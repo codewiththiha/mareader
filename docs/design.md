@@ -129,14 +129,28 @@ look" as the header's +. Choices are segmented tracks; texture and grain dials
 show only when they act. While split, the per-pane switches sit pinned under
 the scroll, together.
 
-It is anchored as a **menu, not a card** (2026-11-06), which is the one place
-the "popovers point at their trigger" rule above does not apply: it is a modeless
-control panel rather than something explaining its anchor. Its frame touches the
+It is anchored as a **menu, not a card** (2026-11-06), the first of the title
+bar's menus to sit away from its trigger: it is a modeless control panel rather
+than something explaining its anchor. Its frame touches the
 title bar's underside, with no gap of its own, and stands 8 pt off the window's
 right edge (`titlebar::FLYOUT_MARGIN`): enough to read as a panel, too little to
 be a gap. It carries no shadow, since there is no room above it for one to fall
 into and the theme's 24 pt blur would only smear the bar. Both styles,
 Classic and Dial deck, share the anchor.
+
+**The title bar's menus take that anchor too (2026-12-08).** Sitting beside
+Appearance, a menu that hung under its own button read as a different kind of
+thing, so every title-bar menu rests where Appearance does: top on the bar's
+underside, no gap, 8 pt off the window's right edge, no shadow. What stays with
+the button is the entrance: each still blooms from its own icon toward that
+edge, so the menu arrives from what opened it and merely comes to rest at the
+side (`titlebar::edge_menu`, paired with
+`shared::popup::show_title_menu_from`).
+
+**A step is pressed (2026-12-08).** The title bar's icons turn as the pointer
+reaches them, which suits a tool that stays put; the history arrows do not,
+and now take the press instead, so Back and Forward swing only when clicked
+(`shared::icon_button_on_press`).
 
 **Derived in `theme.rs`:**
 - hover fill = `line`; selected = `accent-soft` with an accent icon;

@@ -246,6 +246,49 @@ fn a_popover_closes_on_escape_and_on_a_press_outside() {
     assert!(!open(&h), "a press outside closes it");
 }
 
+#[test]
+fn the_title_bar_s_menus_rest_at_the_window_s_edge() {
+    use mareader_ui_egui::library::LIBRARY_VIEW_MENU;
+    use mareader_ui_egui::theme::TITLE_BAR_H;
+    use mareader_ui_egui::titlebar::{APPEARANCE_POPOVER, FLYOUT_MARGIN};
+    use mareader_ui_egui::view_menu::VIEW_MENU;
+
+    let shelf: &[(&str, &str)] = &[("books", "4"), ("library", "show")];
+    let reader: &[(&str, &str)] = &[("pdf", "sample:3")];
+    let cases: [(&[(&str, &str)], &str, &str); 3] = [
+        (reader, "Appearance", APPEARANCE_POPOVER),
+        (reader, "View & tools", VIEW_MENU),
+        (shelf, "View options", LIBRARY_VIEW_MENU),
+    ];
+    for (options, label, name) in cases {
+        let mut h = with(options, SIZE);
+        h.hover_at(pos2(600.0, 10.0));
+        h.run_steps(30);
+        let icon = h.get_by_label(label).rect();
+        h.get_by_label(label).click();
+        h.run_steps(6);
+        let id = egui::Id::new(name);
+        assert!(egui::Popup::is_id_open(&h.ctx, id), "{label} opens");
+        let menu = h
+            .ctx
+            .memory(|m| m.area_rect(id))
+            .unwrap_or_else(|| panic!("{label}: no menu to measure"));
+        let screen = h.ctx.content_rect();
+        assert!(
+            (menu.right() - (screen.right() - FLYOUT_MARGIN)).abs() < 1.0,
+            "{label} stands off the right edge: {menu:?} in {screen:?}"
+        );
+        assert!(
+            (menu.top() - (screen.top() + TITLE_BAR_H)).abs() < 1.0,
+            "{label} touches the bar's underside: {menu:?} in {screen:?}"
+        );
+        assert!(
+            menu.left() < icon.left(),
+            "{label} rests at the edge, not under its icon: {menu:?} {icon:?}"
+        );
+    }
+}
+
 /// Steps until a frame asks for no repaint at all, then checks it stays so.
 fn settles(h: &mut Harness<'static, MareaderApp>) -> Result<(), String> {
     let idle = |h: &Harness<'static, MareaderApp>| {
