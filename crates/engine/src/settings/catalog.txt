@@ -155,5 +155,6 @@ Updates|Updates|Notify about updates|notifications|
 Updates|Updates|Auto-update|automatic updates|
 Updates|Updates|Check for updates automatically|version updates|
 Updates|Version|Version|app software update|
+Updates|Project|Mareader on GitHub|github commits star source repository|
 Ai|Get started|No AI models yet|add configure models|
 Skills|Your skills|Model|custom skill model|conditional
