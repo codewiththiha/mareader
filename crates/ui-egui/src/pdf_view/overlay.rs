@@ -18,7 +18,8 @@ fn selection_actions(cx: &mut ShowContext<'_>) {
     let frame = cx.frame;
     let texts = &mut *cx.texts;
     let gloss = &mut *cx.gloss;
-    if view_cx.active {
+    // A comic draws no characters, so a drag has nothing to select or copy.
+    if view_cx.active && !doc.is_comic() {
         copy(ctx, cx.place, doc, texts);
         let room = Rect::from_min_max(frame.min + vec2(0.0, view_cx.top_inset), frame.max);
         let pressed = selection_bar(

@@ -500,3 +500,34 @@ fn a_right_click_on_the_panes_empty_field_opens_the_page_menu() -> Out {
     );
     Ok(())
 }
+
+#[test]
+fn a_comic_opens_no_page_menu() -> Out {
+    // Pictures alone: there is nothing to summarize, translate or read aloud.
+    let mut h = reader(&[("cbz", "sample:5")]);
+    let (_, sheet) = page(&h, 0)?;
+    press(&mut h, sheet.shown.center(), PointerButton::Secondary);
+    assert!(
+        h.query_by_label("Summarize page").is_none(),
+        "no text, no menu"
+    );
+    // The same press on a PDF, whose pages carry text, does open it.
+    let mut h = reader(&[("pdf", "sample:5")]);
+    let (_, sheet) = page(&h, 0)?;
+    press(&mut h, sheet.shown.center(), PointerButton::Secondary);
+    assert!(h.query_by_label("Summarize page").is_some(), "the control");
+    Ok(())
+}
+
+#[test]
+fn a_comic_s_thumbnails_offer_no_menu() {
+    let mut h = reader(&[("cbz", "sample:5"), ("sidebar", "thumbnails")]);
+    h.run();
+    h.get_by_label("Page 2").click_secondary();
+    h.run();
+    assert!(
+        h.query_by_label("Copy page text").is_none(),
+        "nothing to copy"
+    );
+    assert!(h.query_by_label("Select").is_none(), "nothing to ask about");
+}

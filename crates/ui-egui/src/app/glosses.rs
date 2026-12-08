@@ -240,6 +240,10 @@ impl MareaderApp {
                 place,
                 caret,
             } => {
+                // Pictures alone: no page menu, and nothing to offer in it.
+                if self.documents().is_comic(pane) {
+                    return;
+                }
                 let aloud = self.session.documents().place(pane).map(|_| ReadFrom {
                     anchor: place,
                     at: caret.map(|char| mareader_speech::Spot { page, char }),

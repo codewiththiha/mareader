@@ -23,6 +23,7 @@ fn manga_cbz_and_solid_cb7_open_as_fixed_documents_with_metadata_and_tiles() -> 
 
     let entry = s.get(id1).ok_or("missing cbz entry")?;
     assert!(!entry.doc.is_reflowable());
+    assert!(entry.doc.is_comic(), "pictures alone, no text to act on");
     assert!(entry.doc.right_to_left());
     assert_eq!(entry.doc.lead(), 1);
     assert_eq!(entry.doc.page_count(), 8);
@@ -77,6 +78,7 @@ fn manga_cbz_and_solid_cb7_open_as_fixed_documents_with_metadata_and_tiles() -> 
         .ok_or("cb7 never opened")??;
     let cb7_entry = s.get(id2).ok_or("missing cb7 entry")?;
     assert!(!cb7_entry.doc.is_reflowable());
+    assert!(cb7_entry.doc.is_comic());
     assert_eq!(cb7_entry.doc.page_count(), 10);
     assert_eq!(cb7_entry.name, "Solid Odyssey");
     s.want([key(id2, 9), key(id2, 0)]);

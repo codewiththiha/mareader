@@ -12,6 +12,9 @@ no parity entry.
 
 - **Where.** Anywhere on a page except a selection or a mark, including on
   text when nothing is selected. Those keep their own menus.
+- **Comics.** A CBZ, CB7 or CBR page is a picture, with no text on it at
+  all, so the page's menu, the selection bar and the thumbnails' menu
+  never open there. Nothing in them would have anything to act on.
 - **No model yet.** The menu says what the tasks do and offers
   "Set up AI…", which opens Settings › AI.
 - **Translate.** Click "Translate page…" to run the current target, or

@@ -35,6 +35,36 @@ fn reader() -> H {
     h
 }
 
+/// A comic, whose pages are pictures and carry no text at all.
+fn comic() -> H {
+    let mut app = MareaderApp::default();
+    app.set_option("workers", "0").ok();
+    app.set_option("cbz", "sample:5").ok();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(1000.0, 700.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(200)
+        .build_eframe(|_| app);
+    h.run_steps(3);
+    h.run();
+    h
+}
+
+#[test]
+fn a_comic_s_pictures_cannot_be_selected_or_copied() -> Out {
+    let mut h = comic();
+    let (_, sheet) = page_one(&h)?;
+    let corner = sheet.shown.min;
+    drag(
+        &mut h,
+        corner + egui::vec2(40.0, 40.0),
+        corner + egui::vec2(200.0, 140.0),
+    );
+    assert!(!selected(&h), "pictures alone: nothing to select");
+    assert!(copy(&mut h).is_none(), "and nothing to copy");
+    Ok(())
+}
+
 /// The first page's text and where that page sits on screen.
 fn page_one(h: &H) -> Result<(Arc<TextLayer>, Sheet), String> {
     let pane = h.state().active_pane();

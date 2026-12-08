@@ -111,8 +111,9 @@ impl MareaderApp {
                 self.session
                     .page_ai_run_pages(pane, page, &self.ui.ai, &pages, task);
             }
-            Action::PagesMenu { pane, pages, at } => {
-                self.ui.page_ai.open_pages_menu(pane, pages, at)
+            // A comic has no text, so the pages' menu has nothing to offer.
+            Action::PagesMenu { pane, pages, at } if !self.documents().is_comic(pane) => {
+                self.ui.page_ai.open_pages_menu(pane, pages, at);
             }
             _ => {}
         }

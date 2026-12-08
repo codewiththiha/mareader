@@ -299,6 +299,10 @@ fn click(cx: &mut ShowContext<'_>, ui: &mut Ui) {
 }
 
 fn context_menu(cx: &mut ShowContext<'_>) {
+    // A comic's pages are pictures: there is no text to ask about.
+    if cx.doc.is_comic() {
+        return;
+    }
     let view_cx = cx.view_cx;
     let Some(input) = cx.input.as_ref() else {
         return;

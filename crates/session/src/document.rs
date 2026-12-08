@@ -452,6 +452,11 @@ impl Document {
         matches!(self, Self::Epub { .. })
     }
 
+    /// Whether the pages are pictures alone: a comic has no text to act on.
+    pub fn is_comic(&self) -> bool {
+        matches!(self, Self::Comic(_))
+    }
+
     /// Whether `page` is a fixed-layout EPUB page drawn in native colour.
     pub fn is_fixed_page(&self, page: usize) -> bool {
         matches!(self, Self::Epub { book, .. } if book.fixed(page))

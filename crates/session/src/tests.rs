@@ -358,6 +358,7 @@ fn an_epub_opens_by_its_bytes_and_draws_its_pages() -> Out {
     let entry = s.get(id).ok_or("no entry")?;
     assert_eq!(entry.name, "Book");
     assert!(entry.doc.is_reflowable());
+    assert!(!entry.doc.is_comic(), "a book's text is there to act on");
     let outline: Vec<(&str, u8)> = entry
         .doc
         .outline()

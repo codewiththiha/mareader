@@ -229,6 +229,11 @@ impl<'a> DocumentsView<'a> {
         })
     }
 
+    /// Whether `pane` reads pictures alone: a comic has no text to act on.
+    pub fn is_comic(&self, pane: PaneId) -> bool {
+        self.reading(pane).is_some_and(|r| r.document.is_comic())
+    }
+
     pub fn place_read(&self, pane: PaneId) -> Option<Anchor> {
         let view = self.pane_view(pane)?;
         let place = self.state.place(pane)?;

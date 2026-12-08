@@ -194,17 +194,21 @@ pub fn show(
                 } else {
                     crate::shared::MENU_W
                 };
-                crate::shared::context_menu_sized(&r, menu_w, |ui| match picked_here {
-                    true => picks::picks_menu(
-                        ui,
-                        (pane, &state.offer),
-                        &mut state.picks,
-                        count,
-                        &t,
-                        out,
-                    ),
-                    false => picks::page_menu(ui, pane, page, &mut state.picks, out),
-                });
+                // A comic's pages hold pictures, so right-clicking one offers
+                // nothing: no summaries, translations or notes to ask for.
+                if !reading.document.is_comic() {
+                    crate::shared::context_menu_sized(&r, menu_w, |ui| match picked_here {
+                        true => picks::picks_menu(
+                            ui,
+                            (pane, &state.offer),
+                            &mut state.picks,
+                            count,
+                            &t,
+                            out,
+                        ),
+                        false => picks::page_menu(ui, pane, page, &mut state.picks, out),
+                    });
+                }
                 let chosen = state.picks.contains(page);
                 picked.push((rect, page, chosen));
                 decorate(ui, (rect, cell), page, (on, chosen), r.hovered(), &t);
