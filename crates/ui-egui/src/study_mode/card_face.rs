@@ -460,7 +460,9 @@ mod tests {
 
     fn cards(width: f32) -> Cards {
         let ctx = egui::Context::default();
-        let _ = ctx.run_ui(RawInput::default(), |_| {});
+        // One frame: the fonts must be up before a face is laid out.
+        let mut first = ctx.run_ui(RawInput::default(), |_| {});
+        first.textures_delta.clear();
         let at = Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 300.0));
         Cards {
             painter: egui::Painter::new(ctx.clone(), LayerId::background(), at),

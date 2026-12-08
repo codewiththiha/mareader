@@ -210,7 +210,9 @@ unset choices now follow the dictionary rather than the book or AI Dictionary.
 Settings › Vocabulary › **Pronunciation** is a download of its own, about
 20 MB: the English pronunciation data the voice models read, American and
 British. Once it is in, the dictionary and AI cards show how an English
-word sounds under the word.
+word sounds under the word, with a speaker beside it that says the word;
+a study card shows the same under its word, its speaker saying the word
+without turning the card.
 
 - **Sharing.** Kokoro and Piper keep the same eight files, and Kitten keeps
   the five American ones. When a voice model already holds every file, the
