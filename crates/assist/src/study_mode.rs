@@ -48,7 +48,8 @@ fn language_rule(language: Option<&str>) -> String {
         Some(language) => format!(
             "{}Every meaning is written only in {language}: each word of it is {language}, \
              with no English word, gloss or note in it, not even in brackets. \
-             The part of speech, synonyms and usages are in English, never in {language}. ",
+             The part of speech, synonyms and usages are in English, never in {language}. \
+             Each synonym is an English word in Latin letters, never a word from {language}. ",
             bilingual(language)
         ),
     }
@@ -79,7 +80,7 @@ fn schema(language: Option<&str>) -> Value {
                 "type": "array",
                 "items": { "type": "string" },
                 "maxItems": MAX_SYNONYMS,
-                "description": "Up to 3 English synonyms for this meaning."
+                "description": "Up to 3 English synonyms for this meaning, in Latin letters only, never in another language."
             },
             "usage": {
                 "type": "string",
@@ -149,7 +150,7 @@ fn back(card: &Map<String, Value>) -> Written {
         Some(Value::String(s)) => s.as_str(),
         _ => "",
     };
-    let mut synonyms = list(field(card, SYNONYMS));
+    let mut synonyms = english(list(field(card, SYNONYMS)));
     synonyms.truncate(MAX_SYNONYMS);
     Written {
         pos: Pos::read(&text(field(card, POS))),
@@ -168,6 +169,20 @@ fn checked(mut back: Written, words: [&str; 2]) -> Written {
     }
     back.synonyms = fresh_synonyms(back.synonyms, &back.meaning, &words);
     back
+}
+
+/// Synonyms that are English words: Latin letters, with spaces, hyphens or
+/// apostrophes. A synonym in the meaning's language is dropped.
+fn english(synonyms: Vec<String>) -> Vec<String> {
+    synonyms
+        .into_iter()
+        .filter(|s| {
+            let s = s.trim();
+            !s.is_empty()
+                && s.chars()
+                    .all(|c| c.is_ascii_alphabetic() || matches!(c, ' ' | '-' | '\''))
+        })
+        .collect()
 }
 
 fn cut(text: &str) -> String {
@@ -338,6 +353,22 @@ mod tests {
         assert_eq!(first.synonyms, ["lively"], "the meaning echoed");
         let second = backs.get(1).cloned().flatten().unwrap_or_default();
         assert_eq!(second.usage, "She wanders off.", "the lemma's form");
+    }
+
+    #[test]
+    fn synonyms_stay_english_whatever_language_the_meaning_is_in() {
+        let words = words();
+        let task = StudyCards {
+            words: &words,
+            language: Some("Chinese"),
+        };
+        let v = json!({"cards": [
+            {"n": 1, "meaning": "執行", "synonyms": ["執行過程", "操作", "carry out"],
+                "usage": "A brisk walk."}]});
+        let backs = task.read(&v, true).unwrap_or_default();
+        let first = backs.first().cloned().flatten().unwrap_or_default();
+        assert_eq!(first.meaning, "執行", "the meaning keeps its language");
+        assert_eq!(first.synonyms, ["carry out"], "only English synonyms");
     }
 
     #[test]
