@@ -25,6 +25,7 @@ mod study_rest;
 mod tick;
 mod updates;
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mareader_appearance::{PaneLooks, Routing};
@@ -95,6 +96,9 @@ pub struct Session {
     recent_sessions: RecentSessions,
     /// Last non-empty reader snapshot, kept while visiting other routes.
     held_reader: Option<ReaderSession>,
+    /// Each pane's last resumable document, kept from the moment a new document
+    /// starts opening there until the pane closes, so snapshots never drop the pane.
+    opening_last: BTreeMap<PaneId, LastDocument>,
     /// True while restoring a history stop so nested calls do not push again.
     restoring_stop: bool,
     /// Split panes' own looks, and the routing they were last fitted to.
@@ -234,6 +238,7 @@ impl Session {
             history: RouteHistory::default(),
             recent_sessions: RecentSessions::default(),
             held_reader: None,
+            opening_last: BTreeMap::new(),
             restoring_stop: false,
             looks: PaneLooks::default(),
             routed: Routing::default(),

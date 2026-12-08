@@ -123,14 +123,15 @@ impl Session {
         self.reader_snapshot_with(|_, _| None)
     }
 
-    fn pane_document_with(
+    pub(super) fn pane_document_with(
         &self,
         pane: PaneId,
         view_anchor: &impl Fn(PaneId, &Place) -> Option<Anchor>,
     ) -> Option<LastDocument> {
-        let at = self
-            .documents
-            .resume_place(pane, |p| view_anchor(pane, p))?;
+        let Some(at) = self.documents.resume_place(pane, |p| view_anchor(pane, p)) else {
+            // The pane's new document is still opening: keep its last resumable one.
+            return self.opening_last.get(&pane).cloned();
+        };
         let place = at.anchor.map(|anchor| (anchor.block, anchor.offset));
         let spine = at.spine.map(|place| mareader_library::SpinePosition {
             href: place.href,

@@ -111,6 +111,9 @@ impl Session {
 
     /// Starts opening `request` into `pane` and records lifecycle events.
     pub(crate) fn open_pane(&mut self, pane: PaneId, request: OpenRequest) -> Option<Toast> {
+        if let Some(last) = self.pane_document_with(pane, &|_, _| None) {
+            self.opening_last.insert(pane, last);
+        }
         let mut sink = EventSink::default();
         let toast = self.documents.open(&self.waker, pane, request, &mut sink);
         self.events.extend(sink.events);
@@ -119,6 +122,7 @@ impl Session {
 
     /// Closes `pane`'s open or opening document and records lifecycle events.
     pub(crate) fn close_document_pane(&mut self, pane: PaneId) {
+        self.opening_last.remove(&pane);
         let mut sink = EventSink::default();
         self.documents.close_pane(pane, &mut sink);
         self.events.extend(sink.events);
