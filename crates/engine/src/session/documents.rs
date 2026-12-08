@@ -244,6 +244,8 @@ impl Session {
         f: impl FnOnce(PaneShow<'_>, &mut Vocab) -> R,
     ) -> R {
         let shown = self.documents.split_pane(pane);
+        let model = &self.library.model;
+        self.vocab.known(model.words_stamp(), model.memorized());
         f(shown, &mut self.vocab)
     }
 

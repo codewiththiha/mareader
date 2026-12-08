@@ -49,6 +49,7 @@ fn a_memorized_word_is_not_shaded_until_it_is_un_memorized() {
     let mut h = crate::common::reader(&[
         ("cefr", cefr.as_str()),
         ("workers", "0"),
+        ("explain", "canned"),
         ("animations", "false"),
         ("pdf", "sample:5"),
         ("books", "1"),
@@ -66,11 +67,15 @@ fn a_memorized_word_is_not_shaded_until_it_is_un_memorized() {
     h.run();
     click(&mut h, "quick");
     assert_eq!(h.state().study().card_word(), None, "a known word is plain");
+    // Past a double click, so the next one on the same spot counts as one.
+    h.run_steps(40);
 
     let id = WordId::of("quick", Some("adjective"));
     let forget = Command::Space(Space::Unmemorize(vec![id]));
     h.state_mut().queue(Sent::Engine(forget));
     h.run();
+    let now = h.state().library().word(id).map(|w| w.status.value);
+    assert_eq!(now, Some(WordStatus::Learning), "un-memorized");
     click(&mut h, "quick");
     assert_eq!(
         h.state().study().card_word(),
