@@ -477,6 +477,34 @@ mod tests {
     }
 
     #[test]
+    fn a_word_answered_in_two_books_keeps_its_tries_apart_and_sums_them_merged() {
+        let mut lib = Library::new(DeviceId(1));
+        let (one, two) = (book(&mut lib, "One", 21), book(&mut lib, "Two", 22));
+        let answered = |status: WordStatus, first_try: bool| NewWord {
+            by: LearnedBy::Reactive,
+            status,
+            tries: 3,
+            first_try,
+            ..noun("run", 2)
+        };
+        lib.record_word(one, answered(WordStatus::Missed, false), OCT);
+        lib.record_word(two, answered(WordStatus::Learning, false), NOV);
+        let apart = view(&lib, &az(Scope::Books));
+        let rows: Vec<_> = apart.rows().filter(|r| r.lemma == "run").collect();
+        assert_eq!(rows.len(), 2, "a row for each book it was met in");
+        assert!(rows.iter().all(|r| r.tries == 3), "each book's own tries");
+        assert!(
+            rows.iter().all(|r| r.status == WordStatus::Learning),
+            "the status is the word's, shared by both"
+        );
+        let merged = view(&lib, &az(Scope::Merged));
+        let row = merged.rows().find(|r| r.lemma == "run").expect("a word");
+        assert_eq!(row.tries, 6, "merged rows add the books' tries");
+        assert!(!row.first_try);
+        assert_eq!(row.books, ["Two", "One"]);
+    }
+
+    #[test]
     fn detail_lists_all_books_with_the_clicked_book_first() {
         let lib = shelf();
         let view = view(&lib, &az(Scope::Books));

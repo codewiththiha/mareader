@@ -10,6 +10,7 @@ use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::DeckState;
+use mareader_library::WordStatus;
 use mareader_study::mode::Missing;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::STACK;
@@ -213,6 +214,16 @@ fn the_gate_holds_the_view_until_the_deck_is_studied() -> Out {
     Ok(())
 }
 
+/// The words the library holds after a deck, with their status.
+fn kept(h: &H) -> Vec<(String, WordStatus)> {
+    h.state()
+        .session()
+        .library_model()
+        .words()
+        .map(|w| (w.lemma.clone(), w.status.value))
+        .collect()
+}
+
 /// Takes `pane` to its gate and waits for the deck there.
 fn at_the_deck(h: &mut H, pane: PaneId) -> bool {
     h.key_press(egui::Key::Escape);
@@ -336,5 +347,37 @@ fn study_mode_selection_menu_is_one_row_with_note_as_an_icon() -> Out {
         assert!((note.center().y - r.center().y).abs() < 1.0, "one row");
     }
     assert!(note.left() < copy.left() && copy.left() < read.left());
+    Ok(())
+}
+
+#[test]
+fn an_unmarked_deck_keeps_no_word() -> Out {
+    let (mut h, pane, _shelves) = studying()?;
+    assert!(at_the_deck(&mut h, pane), "the deck opens");
+    assert!(cards(&h, pane) > 0, "there are cards to leave unmarked");
+    h.get_by_label(START).click();
+    h.run_steps(4);
+    let saved = kept(&h);
+    assert!(
+        saved.is_empty(),
+        "an unmarked deck keeps nothing: {saved:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_deck_keeps_the_card_it_marked_known() -> Out {
+    let (mut h, pane, _shelves) = studying()?;
+    assert!(at_the_deck(&mut h, pane), "the deck opens");
+    h.key_press(egui::Key::Space);
+    h.run();
+    h.get_by_label(KNOWN).click();
+    h.run();
+    assert_eq!(cards(&h, pane), 0, "the marked card left the deck");
+    assert!(wait(&mut h, |h| !kept(h).is_empty()), "the card is kept");
+    h.get_by_label(START).click();
+    h.run_steps(4);
+    let saved = kept(&h);
+    assert_eq!(saved, [("quick".to_owned(), WordStatus::Memorized)]);
     Ok(())
 }
