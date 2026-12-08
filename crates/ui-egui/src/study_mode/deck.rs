@@ -6,6 +6,7 @@
 use egui::{Align, Align2, Id, Key, Layout, Rect, RichText, Sense, Stroke, Ui};
 use egui::{Vec2, vec2};
 use mareader_engine::command::Command;
+use mareader_engine::sounds::Heard;
 use mareader_engine::study_mode::{Action, DeckState, Open, Shown};
 use mareader_study::mode::Batch;
 use mareader_workspace::PaneId;
@@ -17,11 +18,10 @@ use super::shared::{Chip, Look, controls};
 use super::tight::{self, Fit};
 use super::{Cursor, Pane, rest, waiting};
 use crate::icons::Icon;
+use crate::read_aloud;
 use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
-use crate::read_aloud;
-use mareader_engine::sounds::Heard;
 
 pub const KNOWN: &str = "I already know this";
 pub const START: &str = "Read now";
