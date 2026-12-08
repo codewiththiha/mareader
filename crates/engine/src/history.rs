@@ -52,6 +52,17 @@ impl Default for ReaderSession {
 }
 
 impl ReaderSession {
+    /// True when `other` has this session's pane tree and every document here.
+    fn is_part_of(&self, other: &ReaderSession) -> bool {
+        self.tree == other.tree
+            && self.panes.iter().all(|slot| {
+                other
+                    .panes
+                    .iter()
+                    .any(|held| held.doc.path == slot.doc.path)
+            })
+    }
+
     /// Gives each pane of the tree that has no document in this session the
     /// document `from` shows for it.
     fn keep_panes_from(&mut self, from: &ReaderSession) {
@@ -443,7 +454,7 @@ impl RecentSessions {
             session.keep_panes_from(full);
         }
         self.items
-            .retain(|existing| !existing.same_books_as(&session));
+            .retain(|existing| !existing.same_books_as(&session) && !existing.is_part_of(&session));
         self.items.insert(0, session);
         if self.items.len() > MAX_RECENT_SESSIONS {
             self.items.truncate(MAX_RECENT_SESSIONS);
@@ -674,10 +685,17 @@ mod tests {
             ..full.clone()
         };
         let mut recents = RecentSessions::default();
-        recents.record(full);
-        recents.record(partial);
+        recents.record(full.clone());
+        recents.record(partial.clone());
         assert_eq!(recents.items().len(), 1);
         assert_eq!(recents.items()[0].panes.len(), 2);
+
+        // The partial snapshot first, then the full one: only the full one stays.
+        let mut later = RecentSessions::default();
+        later.record(partial);
+        later.record(full);
+        assert_eq!(later.items().len(), 1);
+        assert_eq!(later.items()[0].panes.len(), 2);
         Ok(())
     }
 
