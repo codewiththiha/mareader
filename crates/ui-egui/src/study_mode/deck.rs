@@ -294,7 +294,7 @@ pub fn faces(shown: &Shown, heard: &Heard<'_>) -> Faces {
     };
     let synonyms = match shown.synonyms.is_empty() {
         true => String::new(),
-        false => format!("Like: {}", shown.synonyms.join(", ")),
+        false => shown.synonyms.join(", "),
     };
     let word = card.key.lemma.clone();
     Faces {

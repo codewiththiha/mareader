@@ -153,8 +153,7 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
 fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
     let size = (t.text_small + notes).max(10.0);
     let font = theme::medium(size);
-    let kin = faces.synonyms.trim_start_matches("Like: ");
-    let all = [(kin, t.ink)];
+    let all = [(faces.synonyms.as_str(), t.ink)];
     if all.iter().all(|(text, _)| text.is_empty()) {
         return Piece::default();
     }

@@ -160,7 +160,7 @@ fn decks_made_ahead_open_at_once() {
     h.get_by_label_contains(TURN_HINT).click();
     h.run_steps(30);
     assert!(
-        h.query_by_label_contains("Like: sample").is_some(),
+        h.query_by_label_contains("· sample").is_some(),
         "the back has synonyms"
     );
     let batches = h

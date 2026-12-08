@@ -46,7 +46,7 @@ pub struct Faces {
     /// The band, in the front's top right corner.
     pub badge: String,
     pub meaning: String,
-    /// The word class, under the meaning.
+    /// The word class, in the back's top corner.
     pub class: String,
     pub synonyms: String,
     pub usage: String,
