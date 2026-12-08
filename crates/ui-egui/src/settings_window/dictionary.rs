@@ -26,6 +26,8 @@ pub const MORE_LANGUAGES: &str = "More languages";
 pub const DOWNLOADED_LANGUAGES: &str = "Downloaded languages";
 /// The same fold while no pack is on this device.
 pub const ALL_LANGUAGES: &str = "Available languages";
+/// The fold of the AI dictionary's kept languages, folded at first.
+pub const KEPT_LANGUAGES: &str = "Kept languages";
 
 pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mut Commands) {
     section_help(
@@ -126,7 +128,8 @@ fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     });
 }
 
-/// The AI dictionary's languages, each cleared on a second press.
+/// The AI dictionary's languages, each cleared on a second press. Folded at
+/// first; open, the line counts them, folded, the line names them.
 fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let mut langs = dict.ai_languages().to_vec();
     if langs.is_empty() {
@@ -136,13 +139,21 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
                them; cards and decks then ask the AI again.";
     section_help(ui, "AI dictionary", &[("", why)]);
+    let id = egui::Id::new("dict-ai-languages");
+    let detail = match fold_open(ui.ctx(), id) {
+        true => format!("{} kept", langs.len()),
+        false => langs.iter().map(|l| language(l)).collect::<Vec<_>>().join(", "),
+    };
     group(ui, |ui| {
-        for (i, lang) in langs.iter().enumerate() {
-            if i > 0 {
-                divider(ui);
-            }
-            ai_row(ui, lang, out);
+        if !fold_row(ui, id, (KEPT_LANGUAGES, &detail)) {
+            return;
         }
+        folded(ui, |ui| {
+            for lang in &langs {
+                divider(ui);
+                ai_row(ui, lang, out);
+            }
+        });
     });
 }
 
