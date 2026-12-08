@@ -228,10 +228,11 @@ reference = ["crates/app-chrome/src/floating/mod.rs"]
 evidence = [
     "crates/ui-egui/tests/shell.rs::the_appearance_popover_switches_mode_and_keeps_the_bar",
     "crates/ui-egui/tests/chrome.rs::a_popover_closes_on_escape_and_on_a_press_outside",
+    "crates/ui-egui/tests/chrome.rs::the_title_bar_s_menus_rest_at_the_window_s_edge",
     "crates/ui-egui/tests/modes.rs::the_menu_row_switches_modes_and_marks_the_current_one",
     "crates/ui-egui/tests/shell/bar_and_toasts.rs::a_narrow_bar_folds_tools_into_the_menu",
 ]
-notes = "Appearance popover, view menu and overflow menu as egui popups; Escape and a press outside close them"
+notes = "Appearance popover, view menu and overflow menu as egui popups; Escape and a press outside close them. Every title-bar menu rests at the window's right edge, 8 pt in and flush under the bar, while its entrance still blooms from the icon that opened it"
 
 [[feature]]
 id = "chrome.tooltips"
@@ -1905,6 +1906,7 @@ reference = ["crates/reader-core/src/settings/animation.rs"]
 evidence = [
     "crates/ui-egui/src/zoom.rs::without_follow_a_fit_waits_for_the_resize_to_rest",
     "crates/ui-egui/src/icons/anim.rs::the_icon_switch_prevents_a_run",
+    "crates/ui-egui/src/shared/buttons.rs::a_history_arrow_waits_for_the_press",
     "crates/ui-egui/tests/shell/bar_and_toasts.rs::the_icon_animation_switch_stills_only_icons",
     "crates/ui-egui/tests/keys.rs::with_zoom_ease_off_a_step_lands_on_its_first_frame",
     "crates/ui-egui/tests/keys.rs::with_scroll_to_page_off_a_jump_lands_at_once",
