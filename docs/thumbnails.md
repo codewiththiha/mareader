@@ -66,6 +66,9 @@ without them a toast says where to get them.
 - **Each word once.** A word is listed on the first picked page it shows
   on; later pages don't repeat it. Case and curly apostrophes don't make a
   new word.
+- **A memorized word can be listed.** The list is made from the word levels,
+  not from the page's shading, so a word the reader memorized still appears
+  and simply no longer highlights there.
 - **Meanings.** Each word is looked up in up to three dictionary languages,
   in the order chosen; each gets a column (or a line). A language whose
   dictionary isn't downloaded is left out, and the toast names it. With no

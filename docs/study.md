@@ -246,7 +246,9 @@ slice 5.
   words, and capped at 5,000 words; levels not yet known are asked off the
   frame and the page repaints when they land. A word the reader memorized
   is not shaded — they said they know it — and un-memorizing it brings the
-  shading back with the words' next change.
+  shading back with the words' next change. It is the same spelling that
+  goes: a memorized *run* still leaves *ran* and *runs* shaded, since each
+  is a word of its own.
 - **Reserved.** Like the AI's look, the CEFR look can't be taken by a
   highlighter, and the two can't share one. Settings › Vocabulary picks
   its pen and colour, offering neither a pen's own colour nor the AI's.
