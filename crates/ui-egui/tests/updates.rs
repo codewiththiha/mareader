@@ -106,3 +106,24 @@ fn silent_auto_update_stages_quietly_without_opening_modal() {
             .is_some()
     );
 }
+
+#[test]
+fn updates_tab_links_to_the_project_on_github() {
+    let mut h = reader(&[("platform", "mac"), ("settings", "updates")]);
+    h.get_by_role_and_label(Role::Button, "Open GitHub").click();
+    h.step();
+    let opened: Vec<String> = h
+        .output()
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|c| match c {
+            egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        vec!["https://github.com/codewiththiha/mareader".to_owned()]
+    );
+}

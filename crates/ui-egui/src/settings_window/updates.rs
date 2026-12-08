@@ -64,6 +64,31 @@ pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mu
     }
 
     version_section(ui, updates, out);
+    project_section(ui);
+}
+
+/// The project's page on GitHub: its latest commits, and a star.
+const REPO_URL: &str = "https://github.com/codewiththiha/mareader";
+
+fn project_section(ui: &mut Ui) {
+    let t = Tokens::get(ui.ctx());
+    section(ui, "Project");
+    group(ui, |ui| {
+        detail_row(
+            ui,
+            "Mareader on GitHub",
+            "See the latest commits, or star the project if you enjoy it",
+            |ui| {
+                let btn = Button::new(RichText::new("Open GitHub").color(t.accent))
+                    .fill(t.accent_soft)
+                    .corner_radius(t.radius)
+                    .min_size(vec2(124.0, 28.0));
+                if ui.add(btn).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(REPO_URL));
+                }
+            },
+        );
+    });
 }
 
 fn version_section(ui: &mut Ui, updates: &State, out: &mut Commands) {
