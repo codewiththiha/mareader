@@ -41,6 +41,45 @@ fn a_click_on_a_shaded_word_explains_it_and_marks_it() {
 }
 
 #[test]
+fn a_memorized_word_is_not_shaded_until_it_is_un_memorized() {
+    use mareader_engine::space::Action as Space;
+    use mareader_library::{NewWord, WordId, WordStatus};
+    let (words, _) = shelves();
+    let cefr = words.path().to_string_lossy().into_owned();
+    let mut h = crate::common::reader(&[
+        ("cefr", cefr.as_str()),
+        ("workers", "0"),
+        ("animations", "false"),
+        ("pdf", "sample:5"),
+        ("books", "1"),
+    ]);
+    assert_eq!(h.state().vocab().state(Part::Dataset), &State::Ready);
+    let book = h.state().library().recent()[0].id;
+    let known = NewWord {
+        lemma: "quick".into(),
+        pos: Some("adjective".into()),
+        band: 6,
+        status: WordStatus::Memorized,
+        ..NewWord::default()
+    };
+    h.state_mut().seed_library_word(book, known);
+    h.run();
+    click(&mut h, "quick");
+    assert_eq!(h.state().study().card_word(), None, "a known word is plain");
+
+    let id = WordId::of("quick", Some("adjective"));
+    let forget = Command::Space(Space::Unmemorize(vec![id]));
+    h.state_mut().queue(Sent::Engine(forget));
+    h.run();
+    click(&mut h, "quick");
+    assert_eq!(
+        h.state().study().card_word(),
+        Some("quick"),
+        "un-memorizing shades it again"
+    );
+}
+
+#[test]
 fn resting_on_a_shaded_word_opens_its_dictionary_card() {
     let (words, packs) = shelves();
     let mut h = reader(words.path(), Some(packs.path()));
