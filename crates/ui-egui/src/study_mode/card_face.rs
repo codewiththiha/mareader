@@ -363,7 +363,7 @@ impl Cards {
             true => faces.class.as_str(),
             false => "",
         };
-        let right = [(&faces.badge, t.accent), (&named, t.muted)];
+        let right = [(faces.badge.as_str(), t.accent), (named, t.muted)];
         for (text, color) in right {
             if text.is_empty() {
                 continue;
