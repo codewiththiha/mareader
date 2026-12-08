@@ -1,9 +1,9 @@
 //! The packs on offer: which parquet joins which two languages.
 
 // Pinned to a wikidict commit, so a pack's bytes never change under it.
-const REPO: &str = "https://raw.githubusercontent.com/codewiththiha/wikidict/e9276c9df7d55f7223d440dd7228d6102e96e2c1/packs";
-const CDN: &str = "https://cdn.jsdelivr.net/gh/codewiththiha/wikidict@e9276c9df7d55f7223d440dd7228d6102e96e2c1/packs";
-const FASTLY: &str = "https://fastly.jsdelivr.net/gh/codewiththiha/wikidict@e9276c9df7d55f7223d440dd7228d6102e96e2c1/packs";
+const REPO: &str = "https://raw.githubusercontent.com/codewiththiha/wikidict/590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
+const CDN: &str = "https://cdn.jsdelivr.net/gh/codewiththiha/wikidict@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
+const FASTLY: &str = "https://fastly.jsdelivr.net/gh/codewiththiha/wikidict@590620ed4cb56fb25d2f7fc04985b110fd04e4c9/packs";
 
 /// One downloadable dictionary, as mareader offers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub struct Pack {
 }
 
 /// Every pack the app offers. A language is one more row.
-pub const PACKS: [Pack; 8] = [
+pub const PACKS: [Pack; 9] = [
     Pack {
         id: "mcfnlp-en-my",
         source: "en",
@@ -77,6 +77,13 @@ pub const PACKS: [Pack; 8] = [
         entries: 161_737,
         bytes: 3_087_656,
     },
+    Pack {
+        id: "wiktionary-en-ru",
+        source: "en",
+        target: "ru",
+        entries: 142_329,
+        bytes: 3_690_019,
+    },
 ];
 
 impl Pack {
@@ -122,5 +129,18 @@ mod tests {
         }
         assert_eq!(Pack::get("nope"), None);
         assert_eq!(PACKS[0].label(), "English → Burmese");
+    }
+
+    #[test]
+    fn russian_is_offered_and_reaches_english_either_way() {
+        let ru = Pack::get("wiktionary-en-ru").expect("Russian is offered");
+        assert_eq!(ru.label(), "English → Russian");
+        assert!(ru.joins("en", "ru") && ru.joins("ru", "en"));
+        assert_eq!((ru.entries, ru.bytes), (142_329, 3_690_019));
+        assert_eq!(
+            Pack::get("freedict-en-ru"),
+            None,
+            "the other Russian pack stays out"
+        );
     }
 }

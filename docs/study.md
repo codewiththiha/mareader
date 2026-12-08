@@ -176,8 +176,8 @@ slice 5.
 
 ## Dictionary
 
-- **Packs.** Eight, English to Burmese, Chinese, French, German,
-  Japanese, Korean, Spanish and Thai, built in
+- **Packs.** Nine, English to Burmese, Chinese, French, German,
+  Japanese, Korean, Russian, Spanish and Thai, built in
   [wikidict](https://github.com/codewiththiha/wikidict) (its docs name each
   source and licence). Each comes from GitHub, then two jsDelivr mirrors,
   all pinned to one wikidict commit, two tries each. A download resumes from its part file
@@ -195,8 +195,8 @@ slice 5.
   trimmed, up to 60 characters, and opens a card beside it; nothing is
   marked. The card answers in Default language, else the first other
   language a pack holds. The word's scripts name its language: Burmese,
-  Korean, Thai, kana for Japanese, Han alone for Chinese (Japanese when
-  only it is downloaded); Latin is read as English.
+  Korean, Thai, Cyrillic for Russian, kana for Japanese, Han alone for
+  Chinese (Japanese when only it is downloaded); Latin is read as English.
 - **Routes.** One pack either way round, else two packs meeting at
   English, so Burmese reaches French; such answers say "via" the English
   word. A card takes exact entries, then prefixes, then near misses (two
