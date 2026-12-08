@@ -136,8 +136,9 @@ impl Session {
         }
     }
 
-    /// Ends the gate's deck: its cards are kept as learning and its pages
-    /// unlock. With no time limit the deck is kept, to open again.
+    /// Ends the gate's deck and unlocks its pages. Only a card marked known
+    /// reaches the library, kept by `study_mode_known` as it is marked; the
+    /// rest leave nothing behind. No time limit keeps the deck, to open again.
     fn study_finish(&mut self, pane: PaneId, now: f64) -> Option<Batch> {
         let run = self.study_mode.run_mut(pane)?;
         if !matches!(run.deck, DeckState::Open(_)) {
@@ -151,11 +152,6 @@ impl Session {
         open.gather();
         open.rest = Rest::Done;
         let batch = open.batch.clone();
-        if let Some(book) = run.book {
-            for shown in &open.cards {
-                record(&mut self.library.model, book, shown, WordStatus::Learning);
-            }
-        }
         if !open.allowance.limited() {
             run.kept.push(open);
         }

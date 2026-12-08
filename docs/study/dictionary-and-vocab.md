@@ -262,10 +262,14 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
 - **While studying,** Explain, Look up and the page AI are off in that
   pane, and shading hides in Proactive mode unless *Shade hard words while
   reading* is on.
-- **Kept words.** Every word studied is saved with the book, how it was
-  learned and how many tries it took. Space, from the library bar or
-  Settings › Study mode, lists them across books: a rail down the left
-  (books with their format and count, levels, learned by, word class),
+- **Kept words.** A card the reader marks *I know it* is saved with the book
+  as memorized; a reactive recall is saved with every try it took. Cards left
+  unmarked keep no row — their meaning is in the AI dictionary anyway. A word
+  met again in another book is a second sighting there with its own tries,
+  while memorizing it holds in every book.
+- **Space,** from the library bar or Settings › Study mode, lists them
+  across books: a rail down the left (books with their format and count,
+  levels, learned by, word class),
   then status tabs, three stat cards (memorized, first-try recall, a bar
   per level), a toolbar (with books or merged, group, sort, list or
   cards) and the rows on one sheet, each with its status, how it was

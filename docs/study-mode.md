@@ -73,9 +73,10 @@ adjective or adverb).
   before its pages. Words mode makes one only for a crowded page. Each part
   has its own time; the pages chip reads `4 – 6 · 1/2`, and the primary
   button says *Next part* (no ask) until the last part, where it is *Read
-  now* again. A part whose time is spent turns to the next. Finishing saves
-  every part's cards as learning, and a deck kept to open again holds them
-  all.
+  now* again. A part whose time is spent turns to the next. Finishing keeps
+  the cards marked *I know it* — those reach Space as memorized the moment
+  they are marked — and a deck kept to open again holds the rest, unmarked
+  cards leaving no row behind.
 - **The allowance** (`Allowance`): with *Time limit on cards* on (the
   default), a deck has *Seconds per card* (25 by default, 5 to 120) for
   each card it opens with: 12 cards at 25 s get 5:00, 20 at 10 s get 3:20.
@@ -116,7 +117,8 @@ is made without a meaning.
   learning, memorized or missed; a card never lowers memorized.
 - **Sightings** (kind `sighting`): a word met in one book, with its form,
   sentence, meaning, who asked it and the last tries. The id hashes the book
-  and the word.
+  and the word, so a word met in a second book is a second sighting: its own
+  form, sentence and three tries, while the status stays the word's.
 - **The gate** is `unlocked` on the book's position record: the text read
   past its cards, as a `Spot`. Older builds keep it as an unknown field.
 - **Removal:** forgetting a word is a tombstone that Undo lifts. Erasing a
