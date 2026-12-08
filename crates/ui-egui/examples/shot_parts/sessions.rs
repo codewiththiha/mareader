@@ -64,6 +64,5 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String>
     harness.run_steps(10);
     harness.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
     harness.run_steps(2);
-    eprintln!("RECENT_DUMP {:#?}", harness.state().session().recent_sessions());
     Ok(())
 }

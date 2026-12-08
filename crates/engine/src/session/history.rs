@@ -84,6 +84,18 @@ impl Session {
         }
     }
 
+    /// The slot a pane showed before its new document loaded, so a snapshot taken
+    /// meanwhile keeps the pane instead of recording it empty.
+    fn loading_slot(&self, pane: PaneId) -> Option<PaneSlot> {
+        self.documents.slot(pane)?;
+        self.held_reader
+            .as_ref()?
+            .panes
+            .iter()
+            .find(|slot| slot.pane == pane)
+            .cloned()
+    }
+
     /// Captures the live reader workspace using `view_anchor` for each pane.
     pub fn reader_snapshot_with(
         &self,
@@ -99,6 +111,8 @@ impl Session {
             if let Some(doc) = self.pane_document_with(pane, &view_anchor) {
                 let mode = self.documents.mode(pane).unwrap_or_default();
                 panes.push(PaneSlot { pane, doc, mode });
+            } else if let Some(slot) = self.loading_slot(pane) {
+                panes.push(slot);
             }
         }
         if panes.is_empty()
