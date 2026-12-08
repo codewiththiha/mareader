@@ -20,6 +20,8 @@ use crate::icons::Icon;
 use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
+use crate::read_aloud;
+use mareader_engine::sounds::Heard;
 
 pub const KNOWN: &str = "I already know this";
 pub const START: &str = "Read now";
@@ -168,7 +170,7 @@ fn plan(ui: &Ui, pane: &Pane<'_>, open: &Open, (room, width): (f32, f32)) -> Fit
     let normal = card_size(width).y;
     let painter = ui.painter();
     let need = (open.cards.iter())
-        .map(|shown| flip_card::need(painter, &t, &faces(shown), width))
+        .map(|shown| flip_card::need(painter, &t, &faces(shown, &pane.heard), width))
         .fold(normal, f32::max);
     let chrome = tight::chrome(ui.ctx(), pane.id);
     let card = need.min(tight::TALLEST).max(normal);
@@ -234,7 +236,7 @@ fn deck(
             Some(Faces {
                 clock,
                 count: which,
-                ..faces(shown)
+                ..faces(shown, &pane.heard)
             })
         };
         let id = card_id(pane.id, cursor.batch);
@@ -242,6 +244,11 @@ fn deck(
         match flip_card::show(ui, id, size, shown, &face) {
             Some(Gesture::Turn) => cursor.turned = !cursor.turned,
             Some(Gesture::Step(by)) => cursor.step(by, count),
+            Some(Gesture::Say) => {
+                if let Some(card) = face(cursor.at) {
+                    say(&card.word, card.saying, out);
+                }
+            }
             None => {}
         }
         match fit.compact {
@@ -264,13 +271,22 @@ fn deck(
     }
 }
 
+/// Says the shown card's word aloud, or stops it saying.
+fn say(word: &str, saying: bool, out: &mut Commands) {
+    let sent = match saying {
+        true => Sent::Engine(Command::StopSaying),
+        false => read_aloud::say(word, None),
+    };
+    out.push(sent);
+}
+
 /// The flip card's id in `pane`, for the batch from page to page.
 pub fn card_id(pane: PaneId, batch: (usize, usize)) -> Id {
     Id::new(("study-card", pane, batch))
 }
 
-/// A card's faces: the word and band, then what it means.
-pub fn faces(shown: &Shown) -> Faces {
+/// A card's faces: the word and band, then what it means and how it sounds.
+pub fn faces(shown: &Shown, heard: &Heard<'_>) -> Faces {
     let card = &shown.card;
     let meaning = match shown.meaning.is_empty() {
         true => NO_MEANING,
@@ -280,8 +296,11 @@ pub fn faces(shown: &Shown) -> Faces {
         true => String::new(),
         false => format!("Like: {}", shown.synonyms.join(", ")),
     };
+    let word = card.key.lemma.clone();
     Faces {
-        word: card.key.lemma.clone(),
+        sound: heard.lines(&word).to_vec(),
+        saying: heard.saying(&word),
+        word,
         badge: mareader_cefr::label(card.band).to_owned(),
         meaning: meaning.to_owned(),
         class: card.key.pos.map_or("", |p| p.name()).to_owned(),
@@ -476,7 +495,21 @@ fn fill<'a>(ui: &Ui, start: Chip<'a>, before: &[Chip<'_>]) -> Chip<'a> {
 mod tests {
     use egui::Key;
 
-    use super::{Press, clock};
+    use super::{Press, clock, say};
+    use crate::ui_command::{Commands, Sent};
+    use mareader_engine::command::Command;
+
+    #[test]
+    fn the_speaker_says_the_word_or_stops_it() {
+        let mut out = Commands::new();
+        say("gaunt", false, &mut out);
+        say("gaunt", true, &mut out);
+        let said = matches!(out.as_slice(), [
+            Sent::Engine(Command::SayWord(word)),
+            Sent::Engine(Command::StopSaying)
+        ] if word == "gaunt");
+        assert!(said, "{out:?}");
+    }
 
     #[test]
     fn the_clock_rounds_up_to_whole_seconds() {

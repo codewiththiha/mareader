@@ -37,7 +37,7 @@ pub fn width(ui: &Ui, line: &Line, t: &Tokens) -> f32 {
     ui.painter().layout_job(layout(line, t)).size().x
 }
 
-fn layout(line: &Line, t: &Tokens) -> LayoutJob {
+pub(crate) fn layout(line: &Line, t: &Tokens) -> LayoutJob {
     let size = t.text_small + 1.0;
     let plain = TextFormat::simple(FontId::proportional(size), t.ink);
     let strong = TextFormat::simple(theme::medium(size), t.ink);

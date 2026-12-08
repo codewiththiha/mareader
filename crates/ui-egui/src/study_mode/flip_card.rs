@@ -3,6 +3,7 @@
 //! Tessellated face vertices rotate in perspective; upcoming cards peek below.
 
 use crate::shared::drag_gate::DragGate;
+use std::cell::Cell;
 use std::f32::consts::PI;
 
 use egui::emath::Rot2;
@@ -49,6 +50,10 @@ pub struct Faces {
     pub class: String,
     pub synonyms: String,
     pub usage: String,
+    /// How the word sounds, drawn under it on the front.
+    pub sound: Vec<mareader_engine::sounds::Line>,
+    /// The word is being said aloud now: the front's speaker answers it.
+    pub saying: bool,
     /// The time left, in the top left corner, when the deck has no header.
     pub clock: String,
     /// Which card this is, top middle, when the deck has no header.
@@ -72,6 +77,8 @@ impl Faces {
 pub enum Gesture {
     Turn,
     Step(isize),
+    /// The front's speaker was pressed: say the word, not turn it.
+    Say,
 }
 
 /// Where a card stands: its middle, its turn and tilt, its size.
@@ -141,6 +148,8 @@ struct State {
     /// How far a long back is scrolled, and how far it could be.
     scroll: f32,
     over: f32,
+    /// Where the front's speaker shows, to be pressed again next frame.
+    say: Option<Rect>,
 }
 
 /// The cards at `at` of `count`, `face` naming each; `size` is the top one's.
@@ -175,7 +184,8 @@ pub fn show(
         (fly.t < 1.0).then_some(fly)
     });
     let card = Rect::from_min_size(rect.min, size);
-    s.over = s.draw(ui, card, (at, count), face);
+    let (over, say) = s.draw(ui, card, (at, count), face);
+    (s.over, s.say) = (over, say);
     if s.turn != target || s.dx != 0.0 || s.fly.is_some() {
         ctx.request_repaint();
     }
@@ -186,7 +196,8 @@ pub fn show(
     }
     let label = face(at).map(|f| f.label(turned)).unwrap_or_default();
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
-    let used = gesture.is_some() || turned || s.shown.is_some_and(|was| was != at);
+    let spoken = matches!(gesture, Some(Gesture::Say));
+    let used = (gesture.is_some() && !spoken) || turned || s.shown.is_some_and(|was| was != at);
     if !taught(&ctx, used) {
         shared::tip(&resp, "Click to turn, drag to move on", Some("Space · ← →"));
     }
@@ -256,6 +267,7 @@ impl State {
         dt: f32,
         moving: bool,
     ) -> Option<Gesture> {
+        let say = self.say;
         let mut gesture = None;
         if resp.dragged_primary() {
             self.dx += resp.drag_delta().x;
@@ -268,7 +280,13 @@ impl State {
             }
         }
         if resp.clicked() {
-            gesture = Some(Gesture::Turn);
+            let on_say = say
+                .zip(resp.interact_pointer_pos())
+                .is_some_and(|(rect, at)| rect.contains(at));
+            gesture = Some(match on_say {
+                true => Gesture::Say,
+                false => Gesture::Turn,
+            });
         }
         if !resp.dragged_primary() && !matches!(gesture, Some(Gesture::Step(_))) {
             self.dx = spring(self.dx, dt, moving);
@@ -284,7 +302,7 @@ impl State {
         card: Rect,
         (at, count): (usize, usize),
         face: &dyn Fn(usize) -> Option<Faces>,
-    ) -> f32 {
+    ) -> (f32, Option<Rect>) {
         let size = card.size();
         let mut cards = Cards {
             painter: ui.painter().clone(),
@@ -292,6 +310,7 @@ impl State {
             size,
             depth: size.x * DEPTH,
             t: Tokens::get(ui.ctx()),
+            say: Cell::new(None),
         };
         let rise = self.fly.map_or(1.0, |fly| ease(fly.t));
         let under = count.saturating_sub(at.saturating_add(1)).min(2);
@@ -299,7 +318,7 @@ impl State {
             cards.blank(card, i as f32 + 1.0 - rise);
         }
         let dx = band(self.dx, at, count);
-        let mut over = 0.0;
+        let (mut over, mut say) = (0.0, None);
         if let Some(faces) = face(at) {
             let lift = 1.0 + 0.02 * (dx.abs() / 40.0).min(1.0);
             let level = 1.0 - rise;
@@ -311,6 +330,10 @@ impl State {
                 depth: cards.depth,
             };
             over = cards.card(&faces, pose, 1.0, self.scroll);
+            say = cards.say.take().map(|local| {
+                let at = pose.place(local.center().to_vec2());
+                Rect::from_center_size(at, local.size() * pose.scale)
+            });
         }
         if let Some(fly) = self.fly
             && let Some(faces) = face(fly.from)
@@ -326,7 +349,7 @@ impl State {
             };
             cards.card(&faces, pose, 1.0 - e, 0.0);
         }
-        over
+        (over, say)
     }
 }
 
@@ -362,6 +385,8 @@ struct Cards {
     size: Vec2,
     depth: f32,
     t: Tokens,
+    /// Where the front's speaker was painted, from the card's middle.
+    say: Cell<Option<Rect>>,
 }
 
 impl Cards {

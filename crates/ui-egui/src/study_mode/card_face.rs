@@ -1,12 +1,12 @@
 //! Paints both flash-card faces before the card-turn animation.
 //!
-//! The front emphasizes the word; the back fits AI details by shrinking or
-//! scrolling text. Corner labels show deck and card status.
+//! The front is the word and how it sounds; the back sets the meaning in a
+//! column with its notes below. Corner labels show deck and card status.
 
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, pos2, vec2};
+use egui::{Align, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
 use super::{Cards, Faces};
 use crate::shared;
@@ -14,16 +14,22 @@ use crate::theme::{self, Tokens};
 
 /// The back's steps down: the meaning's size, the notes' change, the gap.
 const STEPS: [(f32, f32, f32); 5] = [
-    (20.0, 1.0, 10.0),
-    (17.0, 0.0, 8.0),
-    (15.0, 0.0, 6.0),
-    (14.0, -1.0, 5.0),
-    (13.0, -1.5, 4.0),
+    (21.0, 1.0, 12.0),
+    (18.0, 0.0, 10.0),
+    (16.0, 0.0, 8.0),
+    (14.0, -1.0, 7.0),
+    (13.0, -1.5, 6.0),
 ];
 /// A card narrower than this keeps smaller margins.
 const NARROW: f32 = 320.0;
 /// How far a long back's soft edges reach.
 const FADE: f32 = 18.0;
+/// The rule under the meaning, and the air around it.
+const RULE: f32 = 28.0;
+/// The speaker's size on the front, and its air from the sound line.
+const SPEAK: f32 = 24.0;
+const SOUND_GAP: f32 = 10.0;
+const SPEAK_GAP: f32 = 8.0;
 
 /// A back too long for its card: the text to clip to `window`, the soft
 /// edges over it, and how far it scrolls.
@@ -34,18 +40,43 @@ pub(super) struct Long {
     pub over: f32,
 }
 
-/// One face's lines, each with its colour.
-type Lines = Vec<(Arc<Galley>, Color32)>;
+/// A piece of a face: its shapes from their own top left, and its size.
+#[derive(Default)]
+struct Piece {
+    shapes: Vec<Shape>,
+    width: f32,
+    height: f32,
+}
+
+impl Piece {
+    /// Puts the piece's shapes at `(x, y)`, from the card's middle.
+    fn placed(&self, (x, y): (f32, f32), out: &mut Vec<Shape>) {
+        let by = vec2(x, y);
+        for shape in &self.shapes {
+            let mut shape = shape.clone();
+            shape.translate(by);
+            out.push(shape);
+        }
+    }
+
+}
+
+/// The back's two parts: the meaning, then its notes.
+struct Back {
+    hero: Piece,
+    notes: Piece,
+}
 
 /// The step a card's height is planned for, so its back reads easily.
-const EASY: (f32, f32, f32) = (17.0, 0.0, 8.0);
+const EASY: (f32, f32, f32) = (18.0, 0.0, 10.0);
 
 /// How tall a card `width` wide wants to be, for `faces`' back to read easily.
 pub fn need(painter: &Painter, t: &Tokens, faces: &Faces, width: f32) -> f32 {
     let (inset, side) = margins(width);
     let (size, notes, gap) = EASY;
-    let lines = back_lines(painter, t, faces, (size, notes), width - 2.0 * side);
-    tall(&lines, gap) + band_room(t, faces, width) + inset
+    let back = parts(painter, t, faces, (width - 2.0 * side, size, notes));
+    let total = back.hero.height + gap + back.notes.height;
+    total + band_room(t, faces, width) + inset
 }
 
 /// The corner pills' inset, and the text's side margin, on a card `width` wide.
@@ -65,39 +96,197 @@ fn band_room(t: &Tokens, faces: &Faces, width: f32) -> f32 {
     if empty { inset } else { inset + pill + 4.0 }
 }
 
-/// The back's lines: the meaning `size` big, the notes `notes` off.
-fn back_lines(painter: &Painter, t: &Tokens, faces: &Faces, pt: (f32, f32), width: f32) -> Lines {
-    let (size, notes) = pt;
-    let small = FontId::proportional(t.text_small + notes);
-    let lines = [
-        (&faces.meaning, theme::medium(size), t.ink, false),
-        (&faces.class, small.clone(), t.muted, false),
-        (&faces.synonyms, small.clone(), t.muted, false),
-        (&faces.usage, small, t.muted, true),
+/// The back of `faces`, in `width` points wide, at `(size, notes)`.
+fn parts(
+    painter: &Painter,
+    t: &Tokens,
+    faces: &Faces,
+    (width, size, notes): (f32, f32, f32),
+) -> Back {
+    Back {
+        hero: meaning(painter, t, &faces.meaning, width, size),
+        notes: notes_col(painter, t, faces, width, notes),
+    }
+}
+
+/// The meaning, `size` big, wrapped to `width` from its left edge.
+fn meaning(painter: &Painter, t: &Tokens, text: &str, width: f32, size: f32) -> Piece {
+    let font = theme::medium(size);
+    let galley = laid(painter, text, (font, t.ink, false), width);
+    let height = galley.rect.height();
+    Piece {
+        shapes: vec![Shape::galley(Pos2::ZERO, galley, t.ink)],
+        width,
+        height,
+    }
+}
+
+/// The rule, the word's kind and its kin, and the sentence it was read in.
+fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
+    let mut out = Vec::new();
+    let mut y = 0.0;
+    out.push(Shape::rect_filled(
+        Rect::from_min_size(Pos2::ZERO, vec2(RULE, 1.0)),
+        0.5,
+        match t.dark {
+            true => t.ink.gamma_multiply(0.35),
+            false => t.ink.gamma_multiply(0.22),
+        },
+    ));
+    y += 1.0;
+    let chips = chips(painter, t, faces, width, notes);
+    if chips.height > 0.0 {
+        y += 10.0;
+        chips.placed((0.0, y), &mut out);
+        y += chips.height;
+    }
+    let quote = quote(painter, t, &faces.usage, (width, notes));
+    if quote.height > 0.0 {
+        y += 10.0;
+        quote.placed((0.0, y), &mut out);
+        y += quote.height;
+    }
+    Piece {
+        shapes: out,
+        width,
+        height: y,
+    }
+}
+
+/// Small pills: the word's kind, then its kin, wrapped to `width`.
+fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
+    let size = (t.text_small + notes).max(10.0);
+    let font = theme::medium(size);
+    let kind = faces.class.as_str();
+    let kin = faces.synonyms.trim_start_matches("Like: ");
+    let all = [(kind, t.muted), (kin, t.ink)];
+    if all.iter().all(|(text, _)| text.is_empty()) {
+        return Piece::default();
+    }
+    let mut out = Vec::new();
+    let (mut x, mut y, mut high) = (0.0, 0.0, 0.0);
+    for (text, color) in all {
+        if text.is_empty() {
+            continue;
+        }
+        let galley = laid(painter, text, (font.clone(), color, false), f32::INFINITY);
+        let size = galley.rect.size() + vec2(18.0, 9.0);
+        if x > 0.0 && x + size.x > width {
+            (x, y) = (0.0, y + high + 6.0);
+            high = 0.0;
+        }
+        let pill = Rect::from_min_size(pos2(x, y), size);
+        out.push(Shape::rect_filled(pill, size.y / 2.0, t.card));
+        let at = pill.min + vec2(9.0, 4.5);
+        out.push(Shape::galley(at, galley, color));
+        x += size.x + 6.0;
+        high = high.max(size.y);
+    }
+    Piece {
+        shapes: out,
+        width,
+        height: y + high,
+    }
+}
+
+/// The sentence the word was read in, as a soft quote.
+fn quote(painter: &Painter, t: &Tokens, usage: &str, (width, notes): (f32, f32)) -> Piece {
+    if usage.is_empty() {
+        return Piece::default();
+    }
+    let size = (t.text_small + notes).max(10.0);
+    let font = FontId::proportional(size);
+    let room = (width - 24.0).max(40.0);
+    let galley = laid(painter, usage, (font, t.muted, true), room);
+    let height = galley.rect.height() + 14.0;
+    let panel = Rect::from_min_size(Pos2::ZERO, vec2(width, height));
+    let bar = Rect::from_min_size(Pos2::ZERO, vec2(2.0, height));
+    Piece {
+        shapes: vec![
+            Shape::rect_filled(panel, 6.0, t.card),
+            Shape::rect_filled(bar, 1.0, t.accent.gamma_multiply(0.75)),
+            Shape::galley(pos2(12.0, 7.0), galley, t.muted),
+        ],
+        width,
+        height,
+    }
+}
+
+/// The front's sound line and its speaker, `width` at most, centred.
+fn sound(painter: &Painter, t: &Tokens, faces: &Faces) -> Option<(Piece, Rect)> {
+    let line = faces.sound.first()?;
+    let galley = painter.layout_job(crate::sounds::layout(line, t));
+    let centre = (galley.rect.height() - SPEAK).max(0.0) / 2.0;
+    let chip = Rect::from_min_size(
+        pos2(galley.rect.width() + SPEAK_GAP, centre),
+        vec2(SPEAK, SPEAK),
+    );
+    let height = galley.rect.height().max(SPEAK);
+    let mut shapes = vec![Shape::galley(Pos2::ZERO, galley.clone(), t.ink)];
+    speaker(t, faces.saying, chip, &mut shapes);
+    let width = chip.right();
+    Some((
+        Piece {
+            shapes,
+            width,
+            height,
+        },
+        chip,
+    ))
+}
+
+/// The speaker in `chip`: a circle with a cone and two waves in it.
+fn speaker(t: &Tokens, saying: bool, chip: Rect, out: &mut Vec<Shape>) {
+    let (fill, tone) = match saying {
+        true => (t.accent_soft, t.accent),
+        false => (t.card, t.muted),
+    };
+    let c = chip.center();
+    let u = chip.width();
+    out.push(Shape::circle_filled(c, chip.width() / 2.0, fill));
+    let cone = [
+        c + vec2(-0.30, -0.09) * u,
+        c + vec2(-0.16, -0.09) * u,
+        c + vec2(0.02, -0.25) * u,
+        c + vec2(0.02, 0.25) * u,
+        c + vec2(-0.16, 0.09) * u,
+        c + vec2(-0.30, 0.09) * u,
     ];
-    (lines.into_iter())
-        .filter(|(text, ..)| !text.is_empty())
-        .map(|(text, font, color, italics)| {
-            (styled(painter, text, (font, color, italics), width), color)
-        })
-        .collect()
+    out.push(Shape::convex_polygon(cone.to_vec(), tone, Stroke::NONE));
+    for radius in [0.17, 0.28] {
+        let arc = (0..=8u8).map(|step| {
+            let t = -0.85 + 1.7 * f32::from(step) / 8.0;
+            c + vec2(0.04 + radius * t.cos(), radius * t.sin()) * u
+        });
+        out.push(Shape::line(arc.collect(), Stroke::new(1.2, tone)));
+    }
 }
 
 impl Cards {
+    /// The front: the word, the sound under it, and the corner pills.
     pub(super) fn front(&self, faces: &Faces, out: &mut Vec<Shape>) {
         let r = self.local();
+        let t = &self.t;
         let (_, side) = margins(r.width());
         let room = r.width() - 2.0 * side - 8.0;
-        let high = r.height() - 2.0 * band_room(&self.t, faces, r.width());
-        let ink = self.t.ink;
-        let mut word = self.text(&faces.word, theme::medium(46.0), ink, f32::INFINITY);
-        let fit = (room / word.rect.width()).min(high.max(20.0) / word.rect.height());
+        let high = r.height() - 2.0 * band_room(t, faces, r.width());
+        let sound = sound(&self.painter, t, faces);
+        let below = sound.as_ref().map_or(0.0, |(p, _)| p.height + SOUND_GAP);
+        let mut word = self.text(&faces.word, theme::medium(46.0), t.ink, f32::INFINITY);
+        let fit = (room / word.rect.width()).min((high - below).max(20.0) / word.rect.height());
         if fit < 1.0 {
             let size = (46.0 * fit).max(14.0);
-            word = self.text(&faces.word, theme::medium(size), ink, room + 1.0);
+            word = self.text(&faces.word, theme::medium(size), t.ink, room + 1.0);
         }
-        let at = pos2(0.0, -word.rect.height() / 2.0);
-        out.push(centred(at, word, ink));
+        let top = -((word.rect.height() + below) / 2.0);
+        out.push(centred(pos2(0.0, top), word.clone(), t.ink));
+        let Some((piece, chip)) = sound else {
+            self.pills(faces, out);
+            return;
+        };
+        let at = (-piece.width / 2.0, top + word.rect.height() + SOUND_GAP);
+        piece.placed(at, out);
+        self.say.set(Some(chip.translate(vec2(at.0, at.1))));
         self.pills(faces, out);
     }
 
@@ -105,45 +294,45 @@ impl Cards {
     /// scrolls by `scroll` under the pills, its text kept apart to clip.
     pub(super) fn back(&self, faces: &Faces, out: &mut Vec<Shape>, scroll: f32) -> Option<Long> {
         let r = self.local();
-        let top = band_room(&self.t, faces, r.width());
+        let t = &self.t;
+        let top = band_room(t, faces, r.width());
         let (inset, side) = margins(r.width());
-        let room = r.height() - top - inset;
-        let mut chosen = (Vec::new(), 0.0, 0.0);
+        let width = r.width() - 2.0 * side;
+        let area = Rect::from_min_max(
+            pos2(r.left() + side, r.top() + top),
+            pos2(r.right() - side, r.bottom() - inset),
+        );
+        let mut chosen = None;
         for &(size, notes, gap) in &STEPS {
-            let width = r.width() - 2.0 * side;
-            let lines = back_lines(&self.painter, &self.t, faces, (size, notes), width);
-            let height = tall(&lines, gap);
-            chosen = (lines, gap, height);
-            if height <= room {
+            let back = parts(&self.painter, t, faces, (width, size, notes));
+            let total = back.hero.height + gap + back.notes.height;
+            chosen = Some((back, gap, total));
+            if total <= area.height() {
                 break;
             }
         }
         self.pills(faces, out);
-        let (lines, gap, height) = chosen;
-        let over = height - room;
-        // Centred when it clears the pills both ways, else just under them.
-        let mut y = match (height <= r.height() - 2.0 * top, over > 0.0) {
-            (true, _) => -height / 2.0,
-            (false, false) => r.top() + top + (room - height) / 2.0,
-            (false, true) => r.top() + top - scroll.clamp(0.0, over),
+        let Some((back, gap, total)) = chosen else {
+            return None;
         };
+        let over = total - area.height();
+        let (x, hero_y) = match over > 0.0 {
+            true => (area.left(), area.top() - scroll.clamp(0.0, over)),
+            false => (area.left(), area.top() + (area.height() - total) / 2.0),
+        };
+        let notes_at = hero_y + back.hero.height + gap;
         let mut text = Vec::new();
-        for (galley, color) in lines {
-            let height = galley.rect.height();
-            text.push(centred(pos2(0.0, y), galley, color));
-            y += height + gap;
-        }
+        back.hero.placed((x, hero_y), &mut text);
+        back.notes.placed((x, notes_at), &mut text);
         if over <= 0.0 {
             out.extend(text);
             return None;
         }
-        let from = pos2(r.left(), r.top() + top);
-        let window = Rect::from_min_max(from, pos2(r.right(), r.bottom() - inset));
-        let fade = self.fades(window, scroll.clamp(0.0, over), over);
+        let fade = self.fades(area, scroll.clamp(0.0, over), over);
         Some(Long {
             text,
             fade,
-            window,
+            window: area,
             over,
         })
     }
@@ -207,6 +396,26 @@ fn styled(
     (font_id, color, italics): (FontId, Color32, bool),
     width: f32,
 ) -> Arc<Galley> {
+    laid_as(painter, text, (font_id, color, italics), width, Align::Center)
+}
+
+/// `text` laid out from its left edge, `width` at most.
+fn laid(
+    painter: &Painter,
+    text: &str,
+    (font_id, color, italics): (FontId, Color32, bool),
+    width: f32,
+) -> Arc<Galley> {
+    laid_as(painter, text, (font_id, color, italics), width, Align::LEFT)
+}
+
+fn laid_as(
+    painter: &Painter,
+    text: &str,
+    (font_id, color, italics): (FontId, Color32, bool),
+    width: f32,
+    halign: Align,
+) -> Arc<Galley> {
     let format = TextFormat {
         font_id,
         color,
@@ -216,18 +425,85 @@ fn styled(
     crate::machine_fonts::note(painter.ctx(), text);
     let mut job = LayoutJob::single_section(text.to_owned(), format);
     job.wrap.max_width = width;
-    job.halign = Align::Center;
+    job.halign = halign;
     painter.layout_job(job)
-}
-
-/// The lines' height, `gap` apart.
-fn tall(lines: &[(Arc<Galley>, Color32)], gap: f32) -> f32 {
-    let heights: f32 = lines.iter().map(|(g, _)| g.rect.height()).sum();
-    heights + gap * lines.len().saturating_sub(1) as f32
 }
 
 /// `galley` with its top middle at `top`.
 fn centred(top: Pos2, galley: Arc<Galley>, color: Color32) -> Shape {
     let at = pos2(top.x - galley.rect.center().x, top.y - galley.rect.top());
     Shape::galley(at, galley, color)
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{LayerId, RawInput, Rect, vec2};
+
+    use super::{Cards, Faces, need};
+    use crate::theme::Tokens;
+
+    fn cards(width: f32) -> Cards {
+        let ctx = egui::Context::default();
+        ctx.run(RawInput::default(), |_| {});
+        let at = Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 300.0));
+        Cards {
+            painter: egui::Painter::new(ctx.clone(), LayerId::background(), at),
+            tess: super::super::tessellator(&ctx),
+            size: vec2(width, 300.0),
+            depth: width * 3.0,
+            t: Tokens::get(&ctx),
+            say: std::cell::Cell::new(None),
+        }
+    }
+
+    fn sounding() -> Faces {
+        let line = mareader_engine::sounds::Line {
+            tag: "",
+            words: vec![vec![mareader_engine::sounds::Beat {
+                text: "ɡɔːnt".into(),
+                stressed: false,
+            }]],
+            slashed: true,
+            why: None,
+        };
+        Faces {
+            word: "gaunt".into(),
+            meaning: "very thin".into(),
+            sound: vec![line],
+            ..Faces::default()
+        }
+    }
+
+    #[test]
+    fn the_front_offers_a_speaker_only_when_the_word_sounds() {
+        let cards = cards(440.0);
+        let mut out = Vec::new();
+        cards.front(&sounding(), &mut out);
+        let say = cards.say.get().expect("a speaker beside the sound");
+        let flat = Rect::from_center_size(egui::Pos2::ZERO, vec2(440.0, 300.0));
+        assert!(flat.contains_rect(say), "{say:?}");
+        let mut quiet = Vec::new();
+        cards.front(&Faces::default(), &mut quiet);
+        assert!(cards.say.take().is_none(), "nothing to say");
+    }
+
+    #[test]
+    fn a_longer_meaning_needs_a_taller_card() {
+        let cards = cards(440.0);
+        let t = Tokens::get(cards.painter.ctx());
+        let short = Faces {
+            meaning: "very thin".into(),
+            ..Faces::default()
+        };
+        let long = Faces {
+            meaning: "very thin, as from illness or hunger, and drawn about \
+                      the eyes and cheeks besides, which is to say the whole \
+                      of the face seems to have gone some days without food"
+                .into(),
+            ..Faces::default()
+        };
+        let short = need(&cards.painter, &t, &short, 440.0);
+        let long = need(&cards.painter, &t, &long, 440.0);
+        assert!(long > short, "long {long} short {short}");
+    }
 }

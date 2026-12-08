@@ -92,7 +92,7 @@ fn shading(ui: &mut Ui, study: &mut StudySettings, dictionary: &mut DictionarySe
 
 /// Whether the cards show how words sound, which accent, written how.
 fn pronunciation(ui: &mut Ui, p: &mut PronunciationSettings, english: Option<&EnglishVoice>) {
-    let hint = "Under the word on dictionary and AI cards";
+    let hint = "Under the word on dictionary, AI and study cards";
     switch_row(ui, "Show on word cards", hint, &mut p.shown);
     divider(ui);
     let voice = mareader_engine::sounds::spoken(english.map(|v| v.tag.as_str()));

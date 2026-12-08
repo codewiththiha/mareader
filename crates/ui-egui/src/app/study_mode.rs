@@ -7,6 +7,7 @@ use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use mareader_assist::SampleCards;
 use mareader_engine::activity::Key;
+use mareader_engine::sounds::Heard;
 use mareader_engine::command::Command;
 use mareader_engine::study_mode::{Action, Ask};
 use mareader_settings::{Provider, TaskId};
@@ -26,6 +27,11 @@ impl MareaderApp {
         let lock = self.session.settings().study.mode.lock;
         let marks = self.ui.study_mode.marks(&self.session, active);
         self.ui.thumbs.set_study(marks);
+        let sounds = self.card_sounds(now);
+        let heard = Heard {
+            saying: self.session.read_aloud().saying(),
+            sounds: &sounds,
+        };
         let docs = self.ui.documents.as_view(self.session.documents());
         for &(id, rect) in &self.ui.pane_rects {
             let (Some(run), Some(reading)) = (state.run(id), docs.reading(id)) else {
@@ -43,6 +49,7 @@ impl MareaderApp {
                 current: reading.current,
                 dict: self.session.study_have(id).dict,
                 bar: !self.ui.chromeless && self.ui.page_bars.get(&id).is_some_and(|b| b.shown()),
+                heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
             if let Some(recalling) = state.recalling(id) {

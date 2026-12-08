@@ -39,6 +39,7 @@ impl MareaderApp {
     ) -> Vec<(String, Vec<mareader_engine::sounds::Line>)> {
         let words = [self.ui.study.card_word(), self.ui.dict.card_word()];
         let mut words: Vec<String> = words.into_iter().flatten().map(str::to_owned).collect();
+        words.extend(self.ui.study_mode.deck_words(&self.session));
         words.extend(self.ui.dict.sound_words());
         let english = self.english_voice();
         let voice = mareader_engine::sounds::spoken(english.as_ref().map(|v| v.tag.as_str()));

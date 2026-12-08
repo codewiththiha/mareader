@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use egui::{Context, Rect};
 use mareader_engine::pane::ViewMode;
+use mareader_engine::sounds::Heard;
 use mareader_engine::session::Session;
 use mareader_engine::study_mode::{Action, DeckState, Run};
 use mareader_study::mode::{Batch, Mode};
@@ -149,6 +150,8 @@ pub struct Pane<'a> {
     pub dict: bool,
     /// The pane's page bar is up; corner marks rise over it.
     pub bar: bool,
+    /// How the deck's words sound, and which one is saying.
+    pub heard: Heard<'a>,
 }
 
 /// The window's half of study mode: each deck's cursor and the keys' pane.
@@ -186,6 +189,20 @@ impl StudyModeUi {
             self.asking = None;
         }
         self.keyed = None;
+    }
+
+    /// The word on each pane's card, while its deck shows one.
+    pub fn deck_words(&self, session: &Session) -> Vec<String> {
+        let mut words: Vec<String> = (self.cursors.iter())
+            .filter_map(|(pane, cursor)| {
+                let open = session.study_mode().run(*pane)?.shown_deck()?;
+                let at = *cursor.order.get(cursor.at)?;
+                Some(open.cards.get(at)?.card.key.lemma.clone())
+            })
+            .collect();
+        words.sort();
+        words.dedup();
+        words
     }
 
     /// Asks before turning study mode off in `pane`.
