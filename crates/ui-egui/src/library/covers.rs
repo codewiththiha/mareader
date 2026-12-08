@@ -415,12 +415,23 @@ pub fn fit(bounds: egui::Rect, size: egui::Vec2) -> egui::Rect {
     egui::Rect::from_min_size(min, shown)
 }
 
+/// The part of an image of `size` shaped like `bounds` that keeps its top-left corner.
+pub fn crop_top_left(bounds: egui::Rect, size: egui::Vec2) -> egui::Rect {
+    let (w, h) = crop_span(bounds, size);
+    egui::Rect::from_min_size(egui::pos2(0.0, 0.0), vec2(w, h))
+}
+
 /// The centred part of an image of `size` shaped like `bounds`.
 pub fn crop(bounds: egui::Rect, size: egui::Vec2) -> egui::Rect {
+    let (w, h) = crop_span(bounds, size);
+    egui::Rect::from_center_size(egui::pos2(0.5, 0.5), vec2(w, h))
+}
+
+/// How much of an image of `size` shows in `bounds`, as fractions of its width and height.
+fn crop_span(bounds: egui::Rect, size: egui::Vec2) -> (f32, f32) {
     let (want, have) = (bounds.height() / bounds.width(), size.y / size.x);
-    let (w, h) = match have > want {
+    match have > want {
         true => (1.0, want / have),
         false => (have / want, 1.0),
-    };
-    egui::Rect::from_center_size(egui::pos2(0.5, 0.5), vec2(w, h))
+    }
 }

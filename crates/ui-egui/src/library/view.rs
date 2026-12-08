@@ -810,6 +810,7 @@ fn grid_card(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) {
         fit: Some(cx.fit),
         fade,
         lift,
+        top_left: false,
     };
     let shown = bounds
         .shrink(bounds.width() * 0.12 * stack)
@@ -985,6 +986,7 @@ fn cover(ui: &Ui, bounds: Rect, book: &Book, cx: &mut Cx<'_>, fade: f32, small: 
         fit: (!small).then_some(cx.fit),
         fade,
         lift: 0.0,
+        top_left: false,
     };
     face::paint(ui, bounds, book, (cx.covers, cx.t), look)
 }
@@ -995,6 +997,7 @@ pub(super) fn thumb(ui: &Ui, bounds: Rect, book: &Book, covers: &mut Covers, t: 
         fit: None,
         fade: 1.0,
         lift: 0.0,
+        top_left: false,
     };
     face::paint(ui, bounds, book, (covers, t), look);
 }

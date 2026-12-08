@@ -56,10 +56,15 @@ pub(super) fn show(
     };
     let slots = pinned.len() + cards + usize::from(cx.adding.is_some());
     let rows = slots.div_ceil(cols);
+    let mut room = margin(cx);
+    if !pinned.is_empty() {
+        // The Recent block reaches past the first row, so the scroll view keeps room for it.
+        room.top = room.top.max(sessions::BLOCK_TOP);
+    }
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-grid")
         .auto_shrink(false)
-        .content_margin(margin(cx));
+        .content_margin(room);
     if let Some(at) = cx.scroll_to {
         area = area.vertical_scroll_offset(centred(ui, at / cols, pitch.y));
     }

@@ -24,6 +24,9 @@ const LAYOUT_SCALE: f32 = 4096.0;
 /// Space the Recent block leaves around its cards in the grid.
 const BLOCK_PAD: f32 = 12.0;
 
+/// Top margin of the grid when pinned sessions show, so the block is not clipped.
+pub(super) const BLOCK_TOP: i8 = 16;
+
 /// Inset of the Recent block from the list rows' sides.
 const LIST_INSET: f32 = 4.0;
 
@@ -189,6 +192,7 @@ pub(super) fn card(ui: &mut Ui, rect: Rect, pinned: &Pinned<'_>, cx: &mut Cx<'_>
             fit: Some(cx.fit),
             fade: 1.0,
             lift,
+            top_left: false,
         };
         let shown = bounds.translate(vec2(0.0, -3.0 * lift));
         let face_at = face::paint(ui, shown, book, (cx.covers, t), look);
@@ -283,9 +287,18 @@ fn session_plate(ui: &Ui, bounds: Rect, panes: &[PaneCell<'_>], cx: &mut Cx<'_>)
         let at = Rect::from_min_max(min, max).shrink(pad / 2.0);
         match pane.book {
             Some(book) => {
-                cover(ui, at, book, cx, 1.0, true);
+                let look = face::Look {
+                    fit: None,
+                    fade: 1.0,
+                    lift: 0.0,
+                    top_left: true,
+                };
+                face::paint(ui, at, book, (cx.covers, t), look);
             }
-            None => hatch(ui.painter(), at, t),
+            None => {
+                ui.painter().rect_filled(at, 3.0, t.surface);
+                hatch(ui.painter(), at, t);
+            }
         }
     }
 }

@@ -18,6 +18,8 @@ pub(super) struct Look {
     pub fit: Option<CoverFit>,
     pub fade: f32,
     pub lift: f32,
+    /// Crop from the top-left corner, not the centre, so a pane keeps the page's header.
+    pub top_left: bool,
 }
 
 /// Tight at the spine, softer at the fore-edge, as a bound book.
@@ -62,8 +64,12 @@ pub(super) fn paint(
                 look.lift,
                 t.shadow.gamma_multiply(fade * alpha),
             );
+            let uv = match look.top_left {
+                true => covers::crop_top_left(rect, texture.size),
+                false => covers::crop(rect, texture.size),
+            };
             egui::Image::from_texture(texture)
-                .uv(covers::crop(rect, texture.size))
+                .uv(uv)
                 .corner_radius(round)
                 .tint(Color32::WHITE.gamma_multiply(fade * alpha))
                 .paint_at(ui, rect);
