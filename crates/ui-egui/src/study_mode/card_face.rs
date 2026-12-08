@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
+use egui::{
+    Align, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, pos2, vec2,
+};
 
 use super::{Cards, Faces};
 use crate::shared;
@@ -152,9 +154,7 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
 fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
     let size = (t.text_small + notes).max(10.0);
     let font = theme::medium(size);
-    let kind = faces.class.as_str();
-    let kin = faces.synonyms.trim_start_matches("Like: ");
-    let all = [(kind, t.muted), (kin, t.ink)];
+    let all = [(faces.class.as_str(), t.muted), (faces.synonyms.as_str(), t.ink)];
     if all.iter().all(|(text, _)| text.is_empty()) {
         return Piece::default();
     }
@@ -171,7 +171,13 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
             high = 0.0;
         }
         let pill = Rect::from_min_size(pos2(x, y), size);
-        out.push(Shape::rect_filled(pill, size.y / 2.0, t.track));
+        out.push(Shape::rect_filled(pill, size.y / 2.0, t.card));
+        out.push(Shape::rect_stroke(
+            pill,
+            size.y / 2.0,
+            Stroke::new(1.0, t.line),
+            StrokeKind::Inside,
+        ));
         let at = pill.min + vec2(9.0, 4.5);
         out.push(Shape::galley(at, galley, color));
         x += size.x + 6.0;
@@ -199,7 +205,7 @@ fn quote(painter: &Painter, t: &Tokens, usage: &str, (width, notes): (f32, f32))
     Piece {
         shapes: vec![
             Shape::rect_filled(panel, 6.0, t.card),
-            Shape::rect_filled(bar, 1.0, t.accent.gamma_multiply(0.75)),
+            Shape::rect_filled(bar, 1.0, t.accent.gamma_multiply(0.55)),
             Shape::galley(pos2(12.0, 7.0), galley, t.muted),
         ],
         width,
