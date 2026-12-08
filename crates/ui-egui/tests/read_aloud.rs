@@ -428,11 +428,11 @@ fn the_tab_lists_the_engine_voices_and_picks_one() {
     press(&mut h, "System default");
     h.run_steps(2);
     assert_eq!(h.state().settings().read_aloud.voice(), None);
-    // The list folds away, its pick still named.
+    // The list folds away, its pick still named; the fold eases, so it waits.
     press(&mut h, "Voices");
-    h.run_steps(2);
+    h.run_steps(30);
     assert!(h.query_by_label("Quiet").is_none());
     press(&mut h, "Voices");
-    h.run_steps(2);
+    h.run_steps(30);
     let _ = h.get_by_label("Quiet");
 }

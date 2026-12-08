@@ -1,7 +1,10 @@
 //! A fold: its head turns it, and its body eases open and shut. The head is
 //! either the title row itself, or an independent row with a detail line.
 
-use egui::{Color32, Context, CursorIcon, Id, Layout, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{
+    Color32, Context, CursorIcon, Id, Layout, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2,
+    vec2,
+};
 
 use crate::icons::Icon;
 use crate::shared;
@@ -95,17 +98,14 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
     let (rect, r) = match head {
         Head::Title { .. } => {
             ui.add_space(12.0);
-            let (rect, _) = ui.allocate_exact_size(
-                vec2(ui.available_width(), TITLE_H),
-                Sense::hover(),
-            );
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), TITLE_H), Sense::hover());
             let r = ui.interact(rect, id.with("title"), Sense::click());
             (rect, r)
         }
-        Head::Row { .. } => ui.allocate_exact_size(
-            vec2(ui.available_width(), ROW_HEAD_H),
-            Sense::click(),
-        ),
+        Head::Row { .. } => {
+            ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEAD_H), Sense::click())
+        }
     };
     if revealed {
         r.scroll_to_me(None);

@@ -7,8 +7,8 @@ use mareader_settings::{DictionaryOpens, DictionarySettings};
 
 use super::downloads::{Buttons, muted, progress};
 use super::{choice_row, divider, folded, group, note, row, section_help, switch_row};
-use crate::fold::{self, Head, Shut};
 use crate::dict::{count, megabytes};
+use crate::fold::{self, Head, Shut};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
