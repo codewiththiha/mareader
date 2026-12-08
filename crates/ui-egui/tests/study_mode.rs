@@ -310,3 +310,31 @@ fn writer_sizes_belong_to_models_and_do_not_select_them() {
     let ai = &h.state().settings().ai;
     assert_eq!(ai.tasks.choice(TaskId::StudyCards), Some(ai.presets[1].id));
 }
+
+#[test]
+fn study_mode_selection_menu_is_one_row_with_note_as_an_icon() -> Out {
+    let (mut h, pane, _shelves) = studying()?;
+    assert!(at_the_deck(&mut h, pane), "the deck opens");
+    h.get_by_label(START).click();
+    h.run();
+    h.state_mut().queue(Sent::Engine(Command::SelectText {
+        pane,
+        page: 0,
+        text: "quick brown".to_owned(),
+    }));
+    h.run_steps(40);
+    // The AI and skills rows are not part of study mode's menu.
+    assert!(h.query_by_label("Skills").is_none(), "no skills row");
+    assert!(h.query_by_label("AI Dictionary").is_none(), "no AI row");
+    assert!(h.query_by_label("Look up").is_none(), "no look-up row");
+    // Note, Copy, Read aloud and the highlighters share one bottom row.
+    let note = h.get_by_label("Note").rect();
+    let copy = h.get_by_label("Copy").rect();
+    let read = h.get_by_label("Read aloud").rect();
+    let full = h.get_by_label("Highlight").rect();
+    for r in [copy, read, full] {
+        assert!((note.center().y - r.center().y).abs() < 1.0, "one row");
+    }
+    assert!(note.left() < copy.left() && copy.left() < read.left());
+    Ok(())
+}

@@ -7,7 +7,7 @@ use mareader_study::mode::{PER_REQUEST_MAX, Wanted, Written};
 use mareader_study::{Pos, fresh_synonyms, shows_word};
 use serde_json::{Map, Value, json};
 
-use crate::prompt::{AS_DATA, BOOK_ONLY_ASKED, JSON_ONLY, Prompt, meaning_in, only_meaning, quote};
+use crate::prompt::{AS_DATA, BOOK_ONLY_ASKED, JSON_ONLY, Prompt, bilingual, quote};
 use crate::task::{
     BOOK_ONLY, MEANING, POS, POS_ASKED, SYNONYMS, Task, USAGES, field, flag, list, rules, text,
 };
@@ -38,19 +38,36 @@ const CARDS: &[&str] = &["cards", "flashcards", "items", "words"];
 const NUMBER: &[&str] = &["n", "number", "index", "id"];
 const WORD: &[&str] = &["word", "lemma", "term"];
 
-/// The language rule: plain English, or meanings a bilingual dictionary gives.
+/// The language rule: plain English, or meanings strictly in `language`.
+///
+/// The meaning is the one field in the chosen language, with no English in it;
+/// everything else stays English.
 fn language_rule(language: Option<&str>) -> String {
     match language {
         None => "Write everything in simple English. ".to_owned(),
-        Some(language) => only_meaning(language, "English"),
+        Some(language) => format!(
+            "{}Every meaning is written only in {language}: each word of it is {language}, \
+             with no English word, gloss or note in it, not even in brackets. \
+             The part of speech, synonyms and usages are in English, never in {language}. ",
+            bilingual(language)
+        ),
     }
+}
+
+/// The meaning's ask: the chosen language only, never a mix with English.
+fn meaning_only_in(language: &str) -> String {
+    format!(
+        "The word's meaning in {language} only, with no English in it: its closest \
+         {language} equivalent for this part of speech. A short {language} note only if \
+         no equivalent fits."
+    )
 }
 
 /// The card's shape; each field says its language, as the model reads them.
 fn schema(language: Option<&str>) -> Value {
     let meaning = match language {
         None => "The word's common meaning for this part of speech, in simple English.".into(),
-        Some(language) => meaning_in(language),
+        Some(language) => meaning_only_in(language),
     };
     let card = json!({
         "type": "object",
@@ -287,8 +304,12 @@ mod tests {
         };
         let system = burmese.prompt().system;
         assert!(system.contains("meaning in Burmese"));
-        let english = "part of speech, synonyms and usages in English, never in Burmese";
+        let english = "The part of speech, synonyms and usages are in English, never in Burmese.";
         assert!(system.contains(english), "a class the reader can read");
+        assert!(
+            system.contains("with no English word, gloss or note in it"),
+            "the meaning takes no English"
+        );
         let asked = burmese.prompt();
         let ask = "Write a card for each word, its meaning in Burmese.";
         assert!(asked.user.starts_with(ask), "{}", asked.user);
@@ -296,6 +317,7 @@ mod tests {
         let meaning = card["meaning"]["description"].as_str().unwrap_or_default();
         let in_burmese = meaning.starts_with("The word's meaning in Burmese");
         assert!(in_burmese, "{meaning}");
+        assert!(meaning.contains("with no English in it"), "{meaning}");
         let usage = card["usage"]["description"].as_str().unwrap_or_default();
         assert!(usage.contains("English sentence"), "{usage}");
     }

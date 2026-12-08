@@ -15,6 +15,9 @@ use std::sync::Arc;
 const SWATCH: f32 = 18.0;
 const WIDTH: f32 = 180.0;
 const HEIGHT: f32 = 216.0;
+/// One row of actions, and the highlight colours a pen opens above it.
+const ROW: f32 = 37.0;
+const PALETTE: f32 = 25.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BarPress {
@@ -82,11 +85,11 @@ pub fn show(
     let parent = ctx.memory(|m| m.area_rect(id));
     let (_, pressed) = bubble.show_with_side(ctx, &t, crate::bubble::GAP, |ui, cap, side| {
         let _act = anim::announce(ui, Act::Hover);
-        let height = HEIGHT.min(cap).max(0.0);
         let height = if restricted {
-            height.min(108.0)
+            let colours = if pen.is_some() { PALETTE } else { 0.0 };
+            (ROW + colours).min(cap).max(0.0)
         } else {
-            height
+            HEIGHT.min(cap).max(0.0)
         };
         ui.set_height(height);
         if height < 84.0 {
@@ -134,20 +137,46 @@ fn contents(
     (restricted, parent, side): (bool, Option<Rect>, Side),
 ) -> Option<BarPress> {
     ui.spacing_mut().item_spacing.y = 1.0;
-    let palette = if pen.is_some() { 25.0 } else { 0.0 };
+    if restricted {
+        return study_row(ui, look, pen, t, side);
+    }
+    let palette = if pen.is_some() { PALETTE } else { 0.0 };
     let body = (height - 37.0 - palette - 46.0).max(0.0);
     let mut pressed = None;
     if side == Side::Below {
-        pressed = common(ui, look, pen, t, restricted, true);
+        pressed = common(ui, look, pen, t, true);
         shared::menu_rule(ui);
     }
-    let skill = skills_body(ui, custom, t, body, restricted, parent);
+    let skill = skills_body(ui, custom, t, body, parent);
     pressed = pressed.or(skill);
     if side == Side::Above {
         shared::menu_rule(ui);
-        pressed = pressed.or(common(ui, look, pen, t, restricted, false));
+        pressed = pressed.or(common(ui, look, pen, t, false));
     }
     pressed
+}
+
+/// Study mode's menu: one bottom row with Note among its actions, and the
+/// highlight colours above or below it when a pen is picked.
+fn study_row(
+    ui: &mut Ui,
+    look: &HighlightSettings,
+    pen: &mut Option<Pen>,
+    t: &Tokens,
+    side: Side,
+) -> Option<BarPress> {
+    match side {
+        Side::Below => {
+            let row = bottom_actions(ui, look, pen, true);
+            let colours = swatches(ui, look, pen, t);
+            row.or(colours)
+        }
+        Side::Above => {
+            let colours = swatches(ui, look, pen, t);
+            let row = bottom_actions(ui, look, pen, true);
+            colours.or(row)
+        }
+    }
 }
 
 fn skills_body(
@@ -155,7 +184,6 @@ fn skills_body(
     custom: &[(Skill, String)],
     t: &Tokens,
     body: f32,
-    restricted: bool,
     parent: Option<Rect>,
 ) -> Option<BarPress> {
     let mut pressed = None;
@@ -165,14 +193,10 @@ fn skills_body(
         .min_scrolled_height(body)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            if !restricted {
-                if skills_heading(ui, t) {
-                    pressed = Some(BarPress::ManageSkills);
-                }
-                let builtin = skills::builtins(ui, parent);
-                let own = skills::custom(ui, custom, parent).map(BarPress::Skill);
-                pressed = pressed.take().or(builtin).or(own);
-            }
+            let manage = skills_heading(ui, t).then_some(BarPress::ManageSkills);
+            let builtin = skills::builtins(ui, parent);
+            let own = skills::custom(ui, custom, parent).map(BarPress::Skill);
+            pressed = manage.or(builtin).or(own);
         });
     pressed
 }
@@ -182,42 +206,46 @@ fn common(
     look: &HighlightSettings,
     pen: &mut Option<Pen>,
     t: &Tokens,
-    restricted: bool,
     reverse: bool,
 ) -> Option<BarPress> {
-    let mut pressed = None;
-    if reverse {
-        pressed = bottom_actions(ui, look, pen);
-    }
-    if !reverse {
-        pressed = action_row(ui, restricted);
-    }
-    if let Some(p) = *pen {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-            for c in look.colors(p) {
-                if swatch(ui, c, t).clicked() {
-                    pressed = Some(BarPress::Highlight(p, Some(c)));
-                }
-            }
-        });
-    }
-    let last = if reverse {
-        action_row(ui, restricted)
+    let first = if reverse {
+        bottom_actions(ui, look, pen, false)
     } else {
-        bottom_actions(ui, look, pen)
+        action_row(ui)
     };
-    pressed.or(last)
+    let colours = swatches(ui, look, pen, t);
+    let last = if reverse {
+        action_row(ui)
+    } else {
+        bottom_actions(ui, look, pen, false)
+    };
+    first.or(colours).or(last)
 }
 
-fn action_row(ui: &mut Ui, restricted: bool) -> Option<BarPress> {
+/// The highlight colours of the picked pen, in a wrapped row.
+fn swatches(
+    ui: &mut Ui,
+    look: &HighlightSettings,
+    pen: &mut Option<Pen>,
+    t: &Tokens,
+) -> Option<BarPress> {
+    let p = (*pen)?;
+    let mut pressed = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        for c in look.colors(p) {
+            if swatch(ui, c, t).clicked() {
+                pressed = Some(BarPress::Highlight(p, Some(c)));
+            }
+        }
+    });
+    pressed
+}
+
+fn action_row(ui: &mut Ui) -> Option<BarPress> {
     let available = ui.available_width();
     let icon_width = (available / 5.0).max(32.0);
-    let note_width = if restricted {
-        available
-    } else {
-        (available - 2.0 * icon_width).max(80.0)
-    };
+    let note_width = (available - 2.0 * icon_width).max(80.0);
     let mut pressed = None;
     let draw = |ui: &mut Ui, pressed: &mut Option<BarPress>| {
         ui.horizontal(|ui| {
@@ -231,25 +259,23 @@ fn action_row(ui: &mut Ui, restricted: bool) -> Option<BarPress> {
                     }
                 },
             );
-            if !restricted {
-                for (icon, label, action) in [
-                    (Icon::Ai, "AI Dictionary", BarPress::Explain),
-                    (Icon::LookUp, "Look up", BarPress::LookUp),
-                ] {
-                    ui.allocate_ui_with_layout(
-                        vec2(icon_width, 36.0),
-                        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-                        |ui| {
-                            if compact_icon(ui, icon, label, false).clicked() {
-                                *pressed = Some(action);
-                            }
-                        },
-                    );
-                }
+            for (icon, label, action) in [
+                (Icon::Ai, "AI Dictionary", BarPress::Explain),
+                (Icon::LookUp, "Look up", BarPress::LookUp),
+            ] {
+                ui.allocate_ui_with_layout(
+                    vec2(icon_width, 36.0),
+                    egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    |ui| {
+                        if compact_icon(ui, icon, label, false).clicked() {
+                            *pressed = Some(action);
+                        }
+                    },
+                );
             }
         });
     };
-    if !restricted && note_width + 2.0 * icon_width > available {
+    if note_width + 2.0 * icon_width > available {
         ScrollArea::horizontal()
             .id_salt("selection-other-actions")
             .max_width(available)
@@ -284,27 +310,38 @@ fn skills_heading(ui: &mut Ui, t: &Tokens) -> bool {
     clicked
 }
 
+/// The row of quick actions. Study mode's row leads with Note, as an icon.
 fn bottom_actions(
     ui: &mut Ui,
     look: &HighlightSettings,
     pen: &mut Option<Pen>,
+    note: bool,
 ) -> Option<BarPress> {
     let mut pressed = None;
-    distributed(ui, 5, |ui, i| match i {
-        0 => {
-            if compact_icon(ui, Icon::Copy, "Copy", false).clicked() {
-                pressed = Some(BarPress::Copy);
+    let lead = usize::from(note);
+    distributed(ui, 5 + lead, |ui, i| {
+        if note && i == 0 {
+            if compact_icon(ui, Icon::Note, "Note", false).clicked() {
+                pressed = Some(BarPress::Note);
             }
+            return;
         }
-        1 => {
-            if compact_icon(ui, Icon::ReadAloud, "Read aloud", false).clicked() {
-                pressed = Some(BarPress::ReadAloud);
+        match i - lead {
+            0 => {
+                if compact_icon(ui, Icon::Copy, "Copy", false).clicked() {
+                    pressed = Some(BarPress::Copy);
+                }
             }
-        }
-        _ => {
-            let p = [Pen::Full, Pen::Half, Pen::Underline][i - 2];
-            if let Some(action) = highlighter(ui, p, look, pen) {
-                pressed = Some(action);
+            1 => {
+                if compact_icon(ui, Icon::ReadAloud, "Read aloud", false).clicked() {
+                    pressed = Some(BarPress::ReadAloud);
+                }
+            }
+            n => {
+                let p = [Pen::Full, Pen::Half, Pen::Underline][n - 2];
+                if let Some(action) = highlighter(ui, p, look, pen) {
+                    pressed = Some(action);
+                }
             }
         }
     });
