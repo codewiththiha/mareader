@@ -253,14 +253,7 @@ fn the_title_bar_s_menus_rest_at_the_window_s_edge() {
     use mareader_ui_egui::titlebar::{APPEARANCE_POPOVER, FLYOUT_MARGIN};
     use mareader_ui_egui::view_menu::VIEW_MENU;
 
-    let shelf: &[(&str, &str)] = &[("books", "4"), ("library", "show")];
-    let reader: &[(&str, &str)] = &[("pdf", "sample:3")];
-    let cases: [(&[(&str, &str)], &str, &str); 3] = [
-        (reader, "Appearance", APPEARANCE_POPOVER),
-        (reader, "View & tools", VIEW_MENU),
-        (shelf, "View options", LIBRARY_VIEW_MENU),
-    ];
-    for (options, label, name) in cases {
+    let rested = |options: &[(&str, &str)], label: &str, name: &str| {
         let mut h = with(options, SIZE);
         h.hover_at(pos2(600.0, 10.0));
         h.run_steps(30);
@@ -286,7 +279,12 @@ fn the_title_bar_s_menus_rest_at_the_window_s_edge() {
             menu.left() < icon.left(),
             "{label} rests at the edge, not under its icon: {menu:?} {icon:?}"
         );
-    }
+    };
+    let reader: &[(&str, &str)] = &[("pdf", "sample:3")];
+    let shelf: &[(&str, &str)] = &[("books", "4"), ("library", "show")];
+    rested(reader, "Appearance", APPEARANCE_POPOVER);
+    rested(reader, "View & tools", VIEW_MENU);
+    rested(shelf, "View options", LIBRARY_VIEW_MENU);
 }
 
 /// Steps until a frame asks for no repaint at all, then checks it stays so.
