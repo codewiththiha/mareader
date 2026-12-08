@@ -29,10 +29,11 @@
   speaker beside it that says the word (and stops it) without turning the
   card; nothing from the book's sentence, which would give it away. Its
   back is a column, not one centred block: the meaning sets from the left,
-  a short rule divides it from the word class and an AI card's synonyms as
-  small pills, and the sentence the word was read in closes it as a soft
-  quote. A short back centres its meaning over notes pinned to the foot; a
-  long one shrinks by steps first, then scrolls.
+  a short rule divides it from an AI card's synonyms as one small pill, and
+  the sentence the word was read in closes it as plain italic text, with no
+  panel or rule of its own. The word's class sits in the top corner beside
+  the band. A short back centres its meaning over notes pinned to the foot;
+  a long one shrinks by steps first, then scrolls.
   *Click to turn, drag to move on* shows on hover until the reader first
   turns, swipes or steps a card, and never again (a flag kept with the
   window's memory).
