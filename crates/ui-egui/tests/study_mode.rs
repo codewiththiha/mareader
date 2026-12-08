@@ -364,20 +364,3 @@ fn an_unmarked_deck_keeps_no_word() -> Out {
     );
     Ok(())
 }
-
-#[test]
-fn a_deck_keeps_the_card_it_marked_known() -> Out {
-    let (mut h, pane, _shelves) = studying()?;
-    assert!(at_the_deck(&mut h, pane), "the deck opens");
-    h.key_press(egui::Key::Space);
-    h.run();
-    h.get_by_label(KNOWN).click();
-    h.run();
-    assert_eq!(cards(&h, pane), 0, "the marked card left the deck");
-    assert!(wait(&mut h, |h| !kept(h).is_empty()), "the card is kept");
-    h.get_by_label(START).click();
-    h.run_steps(4);
-    let saved = kept(&h);
-    assert_eq!(saved, [("quick".to_owned(), WordStatus::Memorized)]);
-    Ok(())
-}

@@ -561,4 +561,43 @@ mod tests {
         );
         assert_eq!(lib.sightings(b)[0].meaning_by.value, Some(MeaningBy::Ai));
     }
+
+    #[test]
+    fn the_mark_known_is_the_one_write_a_deck_leaves() {
+        let mut lib = Library::new(DeviceId(1));
+        let book = lib.record_open(
+            Opened {
+                path: "/book.epub".into(),
+                measure: Measure {
+                    content: ContentId(1),
+                    stamp: Default::default(),
+                },
+                format: Format::Epub,
+                title: "Book".into(),
+                author: None,
+            },
+            1_000,
+        );
+        let card = Card {
+            key: Key::new("quick", Some(Pos::Adjective)),
+            form: "quick".into(),
+            sentence: "A quick walk.".into(),
+            spot: None,
+            band: 5,
+            count: 1,
+            also: Vec::new(),
+        };
+        let back = Written {
+            meaning: "fast".into(),
+            ..Written::default()
+        };
+        let shown = Shown::written(card, Some(back));
+        assert!(lib.words().next().is_none(), "a deck writes nothing yet");
+        record(&mut lib, book, &shown, WordStatus::Memorized);
+        let kept: Vec<&str> = lib.words().map(|w| w.lemma.as_str()).collect();
+        assert_eq!(kept, ["quick"], "the marked card is the one kept");
+        let status = lib.words().next().map(|w| w.status.value);
+        assert_eq!(status, Some(WordStatus::Memorized));
+        assert_eq!(lib.sightings(book).len(), 1, "kept with its book");
+    }
 }
