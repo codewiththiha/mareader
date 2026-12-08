@@ -456,11 +456,12 @@ mod tests {
     use egui::{LayerId, RawInput, Rect, vec2};
 
     use super::{Cards, Faces, need};
-    use crate::theme::Tokens;
+    use crate::theme::{self, Tokens};
 
     fn cards(width: f32) -> Cards {
         let ctx = egui::Context::default();
-        // One frame: the fonts must be up before a face is laid out.
+        theme::install_fonts(&ctx);
+        // One frame: the named families must be up before a face is laid out.
         let mut first = ctx.run_ui(RawInput::default(), |_| {});
         first.textures_delta.clear();
         let at = Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 300.0));
