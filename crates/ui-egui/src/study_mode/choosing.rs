@@ -16,7 +16,7 @@ use mareader_engine::study_mode::{Action, writers};
 use mareader_study::mode::{Mode, Source, check};
 use mareader_workspace::PaneId;
 
-use crate::shared::callout::{self, Callout};
+use crate::shared::callout::Callout;
 use crate::shared::choreo::{self, DriftSpec, IntroSpec};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
@@ -406,7 +406,8 @@ fn board(
     Callout::new(id, boxes[slot], room)
         .size(vec2(BOARD.0, BOARD.1))
         .opened(opened)
-        .show(ui.ctx(), |ui| callout::words(ui, (heading, body)));
+        .words((heading, body))
+        .show(ui.ctx(), |_| {});
 }
 
 /// Which choice the pointer is over, if any.

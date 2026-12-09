@@ -232,6 +232,7 @@ pub struct Callout {
     opened: f64,
     indicator: bool,
     always: bool,
+    words: Option<(&'static str, &'static str)>,
     tier: Tier,
 }
 
@@ -246,6 +247,7 @@ impl Callout {
             opened: 0.0,
             indicator: true,
             always: false,
+            words: None,
             tier: Tier::Tooltip,
         }
     }
@@ -264,6 +266,12 @@ impl Callout {
     /// Whether it grows the bead that stands in for an arrow.
     pub fn indicator(mut self, on: bool) -> Self {
         self.indicator = on;
+        self
+    }
+
+    /// A heading and a line to stand in the middle of the board.
+    pub fn words(mut self, pair: (&'static str, &'static str)) -> Self {
+        self.words = Some(pair);
         self
     }
 
@@ -326,8 +334,12 @@ impl Callout {
                     .layout(Layout::top_down(Align::Min));
                 // Words keep their place inside the card; the card reveals them.
                 let clip = open.intersect(ui.clip_rect());
+                let room = board.shrink(PAD);
                 ui.scope_builder(inner, |ui| {
                     ui.set_clip_rect(clip);
+                    if let Some(pair) = self.words {
+                        words(ui, room, pair);
+                    }
                     add(ui);
                 });
             });
@@ -348,9 +360,8 @@ pub fn preview(ui: &mut Ui, id: Id, trigger: Rect, tile: Rect, elapsed: f64, ind
         .opened(now - elapsed)
         .indicator(indicator)
         .always(true)
-        .show(ui.ctx(), |ui| {
-            words(ui, ("Callout", "Its words arrive with the card."));
-        });
+        .words(("Callout", "Its words arrive with the card."))
+        .show(ui.ctx(), |_| {});
 }
 
 /// One drawing of the board: where its box is and how far its bead has grown.
@@ -405,9 +416,8 @@ fn intro(ctx: &Context) -> IntroSpec {
 ///
 /// Laid out and painted here, so the words keep their place while the card
 /// opens over them; the block still answers to a screen reader.
-pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
+pub fn words(ui: &mut Ui, room: Rect, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
-    let room = ui.max_rect();
     let width = room.width().max(40.0);
     let head_font = theme::medium(t.text);
     let line_font = FontId::proportional(t.text_small);
@@ -421,8 +431,9 @@ pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     };
     let head_h = head.as_ref().map_or(0.0, |g| g.size().y + gap);
     let block = vec2(width, head_h + line.size().y);
-    ui.add_space(((room.height() - block.y) / 2.0).max(0.0));
-    let (at, resp) = ui.allocate_exact_size(block, Sense::hover());
+    let top = room.top() + ((room.height() - block.y) / 2.0).max(0.0);
+    let at = Rect::from_min_size(pos2(room.left(), top), block);
+    let resp = ui.interact(at, ui.id().with("words"), Sense::hover());
     let spoken = match heading.is_empty() {
         true => body.to_owned(),
         false => format!("{heading}: {body}"),
