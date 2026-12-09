@@ -3,7 +3,7 @@
 use super::downloads::muted;
 use super::voice_model::buttons;
 use super::{
-    ROW_H, build_picker as build_pick, divider, group, idle_picker, note, pick_row,
+    ROW_H, build_picker as build_pick, divider, folded, group, idle_picker, note, pick_row,
     read_aloud_language_picker, row, section, section_help, switch_row,
 };
 use crate::fold::{self, Head};
@@ -134,12 +134,14 @@ fn fine_tunes(
     let mut pick = None;
     fold::body(ui, id, fold, None, |ui| {
         divider(ui);
-        for model in tunes {
-            let running = runs.iter().any(|(id, _)| *id == model.id);
-            if model_row(ui, s, model, (shelf, running), out) {
-                pick = Some(model.id.to_owned());
+        folded(ui, |ui| {
+            for model in tunes {
+                let running = runs.iter().any(|(id, _)| *id == model.id);
+                if model_row(ui, s, model, (shelf, running), out) {
+                    pick = Some(model.id.to_owned());
+                }
             }
-        }
+        });
         ui.add_space(4.0);
     });
     pick
