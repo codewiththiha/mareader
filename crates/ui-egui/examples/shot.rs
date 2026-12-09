@@ -226,6 +226,11 @@ fn main() -> Result<(), String> {
                 let tab = tab.ok_or("settings=a tab name or a model id")?;
                 queued.push(Sent::Engine(Command::OpenSettings(tab)));
             }
+            // Debug builds: unlock the Debug tab's live tuning.
+            "debug_anim" if v == "true" => {
+                #[cfg(debug_assertions)]
+                mareader_ui_egui::shared::popup_tuning::unlock();
+            }
             // The find bar, once open: `find=true`.
             "find" if v == "true" => queued.push(Sent::Ui(UiCommand::ShowFind)),
             // Searched, on the first hit from the page read: `find=fox`.
