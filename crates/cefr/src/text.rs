@@ -63,10 +63,14 @@ pub fn tokenize_chars(chars: &[char]) -> Vec<Span> {
 }
 
 /// Everyday English words; another language's prose shares few of them.
-const EVERYDAY: [&str; 40] = [
-    "a", "about", "after", "all", "and", "are", "as", "at", "be", "been", "but", "by", "can",
-    "could", "did", "do", "for", "from", "had", "has", "have", "he", "her", "his", "how", "i",
-    "in", "is", "it", "its", "my", "no", "not", "of", "on", "or", "our", "she", "so", "that",
+/// One-letter words are left out: `a`, `i` are articles and pronouns in
+/// other languages too, Hungarian's `a` among them.
+const EVERYDAY: [&str; 58] = [
+    "about", "after", "all", "and", "are", "as", "at", "be", "been", "but", "by", "can", "could",
+    "did", "do", "for", "from", "had", "has", "have", "he", "her", "his", "how", "if", "in", "is",
+    "it", "its", "my", "not", "of", "on", "or", "our", "she", "so", "than", "that", "the", "their",
+    "them", "then", "there", "they", "this", "to", "was", "were", "what", "when", "which", "who",
+    "will", "with", "would", "you", "your",
 ];
 
 /// Whether `chars` read as English: enough of its words are everyday ones.
@@ -167,7 +171,18 @@ mod tests {
         );
         // An accented word is one word, not fragments to match English with.
         assert_eq!(words("Küçük şeyler ışık"), ["Küçük", "şeyler", "ışık"]);
-        assert!(tokenize("中文").is_empty());
+        // Another script's letters never make a word to look up.
+        for other in [
+            "中文",
+            "Привет мир",
+            "Καλημέρα",
+            "नमस्ते",
+            "สวัสดี",
+            "안녕하세요",
+            "مرحبا",
+        ] {
+            assert!(tokenize(other).is_empty(), "{other}");
+        }
         // Spans count characters, not bytes.
         assert_eq!(tokenize("\u{1F600} sea"), [Span { start: 2, end: 5 }]);
     }
@@ -183,6 +198,130 @@ mod tests {
         ));
         // Too little to tell counts as English.
         assert!(says("Yes."));
+    }
+
+    #[test]
+    fn no_latin_language_but_english_reads_as_english() {
+        let says = |t: &str| english(&t.chars().collect::<Vec<char>>());
+        let cases = [
+            (
+                "Turkish",
+                "Küçük bir kasabanın deniz kenarında, yıllardır kimsenin uğramadığı eski bir fener vardı ve her akşam bekçi demir merdivenlerden yukarı çıkardı.",
+            ),
+            (
+                "German",
+                "Der alte Leuchtturm stand am Rand des Hafens und seine weiße Farbe blätterte in langen Locken ab, die der salzige Wind über vierzig Winter gelockert hatte.",
+            ),
+            (
+                "French",
+                "Le vieux phare se dressait au bord du port, sa peinture blanche s'écaillant en longues boucles que le vent salé avait détachées en quarante hivers.",
+            ),
+            (
+                "Spanish",
+                "El viejo faro se alzaba en el borde del puerto, su pintura blanca desconchándose en largos rizos que el viento salado había soltado durante cuarenta inviernos.",
+            ),
+            (
+                "Italian",
+                "Il vecchio faro si trovava sul bordo del porto, la sua vernice bianca che si staccava in lunghi riccioli che il vento salato aveva sciolto in quaranta inverni.",
+            ),
+            (
+                "Portuguese",
+                "O velho farol ficava na beira do porto, sua tinta branca descascando em longos cachos que o vento salgado tinha soltado durante quarenta invernos.",
+            ),
+            (
+                "Dutch",
+                "De oude vuurtoren stond aan de rand van de haven, zijn witte verf bladderde af in lange krullen die de zoute wind in veertig winters had losgewerkt.",
+            ),
+            (
+                "Polish",
+                "Stara latarnia stała na skraju portu, a jej biała farba łuszczyła się w długich lokach, które słony wiatr poluzował przez czterdzieści zim.",
+            ),
+            (
+                "Czech",
+                "Stará maják stál na okraji přístavu a jeho bílá barva se loupla v dlouhých kadeřích, které slaný vítr uvolnil během čtyřiceti zim.",
+            ),
+            (
+                "Danish",
+                "Det gamle fyrtårn stod i kanten af havnen, og den hvide maling skallede af i lange krøller, som den salte vind havde løsnet gennem fyrre vintre.",
+            ),
+            (
+                "Swedish",
+                "Den gamla fyren stod vid kanten av hamnen och den vita färgen flagnade i långa lockar som den salta vinden hade lossat under fyrtio vintrar.",
+            ),
+            (
+                "Norwegian",
+                "Det gamle fyrtårnet sto i kanten av havnen, og den hvite malingen flasset av i lange krøller som den salte vinden hadde løsnet gjennom førti vintre.",
+            ),
+            (
+                "Romanian",
+                "Vechiul far stătea la marginea portului, iar vopseaua lui albă se desprindea în bucle lungi pe care vântul sărat le slăbise de-a lungul a patruzeci de ierni.",
+            ),
+            (
+                "Hungarian",
+                "A régi világítótorony a kikötő szélén állt, és fehér festéke hosszú fürtökben mállott le, amelyeket a sós szél negyven tél alatt lazított meg.",
+            ),
+            (
+                "Finnish",
+                "Vanha majakka seisoi sataman reunalla ja sen valkoinen maali hilseili pitkinä kiharoina, jotka suolainen tuuli oli löysännyt neljänkymmenen talven aikana.",
+            ),
+            (
+                "Indonesian",
+                "Mercusuar tua itu berdiri di tepi pelabuhan, cat putihnya mengelupas dalam ikal panjang yang telah dilonggarkan angin asin selama empat puluh musim dingin.",
+            ),
+            (
+                "Malay",
+                "Rumah api lama itu berdiri di tepi pelabuhan, cat putihnya menggeletek dalam ikal panjang yang telah dilonggarkan angin masin selama empat puluh musim sejuk.",
+            ),
+            (
+                "Vietnamese",
+                "Ngọn hải đăng cũ đứng ở rìa bến cảng, lớp sơn trắng của nó bong ra thành những lọn dài mà gió mặn đã làm lỏng trong bốn mươi mùa đông.",
+            ),
+            (
+                "Filipino",
+                "Ang lumang parola ay nakatayo sa gilid ng daungan, ang puting pintura nito ay natutuklap sa mahahabang kulot na niluwagan ng maalat na hangin sa loob ng apatnapung taglamig.",
+            ),
+            (
+                "Afrikaans",
+                "Die ou vuurtoring het aan die rand van die hawe gestaan, en sy wit verf het in lang krulle afgeblaar wat die sout wind oor veertig winters losgewerk het.",
+            ),
+            (
+                "Swahili",
+                "Mnara wa taa wa zamani ulisimama kando ya bandari, rangi yake nyeupe ikibanduka katika mikunjo mirefu ambayo upepo wenye chumvi ulilegeza kwa muda wa majira ya baridi arobaini.",
+            ),
+            (
+                "Catalan",
+                "El vell far s'alçava a la vora del port, la seva pintura blanca s'esmicolava en llargs rínxols que el vent salat havia afluixat durant quaranta hiverns.",
+            ),
+            (
+                "Croatian",
+                "Stari svjetionik stajao je na rubu luke, a njegova bijela boja ljuštila se u dugim uvojcima koje je slani vjetar olabavio tijekom četrdeset zima.",
+            ),
+            (
+                "Estonian",
+                "Vana tuletorn seisis sadama serval ja selle valge värv koorus pikkadesse lokkidesse, mille soolane tuul oli neljakümne talve jooksul lahti lasknud.",
+            ),
+            (
+                "Welsh",
+                "Roedd yr hen oleudy yn sefyll ar ymyl y porthladd, a'i baent gwyn yn plisgo'n hir grwyn yr oedd y gwynt hallt wedi'u llacio dros ddeugain gaeaf.",
+            ),
+        ];
+        for (language, text) in cases {
+            assert!(!says(text), "{language} read as English");
+        }
+    }
+
+    #[test]
+    fn english_still_reads_as_english() {
+        let says = |t: &str| english(&t.chars().collect::<Vec<char>>());
+        for text in [
+            "The keeper climbed the iron stairs with a lamp in one hand and a book in the other.",
+            "\"Yes,\" he said. \"No, not tonight.\" She put the lamp down and went out.",
+            "Delete the row, then run the migration again and check that the table is empty.",
+            "Jojen, Meera, Bran, Hodor and Summer went north along the wall.",
+            "It was, in the end, a quiet book about the sea and the people who live beside it.",
+        ] {
+            assert!(says(text), "{text} not read as English");
+        }
     }
 
     #[test]
