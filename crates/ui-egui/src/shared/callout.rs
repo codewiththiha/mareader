@@ -12,8 +12,8 @@
 use std::f32::consts::{FRAC_PI_2, PI};
 
 use egui::{
-    Align, Context, CornerRadius, Id, Layout, Painter, Pos2, Rect, Response, Shape, Stroke,
-    StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
+    Align, Context, CornerRadius, FontId, Id, Layout, Painter, Pos2, Rect, Response, Sense, Shape,
+    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, intro_frame};
 
@@ -403,16 +403,14 @@ fn intro(ctx: &Context) -> IntroSpec {
 
 /// A heading and a line inside a board, centred in the room it is given.
 ///
-/// Laid out once to find the block's height, then drawn as labels so a screen
-/// reader hears them. An empty heading is left out: a board under a button
-/// needs no second telling of the button's name.
+/// Laid out and painted here, so the words keep their place while the card
+/// opens over them; the block still answers to a screen reader.
 pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
     let room = ui.max_rect();
     let width = room.width().max(40.0);
-    ui.set_max_width(width);
     let head_font = theme::medium(t.text);
-    let line_font = egui::FontId::proportional(t.text_small);
+    let line_font = FontId::proportional(t.text_small);
     let gap = 4.0;
     let (head, line) = {
         let painter = ui.painter();
@@ -422,15 +420,23 @@ pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
         (head, line)
     };
     let head_h = head.as_ref().map_or(0.0, |g| g.size().y + gap);
-    let top = ((room.height() - head_h - line.size().y) / 2.0).max(0.0);
-    ui.add_space(top);
-    ui.spacing_mut().item_spacing.y = gap;
-    if !heading.is_empty() {
-        let head = egui::RichText::new(heading).font(head_font).color(t.ink);
-        ui.label(head);
+    let block = vec2(width, head_h + line.size().y);
+    ui.add_space(((room.height() - block.y) / 2.0).max(0.0));
+    let (at, resp) = ui.allocate_exact_size(block, Sense::hover());
+    let spoken = match heading.is_empty() {
+        true => body.to_owned(),
+        false => format!("{heading}: {body}"),
+    };
+    let info = WidgetInfo::labeled(WidgetType::Label, true, spoken);
+    resp.widget_info(|| info.clone());
+    let painter = ui.painter();
+    let mut y = at.top();
+    if let Some(head) = head {
+        let h = head.size().y;
+        painter.galley(pos2(at.left(), y), head, t.ink);
+        y += h + gap;
     }
-    let line = egui::RichText::new(body).font(line_font).color(t.muted);
-    ui.add(egui::Label::new(line).wrap());
+    painter.galley(pos2(at.left(), y), line, t.muted);
 }
 
 #[cfg(test)]
