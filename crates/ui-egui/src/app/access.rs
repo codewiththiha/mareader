@@ -59,6 +59,11 @@ impl MareaderApp {
         self.drain_local();
     }
 
+    /// The engine the voice booth opened, for tests of the voices it tries.
+    pub fn booth_engine(&self) -> &str {
+        self.session.read_aloud().booth.engine()
+    }
+
     pub fn read_aloud(&self) -> crate::read_aloud::ReadAloudView<'_> {
         crate::read_aloud::ReadAloudView::new(self.session.read_aloud(), &self.ui.read_aloud)
     }

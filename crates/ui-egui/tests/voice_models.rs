@@ -498,6 +498,22 @@ fn a_tune_downloaded_alone_leaves_kokoro_downloaded() {
 }
 
 #[test]
+fn a_tune_s_page_tries_the_voices_of_the_tune() {
+    let dir = tempfile::tempdir().unwrap();
+    kokoro_and_its_tune(dir.path());
+    let mut h = real_settings(dir.path());
+    press(&mut h, "Manage Kokoro");
+    h.run_steps(30);
+    h.get_by_label("Fine-tunes").click();
+    h.run_steps(30);
+    h.get_by_label("Use Turkish").click();
+    h.run_steps(30);
+    // Kokoro's page speaks with the weights read aloud is set to.
+    assert_eq!(h.state().booth_engine(), "canora-tr");
+    let _ = h.get_by_label("Preview Elif");
+}
+
+#[test]
 fn a_tune_is_chosen_beside_kokoro_in_read_aloud() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = real_settings(dir.path());
