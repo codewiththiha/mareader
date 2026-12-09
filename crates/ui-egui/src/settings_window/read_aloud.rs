@@ -17,6 +17,7 @@ use egui::{Align, Id, Layout, Rect, RichText, Sense, Ui, UiBuilder, pos2, vec2};
 use mareader_choreo::Ease;
 use mareader_dict::LANGUAGES;
 use mareader_engine::command::Command;
+use mareader_engine::dict::Download;
 use mareader_engine::read_aloud::booth::Booth;
 use mareader_engine::settings::Tab;
 use mareader_settings::{Highlight, Player, ReadAloudSettings, Skip};
@@ -125,6 +126,11 @@ fn model_row(
 ) -> bool {
     let wanted = s.build_for(model.id).and_then(|b| model.build(b));
     let picked = wanted.or(model.builds.first());
+    // The weights this row is set to: this model's, or its tune's.
+    let tunes = mareader_speech::variants(model);
+    let tune = (tunes.iter()).find(|(t, _)| s.engine == t.id);
+    let weights = tune.map_or(model, |(t, _)| *t);
+    let fetched = tune.map_or(picked, |(_, b)| Some(*b));
     // A tune in use says what it is, still in its base's row.
     let offer = offer(shown);
     // The row lit is the family's: a tune lights its own model.
@@ -135,12 +141,24 @@ fn model_row(
     let on = (runs || lit).then_some(lit);
     pick_row(ui, (model.name, &offer), model.about, on, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if !shelf.attached() {
-            let bytes = picked.map_or(model.bytes(), |b| model.bytes_with(b));
-            muted(ui, &crate::dict::megabytes(bytes));
+        // Without builds of its own, a model is got whole.
+        if model.builds.is_empty() {
+            if !shelf.attached() {
+                muted(ui, &crate::dict::megabytes(model.bytes()));
+                return;
+            }
+            let item = Item::Model(model.id);
+            buttons(item, model.name).controls(ui, shelf.stage(item), model.bytes(), out);
             return;
         }
-        if shelf.ready().iter().any(|m| m.id == model.id) {
+        let Some(picked) = fetched else {
+            return;
+        };
+        if !shelf.attached() {
+            muted(ui, &crate::dict::megabytes(weights.bytes_with(picked)));
+            return;
+        }
+        if shelf.ready().iter().any(|m| m.id == weights.id) {
             let open = egui::Button::new(("Manage", Icon::ChevronRight.image(ui, 14.0)))
                 .image_tint_follows_text_color(true);
             let r = ui.add(open);
@@ -150,28 +168,30 @@ fn model_row(
             if r.on_hover_text(hint).clicked() {
                 out.push(Sent::Engine(Command::OpenSettings(Tab::Model(model))));
             }
-            let size = crate::dict::megabytes(shelf.on_disk(model));
+            let size = crate::dict::megabytes(shelf.on_disk(weights));
             muted(ui, &size).on_hover_text("On disk with its voices and builds");
             return;
         }
-        // Without builds, or with one here, only the shared files are owed.
-        let Some(picked) = picked.filter(|_| shelf.builds(model).is_empty()) else {
-            let item = Item::Model(model.id);
-            buttons(item, model.name).controls(ui, shelf.stage(item), model.bytes(), out);
-            return;
-        };
         // A build begun, else the one picked, with the shared files.
-        let begun = (model.builds.iter())
-            .find(|b| *shelf.stage(Item::Build(model.id, b.id)) != Stage::Absent);
+        let begun = (weights.builds.iter())
+            .find(|b| *shelf.stage(Item::Build(weights.id, b.id)) != Stage::Absent);
         let build = begun.unwrap_or(picked);
-        let item = Item::Build(model.id, build.id);
+        let item = Item::Build(weights.id, build.id);
         let stage = shelf.stage(item);
-        buttons(item, model.name).controls(ui, stage, model.bytes_with(build), out);
+        let name = mareader_speech::label(weights, build);
+        buttons(item, &name).controls(ui, stage, weights.bytes_with(build), out);
         if *stage == Stage::Absent
-            && model.builds.len() > 1
-            && let Some(id) = build_pick(ui, model, build)
+            && (model.builds.len() > 1 || !tunes.is_empty())
+            && let Some((want, build)) = build_pick(ui, model, picked)
         {
-            s.builds.insert(model.id.to_owned(), id.to_owned());
+            s.engine = want.id.to_owned();
+            if want.id == model.id {
+                s.builds.insert(model.id.to_owned(), build.id.to_owned());
+            } else {
+                // Picking a tune is getting it: it has the one build.
+                let item = Item::Build(want.id, build.id);
+                out.push(Sent::Engine(Command::VoiceModel(item, Download::Start)));
+            }
         }
     })
 }

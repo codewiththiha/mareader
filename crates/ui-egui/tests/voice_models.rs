@@ -467,3 +467,19 @@ fn a_tune_of_kokoro_is_offered_under_kokoro_and_speaks_for_it() {
     assert!(h.query_by_label("Elif").is_some(), "Turkish voices show");
     assert_eq!(h.dial(|s| s.read_aloud.engine.clone()), "canora-tr");
 }
+
+#[test]
+fn a_tune_is_chosen_beside_kokoro_in_read_aloud() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = real_settings(dir.path());
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Kokoro build")
+        .click();
+    h.run_steps(10);
+    // The sizes come first; the tunes open beside them.
+    assert!(h.query_by_label("Turkish · 164.1 MB").is_none());
+    h.get_by_label("Fine-tunes").click();
+    h.run_steps(10);
+    h.get_by_label("Turkish · 164.1 MB").click();
+    h.run_steps(10);
+    assert_eq!(h.dial(|s| s.read_aloud.engine.clone()), "canora-tr");
+}

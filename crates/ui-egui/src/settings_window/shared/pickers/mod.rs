@@ -8,8 +8,9 @@ use egui::{Id, Ui};
 use mareader_settings::ReadAloudSettings;
 use mareader_speech::{Build, Model};
 
-use super::super::read_aloud::{ALL, idle_label, language_name as speech_language_name};
-use crate::shared::{self, ComboSpec};
+use super::super::read_aloud::{ALL, idle_label, language_name as speech_language_name, speaks};
+use crate::shared;
+use crate::theme::Tokens;
 
 #[cfg(not(target_arch = "wasm32"))]
 const PICK_W: f32 = 240.0;
@@ -205,43 +206,72 @@ pub(in crate::settings_window) fn provider_picker(
     }
 }
 
-/// Speech build picker for a model's initial download.
+/// Speech build picker for a model's initial download; its tunes open
+/// beside the list, one step in, under a head of their own.
 pub(in crate::settings_window) fn build_picker(
     ui: &mut Ui,
     model: &'static Model,
     on: &Build,
-) -> Option<&'static str> {
-    let items: Vec<_> = model
-        .builds
-        .iter()
-        .map(|b| {
+) -> Option<(&'static Model, &'static Build)> {
+    let t = Tokens::get(ui.ctx());
+    let tunes = mareader_speech::variants(model);
+    let id = Id::new(("first build", model.id));
+    let mut pick = None;
+    let mut open = |ui: &mut Ui, on: &Build| {
+        shared::menu_style(ui, 200.0);
+        for b in model.builds {
             let size = crate::dict::megabytes(model.bytes_with(b));
-            (b.id, format!("{} · {size}", b.name))
-        })
-        .collect();
-    let spec = ComboSpec::new(&items, "Find a build", "No builds match", 72.0).list_width(200.0);
-    let (pick, response) = shared::select_with(
-        ui,
-        ("first build", model.id),
-        Id::new(("first-build-search", model.id)),
-        on.name,
-        spec,
-        &|_| true,
-        |ui, id, name| {
-            let about = model
-                .builds
-                .iter()
-                .find(|b| b.id == *id)
-                .map_or("", |b| b.about);
-            ui.selectable_label(*id == on.id, name)
-                .on_hover_text(about)
-                .clicked()
-        },
-    );
+            let name = format!("{} · {size}", b.name);
+            if shared::picker_option(ui, b.id == on.id, &name, &t) {
+                pick = Some((model, b));
+            }
+        }
+        if tunes.is_empty() {
+            return;
+        }
+        let (_, row) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), shared::OPTION_H),
+            egui::Sense::click(),
+        );
+        shared::picker_branch(ui, &row, false, "Fine-tunes", &t);
+        let spec = shared::cascade::Spec {
+            id: id.with("tunes"),
+            popup_id: id.with("tunes-popup"),
+            width: 200.0,
+            parent: Some(row.rect),
+            enter_opens: true,
+            hold_open: false,
+        };
+        let body = |ui: &mut Ui| {
+            shared::menu_style(ui, 200.0);
+            let mut chosen = None;
+            for (tune, build) in &tunes {
+                let size = crate::dict::megabytes(tune.bytes_with(build));
+                let name = format!("{} · {size}", speaks(tune));
+                if shared::picker_option(ui, false, &name, &t) {
+                    chosen = Some((*tune, *build));
+                }
+            }
+            chosen
+        };
+        let shown = shared::cascade::show(ui, &row, spec, body, |chosen| chosen.is_some());
+        if let Some(chosen) = shown.inner.flatten() {
+            pick = chosen.into();
+        }
+        if pick.is_some() {
+            ui.close();
+        }
+    };
+    let response = shared::combo(id)
+        .selected_text(on.name)
+        .width(72.0)
+        .wrap_mode(egui::TextWrapMode::Truncate)
+        .show_ui(ui, |ui| open(ui, on))
+        .response;
     let label = format!("{} build", model.name);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &label));
     response.on_hover_text(on.about);
-    pick.filter(|id| *id != on.id)
+    pick.filter(|(m, b)| *m != model || b.id != on.id)
 }
 
 pub(in crate::settings_window) fn idle_picker(ui: &mut Ui, selected: &mut u32) {
