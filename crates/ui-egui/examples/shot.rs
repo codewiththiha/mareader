@@ -669,7 +669,18 @@ fn main() -> Result<(), String> {
     wait_for_ready(&mut harness, wait_for_opening, true, 20);
     harness.run_steps(wait);
     for label in &clicks {
-        let node = (harness.query_by_label(label)).ok_or(format!("nothing named {label}"))?;
+        // `Name@2` clicks the second node named so, for words said twice.
+        let (name, nth) = match label.rsplit_once('@') {
+            Some((name, n)) => match n.parse::<usize>() {
+                Ok(n) => (name, n),
+                Err(_) => (label.as_str(), 1),
+            },
+            None => (label.as_str(), 1),
+        };
+        let node = harness
+            .query_all_by_label(name)
+            .nth(nth.saturating_sub(1))
+            .ok_or(format!("nothing named {name}"))?;
         node.click();
         harness.run_steps(8);
     }
