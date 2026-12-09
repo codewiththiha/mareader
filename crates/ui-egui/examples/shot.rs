@@ -51,6 +51,7 @@ fn main() -> Result<(), String> {
     let mut wait = 0;
     let mut wait_after_clicks = 0;
     let mut wait_per_click = 8;
+    let mut scroll_after = 0.0;
     let mut wait_for_opening = true;
     let mut pause_read_aloud = false;
     let mut read_at = None;
@@ -147,6 +148,8 @@ fn main() -> Result<(), String> {
             }
             // Points to wheel the document down once open.
             "scroll" => scroll = v.parse().map_err(|_| "scroll=points")?,
+            // Scrolled once the clicks are done: `scroll_after=620`.
+            "scroll_after" => scroll_after = v.parse().map_err(|_| "scroll_after=points")?,
             // Also once open: `view=spread arrows=right,right`.
             "view" => queued.push(Sent::Engine(Command::View(match v {
                 "single" => ViewMode::Single,
@@ -699,6 +702,16 @@ fn main() -> Result<(), String> {
         }
     }
     harness.run_steps(wait_after_clicks);
+    if scroll_after != 0.0 {
+        harness.hover_at((size / 2.0).to_pos2());
+        harness.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -scroll_after),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run_steps(40);
+    }
     for _ in 0..tabs {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(4);
