@@ -21,13 +21,13 @@ use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
 
 /// Points between the trigger and the board.
-pub const GAP: f32 = 12.0;
+pub const GAP: f32 = 14.0;
 /// Room kept between the board and the window's edge.
 pub const MARGIN: f32 = 12.0;
 /// The circle the board opens from.
 pub const DOT: f32 = 24.0;
 /// The bead's radius at rest: the dot's mark on the board's edge.
-pub const BEAD: f32 = 6.0;
+pub const BEAD: f32 = 7.0;
 /// How long the bead takes to grow, once the card has landed.
 pub const BEAD_TIME: f32 = 0.18;
 /// The card's own corners, at most.

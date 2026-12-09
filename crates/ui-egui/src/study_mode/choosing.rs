@@ -208,6 +208,7 @@ fn modes(
         };
     }
     board(ui, choosing, &boxes, &lines, clock);
+    act = act.or_else(|| under(ui, &boxes, t, false));
     (act, over)
 }
 
@@ -247,7 +248,7 @@ fn sources(
         }
     }
     board(ui, choosing, &boxes, &source_words((ai, dict)), clock);
-    act = act.or_else(|| under(ui, &boxes, t));
+    act = act.or_else(|| under(ui, &boxes, t, true));
     (act, over)
 }
 
@@ -320,25 +321,40 @@ fn floating(
 }
 
 /// The pills under the choices: back out, or let the chooser go.
-fn under(ui: &mut Ui, boxes: &[Rect; 2], t: &Tokens) -> Option<Act> {
+fn under(ui: &mut Ui, boxes: &[Rect; 2], t: &Tokens, with_back: bool) -> Option<Act> {
     let size = vec2(PILL.0, PILL.1);
-    let y = boxes[0].bottom() + GAP + 12.0;
+    let y = boxes[0].bottom() + GAP + 16.0;
     let cancel = Rect::from_min_size(pos2(boxes[1].right() - size.x, y), size);
     let back = cancel.translate(vec2(-size.x - 10.0, 0.0));
     let mut act = None;
-    for (rect, label, then) in [(back, BACK, Act::Back), (cancel, CANCEL, Act::Cancel)] {
+    let mut pills = vec![(cancel, CANCEL, Act::Cancel)];
+    if with_back {
+        pills.push((back, BACK, Act::Back));
+    }
+    for (rect, label, then) in pills {
         let resp = ui.interact(rect, ui.id().with(label), Sense::click());
         let live = resp.hovered();
         let fill = match live {
-            true => t.surface.lerp_to_gamma(t.accent, 0.08),
-            false => Color32::TRANSPARENT,
+            true => t.hover,
+            false => t.card,
+        };
+        let edge = match live {
+            true => Stroke::new(1.0, t.accent),
+            false => Stroke::new(1.0, t.line),
         };
         let ink = match live {
             true => t.accent,
             false => t.muted,
         };
+        let shade = Shadow {
+            offset: [0, 2],
+            blur: 8,
+            spread: 0,
+            color: t.shadow.gamma_multiply(0.5),
+        };
         let painter = ui.painter();
-        painter.rect_filled(rect, t.radius, fill);
+        painter.add(shade.as_shape(rect, t.radius));
+        painter.rect(rect, t.radius, fill, edge, StrokeKind::Inside);
         let font = theme::medium(t.text_small);
         painter.text(rect.center(), Align2::CENTER_CENTER, label, font, ink);
         if resp.clicked() {
