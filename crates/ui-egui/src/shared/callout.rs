@@ -21,13 +21,13 @@ use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
 
 /// Points between the trigger and the board.
-pub const GAP: f32 = 10.0;
+pub const GAP: f32 = 12.0;
 /// Room kept between the board and the window's edge.
 pub const MARGIN: f32 = 12.0;
 /// The circle the board opens from.
 pub const DOT: f32 = 24.0;
-/// The bead's radius at rest.
-pub const BEAD: f32 = 5.0;
+/// The bead's radius at rest: the dot's mark on the board's edge.
+pub const BEAD: f32 = 6.0;
 /// How long the bead takes to grow, once the card has landed.
 pub const BEAD_TIME: f32 = 0.18;
 /// The card's own corners, at most.
@@ -346,11 +346,11 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let round = CornerRadius::same(card.round);
     let shadow = painter.ctx().global_style().visuals.window_shadow;
     painter.add(shadow.as_shape(card.open, round));
-    painter.rect_filled(card.open, round, t.surface);
+    painter.rect_filled(card.open, round, t.paper);
     let edge = Stroke::new(1.0, t.line);
     painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
-        painter.circle_filled(at, radius, t.surface);
+        painter.circle_filled(at, radius, t.paper);
         painter.circle_stroke(at, radius, edge);
     }
 }
@@ -360,18 +360,30 @@ fn intro(ctx: &Context) -> IntroSpec {
     popup_tuning::intro(ctx, popup_tuning::Group::Callout, INTRO)
 }
 
-/// A heading and a line inside a board, as the chooser's boards write them.
+/// A heading and a line inside a board, centred in the room it is given.
 ///
-/// An empty heading is left out: a board under a button needs no name twice.
+/// Painted rather than laid out, so the words stand in the middle of a box
+/// the caller sized, and an empty heading is left out: a board under a button
+/// needs no second telling of the button's name.
 pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
-    ui.spacing_mut().item_spacing.y = 4.0;
-    if !heading.is_empty() {
-        let head = egui::RichText::new(heading).font(theme::medium(t.text));
-        ui.label(head.color(t.ink));
+    let room = ui.max_rect();
+    let width = room.width().max(40.0);
+    let painter = ui.painter();
+    let head_font = theme::medium(t.text);
+    let line_font = egui::FontId::proportional(t.text_small);
+    let head = (!heading.is_empty())
+        .then(|| painter.layout(heading.to_owned(), head_font, t.ink, width));
+    let line = painter.layout(body.to_owned(), line_font, t.muted, width);
+    let gap = 4.0;
+    let head_h = head.as_ref().map_or(0.0, |g| g.size().y + gap);
+    let mut y = room.center().y - (head_h + line.size().y) / 2.0;
+    if let Some(head) = head {
+        let h = head.size().y;
+        painter.galley(pos2(room.left(), y), head, t.ink);
+        y += h + gap;
     }
-    let body = egui::RichText::new(body).color(t.muted);
-    ui.add(egui::Label::new(body).wrap());
+    painter.galley(pos2(room.left(), y), line, t.muted);
 }
 
 #[cfg(test)]

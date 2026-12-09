@@ -6,8 +6,8 @@
 //! one opens a [`Callout`] board that says what it does.
 
 use egui::{
-    Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Stroke, StrokeKind, Ui,
-    WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke,
+    StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_engine::command::Command;
 use mareader_engine::session::Session;
@@ -280,27 +280,38 @@ fn floating(
     let resp = ui.interact(at, ui.id().with(label), Sense::click());
     let live = ready && resp.hovered();
     let fill = match live {
-        true => t.surface.lerp_to_gamma(t.accent, 0.10),
-        false => t.surface,
+        true => t.hover,
+        false => t.card,
     };
     let edge = match (ready, live) {
         (true, true) => Stroke::new(1.5, t.accent),
         (true, false) => Stroke::new(1.0, t.line),
-        (false, _) => Stroke::new(1.0, t.line.gamma_multiply(0.6)),
+        (false, _) => Stroke::new(1.0, t.line.gamma_multiply(0.7)),
     };
     let ink = match ready {
         true => t.ink,
         false => t.muted,
     };
     let round = t.radius_lg;
-    let shadow = ui.ctx().global_style().visuals.window_shadow;
-    let mut painter = ui.painter().clone();
-    painter.set_opacity(drift.opacity.clamp(0.0, 1.0));
-    painter.add(shadow.as_shape(at, round));
-    painter.rect_filled(at, round, fill);
-    painter.rect_stroke(at, round, edge, StrokeKind::Inside);
-    let font = theme::medium(t.text + 2.0);
-    painter.text(at.center(), Align2::CENTER_CENTER, label, font, ink);
+    let alpha = drift.opacity.clamp(0.0, 1.0);
+    let shade = Shadow {
+        offset: [0, 5],
+        blur: 18,
+        spread: 0,
+        color: t.shadow.gamma_multiply(0.62 * alpha),
+    };
+    let painter = ui.painter();
+    painter.add(shade.as_shape(at, round));
+    let edge = Stroke::new(edge.width, edge.color.gamma_multiply(alpha));
+    painter.rect(at, round, fill.gamma_multiply(alpha), edge, StrokeKind::Inside);
+    let font = theme::semibold(t.text + 2.0);
+    painter.text(
+        at.center(),
+        Align2::CENTER_CENTER,
+        label,
+        font,
+        ink.gamma_multiply(alpha),
+    );
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
