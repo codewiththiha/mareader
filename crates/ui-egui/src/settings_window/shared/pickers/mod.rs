@@ -9,7 +9,9 @@ use mareader_settings::ReadAloudSettings;
 use mareader_speech::{Build, Model};
 
 use super::super::read_aloud::{ALL, idle_label, language_name as speech_language_name, speaks};
-use crate::shared::{self, ComboSpec};
+use crate::shared;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::shared::ComboSpec;
 use crate::theme::Tokens;
 
 #[cfg(not(target_arch = "wasm32"))]
