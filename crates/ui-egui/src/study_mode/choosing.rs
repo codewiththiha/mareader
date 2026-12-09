@@ -33,8 +33,8 @@ const MODE_HELP: &str = "Proactive studies the words before each batch; Reactive
                          them as you read, and a click recalls one.";
 const SOURCE_TITLE: &str = "Who writes these cards?";
 const SOURCE_ONLY: &str = "Just this run: Cards from stays as it is.";
-/// A choice's least size, so both line up.
-const CHOICE: Vec2 = Vec2 { x: 148.0, y: 32.0 };
+/// A choice's size: two fill the card, one leaves room beside it.
+const CHOICE: Vec2 = Vec2 { x: 190.0, y: 34.0 };
 const WIDTH: f32 = 420.0;
 
 /// How far the chooser has come.
@@ -208,7 +208,7 @@ fn source_step(
 fn choice(ui: &mut Ui, label: &str, ready: bool, t: &Tokens) -> egui::Response {
     ui.add_enabled_ui(ready, |ui| {
         let text = RichText::new(label).color(t.ink);
-        let button = Button::new(text).corner_radius(t.radius);
+        let button = Button::new(text).fill(t.card).corner_radius(t.radius);
         ui.add(button.min_size(CHOICE))
     })
     .inner
