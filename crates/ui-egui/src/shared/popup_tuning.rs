@@ -213,6 +213,8 @@ pub struct Board {
     pub bead_at: f32,
     /// How long the bead takes to grow, in seconds.
     pub bead_time: f32,
+    /// How the bead comes out of the board's edge.
+    pub bead_move: crate::shared::callout::BeadMove,
 }
 
 #[cfg(debug_assertions)]
@@ -225,6 +227,7 @@ impl Default for Board {
             solid: 0.0,
             bead_at: 1.0,
             bead_time: crate::shared::callout::BEAD_TIME,
+            bead_move: crate::shared::callout::BeadMove::default(),
         }
     }
 }
@@ -294,6 +297,7 @@ pub fn bead_clock(ctx: &Context) -> crate::shared::callout::Bead {
         return crate::shared::callout::Bead {
             at: board.bead_at,
             time: board.bead_time,
+            how: board.bead_move,
         };
     }
     #[cfg(not(debug_assertions))]

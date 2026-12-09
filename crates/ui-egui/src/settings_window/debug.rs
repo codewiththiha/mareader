@@ -193,6 +193,7 @@ fn board_rows(ui: &mut Ui, board: &mut Board) {
     slider(ui, "Bead", &mut board.bead, 0.0..=32.0, 0.5, 1, " px");
     slider(ui, "Fade from", &mut board.solid, 0.0..=1.0, 0.01, 2, "");
     slider(ui, "Bead at", &mut board.bead_at, 0.0..=1.5, 0.05, 2, "x");
+    bead_move_row(ui, &mut board.bead_move);
     slider(
         ui,
         "Bead time",
@@ -208,8 +209,19 @@ fn board_rows(ui: &mut Ui, board: &mut Board) {
         "Fade from 0 arrives out of nothing, 1 arrives already solid; the \
          middle opens from its own centre, the trigger from the bead's point. \
          Bead at is where in the card's entrance its point starts: 1 is once \
-         the card has landed, 0.5 while it is still opening, above 1 a pause.",
+         the card has landed, 0.5 while it is still opening, above 1 a pause. \
+         Grow swells it in place, Rise lifts it out of the edge it stands on, \
+         Pop swells it past its size once.",
     );
+}
+
+/// How the bead comes out of the edge: swelled, risen or popped.
+fn bead_move_row(ui: &mut Ui, how: &mut callout::BeadMove) {
+    row(ui, "Bead move", "", |ui| {
+        for each in callout::BeadMove::ALL {
+            ui.selectable_value(how, each, each.label());
+        }
+    });
 }
 
 /// Where the box opens from: out of the board's middle, or off the trigger.

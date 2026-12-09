@@ -76,7 +76,37 @@ impl Side {
     pub const ALL: [Self; 4] = [Self::Below, Self::Above, Self::Right, Self::Left];
 }
 
-/// When the bead starts, and how long it takes.
+/// How the bead comes out of the board's edge.
+///
+/// Its own motion, not the card's: the card opens out of its dot, and the bead
+/// is a separate event on a separate clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BeadMove {
+    /// It swells in place, a circle growing where it will stand.
+    Grow,
+    /// It rises out of the edge — up from a board above the bead's line, down
+    /// from one below it, out sideways from either end: the surface bulges.
+    #[default]
+    Rise,
+    /// It swells past its size once, then settles into it.
+    Pop,
+}
+
+impl BeadMove {
+    /// Every move, in the order the Debug tab shows them.
+    pub const ALL: [Self; 3] = [Self::Grow, Self::Rise, Self::Pop];
+
+    /// The tab's name for this move.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Grow => "Grow",
+            Self::Rise => "Rise",
+            Self::Pop => "Pop",
+        }
+    }
+}
+
+/// When the bead starts, how long it takes, and how it comes out.
 ///
 /// The card's entrance and the bead were one clock: the bead could only begin
 /// once the card had landed. They are two now, so the point may be there while
@@ -87,6 +117,8 @@ pub struct Bead {
     pub at: f32,
     /// How long the bead takes to grow, in seconds.
     pub time: f32,
+    /// How it comes out of the edge.
+    pub how: BeadMove,
 }
 
 impl Default for Bead {
@@ -94,7 +126,35 @@ impl Default for Bead {
         Self {
             at: 1.0,
             time: BEAD_TIME,
+            how: BeadMove::Rise,
         }
+    }
+}
+
+/// The direction from the bead's edge into the board.
+fn into(side: Side) -> Vec2 {
+    match side {
+        Side::Below => vec2(0.0, 1.0),
+        Side::Above => vec2(0.0, -1.0),
+        Side::Right => vec2(1.0, 0.0),
+        Side::Left => vec2(-1.0, 0.0),
+    }
+}
+
+/// Where the bump stands and how big it is, `k` of the way through its move.
+///
+/// At `k` of 1 every move leaves it exactly where [`bead`] puts it, so the
+/// board at rest is the same board whichever move was chosen.
+pub fn bead_place(at: Pos2, side: Side, radius: f32, k: f32, how: BeadMove) -> (Pos2, f32) {
+    let k = k.clamp(0.0, 1.0);
+    match how {
+        BeadMove::Grow => (at, radius * k),
+        BeadMove::Rise => (
+            at + into(side) * radius * (1.0 - k),
+            radius * (0.25 + 0.75 * k),
+        ),
+        // Back dips before it arrives; a pop has to overshoot after, so it springs.
+        BeadMove::Pop => (at, radius * Ease::Spring { zeta: 0.45 }.eval(k)),
     }
 }
 
@@ -395,7 +455,9 @@ impl Callout {
             round: rounding(open, sizes.dot, grow.open),
             side,
             fade: grow.fade,
-            bead: self.indicator.then_some((at, sizes.bead * grow.bead)),
+            bead: self
+                .indicator
+                .then(|| bead_place(at, side, sizes.bead, grow.bead, sizes.clock.how)),
         };
         let shown = z_order::area(ctx, self.tier, self.id)
             .fixed_pos(board.min)
@@ -679,12 +741,51 @@ mod tests {
     }
 
     #[test]
+    fn every_bead_move_ends_where_the_bead_stands() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
+        for how in BeadMove::ALL {
+            let (rest, radius) = bead_place(at, Side::Below, BEAD, 1.0, how);
+            assert_eq!((rest, radius), (at, BEAD), "{how:?} at rest");
+            let (_, start) = bead_place(at, Side::Below, BEAD, 0.0, how);
+            assert!(start < BEAD, "{how:?} begins smaller than it ends");
+        }
+    }
+
+    #[test]
+    fn a_rising_bead_comes_out_of_the_edge_it_stands_on() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
+        // Under a board, the bump stands on its top edge and rises upward.
+        let (start, _) = bead_place(at, Side::Below, BEAD, 0.0, BeadMove::Rise);
+        assert!(start.y > at.y, "it starts inside the board, below the edge");
+        let (half, _) = bead_place(at, Side::Below, BEAD, 0.5, BeadMove::Rise);
+        assert!(half.y < start.y && half.y > at.y, "on its way up");
+        // Above one, the same move comes down out of the bottom edge.
+        let under = bead(board, trigger(pos2(500.0, 600.0)), Side::Above, BEAD);
+        let (start, _) = bead_place(under, Side::Above, BEAD, 0.0, BeadMove::Rise);
+        assert!(start.y < under.y, "inside a board that stands above");
+    }
+
+    #[test]
+    fn a_popping_bead_overshoots_its_size_on_the_way() {
+        let at = pos2(100.0, 100.0);
+        let biggest = (1..=20)
+            .map(|k| bead_place(at, Side::Below, BEAD, k as f32 / 20.0, BeadMove::Pop).1)
+            .fold(0.0_f32, f32::max);
+        assert!(biggest > BEAD, "it swells past its size: {biggest}");
+        let (gone, _) = bead_place(at, Side::Below, BEAD, 0.0, BeadMove::Pop);
+        assert_eq!(gone, at, "and it starts where it stands");
+    }
+
+    #[test]
     fn the_bead_may_start_before_the_card_lands() {
         let intro = INTRO;
         let span = lands(intro);
         let early = Bead {
             at: 0.5,
             time: BEAD_TIME,
+            ..Bead::default()
         };
         assert_eq!(growth(0.0, intro, 0.0, early).bead, 0.0, "not at the dot");
         let mid = span * 0.5 + BEAD_TIME;
@@ -695,6 +796,7 @@ mod tests {
         let late = Bead {
             at: 1.4,
             time: BEAD_TIME,
+            ..Bead::default()
         };
         assert_eq!(growth(span, intro, 0.0, late).bead, 0.0, "and it can wait");
         let after = span * 1.4 + BEAD_TIME;
