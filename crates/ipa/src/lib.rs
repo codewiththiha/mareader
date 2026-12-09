@@ -16,6 +16,7 @@ mod letters;
 mod portuguese;
 mod spanish;
 mod text;
+mod turkish;
 
 #[cfg(test)]
 mod tests;
@@ -31,15 +32,18 @@ pub enum Language {
     /// As `fr-fr` in espeak-ng.
     French,
     Hindi,
+    /// As `tr` in espeak-ng; only a Turkish model reads it.
+    Turkish,
 }
 
 impl Language {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Spanish,
         Self::Italian,
         Self::Portuguese,
         Self::French,
         Self::Hindi,
+        Self::Turkish,
     ];
 
     /// The language of a Kokoro voice, from the first letter of its id.
@@ -62,6 +66,7 @@ impl Language {
             Self::Portuguese => "pt",
             Self::French => "fr",
             Self::Hindi => "hi",
+            Self::Turkish => "tr",
         }
     }
 }
@@ -82,6 +87,7 @@ pub fn phonemize(language: Language, text: &str) -> String {
         Language::Portuguese => portuguese::read(&tokens),
         Language::French => french::read(&tokens),
         Language::Hindi => hindi::read(&tokens),
+        Language::Turkish => turkish::read(&tokens),
     };
     render(&spoken)
 }

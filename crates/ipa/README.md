@@ -11,6 +11,7 @@ Zero-dependency, pure-Rust rule-based text-to-IPA phonemizer producing espeak-ng
 | `Language::Portuguese` | `pt` | Brazilian (`pt-br`) |
 | `Language::French` | `fr` | Metropolitan (`fr-fr`) |
 | `Language::Hindi` | `hi` | Hindi (Devanagari) |
+| `Language::Turkish` | `tr` | Turkish (`tr`), for a Turkish model's voices |
 
 ## Dependency
 

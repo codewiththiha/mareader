@@ -23,6 +23,10 @@ fn hi(text: &str) -> String {
     phonemize(Language::Hindi, text)
 }
 
+fn tr(text: &str) -> String {
+    phonemize(Language::Turkish, text)
+}
+
 #[test]
 fn a_kokoro_voice_names_its_language_by_its_first_letter() {
     assert_eq!(
@@ -216,4 +220,51 @@ fn kokoro_spelling_folds_ties_into_single_letters() {
     let said = kokoro(Language::Spanish, "la chica, hay un rey");
     assert_eq!(said, "la ʧˈika, ˈI ˈun rˈA");
     assert!(!kokoro(Language::Italian, "la pizza").contains('^'));
+}
+
+#[test]
+fn turkish_reads_as_espeak_does() {
+    assert_eq!(tr("Merhaba, nasılsın?"), "mˈɛrhaba, nasɯɫsˈɯn?");
+    assert_eq!(tr("Bugün hava çok güzel."), "buɡˈøn havˈa t^ʃˈɔk ɟyzˈæl.");
+    assert_eq!(tr("Kitabı üstüne koydum."), "kitabˈɯ østynˈɛ kɔjdˈʊm.");
+}
+
+#[test]
+fn turkish_vowels_open_and_close_with_their_syllable() {
+    assert_eq!(
+        tr("el, gel, kel, ev, her, beş"),
+        "ˈæl, ɟˈæl, kˈæl, ˈɛv, hˈɛr, bˈɛʃ"
+    );
+    assert_eq!(tr("yol, okul, su, uzun"), "jˈɔɫ, okˈʊɫ, sˈʊ, uzˈʊn");
+    assert_eq!(tr("gül, yüz, güzel"), "ɟˈøl, jˈøz, ɟyzˈæl");
+}
+
+#[test]
+fn turkish_soft_g_says_its_vowel_long_or_a_y() {
+    assert_eq!(tr("dağ, bağ, ağaç"), "dˈaː, bˈaː, ˈaːt^ʃ");
+    assert_eq!(tr("değil, değer"), "dˈejɪl, dejˈɛr");
+    assert_eq!(tr("soğuk"), "soːˈʊk");
+}
+
+#[test]
+fn turkish_l_and_r_sit_further_back_by_their_vowel() {
+    assert_eq!(
+        tr("balık, altı, hala, kalem"),
+        "baɫˈɯk, aɫtˈɯ, hˈaɫa, kalˈæm"
+    );
+    assert_eq!(tr("milyon, fare, bir"), "mɪljˈɔn, faɾˈɛ, bɪr");
+}
+
+#[test]
+fn turkish_stress_ends_a_word_unless_a_suffix_holds_it() {
+    assert_eq!(tr("defter, sözlüktür"), "dɛftˈɛr, sœzlˈøktør");
+    assert_eq!(tr("ediyoruz, gelmedi"), "edˈijoɾʊz, ɟˈælmedɪ");
+    assert_eq!(tr("bir, ben, de"), "bˈɪr, bˈæn, dɛ");
+}
+
+#[test]
+fn turkish_numbers_are_said_in_words() {
+    assert_eq!(tr("100"), "jˈøz");
+    assert_eq!(tr("1000"), "bˈɪn");
+    assert_eq!(tr("45"), "kˈɯrk bˈɛʃ");
 }
