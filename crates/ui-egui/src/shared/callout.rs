@@ -273,11 +273,18 @@ impl Callout {
     pub fn show(self, ctx: &Context, add: impl FnOnce(&mut Ui)) -> Response {
         let (side, board) = place(self.room, self.anchor, self.size);
         let at = bead(board, self.anchor, side, Sizes::get(ctx).bead);
-        self.draw(ctx, board, at, add)
+        self.draw(ctx, board, side, at, add)
     }
 
-    /// Draws the board as `board`, opening from `at`.
-    fn draw(self, ctx: &Context, board: Rect, at: Pos2, add: impl FnOnce(&mut Ui)) -> Response {
+    /// Draws the board as `board`, opening from `at` on its `side`.
+    fn draw(
+        self,
+        ctx: &Context,
+        board: Rect,
+        side: Side,
+        at: Pos2,
+        add: impl FnOnce(&mut Ui),
+    ) -> Response {
         let t = Tokens::get(ctx);
         let now = ctx.input(|i| i.time);
         let sizes = Sizes::get(ctx);

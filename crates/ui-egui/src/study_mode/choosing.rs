@@ -6,8 +6,8 @@
 //! one opens a [`Callout`] board that says what it does.
 
 use egui::{
-    Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke,
-    StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke, StrokeKind, Ui,
+    WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_engine::command::Command;
 use mareader_engine::session::Session;
