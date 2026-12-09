@@ -69,6 +69,7 @@ pub(crate) const TAB: &[(&str, Tab)] = &[
     ("highlights", Tab::Highlights),
     ("vocabulary", Tab::Vocabulary),
     ("dictionary", Tab::Dictionary),
+    ("languages", Tab::Languages),
     ("ai", Tab::Ai),
     ("skills", Tab::Skills),
     ("study", Tab::Study),

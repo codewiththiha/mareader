@@ -95,6 +95,10 @@ Dictionary|Saying words|Use other languages' voices|speech multilingual|
 Dictionary|Lookup card|Default language|translation language|
 Dictionary|Lookup card|Show near matches|similar words search|
 Dictionary|Lookup card|AI dictionary first|dictionary order|
+Languages|AI writes|Meaning in|ai dictionary explain meaning language translate|
+Languages|AI writes|Cards in|study deck cards ai language|
+Languages|AI writes|Translate into|translate page selection target language|
+Languages|Reading|Default language|dictionary lookup card language|
 Ai|Words|AI Dictionary|word model|
 Ai|Words|Meaning in|language translation|
 Ai|Words|Mark|pen word highlight|conditional

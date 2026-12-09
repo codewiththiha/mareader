@@ -51,6 +51,7 @@ fn parse(line: &'static str) -> Option<Entry> {
         "Highlights" => Tab::Highlights,
         "Vocabulary" => Tab::Vocabulary,
         "Dictionary" => Tab::Dictionary,
+        "Languages" => Tab::Languages,
         "Ai" => Tab::Ai,
         "Skills" => Tab::Skills,
         "Study" => Tab::Study,

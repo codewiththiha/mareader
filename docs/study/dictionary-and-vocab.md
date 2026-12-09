@@ -178,11 +178,13 @@ unset choices now follow the dictionary rather than the book or AI Dictionary.
   the word's own language, English for an English word, never the chosen
   one (owner). The prompt says so, and so do the schema's
   descriptions of synonyms and usages.
-- Three pickers name a language, and each one's hint says which cards it
-  sets: Settings › Dictionary › *Default language* (lookup cards, word
-  lists, dictionary decks), Settings › AI › *Meaning in* (Explain) and
-  Settings › Study mode › *Cards in* (AI decks). The Dictionary tab's note
-  points to the other two.
+- Four jobs name a language, and each one's hint says which job it sets:
+  Settings › Dictionary › *Default language* (lookup cards, word lists,
+  dictionary decks), Settings › AI › *Meaning in* (Explain), Settings ›
+  Study mode › *Cards in* (AI decks) and Settings › Languages ›
+  *Translate into* (pages and selections). Settings › Languages lists all
+  four ([Languages](#the-languages-tab)), each row the same value its home tab
+  draws; the Dictionary tab's note points there.
 - Study cards follow the same rule in Settings › Study › *Cards in*: the
   prompt, the request and the schema's `meaning` all name the language,
   and synonyms and the usage are asked in English. Before, only the
@@ -286,3 +288,24 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
   the level is Vocabulary's *My level*, named in a note. The AI rows
   pick study's own model and language, which follow the AI Dictionary's
   until set.
+
+## The Languages tab
+
+Settings › **Languages** is the one place every language mareader is told
+to write in is listed: *Meaning in* (Explain), *Cards in* (AI decks),
+*Translate into* (pages and selections) and *Default language* (lookup
+cards, word lists, dictionary decks), under *AI writes* and *Reading*.
+
+- Each row is its home tab's setting, not a copy: the AI, Study mode and
+  Dictionary tabs draw the same row through `settings_window::languages`,
+  so a pick here shows there and the reverse, and the two can never drift.
+  A row's hint names what it sets; the link beside it (`AI ›`,
+  `Study mode ›`, `Dictionary ›`) leaves for the tab that also holds it.
+- *Translate into* is new to Settings: the language was only picked in the
+  translate menu, which still asks while nothing is set. A pick there also
+  joins the recent list that menu offers first.
+- The AI rows follow the card's language while unset, then English; the
+  card's own says *Automatic* and offers only what is on this computer, a
+  downloaded pack or a language the AI dictionary keeps a meaning in.
+- Search finds each row under Languages, and the tab sits with Study, so
+  it shows away from the books (`Tab::beyond_books`) beside Dictionary.

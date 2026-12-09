@@ -1,0 +1,105 @@
+//! The Languages tab: one list of every job, each row its home tab's setting.
+
+use egui_kittest::kittest::Queryable as _;
+use mareader_engine::command::Command;
+use mareader_engine::settings::Tab;
+use mareader_ui_egui::MareaderApp;
+use mareader_ui_egui::ui_command::Sent;
+
+use crate::common::reader;
+
+type H = egui_kittest::Harness<'static, MareaderApp>;
+
+/// The reader with the settings window open on `tab`.
+fn opened(tab: Tab) -> H {
+    let mut h = reader(&[("pdf", "sample:5"), ("animations", "false")]);
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(tab)));
+    h.run_steps(4);
+    h
+}
+
+#[test]
+fn the_tab_names_every_job_that_asks_for_a_language() {
+    let h = opened(Tab::Languages);
+    for row in [
+        "Meaning in",
+        "Cards in",
+        "Translate into",
+        "Default language",
+    ] {
+        h.get_by_label(row);
+    }
+}
+
+#[test]
+fn the_ai_tabs_row_and_this_one_are_one_setting() {
+    let mut h = opened(Tab::Languages);
+    let mut settings = h.state().settings().clone();
+    settings.ai.tasks.explain.language = None;
+    settings.ai.tasks.study.language = Some("de".into());
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
+    h.run_steps(4);
+    // The row's own name opens its picker, as on the home tabs.
+    h.get_by_label("Meaning in").click();
+    h.run();
+    h.event(egui::Event::Text("ital".to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(
+        h.state().settings().ai.tasks.explain.language.as_deref(),
+        Some("it")
+    );
+    // The AI tab's own row writes the same field back.
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Ai)));
+    h.run_steps(4);
+    h.get_by_label("Meaning in").click();
+    h.run();
+    h.event(egui::Event::Text("germ".to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(
+        h.state().settings().ai.tasks.explain.language.as_deref(),
+        Some("de")
+    );
+}
+
+#[test]
+fn the_card_language_is_one_row_on_both_tabs() {
+    let dir = crate::dictionary::shelf();
+    let mut h = crate::dictionary::reader(dir.path());
+    let mut settings = h.state().settings().clone();
+    settings.dictionary.default_lang = None;
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Languages)));
+    h.run_steps(4);
+    h.get_by_label("Default language").click();
+    h.run();
+    h.event(egui::Event::Text("french".to_owned()));
+    h.run();
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    assert_eq!(
+        h.state().settings().dictionary.default_lang.as_deref(),
+        Some("fr")
+    );
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Dictionary)));
+    h.run_steps(4);
+    crate::common::scroll(&mut h, 1000.0);
+    h.get_by_label("Default language");
+}
+
+#[test]
+fn a_row_leaves_for_the_tab_that_also_holds_it() {
+    let mut h = opened(Tab::Languages);
+    h.get_by_label("AI ›").click();
+    h.run_steps(4);
+    assert_eq!(h.state().settings_window().tab(), Tab::Ai);
+}

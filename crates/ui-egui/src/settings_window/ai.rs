@@ -9,8 +9,7 @@ use mareader_settings::{
 
 use super::highlights::{ReservedKind, preview, reserved_rows};
 use super::{
-    ROW_H, cards_picker, choices, divider, group, language_picker, note, preset_picker, row,
-    section, section_help,
+    ROW_H, cards_picker, choices, divider, group, note, preset_picker, row, section, section_help,
 };
 use crate::icons::Icon;
 use crate::shared;
@@ -23,7 +22,6 @@ mod busy;
 
 const PICK_W: f32 = 240.0;
 const DICTIONARY: &str = TaskId::Explain.spec().label;
-const DICTIONARY_LANGUAGE: &str = "Same as Dictionary";
 /// Books per request Apple's small context holds.
 const APPLE_BATCH: u16 = 20;
 
@@ -41,7 +39,7 @@ pub fn tab(
     if ai.presets.is_empty() {
         no_models(ui, out);
     }
-    dictionary(ui, ai, looks, board);
+    dictionary(ui, ai, looks, board, out);
     library(ui, ai);
     pages(ui, ai);
     busy::show(ui, ai);
@@ -129,7 +127,13 @@ pub(super) fn no_models(ui: &mut Ui, out: &mut Commands) {
 }
 
 /// The AI Dictionary: its model, how its words look, its language.
-fn dictionary(ui: &mut Ui, ai: &mut AiSettings, (h, gloss): Looks<'_>, board: Option<&Board>) {
+fn dictionary(
+    ui: &mut Ui,
+    ai: &mut AiSettings,
+    (h, gloss): Looks<'_>,
+    board: Option<&Board>,
+    out: &mut Commands,
+) {
     // The row below carries the name; the heading says what it's for.
     section(ui, "Words");
     let apple = ai
@@ -148,17 +152,7 @@ fn dictionary(ui: &mut Ui, ai: &mut AiSettings, (h, gloss): Looks<'_>, board: Op
             look_rows(ui, h, gloss);
         }
         divider(ui);
-        let tip = "Explain's meaning, kept in the AI dictionary; synonyms and examples stay \
-                   in the word's language. Same as Dictionary uses its default, or English";
-        row(ui, "Meaning in", tip, |ui| {
-            let meaning = &mut ai.tasks.explain.language;
-            language_picker(
-                ui,
-                ("ai-meaning-language", DICTIONARY_LANGUAGE),
-                meaning,
-                &speaks,
-            );
-        });
+        super::languages::meaning(ui, ai, &speaks, None, out);
     });
     ui.data_mut(|d| d.insert_temp(id, open));
     if open {

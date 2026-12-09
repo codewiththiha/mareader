@@ -19,6 +19,7 @@ mod ai;
 #[cfg(debug_assertions)]
 mod debug;
 mod dictionary;
+mod languages;
 pub use dictionary::{ALL_LANGUAGES, DOWNLOADED_LANGUAGES, ELSEWHERE, MORE_LANGUAGES};
 mod downloads;
 mod fonts;
@@ -382,6 +383,14 @@ fn tab_body(
             vocabulary::tab(ui, (&mut s.study, &mut s.dictionary), heard, out);
         }
         Tab::Dictionary => dictionary::tab(ui, &mut s.dictionary, live.dict, out),
+        Tab::Languages => languages::tab(
+            ui,
+            s,
+            live.dict,
+            #[cfg(not(target_arch = "wasm32"))]
+            live.ai.board(),
+            out,
+        ),
         Tab::Study => {
             let writers = mareader_engine::study_mode::writers(s, live.dict);
             study::tab(

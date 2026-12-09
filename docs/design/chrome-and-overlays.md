@@ -134,7 +134,7 @@ A new setting picks its `Applies` once; nothing else changes.
 Away from the books, the library's and the dictionary's bars carry a
 Settings button (and Cmd/Ctrl+, works there). It lists only the tabs those
 pages use: Read aloud with its voice models, Highlights, Vocabulary,
-Dictionary, AI and AI models (`Tab::beyond_books`). The dictionary's page
+Dictionary, Languages, AI and AI models (`Tab::beyond_books`). The dictionary's page
 opens it on Dictionary. A link to any other tab opens the full list.
 
 ## Folds

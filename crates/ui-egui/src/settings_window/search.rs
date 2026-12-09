@@ -231,6 +231,7 @@ mod tests {
             (Tab::Highlights, include_str!("highlights.rs")),
             (Tab::Vocabulary, include_str!("vocabulary.rs")),
             (Tab::Dictionary, include_str!("dictionary.rs")),
+            (Tab::Languages, include_str!("languages.rs")),
             (Tab::ReadAloud, include_str!("read_aloud.rs")),
             (Tab::Ai, include_str!("ai.rs")),
             (Tab::Skills, include_str!("skills.rs")),

@@ -18,6 +18,8 @@ mod gpu;
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod jobs;
 mod keys;
+#[cfg(not(target_arch = "wasm32"))]
+mod languages;
 mod library;
 mod library_missing;
 #[cfg(not(target_arch = "wasm32"))]

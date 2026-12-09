@@ -51,7 +51,7 @@ pub fn tab(
         switch_row(ui, "Ask before adding to memorized", hint, ask);
     });
     #[cfg(not(target_arch = "wasm32"))]
-    model(ui, &mut s.ai, board);
+    model(ui, &mut s.ai, board, out);
     space(ui, out);
 }
 
@@ -129,9 +129,9 @@ fn model(
     ui: &mut Ui,
     ai: &mut mareader_settings::AiSettings,
     board: Option<&mareader_assist::Board>,
+    out: &mut Commands,
 ) {
     use super::ai::{Home, model_row, placed};
-    const SAME: &str = "Same as Dictionary";
     if ai.presets.is_empty() {
         return;
     }
@@ -146,12 +146,7 @@ fn model(
             model_row(ui, ai, task);
             divider(ui);
         }
-        let hint = "AI decks write meanings and feedback in it; synonyms and examples stay \
-                    in English. Same as Dictionary uses its default, or English";
-        row(ui, "Cards in", hint, |ui| {
-            let language = &mut ai.tasks.study.language;
-            super::language_picker(ui, ("study-language", SAME), language, &speaks);
-        });
+        super::languages::cards(ui, ai, &speaks, None, out);
     });
 }
 

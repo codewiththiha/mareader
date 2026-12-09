@@ -17,8 +17,8 @@ use mareader_engine::command::Command;
 use mareader_engine::dict::{Action, Download, Service as DictService};
 
 /// Where the languages AI writes in are picked.
-pub const ELSEWHERE: &str = "AI writes Explain's meanings in AI › Meaning in, and AI \
-                             decks in Study mode › Cards in.";
+pub const ELSEWHERE: &str = "AI writes Explain's meanings and AI decks' cards in Settings \
+                             › Languages.";
 /// The fold of packs not on this device, beside some that are.
 pub const MORE_LANGUAGES: &str = "More languages";
 /// The fold for packs already on this device.
@@ -55,7 +55,7 @@ pub fn tab(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mu
             }
         }
     });
-    lookup_card(ui, s, dict);
+    lookup_card(ui, s, dict, out);
     saying(ui, s);
 }
 
@@ -199,13 +199,13 @@ fn saying(ui: &mut Ui, s: &mut DictionarySettings) {
 }
 
 /// The card's language, near matches and which dictionary leads.
-fn lookup_card(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService) {
+fn lookup_card(ui: &mut Ui, s: &mut DictionarySettings, dict: &DictService, out: &mut Commands) {
     let why = "The card answers in this language. A language is offered once its pack is \
                downloaded, or once the AI dictionary keeps a meaning in it.";
     section_help(ui, "Lookup card", &[("", why), ("", ELSEWHERE)]);
     group(ui, |ui| {
         let langs = dict.languages();
-        default_language(ui, s, &langs);
+        super::languages::card_language(ui, s, &langs, None, out);
         divider(ui);
         let hint = "With no entry for a word, the closest ones in its place";
         switch_row(ui, "Show near matches", hint, &mut s.near);
@@ -275,35 +275,3 @@ const OPENS: [(DictionaryOpens, &str, &str); 2] = [
         "In place of the panes, as the library shows.",
     ),
 ];
-
-fn default_language(ui: &mut Ui, s: &mut DictionarySettings, offered: &[String]) {
-    let chosen: Option<&str> = s
-        .default_lang
-        .as_deref()
-        .and_then(|l| offered.iter().map(String::as_str).find(|o| *o == l));
-    let shown = chosen.map_or("Automatic".to_owned(), language);
-    row(
-        ui,
-        "Default language",
-        "Lookup cards, word lists and dictionary decks answer in it",
-        |ui| {
-            ui.add_enabled_ui(!offered.is_empty(), |ui| {
-                let mut selected = chosen.map(str::to_owned);
-                let before = selected.clone();
-                let mut items = vec![(None, "Automatic".to_owned())];
-                items.extend(offered.iter().map(|tag| (Some(tag.clone()), language(tag))));
-                crate::dropdown::select(
-                    ui,
-                    egui::Id::new("dict-default-lang"),
-                    shown,
-                    180.0,
-                    &mut selected,
-                    &items,
-                );
-                if selected != before {
-                    s.default_lang = selected;
-                }
-            });
-        },
-    );
-}

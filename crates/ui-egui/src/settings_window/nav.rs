@@ -68,6 +68,7 @@ impl TabIcon for Tab {
             Tab::Highlights => Icon::Highlight,
             Tab::Vocabulary => Icon::Levels,
             Tab::Dictionary => Icon::Dictionary,
+            Tab::Languages => Icon::Translate,
             Tab::Ai => Icon::Ai,
             Tab::Skills => Icon::SelectSeveral,
             Tab::Models => Icon::Chip,
