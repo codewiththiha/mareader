@@ -215,6 +215,8 @@ pub struct Board {
     pub bead_time: f32,
     /// How the bead comes out of the board's edge.
     pub bead_move: crate::shared::callout::BeadMove,
+    /// The curve the bead travels on.
+    pub bead_ease: Ease,
 }
 
 #[cfg(debug_assertions)]
@@ -228,6 +230,7 @@ impl Default for Board {
             bead_at: 1.0,
             bead_time: crate::shared::callout::BEAD_TIME,
             bead_move: crate::shared::callout::BeadMove::default(),
+            bead_ease: Ease::Smooth,
         }
     }
 }
@@ -298,6 +301,7 @@ pub fn bead_clock(ctx: &Context) -> crate::shared::callout::Bead {
             at: board.bead_at,
             time: board.bead_time,
             how: board.bead_move,
+            ease: board.bead_ease,
         };
     }
     #[cfg(not(debug_assertions))]

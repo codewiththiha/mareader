@@ -117,6 +117,8 @@ pub struct Bead {
     pub time: f32,
     /// How it comes out of the edge.
     pub how: BeadMove,
+    /// The curve it travels on; `Smooth` is the shipped one.
+    pub ease: Ease,
 }
 
 impl Default for Bead {
@@ -125,6 +127,7 @@ impl Default for Bead {
             at: 1.0,
             time: BEAD_TIME,
             how: BeadMove::Rise,
+            ease: Ease::Smooth,
         }
     }
 }
@@ -144,7 +147,8 @@ fn into(side: Side) -> Vec2 {
 /// At `k` of 1 every move leaves it exactly where [`bead`] puts it, so the
 /// board at rest is the same board whichever move was chosen.
 pub fn bead_place(at: Pos2, side: Side, radius: f32, k: f32, how: BeadMove) -> (Pos2, f32) {
-    let k = k.clamp(0.0, 1.0);
+    // No ceiling: a spring or an elastic is allowed to travel past its rest.
+    let k = k.max(0.0);
     match how {
         BeadMove::Grow => (at, radius * k),
         BeadMove::Rise => (
@@ -197,7 +201,7 @@ pub fn growth(elapsed: f32, intro: IntroSpec, solid: f32, bead: Bead) -> Growth 
     // The bead has its own clock, which may start before the card lands.
     let started = elapsed - lands(intro) * bead.at.clamp(0.0, 1.5);
     let grown = (started / bead.time.max(0.01)).clamp(0.0, 1.0);
-    let bead = motion::smoothstep(grown);
+    let bead = bead.ease.eval(grown);
     // `solid` lifts the first frame off nothing, so the fade can be left out.
     let solid = solid.clamp(0.0, 1.0);
     Growth {
@@ -739,6 +743,28 @@ mod tests {
         let under = bead(board, trigger(pos2(500.0, 600.0)), Side::Above, BEAD);
         let (start, _) = bead_place(under, Side::Above, BEAD, 0.0, BeadMove::Rise);
         assert!(start.y < under.y, "inside a board that stands above");
+    }
+
+    #[test]
+    fn the_bead_travels_on_its_own_curve() {
+        let intro = INTRO;
+        let span = lands(intro);
+        let at = |ease| Bead {
+            at: 1.0,
+            time: BEAD_TIME,
+            ease,
+            ..Bead::default()
+        };
+        let quarter = span + BEAD_TIME * 0.25;
+        let linear = growth(quarter, intro, 0.0, at(Ease::Linear)).bead;
+        assert!((linear - 0.25).abs() < 1e-3, "a straight bead: {linear}");
+        let smooth = growth(quarter, intro, 0.0, at(Ease::Smooth)).bead;
+        assert!(smooth < linear, "the shipped curve leads in gently");
+        let bouncy = Ease::Spring { zeta: 0.45 };
+        let past: f32 = (0..=20)
+            .map(|k| growth(span + BEAD_TIME * k as f32 / 20.0, intro, 0.0, at(bouncy)).bead)
+            .fold(0.0, f32::max);
+        assert!(past > 1.0, "and a spring may pass its rest: {past}");
     }
 
     #[test]

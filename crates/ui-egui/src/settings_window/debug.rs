@@ -192,26 +192,36 @@ fn board_rows(ui: &mut Ui, board: &mut Board) {
     slider(ui, "Dot", &mut board.dot, 4.0..=64.0, 1.0, 0, " px");
     slider(ui, "Bead", &mut board.bead, 0.0..=32.0, 0.5, 1, " px");
     slider(ui, "Fade from", &mut board.solid, 0.0..=1.0, 0.01, 2, "");
-    slider(ui, "Bead at", &mut board.bead_at, 0.0..=1.5, 0.05, 2, "x");
+    slider(
+        ui,
+        "Bead starts",
+        &mut board.bead_at,
+        0.0..=1.5,
+        0.05,
+        2,
+        "x",
+    );
     bead_move_row(ui, &mut board.bead_move);
     slider(
         ui,
-        "Bead time",
+        "Bead takes",
         &mut board.bead_time,
         0.02..=1.0,
         0.01,
         2,
         " s",
     );
+    curve_editor(ui, "Bead curve", &mut board.bead_ease);
     origin_row(ui, &mut board.origin);
     note(
         ui,
         "Fade from 0 arrives out of nothing, 1 arrives already solid; the \
          middle opens from its own centre, the trigger from the bead's point. \
-         Bead at is where in the card's entrance its point starts: 1 is once \
-         the card has landed, 0.5 while it is still opening, above 1 a pause. \
-         Grow swells it in place, Rise lifts it out of the edge it stands on, \
-         Pop swells it past its size once.",
+         Bead starts is where in the card's entrance its point begins: 1 once \
+         the card has landed, 0.5 while it is still opening, above 1 a pause; \
+         Bead takes is how long it takes, so shorter is faster, on whatever \
+         curve Bead curve gives it. Grow swells it in place, Rise lifts it out \
+         of the edge it stands on, Pop swells it past its size once.",
     );
 }
 
