@@ -26,6 +26,7 @@ LANGUAGES = [
     ("pt", "pt-br", 2.0),
     ("fr", "fr-fr", 2.0),
     ("hi", "hi", 2.0),
+    ("tr", "tr", 6.0),
 ]
 
 # Kokoro-82M's vocabulary, from its config.json.

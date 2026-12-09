@@ -1,0 +1,503 @@
+# Sentences checked against espeak-ng by check.py; public domain, from:
+# Ömer Seyfettin (1884–1920), short stories, Turkish Wikisource
+# https://tr.wikisource.org
+sana şu lâleyi, seversen şu gülü koparayım olmaz mı?” diyordum, “Olmaz mı?”
+Sertliğine, birdenbire alevlenmesine, bazen ağzından çıkan sözü kulağı işitmemesine itiraz edenlere:
+Dükkan sahibi Avukat Hüsameddin Efendi aynı zamanda kasabanın şairiydi de:
+Acaba bir dava, bir şikâyet miydi?
+Gözlerini zavallı şaşkın yörük delikanlısının üstüne dikti:
+Bilmiyorum bu huzuz-ı bî-haber içinde ne kadar kaldık!
+Birkaç saat sonra gece müphem ve
+Ah bilsen ki bütün saadetler, bütün
+baharlar, bütün telezzüzler ne kadar aldatıcı ve fâni rüyalardır!”
+Mehmet, tuhaf bir şapırtı içinde Eleni'ye de:
+Fakat sesi işitilmeyen ökçesiz terlik giydireceğini düşünerek doktora kendini göstermiyor:
+Muhsin Bey sofradan kalkınca, büyük ceviz büfeye dayanmış, kendilerini gülümseyerek dinleyen hizmetçiye:
+Bu, şişman bir adamdı; ihtiyar bir şişman!
+Delikanlının karşısında havlusunu katlayan genç kız:
+Hamdune Hanım nargilenin marpucunu çözerek kocasına uzattı:
+Hamdune Hanım, konuştuklarını işiten balkondakileri çok üzmemek istedi:
+Hamdune Hanım, nihayet iki gencin birbirlerini sevdiklerini, izdivaç etmezlerse bedbaht olacaklarını söyledi:
+O vakit Muhsin Bey boğuk bir sesle karısına:
+Köylü, siyah sivri iki noktaya benzeyen mini mini gözlerini daha fazla küçülterek:
+Bu zat rüşvetin, hediyenin korkunç bir düşmanıymış!
+En haklı bir davacı kendisine rüşvet vermeye teşebbüs etse, o saatte onu haksız çıkarırmış!
+Aziz ahbabı Müftü Hacı Ali Efendi ile dertleşirken:
+Faziletin, iyiliğin varlığına dini gibi iman eden Müftü:
+Mehmet Efendi, yarasının üzerine yeni bir yara açılmış gibi, suratını acı acı ekşitti:
+Bunları selam vermeden sedirin yanındaki pencerenin içine bıraktı:
+Dolu kabı bütün kuvvvetiyle kafasına geçirdi:
+Kapıda çobanı, suratı yoğurt içinde görünce şaşırdı, sordu:
+- Çerkes değil diyorsun, Gürcü mü?
+O halde bu Türk, niçin herkese kendini Çerkes zannettirmek istiyor?
+- Acaba akrabaları içinde Çerkes filan yok mu?
+diye elini taş masaya vurdu, halis muhlis Türk diyorum!
+Fitnat'ın bir eli belinde, diğeriyle birtakım işaretler yaparak:
+Yüzünü halka doğru dönerek devam etti:
+Bak, bak, her gün bir omuz silkmekle geçen aşinalar şimdi kandillli temennâlarla yerlere kadar eğilerek:
+Tam paşa trene ayağını atacağı sırada yine en son sözü o, Takunyalı Fitnat söyledi:
+Elleri bağlı adam sağındaki sakallı jandarmaya döndü:
+Bozuk kaldırımların sarsıntısı ha bire sözlerini kesiyor, ikiye bölüyordu:
+Mahkûm, yarasına dokunulmuş bir adam gibi haykırdı:
+Bu namus heyecanı jandarmanın canını sıktı:
+Çingene tekrar "namus bre, namus" diye kafasını arabanın cidarına çarptı:
+Çingene, bu manzarayı görür görmez, gölgesinden ürkmüş bir Arap atı gibi şahlandı:
+Namus uğrunda şehit olacak bu bîçareye karşı herkesin kalbinde sanki gizli bir muhabbet, gizli bir hürmet vardı!
+Fakat ne büyük bir namus telakki anlayış siydi!
+Sonra gözü yaşlı ihtiyar hâkime döndü:
+Diplomat, gül yağına kondurmak için abanoz bıyıklarını uzatırken,
+Sarardı, morardı, sonra hâlâ pencerenin yanında gülen Bedia'ya feci bir nazarla baktı:
+Ben hep acı içinde yaşayan bir adamım!
+Evet, acaba dört yaşımda var mıydım?
+Bilinç, başımıza nasıl yakmayan bir yıldırım gibi düşer?
+Annemin elinden beyaz kuşun ölüsünü sarı saçlı hanım alıyor:
+Karşımızda oturan şişman, yaşlı bir kadın cinayetimi bildiriyor:
+Onun kır çember sakallı şen çehresi pembeleşti:
+Gayet büyük bir çam ağacının yanına gelince kılavuzum:
+Sırtından yükünü indiren ihtiyar avcıya uzattım:
+Gizli bir şey söylüyormuş gibi yavaşça:
+—Anlat bana baba, bu Yalnız Efe kim?
+Geçmişi seven, bütün harikaları geçmişte sanan, geçmişi kut sayan her yaşlı köylü gibi masum bir şevkle hikayesine devam etti:
+Kim gözünü açarsa hemen öldürürmüş, gözünü açmayan erkeğe; “size zulüm eden kim?
+— Ne bilmeyeceğim, sır olmasa buraya her gece nur iner mi?
+Ömründe ilk defa harp mıntıkasına giren acemi bir asker heyecanı duyuyorduk!
+Sanki şosenin kenarında bizi dinleyen bir kulak varmış gibi yavaş bir sesle konuşmaya başladık:
+Yoldan geçen her arabaya ateş eder mi?
+– Yaralılar geceleyin, fenerleri söndürülmüş arabalarla gizlice götürülmez…
+Gülle, bomba, tenvir tabancası olmadığına şüphe yoktu!
+– Havaya bakın, arkadaşlar, havaya bakın!
+– Bakın, “fethün karib” görmüyor musunuz?
+– Deminki “hacer-i semavî” hadisesinin bıraktığı iz olacak!
+Yavaş yavaş silinirken bile şekli bozulmuyor, sarih bir katiyetle okunuyordu: “Fethün karib”…
+Ah, bu, hayal yorgunluğu ne kadar mahzun ve tatlıdır, bilir misiniz?
+Sonra tuhaf ve garip bir sesle dedi ki:
+Müphem belirsiz bir sıkıntı hissettim ve soyduğum elmayı yemeye başlayarak gayrı ihtiyarî:
+Çünkü işte neyi görsek hemen taklit ediyoruz; oturmayı, kalkmayı, içmeyi, yürümeyi, hâsılı hâsılı her şeyi…
+– Bıyıklarımı kesmekle niçin alçak, niçin hain olayım?
+Annem daha beter ağlamağa, daha beter geğirmeğe başladı:
+Ama bizim ihtiyarda hacı gözü yoktu:
+bir daha sakın buraya geleyim, deme…
+Çünkü artık bıyıkların çıksa bile namusun yerine gelmez…
+diye haykırıştılar, işte şimdi adama benzedin…
+– İşte bıyıklarınızı kestirmişsiniz ya oğlum, dedi, bu sünnet-i şerif değil midir?
+Gayri ihtiyarî, sârî bulaşıcı bir hareketle, tellenmiş cigaralarını önlerindeki tablada söndürürler:
+Sokaktan gelen ahenkli ses aynı şiddet, aynı letafet, aynı azamet, aynı belâgat güzel konuşma sanatı le devam eder:
+Niyazi alt dudağını ısırarak yavaş yavaş doğrulur:
+Bu kadar muhakkak bir akibet karşısında gaflete düşen, nefsine uyan, yarını unutan insan mıdır?
+Nefsine uyanların, zevkten başka bir şey tanımayanların, hayvanlardan ne farkı var?"
+Sokaktan gelen ses daha yanık bir hararet, daha azametli bir şiddetle:
+Dışarıda, daima değişen, asla eskiye benzemeyen hayatın hiç şimdiye kadar görülenlerini andırmayan yeni dilenci susmaz:
+Kenen Bey babasının Grazia’yı ve kendisini İtalya’ya çağıracağını düşünür, ne yapacaktır?
+Senin baban Türk mühendisi değil mi?
+Deli Murat, memleketin en azılı bir derebeyi idi!
+Fakat ne olursa olsun, yine kandı!
+Deli Murat'ın içine şüphe girdi: "Budala mıyım?
+Hiç kurumuş tahtalar çiçek açar mı?
+Meğerse ata attığı kurşun, zavallı sahibinin ensesinden girip alnından çıkmamış mı?
+Demek kaza ile vurduğu adam ölüme lâyık bir günahkârdı!
+Menzilde hazır bulunan yolcuların hepsi tanıyorlar:
+Hasan Ağa, karısının daha başka yerlerini de aklından geçirince:
+Nasıl bu gece tek başına yatacaktı?
+Yatağına yatırdı, kendisi de bu kişicağızın yanıcağızına uzandı!
+Gülsüm, korkusundan koynunda yatana daha beter sarılarak:
+"Öfkeyle kalkan ziyanla oturur!" Sesini yavaşlatarak tekrar sordu:
+Atasözünün içten tavsiyesiyle öfkesini geçiren Hasan Ağa külhanbeyine:
+Hasan Ağa hâlâ yataktan çıkmayan karısına döndü:
+Hasan Ağa, yine bir ilkbahar göğü gibi gürledi:
+Fakat yapılan tek bir kabahat için ayrı ayrı iki kişiyi cezalandırmak muvafık mıydı?
+Onlar için umulmadık bir saadet oldu!
+Mıstık kirli sarı yüzünde gayet temiz birer canlı mücevher gibi mavi mavi parlayan küçük gözlerini oynatarak sordu:
+Mıstık hazin hazin akan dereye bakarak:
+Kirden rengi belli olmayan bu keseyi Mıstık'a uzattı:
+Mıstık keseyi daha açmadan; zayıf, traşı uzamış pis suratını fena halde ekşiterek:
+Bu, âdeta insanı eşek yerine koymaktı!
+Tam dışarı çıkarken sevinen Mıstık'a, hâkim:
+Diye biraz evvel katiyen çalmadığı tahakkuk eden çakmağı arkadaşının suratına fırlattı!
+Bekçi,Sermet Bey'in evi gezmek istediğini söyledi:
+Kontrat kağıdıyla hokka kalem gelince, Sermet Bey:
+Sermet Bey'in kelime kelime söylediklerini tereddüt etmeden yazdı:
+Eskiden niçin beğenmemişim de, bir tarafa atmışım?
+Acaba zavallı anneciğimin şefkatini bana hatırlattığı için mi?
+Bunu annem, gayet yumuşak bir lisanla:
+Babamın son memuriyeti olan Girit'ten dönerken uğradığımız iskelelerdeki manzaraları, eğlenceleri hatırlayarak:
+Onu da söyleyince, tuhaf bir hareketle elini ağzıma uzattı:
+İşte bir gece sefâhatten vazgeçişim, bana nasıl kıymetli bir tesadüf kazandırmıştı!
+Benim girdiğimi aynanın içinden görünce döndü:
+Benden evvelki memur galiba biraz feylesof meşrepmiş!
+Her sabah hepsi, hemen bütün kazaların telgrafçıları:
+Yalnız Rum kızlarına mahsus olan o serbest şuhlukla Rumca sordu:
+Bazı münasebetsiz hisler vardır ki, hayvanlarda insanlardan şediddir!
+Acaba kıskançlık da böyle bir şey mi?
+Acaba bu densizliklerime gerçekten inanıyorlar mıydı?
+Sonra tıpkı bir insan gibi kalın sesli, gürbüz bir savaşçı gibi, eski bir şövalye gibi bana sordu:
+Ben, hârelene hârelene karşımda değişmesine bakarken susmuyor, yine söyleniyordu:
+Fakat ne tatlı, ne hoş, ne ruhsal bir ıstırap, Yarabbi!
+Gerçekten, acının, korkunun, zulüm görmenin, dayak yemenin, gagalanmanın, didiklenmenin pek başka bir lezzeti var!
+Hayat da yani mutluluk da bundan başka bir şey miydi?
+Şüphesiz, ince uzun kaşlarını yukarıya kaldırarak , ukalalık edeceği zamanlar yaptığı gibi yavaş yavaş başını salladı!
+Her vakit öptüğü yerden, sol kaşımın ucundan tekrar öperek:
+Diye küçük bir iskemleyi altıma koydu, ona oturdum:
+Sonra başına yeşil baş örtüsünü örterek beni çağırmıştı:
+İki lakırdı ile, bana, yapacağımı, evvelden öğrettiklerini tekrar etti:
+Sünneti bitirdikten sonra, bana, gözlerinin nûşin ve nafiz bir tebessümü ile gülerek:
+Ve hararetli elleriyle benim küçük ellerimi kulaklarıma kaldırarak:
+Başını salladı, duâsını bitirdikten sonra, daha hâlâ hatırımda:
+Annem seccadeyi toplayarak bana uyuyup uyumayacağımı sordu, uykum var mıydı?
+Ne tuhaf, fakat ne acıklı bir rastlantıydı!
+Onun karşısındaki sarı, uzun boylu, son moda elbiseli, kuvvetli ve gözleri parlak bir genç:
+— Acaba buralarını ne vakit Türk askeri gelip alacak?
+İhtiyar hocanın önündeki şık ve iri genç, kalın ve al burnunu küçük parmağının uzun tırnağıyla kaşıyarak:
+— Allahın bildiği malum bir şey!
+Şişman ve pek zengin olduğu halinden anlaşılan beyefendi etrafına bakınarak:
+Sözüme şahit, işte bütün dünya yüzündeki Müslümanlık…
+Hâsılı bütün İslamlık bugün gelişmiş, kuvvetlenmiş, ilerlemiş Hıristiyan milletlerin boyunduruğu altında…
+— Ey küçük bey, bu Mehdi ne vakit çıkacak?
+Diye eğleniyor, bari yakında gelecekse nafile çiftliklerimizi yok pahasına gâvurlara satmayalım…
+— Bu Mehdi kimdir, biliyor musunuz evlatlar?
+Öyle yüce, metin, yüksek bir mefkûre ki…
+Bu Mehdi İslam milletlerini şuursuz bir emniyetle beklediği kurtarıcı çıkıp bütün Müslümanları acıklı durumdan kurtaracak mı?
+Lakin bu mehdi sahiden gelecek mi?
+Lakin bu esirlik de kıyamete kadar sürecek mi?
+Cezayir’dekiler, Fas’takiler, Tunus’takiler, Sudan’dakiler, hatta Mısır’dakiler de öyle…
+Ve onların ortaya çıkıp çıkmayacaklarından bir an için olsun şüphelenmemeliyiz…
+Esmer bir kondüktör, silindir şapkalı bir Ruma:
+Bu herif bize tarif olunamayacak derecede derin bir nefret ve tiksintiyle bakarak, Rumca:
+Burada pencerenin önünde mösyö rahat edecek…
+Kırçıl pos bıyıklarını, burnunun ucuna bakarak iki eliyle büken ihtiyar zâbit:
+Sağında oturan iri, esmer genç sordu:
+Hıristiyanken vurulup ölene "şehit" denir miydi?
+Kalın damarları görünen kıllı, esmer elini kaleye doğru uzattı:
+Kılıçsız, kalkansız, atsız, zırhsız hiç dövüş olur muydu?
+Uzaktan: "Yaşa, yaşa!" diye bağıran yoldaşları:
+Altı ay gündüz, altı ay gece olurdu!
+Hayalini unuttuğu, karlardan beyaz karısı acaba hâlâ sağ mıydı?
+Karaya çıkan askerler, ak sakallı bir ihtiyarın kendilerine doğru koştuğunu görünce:
+Biraz heyecanı sükun bulunca ona sordular:
+Sonra geminin kıçında sallanan sancağı göstererek:
+Evet, seneler nasıl bir ok gölgesi gibi uçuyor!
+Bir de baktım ki, riyâziye muallimim, Logaritmacı Hasan!
+Acıklı bir çehreyle yüz ifadesi :
+Hamdune hanım yine damadının lafını kesti:
+Çürük dişlerinin arasından tükürükler saçan küstah bir edayla:
+Nâdan ile sohbet etmek güçtür bilene; Çünkü nâdân ne gelirse, söyler, diline!
+Köse Vezir, ateş içinde yanmayan bir semender gibi sakindi:
+Bu cesareti, muhakkak ölüm karşısındaki bu pervasızlığı, şahsiyetini, ahdını muhafaza etmekteki bu inadı ne kıymetli bir hasletti!
+Padişah, böyle haktan başka hiçbir kuvvete baş eğmeyen bir adama mühürünü nasıl kabul ettirecekti?
+Ders aldığı rahle, beyaz gül ağacından mıydı?
+Başkasını ağlatan bir sebebe kendisi nasıl darılabilirdi?
+Başını içeri uzatan sivri kavuklu nöbetçiye:
+Hani şu "rastlantı" dediğimiz, tarihi yapan, mutlulukları yaratan, yuvaları kuran belirsiz el yok mu?
+İnsanın yirmi yaşındayken kalbi ne faaldir!
+Fakat mutluluklar rüyadan başka bir şey midir?
+İhtiyar gülerek yine münasebetsiz tavsiyesini tekrarladı:
+Koton'u bir ekmekle bu depoya bıraktık!
+Sadi Bey uykudan uyanmış gibi, sersem bir hayretle sordu:
+Tepiniyor, hayali bir bisikletin görünmeyen tekerleklerini çevirir gibi ayaklarını hareket ettiriyor,
+Yatak odasının penceresinden dağınık saçlı başını çıkardı:
+Feylesof yaklaşmış, kalın adalî kolunu gencin omuzuna atmıştı:
+Feylesof, muhatabının göremediği sarih bir işmi'zâz-ı nahoşnûdî ile, sanki inler gibi:
+Vedid, refîkinin hâlâ katı duran bazusunu sıktı:
+Orada, yolun kenarında kesif ağaçların, mebzûl ve münevver yaprakların altında bulunan bir kamış kanepeyi göstererek:
+Feylesof, o kadar şiddet ve muhabbetle atf-ı ehemmiyet ettiği mazinin hurûş-ı hatıratıyla:
+Fakat feylesof, Şeyhûhetin verdiği ateh-i gayr-i ihtiyari ile feveran etti:
+Dikkat ettim: Tarih denilen şey felaket nakili!
+En sevinçli, en talihli devirlerin içinde bile bir facia, bir hıyanet, bir acı, bir zehir bulunmakta, mâhir!
+Hiç ferah verecek bir şey yok!
+Keskin, bayıltıcı, hasta bir sonbahar kokusu!
+Ah bu eski kağıtlardan, eski kitap aralarından, unutulmuş eski defterlerden çıkan matem kokusu!
+Birbirine benzeyen muntazam, vukuatsız günler ne kadar boş!
+Bir açlık kasırgası altında, ümitsiz bir kıtlık çölünde sürünmek, sevgililerin yavaş yavaş, şikayetsiz ölümlerini görmek!
+Yediğimiz vesika ekmeği, mektepten verilen zeytinyağıyla bulgur!
+On altı yaşında bir çingene çocuğu!
+Bir karımla, bir çocuğumla onbeş lira içinde nasıl geçinebilirdim?
+İşte bu dünyada aklımın en ermediği şey!
+Ah, şu kağıt parçalarını götürüp kitapçı Acem'e: "Al, işte tercümelerini başına çal!
+Yarın mektepte beni istedikleri kadar beklesinler!
+Günde yarım liraya kapalı bir dershanede beş saat kafa patlatmak!
+Sonra bu derece sarih bir eşekliği fazilet zannetmek!
+Herkesin emeli, felsefesi, arzusu bir: Para kazanmak!
+Ah, şu muharebenin başında niçin elimden bir tutan olmadı?
+Fransızca ismini hatırlıyorum: "Zenginlik Elifbesi" Herif zengin olmaya bir dolardan başlıyor!
+Sabahleyin, bu çocukluk günlerini hatırlamak, beni bir çocukluğa sevketti; yangın yerlerinde oturduğumuz evin arsasını bulmak!
+Aralarındaki kır sakallı, kısa boylu ihtiyar cevap verdi:
+Evet, insanları böyle açlıktan öldüren bizlerdik!
+Bize yol gösteren, bize müsaade edip bizimle beraber çalanlardı!
+Evet, bu milleti hükümet mahvetmek istiyor!
+Topal, o bütün kara çete teşkilatı, o bir ejderha gibi memlekete sarılmış!
+Onları öldürmek bir kişinin harcı değil!
+Hainler yedi başlı, dokuz canlı bir ejderha kuvvetinde!
+Şimdi sahîfe başına oniki kuruş veriyor!
+Fakat, geçen on ayın hâtırası korkunç bir kabus gibi daima aklımda!
+Siyah bir hayal, her an ruhumu takip ediyor: "Sen de kanlı soyguna karıştın!
+Bu ıstırap öldükten sonra da, mezarda da beni kıvrandıracak sanıyorum!
+Yarı baygın kızlar, şen delikanlıların kucaklarında, gaydaların âhengine ayak uyduruyorlar, "Yaşasın prens!
+Hiddetli bir tehâlükle istekle atılma :
+Oynayanların içinde zorla kendine yol açan bir atlı kumandanı selamladı:
+Kumandanın solundan neferin sözünü işiten zâbit:
+Bugünkü teşrifata memur olan kumandan güldü:
+Birinci zâbit, daha beter sarararak sordu:
+Atının yelesinden kaldırdığı dalgın sönük gözleriyle kumandanına baktı:
+Teşrifatçı kumandan kabararak tercümanla bir teklif daha etti:
+Elçi, büyük kavuğunu sallaya sallaya yürüyordu!
+Akabinde kaftanının altından büyük bir kılıç sıyıran elçi, Ulahça:
+Gayet fasîh açık ve düzgün konuşma bir Ulahçayla:
+Bu yaz acaba buralarda eğlenebilecek miyiz?
+Tabiatta onun kafasındaki mantık yoktur, hesap yoktur, rakam yoktur!
+Muharebeyi uzatan sebep hep yanlış bir hesaptı!
+- Nasıl, bir milyon yapabildin mi?
+dedim, sen bu dört yüz bin liralık adamın nasıl velinimeti oluyorsun?
+Meselâ «herkes kendi işini kendi kendine görürse, kimsenin kimseye ihtiyacı kalmaz!»
+- Bu genç, benim, Selanik'teyken uşağımdı!
+Logaritmacı her vakitki soğukkanlılığıyle, elleri arkasında, yürüyerek cevap verdi:
+Amerika'nın en meşhur, en büyük iktisat kralları da on parasız işe başlamamışlar mıydı?
+Ve bütün bunların üzerinde bir esâtir mitoloji rüyasının havâi hakikati gibi uçan martı sürüleri!
+Lakin büyük nine merak ediyordu, mutlaka anlamak istiyordu:
+Büyük nine düşünmeye başladı; evet, ne yapsın?
+Şiddetle cıvıldaşıyorlar, keskin çığlıklarını ihtiyarın hafif ve titrek sedasına karıştırıyorlardı:
+Lakin istikbâlden bir şey ümit edemezler miydi?
+Bugünkü tevekkül daha ne kadar devam edebilirdi?
+Eski Türk kadınlığının îtikatları yeni Türk kadınlığının talihine nasıl bir hüküm verecekti?
+Genç kız birden, elini kalbine götürdü, yavaş bir sesle:
+Büyük nine korkunç ve iskelet parmağıyla:
+Genç kız son bir cebirle ona da baktı:
+Bir adım kalınca onu kıyafetinden tanıdılar:
+O, bu kırmızı lekeye dalgın dalgın bakarken, palabıyıklı dizdar:
+Örsün yanından geçen yamaklardan biri haykırdı:
+Şimdi kör talihi, onu bak kime köle edecekti?
+Dünyada kimseye eyvallah etmeyerek kanaatle, gururunun saadeti için yaşamak isterken başına gelen bu bela neydi?
+Ansızın uğursuzun boğuk sesi yüreğini ağzına getirdi:
+Bir hafta buna nasıl tahammül etmişti?
+Hizmetçisinin bu ağır bakışından kurtuluvermiş gibi dırlandı:
+Gördüğü şeyin dehşetinden gözleri dışarı fırlayan Hacı Kasap'ın önüne:
+Kumral, çini mavi gözlü, güzel, narin, nazik bir çocuk!
+Birdenbire haklı mı, haksız mı olduğunu kestiremediğim bu tevbîhe gülümsedim:
+Diye mübalâğalı bir tehâlükle başımı salladım: "Sabit fikir"lerinin hududunu aşamayan Frenkler ne masumdurlar!
+Süt annem bunun pek farkına varmadı ama:
+Frenk, ağzımızdan çıkan bu kelimeyi birdenbire tanıyor, aşinalığını göstermek fikriyle kendi şivesiyle tekrarlıyordu:
+Malûm ya, Türkler hükümlerinde çok naziktirler!
+Daima kulağında bir ayak sesi işitir gibi olur, genç kahyasını çağırırdı:
+Evet, ya kafası kesilecek, ya boğulacaktı!
+En büyük hakikat işte, gözünün önünden ayrılmayan, şu kendi boğuk hayaliydi!
+Beklenilmeyen bir ölüm kadar ehemmiyetsiz ne olabilirdi?
+Fakat bu ölüm beklenildiği zaman ne müthişti!
+İskender Paşa, yine ayak sesleri işitti:
+Bir vakitler Van kalesinin fethinde gösterdiği yararlıklarla nasıl padişahın gözüne girmişti!
+Sonra kumandan olduğu Erzurum havâlisinde de nâmı düşmanları titretmiyor muydu?
+Sabahleyin yanına gelen ümerâ ile ulemâya bunu anlatmış, biri:
+Kazaya rızâdan başka ne çare vardı?
+Uzun, dar cübbeli, bodur üsküflü delikanlı girdi:
+Düşmeden en son bir gayretle selam verdi:
+Sonra, hiçbir tarafa bakmadan gözlerini kapadı:
+Onlarla beraber kendisi de, şimdi elinde tuttuğu şu altın saplı keskin kılıcı hak uğrunda, hakikat uğrunda sallayacaktı!
+Yani İstanbul'un dışında geçen hayat, ne hoştur!
+Fakat, bu kadar bariz tezatlar arasında o ne samimi ahenktir!
+Biz böyle hicret müzakeresi ederken nargilesinin başında unuttuğumuz Bâhir Hoca'nın:
+Doğrudan doğruya kendisine sorsam, eminim ki, yine "Gözlerine de mi itimadın yok!
+Sakın marpucu kurbağalara gösterdiğimi kimseye söyleme!
+Bâhir Hoca'nın bir üfürüşte kurbağaları susturduğundan bahsolunduğu vakit, zavallı boynunu büküp:
+Köye, kasabaya benzer bir şey gözüne çarpmadı, yolun üst tarafındaki ağaçlara döndü:
+Her halde yürümeli, bir an evvel bir köye yetişmeliydi!
+Anadolu tekkelerinin kapıları ağzına kadar açıktı:
+Dağın, taşın, nehrin, gölün, ormanın hususî isimleri olur muydu?
+Ömründe ilk defa olarak zahitlerin mabuduna kendisine tapılan varlık yalvarmağa başladı:
+- Allah'ım, bana merhamet et, dedi, açım, ihtiyarım!
+Sonra, sürüklenerek, kurumuş çeşmenin başında çınarların gölgesine gitti:
+Gözünü açınca, iri bir Yürüğün göçebe olan , başında zebani gibi dikilmiş durduğunu gördü:
+- Kalk bakalım, derviş baba, bu kadar uyku yetmez mi?
+Tam ağzını açacağı vakit Yürük dedi ki:
+Derviş Hasan, gözlerini fal taşı gibi açtı:
+Hiddetinden boğulacak gibi olan Derviş Hasan, geldiği ciheti göstererek:
+yalnız İstanbul'un değil, bütün Türklerin millî bir bayramıydı!
+Millet genç dâhisinin doğduğu günü tebcîl ediyordu!
+Ciddî kadın ihtiyar kocasının bu çocukça arzusuna güldü:
+Kendi onun bayramlarına bir nezaket olsun diye iştirak ederken tatsız bir angarya ağırlığı duymuyor muydu?
+Edebî şaheserlerindeki tabiîliğin olanca büyüklüğüyle demek istedi ki:
+Büyün Gazete genç şairi tebcil ederken ne yapacağını şaşırıyor:
+Sen mukaddes bir güneş gibi doğdun!
+Şüphesiz dünyada yapılacak ilâhî işlerin en büyüğüydü!
+Fakat kendi karısı da fena mıydı?
+Fon Sadriştayn, tamamıyla tepesi dökülmüş başını ellerine aldı:
+Madam Sadriştayn, oğlu aklına gelince, kendisi gibi heyecana düşer, yüzü kızarır, elleri ayakları titrer:
+Oğullarının bu mazhariyeti, bu şerefi için ne kadar mesut olmuşlar, ne kadar iftihar etmişlerdi!
+Acaba annesi nasıl ulvî, nasıl mükemmel bir kadındı?
+Acaba cihana böyle bir dâhi yetiştiren kadın nasıl bir şeydi?
+İnce ses âletin içinden tekrar aksetti:
+Biriktirdikleri paraları oğlu çalıp kaçmamış mıydı?
+Camlı beyaz kapının elektrik düğmesine bastı, genç bir kız karşısına çıktı:
+Başını yere eğdi, elleriyle yüzünü kapadı:
+Orhan'ın annesi, gayet yüksek bir âlemden günahkârlara seslenen şefkatli bir melâike gibi sordu:
+Apartımanın kapısını açan Madam Sadriştayn haykırdı:
+Bilmiyorlar da sevmediklerini, Ediyorlar büyük büyük yemini; Bana gösterme, sen de nefretini, Ne şifalar veren yalanlar var!
+Genç kızlarla bir odada yalnız kalmak ne tehlikelidir!
+Bence İstanbul'un en güzel kızı odur!
+Sonra inanılmaz derecede saf bir beyazlık!
+Acaba on altı yaşında var mıydı?
+Elimde büyüyen, birkaç sene evvel denizde kucağıma alarak yüzme öğrettiğim çocuğun karşısında küçülüyor muydum?
+Gizli bir aşk faciası mı vardı?
+Zavallı kızın zihninde bir bozukluk mu vardı?
+Kılları tıraş edilmiş bir orangutan surat!
+Üvez rengi sırmalı perdenin arkasında nöbet bekleyen Mahmud'u çağırdı:
+İnce murassâ süslü,mücevherli direkler üstüne kurulmuş donuk zümrütten bir kubbeyi andıran otağın loş sükûnunu:
+Bu hem en âlimleri, hem en cesurlarıydı:
+Zamanın hâkim Süleyman'ı altın koltuğa dayalı elini kaldırdı:
+Örfün hakikatini şeriat da tasdik etmiyor muydu?
+Lâkin hâkim padişah, kahraman, ârif, fâzıl, şâir olduğu kadar da insaflıydı!
+İskender Paşa, biraz sonra, otağa girdi:
+Garip, işledim sandığı cürümden beraat için:
+Padişahın "Kızıl Elma neresi?" sualine, düşünmeden:
+İlahî, manevi bir zevke varmış gibiydi!
+Bir gün de ihtiyar aşçısı Nuruşeb:
+Amma evin içinde bu ne korkunç bir rezaletti!
+Münasebetsiz adam, gecelik entarisinin eteklerini toplamış, koçun başına dokunarak geri geri sıçrıyordu:
+Amma kalbi o kadar iyiydi ki, kimseye kendinden bir fenalık geldiğini istemez:
+Kırk beş yaşında kelli felli bir efendiye şu mübarek hayvanı azdırmak yakışır mıydı?
+Kapının yanında divan duran Nuruşeb'e doğru yürüdü, yavaşça:
+Ağlar gibi ıslak bir sesle, kolu ile yüzünü kapayarak, utancından hanıma arkasına dönerek:
+Mevlit okunurken dışarda kalabilmek için bu "aybaşı" planını kendisi kurmuştu:
+Fakat misafirin dışarda ne işi olabilirdi?
+Kalbi çarpıyor, camlı kapının aralığından ruhları ürpertecek derecede latif, mukaddes bir ahenk fışkırıyordu:
+Fakat efendinin arkasındaki azgın koç, iyi Türkçe bilmediğinden, Makbule'yi ferahlatan bu sözleri:
+İhtiyar sipâhîler: "Biz burasını imdat gelmeden alamaz mıyız?
+At dîvanı yapar gibi, bir ayağı yerde, bir ayağı özengide:
+Nihâyetleri görünmeyen beyaz, büyük sakalının çerçevelediği yüzü sis içinde muallâkta duruyor sanılan ihtiyar topçubaşı sordu:
+Arslan Bey, tepinen atına binince yuları tutan kethüdâsına:
+Arslan Bey, deminkinden daha sert bir sesle haykırdı:
+Teslim olan kumandanla erkânına Arslan Bey:
+Molla'ya uzatırken, peykenin yanındaki pencereden içeriye bağırdı:
+Molla, saf bir ortak samimiyetiyle ona akıl öğretti:
+Kapıyı vurdu, karşısına çıkan Hacı Hüseyin:
+Akşam azâdında dayağı yiyen(-en, sıfat fiil)çocuğu tuttum:
+O vakit güldü, benden uzaklaşarak(-arak,zarf fiil) cevap verdi:
+Siyah gözlerini yere dikerek(-erek, zarf fiil), büyük, yuvarlak başını salladı:
+Acaba bu paradan kıymetli olan öğüt neydi?
+Acaba tek kuruşa katık olarak vereceği öğüt ne idi?
+Nihayet bir sabah efendisi onu çağırdı:
+Acaba bu vereceği öğüt ne idi?
+Durmuş giderken efendisi tıpkı geçen seneki gibi:
+Acaba efendisinin bu son öğüdü ne idi?
+Tam bu esnada efendisinin verdiği öğüt aklına geldi:
+Elini heybesine atarken tam bir senelik emek sarf ederek işittiği öğüt aklına geldi:
+Zavallı kadın üç senedir çektiği sefaleti anlattı:
+Kendi köylüsü de, karısının köylüsüne karıştı:
+Şimdi son öğüdü dinlemediği için kimbilir ne büyük bir zarar görecekti?
+Durmuş düşündü, taşındı, birdenbire dedi ki:
+Kocakarı buna da bir çare buldu:
+Edebî mecmualardaki birçok şiirleri tabiî okuyorsun?
+Bunlar aşkın, güzelliğin en korkunç düşmanlarıdır!
+Bu annelerin sokağa çıkarken kızlarının kulaklarına fısıldadıkları nasihatin değişmez modeli şudur: "Kızım!
+Arkadaşım yine güldü ve cevap verdi:
+Şam'da "Biraz dinlenelim!" istirhamında bulunan askerine,
+Ama, bütün mahalle, hatta bütün şehir halkı yine onunla meşguldü:
+Sarayına gelir gelmez yeğeni olan kaymakam Ferruhşah'ı huzuruna çağırdı:
+Yıllarca onunla korkunç bir kabus, meşum bir birsâm sanrı gibi uğraşan Dımışk'ın mustarip ruhu sanki birdenbire rahatladı!
+Huzurunda bugünkü muzafferiyetten sevinen yorgun kale kumandanına,
+Sultanın arkasından, atlılar arasındaki Şamlılar bir ağızdan,
+Sultan kalın kaşlarını çattı, başını salladı:
+Yüksek sesle hükümdarlarından, kaleye hemen kendisinin emir nasbolunmasını yalvarmaya başlayan Akkâlıları göstererek ilave etti:
+Bazı Türkler oraya eğlenmeye, hava değişimine giderler!
+Bilmem o hayata, o manzaraya nasıl tahammül ederler?
+Mısır gibi hiç olmazsa isimce Müslüman sayılan bir memlekette bir Türk'ün şapka giymesinde ne vardı?
+Hatta burada bazı ecnebiler bile fes giymiyorlar mıydı?
+Ve aradaki soğuk ve sıkıcı sessizliği yırttı:
+Bu nakaratı kalabalıkta içimden, yalnızken yüksek sesle tekrar eder dururdum:
+O, zorla kaldırdığı elleriyle gözlerini kapayarak devam etti:
+O, bir elini dudaklarına götürerek rica eder gibi bana baktı:
+Ey azizim, şimdi halis bir Fransız olduğumu anladın mı?"
+Tekrar deminki garip ve mahzun dalgama düştüm!
+İddialarının aksini söyleyerek asabi münakaşacıları kızdırmak hoşuma gittiğinden ilave ettim:
+Birden başlamayarak aklî sualciklerle onun hissi mantığını şaşırtmaya karar verdim:
+Hiddetlenmesine meydan vermeden ben yine devam ettim:
+Ayağa kalkar kalkmaz yine sızmaya başlayan terlerimi ıslak mendilimle silerek yine ısrar ettim:
+Artık Türkiye'de hiç adam yok muydu?
+Söyledikçe müdafaasında ve mantığında kendini haklı sanıyor, haklı sandıkça daha ziyâde coşuyor ve biraz eğlenir gibi:
+Köyün orta yerindeki bir binada kırmızı bayraklar asılmış duruyordu!
+Yine yüzünü çevirmeden sert ve bir küfür kadar çirkin bir şive ile:
+Kubbealtı vezirlerinin tamamıyla kendi fikrinde olduğunu anlayan sadrazam, düşündüğünü daha açık söyledi:
+Parlak tuğları ürperen vezirlere ayrı ayrı baktı:
+Muhsin Çelebi, gayet tabii bir sesle sordu:
+Sadrazam hâlâ ellerinde tuttuğu kıvrık kağıtlara bakarak içinden: "Ne biçim adam?
+Bu çelebi gayet akıllı bir insandı!
+Muhsin Çelebi, bu meşhur kaftanı nasıl alacağını anlattı:
+İnce dev, ejderha resimleri nakşolunmuş sivri kubbeyi, yaldızlı kemerleri çınlatan gür sadâsıyla:
+Muhsin Çelebi dışarı çıkarken, kendi gibi hayretten donan nedimlerine:
+Çıktığı kapıya doğru dönerek Şah'ın işiteceği yüksek bir sesle:
+Yol kenarında semeri devrilmiş bir katırı kaldıran yeniçerilere sordu:
+Artık bu kadar kayıtsızlık olur muydu?
+Bir parça yağmurdan yollarını şaşıran, dağılan orduya, padişah nasıl emniyet edecekti?
+Tosun Bey cesur adamlara mahsus o mütecaviz pervasızlıkla ağzına geleni söylüyordu:
+Dehşetle rüyasına giren bu ferman ne idi?
+Sadakatten, cesaretten, fedakarlıktan, harpten, hücumdan başka ne yapmıştı?
+Yalnız kulağından Salih Ağa'nın sesi çıkmıyordu:
+Canını padişah ve devlet uğrunda vermeye ahdetmiş miydi?
+O halde bu canı kimden, nereye, niçin kaçıracaktı?
+Ak sakalına yakışmayan masum bir hıçkırıkla:
+İhtiyar bey daha ziyâde ağlıyor, hıçkırıyordu:
+Bu korkunç hali bilmeyenler ne kadar mesutturlar!
+Sonra gözlerimi sararmış ellerime, takallüs etmiş dizlerime çevirerek:
+İşte bu, sinirleri adalât içinde kaybolmuş, kavî, gürbüz bir mesuttu!
+Ağzıyla değil, bütün yüzüyle, bütün vücuduyla gülüyordu:
+İri mavi gözlü, ince, zayıf, bitkin bir çocuk!
+Ben çok çalıştığını, yorulup yorulmadığını sorduğum zaman güler:
+Diye şaşıyor, Türkiye halkının hiç hesap bilmediğini söylüyor:
+Bu kadar basit, bu kadar doğru bir hükme acaba Türkiye'de kaç Türk sahiptir?
+Karım tavrını bozmadan gayet tabiî bir şey söylüyormuş gibi:
+Tabiatın uyuşuk sükûnu karşısında sessiz, mahmur yaşamak daha tatlı değil miydi?
+Açık mavi, ebediyetten kopmuş canlı köpük parçaları halinde, güvertenin üzerinden, sürü sürü geçen martılar:
+İnce şifon çarşafının altında şekli görünen uzun oyluğuna altın el çantasını vurarak sordu:
+Fakat Sabire, Naciye'nin üstünü başını görünce,
+Sabire, içinde,gayri ihtiyârî bir merhamet sedası duyulan şefkatli bir sesle,
+Fakat Sabire, zenginlere, kibarlara mahsus o gaddar tevazuyla güldü:
+Arkadaşı, basık tavana, badanasız duvarlara bakarken, Sabire, eski çocukluk arkadaşıyla yine konuşmaya başladı:
+Sabire, yanında kızaran, sefaletinin mahcubiyeti, zenginliğin şaşaası karşısında bunalan, biten Naciye'ye,
+Ev sahibi Muazzez, ellerini oyluklarına vuruyor,
+Hıçkırığını tutmaya çalışırken sanki kulakları yeni açılmış gibi, Sabire ile arkadaşlarının sözlerini duyuyordu:
+Şimdi kalkıp kaçsa, evinde ne yiyecekti?
+Fakat Naciye, kalbinin sesiyle beraber ikisinin sözlerini, noktası noktasına işitiyordu:
+Onunla gitmek daha hayırlı değil miydi?
+Fasih Bey, onun dalgınlığını çok güzel buluyor;
+Uzaktan bir Arnavut sesi cevap verdi:
+Bir gece içinde şu kaleyi alıvermek işten bile değildi!
+Arife sabahı, herkes uyurken, o, her vakitki gibi yine uyanıktı!
+Palabıyıklı, gök gözlü, geniş beyaz çehresi, yeni doğmuş bir ay gibi parlıyordu:
+İki deliyi bile titreten, bütün gazilerin saçlarını ürperten ilahî bir mersiye ahengi kadar müessir sesiyle haykırdı:
+Bunu Kuru Kadı'dan başka kimse görmemişti!
+Er meydanının kanlı yüzüne "gece siyah saçlarını" dağıtırken münadi tellal nin:
+Daha Kuru Kadı bir şey sormadan:
+Kuru Kadı yere diz çöktü, ağlamaya başladı:
+Mademki sürekli zevk ve haz alma ve kabul olunan "cinsi temas" hayvanlığına katlanamıyordum; parayı ne yapacaktım?
+Önümdeki büyük kadehi bir yudumda içtim ve garsona tekrar,
+Karşımdaki, kimbilir, bana bakarak neler düşünen garsona tekrar,
+Beyaz ve kirli, yuvarlak ve parlak bir gümüş parçası!
+Birden düşündüm: "Tuğra" Bu ne demekti?
+akıl şerefi ile üstün olan insanlar, böyle sebebi hiçbir söz ile izah olunamayacak tuhaflıklar yaparken ne düşünürlerdi?
+Arz üzerinde medeniyet eserleri bâki kaldıkça yaşayacak olan garip şeyin hattatı nakşederken ne düşünmüştü?
+Zaten insanlar asr-ı sanatta hep gayri müdrik, hep manasız, hep mariz hasta değil miydiler?
+Ben hâlâ her gördüğüm şeyde makul bir mana, hakiki bir sebep arayacak kadar masum ve çocuk mu idim?
+Büfenin kapısında mezesiz içtiğime, beklenilmeyen bir hadise seyreder gibi hayret ve şaşkınlıkla bakan garsona haykırdım:
+Daha erzak bitmeden Adelsberg, Riskinç, yahut Breg kasabalarına bir akın yapılmasını teklif ediyordu:
+Halbuki yüz elli kişiyle günlerce düşmanın, martolosların, oskofların, morlokların, haydukların arasından nasıl geçilirdi?
+Dayandığı pencereden hızla doğrulan Barhan Bey:
+Kuleye çıkınca sabah güneşinin henüz dağılmadığı hafif sislerle örtülü ufka dikkatle baktı:
+Sonra anlamadan bakan Mahmud Ağa'ya güldü:
+Kalenin üstüne çıkınca Mahmud Ağa'ya döndü:
+Artık tercümana lüzum kalmadığını gören, Barhan bey, bağırarak kendi konuşmaya başladı:
+Dolu cephaneliği, topları, silahları, askeri ayrı ayrı gösterdi:
+Cephaneler, toplar, atlar, erzak ellerine geçtikten sonra muharebeye, hücuma ne hacet vardı?
+Gürültü içinde Barhan Bey'in sert sesi tekrar işitildi:
+Bir dakika evvelki galiplerin bu acıklı, bu şaşkın sükûtuna parça parça cevap verir gibi, Barhan Bey fasılalı narasına devam etti:
+Artık "Pes" demekten başka çare yoktu!
+Barutsuz, susuz, bir kale ne işe yarardı?
+Barhan Bey, tercüman vasıtası ile dedi ki:
+Kovayı getirince, doldurulan kupayı evvela Barhan Bey içti:
+Bir karış aşağılarının kömür tozu olmadığını gösterdi:
+Acaba daha bu tenha şoseyi kaç gün yürüyecekti?
+Papaz parlak mavi gözleriyle Ali'yi baştan aşağı süzdü:
+Bu mânâlı bakışı sanki "Türk müsün?
+Ali, küçük bir planla açlıktan kurtulduğuna seviniyor, içinden: "Kandırdım şunları!
+Hayır, o keyif için, günah için mi içecekti!
+Bir gün yine kiliseden çıkarken ihtiyar papaza rastladı:
+Kırpmadan bakan mavi derin gözlerini Ali'ye dikti:
+Papaz, sekiz aydır köyün önünden geçen taburların, topların adedini söylüyor, "Daha bizi kurtarmaya gelmeyecek misiniz?
+Sonra karşısında hiç ses çıkarmadan duran zâbite bakarak yavere emir verdi:
+Fakat Ali zeki bir çocuk serbestliği ile:
+Bir Türk çocuğu da böyle bir şey yapamaz mıydı?
