@@ -34,7 +34,6 @@ fn main() -> Result<(), String> {
     // The AI's folder, for `explain=live`: one per run, so keys are kept.
     let ai_root = std::env::temp_dir().join(format!("mareader-shot-ai-{}", std::process::id()));
     let mut hover = None;
-    let mut hover_label = None;
     let mut size = egui::vec2(1200.0, 800.0);
     let mut zooms = Vec::new();
     let mut pane_views = Vec::new();
@@ -61,7 +60,7 @@ fn main() -> Result<(), String> {
     let mut assistant_sample = false;
     let mut ai_key = None;
     let mut scripted = false;
-    let mut clicks = Vec::new();
+    let mut presses: Vec<(bool, String)> = Vec::new();
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
     let mut seed_recent_sessions = false;
@@ -85,8 +84,9 @@ fn main() -> Result<(), String> {
             continue;
         }
         match k {
-            // A node to rest the pointer on, by name: `hover_label=Fine-tunes`.
-            "hover_label" => hover_label = Some(v.replace('_', " ")),
+            // A node to rest the pointer on, in turn with the clicks:
+            // `hover_label=Fine-tunes`.
+            "hover_label" => presses.push((true, v.replace('_', " "))),
             "hover" => {
                 let (x, y) = v.split_once(',').ok_or("hover=x,y")?;
                 hover = Some(egui::pos2(
@@ -247,13 +247,13 @@ fn main() -> Result<(), String> {
             }
             // The real pronunciation pack, fetched: `pronunciation=download`.
             "pronunciation" if v == "download" => {
-                let dir = voice_models(false)?;
+                let dir = voice_models("absent")?;
                 app.set_option("voice_models", &dir.to_string_lossy())?;
                 sounds = true;
             }
-            // Voice models none or downloaded: `voice_models=ready`.
-            "voice_models" if v == "absent" || v == "ready" => {
-                let dir = voice_models(v == "ready")?;
+            // Voice models none, all, or a tune alone: `voice_models=ready`.
+            "voice_models" if v == "absent" || v == "ready" || v == "tune" => {
+                let dir = voice_models(v)?;
                 app.set_option(k, &dir.to_string_lossy())?;
             }
             // Test packs: `fixtures`, or `fixtures_ai` with AI meanings.
@@ -297,7 +297,7 @@ fn main() -> Result<(), String> {
                 read_at = Some((page - 1, phrase.replace('_', " ")));
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
-            "click" => clicks.push(v.replace('_', " ")),
+            "click" => presses.push((false, v.replace('_', " "))),
             "seed_space_after_open" => seed_space_after_open = v == "true",
             "seed_space_masonry" => seed_space_masonry = v == "true",
             "recent_sessions_demo" => seed_recent_sessions = v == "true",
@@ -671,7 +671,7 @@ fn main() -> Result<(), String> {
     }
     wait_for_ready(&mut harness, wait_for_opening, true, 20);
     harness.run_steps(wait);
-    for label in &clicks {
+    for (hovered, label) in &presses {
         // `Name@2` clicks the second node named so, for words said twice.
         let (name, nth) = match label.rsplit_once('@') {
             Some((name, n)) => match n.parse::<usize>() {
@@ -684,18 +684,18 @@ fn main() -> Result<(), String> {
             .query_all_by_label(name)
             .nth(nth.saturating_sub(1))
             .ok_or(format!("nothing named {name}"))?;
-        node.click();
-        harness.run_steps(8);
+        if *hovered {
+            node.hover();
+            harness.run_steps(30);
+        } else {
+            node.click();
+            harness.run_steps(8);
+        }
     }
     harness.run_steps(wait_after_clicks);
     for _ in 0..tabs {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(4);
-    }
-    if let Some(label) = &hover_label {
-        let node = (harness.query_by_label(label)).ok_or(format!("nothing named {label}"))?;
-        node.hover();
-        harness.run_steps(45);
     }
     if let Some(p) = hover {
         harness.hover_at(p);
@@ -992,14 +992,16 @@ fn wait_for_words(harness: &mut Harness<'_, MareaderApp>) -> Result<(), String> 
     Ok(())
 }
 
-fn voice_models(ready: bool) -> Result<std::path::PathBuf, String> {
+fn voice_models(which: &str) -> Result<std::path::PathBuf, String> {
     let dir = std::env::temp_dir().join("mareader-shot-voice-models");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    if !ready {
-        return Ok(dir);
-    }
-    for model in mareader_speech::MODELS {
+    let models: Vec<_> = match which {
+        "ready" => mareader_speech::MODELS.iter().collect(),
+        "tune" => vec![&mareader_speech::CANORA_TR],
+        _ => return Ok(dir),
+    };
+    for model in models {
         let extra = model.voices.iter().take(4).flat_map(|v| v.files());
         let builds = [model.builds.first(), model.builds.last()];
         let builds = builds.into_iter().flatten().flat_map(|b| b.files());
