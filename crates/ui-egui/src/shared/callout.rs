@@ -76,11 +76,13 @@ impl Side {
     pub const ALL: [Self; 4] = [Self::Below, Self::Above, Self::Right, Self::Left];
 }
 
-/// How far a board has opened, and how far its bead has grown.
+/// How far a board has opened, how solid it is, and how far its bead has grown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Growth {
     /// The card's box: 0 is the dot, 1 the whole board.
     pub open: f32,
+    /// How solid the card is, `0..=1`: 1 arrives with no fade at all.
+    pub fade: f32,
     /// The bead's radius, as a share of [`BEAD`].
     pub bead: f32,
 }
@@ -89,6 +91,7 @@ impl Growth {
     /// Nothing moving any more: the board as it rests.
     pub const SETTLED: Self = Self {
         open: 1.0,
+        fade: 1.0,
         bead: 1.0,
     };
 }
@@ -108,13 +111,16 @@ pub fn lands(intro: IntroSpec) -> f32 {
 /// A dot first, standing alone for [`DOT_HOLD`] so the circle is seen at all,
 /// then the card opens on the entrance's own curve, and only once it has
 /// landed does the bead grow out of its edge.
-pub fn growth(elapsed: f32, intro: IntroSpec) -> Growth {
+pub fn growth(elapsed: f32, intro: IntroSpec, solid: f32) -> Growth {
     let moved = (elapsed - hold(intro)).max(0.0);
     let (frame, _) = intro_frame(moved, 0, intro);
     let landed = elapsed - lands(intro);
     let bead = motion::smoothstep((landed / BEAD_TIME).clamp(0.0, 1.0));
+    // `solid` lifts the first frame off nothing, so the fade can be left out.
+    let solid = solid.clamp(0.0, 1.0);
     Growth {
         open: frame.sweep.clamp(0.0, 1.0),
+        fade: solid + (1.0 - solid) * frame.opacity.clamp(0.0, 1.0),
         bead,
     }
 }
@@ -195,11 +201,39 @@ pub fn bead(board: Rect, anchor: Rect, side: Side, radius: f32) -> Pos2 {
     }
 }
 
-/// The board's box at `k`: a `dot` at `at`, opening out to the whole card.
-pub fn opening(full: Rect, at: Pos2, dot: f32, k: f32) -> Rect {
+/// Where the card's box opens from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// Out of the card's own middle, both ways at once: the trigger is only
+    /// pointed at once the bead grows.
+    #[default]
+    Middle,
+    /// Out of the point the bead will stand on, at the edge facing the trigger.
+    Trigger,
+}
+
+impl Origin {
+    /// Both, in the order the Debug tab shows them.
+    pub const ALL: [Self; 2] = [Self::Middle, Self::Trigger];
+
+    /// The tab's name for this origin.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Middle => "Middle",
+            Self::Trigger => "Trigger",
+        }
+    }
+}
+
+/// The board's box at `k`: a `dot`, opening out to the whole card from `origin`.
+pub fn opening(full: Rect, at: Pos2, dot: f32, k: f32, origin: Origin) -> Rect {
     let k = k.clamp(0.0, 1.0);
     let size = vec2(dot, dot) + (full.size() - vec2(dot, dot)) * k;
-    Rect::from_center_size(at + (full.center() - at) * k, size)
+    let centre = match origin {
+        Origin::Middle => full.center(),
+        Origin::Trigger => at + (full.center() - at) * k,
+    };
+    Rect::from_center_size(centre, size)
 }
 
 /// The opening box's corners: a `dot`'s circle, easing into the card's.
@@ -209,11 +243,15 @@ pub fn rounding(open: Rect, dot: f32, k: f32) -> u8 {
     radius.min(half).max(0.0).round() as u8
 }
 
-/// The board's own sizes: the dot it opens from and its bead at rest.
+/// The board's own shape: the dot it opens from, its bead, and how it arrives.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sizes {
     pub dot: f32,
     pub bead: f32,
+    /// Which end of the board its box opens out of.
+    pub origin: Origin,
+    /// How solid the board's first frame is: 1 arrives with no fade.
+    pub solid: f32,
 }
 
 impl Sizes {
@@ -222,6 +260,8 @@ impl Sizes {
         Self {
             dot: popup_tuning::dot(ctx),
             bead: popup_tuning::bead(ctx),
+            origin: popup_tuning::origin(ctx),
+            solid: popup_tuning::solid(ctx),
         }
     }
 }
@@ -311,17 +351,18 @@ impl Callout {
         let sizes = Sizes::get(ctx);
         let moving = self.always || motion::enabled(ctx);
         let grow = match moving {
-            true => growth((now - self.opened).max(0.0) as f32, intro(ctx)),
+            true => growth((now - self.opened).max(0.0) as f32, intro(ctx), sizes.solid),
             false => Growth::SETTLED,
         };
         if grow != Growth::SETTLED {
             ctx.request_repaint();
         }
-        let open = opening(board, at, sizes.dot, grow.open);
+        let open = opening(board, at, sizes.dot, grow.open, sizes.origin);
         let card = Card {
             open,
             round: rounding(open, sizes.dot, grow.open),
             side,
+            fade: grow.fade,
             bead: self.indicator.then_some((at, sizes.bead * grow.bead)),
         };
         let shown = z_order::area(ctx, self.tier, self.id)
@@ -341,7 +382,7 @@ impl Callout {
                 ui.scope_builder(inner, |ui| {
                     ui.set_clip_rect(clip);
                     if let Some(pair) = self.words {
-                        words(ui, room, pair);
+                        words(ui, room, pair, card.fade);
                     }
                     add(ui);
                 });
@@ -373,6 +414,7 @@ struct Card {
     open: Rect,
     round: u8,
     side: Side,
+    fade: f32,
     bead: Option<(Pos2, f32)>,
 }
 
@@ -384,10 +426,12 @@ fn rim(t: &Tokens) -> Stroke {
 /// The card's shadow, fill, edge, and the bead standing on it.
 fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let round = CornerRadius::same(card.round);
-    let shadow = painter.ctx().global_style().visuals.window_shadow;
+    let fade = card.fade.clamp(0.0, 1.0);
+    let mut shadow = painter.ctx().global_style().visuals.window_shadow;
+    shadow.color = shadow.color.gamma_multiply(fade);
     painter.add(shadow.as_shape(card.open, round));
-    painter.rect_filled(card.open, round, t.paper);
-    let edge = rim(t);
+    painter.rect_filled(card.open, round, t.paper.gamma_multiply(fade));
+    let edge = Stroke::new(1.0, rim(t).color.gamma_multiply(fade));
     painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
         // The half that stands off the board casts its shadow there, not on it.
@@ -396,7 +440,7 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
         let under = painter.with_clip_rect(offside(card.open, card.side, reach));
         under.add(shadow.as_shape(disc, CornerRadius::same(radius.round() as u8)));
         // Fill over the board's edge, then redraw only the half outside it.
-        painter.circle_filled(at, radius, t.paper);
+        painter.circle_filled(at, radius, t.paper.gamma_multiply(fade));
         bump(painter, at, radius, card.side, edge);
     }
 }
@@ -451,8 +495,10 @@ fn intro(ctx: &Context) -> IntroSpec {
 ///
 /// Laid out and painted here, so the words keep their place while the card
 /// opens over them; the block still answers to a screen reader.
-pub fn words(ui: &mut Ui, room: Rect, (heading, body): (&str, &str)) {
+pub fn words(ui: &mut Ui, room: Rect, (heading, body): (&str, &str), alpha: f32) {
     let t = Tokens::get(ui.ctx());
+    let alpha = alpha.clamp(0.0, 1.0);
+    let (ink, quiet) = (t.ink.gamma_multiply(alpha), t.muted.gamma_multiply(alpha));
     let width = room.width().max(40.0);
     let head_font = theme::medium(t.text);
     let line_font = FontId::proportional(t.text_small);
@@ -460,8 +506,8 @@ pub fn words(ui: &mut Ui, room: Rect, (heading, body): (&str, &str)) {
     let (head, line) = {
         let painter = ui.painter();
         let head = (!heading.is_empty())
-            .then(|| painter.layout(heading.to_owned(), head_font.clone(), t.ink, width));
-        let line = painter.layout(body.to_owned(), line_font.clone(), t.muted, width);
+            .then(|| painter.layout(heading.to_owned(), head_font.clone(), ink, width));
+        let line = painter.layout(body.to_owned(), line_font.clone(), quiet, width);
         (head, line)
     };
     let head_h = head.as_ref().map_or(0.0, |g| g.size().y + gap);
@@ -479,10 +525,10 @@ pub fn words(ui: &mut Ui, room: Rect, (heading, body): (&str, &str)) {
     let mut y = at.top();
     if let Some(head) = head {
         let h = head.size().y;
-        painter.galley(pos2(at.left(), y), head, t.ink);
+        painter.galley(pos2(at.left(), y), head, ink);
         y += h + gap;
     }
-    painter.galley(pos2(at.left(), y), line, t.muted);
+    painter.galley(pos2(at.left(), y), line, quiet);
 }
 
 #[cfg(test)]
@@ -551,27 +597,62 @@ mod tests {
     fn the_dot_opens_out_to_the_whole_card() {
         let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
         let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
-        let dot = opening(board, at, DOT, 0.0);
+        let dot = opening(board, at, DOT, 0.0, Origin::Trigger);
         assert_eq!(dot.size(), vec2(DOT, DOT));
         assert_eq!(dot.center(), at);
         assert_eq!(rounding(dot, DOT, 0.0), (DOT / 2.0) as u8, "a circle first");
-        assert_eq!(opening(board, at, DOT, 1.0), board);
+        assert_eq!(opening(board, at, DOT, 1.0, Origin::Trigger), board);
         assert_eq!(rounding(board, DOT, 1.0), RADIUS as u8);
+    }
+
+    #[test]
+    fn from_the_middle_the_box_grows_both_ways_at_once() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let at = board.center();
+        let dot = opening(board, at, DOT, 0.0, Origin::Middle);
+        assert_eq!(dot.center(), board.center(), "a dot in the middle");
+        let half = opening(board, at, DOT, 0.5, Origin::Middle);
+        assert_eq!(half.center(), board.center(), "both ways together");
+        assert_eq!(
+            (board.left() - half.left()) - (half.right() - board.right()),
+            0.0,
+            "as much to the left as to the right"
+        );
+        assert!(half.top() > board.top() && half.bottom() < board.bottom());
+        assert_eq!(opening(board, at, DOT, 1.0, Origin::Middle), board);
     }
 
     #[test]
     fn the_bead_grows_only_after_the_card_lands() {
         let intro = INTRO;
-        assert_eq!(growth(0.0, intro).open, 0.0, "a dot first");
-        assert_eq!(growth(DOT_HOLD - 0.01, intro).open, 0.0, "it stands alone");
+        assert_eq!(growth(0.0, intro, 0.0).open, 0.0, "a dot first");
+        assert_eq!(
+            growth(DOT_HOLD - 0.01, intro, 0.0).open,
+            0.0,
+            "it stands alone"
+        );
         let span = lands(intro);
-        let early = growth(span - 0.01, intro);
+        let early = growth(span - 0.01, intro, 0.0);
         assert!(early.open < 1.0 && early.bead == 0.0, "still opening");
-        let landed = growth(span, intro);
+        let landed = growth(span, intro, 0.0);
         assert_eq!(landed.open, 1.0, "the card is whole");
         assert_eq!(landed.bead, 0.0, "and the bead has not begun");
-        let done = growth(span + BEAD_TIME, intro);
+        let done = growth(span + BEAD_TIME, intro, 0.0);
         assert_eq!(done, Growth::SETTLED, "then it grows in");
         assert!(lands(intro) > intro.total_span(1), "the hold comes first");
+    }
+
+    #[test]
+    fn the_fade_can_be_dialled_out_of_the_entrance() {
+        let intro = INTRO;
+        let middling = lands(intro) / 2.0;
+        assert_eq!(growth(0.0, intro, 0.0).fade, 0.0, "out of nothing");
+        assert!(growth(middling, intro, 0.0).fade < 1.0, "still coming");
+        assert_eq!(growth(0.0, intro, 1.0).fade, 1.0, "solid from the first");
+        let lifted = growth(middling, intro, 0.5).fade;
+        assert!(
+            lifted > 0.5 && lifted < 1.0,
+            "half-lifted stays halfway: {lifted}"
+        );
     }
 }

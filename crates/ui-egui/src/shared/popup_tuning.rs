@@ -205,6 +205,10 @@ pub struct Board {
     pub dot: f32,
     /// The bead's radius at rest.
     pub bead: f32,
+    /// Which end of the board its box opens out of.
+    pub origin: crate::shared::callout::Origin,
+    /// How solid the board's first frame is.
+    pub solid: f32,
 }
 
 #[cfg(debug_assertions)]
@@ -213,6 +217,8 @@ impl Default for Board {
         Self {
             dot: crate::shared::callout::DOT,
             bead: crate::shared::callout::BEAD,
+            origin: crate::shared::callout::Origin::Middle,
+            solid: 0.0,
         }
     }
 }
@@ -261,6 +267,28 @@ pub fn bead(ctx: &Context) -> f32 {
     #[cfg(not(debug_assertions))]
     let _ = ctx;
     crate::shared::callout::BEAD
+}
+
+/// Where the card's box opens from: a debug build's dial, else the middle.
+pub fn origin(ctx: &Context) -> crate::shared::callout::Origin {
+    #[cfg(debug_assertions)]
+    if unlocked() {
+        return board(ctx).origin;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    crate::shared::callout::Origin::Middle
+}
+
+/// The board's first-frame opacity: a debug build's dial, else nothing yet.
+pub fn solid(ctx: &Context) -> f32 {
+    #[cfg(debug_assertions)]
+    if unlocked() {
+        return board(ctx).solid;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    0.0
 }
 
 /// A family's values as Rust preset code, to paste back into a preset.

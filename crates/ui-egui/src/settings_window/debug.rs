@@ -8,7 +8,7 @@ use crate::shared::drag_gate::DragGate;
 use egui::{
     Align2, CornerRadius, Id, Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use mareader_choreo::{Arrival, Ease, Exit, Fade, IntroSpec, Reverse, intro_frame};
+use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, Reverse, intro_frame};
 
 use crate::shared::callout;
 use crate::shared::choreo;
@@ -154,6 +154,10 @@ fn callout_page(ui: &mut Ui) {
     ui.push_id("callout-tuning", |ui| {
         group(ui, |ui| {
             intro_rows(ui, &mut tuning);
+            note(
+                ui,
+                "Box opens the card out of its dot; Bloom arrives whole and only fades.",
+            );
             divider(ui);
             exit_rows(ui, &mut tuning);
             divider(ui);
@@ -180,14 +184,46 @@ fn callout_page(ui: &mut Ui) {
     export_row(ui, Group::Callout, tuning);
 }
 
-/// The board's two dials: the circle it opens from and the bead's size.
+/// The board's own dials: its dot, its bead, where it opens from, how solid.
 fn board_rows(ui: &mut Ui, board: &mut Board) {
-    slider(ui, "Dot", &mut board.dot, 6.0..=48.0, 1.0, 0, " px");
-    slider(ui, "Bead", &mut board.bead, 0.0..=16.0, 0.5, 1, " px");
+    slider(ui, "Dot", &mut board.dot, 4.0..=64.0, 1.0, 0, " px");
+    slider(ui, "Bead", &mut board.bead, 0.0..=32.0, 0.5, 1, " px");
+    slider(ui, "Fade from", &mut board.solid, 0.0..=1.0, 0.01, 2, "");
+    origin_row(ui, &mut board.origin);
     note(
         ui,
-        "Dot is the circle the card opens from; bead is the point it leaves.",
+        "Fade from 0 arrives out of nothing, 1 arrives already solid; the \
+         middle opens from its own centre, the trigger from the bead's point.",
     );
+}
+
+/// Where the box opens from: out of the board's middle, or off the trigger.
+fn origin_row(ui: &mut Ui, origin: &mut callout::Origin) {
+    row(ui, "Opens from", "", |ui| {
+        for each in callout::Origin::ALL {
+            ui.selectable_value(origin, each, each.label());
+        }
+    });
+}
+
+/// Each channel its own curve, so a fade can lag the box it rides in.
+fn channel_curves(ui: &mut Ui, curves: &mut Curves) {
+    let channels = [
+        ("Grow curve", &mut curves.scale),
+        ("Travel curve", &mut curves.rise),
+        ("Fade curve", &mut curves.fade),
+    ];
+    for (label, slot) in channels {
+        let mut own = slot.is_some();
+        switch_row(ui, label, "Off inherits the curve above.", &mut own);
+        if !own {
+            *slot = None;
+        } else {
+            let mut ease = slot.unwrap_or(Ease::Out);
+            curve_editor(ui, label, &mut ease);
+            *slot = Some(ease);
+        }
+    }
 }
 
 /// Where the tab keeps whether the previewed board grows its bead.
@@ -262,7 +298,7 @@ fn menu_card(ui: &mut Ui, tile: Rect, elapsed: f32, spec: IntroSpec) {
     let (open, round) = match spec.arrival {
         Arrival::Scale => (choreo::pose_rect(card, frame), t.radius_lg),
         Arrival::Expand => {
-            let open = callout::opening(card, card.center(), 0.0, frame.sweep);
+            let open = callout::opening(card, card.center(), 0.0, frame.sweep, callout::Origin::Middle);
             let round = callout::rounding(open, 0.0, frame.sweep);
             (open, round as f32)
         }
@@ -289,13 +325,14 @@ fn trigger_pill(ui: &Ui, at: Rect) {
 /// The entrance knobs: timing, shape, and the curve every channel inherits.
 fn intro_rows(ui: &mut Ui, tuning: &mut Tuning) {
     let i = &mut tuning.intro;
-    slider(ui, "Duration", &mut i.duration, 0.0..=0.6, 0.005, 3, " s");
+    slider(ui, "Duration", &mut i.duration, 0.0..=1.0, 0.005, 3, " s");
     slider(ui, "Start scale", &mut i.from_scale, 0.0..=1.0, 0.01, 2, "");
-    slider(ui, "Distance", &mut i.distance, 0.0..=40.0, 0.5, 1, " px");
-    slider(ui, "Stagger", &mut i.stagger, 0.0..=0.2, 0.002, 3, " s");
-    slider(ui, "Fade lead", &mut i.fade_lead, 0.5..=3.0, 0.05, 2, "x");
+    slider(ui, "Distance", &mut i.distance, 0.0..=80.0, 0.5, 1, " px");
+    slider(ui, "Stagger", &mut i.stagger, 0.0..=1.0, 0.002, 3, " s");
+    slider(ui, "Fade lead", &mut i.fade_lead, 0.0..=4.0, 0.05, 2, "x");
     arrival_row(ui, &mut i.arrival);
     curve_editor(ui, "Curve", &mut i.ease);
+    channel_curves(ui, &mut i.curves);
 }
 
 /// The exit knobs: pick a mode, then tune only what that mode uses.
@@ -307,7 +344,7 @@ fn exit_rows(ui: &mut Ui, tuning: &mut Tuning) {
                 ui,
                 "Fade out",
                 &mut fade.duration,
-                0.0..=0.5,
+                0.0..=1.0,
                 0.005,
                 3,
                 " s",
@@ -350,7 +387,7 @@ fn exit_mode(exit: Exit) -> usize {
 /// A reverse length; zero mirrors the entrance's own span.
 fn reverse_duration(ui: &mut Ui, rev: &mut Reverse) {
     let mut secs = rev.duration.unwrap_or(0.0);
-    slider(ui, "Reverse out", &mut secs, 0.0..=0.6, 0.005, 3, " s");
+    slider(ui, "Reverse out", &mut secs, 0.0..=1.0, 0.005, 3, " s");
     rev.duration = if secs <= 0.0 { None } else { Some(secs) };
     note(ui, "0 s mirrors the entrance's own length.");
 }
