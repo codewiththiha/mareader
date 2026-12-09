@@ -298,7 +298,13 @@ fn menu_card(ui: &mut Ui, tile: Rect, elapsed: f32, spec: IntroSpec) {
     let (open, round) = match spec.arrival {
         Arrival::Scale => (choreo::pose_rect(card, frame), t.radius_lg),
         Arrival::Expand => {
-            let open = callout::opening(card, card.center(), 0.0, frame.sweep, callout::Origin::Middle);
+            let open = callout::opening(
+                card,
+                card.center(),
+                0.0,
+                frame.sweep,
+                callout::Origin::Middle,
+            );
             let round = callout::rounding(open, 0.0, frame.sweep);
             (open, round as f32)
         }
