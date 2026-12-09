@@ -9,9 +9,11 @@
 //! mode chooser's buttons today, and any menu or surface that wants a
 //! background of its own.
 
+use std::f32::consts::{FRAC_PI_2, PI};
+
 use egui::{
-    Align, Context, CornerRadius, Id, Layout, Painter, Pos2, Rect, Response, Stroke, StrokeKind,
-    Ui, UiBuilder, Vec2, pos2, vec2,
+    Align, Context, CornerRadius, Id, Layout, Painter, Pos2, Rect, Response, Shape, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, intro_frame};
 
@@ -21,13 +23,13 @@ use crate::theme::{self, Tokens};
 use crate::z_order::{self, Tier};
 
 /// Points between the trigger and the board.
-pub const GAP: f32 = 14.0;
+pub const GAP: f32 = 16.0;
 /// Room kept between the board and the window's edge.
 pub const MARGIN: f32 = 12.0;
 /// The circle the board opens from.
 pub const DOT: f32 = 24.0;
-/// The bead's radius at rest: the dot's mark on the board's edge.
-pub const BEAD: f32 = 7.0;
+/// The bead's radius at rest: the dot's mark standing off the board's edge.
+pub const BEAD: f32 = 9.0;
 /// How long the bead takes to grow, once the card has landed.
 pub const BEAD_TIME: f32 = 0.18;
 /// The card's own corners, at most.
@@ -153,27 +155,29 @@ pub fn place(room: Rect, anchor: Rect, size: Vec2) -> (Side, Rect) {
 
 /// The bead's centre: on the board's edge that faces `anchor`.
 ///
-/// Its slip along the edge follows the trigger, kept clear of the corners so
-/// a board that had to slide along the window's edge still points home.
+/// The circle stands half in and half out of the board, so the board grows a
+/// bump rather than sprouting a dot beside it; its slip along the edge follows
+/// the trigger, kept clear of the corners so a board that had to slide along
+/// the window still points home.
 pub fn bead(board: Rect, anchor: Rect, side: Side, radius: f32) -> Pos2 {
     let slip = radius + RADIUS * 0.6;
     let mid = |from: f32, to: f32, at: f32| at.clamp(from + slip, (to - slip).max(from + slip));
     match side {
         Side::Below => {
             let x = mid(board.left(), board.right(), anchor.center().x);
-            pos2(x, board.top() - radius)
+            pos2(x, board.top())
         }
         Side::Above => {
             let x = mid(board.left(), board.right(), anchor.center().x);
-            pos2(x, board.bottom() + radius)
+            pos2(x, board.bottom())
         }
         Side::Right => {
             let y = mid(board.top(), board.bottom(), anchor.center().y);
-            pos2(board.left() - radius, y)
+            pos2(board.left(), y)
         }
         Side::Left => {
             let y = mid(board.top(), board.bottom(), anchor.center().y);
-            pos2(board.right() + radius, y)
+            pos2(board.right(), y)
         }
     }
 }
@@ -289,6 +293,7 @@ impl Callout {
         let card = Card {
             open,
             round: rounding(open, sizes.dot, grow.open),
+            side,
             bead: self.indicator.then_some((at, sizes.bead * grow.bead)),
             opacity: grow.opacity,
         };
@@ -336,6 +341,7 @@ pub fn preview(ui: &mut Ui, id: Id, trigger: Rect, tile: Rect, elapsed: f64, ind
 struct Card {
     open: Rect,
     round: u8,
+    side: Side,
     bead: Option<(Pos2, f32)>,
     opacity: f32,
 }
@@ -350,9 +356,29 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let edge = Stroke::new(1.0, t.line);
     painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
+        // Fill over the board's edge, then redraw only the half outside it.
         painter.circle_filled(at, radius, t.paper);
-        painter.circle_stroke(at, radius, edge);
+        bump(painter, at, radius, card.side, edge);
     }
+}
+
+/// The half of the bump's circle that stands off its board, drawn as an arc.
+fn bump(painter: &Painter, at: Pos2, radius: f32, side: Side, stroke: Stroke) {
+    let turn = match side {
+        Side::Below => -FRAC_PI_2,
+        Side::Above => FRAC_PI_2,
+        Side::Right => PI,
+        Side::Left => 0.0,
+    };
+    let steps = 16;
+    let arc: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let k = i as f32 / steps as f32;
+            let angle = turn - FRAC_PI_2 + PI * k;
+            at + vec2(angle.cos(), angle.sin()) * radius
+        })
+        .collect();
+    painter.add(Shape::line(arc, stroke));
 }
 
 /// The board's entrance: a debug build's tuning, else the shipped one.
@@ -426,7 +452,7 @@ mod tests {
         let under = trigger(pos2(350.0, 300.0));
         let at = bead(board, under, Side::Below, BEAD);
         assert_eq!(at.x, 350.0, "straight under the trigger");
-        assert_eq!(at.y, board.top() - BEAD, "standing on the edge");
+        assert_eq!(at.y, board.top(), "standing on the edge, half out");
         // A trigger past the corner: the bead slips along, but not into it.
         let far = bead(board, trigger(pos2(600.0, 300.0)), Side::Below, BEAD);
         assert!(far.x < board.right() - BEAD, "clear of the corner");
