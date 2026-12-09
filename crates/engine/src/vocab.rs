@@ -196,6 +196,20 @@ impl Vocab {
         layer: &Arc<TextLayer>,
         level: u8,
     ) -> Arc<Words> {
+        self.page_in(doc, page, layer, level, None)
+    }
+
+    /// As [`Self::page`], for a document that says whether it is English.
+    /// Nothing is hard in one that isn't: the levels are English words, and
+    /// another language's words only meet them by accident.
+    pub fn page_in(
+        &mut self,
+        doc: DocId,
+        page: usize,
+        layer: &Arc<TextLayer>,
+        level: u8,
+        english: Option<bool>,
+    ) -> Arc<Words> {
         let id = Arc::as_ptr(layer).addr();
         let generation = self.service.generation();
         let known = self.known_stamp;
@@ -207,7 +221,11 @@ impl Vocab {
             return Arc::clone(&m.words);
         }
         let (text, index) = words::read(layer);
-        let spans = self.service.plan_banded_chars(&text, level, PAGE_CAP);
+        let english = english.unwrap_or_else(|| mareader_cefr::english(&text));
+        let spans = match english {
+            true => self.service.plan_banded_chars(&text, level, PAGE_CAP),
+            false => Vec::new(),
+        };
         let mut words = Words::default();
         for (s, band) in spans {
             if self.hides(&text, &s) {
@@ -283,6 +301,40 @@ mod tests {
 
     fn span(start: usize, end: usize) -> Span {
         Span { start, end }
+    }
+
+    fn layer(words: &str) -> Arc<TextLayer> {
+        let box_ = Bounds {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 10.0,
+            y1: 20.0,
+        };
+        let chars = words.chars().map(|ch| (ch, box_));
+        let text = mareader_pdf::PageText::from_lines([(false, chars.collect())]);
+        Arc::new(TextLayer {
+            text,
+            ..TextLayer::default()
+        })
+    }
+
+    #[test]
+    fn nothing_is_hard_in_a_page_that_is_not_english() {
+        let turkish = layer(
+            "Küçük bir kasabanın deniz kenarında eski bir fener vardı ve her akşam bekçi demir merdivenlerden yukarı çıkardı",
+        );
+        let Ok(doc) = crate::sample::doc() else {
+            return;
+        };
+        let mut vocab = Vocab::default();
+        // Told it isn't English, then told nothing and read off the page.
+        assert!(
+            vocab
+                .page_in(doc, 0, &turkish, 1, Some(false))
+                .words
+                .is_empty()
+        );
+        assert!(vocab.page_in(doc, 1, &turkish, 1, None).words.is_empty());
     }
 
     #[test]

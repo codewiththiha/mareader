@@ -25,7 +25,7 @@ pub use levels::{CACHE_CAP, Levels, Plan, band, plan, word_band};
 pub use roles::Role;
 pub use service::{Part, Polled, State, Ticket, Vocabulary};
 pub use source::{DATASET, Source, TAGGER};
-pub use text::{MAX_WORD_CHARS, Span, candidates, normalize, tokenize};
+pub use text::{MAX_WORD_CHARS, Span, candidates, english, normalize, tokenize};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use service::Waker;

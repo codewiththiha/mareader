@@ -6,7 +6,6 @@
 use std::sync::Arc;
 
 use mareader_library::{BookId, Library, NewWord, WordId, WordStatus};
-use mareader_session::Document;
 use mareader_study::mode::{Batch, Have, Key, Mode, Pos, Size, check};
 use mareader_workspace::PaneId;
 
@@ -38,12 +37,11 @@ impl Session {
 
     /// What the machine and `pane`'s book have, as study mode needs it.
     pub fn study_have(&self, pane: PaneId) -> Have {
-        let english = match self.documents.document_of(pane).as_deref() {
-            Some(Document::Epub { book, .. }) => book
-                .language()
-                .is_none_or(|tag| tag.trim().to_ascii_lowercase().starts_with("en")),
-            _ => true,
-        };
+        let english = self
+            .documents
+            .place(pane)
+            .and_then(|p| self.documents.english(p.doc))
+            .unwrap_or(true);
         let (ai, dict) = crate::study_mode::writers(&self.settings, &self.dict);
         Have {
             cefr: self.vocab.ready() || self.vocab.coming(),

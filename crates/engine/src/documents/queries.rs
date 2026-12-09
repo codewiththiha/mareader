@@ -125,6 +125,18 @@ impl State {
         self.session.as_ref()?.get(doc).map(|e| &e.doc)
     }
 
+    /// Whether `doc` is English, as its own metadata says it; `None` when the
+    /// format keeps no language, as a PDF's doesn't.
+    pub fn english(&self, doc: DocId) -> Option<bool> {
+        match self.document(doc).map(|d| d.as_ref())? {
+            Document::Epub { book, .. } => {
+                let tag = book.language()?.trim().to_ascii_lowercase();
+                Some(tag.starts_with("en"))
+            }
+            Document::Pdf(_) | Document::Comic(_) => None,
+        }
+    }
+
     pub fn document_of(&self, pane: PaneId) -> Option<Arc<Document>> {
         let doc = self.place(pane)?.doc;
         Some(Arc::clone(&self.session.as_ref()?.get(doc)?.doc))

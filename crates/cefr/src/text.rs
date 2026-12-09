@@ -26,14 +26,20 @@ fn joiner(c: char) -> bool {
     matches!(c, '\'' | '\u{2019}' | '-')
 }
 
-/// Runs of ASCII letters; an apostrophe or hyphen joins two runs.
+/// A letter a word may be spelled with: Latin, accents and all, so `café`
+/// and `Küçük` stay whole; another script's letters end a word.
+fn letter(c: char) -> bool {
+    c.is_alphabetic() && (c.is_ascii() || ('\u{C0}'..='\u{24F}').contains(&c))
+}
+
+/// Runs of Latin letters, accents and all; an apostrophe or hyphen joins two.
 pub fn tokenize(text: &str) -> Vec<Span> {
     tokenize_chars(&text.chars().collect::<Vec<char>>())
 }
 
 /// As [`tokenize`], over characters a caller already holds.
 pub fn tokenize_chars(chars: &[char]) -> Vec<Span> {
-    let letter = |i: usize| chars.get(i).is_some_and(char::is_ascii_alphabetic);
+    let letter = |i: usize| chars.get(i).copied().is_some_and(letter);
     let mut spans = Vec::new();
     let mut i = 0;
     while i < chars.len() {
@@ -54,6 +60,35 @@ pub fn tokenize_chars(chars: &[char]) -> Vec<Span> {
         i = j;
     }
     spans
+}
+
+/// Everyday English words; another language's prose shares few of them.
+const EVERYDAY: [&str; 40] = [
+    "a", "about", "after", "all", "and", "are", "as", "at", "be", "been", "but", "by", "can",
+    "could", "did", "do", "for", "from", "had", "has", "have", "he", "her", "his", "how", "i",
+    "in", "is", "it", "its", "my", "no", "not", "of", "on", "or", "our", "she", "so", "that",
+];
+
+/// Whether `chars` read as English: enough of its words are everyday ones.
+/// Too short to tell, a page counts as English, as one that says nothing does.
+pub fn english(chars: &[char]) -> bool {
+    const SHORT: usize = 8;
+    let spans = tokenize_chars(chars);
+    if spans.len() < SHORT {
+        return true;
+    }
+    let word = |s: &Span| -> String {
+        let mut word = chars
+            .get(s.start..s.end)
+            .unwrap_or_default()
+            .iter()
+            .copied();
+        normalize_chars(&mut word)
+    };
+    let hits = (spans.iter())
+        .filter(|s| EVERYDAY.contains(&word(s).as_str()))
+        .count();
+    hits * 8 >= spans.len()
 }
 
 /// The key a word is stored under: lower case, one apostrophe.
@@ -85,9 +120,7 @@ pub(crate) fn keys(key: String) -> Vec<String> {
         out.push((*base).to_owned());
     }
     if key.contains('-') {
-        let parts = key
-            .split('-')
-            .filter(|p| p.chars().any(|c| c.is_ascii_alphabetic()));
+        let parts = key.split('-').filter(|p| p.chars().any(letter));
         for part in parts {
             if !out.iter().any(|k| k == part) {
                 out.push(part.to_owned());
@@ -130,11 +163,26 @@ mod tests {
     fn other_letters_digits_and_marks_end_a_word() {
         assert_eq!(
             words("café 16 horses x86_chip"),
-            ["caf", "horses", "x", "chip"]
+            ["café", "horses", "x", "chip"]
         );
+        // An accented word is one word, not fragments to match English with.
+        assert_eq!(words("Küçük şeyler ışık"), ["Küçük", "şeyler", "ışık"]);
         assert!(tokenize("中文").is_empty());
         // Spans count characters, not bytes.
         assert_eq!(tokenize("\u{1F600} sea"), [Span { start: 2, end: 5 }]);
+    }
+
+    #[test]
+    fn everyday_words_tell_english_from_another_language() {
+        let says = |t: &str| english(&t.chars().collect::<Vec<char>>());
+        assert!(says(
+            "The keeper climbed the stairs with a lamp in one hand and a book in the other."
+        ));
+        assert!(!says(
+            "Küçük bir kasabanın deniz kenarında, yıllardır kimsenin uğramadığı eski bir fener vardı ve her akşam bekçi demir merdivenlerden yukarı çıkardı."
+        ));
+        // Too little to tell counts as English.
+        assert!(says("Yes."));
     }
 
     #[test]
