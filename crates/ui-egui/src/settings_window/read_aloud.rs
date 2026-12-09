@@ -122,6 +122,9 @@ fn fine_tunes(
         .iter()
         .filter(|m| m.tuned_from() == Some(base.id))
         .collect();
+    if tunes.is_empty() {
+        return None;
+    }
     let detail = match tunes.as_slice() {
         [one] => one.name.to_owned(),
         many => format!("{} tuned models", many.len()),
