@@ -29,7 +29,7 @@ pub const MARGIN: f32 = 12.0;
 /// The circle the board opens from.
 pub const DOT: f32 = 24.0;
 /// The bead's radius at rest: the dot's mark standing off the board's edge.
-pub const BEAD: f32 = 9.0;
+pub const BEAD: f32 = 11.0;
 /// How long the bead takes to grow, once the card has landed.
 pub const BEAD_TIME: f32 = 0.18;
 /// How long the dot stands alone before it opens, so the circle is seen.
@@ -376,13 +376,18 @@ struct Card {
     bead: Option<(Pos2, f32)>,
 }
 
+/// The card's edge: a card's line, a shade darker so its bump is drawn.
+fn rim(t: &Tokens) -> Stroke {
+    Stroke::new(1.0, t.line.lerp_to_gamma(t.ink, 0.45))
+}
+
 /// The card's shadow, fill, edge, and the bead standing on it.
 fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let round = CornerRadius::same(card.round);
     let shadow = painter.ctx().global_style().visuals.window_shadow;
     painter.add(shadow.as_shape(card.open, round));
     painter.rect_filled(card.open, round, t.paper);
-    let edge = Stroke::new(1.0, t.line);
+    let edge = rim(t);
     painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
         // The half that stands off the board casts its shadow there, not on it.
