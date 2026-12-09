@@ -176,7 +176,7 @@ pub fn header_bar(
 
 /// Dim enough to set the card apart, light enough to keep the place.
 fn backdrop(t: &Tokens) -> Color32 {
-    Color32::from_black_alpha(if t.dark { 90 } else { 48 })
+    crate::theme::dim(t)
 }
 
 /// A card's heading alone.

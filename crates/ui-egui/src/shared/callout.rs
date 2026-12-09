@@ -190,6 +190,32 @@ pub fn lands(intro: IntroSpec) -> f32 {
     hold(intro) + intro.total_span(1)
 }
 
+/// How far a closing board has unwound, the share of it left, and whether it
+/// has gone: the entrance sampled backwards, or only its fade carried down.
+fn leaving(exit: Exit, elapsed: f32, from: f32, span: f32) -> (f32, f32, bool) {
+    match exit {
+        Exit::Fade(fade) => {
+            let p = (elapsed / fade.duration.max(f32::EPSILON)).clamp(0.0, 1.0);
+            (from, 1.0 - fade.ease.eval(p), elapsed >= fade.duration)
+        }
+        Exit::Reverse(rev) => {
+            let dur = rev.duration.unwrap_or(span);
+            (rev.source_time(elapsed, from, span), 1.0, elapsed >= dur)
+        }
+        Exit::Instant => (from, 0.0, true),
+    }
+}
+
+/// How long a board takes to leave under the settings in force.
+pub fn exit_span(ctx: &Context) -> f32 {
+    let span = intro(ctx).total_span(1);
+    match popup_tuning::exit(ctx, popup_tuning::Group::Callout, EXIT) {
+        Exit::Fade(fade) => fade.duration,
+        Exit::Reverse(rev) => rev.duration.unwrap_or(span),
+        Exit::Instant => 0.0,
+    }
+}
+
 /// The board's growth `elapsed` seconds into its entrance.
 ///
 /// A dot first, standing alone for [`DOT_HOLD`] so the circle is seen at all,
@@ -366,6 +392,7 @@ pub struct Callout {
     always: bool,
     words: Option<(&'static str, &'static str)>,
     tier: Tier,
+    close: Option<f64>,
 }
 
 impl Callout {
@@ -381,6 +408,7 @@ impl Callout {
             always: false,
             words: None,
             tier: Tier::Tooltip,
+            close: None,
         }
     }
 
@@ -419,6 +447,13 @@ impl Callout {
         self
     }
 
+    /// When the board started leaving: it unwinds its entrance or fades, and
+    /// the caller keeps drawing it until [`exit_span`] has passed.
+    pub fn closing(mut self, at: f64) -> Self {
+        self.close = Some(at);
+        self
+    }
+
     /// Draws it; `add` lays its words out at their resting size.
     pub fn show(self, ctx: &Context, add: impl FnOnce(&mut Ui)) -> Response {
         let (side, board) = place(self.room, self.anchor, self.size);
@@ -435,17 +470,29 @@ impl Callout {
         at: Pos2,
         add: impl FnOnce(&mut Ui),
     ) -> Response {
-        let t = Tokens::get(ctx);
         let now = ctx.input(|i| i.time);
         let sizes = Sizes::get(ctx);
         let moving = self.always || motion::enabled(ctx);
-        let grow = match moving {
-            true => growth(
-                (now - self.opened).max(0.0) as f32,
-                intro(ctx),
-                sizes.solid,
-                sizes.clock,
+        let spec = intro(ctx);
+        let entrance = (now - self.opened).max(0.0) as f32;
+        let span = spec.total_span(1);
+        let (sample, left, gone) = match (self.close, moving) {
+            (Some(closed), true) => leaving(
+                popup_tuning::exit(ctx, popup_tuning::Group::Callout, EXIT),
+                (now - closed).max(0.0) as f32,
+                // A board that stood a while has landed: its leave starts there.
+                ((closed - self.opened).max(0.0) as f32).min(span),
+                span,
             ),
+            // With motion off a board is simply gone, as it always arrived.
+            (Some(_), false) => (entrance, 0.0, true),
+            (None, _) => (entrance, 1.0, false),
+        };
+        if self.close.is_some() && !gone {
+            ctx.request_repaint();
+        }
+        let grow = match moving {
+            true => growth(sample, spec, sizes.solid, sizes.clock),
             false => Growth::SETTLED,
         };
         if grow != Growth::SETTLED {
@@ -456,7 +503,7 @@ impl Callout {
             open,
             round: rounding(open, sizes.dot, grow.open),
             side,
-            fade: grow.fade,
+            fade: grow.fade * left,
             bead: self
                 .indicator
                 .then(|| bead_place(at, side, sizes.bead, grow.bead, sizes.clock.how)),
@@ -468,7 +515,7 @@ impl Callout {
                 ui.set_min_size(board.size());
                 let reach = self.room.expand(GAP + BEAD + MARGIN);
                 let mut painter = ui.painter().with_clip_rect(reach);
-                paint(&mut painter, &t, card);
+                paint(&mut painter, card);
                 let inner = UiBuilder::new()
                     .max_rect(board.shrink(PAD))
                     .layout(Layout::top_down(Align::Min));
@@ -518,13 +565,16 @@ struct Card {
 ///
 /// No outline anywhere: the board and its bump are one piece of paper, so the
 /// edge is where the fill stops, not a line drawn round it.
-fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
+fn paint(painter: &mut Painter, card: Card) {
     let round = CornerRadius::same(card.round);
     let fade = card.fade.clamp(0.0, 1.0);
-    let mut shadow = painter.ctx().global_style().visuals.window_shadow;
+    let style = painter.ctx().global_style();
+    let mut shadow = style.visuals.window_shadow;
     shadow.color = shadow.color.gamma_multiply(fade);
+    // The fill every menu draws with, so a board sits in the same paper as one.
+    let paper = style.visuals.window_fill;
     painter.add(shadow.as_shape(card.open, round));
-    painter.rect_filled(card.open, round, t.paper.gamma_multiply(fade));
+    painter.rect_filled(card.open, round, paper.gamma_multiply(fade));
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
         // The half that stands off the board casts its shadow there, not on it.
         let reach = GAP + BEAD + MARGIN;
@@ -532,7 +582,7 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
         let under = painter.with_clip_rect(offside(card.open, card.side, reach));
         under.add(shadow.as_shape(disc, CornerRadius::same(radius.round() as u8)));
         // One circle: the half inside the board is the same paper.
-        painter.circle_filled(at, radius, t.paper.gamma_multiply(fade));
+        painter.circle_filled(at, radius, paper.gamma_multiply(fade));
     }
 }
 
@@ -743,6 +793,29 @@ mod tests {
         let under = bead(board, trigger(pos2(500.0, 600.0)), Side::Above, BEAD);
         let (start, _) = bead_place(under, Side::Above, BEAD, 0.0, BeadMove::Rise);
         assert!(start.y < under.y, "inside a board that stands above");
+    }
+
+    #[test]
+    fn a_leaving_board_fades_or_unwinds_then_goes() {
+        let span = INTRO.total_span(1);
+        let fade = Exit::Fade(Fade {
+            duration: 0.2,
+            ease: Ease::Linear,
+        });
+        let (sample, left, gone) = leaving(fade, 0.1, span, span);
+        assert_eq!(sample, span, "a fade holds the pose it reached");
+        assert!((left - 0.5).abs() < 1e-3, "half gone: {left}");
+        assert!(!gone);
+        assert!(leaving(fade, 0.2, span, span).2, "then it is gone");
+        let rev = Exit::Reverse(mareader_choreo::Reverse::new());
+        let (sample, left, gone) = leaving(rev, 0.0, span, span);
+        assert_eq!(sample, span, "a reverse starts where it stood");
+        assert_eq!(left, 1.0, "whole; only the entrance is unwound");
+        assert!(!gone);
+        let (sample, _, gone) = leaving(rev, span, span, span);
+        assert_eq!(sample, 0.0, "and ends at the entrance's start");
+        assert!(gone);
+        assert!(leaving(Exit::Instant, 0.0, span, span).2, "instant is gone");
     }
 
     #[test]

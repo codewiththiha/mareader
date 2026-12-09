@@ -13,6 +13,7 @@ use egui::{
     Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke,
     StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
+use mareader_choreo::Reverse;
 use mareader_engine::command::Command;
 use mareader_engine::session::Session;
 use mareader_engine::settings::Tab;
@@ -20,8 +21,9 @@ use mareader_engine::study_mode::{Action, writers};
 use mareader_study::mode::{Mode, Source, check};
 use mareader_workspace::PaneId;
 
-use crate::shared::callout::Callout;
-use crate::shared::choreo::{self, DriftSpec, IntroSpec};
+use crate::shared::callout::{self, Callout};
+use crate::shared::choreo::{self, DriftSpec, Frame, IntroSpec};
+use crate::shared::motion;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
@@ -115,7 +117,7 @@ pub fn show(
     let now = ctx.input(|i| i.time);
     let clock = Clock {
         opened: since(ctx, keys(choosing).0, now),
-        hover: hovered_at(ctx, hover_key(choosing)),
+        leave: leaving_at(ctx, choosing),
         now,
     };
     let room = ctx.content_rect();
@@ -142,7 +144,12 @@ pub fn show(
                 act = Some(Act::Cancel);
             }
         });
-    if act.is_none() && ctx.input(|i| i.key_pressed(Key::Escape)) {
+    // On its way out a card answers to nothing.
+    let mut act = match clock.leave {
+        Some(_) => None,
+        None => act,
+    };
+    if act.is_none() && clock.leave.is_none() && ctx.input(|i| i.key_pressed(Key::Escape)) {
         act = Some(Act::Cancel);
     }
     answer(ctx, choosing, act, out)
@@ -156,20 +163,34 @@ fn answer(
     out: &mut Commands,
 ) -> Option<Choosing> {
     let pane = choosing.pane();
-    let kept = match act {
+    // A card on its way out keeps drawing until its exit has played through.
+    if let Some(closed) = leaving_at(ctx, choosing) {
+        let elapsed = ctx.input(|i| i.time) - closed;
+        if elapsed < f64::from(out_span(ctx)) {
+            ctx.request_repaint();
+            return Some(choosing);
+        }
+        return forget(ctx, choosing, None);
+    }
+    let (kept, leave) = match act {
         None => return Some(choosing),
         Some(Act::Start(mode, source)) => {
             let action = Action::Toggle { pane, mode, source };
             out.push(Sent::Engine(Command::StudyMode(action)));
-            None
+            (Some(choosing), true)
         }
         Some(Act::Link(tab)) => {
             out.push(Sent::Engine(Command::OpenSettings(tab)));
-            None
+            (Some(choosing), true)
         }
-        Some(Act::Ask) => Some(Choosing::Source(pane)),
-        Some(Act::Cancel) => None,
+        Some(Act::Ask) => (Some(Choosing::Source(pane)), false),
+        Some(Act::Cancel) => (Some(choosing), true),
     };
+    if leave {
+        let now = ctx.input(|i| i.time);
+        ctx.data_mut(|d| d.insert_temp(leave_key(choosing), now));
+        ctx.request_repaint();
+    }
     // A card that changed arrives on its own clock; the one it left forgets.
     if kept != Some(choosing) {
         forget(ctx, choosing, kept)
@@ -181,28 +202,23 @@ fn answer(
 /// Clears the clocks of the card being left, and hands back `kept`.
 fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choosing> {
     let (open, hover) = keys(left);
+    let leave = leave_key(left);
     ctx.data_mut(|d| {
         d.remove::<f64>(open);
-        d.remove::<(usize, f64)>(hover);
+        d.remove::<Hover>(hover);
+        d.remove::<f64>(leave);
     });
     kept
 }
 
-/// How far the page recedes: a shade of black, deep enough to hold the eye.
-///
-/// Heavier than a dialog's backdrop — a dialog still has its card to be seen
-/// against, while here the page behind is only a ground for two cards.
+/// How far the page recedes: the same shade every modal lays down.
 fn dim(t: &Tokens) -> Color32 {
-    Color32::from_black_alpha(match t.dark {
-        true => 120,
-        false => 64,
-    })
+    theme::dim(t)
 }
 
 /// Lays the dim ground under the choices, arriving with their own entrance.
 fn veil(ui: &Ui, room: Rect, clock: Clock, t: &Tokens) {
-    let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
-    let drift = choreo::satellite_frame(ui.ctx(), clock.opened, (0, seed(0)), spec, true);
+    let drift = clock.frame(ui.ctx(), 0);
     let fade = drift.opacity.clamp(0.0, 1.0);
     ui.painter()
         .rect_filled(room, 0.0, dim(t).gamma_multiply(fade));
@@ -307,14 +323,20 @@ fn floating(
     ready: bool,
     t: &Tokens,
 ) -> (Rect, Response) {
-    let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
-    let drift = choreo::satellite_frame(ui.ctx(), clock.opened, (slot, seed(slot)), spec, true);
-    let at = choreo::pose_rect(rect, drift);
+    let drift = clock.frame(ui.ctx(), slot);
+    let mut at = choreo::pose_rect(rect, drift);
     let resp = ui.interact(at, ui.id().with(label), Sense::click());
-    let live = ready && resp.hovered();
-    let fill = match live {
-        true => t.hover,
-        false => t.card,
+    // A press answers where the finger already is: the card gives under it.
+    let down = ready && resp.is_pointer_button_down_on();
+    if down {
+        at = at.shrink2(vec2(at.width() * 0.02, at.height() * 0.03));
+        ui.ctx().request_repaint();
+    }
+    let live = ready && (resp.hovered() || down);
+    let fill = match (down, live) {
+        (true, _) => t.pressed,
+        (false, true) => t.hover,
+        (false, false) => t.card,
     };
     let edge = match (ready, live) {
         (true, true) => Stroke::new(1.5, t.accent),
@@ -367,26 +389,57 @@ fn board(
     clock: Clock,
 ) {
     let key = hover_key(choosing);
-    let Some(slot) = under_pointer(ui, boxes) else {
-        // Left alone: the next hover starts its board over.
-        ui.ctx().data_mut(|d| d.remove::<(usize, f64)>(key));
+    let kept = ui.ctx().data(|d| d.get_temp::<Hover>(key));
+    let now = clock.now;
+    let next = match (under_pointer(ui, boxes), kept) {
+        // Still on the same choice: its board keeps the clock it opened on.
+        (Some(slot), Some(h)) if h.slot == slot => Hover {
+            slot,
+            opened: match h.closed {
+                Some(_) => now,
+                None => h.opened,
+            },
+            closed: None,
+        },
+        (Some(slot), _) => Hover {
+            slot,
+            opened: now,
+            closed: None,
+        },
+        // Left alone: it leaves where it stands rather than vanishing.
+        (None, Some(h)) => Hover {
+            closed: h.closed.or(Some(now)),
+            ..h
+        },
+        (None, None) => return,
+    };
+    // The cards leaving take their board with them.
+    let next = Hover {
+        closed: match clock.leave {
+            Some(_) => next.closed.or(Some(now)),
+            None => next.closed,
+        },
+        ..next
+    };
+    let left = next.closed.map_or(0.0, |closed| (now - closed) as f32);
+    if next.closed.is_some() && left >= out_span(ui.ctx()) {
+        ui.ctx().data_mut(|d| d.remove::<Hover>(key));
         return;
-    };
-    let opened = match clock.hover {
-        Some((was, at)) if was == slot => at,
-        _ => clock.now,
-    };
-    ui.ctx().data_mut(|d| d.insert_temp(key, (slot, opened)));
-    let Some(&(heading, body)) = lines.get(slot) else {
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key, next));
+    let Some(&(heading, body)) = lines.get(next.slot) else {
         return;
     };
     let room = ui.ctx().content_rect();
     let id = Id::new("study-choose-board").with((choosing.pane(), choosing.on_source()));
-    Callout::new(id, boxes[slot], room)
+    let board = Callout::new(id, boxes[next.slot], room)
         .size(vec2(BOARD.0, BOARD.1))
-        .opened(opened)
-        .words((heading, body))
-        .show(ui.ctx(), |_| {});
+        .opened(next.opened);
+    let board = match next.closed {
+        Some(closed) => board.closing(closed),
+        None => board,
+    };
+    board.words((heading, body)).show(ui.ctx(), |_| {});
 }
 
 /// Which choice the pointer is over, if any.
@@ -422,12 +475,65 @@ fn source_words((ai, dict): (bool, bool)) -> [(&'static str, &'static str); 2] {
     ]
 }
 
-/// When the chooser's buttons arrived and when the hovered one's board opened.
+/// When the chooser's buttons arrived, and when they began to leave.
 #[derive(Clone, Copy, Debug)]
 struct Clock {
     opened: f64,
-    hover: Option<(usize, f64)>,
+    /// When the cards started leaving; none while they stand.
+    leave: Option<f64>,
     now: f64,
+}
+
+impl Clock {
+    /// The frame `slot`'s card stands in: its entrance forward while it is
+    /// there, the same entrance sampled backward once it is leaving.
+    fn frame(self, ctx: &Context, slot: usize) -> Frame {
+        let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
+        let at = self.now - f64::from(self.shown());
+        choreo::satellite_frame(ctx, at, (slot, seed(slot)), spec, true)
+    }
+
+    /// How far into its entrance the card is, unwound while it leaves.
+    ///
+    /// Held to the entrance's span: past it the card has landed, and a leave
+    /// has to start from there rather than from however long it stood.
+    fn shown(self) -> f32 {
+        let span = IntroSpec::SATELLITE.total_span(1);
+        let since = ((self.now - self.opened).max(0.0) as f32).min(span);
+        let Some(closed) = self.leave else {
+            return since;
+        };
+        let left = (self.now - closed).max(0.0) as f32;
+        Reverse::new().source_time(left, since, span)
+    }
+}
+
+/// What a hovering card's board is doing: standing, or on its way out.
+#[derive(Clone, Copy, Debug)]
+struct Hover {
+    slot: usize,
+    opened: f64,
+    closed: Option<f64>,
+}
+
+/// How long the cards' leave takes: the longer of their own unwind and any
+/// board still fading under them.
+fn out_span(ctx: &Context) -> f32 {
+    if !motion::enabled(ctx) {
+        return 0.0;
+    }
+    IntroSpec::SATELLITE
+        .total_span(1)
+        .max(callout::exit_span(ctx))
+}
+
+/// When the chooser's cards began to leave, kept across frames.
+fn leaving_at(ctx: &Context, choosing: Choosing) -> Option<f64> {
+    ctx.data(|d| d.get_temp::<f64>(leave_key(choosing)))
+}
+
+fn leave_key(choosing: Choosing) -> Id {
+    Id::new(("study-choose-leave", choosing.pane(), choosing.on_source()))
 }
 
 /// The two clocks of one card: its entrance, and its hovered board's.
@@ -445,11 +551,6 @@ fn hover_key(choosing: Choosing) -> Id {
 /// The frame this card first appeared, kept across frames.
 fn since(ctx: &Context, key: Id, now: f64) -> f64 {
     ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || now))
-}
-
-/// The hovered slot and when its board opened, kept across frames.
-fn hovered_at(ctx: &Context, key: Id) -> Option<(usize, f64)> {
-    ctx.data(|d| d.get_temp::<(usize, f64)>(key))
 }
 
 /// A per-slot seed, so the two buttons never drift in step.
@@ -497,6 +598,32 @@ mod tests {
         let [dict, ai] = source_words((true, true));
         assert_eq!((dict.0, ai.0), ("", ""), "no words twice over");
         assert!(dict.1.contains("packs") && ai.1.contains("model"));
+    }
+
+    #[test]
+    fn a_leaving_card_unwinds_from_where_it_stood() {
+        let span = IntroSpec::SATELLITE.total_span(1);
+        let stood = Clock {
+            opened: 100.0,
+            leave: None,
+            now: 101.0,
+        };
+        assert_eq!(stood.shown(), span, "landed long ago; held at its span");
+        let half = Clock {
+            leave: Some(101.0),
+            now: 101.0 + f64::from(span) / 2.0,
+            ..stood
+        };
+        let out = half.shown();
+        assert!(
+            (out - span / 2.0).abs() < 1e-4,
+            "half unwound, not stuck at the top: {out}"
+        );
+        let gone = Clock {
+            now: 101.0 + f64::from(span) * 2.0,
+            ..half
+        };
+        assert_eq!(gone.shown(), 0.0, "back at the entrance's start");
     }
 
     #[test]

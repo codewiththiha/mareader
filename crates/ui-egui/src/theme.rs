@@ -11,6 +11,14 @@ pub const TITLE_BAR_H: f32 = 48.0;
 /// Named families; only usable from the frame after [`install_fonts`].
 pub const MEDIUM: &str = "inter-medium";
 pub const SEMIBOLD: &str = "inter-semibold";
+/// The shade a floating surface lays over what it stands on.
+///
+/// One value for every scrim in the app, so the page recedes by the same
+/// amount under the chooser as it does under a modal's card.
+pub fn dim(t: &Tokens) -> Color32 {
+    Color32::from_black_alpha(if t.dark { 150 } else { 84 })
+}
+
 /// Literata, the reading face: drawn covers set their initial in it.
 pub const SERIF: &str = "literata";
 

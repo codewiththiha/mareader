@@ -418,8 +418,13 @@ fn a_click_off_the_choices_lets_the_chooser_go() -> Out {
     let ground = egui::pos2(pick.center().x, pick.top() - 120.0);
     click_at(&mut h, ground);
     assert!(
+        h.query_by_label(choosing::PROACTIVE).is_some(),
+        "it leaves rather than vanishing: still drawn"
+    );
+    h.run_steps(40);
+    assert!(
         h.query_by_label(choosing::PROACTIVE).is_none(),
-        "the ground under the buttons lets them go"
+        "and gone once its exit has played"
     );
     assert!(
         !h.state().session().study_mode().on(pane),
