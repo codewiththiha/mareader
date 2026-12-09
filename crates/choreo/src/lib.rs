@@ -38,7 +38,7 @@ pub use channel::{Axis, Channel, Channel4, Corner};
 pub use curves::{
     Wave, ease_out, reveal, ring_envelope, smoothstep, span_prefix_share, stroke_sweep,
 };
-pub use ease::Ease;
+pub use ease::{Ease, Path};
 pub use effect::{DEFAULT_EASE, Effect};
 pub use follow::{BoolFollow, Follow, Mode};
 pub use frame::{Frame, Mask};

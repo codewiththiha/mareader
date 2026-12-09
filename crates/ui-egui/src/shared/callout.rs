@@ -76,6 +76,28 @@ impl Side {
     pub const ALL: [Self; 4] = [Self::Below, Self::Above, Self::Right, Self::Left];
 }
 
+/// When the bead starts, and how long it takes.
+///
+/// The card's entrance and the bead were one clock: the bead could only begin
+/// once the card had landed. They are two now, so the point may be there while
+/// the card is still opening, or wait a while after it has settled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bead {
+    /// Where in the card's entrance the bead starts; `1` is once it lands.
+    pub at: f32,
+    /// How long the bead takes to grow, in seconds.
+    pub time: f32,
+}
+
+impl Default for Bead {
+    fn default() -> Self {
+        Self {
+            at: 1.0,
+            time: BEAD_TIME,
+        }
+    }
+}
+
 /// How far a board has opened, how solid it is, and how far its bead has grown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Growth {
@@ -111,11 +133,13 @@ pub fn lands(intro: IntroSpec) -> f32 {
 /// A dot first, standing alone for [`DOT_HOLD`] so the circle is seen at all,
 /// then the card opens on the entrance's own curve, and only once it has
 /// landed does the bead grow out of its edge.
-pub fn growth(elapsed: f32, intro: IntroSpec, solid: f32) -> Growth {
+pub fn growth(elapsed: f32, intro: IntroSpec, solid: f32, bead: Bead) -> Growth {
     let moved = (elapsed - hold(intro)).max(0.0);
     let (frame, _) = intro_frame(moved, 0, intro);
-    let landed = elapsed - lands(intro);
-    let bead = motion::smoothstep((landed / BEAD_TIME).clamp(0.0, 1.0));
+    // The bead has its own clock, which may start before the card lands.
+    let started = elapsed - lands(intro) * bead.at.clamp(0.0, 1.5);
+    let grown = (started / bead.time.max(0.01)).clamp(0.0, 1.0);
+    let bead = motion::smoothstep(grown);
     // `solid` lifts the first frame off nothing, so the fade can be left out.
     let solid = solid.clamp(0.0, 1.0);
     Growth {
@@ -252,6 +276,8 @@ pub struct Sizes {
     pub origin: Origin,
     /// How solid the board's first frame is: 1 arrives with no fade.
     pub solid: f32,
+    /// The bead's own clock.
+    pub clock: Bead,
 }
 
 impl Sizes {
@@ -262,6 +288,7 @@ impl Sizes {
             bead: popup_tuning::bead(ctx),
             origin: popup_tuning::origin(ctx),
             solid: popup_tuning::solid(ctx),
+            clock: popup_tuning::bead_clock(ctx),
         }
     }
 }
@@ -351,7 +378,12 @@ impl Callout {
         let sizes = Sizes::get(ctx);
         let moving = self.always || motion::enabled(ctx);
         let grow = match moving {
-            true => growth((now - self.opened).max(0.0) as f32, intro(ctx), sizes.solid),
+            true => growth(
+                (now - self.opened).max(0.0) as f32,
+                intro(ctx),
+                sizes.solid,
+                sizes.clock,
+            ),
             false => Growth::SETTLED,
         };
         if grow != Growth::SETTLED {
@@ -625,31 +657,69 @@ mod tests {
     #[test]
     fn the_bead_grows_only_after_the_card_lands() {
         let intro = INTRO;
-        assert_eq!(growth(0.0, intro, 0.0).open, 0.0, "a dot first");
         assert_eq!(
-            growth(DOT_HOLD - 0.01, intro, 0.0).open,
+            growth(0.0, intro, 0.0, Bead::default()).open,
+            0.0,
+            "a dot first"
+        );
+        assert_eq!(
+            growth(DOT_HOLD - 0.01, intro, 0.0, Bead::default()).open,
             0.0,
             "it stands alone"
         );
         let span = lands(intro);
-        let early = growth(span - 0.01, intro, 0.0);
+        let early = growth(span - 0.01, intro, 0.0, Bead::default());
         assert!(early.open < 1.0 && early.bead == 0.0, "still opening");
-        let landed = growth(span, intro, 0.0);
+        let landed = growth(span, intro, 0.0, Bead::default());
         assert_eq!(landed.open, 1.0, "the card is whole");
         assert_eq!(landed.bead, 0.0, "and the bead has not begun");
-        let done = growth(span + BEAD_TIME, intro, 0.0);
+        let done = growth(span + BEAD_TIME, intro, 0.0, Bead::default());
         assert_eq!(done, Growth::SETTLED, "then it grows in");
         assert!(lands(intro) > intro.total_span(1), "the hold comes first");
+    }
+
+    #[test]
+    fn the_bead_may_start_before_the_card_lands() {
+        let intro = INTRO;
+        let span = lands(intro);
+        let early = Bead {
+            at: 0.5,
+            time: BEAD_TIME,
+        };
+        assert_eq!(growth(0.0, intro, 0.0, early).bead, 0.0, "not at the dot");
+        let mid = span * 0.5 + BEAD_TIME;
+        assert!(
+            growth(mid, intro, 0.0, early).bead > 0.9,
+            "it grows while the card opens"
+        );
+        let late = Bead {
+            at: 1.4,
+            time: BEAD_TIME,
+        };
+        assert_eq!(growth(span, intro, 0.0, late).bead, 0.0, "and it can wait");
+        let after = span * 1.4 + BEAD_TIME;
+        assert!(growth(after, intro, 0.0, late).bead > 0.9, "then it grows");
     }
 
     #[test]
     fn the_fade_can_be_dialled_out_of_the_entrance() {
         let intro = INTRO;
         let middling = lands(intro) / 2.0;
-        assert_eq!(growth(0.0, intro, 0.0).fade, 0.0, "out of nothing");
-        assert!(growth(middling, intro, 0.0).fade < 1.0, "still coming");
-        assert_eq!(growth(0.0, intro, 1.0).fade, 1.0, "solid from the first");
-        let lifted = growth(middling, intro, 0.5).fade;
+        assert_eq!(
+            growth(0.0, intro, 0.0, Bead::default()).fade,
+            0.0,
+            "out of nothing"
+        );
+        assert!(
+            growth(middling, intro, 0.0, Bead::default()).fade < 1.0,
+            "still coming"
+        );
+        assert_eq!(
+            growth(0.0, intro, 1.0, Bead::default()).fade,
+            1.0,
+            "solid from the first"
+        );
+        let lifted = growth(middling, intro, 0.5, Bead::default()).fade;
         assert!(
             lifted > 0.5 && lifted < 1.0,
             "half-lifted stays halfway: {lifted}"

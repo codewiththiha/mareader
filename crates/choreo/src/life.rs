@@ -10,6 +10,10 @@ use crate::outro::{Outro, Reverse};
 use crate::timeline::Timeline;
 
 /// How a subject appears.
+///
+/// The spring's spec is much larger than `None` and is kept inline all the
+/// same: L0 may not reach for the heap, and a boxed spec would cost `Copy`.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Entrance {
     /// It was never told to appear.

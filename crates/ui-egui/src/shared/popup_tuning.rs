@@ -209,6 +209,10 @@ pub struct Board {
     pub origin: crate::shared::callout::Origin,
     /// How solid the board's first frame is.
     pub solid: f32,
+    /// Where in the card's entrance the bead starts.
+    pub bead_at: f32,
+    /// How long the bead takes to grow, in seconds.
+    pub bead_time: f32,
 }
 
 #[cfg(debug_assertions)]
@@ -219,6 +223,8 @@ impl Default for Board {
             bead: crate::shared::callout::BEAD,
             origin: crate::shared::callout::Origin::Middle,
             solid: 0.0,
+            bead_at: 1.0,
+            bead_time: crate::shared::callout::BEAD_TIME,
         }
     }
 }
@@ -278,6 +284,21 @@ pub fn origin(ctx: &Context) -> crate::shared::callout::Origin {
     #[cfg(not(debug_assertions))]
     let _ = ctx;
     crate::shared::callout::Origin::Middle
+}
+
+/// The bead's own clock: a debug build's dial, else the shipped one.
+pub fn bead_clock(ctx: &Context) -> crate::shared::callout::Bead {
+    #[cfg(debug_assertions)]
+    if unlocked() {
+        let board = board(ctx);
+        return crate::shared::callout::Bead {
+            at: board.bead_at,
+            time: board.bead_time,
+        };
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    crate::shared::callout::Bead::default()
 }
 
 /// The board's first-frame opacity: a debug build's dial, else nothing yet.

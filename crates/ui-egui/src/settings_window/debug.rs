@@ -8,7 +8,7 @@ use crate::shared::drag_gate::DragGate;
 use egui::{
     Align2, CornerRadius, Id, Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, Reverse, intro_frame};
+use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, Path, Reverse, intro_frame};
 
 use crate::shared::callout;
 use crate::shared::choreo;
@@ -19,7 +19,7 @@ use crate::theme::{self, Tokens};
 use super::shared::{divider, group, note, row, section, switch_row};
 
 /// The curve kinds the dropdown offers; Custom is the hand-shaped one.
-const KINDS: [(&str, Ease); 12] = [
+const KINDS: [(&str, Ease); 13] = [
     ("Linear", Ease::Linear),
     ("Ease in", Ease::In),
     ("Ease out", Ease::Out),
@@ -32,7 +32,7 @@ const KINDS: [(&str, Ease); 12] = [
     ("Back", Ease::Back { overshoot: 1.7 }),
     ("Bounce", Ease::Bounce),
     (
-        "Custom",
+        "Bezier",
         Ease::Bezier {
             x1: 0.42,
             y1: 0.0,
@@ -40,6 +40,7 @@ const KINDS: [(&str, Ease); 12] = [
             y2: 1.0,
         },
     ),
+    ("Curve", Ease::Curve(Path::straight())),
 ];
 
 /// The menus this page tunes: every family that is a menu.
@@ -191,11 +192,23 @@ fn board_rows(ui: &mut Ui, board: &mut Board) {
     slider(ui, "Dot", &mut board.dot, 4.0..=64.0, 1.0, 0, " px");
     slider(ui, "Bead", &mut board.bead, 0.0..=32.0, 0.5, 1, " px");
     slider(ui, "Fade from", &mut board.solid, 0.0..=1.0, 0.01, 2, "");
+    slider(ui, "Bead at", &mut board.bead_at, 0.0..=1.5, 0.05, 2, "x");
+    slider(
+        ui,
+        "Bead time",
+        &mut board.bead_time,
+        0.02..=1.0,
+        0.01,
+        2,
+        " s",
+    );
     origin_row(ui, &mut board.origin);
     note(
         ui,
         "Fade from 0 arrives out of nothing, 1 arrives already solid; the \
-         middle opens from its own centre, the trigger from the bead's point.",
+         middle opens from its own centre, the trigger from the bead's point. \
+         Bead at is where in the card's entrance its point starts: 1 is once \
+         the card has landed, 0.5 while it is still opening, above 1 a pause.",
     );
 }
 
@@ -466,6 +479,7 @@ fn kind_index(ease: Ease) -> usize {
         Ease::Back { .. } => 9,
         Ease::Bounce => 10,
         Ease::Bezier { .. } => 11,
+        Ease::Curve(_) => 12,
     }
 }
 
@@ -505,8 +519,12 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
         painter.line_segment([prev, p], Stroke::new(2.0, t.accent));
         prev = p;
     }
+    if let Ease::Curve(path) = ease {
+        path_editor(ui, rect, path);
+        return;
+    }
     let Ease::Bezier { x1, y1, x2, y2 } = ease else {
-        note(ui, "Choose Custom to drag this curve.");
+        note(ui, "Choose Bezier or Curve to shape this one.");
         return;
     };
     let h1 = to_screen(*x1, (*y1).clamp(0.0, 1.0));
@@ -539,6 +557,73 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
         ui.ctx().request_repaint();
     }
     note(ui, "Drag the handles to shape the curve.");
+}
+
+/// A drawn curve's points: click to add one, drag to move it, right-click to drop.
+///
+/// The two ends hold still — a curve maps `0` to `0` and `1` to `1` — so only
+/// a point between them can be placed or taken away.
+fn path_editor(ui: &mut Ui, rect: Rect, path: &mut Path) {
+    let t = Tokens::get(ui.ctx());
+    let side = rect.width().max(1.0);
+    let to_screen = |p: [f32; 2]| {
+        let (x, y) = (
+            p.first().copied().unwrap_or(0.0),
+            p.last().copied().unwrap_or(0.0),
+        );
+        pos2(rect.left() + x * side, rect.bottom() - y * side)
+    };
+    let ground = ui.interact(rect, ui.id().with("path-ground"), Sense::click());
+    let points = path.points().to_vec();
+    let mut removed = false;
+    for (i, p) in points.iter().enumerate() {
+        let centre = to_screen(*p);
+        let grip = ui.interact(
+            Rect::from_center_size(centre, vec2(22.0, 22.0)),
+            ui.id().with(("path-point", i)),
+            Sense::click_and_drag(),
+        );
+        let interior = i > 0 && i + 1 < points.len();
+        if grip.dragged_primary()
+            && let Some(cur) = grip.interact_pointer_pos()
+        {
+            let x = ((cur.x - rect.left()) / side).clamp(0.0, 1.0);
+            let y = ((rect.bottom() - cur.y) / side).clamp(-0.5, 1.5);
+            path.place(i, x, y);
+            ui.ctx().request_repaint();
+        }
+        if grip.secondary_clicked() && interior {
+            path.remove(i);
+            removed = true;
+            break;
+        }
+        let fill = match interior {
+            true => t.accent,
+            false => t.muted,
+        };
+        let ring = match grip.hovered() && interior {
+            true => t.ink,
+            false => t.card,
+        };
+        ui.painter().circle_filled(centre, 6.0, ring);
+        ui.painter().circle_filled(centre, 4.5, fill);
+    }
+    if !removed
+        && ground.clicked()
+        && let Some(click) = ground.interact_pointer_pos()
+    {
+        let near = points.iter().any(|p| to_screen(*p).distance(click) < 14.0);
+        let x = ((click.x - rect.left()) / side).clamp(0.0, 1.0);
+        let y = ((rect.bottom() - click.y) / side).clamp(-0.5, 1.5);
+        if !near && path.add(x, y).is_some() {
+            ui.ctx().request_repaint();
+        }
+    }
+    note(
+        ui,
+        "Click the curve to add a point, drag one to move it, right-click to \
+         take it away; the two ends stay put.",
+    );
 }
 
 /// Copy a family's values as preset code, or reset it to the shipped preset.
