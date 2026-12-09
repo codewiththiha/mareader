@@ -156,7 +156,9 @@ fn callout_page(ui: &mut Ui) {
             intro_rows(ui, &mut tuning);
             note(
                 ui,
-                "Box opens the card out of its dot; Bloom arrives whole and only fades.",
+                "Box opens the card out of its dot; Bloom arrives whole and only \
+                 fades. The board reveals its words where they stand, so Distance \
+                 and Start scale do not move it.",
             );
             divider(ui);
             exit_rows(ui, &mut tuning);
@@ -335,7 +337,7 @@ fn intro_rows(ui: &mut Ui, tuning: &mut Tuning) {
     slider(ui, "Start scale", &mut i.from_scale, 0.0..=1.0, 0.01, 2, "");
     slider(ui, "Distance", &mut i.distance, 0.0..=80.0, 0.5, 1, " px");
     slider(ui, "Stagger", &mut i.stagger, 0.0..=1.0, 0.002, 3, " s");
-    slider(ui, "Fade lead", &mut i.fade_lead, 0.0..=4.0, 0.05, 2, "x");
+    slider(ui, "Fade lead", &mut i.fade_lead, 0.1..=4.0, 0.05, 2, "x");
     arrival_row(ui, &mut i.arrival);
     curve_editor(ui, "Curve", &mut i.ease);
     channel_curves(ui, &mut i.curves);
