@@ -34,6 +34,7 @@ fn main() -> Result<(), String> {
     // The AI's folder, for `explain=live`: one per run, so keys are kept.
     let ai_root = std::env::temp_dir().join(format!("mareader-shot-ai-{}", std::process::id()));
     let mut hover = None;
+    let mut hover_label = None;
     let mut size = egui::vec2(1200.0, 800.0);
     let mut zooms = Vec::new();
     let mut pane_views = Vec::new();
@@ -84,6 +85,8 @@ fn main() -> Result<(), String> {
             continue;
         }
         match k {
+            // A node to rest the pointer on, by name: `hover_label=Fine-tunes`.
+            "hover_label" => hover_label = Some(v.replace('_', " ")),
             "hover" => {
                 let (x, y) = v.split_once(',').ok_or("hover=x,y")?;
                 hover = Some(egui::pos2(
@@ -688,6 +691,11 @@ fn main() -> Result<(), String> {
     for _ in 0..tabs {
         harness.key_press(egui::Key::Tab);
         harness.run_steps(4);
+    }
+    if let Some(label) = &hover_label {
+        let node = (harness.query_by_label(label)).ok_or(format!("nothing named {label}"))?;
+        node.hover();
+        harness.run_steps(45);
     }
     if let Some(p) = hover {
         harness.hover_at(p);
