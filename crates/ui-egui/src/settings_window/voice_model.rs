@@ -163,10 +163,10 @@ fn tunes_fold(
         many => format!("{} tuned models", many.len()),
     };
     let id = egui::Id::new(("fine-tunes", model.id));
-    folded(ui, |ui| {
-        let head = Head::Row { detail: &detail };
-        let fold = fold::head(ui, id, "Fine-tunes", head, false);
-        fold::body(ui, id, fold, None, |ui| {
+    let head = Head::Row { detail: &detail };
+    let fold = fold::head(ui, id, "Fine-tunes", head, false);
+    fold::body(ui, id, fold, None, |ui| {
+        folded(ui, |ui| {
             for (i, (tune, build)) in tunes.iter().enumerate() {
                 if i > 0 {
                     divider(ui);
@@ -176,8 +176,8 @@ fn tunes_fold(
                     s.engine = tune.id.to_owned();
                 }
             }
-            ui.add_space(4.0);
         });
+        ui.add_space(4.0);
     });
 }
 
