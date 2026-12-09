@@ -313,8 +313,7 @@ pub fn open(
                     local::Engine::open(synth, setup(kitten::SPEEDS), studio, wake)?
                 }
                 _ => {
-                    let language = (model.voices.iter())
-                        .find_map(|v| mareader_ipa::Language::for_tag(v.language));
+                    let language = own_language(model);
                     let source = kokoro::Source {
                         weights: folder.join(build.file.path),
                         folder,
@@ -380,6 +379,14 @@ fn voices_here(model: &Model, shelf: &Shelf) -> Vec<Voice> {
     voices
 }
 
+/// What every voice of `model` reads: a tune's one language, else none at all,
+/// so each of a stock model's voices reads by its own tag.
+#[cfg(not(target_arch = "wasm32"))]
+fn own_language(model: &Model) -> Option<mareader_ipa::Language> {
+    model.tuned_from()?;
+    (model.voices.iter()).find_map(|v| mareader_ipa::Language::for_tag(v.language))
+}
+
 /// A model's name with its build's, as `Kokoro (Small)`.
 pub fn label(model: &Model, build: &Build) -> String {
     format!("{} ({})", model.name, build.name)
@@ -431,6 +438,14 @@ pub fn scaled(share: f32, (min, normal, max): (f32, f32, f32), (bottom, top): (f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_tune_reads_its_own_language() {
+        // Spanish, Kokoro's first tagged voice, would read every English word.
+        assert_eq!(own_language(&crate::models::KOKORO), None);
+        let tune = own_language(&crate::models::CANORA_TR);
+        assert_eq!(tune, Some(mareader_ipa::Language::Turkish));
+    }
 
     #[test]
     fn a_tag_reads_as_its_language() {
