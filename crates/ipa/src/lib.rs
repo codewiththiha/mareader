@@ -58,6 +58,12 @@ impl Language {
         }
     }
 
+    /// The language of a BCP 47 tag, a region or a script after it ignored.
+    pub fn for_tag(tag: &str) -> Option<Self> {
+        let first = tag.split(['-', '_']).next()?.to_ascii_lowercase();
+        Self::ALL.into_iter().find(|l| l.tag() == first)
+    }
+
     /// Its BCP 47 tag.
     pub fn tag(self) -> &'static str {
         match self {

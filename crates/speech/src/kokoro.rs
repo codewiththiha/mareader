@@ -24,6 +24,8 @@ pub(crate) struct Source {
     pub weights: PathBuf,
     /// The model's name with its build's, as `Kokoro (Small)`.
     pub name: Arc<str>,
+    /// What its file reads, for a fine-tune of a language of its own.
+    pub language: Option<Language>,
 }
 
 /// What a voice needs once loaded.
@@ -75,7 +77,7 @@ impl Kokoro {
     fn reader(&self, voice: &str) -> Result<Reader, String> {
         let folder = &self.source.folder;
         let chinese = voice.starts_with('z');
-        Ok(match Language::for_kokoro_voice(voice) {
+        Ok(match rules(self.source.language, voice) {
             Some(language) => Reader::Rules(language),
             None if chinese => Reader::Chinese(
                 (self.studio)
@@ -163,6 +165,11 @@ impl Synth for Kokoro {
     }
 }
 
+/// What reads a voice: the model's own language, else the voice's first letter.
+fn rules(language: Option<Language>, voice: &str) -> Option<Language> {
+    language.or_else(|| Language::for_kokoro_voice(voice))
+}
+
 fn pack_path(folder: &Path, voice: &str) -> PathBuf {
     folder.join("voices").join(format!("{voice}.pt"))
 }
@@ -173,6 +180,18 @@ mod tests {
     use crate::Voice;
     use crate::local::{Engine, Setup};
     use crate::studio::Studio;
+
+    #[test]
+    fn a_model_of_one_language_reads_it_whatever_its_voices_are_called() {
+        // A fine-tune's voices carry no stock prefix to read.
+        assert_eq!(
+            rules(Some(Language::Turkish), "elif"),
+            Some(Language::Turkish)
+        );
+        // A stock voice still answers to its own first letter.
+        assert_eq!(rules(None, "ef_dora"), Some(Language::Spanish));
+        assert_eq!(rules(None, "af_heart"), None);
+    }
 
     #[test]
     fn chinese_voices_bring_what_the_reader_loads() {

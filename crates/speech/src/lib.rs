@@ -309,10 +309,13 @@ pub fn open(
                     local::Engine::open(synth, setup(kitten::SPEEDS), studio, wake)?
                 }
                 _ => {
+                    let language = (model.voices.iter())
+                        .find_map(|v| mareader_ipa::Language::for_tag(v.language));
                     let source = kokoro::Source {
                         weights: folder.join(build.file.path),
                         folder,
                         name: Arc::clone(&name),
+                        language,
                     };
                     let synth = kokoro::Kokoro::new(source, studio.clone());
                     local::Engine::open(synth, setup(kokoro::SPEEDS), studio, wake)?
