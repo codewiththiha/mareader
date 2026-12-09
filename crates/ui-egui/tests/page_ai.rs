@@ -501,20 +501,27 @@ fn a_right_click_on_the_panes_empty_field_opens_the_page_menu() -> Out {
     Ok(())
 }
 
+/// The strip above the page: the pane's empty field, off the page.
+fn field(sheet: Sheet) -> Pos2 {
+    Pos2::new(sheet.shown.center().x, sheet.shown.top() - 8.0)
+}
+
 #[test]
 fn a_comic_opens_no_page_menu() -> Out {
     // Pictures alone: there is nothing to summarize, translate or read aloud.
     let mut h = reader(&[("cbz", "sample:5")]);
     let (_, sheet) = page(&h, 0)?;
-    press(&mut h, sheet.shown.center(), PointerButton::Secondary);
-    assert!(
-        h.query_by_label("Summarize page").is_none(),
-        "no text, no menu"
-    );
+    for at in [sheet.shown.center(), field(sheet)] {
+        press(&mut h, at, PointerButton::Secondary);
+        assert!(
+            h.query_by_label("Summarize page").is_none(),
+            "no text, no menu at {at:?}"
+        );
+    }
     // The same press on a PDF, whose pages carry text, does open it.
     let mut h = reader(&[("pdf", "sample:5")]);
     let (_, sheet) = page(&h, 0)?;
-    press(&mut h, sheet.shown.center(), PointerButton::Secondary);
+    press(&mut h, field(sheet), PointerButton::Secondary);
     assert!(h.query_by_label("Summarize page").is_some(), "the control");
     Ok(())
 }

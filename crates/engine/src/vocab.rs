@@ -169,7 +169,7 @@ impl Tags for Vocab {
 }
 
 impl Vocab {
-    /// Takes the reader's memorized lemmas as of `stamp`, rebuilt when it moves.
+    /// Takes the memorized lemmas as of `stamp`, rebuilt when it moves.
     pub fn known<'a>(&mut self, stamp: u64, lemmas: impl Iterator<Item = &'a str>) {
         if stamp == self.known_stamp {
             return;

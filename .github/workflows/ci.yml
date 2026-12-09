@@ -74,16 +74,6 @@ jobs:
         with:
           ref: ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - id: base
-        env:
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          base="$BEFORE"
-          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base=$(git merge-base origin/main HEAD)
-            [ "$base" != "$(git rev-parse HEAD)" ] || base=$(git rev-parse HEAD~1)
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
       - run: rustup toolchain install
       - name: Format
         id: fmt
@@ -92,20 +82,38 @@ jobs:
       - name: Shape
         if: ${{ !cancelled() }}
         run: python3 tools/shape_check.py --dups
+      # The Mac gate's two windows, in its order: the push, then the branch.
       - name: Docs, comments, commit subjects
         if: ${{ !cancelled() }}
         env:
-          BASE: ${{ steps.base.outputs.sha }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
+          git fetch -q origin main || true
+          before="$BEFORE"
+          main_base=$(git merge-base origin/main HEAD)
+          if ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+            before="$main_base"
+          fi
+          if [ "$main_base" = "$(git rev-parse HEAD)" ]; then
+            main_base="$before"
+            [ "$main_base" != "$(git rev-parse HEAD)" ] || main_base=$(git rev-parse HEAD~1)
+          fi
           status=0
-          changed=$(git diff --name-only --diff-filter=AM "$BASE" -- \
-            '*.rs' '*.py' '*.sh' '*.ps1' '*.toml' '*.yml' '*.ts' '*.tsx' \
-            '*.wgsl' '*.html' '*.md' '*.svg' '*.js' '*.mjs' '*.cjs' '*.css' \
-            'tools/hooks/pre-push' ':!vendor/**')
-          [ -z "$changed" ] || python3 tools/comment_check.py --diff-base "$BASE" $changed || status=1
           python3 tools/comment_check.py --self-test || status=1
-          python3 tools/comment_budget.py "$BASE" || status=1
-          python3 tools/commit_check.py --range "$BASE..HEAD" || status=1
+          for base in "$before" "$main_base"; do
+            echo "::group::comments and subjects against $base"
+            changed=$(git diff --name-only --diff-filter=AM "$base" -- \
+              '*.rs' '*.py' '*.sh' '*.ps1' '*.toml' '*.yml' '*.ts' '*.tsx' \
+              '*.wgsl' '*.html' '*.md' '*.svg' '*.js' '*.mjs' '*.cjs' '*.css' \
+              'tools/hooks/pre-push' ':!vendor/**')
+            # The tighter cap holds the push only; older work is grandfathered.
+            if [ "$base" = "$before" ] && [ -n "$changed" ]; then
+              python3 tools/comment_check.py --diff-base "$base" $changed || status=1
+            fi
+            python3 tools/comment_budget.py "$base" || status=1
+            python3 tools/commit_check.py --range "$base..HEAD" || status=1
+            echo "::endgroup::"
+          done
           exit $status
       # mold speeds test linking; rust-cache's key ignores it.
       - uses: rui314/setup-mold@v1

@@ -194,8 +194,7 @@ pub fn show(
                 } else {
                     crate::shared::MENU_W
                 };
-                // A comic's pages hold pictures, so right-clicking one offers
-                // nothing: no summaries, translations or notes to ask for.
+                // A comic's pages are pictures: right-clicking offers nothing.
                 if !reading.document.is_comic() {
                     crate::shared::context_menu_sized(&r, menu_w, |ui| match picked_here {
                         true => picks::picks_menu(
