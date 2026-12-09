@@ -116,6 +116,11 @@ fn family_controls(ui: &mut Ui, family: Group) {
     let before = popup_tuning::get(ui.ctx(), family);
     let baseline = before.unwrap_or_else(|| Tuning::preset(family));
     let mut tuning = baseline;
+    // The motion comes first, so a page can be watched before a knob is touched.
+    let span = tuning.intro.total_span(1) + exit_span(tuning.exit);
+    stage(ui, play_key(family.label()), span, |ui, tile, elapsed| {
+        menu_card(ui, tile, elapsed, tuning.intro);
+    });
     group(ui, |ui| {
         intro_rows(ui, &mut tuning);
         divider(ui);
@@ -124,10 +129,6 @@ fn family_controls(ui: &mut Ui, family: Group) {
     if tuning != baseline {
         popup_tuning::set(ui.ctx(), family, tuning);
     }
-    let span = tuning.intro.total_span(1) + exit_span(tuning.exit);
-    stage(ui, play_key(family.label()), span, |ui, tile, elapsed| {
-        menu_card(ui, tile, elapsed, tuning.intro);
-    });
     export_row(ui, family, tuning);
 }
 
@@ -140,6 +141,14 @@ fn callout_page(ui: &mut Ui) {
     let mut board = board_before;
     let mut indicator = indicator_on(ui.ctx());
     section(ui, Group::Callout.label());
+    let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
+    stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
+        let trigger =
+            Rect::from_center_size(pos2(tile.left() + 46.0, tile.center().y), vec2(72.0, 26.0));
+        trigger_pill(ui, trigger);
+        let id = Id::new("debug-callout-preview");
+        callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
+    });
     ui.push_id("callout-tuning", |ui| {
         group(ui, |ui| {
             intro_rows(ui, &mut tuning);
@@ -166,14 +175,6 @@ fn callout_page(ui: &mut Ui) {
         ui.ctx()
             .data_mut(|d| d.insert_temp(indicator_key(), indicator));
     }
-    let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
-    stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
-        let trigger =
-            Rect::from_center_size(pos2(tile.left() + 46.0, tile.center().y), vec2(72.0, 26.0));
-        trigger_pill(ui, trigger);
-        let id = Id::new("debug-callout-preview");
-        callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
-    });
     export_row(ui, Group::Callout, tuning);
 }
 
@@ -230,7 +231,7 @@ fn stage(ui: &mut Ui, id: Id, span: f32, draw: impl FnOnce(&mut Ui, Rect, f32)) 
         },
     );
     let t = Tokens::get(ui.ctx());
-    let size = vec2(ui.available_width().min(380.0), 168.0);
+    let size = vec2(ui.available_width().min(380.0), 140.0);
     let (tile, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(tile, t.radius, t.surface);
     ui.painter()
