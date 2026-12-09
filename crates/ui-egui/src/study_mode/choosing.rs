@@ -180,8 +180,8 @@ fn answer(
 fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choosing> {
     let (open, hover) = keys(left);
     ctx.data_mut(|d| {
-        let _ = d.remove::<f64>(open);
-        let _ = d.remove::<(usize, f64)>(hover);
+        d.remove::<f64>(open);
+        d.remove::<(usize, f64)>(hover);
     });
     kept
 }
@@ -390,7 +390,7 @@ fn board(
     let key = hover_key(choosing);
     let Some(slot) = under_pointer(ui, boxes) else {
         // Left alone: the next hover starts its board over.
-        let _ = ui.ctx().data_mut(|d| d.remove::<(usize, f64)>(key));
+        ui.ctx().data_mut(|d| d.remove::<(usize, f64)>(key));
         return;
     };
     let opened = match clock.hover {

@@ -87,7 +87,10 @@ pub struct Growth {
 
 impl Growth {
     /// Nothing moving any more: the board as it rests.
-    pub const SETTLED: Self = Self { open: 1.0, bead: 1.0 };
+    pub const SETTLED: Self = Self {
+        open: 1.0,
+        bead: 1.0,
+    };
 }
 
 /// How long the dot stands before the card starts to open.
