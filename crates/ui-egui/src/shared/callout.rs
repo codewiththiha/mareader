@@ -206,6 +206,18 @@ fn leaving(exit: Exit, elapsed: f32, from: f32, span: f32) -> (f32, f32, bool) {
     }
 }
 
+/// Whether the board drawn under `id` has finished leaving.
+///
+/// A board records this itself as it draws, so its caller never has to guess
+/// at the exit's length, and an exit of no length reads as gone at once.
+pub fn gone(ctx: &Context, id: Id) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(gone_key(id)).unwrap_or(true))
+}
+
+fn gone_key(id: Id) -> Id {
+    id.with("gone")
+}
+
 /// How long a board takes to leave under the settings in force.
 pub fn exit_span(ctx: &Context) -> f32 {
     let span = intro(ctx).total_span(1);
@@ -481,7 +493,7 @@ impl Callout {
                 popup_tuning::exit(ctx, popup_tuning::Group::Callout, EXIT),
                 (now - closed).max(0.0) as f32,
                 // A board that stood a while has landed: its leave starts there.
-                ((closed - self.opened).max(0.0) as f32).min(span),
+                ((closed - self.opened).max(0.0) as f32).min(lands(spec)),
                 span,
             ),
             // With motion off a board is simply gone, as it always arrived.
@@ -491,6 +503,8 @@ impl Callout {
         if self.close.is_some() && !gone {
             ctx.request_repaint();
         }
+        // The caller asks this rather than guessing at the exit's length.
+        ctx.data_mut(|d| d.insert_temp(gone_key(self.id), gone));
         let grow = match moving {
             true => growth(sample, spec, sizes.solid, sizes.clock),
             false => Growth::SETTLED,

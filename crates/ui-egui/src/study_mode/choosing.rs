@@ -116,7 +116,7 @@ pub fn show(
     let pane = choosing.pane();
     let now = ctx.input(|i| i.time);
     let clock = Clock {
-        opened: since(ctx, keys(choosing).0, now),
+        opened: since(ctx, open_key(choosing), now),
         leave: leaving_at(ctx, choosing),
         now,
     };
@@ -201,12 +201,14 @@ fn answer(
 
 /// Clears the clocks of the card being left, and hands back `kept`.
 fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choosing> {
-    let (open, hover) = keys(left);
+    let open = open_key(left);
     let leave = leave_key(left);
     ctx.data_mut(|d| {
         d.remove::<f64>(open);
-        d.remove::<Hover>(hover);
         d.remove::<f64>(leave);
+        for slot in 0..2 {
+            d.remove::<Hover>(board_key(left, slot));
+        }
     });
     kept
 }
@@ -381,6 +383,10 @@ fn floating(
 }
 
 /// Opens the board of whichever choice the pointer rests on.
+///
+/// Each choice keeps its own board, so one can be on its way out while the
+/// other opens: the pointer leaving a card is not the same event as the board
+/// being told to go.
 fn board(
     ui: &Ui,
     choosing: Choosing,
@@ -388,51 +394,65 @@ fn board(
     lines: &[(&'static str, &'static str)],
     clock: Clock,
 ) {
-    let key = hover_key(choosing);
+    let over = under_pointer(ui, boxes);
+    for (slot, anchor) in boxes.iter().enumerate() {
+        board_one(ui, choosing, slot, over == Some(slot), anchor, lines, clock);
+    }
+}
+
+/// One choice's board: standing while its card is under the pointer, leaving
+/// once it is not, and gone when it says so itself.
+fn board_one(
+    ui: &Ui,
+    choosing: Choosing,
+    slot: usize,
+    over: bool,
+    anchor: &Rect,
+    lines: &[(&'static str, &'static str)],
+    clock: Clock,
+) {
+    let key = board_key(choosing, slot);
     let kept = ui.ctx().data(|d| d.get_temp::<Hover>(key));
     let now = clock.now;
-    let next = match (under_pointer(ui, boxes), kept) {
-        // Still on the same choice: its board keeps the clock it opened on.
-        (Some(slot), Some(h)) if h.slot == slot => Hover {
-            slot,
+    let next = match (over, kept) {
+        // Still on it: the board keeps the clock it opened on.
+        (true, Some(h)) => Hover {
             opened: match h.closed {
                 Some(_) => now,
                 None => h.opened,
             },
             closed: None,
         },
-        (Some(slot), _) => Hover {
-            slot,
+        (true, None) => Hover {
             opened: now,
             closed: None,
         },
         // Left alone: it leaves where it stands rather than vanishing.
-        (None, Some(h)) => Hover {
+        (false, Some(h)) => Hover {
             closed: h.closed.or(Some(now)),
             ..h
         },
-        (None, None) => return,
+        (false, None) => return,
     };
-    // The cards leaving take their board with them.
-    let next = Hover {
-        closed: match clock.leave {
-            Some(_) => next.closed.or(Some(now)),
-            None => next.closed,
+    // The cards leaving take their boards with them.
+    let next = match clock.leave {
+        Some(_) => Hover {
+            closed: next.closed.or(Some(now)),
+            ..next
         },
-        ..next
+        None => next,
     };
-    let left = next.closed.map_or(0.0, |closed| (now - closed) as f32);
-    if next.closed.is_some() && left >= out_span(ui.ctx()) {
+    let id = Id::new("study-choose-board").with((choosing.pane(), choosing.on_source(), slot));
+    if next.closed.is_some() && callout::gone(ui.ctx(), id) {
         ui.ctx().data_mut(|d| d.remove::<Hover>(key));
         return;
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, next));
-    let Some(&(heading, body)) = lines.get(next.slot) else {
+    let Some(&(heading, body)) = lines.get(slot) else {
         return;
     };
     let room = ui.ctx().content_rect();
-    let id = Id::new("study-choose-board").with((choosing.pane(), choosing.on_source()));
-    let board = Callout::new(id, boxes[next.slot], room)
+    let board = Callout::new(id, *anchor, room)
         .size(vec2(BOARD.0, BOARD.1))
         .opened(next.opened);
     let board = match next.closed {
@@ -508,12 +528,20 @@ impl Clock {
     }
 }
 
-/// What a hovering card's board is doing: standing, or on its way out.
+/// What one card's board is doing: standing, or on its way out.
 #[derive(Clone, Copy, Debug)]
 struct Hover {
-    slot: usize,
     opened: f64,
     closed: Option<f64>,
+}
+
+fn board_key(choosing: Choosing, slot: usize) -> Id {
+    Id::new((
+        "study-choose-board-state",
+        choosing.pane(),
+        choosing.on_source(),
+        slot,
+    ))
 }
 
 /// How long the cards' leave takes: the longer of their own unwind and any
@@ -536,16 +564,9 @@ fn leave_key(choosing: Choosing) -> Id {
     Id::new(("study-choose-leave", choosing.pane(), choosing.on_source()))
 }
 
-/// The two clocks of one card: its entrance, and its hovered board's.
-fn keys(choosing: Choosing) -> (Id, Id) {
-    (
-        Id::new(("study-choose-opened", choosing.pane(), choosing.on_source())),
-        hover_key(choosing),
-    )
-}
-
-fn hover_key(choosing: Choosing) -> Id {
-    Id::new(("study-choose-hover", choosing.pane(), choosing.on_source()))
+/// One card's own clock: when it arrived.
+fn open_key(choosing: Choosing) -> Id {
+    Id::new(("study-choose-opened", choosing.pane(), choosing.on_source()))
 }
 
 /// The frame this card first appeared, kept across frames.
@@ -629,8 +650,8 @@ mod tests {
     #[test]
     fn the_two_cards_keep_their_own_clocks() {
         let pane = PaneId(1);
-        let (mode, _) = keys(Choosing::Mode(pane));
-        let (source, _) = keys(Choosing::Source(pane));
+        let mode = open_key(Choosing::Mode(pane));
+        let source = open_key(Choosing::Source(pane));
         assert_ne!(mode, source, "each card arrives on its own");
     }
 }

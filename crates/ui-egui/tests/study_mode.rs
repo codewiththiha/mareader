@@ -438,6 +438,41 @@ fn a_board_leaves_before_it_goes() -> Out {
 }
 
 #[test]
+fn a_board_leaves_when_the_pointer_moves_to_its_neighbour() -> Out {
+    let mut h = asking(Source::Auto);
+    ask_through_the_menu(&mut h)?;
+    let on = mareader_settings::MotionSettings::default();
+    mareader_ui_egui::motion::set(&h.ctx, &on, false);
+    h.get_by_label(choosing::PROACTIVE).hover();
+    h.run_steps(40);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
+        "the board is up under the pointer"
+    );
+    let next = h.get_by_label(choosing::REACTIVE).rect();
+    h.hover_at(next.center());
+    h.step();
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
+        "the neighbour takes the pointer, not the first board's exit"
+    );
+    assert!(
+        h.query_by_label(choosing::REACTIVE_DOES).is_some(),
+        "and the neighbour's board opens"
+    );
+    h.run_steps(40);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
+        "the first board leaves on its own terms"
+    );
+    assert!(
+        h.query_by_label(choosing::REACTIVE_DOES).is_some(),
+        "while the neighbour stays"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_click_off_the_choices_lets_the_chooser_go() -> Out {
     let mut h = asking(Source::Auto);
     let pane = h.state().active_pane();
