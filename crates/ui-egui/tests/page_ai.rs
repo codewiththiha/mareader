@@ -509,7 +509,7 @@ fn field(sheet: Sheet) -> Pos2 {
 #[test]
 fn a_comic_opens_no_page_menu() -> Out {
     // Pictures alone: there is nothing to summarize, translate or read aloud.
-    let mut h = reader(&[("cbz", "sample:5")]);
+    let mut h = reader(&[("cbz", "sample:5"), ("provider", "ollama")]);
     let (_, sheet) = page(&h, 0)?;
     for at in [sheet.shown.center(), field(sheet)] {
         press(&mut h, at, PointerButton::Secondary);
@@ -519,7 +519,7 @@ fn a_comic_opens_no_page_menu() -> Out {
         );
     }
     // The same press on a PDF, whose pages carry text, does open it.
-    let mut h = reader(&[("pdf", "sample:5")]);
+    let mut h = reader(&[("pdf", "sample:5"), ("provider", "ollama")]);
     let (_, sheet) = page(&h, 0)?;
     press(&mut h, field(sheet), PointerButton::Secondary);
     assert!(h.query_by_label("Summarize page").is_some(), "the control");
