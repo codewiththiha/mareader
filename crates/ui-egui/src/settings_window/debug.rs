@@ -144,7 +144,7 @@ fn callout_page(ui: &mut Ui) {
     let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
     stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
         let trigger =
-            Rect::from_center_size(pos2(tile.left() + 46.0, tile.center().y), vec2(72.0, 26.0));
+            Rect::from_center_size(pos2(tile.left() + 52.0, tile.top() + 27.0), vec2(72.0, 26.0));
         trigger_pill(ui, trigger);
         let id = Id::new("debug-callout-preview");
         callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
@@ -231,7 +231,7 @@ fn stage(ui: &mut Ui, id: Id, span: f32, draw: impl FnOnce(&mut Ui, Rect, f32)) 
         },
     );
     let t = Tokens::get(ui.ctx());
-    let size = vec2(ui.available_width().min(380.0), 140.0);
+    let size = vec2(ui.available_width().min(360.0), 190.0);
     let (tile, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter().rect_filled(tile, t.radius, t.surface);
     ui.painter()

@@ -332,7 +332,8 @@ impl Callout {
 /// three phases can be watched on their own.
 pub fn preview(ui: &mut Ui, id: Id, trigger: Rect, tile: Rect, elapsed: f64, indicator: bool) {
     let now = ui.ctx().input(|i| i.time);
-    let size = vec2(tile.width() * 0.62, tile.height() * 0.62);
+    // The board stands under its trigger, as it does in the chooser.
+    let size = vec2((tile.width() - 32.0).min(300.0), tile.height() * 0.58);
     Callout::new(id, trigger, tile)
         .size(size)
         .opened(now - elapsed)
@@ -402,6 +403,7 @@ pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
     let room = ui.max_rect();
     let width = room.width().max(40.0);
+    ui.set_max_width(width);
     let head_font = theme::medium(t.text);
     let line_font = egui::FontId::proportional(t.text_small);
     let gap = 4.0;
