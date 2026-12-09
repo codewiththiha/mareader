@@ -477,8 +477,8 @@ fn a_tune_is_chosen_beside_kokoro_in_read_aloud() {
     h.run_steps(10);
     // The sizes come first; the tunes open beside them.
     assert!(h.query_by_label("Turkish · 164.1 MB").is_none());
-    h.get_by_label("Fine-tunes").click();
-    h.run_steps(10);
+    h.get_by_label("Fine-tunes").hover();
+    h.run_steps(6);
     h.get_by_label("Turkish · 164.1 MB").click();
     h.run_steps(10);
     assert_eq!(h.dial(|s| s.read_aloud.engine.clone()), "canora-tr");

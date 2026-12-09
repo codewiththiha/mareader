@@ -129,6 +129,7 @@ pub fn picker_option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
 pub fn picker_branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
     let mark = Some((Icon::ChevronRight, t.muted));
     paint_picker_row(ui, r, (on, r.hovered()), text, mark, t);
+    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, text));
 }
 
 fn paint_picker_row(

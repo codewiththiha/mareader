@@ -141,21 +141,9 @@ fn model_row(
     let on = (runs || lit).then_some(lit);
     pick_row(ui, (model.name, &offer), model.about, on, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        // Without builds of its own, a model is got whole.
-        if model.builds.is_empty() {
-            if !shelf.attached() {
-                muted(ui, &crate::dict::megabytes(model.bytes()));
-                return;
-            }
-            let item = Item::Model(model.id);
-            buttons(item, model.name).controls(ui, shelf.stage(item), model.bytes(), out);
-            return;
-        }
-        let Some(picked) = fetched else {
-            return;
-        };
         if !shelf.attached() {
-            muted(ui, &crate::dict::megabytes(weights.bytes_with(picked)));
+            let bytes = fetched.map_or_else(|| weights.bytes(), |b| weights.bytes_with(b));
+            muted(ui, &crate::dict::megabytes(bytes));
             return;
         }
         if shelf.ready().iter().any(|m| m.id == weights.id) {
@@ -172,14 +160,22 @@ fn model_row(
             muted(ui, &size).on_hover_text("On disk with its voices and builds");
             return;
         }
+        // Without builds of its own, a model is got whole.
+        if model.builds.is_empty() {
+            let item = Item::Model(model.id);
+            buttons(item, model.name).controls(ui, shelf.stage(item), model.bytes(), out);
+            return;
+        }
+        let Some(picked) = fetched else {
+            return;
+        };
         // A build begun, else the one picked, with the shared files.
         let begun = (weights.builds.iter())
             .find(|b| *shelf.stage(Item::Build(weights.id, b.id)) != Stage::Absent);
         let build = begun.unwrap_or(picked);
         let item = Item::Build(weights.id, build.id);
         let stage = shelf.stage(item);
-        let name = mareader_speech::label(weights, build);
-        buttons(item, &name).controls(ui, stage, weights.bytes_with(build), out);
+        buttons(item, weights.name).controls(ui, stage, weights.bytes_with(build), out);
         if *stage == Stage::Absent
             && (model.builds.len() > 1 || !tunes.is_empty())
             && let Some((want, build)) = build_pick(ui, model, picked)
