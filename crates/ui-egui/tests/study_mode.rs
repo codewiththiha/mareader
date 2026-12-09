@@ -22,7 +22,7 @@ use mareader_ui_egui::study_mode::menu::{KEEPS, SETTINGS};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
-use crate::common::{Dials, levels_reader, page, scroll, shelves};
+use crate::common::{Dials, click_at, levels_reader, page, scroll, shelves};
 
 type H = Harness<'static, MareaderApp>;
 type Out = Result<(), Box<dyn std::error::Error>>;
@@ -405,6 +405,25 @@ fn resting_on_a_choice_says_what_it_does() -> Out {
     assert!(
         h.query_by_label(choosing::REACTIVE_DOES).is_none(),
         "only the rested one opens"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_click_off_the_choices_lets_the_chooser_go() -> Out {
+    let mut h = asking(Source::Auto);
+    let pane = h.state().active_pane();
+    ask_through_the_menu(&mut h)?;
+    let pick = h.get_by_label(choosing::PROACTIVE).rect();
+    let ground = egui::pos2(pick.center().x, pick.top() - 120.0);
+    click_at(&mut h, ground);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE).is_none(),
+        "the ground under the buttons lets them go"
+    );
+    assert!(
+        !h.state().session().study_mode().on(pane),
+        "and no mode started"
     );
     Ok(())
 }
