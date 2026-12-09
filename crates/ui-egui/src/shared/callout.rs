@@ -407,11 +407,14 @@ mod tests {
     #[test]
     fn the_bead_faces_the_trigger_and_keeps_off_the_corners() {
         let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
-        let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
-        assert_eq!(at.x, 500.0);
-        assert_eq!(at.y, board.top() - BEAD);
-        let corner = bead(board, trigger(pos2(100.0, 300.0)), Side::Below, BEAD);
-        assert!(corner.x > board.left() + BEAD, "clear of the corner");
+        let under = trigger(pos2(350.0, 300.0));
+        let at = bead(board, under, Side::Below, BEAD);
+        assert_eq!(at.x, 350.0, "straight under the trigger");
+        assert_eq!(at.y, board.top() - BEAD, "standing on the edge");
+        // A trigger past the corner: the bead slips along, but not into it.
+        let far = bead(board, trigger(pos2(600.0, 300.0)), Side::Below, BEAD);
+        assert!(far.x < board.right() - BEAD, "clear of the corner");
+        assert!(far.x > board.center().x, "still toward the trigger");
     }
 
     #[test]
