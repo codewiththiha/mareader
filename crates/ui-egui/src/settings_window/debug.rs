@@ -141,7 +141,7 @@ fn callout_page(ui: &mut Ui) {
     let mut board = board_before;
     let mut indicator = indicator_on(ui.ctx());
     section(ui, Group::Callout.label());
-    let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
+    let span = callout::lands(tuning.intro) + callout::BEAD_TIME;
     stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
         let trigger = Rect::from_center_size(
             pos2(tile.left() + 52.0, tile.top() + 27.0),

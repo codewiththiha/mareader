@@ -32,6 +32,8 @@ pub const DOT: f32 = 24.0;
 pub const BEAD: f32 = 9.0;
 /// How long the bead takes to grow, once the card has landed.
 pub const BEAD_TIME: f32 = 0.18;
+/// How long the dot stands alone before it opens, so the circle is seen.
+pub const DOT_HOLD: f32 = 0.10;
 /// The card's own corners, at most.
 const RADIUS: f32 = 12.0;
 /// The words' room inside the card.
@@ -81,28 +83,36 @@ pub struct Growth {
     pub open: f32,
     /// The bead's radius, as a share of [`BEAD`].
     pub bead: f32,
-    /// How solid the board is.
-    pub opacity: f32,
 }
 
 impl Growth {
     /// Nothing moving any more: the board as it rests.
-    pub const SETTLED: Self = Self {
-        open: 1.0,
-        bead: 1.0,
-        opacity: 1.0,
-    };
+    pub const SETTLED: Self = Self { open: 1.0, bead: 1.0 };
+}
+
+/// How long the dot stands before the card starts to open.
+fn hold(intro: IntroSpec) -> f32 {
+    DOT_HOLD.min(intro.total_span(1) * 0.35)
+}
+
+/// When the card has finished opening, and the bead may start.
+pub fn lands(intro: IntroSpec) -> f32 {
+    hold(intro) + intro.total_span(1)
 }
 
 /// The board's growth `elapsed` seconds into its entrance.
+///
+/// A dot first, standing alone for [`DOT_HOLD`] so the circle is seen at all,
+/// then the card opens on the entrance's own curve, and only once it has
+/// landed does the bead grow out of its edge.
 pub fn growth(elapsed: f32, intro: IntroSpec) -> Growth {
-    let (frame, _) = intro_frame(elapsed, 0, intro);
-    let landed = elapsed - intro.total_span(1);
-    let bead = (landed / BEAD_TIME).clamp(0.0, 1.0);
+    let moved = (elapsed - hold(intro)).max(0.0);
+    let (frame, _) = intro_frame(moved, 0, intro);
+    let landed = elapsed - lands(intro);
+    let bead = motion::smoothstep((landed / BEAD_TIME).clamp(0.0, 1.0));
     Growth {
         open: frame.sweep.clamp(0.0, 1.0),
-        bead: motion::smoothstep(bead),
-        opacity: frame.opacity.clamp(0.0, 1.0),
+        bead,
     }
 }
 
@@ -302,7 +312,6 @@ impl Callout {
             round: rounding(open, sizes.dot, grow.open),
             side,
             bead: self.indicator.then_some((at, sizes.bead * grow.bead)),
-            opacity: grow.opacity,
         };
         let shown = z_order::area(ctx, self.tier, self.id)
             .fixed_pos(board.min)
@@ -351,12 +360,10 @@ struct Card {
     round: u8,
     side: Side,
     bead: Option<(Pos2, f32)>,
-    opacity: f32,
 }
 
 /// The card's shadow, fill, edge, and the bead standing on it.
 fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
-    painter.set_opacity(card.opacity);
     let round = CornerRadius::same(card.round);
     let shadow = painter.ctx().global_style().visuals.window_shadow;
     painter.add(shadow.as_shape(card.open, round));
@@ -488,12 +495,16 @@ mod tests {
     #[test]
     fn the_bead_grows_only_after_the_card_lands() {
         let intro = INTRO;
-        let early = growth(intro.total_span(1) - 0.01, intro);
-        assert!(early.open < 1.0 && early.bead == 0.0);
-        let landed = growth(intro.total_span(1), intro);
-        assert_eq!(landed.open, 1.0);
-        assert_eq!(landed.bead, 0.0, "the bead waits for the card");
-        let done = growth(intro.total_span(1) + BEAD_TIME, intro);
-        assert_eq!(done, Growth::SETTLED);
+        assert_eq!(growth(0.0, intro).open, 0.0, "a dot first");
+        assert_eq!(growth(DOT_HOLD - 0.01, intro).open, 0.0, "it stands alone");
+        let span = lands(intro);
+        let early = growth(span - 0.01, intro);
+        assert!(early.open < 1.0 && early.bead == 0.0, "still opening");
+        let landed = growth(span, intro);
+        assert_eq!(landed.open, 1.0, "the card is whole");
+        assert_eq!(landed.bead, 0.0, "and the bead has not begun");
+        let done = growth(span + BEAD_TIME, intro);
+        assert_eq!(done, Growth::SETTLED, "then it grows in");
+        assert!(lands(intro) > intro.total_span(1), "the hold comes first");
     }
 }
