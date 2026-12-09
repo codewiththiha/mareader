@@ -9,6 +9,7 @@ use mareader_engine::command::Command;
 use mareader_engine::dict::Download;
 use mareader_engine::pane::{Arrow, ViewMode};
 use mareader_engine::pane::{Fit, Step, ZoomCommand};
+use mareader_engine::settings::Tab;
 use mareader_settings::Provider;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ai::Job;
@@ -210,6 +211,16 @@ fn main() -> Result<(), String> {
                 "appearance" => queued.push(Sent::Ui(UiCommand::ShowAppearance)),
                 _ => return Err("title_menu=view or appearance".into()),
             },
+            // Settings, open on a tab: `settings=read_aloud`.
+            "settings" => {
+                let tab = match v {
+                    "appearance" => Tab::Appearance,
+                    "read_aloud" => Tab::ReadAloud,
+                    "dictionary" => Tab::Dictionary,
+                    _ => return Err("settings=appearance|read_aloud|dictionary".into()),
+                };
+                queued.push(Sent::Engine(Command::OpenSettings(tab)));
+            }
             // The find bar, once open: `find=true`.
             "find" if v == "true" => queued.push(Sent::Ui(UiCommand::ShowFind)),
             // Searched, on the first hit from the page read: `find=fox`.
