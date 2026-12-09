@@ -54,6 +54,7 @@ impl Kokoro {
             folder,
             weights,
             name,
+            ..
         } = &self.source;
         let model = || {
             (self.studio).model(name, || {
@@ -239,6 +240,7 @@ mod tests {
             weights: dir.join(mareader_kokoro::WEIGHTS),
             folder: dir.to_owned(),
             name: "Kokoro (Full)".into(),
+            language: None,
         }
     }
 
