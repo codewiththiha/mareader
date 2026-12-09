@@ -420,6 +420,21 @@ fn kokoro_and_its_tune(dir: &std::path::Path) {
     }
 }
 
+/// Only the tune's files: Kokoro's own builds are still a download away.
+fn its_tune_alone(dir: &std::path::Path) {
+    let model = mareader_speech::CANORA_TR;
+    let builds = (model.builds.iter()).flat_map(|b| b.files());
+    let voices = model.voices.iter().flat_map(|v| v.files());
+    for f in model.core().into_iter().chain(builds).chain(voices) {
+        let path = dir.join(model.id).join(f.path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(f.bytes)
+            .unwrap();
+    }
+}
+
 /// The real catalogue, in its own folder, on Read aloud.
 fn real_settings(dir: &std::path::Path) -> Harness<'static, MareaderApp> {
     let dir = dir.to_owned();
@@ -469,6 +484,20 @@ fn a_tune_of_kokoro_is_offered_under_kokoro_and_speaks_for_it() {
 }
 
 #[test]
+fn a_tune_downloaded_alone_leaves_kokoro_downloaded() {
+    let dir = tempfile::tempdir().unwrap();
+    its_tune_alone(dir.path());
+    let mut h = real_settings(dir.path());
+    assert!(h.query_by_label("Download Kokoro").is_none());
+    press(&mut h, "Manage Kokoro");
+    h.run_steps(30);
+    assert!(matches!(tab(&h), Tab::Model(m) if m.id == "kokoro"));
+    h.get_by_label("Fine-tunes").click();
+    h.run_steps(30);
+    let _ = h.get_by_label("Use Turkish");
+}
+
+#[test]
 fn a_tune_is_chosen_beside_kokoro_in_read_aloud() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = real_settings(dir.path());
@@ -482,4 +511,9 @@ fn a_tune_is_chosen_beside_kokoro_in_read_aloud() {
     h.get_by_label("Turkish · 164.1 MB").click();
     h.run_steps(10);
     assert_eq!(h.dial(|s| s.read_aloud.engine.clone()), "canora-tr");
+    assert!(
+        h.query_by_label("Tuned for Turkish isn't downloaded")
+            .is_none(),
+        "a note says what the download shows"
+    );
 }

@@ -165,6 +165,20 @@ impl Shelf {
         self.stages.get(&item).unwrap_or(&ABSENT)
     }
 
+    /// The families downloaded here, each once, as their root model: a tune
+    /// stands for its base, so Kokoro is never missing because only its
+    /// Turkish tune is here.
+    pub fn downloaded(&self) -> Vec<&'static Model> {
+        let mut roots: Vec<&'static Model> = Vec::new();
+        for m in self.ready() {
+            let root = self.model(m.family()).unwrap_or(m);
+            if !roots.iter().any(|r| r.id == root.id) {
+                roots.push(root);
+            }
+        }
+        roots
+    }
+
     /// The models downloaded whole, with a build if they have builds.
     pub fn ready(&self) -> Vec<&'static Model> {
         let built = |m: &Model| m.builds.is_empty() || !self.builds(m).is_empty();

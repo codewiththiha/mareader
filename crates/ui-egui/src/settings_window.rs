@@ -150,9 +150,10 @@ impl SettingsWindow {
         let (ai, dict) = mareader_engine::study_mode::writers(current, services.dict);
         self.no_study = !ai && !dict;
         let models = services.voices.shelf.ready();
+        let roots = services.voices.shelf.downloaded();
         // A removed model's tab goes; its engine's settings stay.
         if let Tab::Model(m) = self.tab
-            && !models.iter().any(|r| r.id == m.id)
+            && !models.iter().any(|r| r.family() == m.id)
         {
             self.tab = Tab::ReadAloud;
         }
@@ -167,7 +168,7 @@ impl SettingsWindow {
             ui.set_height(size.y);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             ui.horizontal_top(|ui| {
-                let search_changed = self.nav(ui, size.y, &models, &current.read_aloud.engine);
+                let search_changed = self.nav(ui, size.y, &roots, &current.read_aloud.engine);
                 let (line, _) = ui.allocate_exact_size(vec2(1.0, size.y), Sense::hover());
                 let edge = Stroke::new(1.0, t.line);
                 ui.painter().vline(line.center().x, line.y_range(), edge);
@@ -284,7 +285,6 @@ impl SettingsWindow {
         shown: Tab,
     ) {
         ui.add_space(4.0);
-        // A fine-tune is no engine of its own: it hangs under its base's row.
         let roots: Vec<&'static mareader_speech::Model> = (models.iter())
             .copied()
             .filter(|m| m.family() == m.id)
@@ -326,9 +326,9 @@ fn families(
     engine: &str,
 ) -> (&'static str, &'static str) {
     let family = |id: &str| -> &'static str {
-        (models.iter())
-            .find(|m| m.id == id)
-            .map_or("", |m| m.family())
+        let here = (models.iter()).find(|m| m.id == id).copied();
+        let known = mareader_speech::MODELS.iter().find(|m| m.id == id);
+        here.or(known).map_or("", |m| m.family())
     };
     let shown_root = match shown {
         Tab::Model(m) => m.family(),

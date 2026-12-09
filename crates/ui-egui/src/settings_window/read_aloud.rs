@@ -69,7 +69,6 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
         Some(n) => format!("Built into your system · {}", count(n)),
         None => "Built into your system".to_owned(),
     };
-    let t = Tokens::get(ui.ctx());
     group(ui, |ui| {
         let on = Some(s.engine == system);
         if pick_row(ui, ("System voices", &detail), "", on, |_| {}) {
@@ -102,10 +101,6 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
     });
     if !shelf.attached() {
         note(ui, "Downloads need the desktop app.");
-    }
-    if let Some(fault) = booth.fault() {
-        ui.add_space(8.0);
-        ui.label(RichText::new(fault).size(t.text_small).color(t.danger));
     }
 }
 
@@ -146,7 +141,10 @@ fn model_row(
             muted(ui, &crate::dict::megabytes(bytes));
             return;
         }
-        if shelf.ready().iter().any(|m| m.id == weights.id) {
+        let here: Vec<&'static Model> = (shelf.ready().into_iter())
+            .filter(|m| m.family() == model.id)
+            .collect();
+        if !here.is_empty() {
             let open = egui::Button::new(("Manage", Icon::ChevronRight.image(ui, 14.0)))
                 .image_tint_follows_text_color(true);
             let r = ui.add(open);
@@ -156,7 +154,8 @@ fn model_row(
             if r.on_hover_text(hint).clicked() {
                 out.push(Sent::Engine(Command::OpenSettings(Tab::Model(model))));
             }
-            let size = crate::dict::megabytes(shelf.on_disk(weights));
+            let bytes: u64 = here.iter().map(|m| shelf.on_disk(m)).sum();
+            let size = crate::dict::megabytes(bytes);
             muted(ui, &size).on_hover_text("On disk with its voices and builds");
             return;
         }
