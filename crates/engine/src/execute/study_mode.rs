@@ -13,7 +13,11 @@ use crate::toast::Toast;
 
 pub(super) fn run(session: &mut Session, action: Action, now: f64) -> Done {
     match action {
-        Action::Toggle { pane, mode: wanted } => {
+        Action::Toggle {
+            pane,
+            mode: wanted,
+            source,
+        } => {
             let same = session.study_mode().run(pane).map(|r| r.mode) == Some(wanted);
             if same {
                 return off(session, pane);
@@ -22,7 +26,7 @@ pub(super) fn run(session: &mut Session, action: Action, now: f64) -> Done {
                 Mode::Proactive => mode::ON,
                 Mode::Reactive => mode::ON_REACTIVE,
             };
-            match session.study_mode_on(pane, wanted) {
+            match session.study_mode_on(pane, wanted, source) {
                 Ok(()) => say(session, Toast::info(on)),
                 Err(why) => return Done::refused(why),
             }

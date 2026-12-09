@@ -142,14 +142,23 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     }
     let pane = app.ui.study_mode.shot_pane.unwrap_or_else(|| app.active());
     let action = match (key, value) {
-        ("study_mode", "proactive") => Action::Toggle {
-            pane,
-            mode: Mode::Proactive,
-        },
-        ("study_mode", "reactive") => Action::Toggle {
-            pane,
-            mode: Mode::Reactive,
-        },
+        ("study_mode", "ask") => {
+            app.ui.study_mode.choose(pane);
+            return Some(Ok(()));
+        }
+        ("study_mode", "proactive") | ("study_mode", "reactive") => {
+            let proactive = value == "proactive";
+            let mode = if proactive {
+                Mode::Proactive
+            } else {
+                Mode::Reactive
+            };
+            Action::Toggle {
+                pane,
+                mode,
+                source: None,
+            }
+        }
         ("study_mode", "off") => Action::Off(pane),
         ("study_gate", "on") => Action::NextBatch(pane),
         ("study_deck", "reveal") => {

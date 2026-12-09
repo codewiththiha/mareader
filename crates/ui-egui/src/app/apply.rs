@@ -357,6 +357,7 @@ impl MareaderApp {
                 self.ui.find.close();
                 self.show_view_menu(ctx);
             }
+            UiCommand::StudyChoose(pane) => self.ui.study_mode.choose(pane),
             UiCommand::ShowSettings => self.open_settings(None),
             UiCommand::ShowShortcuts => {
                 self.ui.find.close();

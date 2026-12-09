@@ -40,6 +40,7 @@ fn without_word_levels_the_mode_says_what_it_needs() {
     let toggle = Action::Toggle {
         pane,
         mode: Mode::Proactive,
+        source: None,
     };
     let done = session.execute(Command::StudyMode(toggle), 1.0);
     assert_eq!(done.refused.as_deref(), Some(Missing::Levels.reason()));

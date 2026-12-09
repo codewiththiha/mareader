@@ -67,6 +67,36 @@ pub enum Source {
     Auto,
     Ai,
     Dictionary,
+    /// The reader picks who writes, each time study mode starts; until they
+    /// do it reads as `Auto`.
+    Ask,
+}
+
+impl Source {
+    pub const ALL: [Self; 4] = [Self::Auto, Self::Ai, Self::Dictionary, Self::Ask];
+
+    /// The source `name` asks for, in the settings' lowercase names.
+    pub fn parse(name: &str) -> Option<Self> {
+        let all = [
+            ("auto", Self::Auto),
+            ("ai", Self::Ai),
+            ("dictionary", Self::Dictionary),
+            ("ask", Self::Ask),
+        ];
+        let all = all.iter().copied();
+        all.filter(|(word, _)| word.eq_ignore_ascii_case(name))
+            .map(|(_, source)| source)
+            .next()
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto",
+            Self::Ai => "AI",
+            Self::Dictionary => "Dictionary",
+            Self::Ask => "Ask",
+        }
+    }
 }
 
 /// Who writes a deck's cards this time.
@@ -139,6 +169,7 @@ pub fn check(mode: Mode, have: Have) -> Result<(), Missing> {
 pub fn via(source: Source, have: Have) -> Option<Via> {
     match source {
         Source::Dictionary if have.dict => Some(Via::Dictionary),
+        // Asking, unresolved, reads as Auto: there is no one to ask now.
         _ if have.ai => Some(Via::Ai),
         _ => have.dict.then_some(Via::Dictionary),
     }
@@ -195,5 +226,18 @@ mod tests {
         assert_eq!(via(Source::Auto, neither), None);
         assert_eq!(Mode::parse("reactive"), Some(Mode::Reactive));
         assert_eq!(Mode::parse("off"), None);
+    }
+
+    #[test]
+    fn asking_reads_as_auto_until_the_reader_picks() {
+        let dict_only = Have { ai: false, ..ALL };
+        assert_eq!(via(Source::Ask, ALL), Some(Via::Ai));
+        assert_eq!(via(Source::Ask, dict_only), Some(Via::Dictionary));
+        assert_eq!(
+            Source::ALL.map(Source::label),
+            ["Auto", "AI", "Dictionary", "Ask"]
+        );
+        assert_eq!(Source::parse("dictionary"), Some(Source::Dictionary));
+        assert_eq!(Source::parse("nothing"), None);
     }
 }

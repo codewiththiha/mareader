@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mareader_library::{BookId, Spot};
 use mareader_session::Document;
-use mareader_study::mode::{Batch, Mode, Outcome, Size, gate, retypeset};
+use mareader_study::mode::{Batch, Mode, Outcome, Size, Source, gate, retypeset};
 
 use super::deck_job::{Built, DeckJob, Tags};
 use super::known::Known;
@@ -119,6 +119,8 @@ pub struct Sheet<'a> {
 /// Study mode in one pane.
 pub struct Run {
     pub mode: Mode,
+    /// Who writes this run's cards, when the reader picked for this run.
+    pub chosen: Option<Source>,
     pub book: Option<BookId>,
     pub batches: Vec<Batch>,
     /// The page the mode turned on at: the first batch starts there.
@@ -161,6 +163,7 @@ impl Run {
     pub fn new(mode: Mode, book: Option<BookId>, at: usize) -> Self {
         Self {
             mode,
+            chosen: None,
             book,
             batches: Vec::new(),
             start: at,

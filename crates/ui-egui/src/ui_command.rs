@@ -11,6 +11,7 @@ use mareader_engine::documents::Placement;
 use mareader_engine::route::Route;
 use mareader_engine::toast::Toast;
 use mareader_library::{BookId, ShelfId};
+use mareader_workspace::PaneId;
 
 use crate::sidebar::Panel;
 
@@ -85,6 +86,8 @@ pub enum UiCommand {
     CloseSidebar,
     /// Closes one toast, by its stack id.
     CloseToast(u64),
+    /// Asks which mode study starts in: the page menu's switch, asking.
+    StudyChoose(PaneId),
     /// Opens a library book and finds `quote` in it: a Space sentence.
     FindInBook {
         book: mareader_library::BookId,
@@ -205,6 +208,7 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         | U::OpenSpaceNote { .. }
         | U::OpenSpaceAi { .. }
         | U::SpaceFor { .. }
+        | U::StudyChoose(_)
         | U::ShowOpenDialog(_)
         | U::LibraryDialog(_)
         | U::Window(_)

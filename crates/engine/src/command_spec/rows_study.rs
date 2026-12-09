@@ -1,7 +1,7 @@
 //! Study's rows: what a script sends to study a deck, and to Space's words.
 
 use mareader_library::WordId;
-use mareader_study::mode::{Key, Mode, Outcome, Pos};
+use mareader_study::mode::{Key, Mode, Outcome, Pos, Source};
 use serde_json::Value;
 
 use crate::command::Command;
@@ -18,6 +18,11 @@ const ASKS: &str = "open|answer|again|reveal|memorized|learning|missed|close";
 const ASKS_OR_NONE: &str = "open|answer|again|reveal|memorized|learning|missed|close?";
 
 const MODES: &[(&str, Mode)] = &[("proactive", Mode::Proactive), ("reactive", Mode::Reactive)];
+const SOURCES: &[(&str, Source)] = &[
+    ("auto", Source::Auto),
+    ("ai", Source::Ai),
+    ("dictionary", Source::Dictionary),
+];
 
 /// The ask, its pane, the mode a toggle turns on, a known card's word and
 /// what a recall asks.
@@ -49,7 +54,8 @@ fn parse(at: &Session, params: &Value) -> Result<Command, String> {
         "toggle" => {
             let picked = json::maybe_one_of(params, "mode", MODES)?;
             let mode = picked.unwrap_or(at.settings().study.mode.mode);
-            Action::Toggle { pane, mode }
+            let source = json::maybe_one_of(params, "source", SOURCES)?;
+            Action::Toggle { pane, mode, source }
         }
         "off" => Action::Off(pane),
         "start" => Action::Start(pane),

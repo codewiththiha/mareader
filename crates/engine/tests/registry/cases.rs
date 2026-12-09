@@ -300,6 +300,7 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             Command::StudyMode(ModeAction::Toggle {
                 pane: PaneId(1),
                 mode: Mode::Proactive,
+                source: None,
             }),
         ),
         (

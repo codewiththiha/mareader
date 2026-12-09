@@ -28,9 +28,11 @@ impl Session {
     pub(super) fn study_follow(&mut self, pane: PaneId) -> bool {
         let mode = &self.settings.study.mode;
         let writer = self.study_mode.writer().map(|w| w.cards.id());
+        let picked = self.study_mode.run(pane).and_then(|r| r.chosen);
         let recipe = format!(
-            "{:?}|{:?}|{}|{}|{}",
+            "{:?}{:?}|{:?}|{}|{}|{}",
             mode.source,
+            picked,
             self.settings.study.cefr.level,
             mode.max_cards,
             writer.unwrap_or_default(),
@@ -202,8 +204,11 @@ impl Session {
     /// Who can write each batch's deck in `pane`: the dictionary for its
     /// fallback batch, else as the settings and what is set up allow.
     fn study_via(&self, pane: PaneId) -> impl Fn(&Batch) -> Option<Via> {
-        let fallback = self.study_mode.run(pane).and_then(|run| run.fallback);
-        let source = self.settings.study.mode.source;
+        let run = self.study_mode.run(pane);
+        let fallback = run.and_then(|run| run.fallback);
+        let settings = self.settings.study.mode.source;
+        // What the reader picked for this run outranks the saved setting.
+        let source = run.and_then(|run| run.chosen).unwrap_or(settings);
         let mut have = self.study_have(pane);
         // The AI writes once its writer is wired; a headless session has none.
         have.ai &= self.study_mode.writer().is_some();

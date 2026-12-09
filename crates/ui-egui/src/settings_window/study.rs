@@ -13,6 +13,8 @@ use mareader_engine::command::Command;
 
 /// The button that leaves for Space, for screen readers and tests.
 pub const OPEN_VOCABS: &str = "Open Vocabs";
+/// The switch that makes the page menu's Study entry ask which mode.
+pub const ASK_EVERY_TIME: &str = "Ask every time";
 /// Under Reactive: what the judge reads an answer for.
 const ANY_LANGUAGE: &str = "Answers may be in any language: the AI judges meaning, not spelling.";
 /// A count's unit for one, then for more.
@@ -36,6 +38,9 @@ pub fn tab(
         row(ui, "Mode", hint, |ui| {
             choices(ui, &mut m.mode, &Mode::ALL, Mode::label);
         });
+        divider(ui);
+        let hint = "The page menu asks which, instead of turning the one above on";
+        switch_row(ui, ASK_EVERY_TIME, hint, &mut m.ask_mode);
     });
     batches(ui, &mut s.study.mode);
     proactive(ui, &mut s.study.mode, ai && dict);
@@ -109,10 +114,9 @@ fn proactive(ui: &mut Ui, m: &mut StudyModeSettings, both: bool) {
         switch_row(ui, "Shade hard words while reading", hint, &mut m.hints);
         if both {
             divider(ui);
-            let hint = "Auto asks the AI first, else the dictionary";
+            let hint = "Auto asks the AI first, else the dictionary; Ask shows both";
             row(ui, "Cards from", hint, |ui| {
-                let all = [Source::Auto, Source::Ai, Source::Dictionary];
-                choices(ui, &mut m.source, &all, source);
+                choices(ui, &mut m.source, &Source::ALL, Source::label);
             });
         }
     });
@@ -192,13 +196,5 @@ fn unit(unit: Unit) -> &'static str {
     match unit {
         Unit::Words => "Words",
         Unit::Pages => "Pages",
-    }
-}
-
-fn source(source: Source) -> &'static str {
-    match source {
-        Source::Auto => "Auto",
-        Source::Ai => "AI",
-        Source::Dictionary => "Dictionary",
     }
 }

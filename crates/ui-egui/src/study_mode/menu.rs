@@ -14,7 +14,7 @@ use mareader_workspace::PaneId;
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::{Commands, Sent, UiCommand};
 
 /// Why the AI tasks are off while a pane studies, in their heading.
 pub const KEEPS: &str = "Off while studying";
@@ -27,6 +27,8 @@ pub const SETTINGS: &str = "Study settings…";
 pub struct Look {
     /// The mode the switch turns on.
     pub mode: Mode,
+    /// The settings ask which mode each time, instead of turning `mode` on.
+    pub ask: bool,
     pub unit: Unit,
     pub pages: u8,
     /// Each pane's running mode, if any, and what it has.
@@ -43,6 +45,7 @@ impl Look {
         let (ai, dict) = writers(session.settings(), session.dict());
         Self {
             mode: settings.mode,
+            ask: settings.ask_mode,
             unit: settings.unit,
             pages: settings.pages,
             panes: panes.iter().map(pane).collect(),
@@ -56,7 +59,7 @@ impl Look {
 pub struct Section {
     /// The pane studies.
     pub running: bool,
-    /// Study mode starts or restarts: the menu makes way for it.
+    /// Study mode starts or restarts, or asks which: the menu makes way.
     pub started: bool,
 }
 
@@ -69,7 +72,8 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
     };
     let mut started = false;
     shared::menu_section(ui, Some(Icon::Levels), "Study");
-    let missing = check(look.mode, have).err();
+    // Asking answers for the mode, so the switch waits on neither.
+    let missing = check(look.mode, have).err().filter(|_| !look.ask);
     let mut on = running.is_some();
     let can = on || missing.is_none();
     let switch = ui.add_enabled_ui(can, |ui| {
@@ -81,14 +85,20 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
     };
     if switch.changed() {
         started = on;
-        let action = match on {
-            true => Action::Toggle {
-                pane,
-                mode: look.mode,
-            },
-            false => Action::Off(pane),
-        };
-        out.push(Sent::Engine(Command::StudyMode(action)));
+        // Asking keeps the mode for the chooser, which starts it.
+        if on && look.ask {
+            out.push(Sent::Ui(UiCommand::StudyChoose(pane)));
+        } else {
+            let action = match on {
+                true => Action::Toggle {
+                    pane,
+                    mode: look.mode,
+                    source: None,
+                },
+                false => Action::Off(pane),
+            };
+            out.push(Sent::Engine(Command::StudyMode(action)));
+        }
     }
     if let (None, Some(missing)) = (running, missing) {
         unavailable(ui, missing, out);
@@ -101,7 +111,11 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
         if mode != was {
             started = true;
             set(out, "study.mode.mode", &mode);
-            let action = Action::Toggle { pane, mode };
+            let action = Action::Toggle {
+                pane,
+                mode,
+                source: None,
+            };
             out.push(Sent::Engine(Command::StudyMode(action)));
         }
         if mode == Mode::Proactive && look.unit == Unit::Pages {

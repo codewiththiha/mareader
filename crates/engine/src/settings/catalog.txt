@@ -114,6 +114,7 @@ Skills|Built-in skills|Summarize|skill model|
 Skills|Built-in skills|Simplify|skill model|
 Skills|Your skills|Your skills|custom skills prompt add remove|
 Study|Mode|Mode|study reactive proactive|
+Study|Mode|Ask every time|study proactive reactive chooser|
 Study|Reactive|Ask before adding to memorized|study recall|
 Study|Batches|Size by|study batch pages words|
 Study|Batches|Pages per batch||conditional
@@ -123,7 +124,7 @@ Study|Proactive|Time limit on cards|timer|
 Study|Proactive|Seconds per card|timer|conditional
 Study|Proactive|Lock pages outside the batches||
 Study|Proactive|Shade hard words while reading|cefr|
-Study|Proactive|Cards from|study deck source|conditional
+Study|Proactive|Cards from|study deck source dictionary ai ask|conditional
 Study|AI|Cards in|study language|
 Study|AI|Study cards|ai cards model cards per request batch size|
 Study|AI|Study judge|ai recall model|

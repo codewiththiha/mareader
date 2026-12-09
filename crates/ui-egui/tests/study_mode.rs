@@ -11,9 +11,10 @@ use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::DeckState;
 use mareader_library::WordStatus;
-use mareader_study::mode::Missing;
+use mareader_study::mode::{Missing, Mode, Source};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::STACK;
+use mareader_ui_egui::study_mode::choosing;
 use mareader_ui_egui::study_mode::confirm;
 use mareader_ui_egui::study_mode::deck::{KNOWN, START, TURN_OFF};
 use mareader_ui_egui::study_mode::flip_card::TURN_HINT;
@@ -347,6 +348,83 @@ fn study_mode_selection_menu_is_one_row_with_note_as_an_icon() -> Out {
         assert!((note.center().y - r.center().y).abs() < 1.0, "one row");
     }
     assert!(note.left() < copy.left() && copy.left() < read.left());
+    Ok(())
+}
+
+/// A reader whose page menu asks which mode, as the settings can say.
+fn asking(source: Source) -> H {
+    let (words, packs) = shelves();
+    let mut h = levels_reader(words.path(), Some(packs.path()));
+    h.dial(|s| {
+        s.study.mode.ask_mode = true;
+        s.study.mode.source = source;
+    });
+    h.run();
+    h
+}
+
+/// The page menu's Study switch, turned on: the chooser rather than a run.
+fn ask_through_the_menu(h: &mut H) -> Out {
+    page_menu(h)?;
+    h.get_by_label("Study mode").click();
+    h.run();
+    Ok(())
+}
+
+#[test]
+fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
+    let mut h = asking(Source::Auto);
+    let pane = h.state().active_pane();
+    ask_through_the_menu(&mut h)?;
+    assert!(!h.state().session().study_mode().on(pane), "nothing starts");
+    let pick = h.get_by_label(choosing::PROACTIVE).rect();
+    let other = h.get_by_label(choosing::REACTIVE).rect();
+    let side = (pick.center().y - other.center().y).abs() < 1.0;
+    assert!(side, "two buttons side by side");
+    h.get_by_label(choosing::REACTIVE).click();
+    h.run();
+    let run = h.state().session().study_mode().run(pane);
+    assert_eq!(run.map(|r| r.mode), Some(Mode::Reactive), "the pick starts");
+    Ok(())
+}
+
+#[test]
+fn asking_who_writes_starts_the_run_with_the_pick() -> Out {
+    let mut h = asking(Source::Ask);
+    let pane = h.state().active_pane();
+    ask_through_the_menu(&mut h)?;
+    h.get_by_label(choosing::PROACTIVE).click();
+    h.run();
+    assert!(
+        !h.state().session().study_mode().on(pane),
+        "the second card"
+    );
+    h.get_by_label(choosing::DICTIONARY).click();
+    h.run();
+    let run = h.state().session().study_mode().run(pane);
+    assert_eq!(run.map(|r| r.mode), Some(Mode::Proactive));
+    assert_eq!(run.and_then(|r| r.chosen), Some(Source::Dictionary));
+    let kept = h.state().settings().study.mode.source;
+    assert_eq!(kept, Source::Ask, "the setting still asks");
+    Ok(())
+}
+
+#[test]
+fn a_writer_that_is_not_set_up_leads_to_its_tab() -> Out {
+    let mut h = asking(Source::Ask);
+    h.dial(|s| s.ai.presets.clear());
+    h.run();
+    ask_through_the_menu(&mut h)?;
+    h.get_by_label(choosing::PROACTIVE).click();
+    h.run();
+    assert!(
+        h.query_by_label(choosing::SET_UP_AI).is_some(),
+        "no AI, so a link"
+    );
+    h.get_by_label(choosing::SET_UP_AI).click();
+    h.run();
+    let tab = h.state().settings_window().tab();
+    assert_eq!(tab, Tab::Ai, "the link sets the AI up");
     Ok(())
 }
 

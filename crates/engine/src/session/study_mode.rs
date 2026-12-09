@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use mareader_library::{BookId, Library, NewWord, WordId, WordStatus};
-use mareader_study::mode::{Batch, Have, Key, Mode, Pos, Size, check};
+use mareader_study::mode::{Batch, Have, Key, Mode, Pos, Size, Source, check};
 use mareader_workspace::PaneId;
 
 use super::Session;
@@ -51,8 +51,14 @@ impl Session {
         }
     }
 
-    /// Turns `mode` on in `pane`; why not, when it can't run.
-    pub(crate) fn study_mode_on(&mut self, pane: PaneId, wanted: Mode) -> Result<(), String> {
+    /// Turns `mode` on in `pane`, its cards from `source` when the reader
+    /// picked one for this run; why not, when it can't run.
+    pub(crate) fn study_mode_on(
+        &mut self,
+        pane: PaneId,
+        wanted: Mode,
+        source: Option<Source>,
+    ) -> Result<(), String> {
         let Some(place) = self.documents.place(pane) else {
             return Err("Open a book to study it.".to_owned());
         };
@@ -60,7 +66,8 @@ impl Session {
         check(wanted, self.study_have(pane)).map_err(|m| m.reason().to_owned())?;
         let book = self.study_book(pane);
         self.page_ai_stop_follow(pane);
-        let run = Run::new(wanted, book, current);
+        let mut run = Run::new(wanted, book, current);
+        run.chosen = source;
         self.study_recall_close(pane);
         self.study_mode.start(pane, doc, run);
         Ok(())

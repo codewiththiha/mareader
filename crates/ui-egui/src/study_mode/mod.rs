@@ -3,6 +3,7 @@
 //! `pdf_view` stops at each gate; this module draws locked pages and the deck.
 //! [`crate::activity`] shows AI progress when the deck is out of view.
 
+pub mod choosing;
 pub mod confirm;
 pub mod deck;
 pub mod flip_card;
@@ -162,6 +163,8 @@ pub struct StudyModeUi {
     showing: HashSet<PaneId>,
     /// The question a deck asks before it acts, and its pane.
     asking: Option<(PaneId, confirm::Ask)>,
+    /// The chooser the page menu opened while the settings say ask.
+    choosing: Option<choosing::Choosing>,
     /// The focused pane whose deck showed last frame; it takes the keys.
     keyed: Option<PaneId>,
     /// Shots: each pane's shown card turns over once its deck opens.
@@ -180,6 +183,18 @@ pub struct StudyModeUi {
 }
 
 impl StudyModeUi {
+    /// Asks which mode the page menu's Study switch turns on.
+    pub fn choose(&mut self, pane: PaneId) {
+        self.choosing = Some(choosing::Choosing::Mode(pane));
+    }
+
+    /// The chooser, while it is open: drawn each frame until answered.
+    pub fn choosing(&mut self, ctx: &Context, session: &Session, out: &mut Commands) {
+        if let Some(choice) = self.choosing {
+            self.choosing = choosing::show(ctx, choice, session, out);
+        }
+    }
+
     /// Keeps the decks of the panes in `studying` and forgets the rest.
     pub fn begin(&mut self, studying: &[PaneId]) {
         self.cursors.retain(|pane, _| studying.contains(pane));

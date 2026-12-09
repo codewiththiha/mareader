@@ -20,7 +20,7 @@ use std::sync::Arc;
 use mareader_library::Spot;
 use mareader_session::DocId;
 use mareader_settings::{Settings, TaskId};
-use mareader_study::mode::{CardWriter, Judge, Key, Mode};
+use mareader_study::mode::{CardWriter, Judge, Key, Mode, Source};
 use mareader_workspace::PaneId;
 
 pub use backs::{Backs, Shown, Writer};
@@ -41,10 +41,12 @@ pub fn writers(settings: &Settings, dict: &crate::dict::Service) -> (bool, bool)
 /// What the study menu and the deck ask of the app.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    /// Turns `mode` on in `pane`, or off when it is already on there.
+    /// Turns `mode` on in `pane`, or off when it is already on there; the
+    /// cards come from `source` this run when the reader picked one.
     Toggle {
         pane: PaneId,
         mode: Mode,
+        source: Option<Source>,
     },
     Off(PaneId),
     /// Ends the open deck at once: its words are kept and its pages unlock.
