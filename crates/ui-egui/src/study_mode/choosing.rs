@@ -256,7 +256,10 @@ fn pair(room: Rect) -> [Rect; 2] {
     let size = vec2(CHOICE.0, CHOICE.1);
     let across = size.x * 2.0 + GAP;
     let first = Rect::from_min_size(
-        pos2(room.center().x - across / 2.0, room.center().y - size.y / 2.0),
+        pos2(
+            room.center().x - across / 2.0,
+            room.center().y - size.y / 2.0,
+        ),
         size,
     );
     [first, first.translate(vec2(size.x + GAP, 0.0))]
@@ -420,7 +423,10 @@ struct Clock {
 
 /// The two clocks of one card: its entrance, and its hovered board's.
 fn keys(choosing: Choosing) -> (Id, Id) {
-    (Id::new(("study-choose-opened", choosing.pane(), choosing.on_source())), hover_key(choosing))
+    (
+        Id::new(("study-choose-opened", choosing.pane(), choosing.on_source())),
+        hover_key(choosing),
+    )
 }
 
 fn hover_key(choosing: Choosing) -> Id {

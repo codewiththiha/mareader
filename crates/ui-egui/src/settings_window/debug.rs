@@ -168,10 +168,8 @@ fn callout_page(ui: &mut Ui) {
     }
     let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
     stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
-        let trigger = Rect::from_center_size(
-            pos2(tile.left() + 46.0, tile.center().y),
-            vec2(72.0, 26.0),
-        );
+        let trigger =
+            Rect::from_center_size(pos2(tile.left() + 46.0, tile.center().y), vec2(72.0, 26.0));
         trigger_pill(ui, trigger);
         let id = Id::new("debug-callout-preview");
         callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
@@ -183,7 +181,10 @@ fn callout_page(ui: &mut Ui) {
 fn board_rows(ui: &mut Ui, board: &mut Board) {
     slider(ui, "Dot", &mut board.dot, 6.0..=48.0, 1.0, 0, " px");
     slider(ui, "Bead", &mut board.bead, 0.0..=16.0, 0.5, 1, " px");
-    note(ui, "Dot is the circle the card opens from; bead is the point it leaves.");
+    note(
+        ui,
+        "Dot is the circle the card opens from; bead is the point it leaves.",
+    );
 }
 
 /// Where the tab keeps whether the previewed board grows its bead.
@@ -214,20 +215,20 @@ fn exit_span(exit: Exit) -> f32 {
 ///
 /// Pressing it starts the run over; the page asks for frames while it lasts,
 /// and the last frame stays up so the settled shape can be read.
-fn stage(
-    ui: &mut Ui,
-    id: Id,
-    span: f32,
-    draw: impl FnOnce(&mut Ui, Rect, f32),
-) {
+fn stage(ui: &mut Ui, id: Id, span: f32, draw: impl FnOnce(&mut Ui, Rect, f32)) {
     let now = ui.ctx().input(|i| i.time);
     let mut run = ui.ctx().data(|d| d.get_temp::<f64>(id));
-    row(ui, "Preview", "Watch the motion with nothing else on screen.", |ui| {
-        if ui.button("Play").clicked() {
-            run = Some(now);
-            ui.ctx().data_mut(|d| d.insert_temp(id, now));
-        }
-    });
+    row(
+        ui,
+        "Preview",
+        "Watch the motion with nothing else on screen.",
+        |ui| {
+            if ui.button("Play").clicked() {
+                run = Some(now);
+                ui.ctx().data_mut(|d| d.insert_temp(id, now));
+            }
+        },
+    );
     let t = Tokens::get(ui.ctx());
     let size = vec2(ui.available_width().min(380.0), 168.0);
     let (tile, _) = ui.allocate_exact_size(size, Sense::hover());
