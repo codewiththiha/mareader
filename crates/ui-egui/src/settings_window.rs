@@ -315,7 +315,7 @@ impl SettingsWindow {
                     ui.ctx().request_repaint();
                 }
                 if let Tab::Model(base) = tab {
-                    self.tunes(ui, models, base, shown);
+                    self.tunes(ui, models, (base, engine), shown);
                 }
             },
         );
@@ -326,7 +326,7 @@ impl SettingsWindow {
         &mut self,
         ui: &mut Ui,
         models: &[&'static mareader_speech::Model],
-        base: &'static mareader_speech::Model,
+        (base, engine): (&'static mareader_speech::Model, &str),
         shown: Tab,
     ) {
         let tunes: Vec<&'static mareader_speech::Model> = (models.iter())
@@ -343,7 +343,10 @@ impl SettingsWindow {
                 help: &[],
             };
             let fold = crate::fold::head(ui, id, "Fine-tunes", head, false);
-            let rows = tunes.iter().map(|m| (Tab::Model(m), false));
+            // Shut, the fold keeps the tune in use and the one shown.
+            let rows = tunes
+                .iter()
+                .map(|m| (Tab::Model(m), m.id == engine || Tab::Model(m) == shown));
             crate::fold::rows(
                 ui,
                 fold,
