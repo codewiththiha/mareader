@@ -223,6 +223,15 @@ fn kokoro_spelling_folds_ties_into_single_letters() {
 }
 
 #[test]
+fn a_tag_names_its_language_with_the_region_after_it() {
+    assert_eq!(Language::for_tag("tr-TR"), Some(Language::Turkish));
+    assert_eq!(Language::for_tag("tr"), Some(Language::Turkish));
+    assert_eq!(Language::for_tag("pt_BR"), Some(Language::Portuguese));
+    assert_eq!(Language::for_tag("en-US"), None);
+    assert_eq!(Language::for_tag(""), None);
+}
+
+#[test]
 fn turkish_reads_as_espeak_does() {
     assert_eq!(tr("Merhaba, nasılsın?"), "mˈɛrhaba, nasɯɫsˈɯn?");
     assert_eq!(tr("Bugün hava çok güzel."), "buɡˈøn havˈa t^ʃˈɔk ɟyzˈæl.");

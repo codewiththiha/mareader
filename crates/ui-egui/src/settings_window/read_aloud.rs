@@ -75,10 +75,17 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
             s.engine = system.to_owned();
         }
         for model in shelf.catalogue() {
+            // A fine-tune is drawn under the model it was tuned from.
+            if model.tuned_from().is_some() {
+                continue;
+            }
             divider(ui);
-            let runs = runs.iter().any(|(id, _)| *id == model.id);
-            if model_row(ui, s, model, (shelf, runs), out) {
+            let running = runs.iter().any(|(id, _)| *id == model.id);
+            if model_row(ui, s, model, (shelf, running), out) {
                 s.engine = model.id.to_owned();
+            }
+            if let Some(picked) = fine_tunes(ui, model, (shelf, &runs), s, out) {
+                s.engine = picked;
             }
         }
         // One unlisted still shows, so it can be left.
@@ -101,6 +108,38 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
         ui.add_space(8.0);
         ui.label(RichText::new(fault).size(t.text_small).color(t.danger));
     }
+}
+
+/// The models tuned from `base`: folded shut, each a row of its own.
+fn fine_tunes(
+    ui: &mut Ui,
+    base: &'static Model,
+    (shelf, runs): (&Shelf, &[(&'static str, &'static str)]),
+    s: &mut ReadAloudSettings,
+    out: &mut Commands,
+) -> Option<String> {
+    let tunes: Vec<&'static Model> = (shelf.catalogue())
+        .iter()
+        .filter(|m| m.tuned_from() == Some(base.id))
+        .collect();
+    let detail = match tunes.as_slice() {
+        [one] => one.name.to_owned(),
+        many => format!("{} tuned models", many.len()),
+    };
+    let id = Id::new(("fine-tunes", base.id));
+    let fold = fold::head(ui, id, "Fine-tunes", Head::Row { detail: &detail }, false);
+    let mut pick = None;
+    fold::body(ui, id, fold, None, |ui| {
+        divider(ui);
+        for model in tunes {
+            let running = runs.iter().any(|(id, _)| *id == model.id);
+            if model_row(ui, s, model, (shelf, running), out) {
+                pick = Some(model.id.to_owned());
+            }
+        }
+        ui.add_space(4.0);
+    });
+    pick
 }
 
 /// A model: picked once it runs here, else its download; true when picked.

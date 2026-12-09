@@ -37,8 +37,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub use models::{
-    AIDS, Build, Gender, KITTEN, KOKORO, Knob, MODELS, Model, ModelFile, ModelVoice, PHONON, PIPER,
-    PRONUNCIATION,
+    AIDS, Build, CANORA_TR, Gender, KITTEN, KOKORO, Knob, MODELS, Model, ModelFile, ModelVoice,
+    PHONON, PIPER, PRONUNCIATION, TUNED,
 };
 pub use script::{Glyph, Script, Sentence, Spot, Word};
 pub use sentences::{LONGEST, split};
@@ -233,7 +233,7 @@ const SAMPLES: [(&str, &str); 13] = [
 ];
 
 /// The models with an engine, by id.
-const RUNNABLE: [&str; 4] = [KOKORO.id, PIPER.id, KITTEN.id, PHONON.id];
+const RUNNABLE: [&str; 5] = [KOKORO.id, PIPER.id, KITTEN.id, PHONON.id, CANORA_TR.id];
 
 /// The engines to pick from, by id and name: the system's, then models ready.
 pub fn engines(shelf: &Shelf) -> Vec<(&'static str, &'static str)> {

@@ -163,6 +163,14 @@ impl Model {
         self.bytes() + build.bytes()
     }
 
+    /// The model this one is a fine-tune of, if it is one.
+    pub fn tuned_from(&self) -> Option<&'static str> {
+        TUNED
+            .iter()
+            .find(|(tune, _)| *tune == self.id)
+            .map(|(_, base)| *base)
+    }
+
     /// Every address `file` can be fetched from.
     pub fn urls(&self, file: &ModelFile) -> Vec<String> {
         let hosts = file.hosts.unwrap_or(self.hosts);
@@ -197,7 +205,10 @@ pub const RETIRED: &[(&str, &str)] = &[
 ];
 
 /// Every model on offer.
-pub const MODELS: &[Model] = &[KOKORO, PIPER, KITTEN, PHONON];
+pub const MODELS: &[Model] = &[KOKORO, PIPER, KITTEN, PHONON, CANORA_TR];
+
+/// Models that are another model's fine-tune, and whose: `(tune, base)`.
+pub const TUNED: &[(&str, &str)] = &[(CANORA_TR.id, KOKORO.id)];
 
 /// How English words sound, for word cards: the voices' own data, alone.
 pub const PRONUNCIATION: Model = Model {
@@ -405,6 +416,103 @@ const fn voice(
         note: "",
     }
 }
+
+/// EmpirioLabs' Turkish fine-tune of Kokoro, pinned to its release commit.
+const CANORA_TR_HOSTS: &[&str] = &[
+    "https://huggingface.co/empiriolabsai/canora-turkish/resolve/26d21703451b577bd6f63a2e5f6895122dd59263/",
+    "https://hf-mirror.com/empiriolabsai/canora-turkish/resolve/26d21703451b577bd6f63a2e5f6895122dd59263/",
+];
+
+/// Kokoro tuned for Turkish by EmpirioLabs, Apache 2.0, its own weights.
+pub const CANORA_TR: Model = Model {
+    id: "canora-tr",
+    name: "Tuned for Turkish",
+    about: "Kokoro tuned for Turkish by EmpirioLabs.ai, Apache 2.0",
+    license: "Apache 2.0",
+    hosts: CANORA_TR_HOSTS,
+    files: &[ModelFile {
+        path: "config.json",
+        bytes: 2_542,
+        sha256: "e4da95d48ae0f937adeda8dd99a804941913327e6d7607a7a15de11abb69a120",
+        hosts: None,
+        from: None,
+    }],
+    builds: &[
+        Build {
+            id: "full",
+            name: "Full",
+            about: "The weights its makers published, as a PyTorch file",
+            file: canora_file("canora-turkish.pth", 327_231_389, CANORA_TR_FULL, None),
+            extra: None,
+        },
+        Build {
+            id: "half",
+            name: "Half",
+            about: "Half-precision weights: half the download, near the same sound",
+            file: canora_file(
+                "canora-tr-fp16.onnx",
+                163_524_551,
+                CANORA_TR_HALF,
+                Some("onnx/model_fp16.onnx"),
+            ),
+            extra: None,
+        },
+        Build {
+            id: "small",
+            name: "Small",
+            about: "8-bit weights: a small download, a little rougher",
+            file: canora_file(
+                "canora-tr-q8.onnx",
+                114_660_744,
+                CANORA_TR_SMALL,
+                Some("onnx/model_quantized.onnx"),
+            ),
+            extra: None,
+        },
+    ],
+    voices: &[
+        voice(
+            ("elif", "Elif", "tr-TR"),
+            true,
+            "voices/elif.pt",
+            (
+                523_732,
+                "4f5f03ad3d3d9fdf9c9bdc0fbf156bd418bec23311f7106eb8a85146a8d1e0cd",
+            ),
+        ),
+        voice(
+            ("emre", "Emre", "tr-TR"),
+            false,
+            "voices/emre.pt",
+            (
+                523_732,
+                "7753b719f424b4fbdb655e0f1e1879be1e963fe47f08ca7692ba23be86c2ff29",
+            ),
+        ),
+    ],
+    first_voice: "elif",
+    knobs: &[],
+};
+
+/// One file of the Turkish fine-tune, `from` its name there when it differs.
+const fn canora_file(
+    path: &'static str,
+    bytes: u64,
+    sha256: &'static str,
+    from: Option<&'static str>,
+) -> ModelFile {
+    ModelFile {
+        path,
+        bytes,
+        sha256,
+        hosts: None,
+        from,
+    }
+}
+
+const CANORA_TR_FULL: &str = "28a0d1b2b85b26a7645fd63f0edb8c8556f11011095d5e1e633e0dc8d1c39b19";
+const CANORA_TR_HALF: &str = "1a9b7d593749979270081c162cae8befd8fd9d52fe3c9592aaa4ef2ba903239e";
+const CANORA_TR_SMALL: &str = "13f1e6c8515c200e4871eb9f9626e43a5d64d889d1e11f30d041f7fcfb3564d3";
 
 /// pypinyin 0.55.0's readings, pinned to its release commit.
 const PINYIN_HOSTS: &[&str] = &[
@@ -1562,6 +1670,24 @@ mod tests {
                 assert!(urls.iter().all(|u| u.ends_with(name)));
             }
         }
+    }
+
+    #[test]
+    fn the_turkish_fine_tune_is_kokoro_with_a_language_and_weights_of_its_own() {
+        assert_eq!(CANORA_TR.tuned_from(), Some(KOKORO.id));
+        assert_eq!(KOKORO.tuned_from(), None);
+        let languages: Vec<&str> = CANORA_TR.voices.iter().map(|v| v.language).collect();
+        assert_eq!(languages, ["tr-TR", "tr-TR"]);
+        assert_eq!(CANORA_TR.first(), CANORA_TR.voice("elif"));
+        // Our own rules read it, so it brings no English dictionaries.
+        assert_eq!(CANORA_TR.files.len(), 1);
+        assert_eq!(CANORA_TR.bytes(), 2_542 + 523_732);
+        let ids: Vec<&str> = CANORA_TR.builds.iter().map(|b| b.id).collect();
+        assert_eq!(ids, ["full", "half", "small"]);
+        let small = CANORA_TR.build("small").unwrap();
+        assert_eq!(CANORA_TR.bytes_with(small), CANORA_TR.bytes() + 114_660_744);
+        let sizes: Vec<u64> = CANORA_TR.builds.iter().map(Build::bytes).collect();
+        assert!(sizes.windows(2).all(|w| w[0] > w[1]));
     }
 
     #[test]
