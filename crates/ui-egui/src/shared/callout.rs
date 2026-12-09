@@ -385,9 +385,36 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let edge = Stroke::new(1.0, t.line);
     painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
+        // The half that stands off the board casts its shadow there, not on it.
+        let reach = GAP + BEAD + MARGIN;
+        let disc = Rect::from_center_size(at, vec2(radius, radius) * 2.0);
+        let under = painter.with_clip_rect(offside(card.open, card.side, reach));
+        under.add(shadow.as_shape(disc, CornerRadius::same(radius.round() as u8)));
         // Fill over the board's edge, then redraw only the half outside it.
         painter.circle_filled(at, radius, t.paper);
         bump(painter, at, radius, card.side, edge);
+    }
+}
+
+/// The ground off the board's `side`, where its bump's shadow may fall.
+fn offside(open: Rect, side: Side, reach: f32) -> Rect {
+    match side {
+        Side::Below => Rect::from_min_max(
+            pos2(open.left() - reach, open.top() - reach),
+            pos2(open.right() + reach, open.top()),
+        ),
+        Side::Above => Rect::from_min_max(
+            pos2(open.left() - reach, open.bottom()),
+            pos2(open.right() + reach, open.bottom() + reach),
+        ),
+        Side::Right => Rect::from_min_max(
+            pos2(open.left() - reach, open.top() - reach),
+            pos2(open.left(), open.bottom() + reach),
+        ),
+        Side::Left => Rect::from_min_max(
+            pos2(open.right(), open.top() - reach),
+            pos2(open.right() + reach, open.bottom() + reach),
+        ),
     }
 }
 
@@ -498,6 +525,21 @@ mod tests {
         let far = bead(board, trigger(pos2(600.0, 300.0)), Side::Below, BEAD);
         assert!(far.x < board.right() - BEAD, "clear of the corner");
         assert!(far.x > board.center().x, "still toward the trigger");
+    }
+
+    #[test]
+    fn the_bumps_shadow_falls_off_the_board_and_only_there() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let up = offside(board, Side::Below, 40.0);
+        assert_eq!(up.bottom(), board.top());
+        assert_eq!(up.center().x, board.center().x);
+        assert!(up.top() < board.top());
+        let left = offside(board, Side::Right, 40.0);
+        assert_eq!(left.right(), board.left());
+        assert!(left.left() < board.left() && left.top() < board.top());
+        for side in Side::ALL {
+            assert!(!offside(board, side, 40.0).intersects(board.shrink(1.0)));
+        }
     }
 
     #[test]
