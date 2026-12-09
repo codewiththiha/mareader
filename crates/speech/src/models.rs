@@ -223,6 +223,13 @@ pub fn variants(base: &Model) -> Vec<(&'static Model, &'static Build)> {
         .collect()
 }
 
+/// The weights `model`'s page speaks with now: its own, or its picked tune.
+pub fn weights_shown(model: &'static Model, engine: &str) -> &'static Model {
+    (MODELS.iter())
+        .find(|t| t.id == engine && t.tuned_from() == Some(model.id))
+        .unwrap_or(model)
+}
+
 /// How English words sound, for word cards: the voices' own data, alone.
 pub const PRONUNCIATION: Model = Model {
     id: "pronunciation",
@@ -1660,6 +1667,14 @@ mod tests {
                 assert!(urls.iter().all(|u| u.ends_with(name)));
             }
         }
+    }
+
+    #[test]
+    fn a_model_s_page_speaks_with_the_tune_picked_for_it() {
+        assert_eq!(weights_shown(&KOKORO, CANORA_TR.id).id, CANORA_TR.id);
+        assert_eq!(weights_shown(&KOKORO, KOKORO.id).id, KOKORO.id);
+        assert_eq!(weights_shown(&KOKORO, "system").id, KOKORO.id);
+        assert_eq!(weights_shown(&PIPER, CANORA_TR.id).id, PIPER.id);
     }
 
     #[test]

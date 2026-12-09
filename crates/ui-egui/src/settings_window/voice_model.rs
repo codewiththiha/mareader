@@ -412,6 +412,7 @@ pub fn accent(tag: &str) -> &str {
         "pt-BR" => "Brazilian Portuguese",
         "fr-FR" => "French",
         "hi-IN" => "Hindi",
+        "tr-TR" => "Turkish",
         "zh-CN" => "Mandarin Chinese",
         other => other,
     }

@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 pub use models::{
     AIDS, Build, CANORA_TR, Gender, KITTEN, KOKORO, Knob, MODELS, Model, ModelFile, ModelVoice,
-    PHONON, PIPER, PRONUNCIATION, TUNED, variants,
+    PHONON, PIPER, PRONUNCIATION, TUNED, variants, weights_shown,
 };
 pub use script::{Glyph, Script, Sentence, Spot, Word};
 pub use sentences::{LONGEST, split};
@@ -207,7 +207,7 @@ pub fn sample(language: &str) -> &'static str {
 }
 
 const SAMPLE: &str = "This is how your books will sound when read aloud.";
-const SAMPLES: [(&str, &str); 13] = [
+const SAMPLES: [(&str, &str); 14] = [
     ("en", SAMPLE),
     ("de", "So klingen Ihre Bücher, wenn sie vorgelesen werden."),
     ("es", "Así sonarán tus libros cuando se lean en voz alta."),
@@ -229,6 +229,10 @@ const SAMPLES: [(&str, &str); 13] = [
         "É assim que os seus livros vão soar lidos em voz alta.",
     ),
     ("ru", "Так будут звучать ваши книги при чтении вслух."),
+    (
+        "tr",
+        "Kitaplarınız yüksek sesle okunduğunda böyle duyulacak.",
+    ),
     ("zh", "这就是您的书被朗读时的声音。"),
 ];
 
@@ -472,6 +476,8 @@ mod tests {
             "unknown falls back to English"
         );
         assert_eq!(sample(""), SAMPLE);
+        assert_ne!(sample("tr-TR"), sample("en"), "Turkish is read in Turkish");
+        assert!(sample("tr-TR").starts_with("Kitaplarınız"));
     }
 
     #[test]

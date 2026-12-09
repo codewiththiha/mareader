@@ -8,7 +8,10 @@ impl MareaderApp {
         let engine = match self.ui.settings_window.tab() {
             _ if !self.ui.settings_window.is_open() => None,
             Tab::ReadAloud => Some(self.settings().read_aloud.engine.clone()),
-            Tab::Model(m) => Some(m.id.to_owned()),
+            Tab::Model(m) => {
+                let engine = self.settings().read_aloud.engine.clone();
+                Some(mareader_speech::weights_shown(m, &engine).id.to_owned())
+            }
             _ => None,
         };
         if let Some(wait) = self.session.read_aloud_voices_shown(engine.as_deref()) {
