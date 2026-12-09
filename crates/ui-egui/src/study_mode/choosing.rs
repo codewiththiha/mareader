@@ -190,7 +190,7 @@ fn modes(
     let source = session.settings().study.mode.source;
     let boxes = pair(ui.ctx().content_rect());
     let (mut act, mut over) = (None, false);
-    let mut lines = [(PROACTIVE, ""), (REACTIVE, "")];
+    let mut lines = [("", ""), ("", "")];
     for (slot, mode) in [Mode::Proactive, Mode::Reactive].into_iter().enumerate() {
         let tried = check(mode, have);
         let ready = tried.is_ok();
@@ -204,7 +204,7 @@ fn modes(
         }
         lines[slot] = match tried {
             Ok(()) => mode_words(mode),
-            Err(why) => (name(mode), why.reason()),
+            Err(why) => ("", why.reason()),
         };
     }
     board(ui, choosing, &boxes, &lines, clock);
@@ -374,15 +374,15 @@ fn under_pointer(ui: &Ui, boxes: &[Rect; 2]) -> Option<usize> {
     boxes.iter().position(|b| b.contains(at))
 }
 
-/// The board's words for a mode.
+/// The board's words for a mode; the button already says its name.
 fn mode_words(mode: Mode) -> (&'static str, &'static str) {
     match mode {
         Mode::Proactive => (
-            PROACTIVE,
+            "",
             "The batch's words come first: recall each card, then the pages unlock.",
         ),
         Mode::Reactive => (
-            REACTIVE,
+            "",
             "Read on. Words above your level are shaded, and a click asks you to recall one.",
         ),
     }
@@ -398,14 +398,14 @@ fn source_words((ai, dict): (bool, bool)) -> [(&'static str, &'static str); 2] {
     [
         match dict {
             true => (
-                DICTIONARY,
+                "",
                 "Your own packs write the meaning, class and examples, with no network.",
             ),
             false => NO_DICTIONARY,
         },
         match ai {
             true => (
-                AI,
+                "",
                 "The model set up for study cards writes them, in your language.",
             ),
             false => NO_AI,
@@ -484,8 +484,10 @@ mod tests {
         let [dict, ai] = source_words((false, false));
         assert_eq!(dict.0, "No dictionary yet");
         assert_eq!(ai.0, "No AI model yet");
+        // A writer that is there needs no heading: its button says its name.
         let [dict, ai] = source_words((true, true));
-        assert_eq!((dict.0, ai.0), (DICTIONARY, AI));
+        assert_eq!((dict.0, ai.0), ("", ""), "no words twice over");
+        assert!(dict.1.contains("packs") && ai.1.contains("model"));
     }
 
     #[test]

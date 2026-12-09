@@ -361,11 +361,15 @@ fn intro(ctx: &Context) -> IntroSpec {
 }
 
 /// A heading and a line inside a board, as the chooser's boards write them.
+///
+/// An empty heading is left out: a board under a button needs no name twice.
 pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.y = 4.0;
-    let head = egui::RichText::new(heading).font(theme::medium(t.text));
-    ui.label(head.color(t.ink));
+    if !heading.is_empty() {
+        let head = egui::RichText::new(heading).font(theme::medium(t.text));
+        ui.label(head.color(t.ink));
+    }
     let body = egui::RichText::new(body).color(t.muted);
     ui.add(egui::Label::new(body).wrap());
 }
