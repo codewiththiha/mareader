@@ -158,7 +158,7 @@ pub(crate) fn normalise(phonemes: &str, vocab: &HashMap<String, u32>) -> String 
         let ch = match ch {
             'g' => 'ɡ',
             'ɝ' => 'ɚ',
-            'ɬ' => 'l',
+            'ɬ' | 'ɫ' => 'l',
             ch if ch.is_whitespace() => ' ',
             '\u{0361}' => continue,
             ch => ch,
@@ -268,6 +268,6 @@ mod tests {
     #[test]
     fn normalising_maps_lookalikes_and_drops_strangers() {
         let v = vocab("ɡɚl həO");
-        assert_eq!(normalise("  gɝɬ\t\thə͡O ✓ ", &v), "ɡɚl həO");
+        assert_eq!(normalise("  gɝɬ\t\thə͡O ✓ ɫ", &v), "ɡɚl həO l");
     }
 }

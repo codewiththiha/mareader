@@ -25,8 +25,9 @@ const FLOAT16: u64 = 10;
 const EXTERNAL: u64 = 1;
 
 /// Exporters' prefixes on the weights they kept by name, and Kokoro's.
-const ROOTS: [(&str, &str); 3] = [
+const ROOTS: [(&str, &str); 4] = [
     ("kmodel.", ""),
+    ("km.", ""),
     ("encoder.", ""),
     ("decoder.decoder.", "decoder."),
 ];
@@ -630,6 +631,18 @@ mod tests {
         let mut out = q.to_vec();
         dequantise_in_place(name, &mut out, scale, zero, columns)?;
         Ok(out)
+    }
+
+    #[test]
+    fn a_k_model_export_keeps_kokoro_s_names() {
+        // Fine-tunes exported from `KModel` prefix every weight with `km.`.
+        let name = "km.bert.embeddings.word_embeddings.weight";
+        let named = "bert.embeddings.word_embeddings.weight";
+        assert_eq!(own(name).as_deref(), Some(named));
+        let decoder = own("km.decoder.decoder.conv_in.weight");
+        assert_eq!(decoder.as_deref(), Some("decoder.decoder.conv_in.weight"));
+        // A name Kokoro's own has no prefix, and needs none.
+        assert_eq!(own("predictor.lstm.weight"), None);
     }
 
     #[test]
