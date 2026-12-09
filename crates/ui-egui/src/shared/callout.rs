@@ -395,28 +395,33 @@ fn intro(ctx: &Context) -> IntroSpec {
 
 /// A heading and a line inside a board, centred in the room it is given.
 ///
-/// Painted rather than laid out, so the words stand in the middle of a box
-/// the caller sized, and an empty heading is left out: a board under a button
+/// Laid out once to find the block's height, then drawn as labels so a screen
+/// reader hears them. An empty heading is left out: a board under a button
 /// needs no second telling of the button's name.
 pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
     let t = Tokens::get(ui.ctx());
     let room = ui.max_rect();
     let width = room.width().max(40.0);
-    let painter = ui.painter();
     let head_font = theme::medium(t.text);
     let line_font = egui::FontId::proportional(t.text_small);
-    let head = (!heading.is_empty())
-        .then(|| painter.layout(heading.to_owned(), head_font, t.ink, width));
-    let line = painter.layout(body.to_owned(), line_font, t.muted, width);
     let gap = 4.0;
+    let (head, line) = {
+        let painter = ui.painter();
+        let head = (!heading.is_empty())
+            .then(|| painter.layout(heading.to_owned(), head_font.clone(), t.ink, width));
+        let line = painter.layout(body.to_owned(), line_font.clone(), t.muted, width);
+        (head, line)
+    };
     let head_h = head.as_ref().map_or(0.0, |g| g.size().y + gap);
-    let mut y = room.center().y - (head_h + line.size().y) / 2.0;
-    if let Some(head) = head {
-        let h = head.size().y;
-        painter.galley(pos2(room.left(), y), head, t.ink);
-        y += h + gap;
+    let top = ((room.height() - head_h - line.size().y) / 2.0).max(0.0);
+    ui.add_space(top);
+    ui.spacing_mut().item_spacing.y = gap;
+    if !heading.is_empty() {
+        let head = egui::RichText::new(heading).font(head_font).color(t.ink);
+        ui.label(head);
     }
-    painter.galley(pos2(room.left(), y), line, t.muted);
+    let line = egui::RichText::new(body).font(line_font).color(t.muted);
+    ui.add(egui::Label::new(line).wrap());
 }
 
 #[cfg(test)]

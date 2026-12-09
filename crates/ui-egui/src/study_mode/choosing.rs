@@ -29,6 +29,14 @@ pub const DICTIONARY: &str = "The dictionary";
 pub const AI: &str = "The AI";
 pub const BACK: &str = "Back";
 pub const CANCEL: &str = "Cancel";
+/// What a board says about each choice, once the pointer rests on it.
+pub const PROACTIVE_DOES: &str =
+    "The batch's words come first: recall each card, then the pages unlock.";
+pub const REACTIVE_DOES: &str =
+    "Read on. Words above your level are shaded, and a click asks you to recall one.";
+pub const DICTIONARY_DOES: &str =
+    "Your own packs write the meaning, class and examples, with no network.";
+pub const AI_DOES: &str = "The model set up for study cards writes them, in your language.";
 /// What a writer that is not set up turns into.
 pub const GET_DICTIONARY: &str = "Get a dictionary…";
 pub const SET_UP_AI: &str = "Set up AI…";
@@ -404,14 +412,8 @@ fn under_pointer(ui: &Ui, boxes: &[Rect; 2]) -> Option<usize> {
 /// The board's words for a mode; the button already says its name.
 fn mode_words(mode: Mode) -> (&'static str, &'static str) {
     match mode {
-        Mode::Proactive => (
-            "",
-            "The batch's words come first: recall each card, then the pages unlock.",
-        ),
-        Mode::Reactive => (
-            "",
-            "Read on. Words above your level are shaded, and a click asks you to recall one.",
-        ),
+        Mode::Proactive => ("", PROACTIVE_DOES),
+        Mode::Reactive => ("", REACTIVE_DOES),
     }
 }
 
@@ -424,17 +426,11 @@ fn source_words((ai, dict): (bool, bool)) -> [(&'static str, &'static str); 2] {
     const NO_AI: (&str, &str) = ("No AI model yet", "Open the AI tab and pick a study model.");
     [
         match dict {
-            true => (
-                "",
-                "Your own packs write the meaning, class and examples, with no network.",
-            ),
+            true => ("", DICTIONARY_DOES),
             false => NO_DICTIONARY,
         },
         match ai {
-            true => (
-                "",
-                "The model set up for study cards writes them, in your language.",
-            ),
+            true => ("", AI_DOES),
             false => NO_AI,
         },
     ]

@@ -389,6 +389,27 @@ fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
 }
 
 #[test]
+fn resting_on_a_choice_says_what_it_does() -> Out {
+    let mut h = asking(Source::Auto);
+    ask_through_the_menu(&mut h)?;
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
+        "no board until the pointer rests"
+    );
+    h.get_by_label(choosing::PROACTIVE).hover();
+    h.run_steps(40);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
+        "the board says what Proactive does"
+    );
+    assert!(
+        h.query_by_label(choosing::REACTIVE_DOES).is_none(),
+        "only the rested one opens"
+    );
+    Ok(())
+}
+
+#[test]
 fn asking_who_writes_starts_the_run_with_the_pick() -> Out {
     let mut h = asking(Source::Ask);
     let pane = h.state().active_pane();
