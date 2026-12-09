@@ -114,10 +114,12 @@ uses a dictionary pack. With neither, a deck fails and says what it needs; no
 card is made without a meaning.
 
 *Ask every time* (Settings › Study › Mode) keeps the page menu's Study switch
-from turning its mode on: a centred card asks Proactive or Reactive instead
-(`ui-egui/src/study_mode/choosing.rs`). A mode that cannot run is greyed with
-its reason on hover. The switch waits on neither mode while the setting is
-on, so a pane that could only study one way still opens the card.
+from turning its mode on: two floating buttons ask Proactive or Reactive
+instead (`ui-egui/src/study_mode/choosing.rs`). They drift like the satellite
+blocks, and resting on one opens a `shared::callout` board that says what that
+mode does; a mode that cannot run is muted, with its reason on that board. The
+switch waits on neither mode while the setting is on, so a pane that could
+only study one way still asks.
 
 ## What is kept (`crates/library/src/study_words.rs`)
 
