@@ -146,6 +146,10 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
             app.ui.study_mode.choose(pane);
             return Some(Ok(()));
         }
+        ("study_mode", "ask_source") => {
+            app.ui.study_mode.choose_source(pane);
+            return Some(Ok(()));
+        }
         ("study_mode", "proactive") | ("study_mode", "reactive") => {
             let proactive = value == "proactive";
             let mode = if proactive {

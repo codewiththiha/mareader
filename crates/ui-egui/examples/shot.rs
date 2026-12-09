@@ -222,12 +222,7 @@ fn main() -> Result<(), String> {
             "settings" => {
                 // A tab's name, or a downloaded model's id for its own page.
                 let model = mareader_speech::MODELS.iter().find(|m| m.id == v);
-                let tab = match v {
-                    "appearance" => Some(Tab::Appearance),
-                    "read_aloud" => Some(Tab::ReadAloud),
-                    "dictionary" => Some(Tab::Dictionary),
-                    _ => model.map(Tab::Model),
-                };
+                let tab = Tab::parse(v).or(model.map(Tab::Model));
                 let tab = tab.ok_or("settings=a tab name or a model id")?;
                 queued.push(Sent::Engine(Command::OpenSettings(tab)));
             }

@@ -188,6 +188,11 @@ impl StudyModeUi {
         self.choosing = Some(choosing::Choosing::Mode(pane));
     }
 
+    /// Asks who writes the cards, as Proactive's pick under Ask does.
+    pub fn choose_source(&mut self, pane: PaneId) {
+        self.choosing = Some(choosing::Choosing::Source(pane));
+    }
+
     /// The chooser, while it is open: drawn each frame until answered.
     pub fn choosing(&mut self, ctx: &Context, session: &Session, out: &mut Commands) {
         if let Some(choice) = self.choosing {
