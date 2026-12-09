@@ -9,11 +9,9 @@
 //! mode chooser's buttons today, and any menu or surface that wants a
 //! background of its own.
 
-use std::f32::consts::{FRAC_PI_2, PI};
-
 use egui::{
-    Align, Context, CornerRadius, FontId, Id, Layout, Painter, Pos2, Rect, Response, Sense, Shape,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Context, CornerRadius, FontId, Id, Layout, Painter, Pos2, Rect, Response, Sense, Ui,
+    UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, intro_frame};
 
@@ -512,12 +510,10 @@ struct Card {
     bead: Option<(Pos2, f32)>,
 }
 
-/// The card's edge: a card's line, a shade darker so its bump is drawn.
-fn rim(t: &Tokens) -> Stroke {
-    Stroke::new(1.0, t.line.lerp_to_gamma(t.ink, 0.45))
-}
-
-/// The card's shadow, fill, edge, and the bead standing on it.
+/// The card's shadow and fill, and the bead standing on it.
+///
+/// No outline anywhere: the board and its bump are one piece of paper, so the
+/// edge is where the fill stops, not a line drawn round it.
 fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     let round = CornerRadius::same(card.round);
     let fade = card.fade.clamp(0.0, 1.0);
@@ -525,17 +521,14 @@ fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     shadow.color = shadow.color.gamma_multiply(fade);
     painter.add(shadow.as_shape(card.open, round));
     painter.rect_filled(card.open, round, t.paper.gamma_multiply(fade));
-    let edge = Stroke::new(1.0, rim(t).color.gamma_multiply(fade));
-    painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
     if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
         // The half that stands off the board casts its shadow there, not on it.
         let reach = GAP + BEAD + MARGIN;
         let disc = Rect::from_center_size(at, vec2(radius, radius) * 2.0);
         let under = painter.with_clip_rect(offside(card.open, card.side, reach));
         under.add(shadow.as_shape(disc, CornerRadius::same(radius.round() as u8)));
-        // Fill over the board's edge, then redraw only the half outside it.
+        // One circle: the half inside the board is the same paper.
         painter.circle_filled(at, radius, t.paper.gamma_multiply(fade));
-        bump(painter, at, radius, card.side, edge);
     }
 }
 
@@ -559,25 +552,6 @@ fn offside(open: Rect, side: Side, reach: f32) -> Rect {
             pos2(open.right() + reach, open.bottom() + reach),
         ),
     }
-}
-
-/// The half of the bump's circle that stands off its board, drawn as an arc.
-fn bump(painter: &Painter, at: Pos2, radius: f32, side: Side, stroke: Stroke) {
-    let turn = match side {
-        Side::Below => -FRAC_PI_2,
-        Side::Above => FRAC_PI_2,
-        Side::Right => PI,
-        Side::Left => 0.0,
-    };
-    let steps = 16;
-    let arc: Vec<Pos2> = (0..=steps)
-        .map(|i| {
-            let k = i as f32 / steps as f32;
-            let angle = turn - FRAC_PI_2 + PI * k;
-            at + vec2(angle.cos(), angle.sin()) * radius
-        })
-        .collect();
-    painter.add(Shape::line(arc, stroke));
 }
 
 /// The board's entrance: a debug build's tuning, else the shipped one.
