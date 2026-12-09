@@ -50,6 +50,7 @@ fn main() -> Result<(), String> {
     let mut right = None;
     let mut wait = 0;
     let mut wait_after_clicks = 0;
+    let mut wait_per_click = 8;
     let mut wait_for_opening = true;
     let mut pause_read_aloud = false;
     let mut read_at = None;
@@ -216,12 +217,15 @@ fn main() -> Result<(), String> {
             },
             // Settings, open on a tab: `settings=read_aloud`.
             "settings" => {
+                // A tab's name, or a downloaded model's id for its own page.
+                let model = mareader_speech::MODELS.iter().find(|m| m.id == v);
                 let tab = match v {
-                    "appearance" => Tab::Appearance,
-                    "read_aloud" => Tab::ReadAloud,
-                    "dictionary" => Tab::Dictionary,
-                    _ => return Err("settings=appearance|read_aloud|dictionary".into()),
+                    "appearance" => Some(Tab::Appearance),
+                    "read_aloud" => Some(Tab::ReadAloud),
+                    "dictionary" => Some(Tab::Dictionary),
+                    _ => model.map(Tab::Model),
                 };
+                let tab = tab.ok_or("settings=a tab name or a model id")?;
                 queued.push(Sent::Engine(Command::OpenSettings(tab)));
             }
             // The find bar, once open: `find=true`.
@@ -298,6 +302,8 @@ fn main() -> Result<(), String> {
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => presses.push((false, v.replace('_', " "))),
+            // Frames to let each click settle: `click_wait=30`.
+            "click_wait" => wait_per_click = v.parse().map_err(|_| "click_wait=frames")?,
             "seed_space_after_open" => seed_space_after_open = v == "true",
             "seed_space_masonry" => seed_space_masonry = v == "true",
             "recent_sessions_demo" => seed_recent_sessions = v == "true",
@@ -689,7 +695,7 @@ fn main() -> Result<(), String> {
             harness.run_steps(30);
         } else {
             node.click();
-            harness.run_steps(8);
+            harness.run_steps(wait_per_click);
         }
     }
     harness.run_steps(wait_after_clicks);
