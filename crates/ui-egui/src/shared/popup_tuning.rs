@@ -17,12 +17,19 @@ pub enum Group {
     Context,
     /// Every other popup: pickers, popovers, library menus.
     Other,
+    /// Callout boards: the hover board under a floating button.
+    Callout,
 }
 
 impl Group {
     /// Every family, in the order the tab shows them.
     #[cfg(debug_assertions)]
-    pub const ALL: [Group; 3] = [Group::TitleBar, Group::Context, Group::Other];
+    pub const ALL: [Group; 4] = [
+        Group::TitleBar,
+        Group::Context,
+        Group::Other,
+        Group::Callout,
+    ];
 
     /// The tab's heading for this family.
     #[cfg(debug_assertions)]
@@ -31,6 +38,7 @@ impl Group {
             Group::TitleBar => "Title-bar menus",
             Group::Context => "Context menus",
             Group::Other => "Other popups",
+            Group::Callout => "Callout boards",
         }
     }
 
@@ -40,6 +48,7 @@ impl Group {
             Group::TitleBar => Id::new("popup-tuning-title-bar"),
             Group::Context => Id::new("popup-tuning-context"),
             Group::Other => Id::new("popup-tuning-other"),
+            Group::Callout => Id::new("popup-tuning-callout"),
         }
     }
 
@@ -76,6 +85,7 @@ impl Group {
                 fade_lead: 1.65,
                 arrival: Arrival::Scale,
             },
+            Group::Callout => crate::shared::callout::INTRO,
         }
     }
 
@@ -94,6 +104,7 @@ impl Group {
                 duration: 0.280,
                 ease: Ease::Out,
             }),
+            Group::Callout => crate::shared::callout::EXIT,
         }
     }
 }
@@ -186,6 +197,72 @@ pub fn exit(ctx: &Context, group: Group, default: Exit) -> Exit {
     default
 }
 
+/// The callout's own dials, beside its entrance.
+#[cfg(debug_assertions)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Board {
+    /// The circle the card opens from.
+    pub dot: f32,
+    /// The bead's radius at rest.
+    pub bead: f32,
+}
+
+#[cfg(debug_assertions)]
+impl Default for Board {
+    fn default() -> Self {
+        Self {
+            dot: crate::shared::callout::DOT,
+            bead: crate::shared::callout::BEAD,
+        }
+    }
+}
+
+/// Where the board's own dials live.
+#[cfg(debug_assertions)]
+fn board_key() -> Id {
+    Id::new("popup-tuning-callout-sizes")
+}
+
+/// The board's live dials, once the tab has touched them.
+#[cfg(debug_assertions)]
+pub fn board(ctx: &Context) -> Board {
+    ctx.data(|d| d.get_temp(board_key())).unwrap_or_default()
+}
+
+/// Stores the board's dials.
+#[cfg(debug_assertions)]
+pub fn set_board(ctx: &Context, board: Board) {
+    ctx.data_mut(|d| d.insert_temp(board_key(), board));
+}
+
+/// Drops the board's dials, back to the shipped sizes.
+#[cfg(debug_assertions)]
+pub fn clear_board(ctx: &Context) {
+    ctx.data_mut(|d| d.remove_temp::<Board>(board_key()));
+}
+
+/// The circle a card opens from: a debug build's dial, else the shipped size.
+pub fn dot(ctx: &Context) -> f32 {
+    #[cfg(debug_assertions)]
+    if unlocked() {
+        return board(ctx).dot;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    crate::shared::callout::DOT
+}
+
+/// The bead's radius: a debug build's dial, else the shipped one.
+pub fn bead(ctx: &Context) -> f32 {
+    #[cfg(debug_assertions)]
+    if unlocked() {
+        return board(ctx).bead;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    crate::shared::callout::BEAD
+}
+
 /// A family's values as Rust preset code, to paste back into a preset.
 #[cfg(debug_assertions)]
 pub fn export(group: Group, t: Tuning) -> String {
@@ -259,12 +336,13 @@ mod tests {
     }
 
     #[test]
-    fn the_three_families_are_distinct() {
-        assert_eq!(Group::ALL.len(), 3, "title-bar, context, other");
+    fn every_family_has_its_own_name() {
+        assert_eq!(Group::ALL.len(), 4, "title-bar, context, other, callout");
         let labels: Vec<_> = Group::ALL.iter().map(|g| g.label()).collect();
         assert_eq!(labels[0], "Title-bar menus");
         assert_eq!(labels[1], "Context menus");
         assert_eq!(labels[2], "Other popups");
+        assert_eq!(labels[3], "Callout boards");
     }
 
     #[test]

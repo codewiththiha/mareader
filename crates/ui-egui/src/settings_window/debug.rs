@@ -1,17 +1,22 @@
-//! The Debug tab: live popup-animation tuning, one section per menu family.
+//! The Debug tab: live popup-animation tuning, on two pages of its own.
 //!
 //! Debug builds only, unlocked by `--debug-animation`. Edits drive the real
-//! menus at once; copy a family's values to paste them back into a preset.
+//! menus at once; a page's Play button runs its motion with no page on screen,
+//! and copy a family's values to paste them back into a preset.
 
 use crate::shared::drag_gate::DragGate;
-use egui::{Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2};
-use mareader_choreo::{Arrival, Ease, Exit, Fade, Reverse};
+use egui::{
+    Align2, CornerRadius, Id, Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2,
+};
+use mareader_choreo::{Arrival, Ease, Exit, Fade, IntroSpec, Reverse, intro_frame};
 
+use crate::shared::callout;
+use crate::shared::choreo;
 use crate::shared::combo;
-use crate::shared::popup_tuning::{self, Group, Tuning};
-use crate::theme::Tokens;
+use crate::shared::popup_tuning::{self, Board, Group, Tuning};
+use crate::theme::{self, Tokens};
 
-use super::shared::{divider, group, note, row, section};
+use super::shared::{divider, group, note, row, section, switch_row};
 
 /// The curve kinds the dropdown offers; Custom is the hand-shaped one.
 const KINDS: [(&str, Ease); 12] = [
@@ -37,12 +42,70 @@ const KINDS: [(&str, Ease); 12] = [
     ),
 ];
 
-/// The whole tab: a tuning section for each menu family.
+/// The menus this page tunes: every family that is a menu.
+const MENUS: [Group; 3] = [Group::TitleBar, Group::Context, Group::Other];
+
+/// The two pages of the Debug tab: the menus as they were, and the callout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    /// Title-bar, context and other popups, a section each.
+    Menus,
+    /// The callout board: its entrance, its exit, and its own two dials.
+    Callout,
+}
+
+impl Page {
+    const ALL: [Page; 2] = [Page::Menus, Page::Callout];
+
+    fn label(self) -> &'static str {
+        match self {
+            Page::Menus => "Menus",
+            Page::Callout => "Callout boards",
+        }
+    }
+}
+
+/// Where the tab keeps the page it is on.
+fn page_key() -> Id {
+    Id::new("debug-page")
+}
+
+/// The whole tab: the page's own selector, then that page.
 pub(super) fn tab(ui: &mut Ui) {
-    let intro = "Live tuning for the real menus, with no menu preview. Changes \
-        apply at once; copy a family's values to hardcode them into a preset.";
+    let intro = "Live tuning for the real surfaces, with no surface on screen: \
+        press Play to watch a page's motion, then copy its values into a preset.";
     note(ui, intro);
-    for family in Group::ALL {
+    page_selector(ui);
+    match page(ui.ctx()) {
+        Page::Menus => menus(ui),
+        Page::Callout => callout_page(ui),
+    }
+}
+
+/// A row of pages; the choice is kept for the session.
+fn page_selector(ui: &mut Ui) {
+    let mut picked = page(ui.ctx());
+    row(ui, "Page", "Which animations this page tunes.", |ui| {
+        for each in Page::ALL {
+            if ui.selectable_label(picked == each, each.label()).clicked() {
+                picked = each;
+            }
+        }
+    });
+    if picked != page(ui.ctx()) {
+        ui.ctx().data_mut(|d| d.insert_temp(page_key(), picked));
+    }
+}
+
+/// The page the tab is on, Menus until one is picked.
+fn page(ctx: &egui::Context) -> Page {
+    ctx.data(|d| d.get_temp::<Page>(page_key()))
+        .unwrap_or(Page::Menus)
+}
+
+/// Every menu family, a section each: its knobs, then its motion.
+fn menus(ui: &mut Ui) {
+    for family in MENUS {
         section(ui, family.label());
         ui.push_id(family.label(), |ui| family_controls(ui, family));
     }
@@ -61,7 +124,162 @@ fn family_controls(ui: &mut Ui, family: Group) {
     if tuning != baseline {
         popup_tuning::set(ui.ctx(), family, tuning);
     }
+    let span = tuning.intro.total_span(1) + exit_span(tuning.exit);
+    stage(ui, play_key(family.label()), span, |ui, tile, elapsed| {
+        menu_card(ui, tile, elapsed, tuning.intro);
+    });
     export_row(ui, family, tuning);
+}
+
+/// The callout's own page: its entrance, its exit, its dot and bead, a play.
+fn callout_page(ui: &mut Ui) {
+    let before = popup_tuning::get(ui.ctx(), Group::Callout);
+    let baseline = before.unwrap_or_else(|| Tuning::preset(Group::Callout));
+    let mut tuning = baseline;
+    let board_before = popup_tuning::board(ui.ctx());
+    let mut board = board_before;
+    let mut indicator = indicator_on(ui.ctx());
+    section(ui, Group::Callout.label());
+    ui.push_id("callout-tuning", |ui| {
+        group(ui, |ui| {
+            intro_rows(ui, &mut tuning);
+            divider(ui);
+            exit_rows(ui, &mut tuning);
+            divider(ui);
+            board_rows(ui, &mut board);
+            divider(ui);
+            switch_row(
+                ui,
+                "Indicator",
+                "The bead that points at the button; off leaves the bare card.",
+                &mut indicator,
+            );
+        });
+    });
+    if tuning != baseline {
+        popup_tuning::set(ui.ctx(), Group::Callout, tuning);
+    }
+    if board != board_before {
+        popup_tuning::set_board(ui.ctx(), board);
+    }
+    if indicator != indicator_on(ui.ctx()) {
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(indicator_key(), indicator));
+    }
+    let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
+    stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
+        let trigger = Rect::from_center_size(
+            pos2(tile.left() + 46.0, tile.center().y),
+            vec2(72.0, 26.0),
+        );
+        trigger_pill(ui, trigger);
+        let id = Id::new("debug-callout-preview");
+        callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
+    });
+    export_row(ui, Group::Callout, tuning);
+}
+
+/// The board's two dials: the circle it opens from and the bead's size.
+fn board_rows(ui: &mut Ui, board: &mut Board) {
+    slider(ui, "Dot", &mut board.dot, 6.0..=48.0, 1.0, 0, " px");
+    slider(ui, "Bead", &mut board.bead, 0.0..=16.0, 0.5, 1, " px");
+    note(ui, "Dot is the circle the card opens from; bead is the point it leaves.");
+}
+
+/// Where the tab keeps whether the previewed board grows its bead.
+fn indicator_key() -> Id {
+    Id::new("debug-callout-indicator")
+}
+
+/// Whether the previewed board grows its bead, yes until switched off.
+fn indicator_on(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<bool>(indicator_key()))
+        .unwrap_or(true)
+}
+
+/// Where a page keeps when its play started.
+fn play_key(page: &str) -> Id {
+    Id::new(("debug-play", page))
+}
+
+/// How long an exit takes; instant and reverse are known only at a run.
+fn exit_span(exit: Exit) -> f32 {
+    match exit {
+        Exit::Fade(fade) => fade.duration,
+        Exit::Reverse(_) | Exit::Instant => 0.0,
+    }
+}
+
+/// A Play button and the tile its motion plays in.
+///
+/// Pressing it starts the run over; the page asks for frames while it lasts,
+/// and the last frame stays up so the settled shape can be read.
+fn stage(
+    ui: &mut Ui,
+    id: Id,
+    span: f32,
+    draw: impl FnOnce(&mut Ui, Rect, f32),
+) {
+    let now = ui.ctx().input(|i| i.time);
+    let mut run = ui.ctx().data(|d| d.get_temp::<f64>(id));
+    row(ui, "Preview", "Watch the motion with nothing else on screen.", |ui| {
+        if ui.button("Play").clicked() {
+            run = Some(now);
+            ui.ctx().data_mut(|d| d.insert_temp(id, now));
+        }
+    });
+    let t = Tokens::get(ui.ctx());
+    let size = vec2(ui.available_width().min(380.0), 168.0);
+    let (tile, _) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect_filled(tile, t.radius, t.surface);
+    ui.painter()
+        .rect_stroke(tile, t.radius, Stroke::new(1.0, t.line), StrokeKind::Inside);
+    let Some(started) = run else {
+        let hint = Align2::CENTER_CENTER;
+        let font = theme::medium(t.text_small);
+        ui.painter()
+            .text(tile.center(), hint, "Press Play", font, t.muted);
+        return;
+    };
+    let elapsed = ((now - started).max(0.0) as f32).min(span);
+    if elapsed < span {
+        ui.ctx().request_repaint();
+    }
+    draw(ui, tile, elapsed);
+}
+
+/// A popup card playing `spec` in the middle of `tile`.
+///
+/// Bloom scales the card; Box opens it from its middle, as the callout does.
+fn menu_card(ui: &mut Ui, tile: Rect, elapsed: f32, spec: IntroSpec) {
+    let t = Tokens::get(ui.ctx());
+    let (frame, _) = intro_frame(elapsed, 0, spec);
+    let card = Rect::from_center_size(tile.center(), tile.size() * vec2(0.46, 0.52));
+    let (open, round) = match spec.arrival {
+        Arrival::Scale => (choreo::pose_rect(card, frame), t.radius_lg),
+        Arrival::Expand => {
+            let open = callout::opening(card, card.center(), 0.0, frame.sweep);
+            let round = callout::rounding(open, 0.0, frame.sweep);
+            (open, round as f32)
+        }
+    };
+    let round = CornerRadius::same(round.clamp(0.0, 255.0) as u8);
+    let shadow = ui.ctx().global_style().visuals.window_shadow;
+    let mut painter = ui.painter().clone();
+    painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
+    painter.add(shadow.as_shape(open, round));
+    painter.rect_filled(open, round, t.card);
+    painter.rect_stroke(open, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
+}
+
+/// The little button a previewed board points away from.
+fn trigger_pill(ui: &Ui, at: Rect) {
+    let t = Tokens::get(ui.ctx());
+    let painter = ui.painter();
+    painter.rect_filled(at, t.radius, t.card);
+    painter.rect_stroke(at, t.radius, Stroke::new(1.0, t.line), StrokeKind::Inside);
+    let font = theme::medium(t.text_small);
+    painter.text(at.center(), Align2::CENTER_CENTER, "Button", font, t.ink);
 }
 
 /// The entrance knobs: timing, shape, and the curve every channel inherits.

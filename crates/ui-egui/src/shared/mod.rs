@@ -2,6 +2,7 @@
 
 pub mod backdrop;
 pub mod buttons;
+pub mod callout;
 pub mod cascade;
 pub mod checkbox;
 pub mod choreo;

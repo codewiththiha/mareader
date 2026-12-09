@@ -1,0 +1,439 @@
+//! Callouts: one board that opens from a dot into a card and grows a bead.
+//!
+//! The board points at its trigger: the dot starts where the bead will stand,
+//! the card opens away from the trigger with its words already inside, and
+//! once it has landed the bead grows in place of an arrow. The bead is
+//! optional, so the same board can be a plain floating card.
+//!
+//! Shared by everything that answers "and what does this do?": the study
+//! mode chooser's buttons today, and any menu or surface that wants a
+//! background of its own.
+
+use egui::{
+    Align, Context, CornerRadius, Id, Layout, Painter, Pos2, Rect, Response, Stroke, StrokeKind,
+    Ui, UiBuilder, Vec2, pos2, vec2,
+};
+use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, intro_frame};
+
+use super::motion;
+use super::popup_tuning;
+use crate::theme::{self, Tokens};
+use crate::z_order::{self, Tier};
+
+/// Points between the trigger and the board.
+pub const GAP: f32 = 10.0;
+/// Room kept between the board and the window's edge.
+pub const MARGIN: f32 = 12.0;
+/// The circle the board opens from.
+pub const DOT: f32 = 24.0;
+/// The bead's radius at rest.
+pub const BEAD: f32 = 5.0;
+/// How long the bead takes to grow, once the card has landed.
+pub const BEAD_TIME: f32 = 0.18;
+/// The card's own corners, at most.
+const RADIUS: f32 = 12.0;
+/// The words' room inside the card.
+const PAD: f32 = 14.0;
+
+/// The board's entrance: the dot opens out into the card.
+pub const INTRO: IntroSpec = IntroSpec {
+    duration: 0.30,
+    stagger: 0.0,
+    distance: 0.0,
+    from_scale: 1.0,
+    ease: Ease::OutPower(2.4),
+    curves: Curves::INHERIT,
+    fade_lead: 1.0,
+    arrival: Arrival::Expand,
+};
+
+/// The board's exit: a short fade where it stands.
+pub const EXIT: Exit = Exit::Fade(Fade {
+    duration: 0.16,
+    ease: Ease::Out,
+});
+
+/// Which side of its trigger a board opens on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Below,
+    Above,
+    Right,
+    Left,
+}
+
+impl Side {
+    /// Whether the board stands above or below its trigger.
+    pub fn stacked(self) -> bool {
+        matches!(self, Self::Below | Self::Above)
+    }
+
+    /// Every side, in the order the room is tried.
+    pub const ALL: [Self; 4] = [Self::Below, Self::Above, Self::Right, Self::Left];
+}
+
+/// How far a board has opened, and how far its bead has grown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Growth {
+    /// The card's box: 0 is the dot, 1 the whole board.
+    pub open: f32,
+    /// The bead's radius, as a share of [`BEAD`].
+    pub bead: f32,
+    /// How solid the board is.
+    pub opacity: f32,
+}
+
+impl Growth {
+    /// Nothing moving any more: the board as it rests.
+    pub const SETTLED: Self = Self {
+        open: 1.0,
+        bead: 1.0,
+        opacity: 1.0,
+    };
+}
+
+/// The board's growth `elapsed` seconds into its entrance.
+pub fn growth(elapsed: f32, intro: IntroSpec) -> Growth {
+    let (frame, _) = intro_frame(elapsed, 0, intro);
+    let landed = elapsed - intro.total_span(1);
+    let bead = (landed / BEAD_TIME).clamp(0.0, 1.0);
+    Growth {
+        open: frame.sweep.clamp(0.0, 1.0),
+        bead: motion::smoothstep(bead),
+        opacity: frame.opacity.clamp(0.0, 1.0),
+    }
+}
+
+/// The side of `anchor` a `size` board fits on, inside `room`.
+pub fn side(room: Rect, anchor: Rect, size: Vec2) -> Side {
+    let room = room.shrink(MARGIN);
+    let fit = |room: f32, need: f32| room >= need + GAP;
+    let (below, above) = (room.bottom() - anchor.bottom(), anchor.top() - room.top());
+    let (right, left) = (room.right() - anchor.right(), anchor.left() - room.left());
+    if fit(below, size.y) {
+        return Side::Below;
+    }
+    if fit(above, size.y) {
+        return Side::Above;
+    }
+    if fit(right, size.x) {
+        return Side::Right;
+    }
+    if fit(left, size.x) {
+        return Side::Left;
+    }
+    // Nowhere holds it whole: the roomiest side, so most of it shows.
+    let across = below.max(above);
+    let down = right.max(left);
+    match across >= down {
+        true if below >= above => Side::Below,
+        true => Side::Above,
+        false if right >= left => Side::Right,
+        false => Side::Left,
+    }
+}
+
+/// Where a `size` board stands against `anchor`, kept inside `room`.
+pub fn place(room: Rect, anchor: Rect, size: Vec2) -> (Side, Rect) {
+    let side = side(room, anchor, size);
+    let room = room.shrink(MARGIN);
+    let across = anchor.center().x - size.x / 2.0;
+    let down = anchor.center().y - size.y / 2.0;
+    let keep = |at: f32, lo: f32, hi: f32| at.max(lo).min(hi.max(lo));
+    let left = keep(across, room.left(), room.right() - size.x);
+    let top = keep(down, room.top(), room.bottom() - size.y);
+    let min = match side {
+        Side::Below => pos2(left, anchor.bottom() + GAP),
+        Side::Above => pos2(left, anchor.top() - GAP - size.y),
+        Side::Right => pos2(anchor.right() + GAP, top),
+        Side::Left => pos2(anchor.left() - GAP - size.x, top),
+    };
+    (side, Rect::from_min_size(min, size))
+}
+
+/// The bead's centre: on the board's edge that faces `anchor`.
+///
+/// Its slip along the edge follows the trigger, kept clear of the corners so
+/// a board that had to slide along the window's edge still points home.
+pub fn bead(board: Rect, anchor: Rect, side: Side, radius: f32) -> Pos2 {
+    let slip = radius + RADIUS * 0.6;
+    let mid = |from: f32, to: f32, at: f32| at.clamp(from + slip, (to - slip).max(from + slip));
+    match side {
+        Side::Below => {
+            let x = mid(board.left(), board.right(), anchor.center().x);
+            pos2(x, board.top() - radius)
+        }
+        Side::Above => {
+            let x = mid(board.left(), board.right(), anchor.center().x);
+            pos2(x, board.bottom() + radius)
+        }
+        Side::Right => {
+            let y = mid(board.top(), board.bottom(), anchor.center().y);
+            pos2(board.left() - radius, y)
+        }
+        Side::Left => {
+            let y = mid(board.top(), board.bottom(), anchor.center().y);
+            pos2(board.right() + radius, y)
+        }
+    }
+}
+
+/// The board's box at `k`: a `dot` at `at`, opening out to the whole card.
+pub fn opening(full: Rect, at: Pos2, dot: f32, k: f32) -> Rect {
+    let k = k.clamp(0.0, 1.0);
+    let size = vec2(dot, dot) + (full.size() - vec2(dot, dot)) * k;
+    Rect::from_center_size(at + (full.center() - at) * k, size)
+}
+
+/// The opening box's corners: a `dot`'s circle, easing into the card's.
+pub fn rounding(open: Rect, dot: f32, k: f32) -> u8 {
+    let half = open.width().min(open.height()) / 2.0;
+    let radius = dot / 2.0 + (RADIUS - dot / 2.0) * k.clamp(0.0, 1.0);
+    radius.min(half).max(0.0).round() as u8
+}
+
+/// The board's own sizes: the dot it opens from and its bead at rest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizes {
+    pub dot: f32,
+    pub bead: f32,
+}
+
+impl Sizes {
+    /// The shipped sizes, or a debug build's tuning of them.
+    pub fn get(ctx: &Context) -> Self {
+        Self {
+            dot: popup_tuning::dot(ctx),
+            bead: popup_tuning::bead(ctx),
+        }
+    }
+}
+
+/// A board that points at its trigger.
+pub struct Callout {
+    id: Id,
+    anchor: Rect,
+    room: Rect,
+    size: Vec2,
+    opened: f64,
+    indicator: bool,
+    always: bool,
+    tier: Tier,
+}
+
+impl Callout {
+    /// A board pointing at `anchor`, kept inside `room`.
+    pub fn new(id: impl Into<Id>, anchor: Rect, room: Rect) -> Self {
+        Self {
+            id: id.into(),
+            anchor,
+            room,
+            size: vec2(280.0, 92.0),
+            opened: 0.0,
+            indicator: true,
+            always: false,
+            tier: Tier::Tooltip,
+        }
+    }
+
+    pub fn size(mut self, size: Vec2) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// When the board opened: the clock its entrance runs on.
+    pub fn opened(mut self, at: f64) -> Self {
+        self.opened = at;
+        self
+    }
+
+    /// Whether it grows the bead that stands in for an arrow.
+    pub fn indicator(mut self, on: bool) -> Self {
+        self.indicator = on;
+        self
+    }
+
+    /// Whether it plays where the reader has asked for less motion: the
+    /// settings' Play button, which exists to show the motion off.
+    pub fn always(mut self, on: bool) -> Self {
+        self.always = on;
+        self
+    }
+
+    pub fn tier(mut self, tier: Tier) -> Self {
+        self.tier = tier;
+        self
+    }
+
+    /// Draws it; `add` lays its words out at their resting size.
+    pub fn show(self, ctx: &Context, add: impl FnOnce(&mut Ui)) -> Response {
+        let (side, board) = place(self.room, self.anchor, self.size);
+        let at = bead(board, self.anchor, side, Sizes::get(ctx).bead);
+        self.draw(ctx, board, at, add)
+    }
+
+    /// Draws the board as `board`, opening from `at`.
+    fn draw(self, ctx: &Context, board: Rect, at: Pos2, add: impl FnOnce(&mut Ui)) -> Response {
+        let t = Tokens::get(ctx);
+        let now = ctx.input(|i| i.time);
+        let sizes = Sizes::get(ctx);
+        let moving = self.always || motion::enabled(ctx);
+        let grow = match moving {
+            true => growth((now - self.opened).max(0.0) as f32, intro(ctx)),
+            false => Growth::SETTLED,
+        };
+        if grow != Growth::SETTLED {
+            ctx.request_repaint();
+        }
+        let open = opening(board, at, sizes.dot, grow.open);
+        let card = Card {
+            open,
+            round: rounding(open, sizes.dot, grow.open),
+            bead: self.indicator.then_some((at, sizes.bead * grow.bead)),
+            opacity: grow.opacity,
+        };
+        let shown = z_order::area(ctx, self.tier, self.id)
+            .fixed_pos(board.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                ui.set_min_size(board.size());
+                let reach = self.room.expand(GAP + BEAD + MARGIN);
+                paint(&ui.painter().with_clip_rect(reach), &t, card);
+                let inner = UiBuilder::new()
+                    .max_rect(board.shrink(PAD))
+                    .layout(Layout::top_down(Align::Min));
+                // Words keep their place inside the card; the card reveals them.
+                let clip = open.intersect(ui.clip_rect());
+                ui.scope_builder(inner, |ui| {
+                    ui.set_clip_rect(clip);
+                    add(ui);
+                });
+            });
+        shown.response
+    }
+}
+
+/// Plays the board once inside `tile`, from `trigger` at its left edge.
+///
+/// The Debug tab's Play button: nothing on screen needs to be hovered, so the
+/// three phases can be watched on their own.
+pub fn preview(ui: &mut Ui, id: Id, trigger: Rect, tile: Rect, elapsed: f64, indicator: bool) {
+    let now = ui.ctx().input(|i| i.time);
+    let size = vec2(tile.width() * 0.62, tile.height() * 0.62);
+    Callout::new(id, trigger, tile)
+        .size(size)
+        .opened(now - elapsed)
+        .indicator(indicator)
+        .always(true)
+        .show(ui.ctx(), |ui| {
+            words(ui, ("Callout", "Its words arrive with the card."));
+        });
+}
+
+/// One drawing of the board: where its box is and how far its bead has grown.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Card {
+    open: Rect,
+    round: u8,
+    bead: Option<(Pos2, f32)>,
+    opacity: f32,
+}
+
+/// The card's shadow, fill, edge, and the bead standing on it.
+fn paint(painter: &Painter, t: &Tokens, card: Card) {
+    painter.set_opacity(card.opacity);
+    let round = CornerRadius::same(card.round);
+    let shadow = painter.ctx().global_style().visuals.window_shadow;
+    painter.add(shadow.as_shape(card.open, round));
+    painter.rect_filled(card.open, round, t.surface);
+    let edge = Stroke::new(1.0, t.line);
+    painter.rect_stroke(card.open, round, edge, StrokeKind::Inside);
+    if let Some((at, radius)) = card.bead.filter(|(_, r)| *r > 0.25) {
+        painter.circle_filled(at, radius, t.surface);
+        painter.circle_stroke(at, radius, edge);
+    }
+}
+
+/// The board's entrance: a debug build's tuning, else the shipped one.
+fn intro(ctx: &Context) -> IntroSpec {
+    popup_tuning::intro(ctx, popup_tuning::Group::Callout, INTRO)
+}
+
+/// A heading and a line inside a board, as the chooser's boards write them.
+pub fn words(ui: &mut Ui, (heading, body): (&str, &str)) {
+    let t = Tokens::get(ui.ctx());
+    ui.spacing_mut().item_spacing.y = 4.0;
+    let head = egui::RichText::new(heading).font(theme::medium(t.text));
+    ui.label(head.color(t.ink));
+    let body = egui::RichText::new(body).color(t.muted);
+    ui.add(egui::Label::new(body).wrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WINDOW: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0));
+
+    fn trigger(at: Pos2) -> Rect {
+        Rect::from_center_size(at, vec2(200.0, 88.0))
+    }
+
+    #[test]
+    fn a_board_fits_below_then_above_then_beside() {
+        let size = vec2(300.0, 120.0);
+        let mid = trigger(pos2(500.0, 300.0));
+        assert_eq!(side(WINDOW, mid, size), Side::Below);
+        let low = trigger(pos2(500.0, 640.0));
+        assert_eq!(side(WINDOW, low, size), Side::Above);
+        // Cramped above and below, room to the right.
+        let squeeze = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 130.0));
+        let flat = trigger(pos2(200.0, 65.0));
+        assert_eq!(side(squeeze, flat, size), Side::Right);
+    }
+
+    #[test]
+    fn a_board_stands_off_its_trigger_and_inside_the_window() {
+        let size = vec2(300.0, 120.0);
+        let (on, rect) = place(WINDOW, trigger(pos2(500.0, 300.0)), size);
+        assert_eq!(on, Side::Below);
+        assert_eq!(rect.top(), 300.0 + 44.0 + GAP);
+        assert_eq!(rect.center().x, 500.0);
+        let (_, edge) = place(WINDOW, trigger(pos2(40.0, 300.0)), size);
+        assert!(edge.left() >= WINDOW.left() + MARGIN, "kept off the edge");
+    }
+
+    #[test]
+    fn the_bead_faces_the_trigger_and_keeps_off_the_corners() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
+        assert_eq!(at.x, 500.0);
+        assert_eq!(at.y, board.top() - BEAD);
+        let corner = bead(board, trigger(pos2(100.0, 300.0)), Side::Below, BEAD);
+        assert!(corner.x > board.left() + BEAD, "clear of the corner");
+    }
+
+    #[test]
+    fn the_dot_opens_out_to_the_whole_card() {
+        let board = Rect::from_min_size(pos2(200.0, 400.0), vec2(300.0, 120.0));
+        let at = bead(board, trigger(pos2(500.0, 300.0)), Side::Below, BEAD);
+        let dot = opening(board, at, DOT, 0.0);
+        assert_eq!(dot.size(), vec2(DOT, DOT));
+        assert_eq!(dot.center(), at);
+        assert_eq!(rounding(dot, DOT, 0.0), (DOT / 2.0) as u8, "a circle first");
+        assert_eq!(opening(board, at, DOT, 1.0), board);
+        assert_eq!(rounding(board, DOT, 1.0), RADIUS as u8);
+    }
+
+    #[test]
+    fn the_bead_grows_only_after_the_card_lands() {
+        let intro = INTRO;
+        let early = growth(intro.total_span(1) - 0.01, intro);
+        assert!(early.open < 1.0 && early.bead == 0.0);
+        let landed = growth(intro.total_span(1), intro);
+        assert_eq!(landed.open, 1.0);
+        assert_eq!(landed.bead, 0.0, "the bead waits for the card");
+        let done = growth(intro.total_span(1) + BEAD_TIME, intro);
+        assert_eq!(done, Growth::SETTLED);
+    }
+}
