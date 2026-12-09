@@ -337,12 +337,14 @@ impl SettingsWindow {
             return;
         }
         let id = egui::Id::new((ENGINES, base.id));
+        // Named for its base: the page folds "Fine-tunes" for the same model.
+        let name = format!("{} fine-tunes", base.name);
         folded(ui, |ui| {
             let head = crate::fold::Head::Title {
                 count: Some(tunes.len()),
                 help: &[],
             };
-            let fold = crate::fold::head(ui, id, "Fine-tunes", head, false);
+            let fold = crate::fold::head(ui, id, &name, head, false);
             let rows = tunes.iter().map(|m| (Tab::Model(m), false));
             crate::fold::rows(
                 ui,
