@@ -452,10 +452,16 @@ fn a_tune_of_kokoro_is_offered_under_kokoro_and_speaks_for_it() {
         h.query_by_label("Tuned for Turkish").is_none(),
         "the tune is listed as an engine"
     );
-    // Kokoro's tab offers Turkish as one more Kokoro; till then English.
+    // Kokoro's tab folds its tune away; till picked, it speaks English.
     h.get_by_label("Manage Kokoro").click();
     h.run_steps(30);
+    assert!(
+        h.query_by_label("Use Turkish").is_none(),
+        "the tune shows unasked"
+    );
     assert!(h.query_by_label("Elif").is_none(), "Kokoro speaks English");
+    h.get_by_label("Fine-tunes").click();
+    h.run_steps(30);
     h.get_by_label("Use Turkish").click();
     h.run_steps(30);
     assert!(h.query_by_label("Elif").is_some(), "Turkish voices show");

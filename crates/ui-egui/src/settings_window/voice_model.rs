@@ -142,14 +142,42 @@ fn builds(
                 s.engine = model.id.to_owned();
             }
         }
-        // A tune of this model is one more way to have it, never a model apart.
-        for (tune, build) in tunes {
+        // Its tunes are one more way to have it, and fold away unasked.
+        if !tunes.is_empty() {
             divider(ui);
-            if tune_row(ui, (*tune, *build), s.engine == tune.id, shelf, out) {
-                s.builds.insert(tune.id.to_owned(), build.id.to_owned());
-                s.engine = tune.id.to_owned();
-            }
+            tunes_fold(ui, s, (model, tunes), shelf, out);
         }
+    });
+}
+
+/// The tunes of `model`, folded shut: they are not builds of its own.
+fn tunes_fold(
+    ui: &mut Ui,
+    s: &mut ReadAloudSettings,
+    (model, tunes): (&'static Model, &[(&'static Model, &'static Build)]),
+    shelf: &Shelf,
+    out: &mut Commands,
+) {
+    let detail = match tunes {
+        [(one, _)] => one.name.to_owned(),
+        many => format!("{} tuned models", many.len()),
+    };
+    let id = egui::Id::new(("fine-tunes", model.id));
+    folded(ui, |ui| {
+        let head = Head::Row { detail: &detail };
+        let fold = fold::head(ui, id, "Fine-tunes", head, false);
+        fold::body(ui, id, fold, None, |ui| {
+            for (i, (tune, build)) in tunes.iter().enumerate() {
+                if i > 0 {
+                    divider(ui);
+                }
+                if tune_row(ui, (*tune, *build), s.engine == tune.id, shelf, out) {
+                    s.builds.insert(tune.id.to_owned(), build.id.to_owned());
+                    s.engine = tune.id.to_owned();
+                }
+            }
+            ui.add_space(4.0);
+        });
     });
 }
 
