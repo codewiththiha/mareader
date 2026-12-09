@@ -326,13 +326,13 @@ fn language_filter(ui: &mut Ui, engine: &str, voices: &[Voice], picked: Option<&
     let chosen = ui
         .data(|d| d.get_temp::<String>(id))
         .filter(|l| l == ALL || languages.iter().any(|tag| tag == l));
-    // First shown: the picked voice's language, else English, else all.
+    // First shown: the picked voice's language, else English, else the one.
     let mut language = chosen.unwrap_or_else(|| {
         let of_pick = picked.and_then(|p| voices.iter().find(|v| v.id == p));
         match of_pick {
             Some(v) => primary(&v.language),
             None if languages.iter().any(|l| l == "en") => "en".to_owned(),
-            None => ALL.to_owned(),
+            None => languages.first().cloned().unwrap_or_else(|| ALL.to_owned()),
         }
     });
     row(
