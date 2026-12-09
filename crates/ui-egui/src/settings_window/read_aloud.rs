@@ -3,7 +3,7 @@
 use super::downloads::muted;
 use super::voice_model::buttons;
 use super::{
-    ROW_H, build_picker as build_pick, divider, folded, group, idle_picker, note, pick_row,
+    ROW_H, build_picker as build_pick, divider, group, idle_picker, note, pick_row,
     read_aloud_language_picker, row, section, section_help, switch_row,
 };
 use crate::fold::{self, Head};
@@ -75,17 +75,15 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
             s.engine = system.to_owned();
         }
         for model in shelf.catalogue() {
-            // A fine-tune is drawn under the model it was tuned from.
+            // A tune is no engine of its own: its base's row speaks for it.
             if model.tuned_from().is_some() {
                 continue;
             }
             divider(ui);
             let running = runs.iter().any(|(id, _)| *id == model.id);
-            if model_row(ui, s, model, (shelf, running), out) {
+            let shown = speaks_with(shelf, model, &s.engine);
+            if model_row(ui, s, (model, shown), (shelf, running), out) {
                 s.engine = model.id.to_owned();
-            }
-            if let Some(picked) = fine_tunes(ui, model, (shelf, &runs), s, out) {
-                s.engine = picked;
             }
         }
         // One unlisted still shows, so it can be left.
@@ -110,57 +108,31 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
     }
 }
 
-/// The models tuned from `base`: folded shut, each a row of its own.
-fn fine_tunes(
-    ui: &mut Ui,
-    base: &'static Model,
-    (shelf, runs): (&Shelf, &[(&'static str, &'static str)]),
-    s: &mut ReadAloudSettings,
-    out: &mut Commands,
-) -> Option<String> {
-    let tunes: Vec<&'static Model> = (shelf.catalogue())
-        .iter()
+/// What `base` speaks with now: itself, or the tune picked for it.
+fn speaks_with(shelf: &Shelf, base: &'static Model, engine: &str) -> &'static Model {
+    (shelf.model(engine))
         .filter(|m| m.tuned_from() == Some(base.id))
-        .collect();
-    if tunes.is_empty() {
-        return None;
-    }
-    let detail = match tunes.as_slice() {
-        [one] => one.name.to_owned(),
-        many => format!("{} tuned models", many.len()),
-    };
-    let id = Id::new(("fine-tunes", base.id));
-    let mut pick = None;
-    // Set in under its base, so the fold reads as the base's own row.
-    folded(ui, |ui| {
-        let head = Head::Row { detail: &detail };
-        let fold = fold::head(ui, id, "Fine-tunes", head, false);
-        fold::body(ui, id, fold, None, |ui| {
-            divider(ui);
-            for model in tunes {
-                let running = runs.iter().any(|(id, _)| *id == model.id);
-                if model_row(ui, s, model, (shelf, running), out) {
-                    pick = Some(model.id.to_owned());
-                }
-            }
-            ui.add_space(4.0);
-        });
-    });
-    pick
+        .unwrap_or(base)
 }
 
 /// A model: picked once it runs here, else its download; true when picked.
 fn model_row(
     ui: &mut Ui,
     s: &mut ReadAloudSettings,
-    model: &'static Model,
+    (model, shown): (&'static Model, &'static Model),
     (shelf, runs): (&Shelf, bool),
     out: &mut Commands,
 ) -> bool {
     let wanted = s.build_for(model.id).and_then(|b| model.build(b));
     let picked = wanted.or(model.builds.first());
-    let offer = offer(model);
-    let on = (runs || s.engine == model.id).then_some(s.engine == model.id);
+    // A tune in use says what it is, still in its base's row.
+    let offer = offer(shown);
+    // The row lit is the family's: a tune lights its own model.
+    let lit = s.engine == model.id
+        || shelf
+            .model(&s.engine)
+            .is_some_and(|m| m.family() == model.id);
+    let on = (runs || lit).then_some(lit);
     pick_row(ui, (model.name, &offer), model.about, on, |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         if !shelf.attached() {
@@ -656,6 +628,12 @@ fn highlight(ui: &mut Ui, s: &mut ReadAloudSettings) {
 fn primary(tag: &str) -> String {
     let first = tag.split(['-', '_']).next().unwrap_or_default();
     first.to_ascii_lowercase()
+}
+
+/// The language a model speaks, by its first voice, as `Turkish`.
+pub(in crate::settings_window) fn speaks(model: &Model) -> String {
+    let tag = model.voices.first().map_or("", |v| v.language);
+    language_name(&primary(tag))
 }
 
 /// A primary tag's English name, else the tag itself.

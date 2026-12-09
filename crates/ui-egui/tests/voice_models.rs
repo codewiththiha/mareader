@@ -403,3 +403,61 @@ fn voices_inside_the_builds_need_no_download_and_builds_share_their_file() {
     let _ = h.get_by_label("Use Max");
     let _ = h.get_by_label("Use Small");
 }
+
+/// Every file Kokoro and its Turkish tune need, made where the shelf looks.
+fn kokoro_and_its_tune(dir: &std::path::Path) {
+    let models = [mareader_speech::KOKORO, mareader_speech::CANORA_TR];
+    for model in models {
+        let builds = [model.builds.first(), model.builds.last()];
+        let builds = builds.into_iter().flatten().flat_map(|b| b.files());
+        let voices = model.voices.iter().flat_map(|v| v.files());
+        for f in model.core().into_iter().chain(builds).chain(voices) {
+            let path = dir.join(model.id).join(f.path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let file = std::fs::File::create(&path).unwrap();
+            file.set_len(f.bytes).unwrap();
+        }
+    }
+}
+
+/// The real catalogue, in its own folder, on Read aloud.
+fn real_settings(dir: &std::path::Path) -> Harness<'static, MareaderApp> {
+    let dir = dir.to_owned();
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 760.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(400)
+        .build_eframe(move |cc| {
+            let mut app = MareaderApp::on(
+                &cc.egui_ctx,
+                std::sync::Arc::new(Fake::default()),
+                Machine::voices(dir, mareader_speech::MODELS),
+            );
+            app.set_option("set", "read_aloud.engine:\"silent\"").ok();
+            app
+        });
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::ReadAloud)));
+    h.run_steps(4);
+    h
+}
+
+#[test]
+fn a_tune_of_kokoro_is_offered_under_kokoro_and_speaks_for_it() {
+    let dir = tempfile::tempdir().unwrap();
+    kokoro_and_its_tune(dir.path());
+    let mut h = real_settings(dir.path());
+    // Read aloud names engines alone: the tune is no engine of its own.
+    assert!(
+        h.query_by_label("Tuned for Turkish").is_none(),
+        "the tune is listed as an engine"
+    );
+    // Kokoro's tab offers Turkish as one more Kokoro; till then English.
+    h.get_by_label("Manage Kokoro").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("Elif").is_none(), "Kokoro speaks English");
+    h.get_by_label("Use Turkish").click();
+    h.run_steps(30);
+    assert!(h.query_by_label("Elif").is_some(), "Turkish voices show");
+    assert_eq!(h.dial(|s| s.read_aloud.engine.clone()), "canora-tr");
+}

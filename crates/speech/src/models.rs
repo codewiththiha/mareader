@@ -215,6 +215,14 @@ pub const MODELS: &[Model] = &[KOKORO, PIPER, KITTEN, PHONON, CANORA_TR];
 /// Models that are another model's fine-tune, and whose: `(tune, base)`.
 pub const TUNED: &[(&str, &str)] = &[(CANORA_TR.id, KOKORO.id)];
 
+/// The models tuned from `base`, each with the build it is downloaded as.
+pub fn variants(base: &Model) -> Vec<(&'static Model, &'static Build)> {
+    (MODELS.iter())
+        .filter(|m| m.tuned_from() == Some(base.id))
+        .filter_map(|m| Some((m, m.builds.first()?)))
+        .collect()
+}
+
 /// How English words sound, for word cards: the voices' own data, alone.
 pub const PRONUNCIATION: Model = Model {
     id: "pronunciation",
@@ -442,39 +450,18 @@ pub const CANORA_TR: Model = Model {
         hosts: None,
         from: None,
     }],
-    builds: &[
-        Build {
-            id: "full",
-            name: "Full",
-            about: "The weights its makers published, as a PyTorch file",
-            file: canora_file("canora-turkish.pth", 327_231_389, CANORA_TR_FULL, None),
-            extra: None,
-        },
-        Build {
-            id: "half",
-            name: "Half",
-            about: "Half-precision weights: half the download, near the same sound",
-            file: canora_file(
-                "canora-tr-fp16.onnx",
-                163_524_551,
-                CANORA_TR_HALF,
-                Some("onnx/model_fp16.onnx"),
-            ),
-            extra: None,
-        },
-        Build {
-            id: "small",
-            name: "Small",
-            about: "8-bit weights: a small download, a little rougher",
-            file: canora_file(
-                "canora-tr-q8.onnx",
-                114_660_744,
-                CANORA_TR_SMALL,
-                Some("onnx/model_quantized.onnx"),
-            ),
-            extra: None,
-        },
-    ],
+    builds: &[Build {
+        id: "half",
+        name: "Half",
+        about: "Half-precision weights: half the download, near the same sound",
+        file: canora_file(
+            "canora-tr-fp16.onnx",
+            163_524_551,
+            CANORA_TR_HALF,
+            Some("onnx/model_fp16.onnx"),
+        ),
+        extra: None,
+    }],
     voices: &[
         voice(
             ("elif", "Elif", "tr-TR"),
@@ -515,9 +502,7 @@ const fn canora_file(
     }
 }
 
-const CANORA_TR_FULL: &str = "28a0d1b2b85b26a7645fd63f0edb8c8556f11011095d5e1e633e0dc8d1c39b19";
 const CANORA_TR_HALF: &str = "1a9b7d593749979270081c162cae8befd8fd9d52fe3c9592aaa4ef2ba903239e";
-const CANORA_TR_SMALL: &str = "13f1e6c8515c200e4871eb9f9626e43a5d64d889d1e11f30d041f7fcfb3564d3";
 
 /// pypinyin 0.55.0's readings, pinned to its release commit.
 const PINYIN_HOSTS: &[&str] = &[
@@ -1689,12 +1674,28 @@ mod tests {
         // Our own rules read it, so it brings no English dictionaries.
         assert_eq!(CANORA_TR.files.len(), 1);
         assert_eq!(CANORA_TR.bytes(), 2_542 + 523_732);
+        // One way to have it, so it is one row under Kokoro, not a page.
         let ids: Vec<&str> = CANORA_TR.builds.iter().map(|b| b.id).collect();
-        assert_eq!(ids, ["full", "half", "small"]);
-        let small = CANORA_TR.build("small").unwrap();
-        assert_eq!(CANORA_TR.bytes_with(small), CANORA_TR.bytes() + 114_660_744);
-        let sizes: Vec<u64> = CANORA_TR.builds.iter().map(Build::bytes).collect();
-        assert!(sizes.windows(2).all(|w| w[0] > w[1]));
+        assert_eq!(ids, ["half"]);
+    }
+
+    #[test]
+    fn a_tune_is_offered_as_a_build_of_the_model_it_tunes() {
+        let offered = variants(&KOKORO);
+        assert_eq!(offered.len(), 1);
+        let (tune, build) = offered[0];
+        assert_eq!(tune.id, CANORA_TR.id);
+        assert_eq!(build.id, "half");
+        // Offered under its base alone, and by no other model.
+        let others: Vec<&str> = (MODELS.iter())
+            .filter(|m| m.id != KOKORO.id && m.id != CANORA_TR.id)
+            .filter(|m| !variants(m).is_empty())
+            .map(|m| m.id)
+            .collect();
+        assert!(others.is_empty(), "{others:?} offer tunes");
+        // A tune is no model in its own right: it lists under nothing.
+        assert!(variants(&CANORA_TR).is_empty());
+        assert_eq!(tune.family(), KOKORO.id);
     }
 
     #[test]

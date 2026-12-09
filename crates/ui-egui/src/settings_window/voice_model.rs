@@ -24,39 +24,44 @@ pub fn tab(
     out: &mut Commands,
 ) {
     let shelf = v.shelf;
-    if model.builds.len() > 1 {
-        builds(ui, s, model, shelf, out);
+    let tunes = mareader_speech::variants(model);
+    // The weights it speaks with: its own, or the tune picked for it.
+    let shown = (tunes.iter())
+        .find(|(tune, _)| s.engine == tune.id)
+        .map_or(model, |(tune, _)| *tune);
+    if model.builds.len() > 1 || !tunes.is_empty() {
+        builds(ui, s, (model, &tunes), shelf, out);
     }
     section(ui, "Voices");
     // Voices with no file of their own come inside every build.
-    let inside = model.voices.iter().all(|v| v.file.is_none());
+    let inside = shown.voices.iter().all(|v| v.file.is_none());
     // A voice picked, then removed, falls back to the first.
-    let picked = s.voice_for(model.id).and_then(|v| model.voice(v));
+    let picked = s.voice_for(shown.id).and_then(|v| shown.voice(v));
     let picked = picked
-        .filter(|v| shelf.has(model, v.id))
-        .map_or(model.first_voice, |v| v.id);
+        .filter(|v| shelf.has(shown, v.id))
+        .map_or(shown.first_voice, |v| v.id);
     let room = Room {
-        model,
+        model: shown,
         shelf,
         booth: v.booth,
         picked,
     };
     group(ui, |ui| {
         if !inside {
-            let every: Vec<&'static ModelVoice> = model.voices.iter().collect();
-            every_voice(ui, model, &every, shelf, out);
+            let every: Vec<&'static ModelVoice> = shown.voices.iter().collect();
+            every_voice(ui, shown, &every, shelf, out);
             divider(ui);
         }
         if let Some(id) = languages(ui, &room, inside, out) {
-            s.voices.insert(model.id.to_owned(), id.to_owned());
+            s.voices.insert(shown.id.to_owned(), id.to_owned());
         }
     });
-    let failed = v.booth.engine() == model.id && !v.booth.ready();
+    let failed = v.booth.engine() == shown.id && !v.booth.ready();
     if let Some(why) = v.booth.fault().filter(|_| failed) {
         note(ui, &format!("Voices can't be heard here: {why}"));
     }
-    if !model.knobs.is_empty() {
-        sound(ui, s, model);
+    if !shown.knobs.is_empty() {
+        sound(ui, s, shown);
     }
     section(ui, "Model");
     group(ui, |ui| {
@@ -109,13 +114,17 @@ fn sound(ui: &mut Ui, s: &mut ReadAloudSettings, model: &'static Model) {
 fn builds(
     ui: &mut Ui,
     s: &mut ReadAloudSettings,
-    model: &'static Model,
+    (model, tunes): (&'static Model, &[(&'static Model, &'static Build)]),
     shelf: &Shelf,
     out: &mut Commands,
 ) {
     section(ui, "Build");
     let wanted = s.build_for(model.id);
-    let used = shelf.build(model, wanted).map(|b| b.id);
+    // A tune in use leaves this model's own builds unpicked.
+    let used = shelf
+        .build(model, wanted)
+        .map(|b| b.id)
+        .filter(|_| s.engine == model.id);
     let here = shelf.builds(model).len();
     group(ui, |ui| {
         for (i, build) in model.builds.iter().enumerate() {
@@ -130,9 +139,44 @@ fn builds(
                 out,
             ) {
                 s.builds.insert(model.id.to_owned(), build.id.to_owned());
+                s.engine = model.id.to_owned();
+            }
+        }
+        // A tune of this model is one more way to have it, never a model apart.
+        for (tune, build) in tunes {
+            divider(ui);
+            if tune_row(ui, (*tune, *build), s.engine == tune.id, shelf, out) {
+                s.builds.insert(tune.id.to_owned(), build.id.to_owned());
+                s.engine = tune.id.to_owned();
             }
         }
     });
+}
+
+/// A tune of the model on this page: its download, or its pick.
+fn tune_row(
+    ui: &mut Ui,
+    (tune, build): (&'static Model, &'static Build),
+    on: bool,
+    shelf: &Shelf,
+    out: &mut Commands,
+) -> bool {
+    let item = Item::Build(tune.id, build.id);
+    let name = mareader_speech::label(tune, build);
+    let language = super::read_aloud::speaks(tune);
+    let mut pick = false;
+    detail_row(ui, &language, tune.about, |ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let stage = shelf.stage(item);
+        if *stage != Stage::Ready {
+            buttons(item, &name).controls(ui, stage, tune.bytes_with(build), out);
+            return;
+        }
+        pick = radio(ui, on, &format!("Use {language}"));
+        buttons(item, &name).remove(ui, out);
+        muted(ui, &megabytes(tune.bytes_with(build)));
+    });
+    pick
 }
 
 /// One build: used, or its download; true when picked now.

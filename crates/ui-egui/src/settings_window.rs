@@ -314,55 +314,8 @@ impl SettingsWindow {
                     self.conditional = false;
                     ui.ctx().request_repaint();
                 }
-                if let Tab::Model(base) = tab {
-                    self.tunes(ui, models, (base, engine), shown);
-                }
             },
         );
-    }
-
-    /// A base's fine-tunes: their own fold, set in under its row.
-    fn tunes(
-        &mut self,
-        ui: &mut Ui,
-        models: &[&'static mareader_speech::Model],
-        (base, engine): (&'static mareader_speech::Model, &str),
-        shown: Tab,
-    ) {
-        let tunes: Vec<&'static mareader_speech::Model> = (models.iter())
-            .copied()
-            .filter(|m| m.tuned_from() == Some(base.id))
-            .collect();
-        if tunes.is_empty() {
-            return;
-        }
-        let id = egui::Id::new((ENGINES, base.id));
-        folded(ui, |ui| {
-            let head = crate::fold::Head::Title {
-                count: Some(tunes.len()),
-                help: &[],
-            };
-            let fold = crate::fold::head(ui, id, "Fine-tunes", head, false);
-            // Shut, the fold keeps the tune in use and the one shown.
-            let rows = tunes
-                .iter()
-                .map(|m| (Tab::Model(m), m.id == engine || Tab::Model(m) == shown));
-            crate::fold::rows(
-                ui,
-                fold,
-                (NAV_ROW_H, ENGINE_INDENT),
-                rows,
-                |ui, tab, live| {
-                    let r = nav_row(ui, tab, live && tab == shown);
-                    if live && r.clicked() && (self.tab != tab || !self.query.is_empty()) {
-                        self.tab = tab;
-                        self.query.clear();
-                        self.conditional = false;
-                        ui.ctx().request_repaint();
-                    }
-                },
-            );
-        });
     }
 }
 

@@ -38,7 +38,7 @@ use std::sync::Arc;
 
 pub use models::{
     AIDS, Build, CANORA_TR, Gender, KITTEN, KOKORO, Knob, MODELS, Model, ModelFile, ModelVoice,
-    PHONON, PIPER, PRONUNCIATION, TUNED,
+    PHONON, PIPER, PRONUNCIATION, TUNED, variants,
 };
 pub use script::{Glyph, Script, Sentence, Spot, Word};
 pub use sentences::{LONGEST, split};
