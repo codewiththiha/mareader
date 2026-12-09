@@ -104,11 +104,20 @@ adjective or adverb).
 | Proactive | word levels, an English book, and an AI model **or** an English dictionary pack |
 | Reactive | word levels, an English book, and an AI model |
 
-*Cards from* picks Auto (AI first), AI or Dictionary, and counts only while
-both are there: with just one, that one writes every deck. The AI counts
-once its writer is wired, so `mareader-cli`, which has none, uses a
-dictionary pack. With neither, a deck fails and says what it needs; no card
-is made without a meaning.
+*Cards from* picks Auto (AI first), AI, Dictionary or Ask, and the choice
+counts only while both are there: with just one, that one writes every deck.
+*Ask* puts both in the middle when Proactive starts and takes the pick for
+that run alone (`Run::chosen`), so the setting stays Ask; a writer that is
+not set up is a link to its tab (Dictionary, or AI) in its button's place.
+The AI counts once its writer is wired, so `mareader-cli`, which has none,
+uses a dictionary pack. With neither, a deck fails and says what it needs; no
+card is made without a meaning.
+
+*Ask every time* (Settings › Study › Mode) keeps the page menu's Study switch
+from turning its mode on: a centred card asks Proactive or Reactive instead
+(`ui-egui/src/study_mode/choosing.rs`). A mode that cannot run is greyed with
+its reason on hover. The switch waits on neither mode while the setting is
+on, so a pane that could only study one way still opens the card.
 
 ## What is kept (`crates/library/src/study_words.rs`)
 
@@ -157,7 +166,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   if none).
   A deck with no new words unlocks its batch with a toast.
 - **AI cards:** *Cards from* picks who writes the backs: Auto (the AI when
-  study has a model, else the dictionary), AI or Dictionary. The AI writes a
+  study has a model, else the dictionary), AI, Dictionary, or Ask, answered
+  per run from the chooser's second card. The AI writes a
   deck's backs in `StudyCards` requests (the word's common meaning, its
   class, up to three synonyms, one example that uses the word itself, and
   whether only this book uses it, as a name does) on study's model, else

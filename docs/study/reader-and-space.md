@@ -7,6 +7,10 @@
 - **The page menu** opens with a Study section: the switch, Proactive or
   Reactive, and the pages per batch. When a need is missing the switch is
   off, the reason shows and a row opens the settings tab that fixes it.
+  With *Ask every time* on (Settings › Study › Mode) the switch opens the
+  mode's card instead (`choosing.rs`): Proactive or Reactive, and under Ask
+  a second card asks who writes; a writer that is not set up is a link to
+  its tab in its button's place.
   *Study settings…* opens Settings › Study mode, and goes with the tab
   when neither an AI nor a dictionary is set up. While a pane studies the
   AI tasks below it are disabled. Turning study on, or changing its mode,
@@ -182,15 +186,18 @@
   recall again. A memorized word is not shaded at all, in every book, until
   it is un-memorized.
 - **Settings › Study mode** (`settings_window/study.rs`): listed only when
-  an AI model or a dictionary pack could write cards. The mode, with a note
-  naming the Vocabulary level it uses (set only in Vocabulary); Batches
+  an AI model or a dictionary pack could write cards. The mode (with *Ask
+  every time* under it) and a note naming the Vocabulary level it uses (set
+  only in Vocabulary); Batches
   (size by words or pages, pages per batch, words per deck up to 50);
   Proactive (prepare ahead, time limit and seconds per card, the lock,
-  shading, and *Cards from* only when both could write); Reactive (ask before memorizing); AI
+  shading, and *Cards from*, Ask included, only when both could write);
+  Reactive (ask before memorizing); AI
   (study's model and language, desktop only, once a model is set up); and
   *Open Vocabs* (Space's words page).
 - **Shots:** `settings=study` opens the tab,
-  `study_mode=proactive|reactive|off`, `study_gate=on` (in the focused pane,
+  `study_mode=ask|proactive|reactive|off` (ask opens the chooser),
+  `study_gate=on` (in the focused pane,
   or the one `study_focus=N` names, for split panes; `pdf=sample:30:beside`
   opens a book in a new pane beside),
   `study_deck=reveal` (each pane's card turned), `study_deck=drag:-140`
