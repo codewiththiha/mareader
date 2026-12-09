@@ -412,10 +412,9 @@ fn resting_on_a_choice_says_what_it_does() -> Out {
 #[test]
 fn a_board_leaves_before_it_goes() -> Out {
     let mut h = asking(Source::Auto);
-    // The harness runs with motion off; this is about the motion.
-    let on = mareader_settings::MotionSettings::default();
-    mareader_ui_egui::motion::set(&h.ctx, &on, false);
     ask_through_the_menu(&mut h)?;
+    // The harness runs with motion off; this test is about the motion.
+    let on = mareader_settings::MotionSettings::default();
     mareader_ui_egui::motion::set(&h.ctx, &on, false);
     h.get_by_label(choosing::PROACTIVE).hover();
     h.run_steps(40);
