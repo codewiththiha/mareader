@@ -284,30 +284,21 @@ impl SettingsWindow {
         shown: Tab,
     ) {
         ui.add_space(4.0);
-        // A fine-tune is no engine of its own: it sits under its base's row.
-        let family = |id: &str| -> &'static str {
-            (models.iter())
-                .find(|m| m.id == id)
-                .map_or_else(|| "", |m| m.family())
-        };
-        let listed: Vec<&'static mareader_speech::Model> = (models.iter())
+        // A fine-tune is no engine of its own: it hangs under its base's row.
+        let roots: Vec<&'static mareader_speech::Model> = (models.iter())
             .copied()
-            .filter(|m| family(m.id) == m.id)
+            .filter(|m| m.family() == m.id)
             .collect();
-        let shown_family = match shown {
-            Tab::Model(m) => m.family(),
-            _ => "",
-        };
-        let in_use = family(engine);
+        let (shown_root, in_use) = families(models, shown, engine);
         let id = egui::Id::new(ENGINES);
         let head = crate::fold::Head::Title {
-            count: Some(listed.len()),
+            count: Some(roots.len()),
             help: &[],
         };
         let fold = crate::fold::head(ui, id, ENGINES, head, false);
-        let rows = listed.iter().map(|m| {
+        let rows = roots.iter().map(|m| {
             let tab = Tab::Model(m);
-            let selected = m.id == shown_family;
+            let selected = m.id == shown_root;
             ((tab, selected), m.id == in_use || selected)
         });
         crate::fold::rows(
@@ -323,9 +314,71 @@ impl SettingsWindow {
                     self.conditional = false;
                     ui.ctx().request_repaint();
                 }
+                if let Tab::Model(base) = tab {
+                    self.tunes(ui, models, base, shown);
+                }
             },
         );
     }
+
+    /// A base's fine-tunes: their own fold, set in under its row.
+    fn tunes(
+        &mut self,
+        ui: &mut Ui,
+        models: &[&'static mareader_speech::Model],
+        base: &'static mareader_speech::Model,
+        shown: Tab,
+    ) {
+        let tunes: Vec<&'static mareader_speech::Model> = (models.iter())
+            .copied()
+            .filter(|m| m.tuned_from() == Some(base.id))
+            .collect();
+        if tunes.is_empty() {
+            return;
+        }
+        let id = egui::Id::new((ENGINES, base.id));
+        folded(ui, |ui| {
+            let head = crate::fold::Head::Title {
+                count: Some(tunes.len()),
+                help: &[],
+            };
+            let fold = crate::fold::head(ui, id, "Fine-tunes", head, false);
+            let rows = tunes.iter().map(|m| (Tab::Model(m), false));
+            crate::fold::rows(
+                ui,
+                fold,
+                (NAV_ROW_H, ENGINE_INDENT),
+                rows,
+                |ui, tab, live| {
+                    let r = nav_row(ui, tab, live && tab == shown);
+                    if live && r.clicked() && (self.tab != tab || !self.query.is_empty()) {
+                        self.tab = tab;
+                        self.query.clear();
+                        self.conditional = false;
+                        ui.ctx().request_repaint();
+                    }
+                },
+            );
+        });
+    }
+}
+
+/// The family of the tab shown, and the family of the engine in use.
+fn families(
+    models: &[&'static mareader_speech::Model],
+    shown: Tab,
+    engine: &str,
+) -> (&'static str, &'static str) {
+    let family = |id: &str| -> &'static str {
+        (models.iter())
+            .find(|m| m.id == id)
+            .map_or("", |m| m.family())
+    };
+    let shown_root = match shown {
+        Tab::Model(m) => m.family(),
+        _ => "",
+    };
+    (shown_root, family(engine))
 }
 
 /// The shown tab's name over its page, and the close button; true on close.
