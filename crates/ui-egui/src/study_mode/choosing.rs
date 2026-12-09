@@ -301,8 +301,7 @@ fn floating(
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let info = WidgetInfo::labeled(WidgetType::Button, ready, label);
-    resp.widget_info(|| info);
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, label));
     (at, resp)
 }
 
@@ -331,8 +330,7 @@ fn under(ui: &mut Ui, boxes: &[Rect; 2], t: &Tokens) -> Option<Act> {
         if resp.clicked() {
             act = Some(then);
         }
-        let info = WidgetInfo::labeled(WidgetType::Button, true, label);
-        resp.widget_info(|| info);
+        resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
     }
     act
 }

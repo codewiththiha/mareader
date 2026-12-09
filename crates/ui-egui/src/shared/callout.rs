@@ -298,7 +298,8 @@ impl Callout {
             .show(ctx, |ui| {
                 ui.set_min_size(board.size());
                 let reach = self.room.expand(GAP + BEAD + MARGIN);
-                paint(&ui.painter().with_clip_rect(reach), &t, card);
+                let mut painter = ui.painter().with_clip_rect(reach);
+                paint(&mut painter, &t, card);
                 let inner = UiBuilder::new()
                     .max_rect(board.shrink(PAD))
                     .layout(Layout::top_down(Align::Min));
@@ -340,7 +341,7 @@ struct Card {
 }
 
 /// The card's shadow, fill, edge, and the bead standing on it.
-fn paint(painter: &Painter, t: &Tokens, card: Card) {
+fn paint(painter: &mut Painter, t: &Tokens, card: Card) {
     painter.set_opacity(card.opacity);
     let round = CornerRadius::same(card.round);
     let shadow = painter.ctx().global_style().visuals.window_shadow;
