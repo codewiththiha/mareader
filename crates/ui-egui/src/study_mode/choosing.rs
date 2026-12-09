@@ -4,10 +4,14 @@
 //! Proactive under *Cards from: Ask* asks who writes as well. Each choice is a
 //! floating button that drifts like a satellite block; the pointer resting on
 //! one opens a [`Callout`] board that says what it does.
+//!
+//! The page dims while the question stands, so the two choices are all there
+//! is to look at, and a click anywhere off them lets the chooser go — there is
+//! nothing to back out of or cancel.
 
 use egui::{
-    Align2, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke, StrokeKind, Ui,
-    WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke,
+    StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_engine::command::Command;
 use mareader_engine::session::Session;
@@ -27,8 +31,6 @@ pub const PROACTIVE: &str = "Proactive";
 pub const REACTIVE: &str = "Reactive";
 pub const DICTIONARY: &str = "The dictionary";
 pub const AI: &str = "The AI";
-pub const BACK: &str = "Back";
-pub const CANCEL: &str = "Cancel";
 /// What a board says about each choice, once the pointer rests on it.
 pub const PROACTIVE_DOES: &str =
     "The batch's words come first: recall each card, then the pages unlock.";
@@ -47,8 +49,6 @@ const CHOICE: (f32, f32) = (216.0, 96.0);
 const GAP: f32 = 18.0;
 /// The board that says what a choice does.
 const BOARD: (f32, f32) = (300.0, 108.0);
-/// The pills that back out or let the chooser go.
-const PILL: (f32, f32) = (88.0, 30.0);
 
 /// How far the chooser has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,10 +80,9 @@ enum Act {
     Start(Mode, Option<Source>),
     /// Proactive, and the settings ask who writes: ask that too.
     Ask,
-    /// Back to the modes.
-    Back,
     /// A writer that is not set up: leave for the tab that sets it up.
     Link(Tab),
+    /// Off the choices: the chooser goes.
     Cancel,
 }
 
@@ -129,6 +128,10 @@ pub fn show(
             ui.set_min_size(room.size());
             let (whole, _) = ui.allocate_exact_size(room.size(), Sense::hover());
             let leave = ui.interact(whole, ui.id().with("leave"), Sense::click());
+            // The page recedes while the question stands: the two choices are
+            // then all there is to look at, and the dim ground is what a click
+            // on it goes to.
+            veil(ui, room, clock, &t);
             let (asked, over) = match choosing {
                 Choosing::Mode(_) => modes(ui, choosing, session, clock, &t),
                 Choosing::Source(_) => sources(ui, choosing, session, clock, &t),
@@ -165,7 +168,6 @@ fn answer(
             None
         }
         Some(Act::Ask) => Some(Choosing::Source(pane)),
-        Some(Act::Back) => Some(Choosing::Mode(pane)),
         Some(Act::Cancel) => None,
     };
     // A card that changed arrives on its own clock; the one it left forgets.
@@ -186,6 +188,26 @@ fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choos
     kept
 }
 
+/// How far the page recedes: a shade of black, deep enough to hold the eye.
+///
+/// Heavier than a dialog's backdrop — a dialog still has its card to be seen
+/// against, while here the page behind is only a ground for two cards.
+fn dim(t: &Tokens) -> Color32 {
+    Color32::from_black_alpha(match t.dark {
+        true => 120,
+        false => 64,
+    })
+}
+
+/// Lays the dim ground under the choices, arriving with their own entrance.
+fn veil(ui: &Ui, room: Rect, clock: Clock, t: &Tokens) {
+    let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
+    let drift = choreo::satellite_frame(ui.ctx(), clock.opened, (0, seed(0)), spec, true);
+    let fade = drift.opacity.clamp(0.0, 1.0);
+    ui.painter()
+        .rect_filled(room, 0.0, dim(t).gamma_multiply(fade));
+}
+
 /// The mode's two buttons, both floating, and the board of the one hovered.
 fn modes(
     ui: &mut Ui,
@@ -199,10 +221,12 @@ fn modes(
     let boxes = pair(ui.ctx().content_rect());
     let (mut act, mut over) = (None, false);
     let mut lines = [("", ""), ("", "")];
+    let mut spots = boxes;
     for (slot, mode) in [Mode::Proactive, Mode::Reactive].into_iter().enumerate() {
         let tried = check(mode, have);
         let ready = tried.is_ok();
-        let (_, resp) = floating(ui, (slot, boxes[slot]), name(mode), clock, ready, t);
+        let (at, resp) = floating(ui, (slot, boxes[slot]), name(mode), clock, ready, t);
+        spots[slot] = at;
         over |= resp.hovered();
         if resp.clicked() && ready {
             act = Some(match after_mode(mode, source) {
@@ -215,8 +239,7 @@ fn modes(
             Err(why) => ("", why.reason()),
         };
     }
-    board(ui, choosing, &boxes, &lines, clock);
-    act = act.or_else(|| under(ui, &boxes, t, false));
+    board(ui, choosing, &spots, &lines, clock);
     (act, over)
 }
 
@@ -241,12 +264,14 @@ fn sources(
         (Source::Ai, AI, SET_UP_AI, ai, Tab::Ai),
     ];
     let (mut act, mut over) = (None, false);
+    let mut spots = boxes;
     for (slot, (source, label, fix, ready, tab)) in slots.into_iter().enumerate() {
         let label = match ready {
             true => label,
             false => fix,
         };
-        let (_, resp) = floating(ui, (slot, boxes[slot]), label, clock, ready, t);
+        let (at, resp) = floating(ui, (slot, boxes[slot]), label, clock, ready, t);
+        spots[slot] = at;
         over |= resp.hovered();
         if resp.clicked() {
             act = Some(match ready {
@@ -255,8 +280,7 @@ fn sources(
             });
         }
     }
-    board(ui, choosing, &boxes, &source_words((ai, dict)), clock);
-    act = act.or_else(|| under(ui, &boxes, t, true));
+    board(ui, choosing, &spots, &source_words((ai, dict)), clock);
     (act, over)
 }
 
@@ -332,51 +356,6 @@ fn floating(
     }
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, label));
     (at, resp)
-}
-
-/// The pills under the choices: back out, or let the chooser go.
-fn under(ui: &mut Ui, boxes: &[Rect; 2], t: &Tokens, with_back: bool) -> Option<Act> {
-    let size = vec2(PILL.0, PILL.1);
-    let y = boxes[0].bottom() + GAP + 16.0;
-    let cancel = Rect::from_min_size(pos2(boxes[1].right() - size.x, y), size);
-    let back = cancel.translate(vec2(-size.x - 10.0, 0.0));
-    let mut act = None;
-    let mut pills = vec![(cancel, CANCEL, Act::Cancel)];
-    if with_back {
-        pills.push((back, BACK, Act::Back));
-    }
-    for (rect, label, then) in pills {
-        let resp = ui.interact(rect, ui.id().with(label), Sense::click());
-        let live = resp.hovered();
-        let fill = match live {
-            true => t.hover,
-            false => t.card,
-        };
-        let edge = match live {
-            true => Stroke::new(1.0, t.accent),
-            false => Stroke::new(1.0, t.line),
-        };
-        let ink = match live {
-            true => t.accent,
-            false => t.muted,
-        };
-        let shade = Shadow {
-            offset: [0, 2],
-            blur: 8,
-            spread: 0,
-            color: t.shadow.gamma_multiply(0.5),
-        };
-        let painter = ui.painter();
-        painter.add(shade.as_shape(rect, t.radius));
-        painter.rect(rect, t.radius, fill, edge, StrokeKind::Inside);
-        let font = theme::medium(t.text_small);
-        painter.text(rect.center(), Align2::CENTER_CENTER, label, font, ink);
-        if resp.clicked() {
-            act = Some(then);
-        }
-        resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
-    }
-    act
 }
 
 /// Opens the board of whichever choice the pointer rests on.
