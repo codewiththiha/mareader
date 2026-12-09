@@ -155,7 +155,12 @@ pub enum Icon {
 impl Icon {
     /// Resolves an engine id to its mark.
     pub fn engine(id: &str) -> Option<Icon> {
-        match id {
+        // A fine-tune wears the mark of the model it came from.
+        let base = mareader_speech::MODELS
+            .iter()
+            .find(|m| m.id == id)
+            .and_then(mareader_speech::Model::tuned_from);
+        match base.unwrap_or(id) {
             "kokoro" => Some(Self::Kokoro),
             "piper" => Some(Self::Piper),
             "kitten" => Some(Self::Kitten),
@@ -253,15 +258,27 @@ mod tests {
             .map(|m| m.id)
             .chain([mareader_speech::SYSTEM, mareader_speech::SILENT])
             .collect();
-        let mut packs: Vec<&str> = Vec::new();
+        // One mark a family: a fine-tune wears the one it was made from.
+        let mut families: Vec<(&str, &str)> = Vec::new();
         for id in ids {
             let icon = Icon::engine(id).unwrap_or_else(|| panic!("{id}: no icon"));
             assert!(icon.svg().is_none(), "{id}: static SVG fallback");
             let pack = pack::of(icon).unwrap_or_else(|| panic!("{id}: no pack"));
-            assert!(!packs.contains(&pack.id()), "{id}: a shared mark");
-            packs.push(pack.id());
+            let family = mareader_speech::MODELS
+                .iter()
+                .find(|m| m.id == id)
+                .and_then(mareader_speech::Model::tuned_from)
+                .unwrap_or(id);
+            match families.iter().find(|(held, _)| *held == family) {
+                Some((_, held)) => assert_eq!(*held, pack.id(), "{id}: another mark"),
+                None => families.push((family, pack.id())),
+            }
+            assert!(
+                families.iter().filter(|(_, p)| *p == pack.id()).count() == 1,
+                "{id}: a shared mark"
+            );
         }
-        assert_eq!(packs.len(), 6, "six engines, six marks");
+        assert_eq!(families.len(), 6, "six engines, six marks");
     }
 
     /// An engine this build does not know keeps the stock waveform, not a
