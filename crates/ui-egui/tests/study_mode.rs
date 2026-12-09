@@ -410,6 +410,35 @@ fn resting_on_a_choice_says_what_it_does() -> Out {
 }
 
 #[test]
+fn a_board_leaves_before_it_goes() -> Out {
+    let mut h = asking(Source::Auto);
+    // The harness runs with motion off; this is about the motion.
+    let on = mareader_settings::MotionSettings::default();
+    mareader_ui_egui::motion::set(&h.ctx, &on, false);
+    ask_through_the_menu(&mut h)?;
+    mareader_ui_egui::motion::set(&h.ctx, &on, false);
+    h.get_by_label(choosing::PROACTIVE).hover();
+    h.run_steps(40);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
+        "the board says what Proactive does"
+    );
+    let pick = h.get_by_label(choosing::PROACTIVE).rect();
+    h.hover_at(egui::pos2(pick.center().x, pick.top() - 200.0));
+    h.step();
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
+        "off the choice it plays its exit, rather than blinking out"
+    );
+    h.run_steps(30);
+    assert!(
+        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
+        "and then it is gone"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_click_off_the_choices_lets_the_chooser_go() -> Out {
     let mut h = asking(Source::Auto);
     let pane = h.state().active_pane();
