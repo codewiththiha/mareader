@@ -143,8 +143,10 @@ fn callout_page(ui: &mut Ui) {
     section(ui, Group::Callout.label());
     let span = tuning.intro.total_span(1) + callout::BEAD_TIME;
     stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
-        let trigger =
-            Rect::from_center_size(pos2(tile.left() + 52.0, tile.top() + 27.0), vec2(72.0, 26.0));
+        let trigger = Rect::from_center_size(
+            pos2(tile.left() + 52.0, tile.top() + 27.0),
+            vec2(72.0, 26.0),
+        );
         trigger_pill(ui, trigger);
         let id = Id::new("debug-callout-preview");
         callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);

@@ -312,7 +312,13 @@ fn floating(
     let painter = ui.painter();
     painter.add(shade.as_shape(at, round));
     let edge = Stroke::new(edge.width, edge.color.gamma_multiply(alpha));
-    painter.rect(at, round, fill.gamma_multiply(alpha), edge, StrokeKind::Inside);
+    painter.rect(
+        at,
+        round,
+        fill.gamma_multiply(alpha),
+        edge,
+        StrokeKind::Inside,
+    );
     let font = theme::semibold(t.text + 2.0);
     painter.text(
         at.center(),
