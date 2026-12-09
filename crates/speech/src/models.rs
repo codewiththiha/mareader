@@ -163,6 +163,11 @@ impl Model {
         self.bytes() + build.bytes()
     }
 
+    /// The model whose row this one belongs to: itself, or its base.
+    pub fn family(&self) -> &'static str {
+        self.tuned_from().unwrap_or(self.id)
+    }
+
     /// The model this one is a fine-tune of, if it is one.
     pub fn tuned_from(&self) -> Option<&'static str> {
         TUNED
@@ -1675,7 +1680,9 @@ mod tests {
     #[test]
     fn the_turkish_fine_tune_is_kokoro_with_a_language_and_weights_of_its_own() {
         assert_eq!(CANORA_TR.tuned_from(), Some(KOKORO.id));
+        assert_eq!(CANORA_TR.family(), KOKORO.id);
         assert_eq!(KOKORO.tuned_from(), None);
+        assert_eq!(KOKORO.family(), KOKORO.id);
         let languages: Vec<&str> = CANORA_TR.voices.iter().map(|v| v.language).collect();
         assert_eq!(languages, ["tr-TR", "tr-TR"]);
         assert_eq!(CANORA_TR.first(), CANORA_TR.voice("elif"));

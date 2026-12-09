@@ -284,23 +284,39 @@ impl SettingsWindow {
         shown: Tab,
     ) {
         ui.add_space(4.0);
+        // A fine-tune is no engine of its own: it sits under its base's row.
+        let family = |id: &str| -> &'static str {
+            (models.iter())
+                .find(|m| m.id == id)
+                .map_or_else(|| "", |m| m.family())
+        };
+        let listed: Vec<&'static mareader_speech::Model> = (models.iter())
+            .copied()
+            .filter(|m| family(m.id) == m.id)
+            .collect();
+        let shown_family = match shown {
+            Tab::Model(m) => m.family(),
+            _ => "",
+        };
+        let in_use = family(engine);
         let id = egui::Id::new(ENGINES);
         let head = crate::fold::Head::Title {
-            count: Some(models.len()),
+            count: Some(listed.len()),
             help: &[],
         };
         let fold = crate::fold::head(ui, id, ENGINES, head, false);
-        let rows = models.iter().map(|m| {
+        let rows = listed.iter().map(|m| {
             let tab = Tab::Model(m);
-            (tab, m.id == engine || tab == shown)
+            let selected = m.id == shown_family;
+            ((tab, selected), m.id == in_use || selected)
         });
         crate::fold::rows(
             ui,
             fold,
             (NAV_ROW_H, ENGINE_INDENT),
             rows,
-            |ui, tab, live| {
-                let r = nav_row(ui, tab, live && tab == shown);
+            |ui, (tab, selected), live| {
+                let r = nav_row(ui, tab, live && selected);
                 if live && r.clicked() && (self.tab != tab || !self.query.is_empty()) {
                     self.tab = tab;
                     self.query.clear();

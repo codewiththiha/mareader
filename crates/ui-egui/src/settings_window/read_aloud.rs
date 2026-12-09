@@ -130,19 +130,21 @@ fn fine_tunes(
         many => format!("{} tuned models", many.len()),
     };
     let id = Id::new(("fine-tunes", base.id));
-    let fold = fold::head(ui, id, "Fine-tunes", Head::Row { detail: &detail }, false);
     let mut pick = None;
-    fold::body(ui, id, fold, None, |ui| {
-        divider(ui);
-        folded(ui, |ui| {
+    // Set in under its base, so the fold reads as the base's own row.
+    folded(ui, |ui| {
+        let head = Head::Row { detail: &detail };
+        let fold = fold::head(ui, id, "Fine-tunes", head, false);
+        fold::body(ui, id, fold, None, |ui| {
+            divider(ui);
             for model in tunes {
                 let running = runs.iter().any(|(id, _)| *id == model.id);
                 if model_row(ui, s, model, (shelf, running), out) {
                     pick = Some(model.id.to_owned());
                 }
             }
+            ui.add_space(4.0);
         });
-        ui.add_space(4.0);
     });
     pick
 }
