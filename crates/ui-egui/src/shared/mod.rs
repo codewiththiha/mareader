@@ -2,7 +2,6 @@
 
 pub mod backdrop;
 pub mod buttons;
-pub mod callout;
 pub mod cascade;
 pub mod checkbox;
 pub mod choreo;
@@ -34,6 +33,7 @@ pub mod selection;
 pub mod side_list;
 pub mod tab_bar;
 pub mod text;
+pub mod wash;
 
 pub use crate::{icons, modal, resize, theme};
 

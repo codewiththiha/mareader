@@ -558,7 +558,7 @@ fn about(pivot: Pos2, scale: f32) -> TSTransform {
 }
 
 /// The part of `menu` opened so far: `pivot` held, the far corner pulled out.
-fn opened_box(menu: Rect, pivot: Pos2, sweep: f32) -> Rect {
+pub(crate) fn opened_box(menu: Rect, pivot: Pos2, sweep: f32) -> Rect {
     let reach = |to: f32, from: f32| from + (to - from) * sweep;
     Rect::from_min_max(
         pos2(reach(menu.min.x, pivot.x), reach(menu.min.y, pivot.y)),

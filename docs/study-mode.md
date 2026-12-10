@@ -116,12 +116,14 @@ card is made without a meaning.
 *Ask every time* (Settings › Study › Mode) keeps the page menu's Study switch
 from turning its mode on: two floating buttons ask Proactive or Reactive
 instead (`ui-egui/src/study_mode/choosing.rs`). They drift like the satellite
-blocks over a dimmed page — the page is only a ground while the question
-stands — and resting on one opens a `shared::callout` board that says what that
-mode does, its bead standing on the button's own edge; a mode that cannot run
-is muted, with its reason on that board. There is no Back and no Cancel: a
-click on the dim ground off the two buttons (or Escape) lets the chooser go,
-and on *Cards from: Ask* picking Proactive asks who writes in the same two
+blocks over the theme's own paper (`shared::wash`), the ground the deck's cards
+are read on: the page is a ghost of itself while the question stands, so the
+two buttons stand out by being lit rather than by the page going dark. Each
+button is only its name — no hint over it, no label beside it; a click is how
+its words are found. A mode that cannot run is muted, and a writer that is not
+set up is a link to its tab in its button's place. There is no Back and no
+Cancel: a click on the ground off the two buttons (or Escape) lets the chooser
+go, and on *Cards from: Ask* picking Proactive asks who writes in the same two
 buttons, with the ground still under them. The switch waits on neither mode
 while the setting is on, so a pane that could only study one way still asks.
 

@@ -22,7 +22,7 @@ use mareader_ui_egui::study_mode::menu::{KEEPS, SETTINGS};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
-use crate::common::{Dials, click_at, levels_reader, page, scroll, shelves};
+use crate::common::{Dials, click_at, levels_reader, luma, page, scroll, shelves};
 
 type H = Harness<'static, MareaderApp>;
 type Out = Result<(), Box<dyn std::error::Error>>;
@@ -389,85 +389,39 @@ fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
 }
 
 #[test]
-fn resting_on_a_choice_says_what_it_does() -> Out {
+fn the_ground_under_the_choices_is_the_theme_paper() -> Out {
     let mut h = asking(Source::Auto);
+    let before = h.render()?;
     ask_through_the_menu(&mut h)?;
+    let after = h.render()?;
+    // A corner of the pane, off the two choices and off their words.
+    let (x, y) = (40, 120);
+    let (page, ground) = (luma(&before, x, y), luma(&after, x, y));
     assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
-        "no board until the pointer rests"
-    );
-    h.get_by_label(choosing::PROACTIVE).hover();
-    h.run_steps(40);
-    assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
-        "the board says what Proactive does"
+        ground > 200,
+        "the ground is paper, not a dark scrim: {ground}"
     );
     assert!(
-        h.query_by_label(choosing::REACTIVE_DOES).is_none(),
-        "only the rested one opens"
+        (ground - page).abs() < 80,
+        "the page is still a ghost of itself: {page} to {ground}"
     );
     Ok(())
 }
 
 #[test]
-fn a_board_leaves_before_it_goes() -> Out {
+fn a_choice_says_its_name_and_nothing_more() -> Out {
     let mut h = asking(Source::Auto);
     ask_through_the_menu(&mut h)?;
-    // The harness runs with motion off; this test is about the motion.
-    let on = mareader_settings::MotionSettings::default();
-    mareader_ui_egui::motion::set(&h.ctx, &on, false);
     h.get_by_label(choosing::PROACTIVE).hover();
     h.run_steps(40);
     assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
-        "the board says what Proactive does"
+        h.query_by_label(choosing::PROACTIVE).is_some(),
+        "the button is still there"
     );
-    let pick = h.get_by_label(choosing::PROACTIVE).rect();
-    h.hover_at(egui::pos2(pick.center().x, pick.top() - 200.0));
-    h.step();
+    let words = "The batch's words come first: recall each card, then the pages unlock.";
     assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
-        "off the choice it plays its exit, rather than blinking out"
-    );
-    h.run_steps(30);
-    assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
-        "and then it is gone"
-    );
-    Ok(())
-}
-
-#[test]
-fn a_board_leaves_when_the_pointer_moves_to_its_neighbour() -> Out {
-    let mut h = asking(Source::Auto);
-    ask_through_the_menu(&mut h)?;
-    let on = mareader_settings::MotionSettings::default();
-    mareader_ui_egui::motion::set(&h.ctx, &on, false);
-    h.get_by_label(choosing::PROACTIVE).hover();
-    h.run_steps(40);
-    assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
-        "the board is up under the pointer"
-    );
-    let next = h.get_by_label(choosing::REACTIVE).rect();
-    h.hover_at(next.center());
-    h.step();
-    assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_some(),
-        "the neighbour takes the pointer, not the first board's exit"
-    );
-    assert!(
-        h.query_by_label(choosing::REACTIVE_DOES).is_some(),
-        "and the neighbour's board opens"
-    );
-    h.run_steps(40);
-    assert!(
-        h.query_by_label(choosing::PROACTIVE_DOES).is_none(),
-        "the first board leaves on its own terms"
-    );
-    assert!(
-        h.query_by_label(choosing::REACTIVE_DOES).is_some(),
-        "while the neighbour stays"
+        h.query_by_label(words).is_none(),
+        "hovering says nothing: a click is how it is found out"
     );
     Ok(())
 }

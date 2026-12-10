@@ -3,9 +3,7 @@
 //! `pdf_view` stops at the gate; the veil covers the pane when locked pages
 //! fill it, and optional locking frosts pages before the start page.
 
-use egui::{
-    Align, Context, CornerRadius, Id, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2,
-};
+use egui::{Align, Context, Id, Layout, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2};
 use mareader_engine::command::Command;
 use mareader_engine::pane::ViewMode;
 use mareader_engine::study_mode::Action;
@@ -14,6 +12,7 @@ use mareader_workspace::PaneId;
 use crate::icons::Icon;
 use crate::selection::Sheet;
 use crate::shared;
+use crate::shared::wash;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
@@ -26,7 +25,7 @@ pub const OPEN_CARDS: &str = "Open the cards";
 pub const BEFORE: &str = "Locked while you study";
 /// A veil this short shows its button alone.
 const ROOMY: f32 = 120.0;
-/// How much of the paper the veil lets through: none of the words.
+/// How much of the paper the veil stands on: none of the words.
 const FROST: f32 = 0.97;
 
 /// How far study mode lets a pane go: from `floor` up to `gate`.
@@ -113,8 +112,7 @@ fn frosted(ctx: &Context, id: Id, (rect, edge): (Rect, f32), content: impl FnOnc
         .show(ctx, |ui| {
             ui.set_clip_rect(rect);
             let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::click_and_drag());
-            ui.painter()
-                .rect_filled(rect, CornerRadius::ZERO, t.paper.gamma_multiply(FROST));
+            wash::paint(ui, rect, FROST);
             ui.painter()
                 .hline(rect.x_range(), edge, Stroke::new(1.0, t.line));
             let inner = UiBuilder::new()

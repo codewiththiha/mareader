@@ -1,8 +1,7 @@
-//! The Debug tab: live popup-animation tuning, on two pages of its own.
+//! The Debug tab: live popup-animation tuning, a section a family.
 //!
-//! Debug builds only, unlocked by `--debug-animation`. Edits drive the real
-//! menus at once; a page's Play button runs its motion with no page on screen,
-//! and copy a family's values to paste them back into a preset.
+//! Debug builds only, unlocked by `--debug-animation`. An edit drives the real
+//! menus at once; Play runs one with nothing on screen, Copy gives preset code.
 
 use crate::shared::drag_gate::DragGate;
 use egui::{
@@ -10,10 +9,10 @@ use egui::{
 };
 use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, Path, Reverse, intro_frame};
 
-use crate::shared::callout;
 use crate::shared::choreo;
 use crate::shared::combo;
-use crate::shared::popup_tuning::{self, Board, Group, Tuning};
+use crate::shared::popup;
+use crate::shared::popup_tuning::{self, Group, Tuning};
 use crate::theme::{self, Tokens};
 
 use super::shared::{divider, group, note, row, section, switch_row};
@@ -43,70 +42,17 @@ const KINDS: [(&str, Ease); 13] = [
     ("Curve", Ease::Curve(Path::straight())),
 ];
 
-/// The menus this page tunes: every family that is a menu.
-const MENUS: [Group; 3] = [Group::TitleBar, Group::Context, Group::Other];
-
-/// The two pages of the Debug tab: the menus as they were, and the callout.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page {
-    /// Title-bar, context and other popups, a section each.
-    Menus,
-    /// The callout board: its entrance, its exit, and its own two dials.
-    Callout,
-}
-
-impl Page {
-    const ALL: [Page; 2] = [Page::Menus, Page::Callout];
-
-    fn label(self) -> &'static str {
-        match self {
-            Page::Menus => "Menus",
-            Page::Callout => "Callout boards",
-        }
-    }
-}
-
-/// Where the tab keeps the page it is on.
-fn page_key() -> Id {
-    Id::new("debug-page")
-}
-
-/// The whole tab: the page's own selector, then that page.
+/// The whole tab: every menu family, a section each.
 pub(super) fn tab(ui: &mut Ui) {
     let intro = "Live tuning for the real surfaces, with no surface on screen: \
-        press Play to watch a page's motion, then copy its values into a preset.";
+        press Play to watch a family's motion, then copy its values into a preset.";
     note(ui, intro);
-    page_selector(ui);
-    match page(ui.ctx()) {
-        Page::Menus => menus(ui),
-        Page::Callout => callout_page(ui),
-    }
+    menus(ui);
 }
 
-/// A row of pages; the choice is kept for the session.
-fn page_selector(ui: &mut Ui) {
-    let mut picked = page(ui.ctx());
-    row(ui, "Page", "Which animations this page tunes.", |ui| {
-        for each in Page::ALL {
-            if ui.selectable_label(picked == each, each.label()).clicked() {
-                picked = each;
-            }
-        }
-    });
-    if picked != page(ui.ctx()) {
-        ui.ctx().data_mut(|d| d.insert_temp(page_key(), picked));
-    }
-}
-
-/// The page the tab is on, Menus until one is picked.
-fn page(ctx: &egui::Context) -> Page {
-    ctx.data(|d| d.get_temp::<Page>(page_key()))
-        .unwrap_or(Page::Menus)
-}
-
-/// Every menu family, a section each: its knobs, then its motion.
+/// Every family, a section each: its knobs, then its motion.
 fn menus(ui: &mut Ui) {
-    for family in MENUS {
+    for family in Group::ALL {
         section(ui, family.label());
         ui.push_id(family.label(), |ui| family_controls(ui, family));
     }
@@ -117,7 +63,7 @@ fn family_controls(ui: &mut Ui, family: Group) {
     let before = popup_tuning::get(ui.ctx(), family);
     let baseline = before.unwrap_or_else(|| Tuning::preset(family));
     let mut tuning = baseline;
-    // The motion comes first, so a page can be watched before a knob is touched.
+    // Motion first, so a family can be watched before a knob is touched.
     let span = tuning.intro.total_span(1) + exit_span(tuning.exit);
     stage(ui, play_key(family.label()), span, |ui, tile, elapsed| {
         menu_card(ui, tile, elapsed, tuning.intro);
@@ -131,147 +77,6 @@ fn family_controls(ui: &mut Ui, family: Group) {
         popup_tuning::set(ui.ctx(), family, tuning);
     }
     export_row(ui, family, tuning);
-}
-
-/// The callout's own page: its entrance, its exit, its dot and bead, a play.
-fn callout_page(ui: &mut Ui) {
-    let before = popup_tuning::get(ui.ctx(), Group::Callout);
-    let baseline = before.unwrap_or_else(|| Tuning::preset(Group::Callout));
-    let mut tuning = baseline;
-    let board_before = popup_tuning::board(ui.ctx());
-    let mut board = board_before;
-    let mut indicator = indicator_on(ui.ctx());
-    section(ui, Group::Callout.label());
-    let span = callout::lands(tuning.intro) + callout::BEAD_TIME;
-    stage(ui, play_key("callout"), span, |ui, tile, elapsed| {
-        let trigger = Rect::from_center_size(
-            pos2(tile.left() + 52.0, tile.top() + 27.0),
-            vec2(72.0, 26.0),
-        );
-        trigger_pill(ui, trigger);
-        let id = Id::new("debug-callout-preview");
-        callout::preview(ui, id, trigger, tile, elapsed as f64, indicator);
-    });
-    ui.push_id("callout-tuning", |ui| {
-        group(ui, |ui| {
-            intro_rows(ui, &mut tuning);
-            note(
-                ui,
-                "Box opens the card out of its dot; Bloom arrives whole and only \
-                 fades. The board reveals its words where they stand, so Distance \
-                 and Start scale do not move it.",
-            );
-            divider(ui);
-            exit_rows(ui, &mut tuning);
-            divider(ui);
-            board_rows(ui, &mut board);
-            divider(ui);
-            switch_row(
-                ui,
-                "Indicator",
-                "The bead that points at the button; off leaves the bare card.",
-                &mut indicator,
-            );
-        });
-    });
-    if tuning != baseline {
-        popup_tuning::set(ui.ctx(), Group::Callout, tuning);
-    }
-    if board != board_before {
-        popup_tuning::set_board(ui.ctx(), board);
-    }
-    if indicator != indicator_on(ui.ctx()) {
-        ui.ctx()
-            .data_mut(|d| d.insert_temp(indicator_key(), indicator));
-    }
-    export_row(ui, Group::Callout, tuning);
-}
-
-/// The board's own dials: its dot, its bead, where it opens from, how solid.
-fn board_rows(ui: &mut Ui, board: &mut Board) {
-    slider(ui, "Dot", &mut board.dot, 4.0..=64.0, 1.0, 0, " px");
-    slider(ui, "Bead", &mut board.bead, 0.0..=32.0, 0.5, 1, " px");
-    slider(ui, "Fade from", &mut board.solid, 0.0..=1.0, 0.01, 2, "");
-    slider(
-        ui,
-        "Bead starts",
-        &mut board.bead_at,
-        0.0..=1.5,
-        0.05,
-        2,
-        "x",
-    );
-    bead_move_row(ui, &mut board.bead_move);
-    slider(
-        ui,
-        "Bead takes",
-        &mut board.bead_time,
-        0.02..=1.0,
-        0.01,
-        2,
-        " s",
-    );
-    curve_editor(ui, "Bead curve", &mut board.bead_ease);
-    origin_row(ui, &mut board.origin);
-    note(
-        ui,
-        "Fade from 0 arrives out of nothing, 1 arrives already solid; the \
-         middle opens from its own centre, the trigger from the bead's point. \
-         Bead starts is where in the card's entrance its point begins: 1 once \
-         the card has landed, 0.5 while it is still opening, above 1 a pause; \
-         Bead takes is how long it takes, so shorter is faster, on whatever \
-         curve Bead curve gives it. Grow swells it in place, Rise lifts it out \
-         of the edge it stands on, Pop swells it past its size once.",
-    );
-}
-
-/// How the bead comes out of the edge: swelled, risen or popped.
-fn bead_move_row(ui: &mut Ui, how: &mut callout::BeadMove) {
-    row(ui, "Bead move", "", |ui| {
-        for each in callout::BeadMove::ALL {
-            ui.selectable_value(how, each, each.label());
-        }
-    });
-}
-
-/// Where the box opens from: out of the board's middle, or off the trigger.
-fn origin_row(ui: &mut Ui, origin: &mut callout::Origin) {
-    row(ui, "Opens from", "", |ui| {
-        for each in callout::Origin::ALL {
-            ui.selectable_value(origin, each, each.label());
-        }
-    });
-}
-
-/// Each channel its own curve, so a fade can lag the box it rides in.
-fn channel_curves(ui: &mut Ui, curves: &mut Curves) {
-    let channels = [
-        ("Grow curve", &mut curves.scale),
-        ("Travel curve", &mut curves.rise),
-        ("Fade curve", &mut curves.fade),
-    ];
-    for (label, slot) in channels {
-        let mut own = slot.is_some();
-        switch_row(ui, label, "Off inherits the curve above.", &mut own);
-        if !own {
-            *slot = None;
-        } else {
-            let mut ease = slot.unwrap_or(Ease::Out);
-            curve_editor(ui, label, &mut ease);
-            *slot = Some(ease);
-        }
-    }
-}
-
-/// Where the tab keeps whether the previewed board grows its bead.
-fn indicator_key() -> Id {
-    Id::new("debug-callout-indicator")
-}
-
-/// Whether the previewed board grows its bead, yes until switched off.
-fn indicator_on(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(indicator_key()))
-        .unwrap_or(true)
 }
 
 /// Where a page keeps when its play started.
@@ -327,24 +132,14 @@ fn stage(ui: &mut Ui, id: Id, span: f32, draw: impl FnOnce(&mut Ui, Rect, f32)) 
 
 /// A popup card playing `spec` in the middle of `tile`.
 ///
-/// Bloom scales the card; Box opens it from its middle, as the callout does.
+/// Bloom scales the card; Box opens it out of a corner, as a title menu does.
 fn menu_card(ui: &mut Ui, tile: Rect, elapsed: f32, spec: IntroSpec) {
     let t = Tokens::get(ui.ctx());
     let (frame, _) = intro_frame(elapsed, 0, spec);
     let card = Rect::from_center_size(tile.center(), tile.size() * vec2(0.46, 0.52));
     let (open, round) = match spec.arrival {
         Arrival::Scale => (choreo::pose_rect(card, frame), t.radius_lg),
-        Arrival::Expand => {
-            let open = callout::opening(
-                card,
-                card.center(),
-                0.0,
-                frame.sweep,
-                callout::Origin::Middle,
-            );
-            let round = callout::rounding(open, 0.0, frame.sweep);
-            (open, round as f32)
-        }
+        Arrival::Expand => (popup::opened_box(card, card.min, frame.sweep), t.radius_lg),
     };
     let round = CornerRadius::same(round.clamp(0.0, 255.0) as u8);
     let shadow = ui.ctx().global_style().visuals.window_shadow;
@@ -353,16 +148,6 @@ fn menu_card(ui: &mut Ui, tile: Rect, elapsed: f32, spec: IntroSpec) {
     painter.add(shadow.as_shape(open, round));
     painter.rect_filled(open, round, t.card);
     painter.rect_stroke(open, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
-}
-
-/// The little button a previewed board points away from.
-fn trigger_pill(ui: &Ui, at: Rect) {
-    let t = Tokens::get(ui.ctx());
-    let painter = ui.painter();
-    painter.rect_filled(at, t.radius, t.card);
-    painter.rect_stroke(at, t.radius, Stroke::new(1.0, t.line), StrokeKind::Inside);
-    let font = theme::medium(t.text_small);
-    painter.text(at.center(), Align2::CENTER_CENTER, "Button", font, t.ink);
 }
 
 /// The entrance knobs: timing, shape, and the curve every channel inherits.
@@ -376,6 +161,26 @@ fn intro_rows(ui: &mut Ui, tuning: &mut Tuning) {
     arrival_row(ui, &mut i.arrival);
     curve_editor(ui, "Curve", &mut i.ease);
     channel_curves(ui, &mut i.curves);
+}
+
+/// Each channel its own curve, so a fade can lag the box it rides in.
+fn channel_curves(ui: &mut Ui, curves: &mut Curves) {
+    let channels = [
+        ("Grow curve", &mut curves.scale),
+        ("Travel curve", &mut curves.rise),
+        ("Fade curve", &mut curves.fade),
+    ];
+    for (label, slot) in channels {
+        let mut own = slot.is_some();
+        switch_row(ui, label, "Off inherits the curve above.", &mut own);
+        if !own {
+            *slot = None;
+        } else {
+            let mut ease = slot.unwrap_or(Ease::Out);
+            curve_editor(ui, label, &mut ease);
+            *slot = Some(ease);
+        }
+    }
 }
 
 /// The exit knobs: pick a mode, then tune only what that mode uses.

@@ -1,17 +1,11 @@
-//! The ask-every-time chooser: two floating buttons, and a board on hover.
+//! The ask-every-time chooser: two floating buttons, nothing else.
 //!
-//! The page menu's Study switch asks which mode when the settings say to, and
-//! Proactive under *Cards from: Ask* asks who writes as well. Each choice is a
-//! floating button that drifts like a satellite block; the pointer resting on
-//! one opens a [`Callout`] board that says what it does.
-//!
-//! The page dims while the question stands, so the two choices are all there
-//! is to look at, and a click anywhere off them lets the chooser go — there is
-//! nothing to back out of or cancel.
+//! Each choice is only its name — no hint over it, so a click is how its words
+//! are found — over the theme's paper; a click off them lets it go.
 
 use egui::{
-    Align2, Color32, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke,
-    StrokeKind, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align2, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke, StrokeKind, Ui,
+    WidgetInfo, WidgetType, pos2, vec2,
 };
 use mareader_choreo::Reverse;
 use mareader_engine::command::Command;
@@ -21,9 +15,9 @@ use mareader_engine::study_mode::{Action, writers};
 use mareader_study::mode::{Mode, Source, check};
 use mareader_workspace::PaneId;
 
-use crate::shared::callout::{self, Callout};
 use crate::shared::choreo::{self, DriftSpec, Frame, IntroSpec};
 use crate::shared::motion;
+use crate::shared::wash;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
@@ -33,24 +27,14 @@ pub const PROACTIVE: &str = "Proactive";
 pub const REACTIVE: &str = "Reactive";
 pub const DICTIONARY: &str = "The dictionary";
 pub const AI: &str = "The AI";
-/// What a board says about each choice, once the pointer rests on it.
-pub const PROACTIVE_DOES: &str =
-    "The batch's words come first: recall each card, then the pages unlock.";
-pub const REACTIVE_DOES: &str =
-    "Read on. Words above your level are shaded, and a click asks you to recall one.";
-pub const DICTIONARY_DOES: &str =
-    "Your own packs write the meaning, class and examples, with no network.";
-pub const AI_DOES: &str = "The model set up for study cards writes them, in your language.";
 /// What a writer that is not set up turns into.
 pub const GET_DICTIONARY: &str = "Get a dictionary…";
 pub const SET_UP_AI: &str = "Set up AI…";
 
 /// A choice's box: big enough to read as the question's answer.
 const CHOICE: (f32, f32) = (216.0, 96.0);
-/// Between the two choices, and under them.
+/// Between the two choices.
 const GAP: f32 = 18.0;
-/// The board that says what a choice does.
-const BOARD: (f32, f32) = (300.0, 108.0);
 
 /// How far the chooser has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,13 +114,10 @@ pub fn show(
             ui.set_min_size(room.size());
             let (whole, _) = ui.allocate_exact_size(room.size(), Sense::hover());
             let leave = ui.interact(whole, ui.id().with("leave"), Sense::click());
-            // The page recedes while the question stands: the two choices are
-            // then all there is to look at, and the dim ground is what a click
-            // on it goes to.
-            veil(ui, room, clock, &t);
+            veil(ui, room, clock);
             let (asked, over) = match choosing {
                 Choosing::Mode(_) => modes(ui, choosing, session, clock, &t),
-                Choosing::Source(_) => sources(ui, choosing, session, clock, &t),
+                Choosing::Source(_) => sources(ui, session, clock, &t),
             };
             act = asked;
             // A click anywhere else lets the chooser go.
@@ -206,27 +187,21 @@ fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choos
     ctx.data_mut(|d| {
         d.remove::<f64>(open);
         d.remove::<f64>(leave);
-        for slot in 0..2 {
-            d.remove::<Hover>(board_key(left, slot));
-        }
     });
     kept
 }
 
-/// How far the page recedes: the same shade every modal lays down.
-fn dim(t: &Tokens) -> Color32 {
-    theme::dim(t)
-}
-
-/// Lays the dim ground under the choices, arriving with their own entrance.
-fn veil(ui: &Ui, room: Rect, clock: Clock, t: &Tokens) {
+/// Lays the paper ground under the choices, arriving with their entrance.
+///
+/// The ground is the theme's own paper, as the deck's cards are read on, so
+/// the two choices stand out by being lit rather than by the page going dark.
+fn veil(ui: &Ui, room: Rect, clock: Clock) {
     let drift = clock.frame(ui.ctx(), 0);
     let fade = drift.opacity.clamp(0.0, 1.0);
-    ui.painter()
-        .rect_filled(room, 0.0, dim(t).gamma_multiply(fade));
+    wash::paint(ui, room, wash::DEEP * fade);
 }
 
-/// The mode's two buttons, both floating, and the board of the one hovered.
+/// The mode's two buttons, both floating, each only its own name.
 fn modes(
     ui: &mut Ui,
     choosing: Choosing,
@@ -238,13 +213,9 @@ fn modes(
     let source = session.settings().study.mode.source;
     let boxes = pair(ui.ctx().content_rect());
     let (mut act, mut over) = (None, false);
-    let mut lines = [("", ""), ("", "")];
-    let mut spots = boxes;
     for (slot, mode) in [Mode::Proactive, Mode::Reactive].into_iter().enumerate() {
-        let tried = check(mode, have);
-        let ready = tried.is_ok();
-        let (at, resp) = floating(ui, (slot, boxes[slot]), name(mode), clock, ready, t);
-        spots[slot] = at;
+        let ready = check(mode, have).is_ok();
+        let resp = floating(ui, (slot, boxes[slot]), name(mode), clock, ready, t);
         over |= resp.hovered();
         if resp.clicked() && ready {
             act = Some(match after_mode(mode, source) {
@@ -252,23 +223,12 @@ fn modes(
                 Step::Start => Act::Start(mode, None),
             });
         }
-        lines[slot] = match tried {
-            Ok(()) => mode_words(mode),
-            Err(why) => ("", why.reason()),
-        };
     }
-    board(ui, choosing, &spots, &lines, clock);
     (act, over)
 }
 
 /// Who writes, and a button that leads to its tab where one is not set up.
-fn sources(
-    ui: &mut Ui,
-    choosing: Choosing,
-    session: &Session,
-    clock: Clock,
-    t: &Tokens,
-) -> (Option<Act>, bool) {
+fn sources(ui: &mut Ui, session: &Session, clock: Clock, t: &Tokens) -> (Option<Act>, bool) {
     let (ai, dict) = writers(session.settings(), session.dict());
     let boxes = pair(ui.ctx().content_rect());
     let slots = [
@@ -282,14 +242,12 @@ fn sources(
         (Source::Ai, AI, SET_UP_AI, ai, Tab::Ai),
     ];
     let (mut act, mut over) = (None, false);
-    let mut spots = boxes;
     for (slot, (source, label, fix, ready, tab)) in slots.into_iter().enumerate() {
         let label = match ready {
             true => label,
             false => fix,
         };
-        let (at, resp) = floating(ui, (slot, boxes[slot]), label, clock, ready, t);
-        spots[slot] = at;
+        let resp = floating(ui, (slot, boxes[slot]), label, clock, ready, t);
         over |= resp.hovered();
         if resp.clicked() {
             act = Some(match ready {
@@ -298,7 +256,6 @@ fn sources(
             });
         }
     }
-    board(ui, choosing, &spots, &source_words((ai, dict)), clock);
     (act, over)
 }
 
@@ -324,7 +281,7 @@ fn floating(
     clock: Clock,
     ready: bool,
     t: &Tokens,
-) -> (Rect, Response) {
+) -> Response {
     let drift = clock.frame(ui.ctx(), slot);
     let mut at = choreo::pose_rect(rect, drift);
     let resp = ui.interact(at, ui.id().with(label), Sense::click());
@@ -379,120 +336,7 @@ fn floating(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, label));
-    (at, resp)
-}
-
-/// Opens the board of whichever choice the pointer rests on.
-///
-/// Each choice keeps its own board, so one can be on its way out while the
-/// other opens: the pointer leaving a card is not the same event as the board
-/// being told to go.
-fn board(
-    ui: &Ui,
-    choosing: Choosing,
-    boxes: &[Rect; 2],
-    lines: &[(&'static str, &'static str)],
-    clock: Clock,
-) {
-    let over = under_pointer(ui, boxes);
-    for (slot, anchor) in boxes.iter().enumerate() {
-        board_one(ui, choosing, slot, over == Some(slot), anchor, lines, clock);
-    }
-}
-
-/// One choice's board: standing while its card is under the pointer, leaving
-/// once it is not, and gone when it says so itself.
-fn board_one(
-    ui: &Ui,
-    choosing: Choosing,
-    slot: usize,
-    over: bool,
-    anchor: &Rect,
-    lines: &[(&'static str, &'static str)],
-    clock: Clock,
-) {
-    let key = board_key(choosing, slot);
-    let kept = ui.ctx().data(|d| d.get_temp::<Hover>(key));
-    let now = clock.now;
-    let next = match (over, kept) {
-        // Still on it: the board keeps the clock it opened on.
-        (true, Some(h)) => Hover {
-            opened: match h.closed {
-                Some(_) => now,
-                None => h.opened,
-            },
-            closed: None,
-        },
-        (true, None) => Hover {
-            opened: now,
-            closed: None,
-        },
-        // Left alone: it leaves where it stands rather than vanishing.
-        (false, Some(h)) => Hover {
-            closed: h.closed.or(Some(now)),
-            ..h
-        },
-        (false, None) => return,
-    };
-    // The cards leaving take their boards with them.
-    let next = match clock.leave {
-        Some(_) => Hover {
-            closed: next.closed.or(Some(now)),
-            ..next
-        },
-        None => next,
-    };
-    let id = Id::new("study-choose-board").with((choosing.pane(), choosing.on_source(), slot));
-    if next.closed.is_some() && callout::gone(ui.ctx(), id) {
-        ui.ctx().data_mut(|d| d.remove::<Hover>(key));
-        return;
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(key, next));
-    let Some(&(heading, body)) = lines.get(slot) else {
-        return;
-    };
-    let room = ui.ctx().content_rect();
-    let board = Callout::new(id, *anchor, room)
-        .size(vec2(BOARD.0, BOARD.1))
-        .opened(next.opened);
-    let board = match next.closed {
-        Some(closed) => board.closing(closed),
-        None => board,
-    };
-    board.words((heading, body)).show(ui.ctx(), |_| {});
-}
-
-/// Which choice the pointer is over, if any.
-fn under_pointer(ui: &Ui, boxes: &[Rect; 2]) -> Option<usize> {
-    let at = ui.ctx().pointer_hover_pos()?;
-    boxes.iter().position(|b| b.contains(at))
-}
-
-/// The board's words for a mode; the button already says its name.
-fn mode_words(mode: Mode) -> (&'static str, &'static str) {
-    match mode {
-        Mode::Proactive => ("", PROACTIVE_DOES),
-        Mode::Reactive => ("", REACTIVE_DOES),
-    }
-}
-
-/// The board's words for each writer, and for the one that is missing.
-fn source_words((ai, dict): (bool, bool)) -> [(&'static str, &'static str); 2] {
-    const NO_DICTIONARY: (&str, &str) = (
-        "No dictionary yet",
-        "Open the Dictionary tab and add a pack.",
-    );
-    const NO_AI: (&str, &str) = ("No AI model yet", "Open the AI tab and pick a study model.");
-    [
-        match dict {
-            true => ("", DICTIONARY_DOES),
-            false => NO_DICTIONARY,
-        },
-        match ai {
-            true => ("", AI_DOES),
-            false => NO_AI,
-        },
-    ]
+    resp
 }
 
 /// When the chooser's buttons arrived, and when they began to leave.
@@ -528,31 +372,12 @@ impl Clock {
     }
 }
 
-/// What one card's board is doing: standing, or on its way out.
-#[derive(Clone, Copy, Debug)]
-struct Hover {
-    opened: f64,
-    closed: Option<f64>,
-}
-
-fn board_key(choosing: Choosing, slot: usize) -> Id {
-    Id::new((
-        "study-choose-board-state",
-        choosing.pane(),
-        choosing.on_source(),
-        slot,
-    ))
-}
-
-/// How long the cards' leave takes: the longer of their own unwind and any
-/// board still fading under them.
+/// How long the cards' leave takes: their own entrance, unwound.
 fn out_span(ctx: &Context) -> f32 {
     if !motion::enabled(ctx) {
         return 0.0;
     }
-    IntroSpec::SATELLITE
-        .total_span(1)
-        .max(callout::exit_span(ctx))
+    IntroSpec::SATELLITE.total_span(1)
 }
 
 /// When the chooser's cards began to leave, kept across frames.
@@ -608,17 +433,6 @@ mod tests {
         let middle = (left.left() + right.right()) / 2.0;
         assert!((middle - room.center().x).abs() < 0.01);
         assert!((left.center().y - room.center().y).abs() < 0.01);
-    }
-
-    #[test]
-    fn a_missing_writer_says_where_to_set_it_up() {
-        let [dict, ai] = source_words((false, false));
-        assert_eq!(dict.0, "No dictionary yet");
-        assert_eq!(ai.0, "No AI model yet");
-        // A writer that is there needs no heading: its button says its name.
-        let [dict, ai] = source_words((true, true));
-        assert_eq!((dict.0, ai.0), ("", ""), "no words twice over");
-        assert!(dict.1.contains("packs") && ai.1.contains("model"));
     }
 
     #[test]
