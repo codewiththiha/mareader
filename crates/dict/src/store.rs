@@ -24,7 +24,7 @@ CREATE INDEX entries_word ON entries(word_fold);
 CREATE INDEX entries_def ON entries(def_fold);";
 /// 2 folds away the marks Russian packs draw the stress with, so a pack
 /// converted under 1 must be made again from its download.
-pub(crate) const LAYOUT: &str = "2";
+pub const LAYOUT: &str = "2";
 
 /// Near spellings are sought among this many same-letter rows at most.
 const FUZZY_POOL: usize = 20_000;
