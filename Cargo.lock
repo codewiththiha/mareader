@@ -3695,6 +3695,7 @@ version = "0.0.7"
 name = "mareader-cli"
 version = "0.0.7"
 dependencies = [
+ "mareader-dict",
  "mareader-engine",
  "mareader-epub",
  "mareader-mcp",
