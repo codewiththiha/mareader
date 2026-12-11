@@ -18,6 +18,11 @@ pub const ADD_MENU: &str = "library-add";
 const WIDTH: f32 = 300.0;
 const ROW_H: f32 = 46.0;
 
+/// The two ways files arrive, as every menu that offers them says it.
+pub const CHOOSE_FILES: &str = "Choose files…";
+pub const CHOOSE_FOLDER: &str = "Choose a folder…";
+pub const FOLDER_DETAIL: &str = "Copy it in, or read it where it is";
+
 /// Where the menu adds: the shelf open, if any.
 #[derive(Clone, Copy)]
 pub struct Here<'a> {
@@ -57,7 +62,7 @@ pub fn card(ui: &mut Ui, cover: Rect, here: Here<'_>, t: &Tokens, out: &mut Comm
     let at = pos2(middle.x, middle.y + d / 2.0 + 10.0);
     let font = theme::medium(13.0);
     p.text(at, Align2::CENTER_TOP, "Add books", font, ink);
-    menu(&resp, here, t, out);
+    menu(&resp, Id::new(ADD_MENU), here, t, out);
 }
 
 /// The list's last row: the same menu, in a row's shape.
@@ -76,7 +81,7 @@ pub fn row(ui: &mut Ui, rect: Rect, inset: f32, here: Here<'_>, t: &Tokens, out:
     let font = FontId::proportional(14.0);
     ui.painter()
         .text(at, Align2::LEFT_CENTER, "Add books", font, t.muted);
-    menu(&resp, here, t, out);
+    menu(&resp, Id::new(ADD_MENU), here, t, out);
 }
 
 /// The empty library's one button.
@@ -84,13 +89,13 @@ pub fn button(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     let button = crate::shared::primary_button(ui, Some(Icon::Plus), "Add books", t.accent, t)
         .min_size(vec2(132.0, 34.0));
     let resp = ui.add(button);
-    menu(&resp, here, t, out);
+    menu(&resp, Id::new(ADD_MENU), here, t, out);
 }
 
 /// One menu for every way books arrive, anchored under `anchor`.
-fn menu(anchor: &Response, here: Here<'_>, t: &Tokens, out: &mut Commands) {
+pub fn menu(anchor: &Response, id: Id, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     let popup = Popup::from_toggle_button_response(anchor)
-        .id(Id::new(ADD_MENU))
+        .id(id)
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .gap(6.0)
@@ -104,17 +109,7 @@ fn menu(anchor: &Response, here: Here<'_>, t: &Tokens, out: &mut Commands) {
 fn contents(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     ui.set_width(WIDTH);
     ui.spacing_mut().item_spacing.y = 2.0;
-    let onto = match here.at {
-        Some(_) => "Copies the files onto this shelf",
-        None => "Copies the files into your library",
-    };
-    if entry(ui, Icon::Import, "Choose files…", onto, t).clicked() {
-        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Import)));
-    }
-    let folder = "Copy it in, or read it where it is";
-    if entry(ui, Icon::FolderPlus, "Choose a folder…", folder, t).clicked() {
-        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
-    }
+    import_rows(ui, here, t, out);
     // A folder's shelf offers its own files, and what left it.
     let shelf = here.at.and_then(|id| here.model.shelf(id));
     let rung = shelf.and_then(|s| s.kind.value.rung());
@@ -138,6 +133,20 @@ fn contents(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     }
     if let Some((folder, _)) = rung {
         restore(ui, here.model, folder.id, t, out);
+    }
+}
+
+/// Choosing files, and choosing a folder, as this menu's tall rows.
+fn import_rows(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
+    let onto = match here.at {
+        Some(_) => "Copies the files onto this shelf",
+        None => "Copies the files into your library",
+    };
+    if entry(ui, Icon::Import, CHOOSE_FILES, onto, t).clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Import)));
+    }
+    if entry(ui, Icon::FolderPlus, CHOOSE_FOLDER, FOLDER_DETAIL, t).clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
     }
 }
 

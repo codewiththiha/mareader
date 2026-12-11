@@ -4,7 +4,7 @@ use crate::shared::drag_gate::DragGate;
 mod page_menu;
 
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Align, Context, Id, Layout, Rect, Sense, UiBuilder, pos2, vec2};
+use egui::{Align, Context, Id, Layout, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 use mareader_appearance::{Appearance, Preset};
 use mareader_library::{ShelfId, View};
 use mareader_settings::AppearanceMenuStyle;
@@ -14,7 +14,7 @@ use crate::gpu::{Gpu, Look, Reach};
 use crate::icons::Icon;
 use crate::keymap;
 use crate::library::menu as library_menu;
-use crate::library::{crumbs, search};
+use crate::library::{add, crumbs, search};
 use crate::motion;
 use crate::platform::Platform;
 use crate::shared::engine;
@@ -118,6 +118,8 @@ pub struct LibraryBar<'a> {
     pub renaming: Option<ShelfId>,
     /// The search field, centred where the reader's title sits.
     pub search: Field,
+    /// Where the search bar's plus adds: the shelf open, if any.
+    pub here: crate::library::add::Here<'a>,
     /// The AI is organizing: the menu can't start another run.
     pub organizing: bool,
     /// How far a stopped run got: the menu offers to resume it.
@@ -317,7 +319,7 @@ impl TitleBar {
         let mut field = Commands::new();
         match &bar.page {
             BarPage::Library(library) => {
-                search_field(ui, &library.search, (lead_end, trail_start), &mut field)
+                search_field(ui, library, (lead_end, trail_start), &mut field)
             }
             BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space => {
                 title(ui, bar.title, lead_end, trail_start)
@@ -532,7 +534,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
 /// Centred on the window like a title, narrowed to the gap.
 fn search_field(
     ui: &mut egui::Ui,
-    field: &Field,
+    library: &LibraryBar<'_>,
     (lead_end, trail_start): (f32, f32),
     out: &mut Commands,
 ) {
@@ -546,7 +548,33 @@ fn search_field(
     let x = centred.clamp(lead_end + PAD, trail_start - PAD - w);
     let y = ui.max_rect().center().y;
     let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
-    search::field(ui, rect, field, out);
+    search::field(ui, rect, &library.search, out);
+    add_button(ui, library.here, rect, trail_start, out);
+}
+
+/// The plus beside the search field: the shelf's add menu, always in reach.
+fn add_button(
+    ui: &mut egui::Ui,
+    here: add::Here<'_>,
+    field: Rect,
+    trail_start: f32,
+    out: &mut Commands,
+) {
+    let t = Tokens::get(ui.ctx());
+    let size = Vec2::splat(t.control);
+    let left = field.right() + 8.0;
+    if left + size.x > trail_start - 12.0 {
+        return;
+    }
+    let rect = Rect::from_min_size(pos2(left, field.center().y - size.y / 2.0), size);
+    let builder = UiBuilder::new()
+        .max_rect(rect)
+        .layout(Layout::left_to_right(Align::Center));
+    let mut child = ui.new_child(builder);
+    let id = Id::new(add::ADD_MENU).with("search-bar");
+    let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let resp = shared::icon_button(&mut child, Icon::Plus, "Add books…", open);
+    add::menu(&resp, id, here, &t, out);
 }
 
 /// Centred on the window when it fits, else in the gap, truncated.
