@@ -351,3 +351,49 @@ fn covers_scrolled_past_never_pile_up_waiting() {
     assert!(h.state().covers_shown() > 0, "covers were drawn");
     assert!(h.state().library_state().covers().bytes() <= 64 << 20);
 }
+
+/// The alert's card is only ever as tall as the words in it.
+#[test]
+fn the_alert_shrinks_back_when_its_switch_goes_off_again() {
+    fn span(h: &Harness<'static, MareaderApp>) -> f32 {
+        let at = |label: &str| h.query_all_by_label(label).next().unwrap().rect();
+        at("Cancel").top() - at("Remove the shelf “Kept”?").top()
+    }
+    let mut h = reader(&[("books", "2"), ("library", "show")]);
+    let dune = book_id(&h, 0);
+    h.state_mut().queue(Sent::Engine(Command::OpenBook(dune)));
+    h.run();
+    h.run_steps(3);
+    go_to(&mut h, 4);
+    h.run_steps(3);
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
+    h.run();
+    let kept = new_shelf(&mut h, "Kept");
+    shelve(&mut h, file(&[dune], None, Some(kept), false));
+    shelve(&mut h, ShelfAction::GoTo(None));
+    let shelves = vec![kept];
+    book(
+        &mut h,
+        BookAction::AskRemove {
+            books: Vec::new(),
+            shelves,
+            links: Vec::new(),
+        },
+    );
+    let open = span(&h);
+    let inside = "Remove everything inside";
+    h.get_by_role_and_label(Role::CheckBox, inside).click();
+    h.run();
+    let grown = span(&h);
+    assert!(
+        grown > open + 20.0,
+        "the switch's row makes room: {open} to {grown}"
+    );
+    h.get_by_role_and_label(Role::CheckBox, inside).click();
+    h.run();
+    let back = span(&h);
+    assert!(
+        (back - open).abs() < 1.0,
+        "and fits again once it is off: {open} to {back}"
+    );
+}

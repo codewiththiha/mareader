@@ -210,7 +210,9 @@ pub fn heading(
 
 /// A right-aligned row: the first button added sits rightmost.
 pub fn buttons(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.with_layout(Layout::right_to_left(Align::Center), add);
+    // Only as tall as a row: a filled row holds the card at its tallest.
+    let room = vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(room, Layout::right_to_left(Align::Center), add);
 }
 
 /// The filled button that does the thing.
