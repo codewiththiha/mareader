@@ -275,7 +275,6 @@ fn a_russian_word_typed_without_its_stress_is_found() {
     h.run();
     h.get_by_label(LABEL).type_text("вода");
     h.run_steps(30);
-    // The Russian side answered, and its English stands beside it.
     assert!(h.query_all_by_label_contains("water").count() >= 1);
     let answers: Vec<String> = h
         .query_all_by_label_contains("вода")

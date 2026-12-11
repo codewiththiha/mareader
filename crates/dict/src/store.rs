@@ -375,22 +375,25 @@ mod tests {
     #[test]
     fn a_russian_stress_mark_is_no_part_of_the_word_asked() {
         let (_d, s) = fixture("en-ru.parquet");
-        // The pack writes "вода́"; a reader types "вода".
         let plain = s.ask(Side::Definition, "вода", Depth::Card, 10).unwrap();
-        assert!(plain.iter().any(|r| r.word == "water"), "{plain:?}");
+        assert!(
+            plain.iter().any(|r| r.word == "water"),
+            "typed plain, the pack's stressed row answers: {plain:?}"
+        );
         assert!(
             plain.iter().all(|r| r.fit == WordMatch::Exact),
             "the mark alone never makes a word another: {plain:?}"
         );
-        // However it is typed, with the mark or without, one answer.
         let typed = s
             .ask(Side::Definition, "Вода\u{301}", Depth::Card, 10)
             .unwrap();
         assert_eq!(typed.first().map(|r| r.fit), Some(WordMatch::Exact));
         assert_eq!(typed.len(), plain.len());
-        // Other vowels still tell words apart.
         let other = s.ask(Side::Definition, "воды", Depth::Card, 10).unwrap();
-        assert!(other.iter().all(|r| r.definition != "вода\u{301}"));
+        assert!(
+            other.iter().all(|r| r.definition != "вода\u{301}"),
+            "another vowel is another word: {other:?}"
+        );
     }
 
     #[test]

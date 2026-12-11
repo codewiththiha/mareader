@@ -70,8 +70,7 @@ mod tests {
 
     #[test]
     fn a_mark_over_a_letter_does_not_keep_two_words_apart() {
-        // Russian packs write the stress as a mark over the vowel, which a
-        // reader typing the word never does.
+        // A pack draws the stress; a reader typing the word does not.
         assert_eq!(fold("вода\u{301}"), "вода");
         assert_eq!(fold("Вода\u{301}"), "вода");
         assert_eq!(fold("  вода\u{301} \n"), fold("ВОДА"));

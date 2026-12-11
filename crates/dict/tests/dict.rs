@@ -230,22 +230,25 @@ fn every_field_of_the_russian_pack_lands_where_the_card_reads_it() {
     assert!(said.2.contains('\u{301}'), "a stressed answer {:?}", said.2);
     assert_eq!(said.3.as_deref(), Some("vodá"));
     assert_eq!(said.4.as_deref(), Some("inorganic compound H₂O; feminine"));
-    // A headword with a space, an apostrophe and hyphens stays one word.
     let place = words(&mut dicts, "'s-Hertogenbosch");
-    assert_eq!(place.first().map(|r| r.2.as_str()), Some("Хертогенбос"));
+    assert_eq!(
+        place.first().map(|r| r.2.as_str()),
+        Some("Хертогенбос"),
+        "a headword with a space, an apostrophe and hyphens"
+    );
     let spelled = words(&mut dicts, "99 percent");
     assert_eq!(spelled.len(), 1, "a spaced headword {spelled:?}");
-    // A pack row may leave the romanization out; the sense still shows.
     let abandon = words(&mut dicts, "abandon");
     assert_eq!(
         abandon.first().map(|r| (r.3.as_deref(), r.4.is_some())),
-        Some((None, true))
+        Some((None, true)),
+        "a row with no romanization keeps its sense"
     );
-    // And one may leave the sense out, as the proverbs do.
     let proverb = words(&mut dicts, "a drowning man will clutch at a straw");
     assert_eq!(
         proverb.first().map(|r| (r.1.as_deref(), r.4.as_deref())),
-        Some((Some("proverb"), None))
+        Some((Some("proverb"), None)),
+        "a row with no sense keeps its tag"
     );
 }
 

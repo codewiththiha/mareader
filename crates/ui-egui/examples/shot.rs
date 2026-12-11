@@ -276,8 +276,7 @@ fn main() -> Result<(), String> {
                 let dir = packs::fixtures(v == "fixtures_ai")?;
                 app.set_option(k, &dir.to_string_lossy())?;
             }
-            // A real pack for lookup shots: `download` is French, and
-            // `download_ru` Russian.
+            // A real pack for a shot: `download`, or `download_ru`.
             "dictionaries" if v.starts_with("download") => {
                 let id = match v {
                     "download" => "wiktionary-en-fr",
