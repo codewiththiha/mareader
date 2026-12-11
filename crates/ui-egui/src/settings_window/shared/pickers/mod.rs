@@ -16,6 +16,9 @@ use crate::theme::Tokens;
 
 #[cfg(not(target_arch = "wasm32"))]
 const PICK_W: f32 = 240.0;
+/// Room a row keeps at its right for the per-model count stepper.
+#[cfg(not(target_arch = "wasm32"))]
+const STEPPER_W: f32 = 80.0;
 
 /// Saved model picker for a task, or `none`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,11 +47,8 @@ pub(in crate::settings_window) fn preset_picker(
         spec,
         &|_| true,
         |ui, id, name| {
-            ui.add_sized(
-                [PICK_W, 26.0],
-                egui::Button::selectable(*chosen == *id, name).truncate(),
-            )
-            .clicked()
+            let t = Tokens::get(ui.ctx());
+            shared::picker_option(ui, *chosen == *id, name, &t)
         },
     );
     if let Some(id) = picked {
@@ -80,19 +80,18 @@ pub(in crate::settings_window) fn cards_picker(
         spec,
         &|_| true,
         |ui, id, name| {
+            let t = Tokens::get(ui.ctx());
             let Some(id) = id else {
-                return ui.selectable_label(chosen.is_none(), name).clicked();
+                return shared::picker_option(ui, chosen.is_none(), name, &t);
             };
             let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
                 return false;
             };
-            let mut row_picked = false;
-            ui.horizontal(|ui| {
-                let button = egui::Button::selectable(*chosen == Some(p.id), name).truncate();
-                row_picked = ui.add_sized([130.0, 26.0], button).clicked();
-                count_stepper(ui, &mut p.cards_per_request, name);
-            });
-            row_picked
+            let on = *chosen == Some(p.id);
+            let count = &mut p.cards_per_request;
+            shared::picker_option_with(ui, on, name, &t, STEPPER_W, |ui| {
+                count_stepper(ui, count, name);
+            })
         },
     );
     if let Some(id) = picked {
@@ -160,11 +159,14 @@ pub(in crate::settings_window) fn language_picker(
         spec,
         &enabled,
         |ui, tag, name| {
-            let button = egui::Button::selectable(*chosen == *tag, name).truncate();
-            let response = ui.add_enabled(enabled(tag), button);
-            let clicked = response.clicked();
-            response.on_disabled_hover_text("Apple Intelligence doesn't write this language");
-            clicked
+            let t = Tokens::get(ui.ctx());
+            let row = ui
+                .add_enabled_ui(enabled(tag), |ui| {
+                    shared::picker_option_row(ui, *chosen == *tag, name, &t)
+                })
+                .inner;
+            let row = row.on_disabled_hover_text("Apple Intelligence doesn't write this language");
+            row.clicked()
         },
     );
     if let Some(tag) = picked {
@@ -195,7 +197,8 @@ pub(in crate::settings_window) fn provider_picker(
         spec,
         &|_| true,
         |ui, q, label| {
-            ui.selectable_label(before == *q, label)
+            let t = Tokens::get(ui.ctx());
+            shared::picker_option_row(ui, before == *q, label, &t)
                 .on_hover_text(q.detail())
                 .clicked()
         },
@@ -332,6 +335,7 @@ mod tests {
                 |ui, choice| super::font_picker(ui, "Body font", "", choice, None),
                 FontChoice::Default,
             );
+        crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
         h.run();
@@ -351,6 +355,7 @@ mod tests {
         let mut h = Harness::builder()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(super::provider_picker, preset);
+        crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
         h.run();
