@@ -10,6 +10,7 @@ use mareader_engine::dict::Download;
 use mareader_engine::pane::{Arrow, ViewMode};
 use mareader_engine::pane::{Fit, Step, ZoomCommand};
 use mareader_engine::settings::Tab;
+use mareader_engine::space::Room;
 use mareader_settings::Provider;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ai::Job;
@@ -218,6 +219,11 @@ fn main() -> Result<(), String> {
                 "appearance" => queued.push(Sent::Ui(UiCommand::ShowAppearance)),
                 _ => return Err("title_menu=view or appearance".into()),
             },
+            // Space, open on a room: `space=hub`, `words` or `notes`.
+            "space" => {
+                let room = Room::parse(v).ok_or("space=hub, words or notes")?;
+                queued.push(Sent::Engine(Command::ShowSpace(room)));
+            }
             // Settings, open on a tab: `settings=read_aloud`.
             "settings" => {
                 // A tab's name, or a downloaded model's id for its own page.
