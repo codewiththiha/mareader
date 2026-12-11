@@ -209,6 +209,60 @@ fn a_cyrillic_word_is_read_as_russian_and_answers_english() {
     assert!(answers.contains(&"water"), "answers {answers:?}");
 }
 
+/// The fixture's rows are the pack's own, so these are the shapes the
+/// download really holds: the stress drawn as a mark, nulls, headwords
+/// with spaces and marks in them.
+#[test]
+fn every_field_of_the_russian_pack_lands_where_the_card_reads_it() {
+    let (_dir, mut dicts) = russian_shelf();
+    let words = |dicts: &mut Dictionaries, word: &str| {
+        let reply = ask(dicts, look_up(word, Some("ru")));
+        reply
+            .entries
+            .into_iter()
+            .map(|e| (e.word, e.pos, e.definition, e.romanization, e.sense))
+            .collect::<Vec<_>>()
+    };
+    let water = words(&mut dicts, "water");
+    let said = water.first().expect("an answer").clone();
+    assert_eq!(said.0, "water");
+    assert_eq!(said.1.as_deref(), Some("noun"));
+    assert!(said.2.contains('\u{301}'), "a stressed answer {:?}", said.2);
+    assert_eq!(said.3.as_deref(), Some("vodá"));
+    assert_eq!(said.4.as_deref(), Some("inorganic compound H₂O; feminine"));
+    // A headword with a space, an apostrophe and hyphens stays one word.
+    let place = words(&mut dicts, "'s-Hertogenbosch");
+    assert_eq!(place.first().map(|r| r.2.as_str()), Some("Хертогенбос"));
+    let spelled = words(&mut dicts, "99 percent");
+    assert_eq!(spelled.len(), 1, "a spaced headword {spelled:?}");
+    // A pack row may leave the romanization out; the sense still shows.
+    let abandon = words(&mut dicts, "abandon");
+    assert_eq!(
+        abandon.first().map(|r| (r.3.as_deref(), r.4.is_some())),
+        Some((None, true))
+    );
+    // And one may leave the sense out, as the proverbs do.
+    let proverb = words(&mut dicts, "a drowning man will clutch at a straw");
+    assert_eq!(
+        proverb.first().map(|r| (r.1.as_deref(), r.4.as_deref())),
+        Some((Some("proverb"), None))
+    );
+}
+
+/// Russian writes the stress over the vowel; a reader typing the word
+/// never does, and the word asked must still be the word found.
+#[test]
+fn an_unstressed_russian_word_finds_the_stressed_entry() {
+    let (_dir, mut dicts) = russian_shelf();
+    let reply = ask(&mut dicts, look_up("вода", Some("en")));
+    let fits: Vec<_> = reply.entries.iter().map(|e| (e.answer(), e.fit)).collect();
+    assert!(fits.iter().any(|(a, _)| *a == "water"), "{fits:?}");
+    assert!(
+        fits.iter().all(|(_, fit)| *fit == WordMatch::Exact),
+        "typed plain, found exactly: {fits:?}"
+    );
+}
+
 #[test]
 fn unattached_dictionaries_answer_nothing() {
     let mut dicts = Dictionaries::default();

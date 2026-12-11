@@ -10,7 +10,8 @@ pub enum WordMatch {
     Fuzzy,
 }
 
-/// The compare form: lowercase, one apostrophe, one inner space.
+/// The compare form: lowercase, no marks over letters, one apostrophe,
+/// one inner space.
 pub fn fold(word: &str) -> String {
     let lower: String = word
         .trim()
@@ -20,8 +21,14 @@ pub fn fold(word: &str) -> String {
             c => c,
         })
         .flat_map(char::to_lowercase)
+        .filter(|c| !mark(*c))
         .collect();
     lower.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A mark drawn over the letter before it: Russian stress, a typed accent.
+fn mark(c: char) -> bool {
+    matches!(c, '\u{0300}'..='\u{036F}')
 }
 
 /// Levenshtein distance; past `cap` it answers `cap + 1`.
@@ -59,6 +66,16 @@ mod tests {
     fn apostrophes_and_spaces_compare_as_one() {
         assert_eq!(fold("It\u{2019}s"), "it's");
         assert_eq!(fold("  ice \n cream "), "ice cream");
+    }
+
+    #[test]
+    fn a_mark_over_a_letter_does_not_keep_two_words_apart() {
+        // Russian packs write the stress as a mark over the vowel, which a
+        // reader typing the word never does.
+        assert_eq!(fold("вода\u{301}"), "вода");
+        assert_eq!(fold("Вода\u{301}"), "вода");
+        assert_eq!(fold("  вода\u{301} \n"), fold("ВОДА"));
+        assert_ne!(fold("вода"), fold("воды"), "letters still count");
     }
 
     #[test]

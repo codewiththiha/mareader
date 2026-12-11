@@ -22,7 +22,9 @@ CREATE TABLE entries (
 pub(crate) const INDEXES: &str = "
 CREATE INDEX entries_word ON entries(word_fold);
 CREATE INDEX entries_def ON entries(def_fold);";
-pub(crate) const LAYOUT: &str = "1";
+/// 2 folds away the marks Russian packs draw the stress with, so a pack
+/// converted under 1 must be made again from its download.
+pub(crate) const LAYOUT: &str = "2";
 
 /// Near spellings are sought among this many same-letter rows at most.
 const FUZZY_POOL: usize = 20_000;
@@ -368,6 +370,27 @@ mod tests {
         assert!(family.iter().all(|r| fold(&r.word) != "run"));
         let typo = s.near("colours", 10).unwrap();
         assert!(!typo.is_empty(), "a stem or a near spelling");
+    }
+
+    #[test]
+    fn a_russian_stress_mark_is_no_part_of_the_word_asked() {
+        let (_d, s) = fixture("en-ru.parquet");
+        // The pack writes "вода́"; a reader types "вода".
+        let plain = s.ask(Side::Definition, "вода", Depth::Card, 10).unwrap();
+        assert!(plain.iter().any(|r| r.word == "water"), "{plain:?}");
+        assert!(
+            plain.iter().all(|r| r.fit == WordMatch::Exact),
+            "the mark alone never makes a word another: {plain:?}"
+        );
+        // However it is typed, with the mark or without, one answer.
+        let typed = s
+            .ask(Side::Definition, "Вода\u{301}", Depth::Card, 10)
+            .unwrap();
+        assert_eq!(typed.first().map(|r| r.fit), Some(WordMatch::Exact));
+        assert_eq!(typed.len(), plain.len());
+        // Other vowels still tell words apart.
+        let other = s.ask(Side::Definition, "воды", Depth::Card, 10).unwrap();
+        assert!(other.iter().all(|r| r.definition != "вода\u{301}"));
     }
 
     #[test]

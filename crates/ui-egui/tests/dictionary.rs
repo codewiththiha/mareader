@@ -39,6 +39,19 @@ pub(crate) fn shelf() -> tempfile::TempDir {
     dir
 }
 
+/// The folder's packs with the Russian one beside them.
+pub(crate) fn russian_shelf() -> tempfile::TempDir {
+    let dir = shelf();
+    let pack = PACKS
+        .iter()
+        .find(|p| p.id == "wiktionary-en-ru")
+        .expect("the Russian pack is offered");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dict/tests/fixtures");
+    build(&fixtures.join("en-ru.parquet"), &db_file(dir.path(), pack))
+        .expect("the Russian fixture converts");
+    dir
+}
+
 pub(crate) fn reader(dir: &Path) -> H {
     let mut app = MareaderApp::default();
     let path = dir.to_string_lossy().into_owned();
@@ -246,6 +259,32 @@ fn the_panel_searches_every_pack_as_typed() {
     // Each answer shows in its row, and the chosen one in full.
     assert!(h.query_all_by_label_contains("lumière").count() >= 1);
     assert!(h.query_all_by_label_contains("အလင်း").count() >= 1);
+}
+
+/// Russian writes the stress over the vowel and a reader typing it does
+/// not; the word typed must still be the word found, and read as Russian.
+#[test]
+fn a_russian_word_typed_without_its_stress_is_found() {
+    let dir = russian_shelf();
+    let mut h = reader(dir.path());
+    h.state_mut()
+        .set_option("dict_page", "show")
+        .expect("a known option");
+    h.run();
+    h.get_by_label(LABEL).click();
+    h.run();
+    h.get_by_label(LABEL).type_text("вода");
+    h.run_steps(30);
+    // The Russian side answered, and its English stands beside it.
+    assert!(h.query_all_by_label_contains("water").count() >= 1);
+    let answers: Vec<String> = h
+        .query_all_by_label_contains("вода")
+        .map(|n| n.accesskit_node().label().unwrap_or_default())
+        .collect();
+    assert!(
+        answers.iter().any(|a| a.contains("вода\u{301}")),
+        "the pack's own spelling shows: {answers:?}"
+    );
 }
 
 #[test]

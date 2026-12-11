@@ -276,9 +276,15 @@ fn main() -> Result<(), String> {
                 let dir = packs::fixtures(v == "fixtures_ai")?;
                 app.set_option(k, &dir.to_string_lossy())?;
             }
-            // A real English-to-French pack for lookup shots.
-            "dictionaries" if v == "download" => {
-                let dir = download_dictionary()?;
+            // A real pack for lookup shots: `download` is French, and
+            // `download_ru` Russian.
+            "dictionaries" if v.starts_with("download") => {
+                let id = match v {
+                    "download" => "wiktionary-en-fr",
+                    "download_ru" => "wiktionary-en-ru",
+                    _ => return Err("dictionaries=download or download_ru".into()),
+                };
+                let dir = download_dictionary(id)?;
                 app.set_option(k, &dir.to_string_lossy())?;
             }
             // Tab presses once open, so the focus ring shows: `tab=3`.
@@ -877,11 +883,11 @@ fn download(url: &str) -> Result<std::path::PathBuf, String> {
     }
 }
 
-fn download_dictionary() -> Result<std::path::PathBuf, String> {
+fn download_dictionary(id: &str) -> Result<std::path::PathBuf, String> {
     let pack = mareader_dict::PACKS
         .iter()
-        .find(|pack| pack.id == "wiktionary-en-fr")
-        .ok_or("no English-to-French pack")?;
+        .find(|pack| pack.id == id)
+        .ok_or(format!("no pack {id}"))?;
     let dir = std::env::temp_dir().join(format!("mareader-shot-dict-{}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let db = mareader_dict::db_file(&dir, pack);
