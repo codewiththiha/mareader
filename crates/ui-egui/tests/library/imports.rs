@@ -51,6 +51,78 @@ fn the_plus_card_ends_the_page_but_not_a_search() {
     assert!(h.query_by_label("Add books").is_none());
 }
 
+/// The page's own menu reaches the file pickers with the plus card out of view.
+#[test]
+fn the_page_menu_offers_add_new_books() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    let page = egui::pos2(450.0, 620.0);
+    press(&mut h, page, egui::PointerButton::Secondary);
+    assert!(h.query_by_label("Add new books").is_some(), "{}", state(&h));
+    h.get_by_label("Add new books").hover();
+    h.run_steps(20);
+    for entry in ["Choose files…", "Choose a folder…"] {
+        assert!(h.query_by_label(entry).is_some(), "{entry}");
+    }
+    h.get_by_label("New shelf").click();
+    h.run();
+    assert!(open_shelf(&h).is_some(), "{}", state(&h));
+}
+
+/// The submenu rests beside the menu's own card, never over its edge.
+#[test]
+fn a_submenu_rests_beside_the_menu_never_on_it() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    press(
+        &mut h,
+        egui::pos2(450.0, 620.0),
+        egui::PointerButton::Secondary,
+    );
+    h.get_by_label("Add new books").hover();
+    h.run_steps(20);
+    let row = h.get_by_label("Add new books").rect();
+    let sub = h.get_by_label("Choose files…").rect();
+    // Both rows sit inside their cards, so the cards clear each other too.
+    assert!(sub.left() >= row.right() + 12.0, "{sub:?} beside {row:?}");
+    assert!(
+        (sub.top() - row.top()).abs() <= 8.0,
+        "level with its row: {sub:?} {row:?}"
+    );
+    assert!(sub.right() <= 900.0, "inside the window: {sub:?}");
+}
+
+/// A right-click opens the page's menu from the page's edges too.
+#[test]
+fn the_page_menu_opens_at_the_pages_edges() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    let points = [
+        ("left", egui::pos2(6.0, 300.0)),
+        ("right", egui::pos2(894.0, 300.0)),
+        ("top", egui::pos2(450.0, 60.0)),
+        ("bottom", egui::pos2(450.0, 694.0)),
+    ];
+    for (side, pos) in points {
+        press(&mut h, pos, egui::PointerButton::Secondary);
+        assert!(
+            h.query_by_label("Add new books").is_some(),
+            "{side} edge: {}",
+            state(&h)
+        );
+        h.key_press(egui::Key::Escape);
+        h.run();
+    }
+}
+
+/// The plus beside the search field opens the very menu the card does.
+#[test]
+fn the_search_bar_plus_opens_the_add_menu() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    h.get_by_label("Add books…").click();
+    h.run();
+    for entry in ["Choose files…", "Choose a folder…", "New shelf"] {
+        assert!(h.query_by_label(entry).is_some(), "{entry}");
+    }
+}
+
 #[test]
 fn a_book_read_in_place_asks_before_it_leaves_its_folder() {
     let dir = tempfile::tempdir().unwrap();

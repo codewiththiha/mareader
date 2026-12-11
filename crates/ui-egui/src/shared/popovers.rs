@@ -116,7 +116,7 @@ pub fn submenu_row(
     sub_width: f32,
     add: impl FnOnce(&mut Ui),
 ) -> Response {
-    let paint = |ui: &mut Ui, resp: &Response, active: bool| {
+    let paint = |ui: &mut Ui, resp: &Response, active: bool, left: bool| {
         let t = Tokens::get(ui.ctx());
         paint_menu_row_bg(ui, resp.rect, resp, active, &t);
         let y = resp.rect.center().y;
@@ -124,7 +124,13 @@ pub fn submenu_row(
             pos2(resp.rect.right() - MENU_PAD_X - 14.0, y - 7.0),
             Vec2::splat(14.0),
         );
-        Icon::ChevronRight.paint(ui, chev, if active { t.ink } else { t.muted });
+        // The chevron points the way the submenu went.
+        let point = if left {
+            Icon::ChevronLeft
+        } else {
+            Icon::ChevronRight
+        };
+        point.paint(ui, chev, if active { t.ink } else { t.muted });
         let mut right_limit = chev.left() - 4.0;
         if let Some(hint) = hint.filter(|s| !s.is_empty()) {
             let painter = ui.painter();
@@ -183,16 +189,21 @@ fn submenu_with(
     (label, height): (&str, f32),
     sub_width: f32,
     add: impl FnOnce(&mut Ui),
-    paint: impl FnOnce(&mut Ui, &Response, bool),
+    paint: impl FnOnce(&mut Ui, &Response, bool, bool),
 ) -> Response {
     let (_rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let sub_id = resp.id.with("submenu-popup");
+    // Beside the menu's card: the frame is wider than the row inside it.
+    let card = ui
+        .ctx()
+        .memory(|m| m.area_rect(ui.layer_id().id))
+        .filter(|card| card.is_positive());
     let spec = cascade::Spec {
         id: sub_id,
         popup_id: sub_id,
         width: sub_width,
-        parent: None,
+        parent: card.or(Some(resp.rect)),
         keep: None,
         place: cascade::Place::Beside,
         drop: 0.0,
@@ -209,6 +220,9 @@ fn submenu_with(
     if outcome.inner == Some(true) {
         ui.close();
     }
-    paint(ui, &resp, outcome.open);
+    // With the room gone on the right, the popup moves to the row's other side.
+    let beside = ui.ctx().memory(|m| m.area_rect(sub_id));
+    let left = beside.is_some_and(|sub| sub.right() <= resp.rect.left() + 1.0);
+    paint(ui, &resp, outcome.open, left);
     resp
 }

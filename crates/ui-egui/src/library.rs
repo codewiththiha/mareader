@@ -1,6 +1,6 @@
 //! The library's window half: cover textures, grid motion, and view adapters.
 
-mod add;
+pub(crate) mod add;
 pub mod asks;
 mod copying;
 mod covers;

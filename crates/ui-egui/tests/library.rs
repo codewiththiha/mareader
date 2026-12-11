@@ -58,6 +58,22 @@ fn library<'a>(h: &'a Harness<'static, MareaderApp>) -> &'a Library {
     h.state().library()
 }
 
+/// A press of `button` at `pos`, the way a pointer makes it.
+fn press(h: &mut Harness<'static, MareaderApp>, pos: egui::Pos2, button: egui::PointerButton) {
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.run();
+}
+
 /// The page the focused pane shows, as the library would record it.
 fn page(h: &Harness<'static, MareaderApp>) -> usize {
     h.state().last_document().map_or(usize::MAX, |d| d.page)
