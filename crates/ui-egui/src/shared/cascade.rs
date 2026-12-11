@@ -8,7 +8,7 @@ use super::popovers::POPUP_SENSE;
 pub const GRACE: f64 = 0.24;
 
 /// Room between a row and the popup it opens.
-const GAP: f32 = 4.0;
+pub const GAP: f32 = 4.0;
 
 #[derive(Clone, Default)]
 struct State {

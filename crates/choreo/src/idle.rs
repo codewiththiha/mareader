@@ -26,6 +26,13 @@ impl DriftSpec {
         rate_hz: 0.27,
     };
 
+    /// No float at all: the frame rests where its intro left it.
+    pub const STILL: Self = Self {
+        amp_x: 0.0,
+        amp_y: 0.0,
+        rate_hz: 0.0,
+    };
+
     /// Slightly livelier, independent float for attempt hearts.
     pub const HEART: Self = Self {
         amp_x: 1.05,

@@ -267,8 +267,11 @@ fn direct_picked_pages_language_menu_still_runs_the_chosen_language() {
         h.query_by_label("Language support is not verified for this model.")
             .is_none()
     );
-    h.get_by_label("Find a language").type_text("burm");
-    h.run();
+    // Typing opens the field, so the menu takes the keys before it is up.
+    h.event(Event::Text("burm".into()));
+    h.run_steps(2);
+    h.get_by_label("Find a language").type_text("ese");
+    h.run_steps(2);
     h.get_by_label("Burmese").click();
     h.run_steps(30);
     assert_eq!(
