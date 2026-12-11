@@ -45,3 +45,4 @@ pub use build::build;
 pub use service::Waker;
 #[cfg(not(target_arch = "wasm32"))]
 pub use shelf::{CARD_ROWS, SEARCH_ROWS, db_file};
+pub use store::LAYOUT;
