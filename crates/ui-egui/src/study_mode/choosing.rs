@@ -94,6 +94,7 @@ pub fn show(
     ctx: &Context,
     choosing: Choosing,
     session: &Session,
+    panes: &[(PaneId, Rect)],
     out: &mut Commands,
 ) -> Option<Choosing> {
     let t = Tokens::get(ctx);
@@ -104,20 +105,22 @@ pub fn show(
         leave: leaving_at(ctx, choosing),
         now,
     };
-    let room = ctx.content_rect();
+    // The wash stops at the pane; a click off the choices is caught anywhere.
+    let whole = ctx.content_rect();
+    let room = room_of(pane, panes, whole);
     let mut act = None;
     let id = Id::new("study-choose").with(pane);
     z_order::area(ctx, Tier::Modal, id)
-        .fixed_pos(room.min)
+        .fixed_pos(whole.min)
         .constrain(false)
         .show(ctx, |ui| {
-            ui.set_min_size(room.size());
-            let (whole, _) = ui.allocate_exact_size(room.size(), Sense::hover());
-            let leave = ui.interact(whole, ui.id().with("leave"), Sense::click());
+            ui.set_min_size(whole.size());
+            let (catch, _) = ui.allocate_exact_size(whole.size(), Sense::hover());
+            let leave = ui.interact(catch, ui.id().with("leave"), Sense::click());
             veil(ui, room, clock);
             let (asked, over) = match choosing {
-                Choosing::Mode(_) => modes(ui, choosing, session, clock, &t),
-                Choosing::Source(_) => sources(ui, session, clock, &t),
+                Choosing::Mode(_) => modes(ui, choosing, session, room, clock, &t),
+                Choosing::Source(_) => sources(ui, session, room, clock, &t),
             };
             act = asked;
             // A click anywhere else lets the chooser go.
@@ -192,13 +195,21 @@ fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choos
 }
 
 /// Lays the paper ground under the choices, arriving with their entrance.
-///
 /// The ground is the theme's own paper, as the deck's cards are read on, so
 /// the two choices stand out by being lit rather than by the page going dark.
+/// It covers `room` — the pane's — so nothing else of the window is washed.
 fn veil(ui: &Ui, room: Rect, clock: Clock) {
     let drift = clock.frame(ui.ctx(), 0);
     let fade = drift.opacity.clamp(0.0, 1.0);
     wash::paint(ui, room, wash::DEEP * fade);
+}
+
+/// The room `pane` reads in, else the whole window when it is not drawn.
+fn room_of(pane: PaneId, panes: &[(PaneId, Rect)], whole: Rect) -> Rect {
+    panes
+        .iter()
+        .find(|(id, _)| *id == pane)
+        .map_or(whole, |(_, room)| *room)
 }
 
 /// The mode's two buttons, both floating, each only its own name.
@@ -206,12 +217,13 @@ fn modes(
     ui: &mut Ui,
     choosing: Choosing,
     session: &Session,
+    room: Rect,
     clock: Clock,
     t: &Tokens,
 ) -> (Option<Act>, bool) {
     let have = session.study_have(choosing.pane());
     let source = session.settings().study.mode.source;
-    let boxes = pair(ui.ctx().content_rect());
+    let boxes = pair(room);
     let (mut act, mut over) = (None, false);
     for (slot, mode) in [Mode::Proactive, Mode::Reactive].into_iter().enumerate() {
         let ready = check(mode, have).is_ok();
@@ -228,9 +240,15 @@ fn modes(
 }
 
 /// Who writes, and a button that leads to its tab where one is not set up.
-fn sources(ui: &mut Ui, session: &Session, clock: Clock, t: &Tokens) -> (Option<Act>, bool) {
+fn sources(
+    ui: &mut Ui,
+    session: &Session,
+    room: Rect,
+    clock: Clock,
+    t: &Tokens,
+) -> (Option<Act>, bool) {
     let (ai, dict) = writers(session.settings(), session.dict());
-    let boxes = pair(ui.ctx().content_rect());
+    let boxes = pair(room);
     let slots = [
         (
             Source::Dictionary,
@@ -433,6 +451,20 @@ mod tests {
         let middle = (left.left() + right.right()) / 2.0;
         assert!((middle - room.center().x).abs() < 0.01);
         assert!((left.center().y - room.center().y).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_question_keeps_to_the_room_of_its_pane() {
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1200.0, 800.0));
+        let pane = Rect::from_min_max(pos2(280.0, 40.0), pos2(1200.0, 800.0));
+        let panes = [(PaneId(1), pane), (PaneId(2), whole)];
+        assert_eq!(room_of(PaneId(1), &panes, whole), pane, "its own room");
+        assert_eq!(room_of(PaneId(2), &panes, whole), whole, "another pane");
+        assert_eq!(
+            room_of(PaneId(9), &panes, whole),
+            whole,
+            "a pane not drawn, the whole window"
+        );
     }
 
     #[test]

@@ -25,8 +25,6 @@ pub const OPEN_CARDS: &str = "Open the cards";
 pub const BEFORE: &str = "Locked while you study";
 /// A veil this short shows its button alone.
 const ROOMY: f32 = 120.0;
-/// How much of the paper the veil stands on: none of the words.
-const FROST: f32 = 0.97;
 
 /// How far study mode lets a pane go: from `floor` up to `gate`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -112,7 +110,7 @@ fn frosted(ctx: &Context, id: Id, (rect, edge): (Rect, f32), content: impl FnOnc
         .show(ctx, |ui| {
             ui.set_clip_rect(rect);
             let (rect, _) = ui.allocate_exact_size(rect.size(), Sense::click_and_drag());
-            wash::paint(ui, rect, FROST);
+            wash::paint(ui, rect, wash::DEEP);
             ui.painter()
                 .hline(rect.x_range(), edge, Stroke::new(1.0, t.line));
             let inner = UiBuilder::new()

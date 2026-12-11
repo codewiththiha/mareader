@@ -391,11 +391,12 @@ fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
 #[test]
 fn the_ground_under_the_choices_is_the_theme_paper() -> Out {
     let mut h = asking(Source::Auto);
+    let pane = h.state().pane_rects()[0].1;
     let before = h.render()?;
     ask_through_the_menu(&mut h)?;
     let after = h.render()?;
     // A corner of the pane, off the two choices and off their words.
-    let (x, y) = (40, 120);
+    let (x, y) = ((pane.left() + 40.0) as u32, (pane.top() + 80.0) as u32);
     let (page, ground) = (luma(&before, x, y), luma(&after, x, y));
     assert!(
         ground > 200,
@@ -404,6 +405,29 @@ fn the_ground_under_the_choices_is_the_theme_paper() -> Out {
     assert!(
         (ground - page).abs() < 80,
         "the page is still a ghost of itself: {page} to {ground}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_ground_stops_where_the_pane_does() -> Out {
+    let mut h = asking(Source::Auto);
+    // Docked: the sidebar's ground is the one the question must leave alone.
+    h.hover_at(egui::pos2(2.0, 400.0));
+    h.run_steps(30);
+    h.get_by_label("Keep sidebar open").click();
+    h.run_steps(30);
+    assert!(h.state().sidebar().is_docked(), "the sidebar stands beside");
+    let pane = h.state().pane_rects()[0].1;
+    assert!(pane.left() > 8.0, "the page starts beside it");
+    let before = h.render()?;
+    ask_through_the_menu(&mut h)?;
+    let after = h.render()?;
+    let side = ((pane.left() - 20.0) as u32, (pane.top() + 40.0) as u32);
+    let (was, now) = (luma(&before, side.0, side.1), luma(&after, side.0, side.1));
+    assert!(
+        (now - was).abs() <= 8,
+        "the sidebar keeps its own ground, as a deck leaves it: {was} to {now}"
     );
     Ok(())
 }

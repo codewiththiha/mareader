@@ -194,9 +194,18 @@ impl StudyModeUi {
     }
 
     /// The chooser, while it is open: drawn each frame until answered.
-    pub fn choosing(&mut self, ctx: &Context, session: &Session, out: &mut Commands) {
+    ///
+    /// `panes` is where each pane reads: the question's ground stops at the
+    /// edge of its own, as a deck's does.
+    pub fn choosing(
+        &mut self,
+        ctx: &Context,
+        session: &Session,
+        panes: &[(PaneId, Rect)],
+        out: &mut Commands,
+    ) {
         if let Some(choice) = self.choosing {
-            self.choosing = choosing::show(ctx, choice, session, out);
+            self.choosing = choosing::show(ctx, choice, session, panes, out);
         }
     }
 
