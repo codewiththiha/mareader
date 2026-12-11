@@ -39,18 +39,10 @@ pub(in crate::settings_window) fn preset_picker(
     let mut items = vec![(None, none.to_owned())];
     items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
     let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        shown,
-        spec,
-        &|_| true,
-        |ui, id, name| {
-            let t = Tokens::get(ui.ctx());
-            shared::picker_option(ui, *chosen == *id, name, &t)
-        },
-    );
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &|_| true, |ui, id, name| {
+        let t = Tokens::get(ui.ctx());
+        shared::picker_option(ui, *chosen == *id, name, &t)
+    });
     if let Some(id) = picked {
         *chosen = id;
     }
@@ -72,28 +64,20 @@ pub(in crate::settings_window) fn cards_picker(
     let mut items = vec![(None, none.to_owned())];
     items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
     let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W).max_height(320.0);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        shown,
-        spec,
-        &|_| true,
-        |ui, id, name| {
-            let t = Tokens::get(ui.ctx());
-            let Some(id) = id else {
-                return shared::picker_option(ui, chosen.is_none(), name, &t);
-            };
-            let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
-                return false;
-            };
-            let on = *chosen == Some(p.id);
-            let count = &mut p.cards_per_request;
-            shared::picker_option_with(ui, on, name, &t, STEPPER_W, |ui| {
-                count_stepper(ui, count, name);
-            })
-        },
-    );
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &|_| true, |ui, id, name| {
+        let t = Tokens::get(ui.ctx());
+        let Some(id) = id else {
+            return shared::picker_option(ui, chosen.is_none(), name, &t);
+        };
+        let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
+            return false;
+        };
+        let on = *chosen == Some(p.id);
+        let count = &mut p.cards_per_request;
+        shared::picker_option_with(ui, on, name, &t, STEPPER_W, |ui| {
+            count_stepper(ui, count, name);
+        })
+    });
     if let Some(id) = picked {
         *chosen = id;
     }
@@ -151,24 +135,17 @@ pub(in crate::settings_window) fn language_picker(
     let enabled = |tag: &Option<String>| tag.as_deref().is_none_or(|t| speaks(t) != Some(false));
     let spec =
         ComboSpec::new(&items, "Find a language", "No language matches", PICK_W).max_height(320.0);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        name.unwrap_or(none),
-        spec,
-        &enabled,
-        |ui, tag, name| {
-            let t = Tokens::get(ui.ctx());
-            let row = ui
-                .add_enabled_ui(enabled(tag), |ui| {
-                    shared::picker_option_row(ui, *chosen == *tag, name, &t)
-                })
-                .inner;
-            let row = row.on_disabled_hover_text("Apple Intelligence doesn't write this language");
-            row.clicked()
-        },
-    );
+    let shown = name.unwrap_or(none);
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &enabled, |ui, tag, name| {
+        let t = Tokens::get(ui.ctx());
+        let row = ui
+            .add_enabled_ui(enabled(tag), |ui| {
+                shared::picker_option_row(ui, *chosen == *tag, name, &t)
+            })
+            .inner;
+        let row = row.on_disabled_hover_text("Apple Intelligence doesn't write this language");
+        row.clicked()
+    });
     if let Some(tag) = picked {
         *chosen = tag;
     }
@@ -189,20 +166,12 @@ pub(in crate::settings_window) fn provider_picker(
         .collect();
     let id = Id::new(("ai-provider", p.id.0));
     let spec = ComboSpec::new(&items, "Find a provider", "No providers match", PICK_W);
-    let (picked, _) = shared::select_with(
-        ui,
-        id,
-        id.with("search"),
-        before.label(),
-        spec,
-        &|_| true,
-        |ui, q, label| {
-            let t = Tokens::get(ui.ctx());
-            shared::picker_option_row(ui, before == *q, label, &t)
-                .on_hover_text(q.detail())
-                .clicked()
-        },
-    );
+    let (picked, _) = shared::select_with(ui, id, before.label(), spec, &|_| true, |ui, q, l| {
+        let t = Tokens::get(ui.ctx());
+        shared::picker_option_row(ui, before == *q, l, &t)
+            .on_hover_text(q.detail())
+            .clicked()
+    });
     if let Some(q) = picked {
         p.provider = q;
     }
@@ -245,6 +214,8 @@ pub(in crate::settings_window) fn build_picker(
             width: 200.0,
             parent: Some(row.rect),
             keep: None,
+            place: shared::cascade::Place::Beside,
+            drop: 0.0,
             enter_opens: true,
             hold_open: false,
         };

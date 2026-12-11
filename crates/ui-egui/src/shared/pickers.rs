@@ -11,7 +11,7 @@ use crate::shared::engine;
 use crate::side_list::{self, Spec};
 use crate::theme::{self, Tokens};
 
-use super::{POPUP_SENSE, combo};
+use super::{POPUP_SENSE, forms};
 
 /// Shared height of a custom picker option or branch row.
 pub const OPTION_H: f32 = 30.0;
@@ -49,50 +49,31 @@ impl<'a, T> ComboSpec<'a, T> {
     }
 }
 
-/// Shows a searchable combo box with custom row rendering and enablement.
+/// Shows a searchable select with custom row rendering and enablement.
 pub fn select_with<T: Clone>(
     ui: &mut Ui,
     salt: impl egui::AsIdSalt,
-    search_id: Id,
     shown: impl Into<egui::WidgetText>,
     spec: ComboSpec<'_, T>,
     enabled: &dyn Fn(&T) -> bool,
-    mut cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+    cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> (Option<T>, Response) {
-    let mut picked = None;
-    // A list that has drawn nothing for a frame lets its field's focus go.
-    side_list::closed(ui.ctx(), search_id);
-    // A press on the list's floating field is not a press outside it.
-    let at = ui.input(|i| i.pointer.interact_pos());
-    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
-    let close = match side_list::owns(ui.ctx(), on) {
-        true => PopupCloseBehavior::IgnoreClicks,
-        false => PopupCloseBehavior::CloseOnClickOutside,
+    let shown = shown.into();
+    let id = ui.make_persistent_id(salt);
+    let open = ui
+        .data(|d| d.get_temp::<bool>(id.with("open")))
+        .unwrap_or(false);
+    let list = Spec {
+        items: spec.items,
+        find: spec.find,
+        none: spec.none,
+        width: spec.list_width,
+        corners: CornerRadius::same(6),
     };
-    let mut c = combo(salt)
-        .selected_text(shown)
-        .width(spec.combo_width)
-        .wrap_mode(egui::TextWrapMode::Truncate)
-        .close_behavior(close);
-    if let Some(h) = spec.max_height {
-        c = c.height(h);
-    }
-    let response = c
-        .show_ui(ui, |ui| {
-            let list_spec = Spec {
-                items: spec.items,
-                find: spec.find,
-                none: spec.none,
-                width: spec.list_width,
-                corners: CornerRadius::same(6),
-            };
-            picked = side_list::dropdown(ui, search_id, list_spec, enabled, &mut cell);
-            if picked.is_some() {
-                ui.close();
-            }
-        })
-        .response;
-    (picked, response)
+    let width = spec.combo_width;
+    let row = move |ui: &mut Ui| forms::select_button(ui, id, &shown, width, open);
+    let out = side_list::show_below(ui, list, spec.max_height, row, enabled, cell);
+    (out.picked, out.row)
 }
 
 /// A single-choice dropdown; typing filters, arrows move, and Enter picks.
@@ -105,18 +86,10 @@ pub fn select<T: Clone + PartialEq>(
     items: &[(T, String)],
 ) -> Response {
     let spec = ComboSpec::new(items, "Find an option", "No options match", width);
-    let (picked, mut response) = select_with(
-        ui,
-        id,
-        id.with("search"),
-        shown,
-        spec,
-        &|_| true,
-        |ui, value, name| {
-            let t = Tokens::get(ui.ctx());
-            picker_option(ui, *chosen == *value, name, &t)
-        },
-    );
+    let (picked, mut response) = select_with(ui, id, shown, spec, &|_| true, |ui, v, name| {
+        let t = Tokens::get(ui.ctx());
+        picker_option(ui, *chosen == *v, name, &t)
+    });
     if let Some(value) = picked {
         *chosen = value;
         response.mark_changed();

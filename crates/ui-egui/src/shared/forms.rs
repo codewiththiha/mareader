@@ -1,6 +1,6 @@
 //! Shared egui form controls: switches, steppers, choice grids, and combos.
 
-use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, Id, Rect, Response, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::icons::Icon;
 use crate::shared::engine;
@@ -91,6 +91,40 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
     let edge = Stroke::new(1.0, Color32::from_black_alpha(if t.dark { 0 } else { 28 }));
     ui.painter()
         .circle(pos2(x, rect.center().y), 8.0, Color32::WHITE, edge);
+}
+
+/// The row a select shows: its value, and the chevron that opens it.
+pub fn select_button(
+    ui: &mut Ui,
+    id: Id,
+    shown: &egui::WidgetText,
+    width: f32,
+    open: bool,
+) -> Response {
+    let icon = ui.spacing().icon_width;
+    let room = width - icon - ui.spacing().icon_spacing;
+    let wrap = Some(egui::TextWrapMode::Truncate);
+    let text = shown
+        .clone()
+        .into_galley(ui, wrap, room, egui::TextStyle::Button);
+    let height = text.size().y.max(icon) + 2.0 * ui.spacing().button_padding.y;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    let resp = ui.interact(rect, id, Sense::click());
+    // Named by the row, not by its value: it reads as a combo, unlabelled.
+    ui.ctx()
+        .accesskit_node_builder(resp.id, |n| n.set_role(egui::accesskit::Role::ComboBox));
+    let visuals = match open {
+        true => ui.visuals().widgets.open,
+        false => *ui.style().interact(&resp),
+    };
+    let inside = rect.shrink2(ui.spacing().button_padding);
+    ui.painter()
+        .rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+    let at = egui::Align2::LEFT_CENTER.align_size_within_rect(text.size(), inside);
+    ui.painter().galley(at.min, text, visuals.text_color());
+    let chevron = egui::Align2::RIGHT_CENTER.align_size_within_rect(Vec2::splat(icon), inside);
+    combo_chevron(ui, chevron, &visuals, open);
+    resp
 }
 
 /// A dropdown with the Lucide chevron; every combo box starts here.

@@ -103,3 +103,22 @@ fn a_row_leaves_for_the_tab_that_also_holds_it() {
     h.run_steps(4);
     assert_eq!(h.state().settings_window().tab(), Tab::Ai);
 }
+
+/// Each row opens a list of languages with its search field over it.
+#[test]
+fn a_language_row_opens_a_list_with_the_search_over_it() {
+    let mut h = opened(Tab::Languages);
+    let row = h
+        .get_all_by_role(egui::accesskit::Role::ComboBox)
+        .nth(2)
+        .expect("the Translate into list");
+    row.click();
+    h.run_steps(4);
+    let picked = h.get_by_label("Arabic").rect();
+    let field = h
+        .get_all_by_role(egui::accesskit::Role::TextInput)
+        .map(|n| n.rect())
+        .find(|r| r.bottom() <= picked.top())
+        .expect("a search field over the list");
+    assert!(field.width() > 100.0, "the field spans the list: {field:?}");
+}

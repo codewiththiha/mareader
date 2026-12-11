@@ -106,6 +106,31 @@ pub fn show_beside<T: Clone>(
     show_beside_with(ui, spec, parent, row, None, cell)
 }
 
+/// Where the list sits, how much room it keeps, and how tall it may grow.
+#[derive(Clone, Copy)]
+struct Mode {
+    place: cascade::Place,
+    drop: f32,
+    height: Option<f32>,
+}
+
+/// A side list straight under its row, as a select opens: press opens it.
+pub fn show_below<T: Clone>(
+    ui: &mut Ui,
+    spec: Spec<'_, T>,
+    height: Option<f32>,
+    row: impl FnOnce(&mut Ui) -> Response,
+    enabled: &dyn Fn(&T) -> bool,
+    cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+) -> Shown<T> {
+    let mode = Mode {
+        place: cascade::Place::Below,
+        drop: FIELD_H + FIELD_GAP,
+        height,
+    };
+    run(ui, spec, None, row, None, enabled, cell, mode)
+}
+
 /// A side list with an optional persistent control above its choices.
 /// The control stays keyboard-accessible alongside the search field. An empty
 /// search label makes the popup just the control, without a search field.
@@ -114,12 +139,32 @@ pub fn show_beside_with<T: Clone>(
     spec: Spec<'_, T>,
     parent: Option<Rect>,
     row: impl FnOnce(&mut Ui) -> Response,
-    mut header: Option<&mut dyn FnMut(&mut Ui) -> Response>,
+    header: Option<&mut dyn FnMut(&mut Ui) -> Response>,
     cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+) -> Shown<T> {
+    let mode = Mode {
+        place: cascade::Place::Beside,
+        drop: 0.0,
+        height: None,
+    };
+    run(ui, spec, parent, row, header, &|_| true, cell, mode)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run<T: Clone>(
+    ui: &mut Ui,
+    spec: Spec<'_, T>,
+    parent: Option<Rect>,
+    row: impl FnOnce(&mut Ui) -> Response,
+    mut header: Option<&mut dyn FnMut(&mut Ui) -> Response>,
+    enabled: &dyn Fn(&T) -> bool,
+    cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+    mode: Mode,
 ) -> Shown<T> {
     let pass = ui.ctx().cumulative_pass_nr();
     let under = ui.painter().add(Shape::Noop);
     let resp = row(ui);
+    let row_id = resp.id;
     let id = resp.id.with("side-list");
     let mut state: State = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
     if state.pass == 0 || state.pass + 1 < pass {
@@ -143,13 +188,19 @@ pub fn show_beside_with<T: Clone>(
             }
         },
     };
+    let drop = match spec.find.is_empty() {
+        true => 0.0,
+        false => mode.drop,
+    };
     let cascade_spec = cascade::Spec {
         id: id.with("cascade"),
         popup_id: list_id,
         width: spec.width,
         parent,
         keep: search.as_ref().map(|s| s.rect),
-        enter_opens: false,
+        place: mode.place,
+        drop,
+        enter_opens: mode.place == cascade::Place::Below,
         hold_open: !state.query.is_empty(),
     };
     let outcome = cascade::show(
@@ -160,7 +211,8 @@ pub fn show_beside_with<T: Clone>(
             shared::menu_style(ui, spec.width);
             let top = ui.cursor().top();
             let control = header.as_mut().map(|draw| draw(ui));
-            let list_h = (LIST_H - (ui.cursor().top() - top)).max(40.0);
+            let room = mode.height.unwrap_or(LIST_H);
+            let list_h = (room - (ui.cursor().top() - top)).max(40.0);
             let in_header = control.as_ref().is_some_and(|control| {
                 header_focus(ui, control, spec.find.is_empty(), resp.has_focus())
             });
@@ -169,7 +221,7 @@ pub fn show_beside_with<T: Clone>(
                 true => None,
                 false => {
                     let enter = search.as_ref().is_some_and(|s| s.enter) && !in_header;
-                    contents(ui, &spec, &mut state, list_h, enter, &|_| true, cell)
+                    contents(ui, &spec, &mut state, list_h, enter, enabled, cell)
                 }
             }
         },
@@ -196,6 +248,8 @@ pub fn show_beside_with<T: Clone>(
         mark_open(ui, &resp, spec.corners, under, held);
     }
     ui.data_mut(|d| d.insert_temp(id, state));
+    // The row reads this next frame, when it draws its chevron.
+    ui.data_mut(|d| d.insert_temp(row_id.with("open"), outcome.open));
     Shown { row: resp, picked }
 }
 
@@ -221,62 +275,6 @@ fn mark_open(
         let lit = Shape::rect_filled(resp.rect, corners, t.selected);
         ui.painter().set(under, lit);
     }
-}
-
-/// Searchable contents for a dropdown, sharing the side-list keyboard and
-/// type-to-search behavior. Buttons in `cell` may act without picking.
-pub fn dropdown<T: Clone>(
-    ui: &mut Ui,
-    id: Id,
-    spec: Spec<'_, T>,
-    enabled: &dyn Fn(&T) -> bool,
-    cell: impl FnMut(&mut Ui, &T, &str) -> bool,
-) -> Option<T> {
-    let pass = ui.ctx().cumulative_pass_nr();
-    let mut state: State = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    if state.pass == 0 || state.pass + 1 < pass {
-        state = State::default();
-    }
-    state.pass = pass;
-    let list = ui.layer_id().id;
-    // The list itself sits here, so the field knows where to float.
-    let held = Held {
-        pass,
-        layer: ui.layer_id(),
-        field: None,
-    };
-    ui.ctx().data_mut(|d| d.insert_temp(held_id(), held));
-    let search = match spec.find.is_empty() {
-        true => None,
-        false => match list_rect(ui.ctx(), list) {
-            Some(rect) => {
-                let (name, width) = (spec.find, rect.width());
-                let (focus, query) = (true, &mut state.query);
-                Some(search_above(ui, (id, name, width), query, (rect, focus)))
-            }
-            None => {
-                field_gone(ui, id, &[]);
-                None
-            }
-        },
-    };
-    let enter = search.as_ref().is_some_and(|s| s.enter);
-    let picked = contents(ui, &spec, &mut state, LIST_H, enter, enabled, cell);
-    if picked.is_some() {
-        let mut gone = vec![ui.layer_id()];
-        gone.extend(search.as_ref().map(|s| s.layer));
-        field_gone(ui, id, &gone);
-    }
-    if let Some(field) = &search {
-        let held = Held {
-            pass,
-            layer: ui.layer_id(),
-            field: Some(field.layer),
-        };
-        ui.ctx().data_mut(|d| d.insert_temp(held_id(), held));
-    }
-    ui.data_mut(|d| d.insert_temp(id, state));
-    picked
 }
 
 /// The open list: its items, under their own search field; the one picked.

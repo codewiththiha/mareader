@@ -194,6 +194,8 @@ fn submenu_with(
         width: sub_width,
         parent: None,
         keep: None,
+        place: cascade::Place::Beside,
+        drop: 0.0,
         enter_opens: true,
         hold_open: false,
     };
