@@ -5,17 +5,21 @@
 
 use egui::{
     Context, CornerRadius, EventFilter, Id, Key, LayerId, Modifiers, Rect, Response, ScrollArea,
-    Sense, Shape, Ui, UiBuilder, pos2, vec2,
+    Shape, Ui, pos2, vec2,
 };
 
 use crate::icons::Icon;
-use crate::shared::engine;
+use crate::shared::choreo::{self, DriftSpec, IntroSpec};
 use crate::shared::{self, cascade};
 use crate::theme::Tokens;
+use crate::z_order::Tier;
 
 const LIST_H: f32 = 240.0;
-const SLIDE: f32 = 0.16;
 const FIELD_H: f32 = 34.0;
+/// Room between the search field and the list it searches.
+const FIELD_GAP: f32 = 7.0;
+/// The field's own drift, so it floats above the menu like a satellite.
+const FIELD_SEED: u32 = 0x5e1d;
 
 /// What a side list holds, and how it reads.
 pub struct Spec<'a, T> {
@@ -43,15 +47,18 @@ pub struct Shown<T> {
 struct State {
     pass: u64,
     query: String,
+    /// The query the list was last filtered with.
+    typed: String,
     lit: usize,
     keyboard: bool,
 }
 
-/// An open list last frame, and its layer.
+/// An open list last frame, its layer, and its field's.
 #[derive(Clone, Copy)]
 struct Held {
     pass: u64,
     layer: LayerId,
+    field: Option<LayerId>,
 }
 
 fn held_id() -> Id {
@@ -69,9 +76,12 @@ pub fn holds_escape(ctx: &Context) -> bool {
     held(ctx).is_some()
 }
 
-/// Whether `layer` is the open list's, so a press there keeps its menu.
+/// Whether `layer` is the open list's or its field's, so a press keeps it.
 pub fn owns(ctx: &Context, layer: Option<LayerId>) -> bool {
-    layer.is_some() && held(ctx).map(|h| h.layer) == layer
+    let Some(layer) = layer else {
+        return false;
+    };
+    held(ctx).is_some_and(|h| h.layer == layer || h.field == Some(layer))
 }
 
 /// `spec`'s row, drawn by `row`, and its list beside it, each item drawn
@@ -116,11 +126,29 @@ pub fn show_beside_with<T: Clone>(
         state = State::default();
     }
     state.pass = pass;
+    // The field floats over last frame's list; the header keeps focus.
+    let list_id = id.with("list");
+    let in_header = ui.data(|d| d.get_temp::<bool>(id.with("in-header")));
+    let search = match spec.find.is_empty() {
+        true => None,
+        false => match list_rect(ui.ctx(), list_id) {
+            Some(list) => {
+                let (name, width) = (spec.find, list.width());
+                let (focus, query) = (!in_header.unwrap_or(false), &mut state.query);
+                Some(search_above(ui, (id, name, width), query, (list, focus)))
+            }
+            None => {
+                field_gone(ui, id, &[]);
+                None
+            }
+        },
+    };
     let cascade_spec = cascade::Spec {
         id: id.with("cascade"),
-        popup_id: id.with("list"),
+        popup_id: list_id,
         width: spec.width,
         parent,
+        keep: search.as_ref().map(|s| s.rect),
         enter_opens: false,
         hold_open: !state.query.is_empty(),
     };
@@ -134,25 +162,15 @@ pub fn show_beside_with<T: Clone>(
             let control = header.as_mut().map(|draw| draw(ui));
             let list_h = (LIST_H - (ui.cursor().top() - top)).max(40.0);
             let in_header = control.as_ref().is_some_and(|control| {
-                header_focus(
-                    ui,
-                    control,
-                    id.with("find"),
-                    spec.find.is_empty(),
-                    resp.has_focus(),
-                )
+                header_focus(ui, control, spec.find.is_empty(), resp.has_focus())
             });
+            ui.data_mut(|d| d.insert_temp(id.with("in-header"), in_header));
             match spec.find.is_empty() {
                 true => None,
-                false => contents(
-                    ui,
-                    (&spec, id),
-                    &mut state,
-                    list_h,
-                    !in_header,
-                    &|_| true,
-                    cell,
-                ),
+                false => {
+                    let enter = search.as_ref().is_some_and(|s| s.enter) && !in_header;
+                    contents(ui, &spec, &mut state, list_h, enter, &|_| true, cell)
+                }
             }
         },
         |picked| picked.is_some(),
@@ -163,41 +181,28 @@ pub fn show_beside_with<T: Clone>(
             ..State::default()
         };
     }
+    let picked = outcome.inner.flatten();
+    if picked.is_some() {
+        let mut gone: Vec<LayerId> = outcome.layer.into_iter().collect();
+        gone.extend(search.as_ref().map(|s| s.layer));
+        field_gone(ui, id, &gone);
+    }
     if let Some(layer) = outcome.layer.filter(|_| outcome.open) {
-        let held = Held { pass, layer };
+        let held = Held {
+            pass,
+            layer,
+            field: search.as_ref().map(|s| s.layer),
+        };
         mark_open(ui, &resp, spec.corners, under, held);
     }
     ui.data_mut(|d| d.insert_temp(id, state));
-    Shown {
-        row: resp,
-        picked: outcome.inner.flatten(),
-    }
+    Shown { row: resp, picked }
 }
 
-/// Tab moves between the embedded control and search without being stolen.
-fn header_focus(
-    ui: &Ui,
-    control: &Response,
-    search: Id,
-    no_search: bool,
-    trigger_focus: bool,
-) -> bool {
+/// Whether the embedded control holds the keys, so the field keeps off them.
+fn header_focus(ui: &Ui, control: &Response, no_search: bool, trigger_focus: bool) -> bool {
     if no_search && trigger_focus {
         control.request_focus();
-    }
-    let in_control = ui.memory(|m| m.has_focus(control.id));
-    let in_search = ui.memory(|m| m.has_focus(search));
-    if !no_search && (in_control || in_search) {
-        let tab = ui.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::Tab) || i.consume_key(Modifiers::SHIFT, Key::Tab)
-        });
-        if tab {
-            if in_control {
-                ui.memory_mut(|m| m.request_focus(search));
-            } else {
-                control.request_focus();
-            }
-        }
     }
     ui.memory(|m| m.has_focus(control.id))
 }
@@ -229,26 +234,58 @@ pub fn dropdown<T: Clone>(
 ) -> Option<T> {
     let pass = ui.ctx().cumulative_pass_nr();
     let mut state: State = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
-    let fresh = state.pass == 0 || state.pass + 1 < pass;
-    if fresh {
+    if state.pass == 0 || state.pass + 1 < pass {
         state = State::default();
     }
     state.pass = pass;
-    let picked = contents(ui, (&spec, id), &mut state, LIST_H, fresh, enabled, cell);
-    if picked.is_none() && ui.input(|i| i.pointer.any_released()) {
-        ui.memory_mut(|m| m.request_focus(id.with("find")));
+    let list = ui.layer_id().id;
+    // The list itself sits here, so the field knows where to float.
+    let held = Held {
+        pass,
+        layer: ui.layer_id(),
+        field: None,
+    };
+    ui.ctx().data_mut(|d| d.insert_temp(held_id(), held));
+    let search = match spec.find.is_empty() {
+        true => None,
+        false => match list_rect(ui.ctx(), list) {
+            Some(rect) => {
+                let (name, width) = (spec.find, rect.width());
+                let (focus, query) = (true, &mut state.query);
+                Some(search_above(ui, (id, name, width), query, (rect, focus)))
+            }
+            None => {
+                field_gone(ui, id, &[]);
+                None
+            }
+        },
+    };
+    let enter = search.as_ref().is_some_and(|s| s.enter);
+    let picked = contents(ui, &spec, &mut state, LIST_H, enter, enabled, cell);
+    if picked.is_some() {
+        let mut gone = vec![ui.layer_id()];
+        gone.extend(search.as_ref().map(|s| s.layer));
+        field_gone(ui, id, &gone);
+    }
+    if let Some(field) = &search {
+        let held = Held {
+            pass,
+            layer: ui.layer_id(),
+            field: Some(field.layer),
+        };
+        ui.ctx().data_mut(|d| d.insert_temp(held_id(), held));
     }
     ui.data_mut(|d| d.insert_temp(id, state));
     picked
 }
 
-/// The open list: its search field over its items; the one picked.
+/// The open list: its items, under their own search field; the one picked.
 fn contents<T: Clone>(
     ui: &mut Ui,
-    (spec, id): (&Spec<'_, T>, Id),
+    spec: &Spec<'_, T>,
     state: &mut State,
     list_h: f32,
-    focus: bool,
+    enter: bool,
     enabled: &dyn Fn(&T) -> bool,
     cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> Option<T> {
@@ -256,10 +293,9 @@ fn contents<T: Clone>(
     shared::menu_style(ui, spec.width);
     let step = arrows(ui);
     state.keyboard |= step != 0;
-    let typed = state.query.clone();
-    let enter = find(ui, (id, spec.find), &mut state.query, focus);
-    if state.query != typed {
+    if state.query != state.typed {
         state.lit = 0;
+        state.typed = state.query.clone();
     }
     let keys = (enter, step, &mut state.lit, state.keyboard);
     list(ui, spec, &state.query, keys, list_h, enabled, cell)
@@ -275,43 +311,127 @@ fn arrows(ui: &Ui) -> i8 {
     }
 }
 
-/// The search field, named `name`: it holds the keys while the list
-/// shows, and slides in once something is typed. True when Enter picks
-/// the lit match.
-fn find(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, focus: bool) -> bool {
-    let k = engine::follow_bool(ui.ctx(), id.with("find-in"), !query.is_empty(), SLIDE);
-    let width = ui.available_width();
-    let (room, _) = ui.allocate_exact_size(vec2(width, FIELD_H * k), Sense::hover());
-    let top = pos2(room.left(), room.bottom() - FIELD_H);
-    let whole = Rect::from_min_size(top, vec2(width, FIELD_H));
-    let mut child = ui.new_child(UiBuilder::new().max_rect(whole));
-    // Only the top is cut while it slides; the focus glow spills sideways.
-    let spill = Rect::from_min_max(room.min - vec2(6.0, 0.0), room.max + vec2(6.0, 6.0));
-    let clip = match k < 1.0 {
-        true => spill,
-        false => spill.expand2(vec2(0.0, 6.0)),
-    };
-    child.set_clip_rect(clip.intersect(ui.clip_rect()));
-    child.multiply_opacity(k);
-    // The arrows move the light, not the focus.
-    let keep = EventFilter {
-        horizontal_arrows: true,
-        vertical_arrows: true,
-        ..EventFilter::default()
-    };
-    let input = shared::input(query)
-        .event_filter(keep)
-        .id(id.with("find"))
-        .icon(Icon::Search)
-        .hint(name)
-        .label(name);
-    let field = input.clearable(true).compact().show(&mut child).response;
-    // Read before the keys are taken back, or Enter never counts.
-    let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-    if focus && !field.has_focus() {
-        field.request_focus();
+/// Where the popup named `id` rested last frame, if it was up then.
+fn list_rect(ctx: &Context, id: Id) -> Option<Rect> {
+    held(ctx)
+        .filter(|h| h.layer.id == id)
+        .and_then(|_| ctx.memory(|m| m.area_rect(id)))
+        .filter(Rect::is_positive)
+}
+
+/// The list's search field, floating over it: the menu's own width.
+struct Search {
+    rect: Rect,
+    layer: LayerId,
+    /// Enter picked the lit match this frame.
+    enter: bool,
+}
+
+/// The field the list floats above: drawn before the list, so a key
+/// pressed here filters the items of the same frame.
+fn search_above(
+    ui: &mut Ui,
+    (id, name, width): (Id, &str, f32),
+    query: &mut String,
+    (list, focus): (Rect, bool),
+) -> Search {
+    let ctx = ui.ctx().clone();
+    let now = ctx.input(|i| i.time);
+    let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with("field-opened"), || now));
+    let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
+    let frame = choreo::satellite_frame(&ctx, opened, (0, FIELD_SEED), spec, false);
+    let top = (list.top() - FIELD_GAP - FIELD_H).max(ctx.content_rect().top());
+    let base = Rect::from_min_size(pos2(list.left(), top), vec2(width, FIELD_H));
+    let posed = choreo::pose_rect(base, frame);
+    let area = crate::z_order::area(&ctx, Tier::Popover, id.with("field"))
+        .fixed_pos(posed.min)
+        .constrain(false);
+    // Asked before the draw, so the field holds the keys this frame.
+    let find = id.with("find");
+    let pass = ctx.cumulative_pass_nr();
+    let last = ctx.data(|d| d.get_temp::<u64>(id.with("field-pass")));
+    ctx.data_mut(|d| d.insert_temp(id.with("field-pass"), pass));
+    let fresh = last.is_none_or(|last| last + 1 < pass);
+    let free = ctx.memory(|m| m.focused()).is_none();
+    // Tab hands the keys on, so the field steps out of its way.
+    if ui.input(|i| i.key_pressed(Key::Tab)) {
+        ctx.data_mut(|d| d.insert_temp(id.with("tabbed"), pass));
     }
-    enter
+    let tabbed = ctx
+        .data(|d| d.get_temp::<u64>(id.with("tabbed")))
+        .is_some_and(|tabbed| tabbed + 1 >= pass);
+    if focus && !tabbed && (fresh || free) && !ctx.memory(|m| m.has_focus(find)) {
+        ctx.memory_mut(|m| m.request_focus(find));
+    }
+    let shown = area.show(&ctx, |ui| {
+        ui.set_width(width);
+        ui.multiply_opacity(frame.opacity.clamp(0.0, 1.0));
+        // The arrows move the list's light, not the focus.
+        let keep = EventFilter {
+            horizontal_arrows: true,
+            vertical_arrows: true,
+            ..EventFilter::default()
+        };
+        let field = shared::input(query)
+            .event_filter(keep)
+            .id(id.with("find"))
+            .icon(Icon::Search)
+            .hint(name)
+            .label(name)
+            .clearable(true)
+            .compact()
+            .width(width)
+            .show(ui)
+            .response;
+        // Read before the keys are taken back, or Enter never counts.
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        if focus && !field.has_focus() {
+            field.request_focus();
+        }
+        enter
+    });
+    crate::z_order::register_popup(&ctx, shown.response.layer_id);
+    Search {
+        rect: shown.response.rect,
+        layer: shown.response.layer_id,
+        enter: shown.inner,
+    }
+}
+
+/// A shut list takes its field's focus, and its rows', with it.
+fn field_gone(ui: &Ui, id: Id, gone: &[LayerId]) {
+    let find = id.with("find");
+    let ctx = ui.ctx();
+    let Some(focused) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    let where_ = ctx.viewport(|v| v.this_pass.widgets.get(focused).map(|w| w.layer_id));
+    let here = focused == find || where_.is_some_and(|l| gone.contains(&l));
+    if here {
+        ctx.memory_mut(|m| m.surrender_focus(focused));
+    }
+}
+
+/// For a field that has drawn nothing for a pass: let its focus go.
+pub fn closed(ctx: &Context, id: Id) {
+    let pass = ctx.cumulative_pass_nr();
+    let last = ctx.data(|d| d.get_temp::<u64>(id.with("field-pass")));
+    let gone = last.is_none_or(|last| last + 1 < pass);
+    let find = id.with("find");
+    if gone && ctx.memory(|m| m.has_focus(find)) {
+        ctx.memory_mut(|m| m.surrender_focus(find));
+    }
+}
+
+/// A field that is gone takes its focus with it, wherever it was shut.
+pub fn release_unseen(ctx: &Context) {
+    let Some(id) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    let drawn = ctx.viewport(|v| v.this_pass.widgets.get(id).is_some());
+    if !drawn {
+        ctx.memory_mut(|m| m.surrender_focus(id));
+    }
 }
 
 /// The items whose names hold `query`, as rows, the match `lit` lit

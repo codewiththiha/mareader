@@ -244,6 +244,7 @@ pub(in crate::settings_window) fn build_picker(
             popup_id: id.with("tunes-popup"),
             width: 200.0,
             parent: Some(row.rect),
+            keep: None,
             enter_opens: true,
             hold_open: false,
         };
@@ -332,17 +333,21 @@ mod tests {
         let mut h = Harness::builder()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(
-                |ui, choice| super::font_picker(ui, "Body font", "", choice, None),
+                |ui, choice| {
+                    // A picker needs the room the settings page gives it.
+                    ui.add_space(160.0);
+                    super::font_picker(ui, "Body font", "", choice, None)
+                },
                 FontChoice::Default,
             );
         crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
-        h.run();
+        h.run_steps(4);
         h.event(egui::Event::Text(face.name.into()));
-        h.run();
+        h.run_steps(2);
         h.key_press(egui::Key::Enter);
-        h.run();
+        h.run_steps(4);
         assert_eq!(*h.state(), FontChoice::Bundled(face.id.to_owned()));
     }
 
@@ -354,15 +359,22 @@ mod tests {
         let preset = ai.preset(id).unwrap().clone();
         let mut h = Harness::builder()
             .with_size(egui::vec2(600.0, 500.0))
-            .build_ui_state(super::provider_picker, preset);
+            .build_ui_state(
+                |ui, preset| {
+                    // A picker needs the room the settings page gives it.
+                    ui.add_space(160.0);
+                    super::provider_picker(ui, preset)
+                },
+                preset,
+            );
         crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
-        h.run();
+        h.run_steps(4);
         h.event(egui::Event::Text("openai".into()));
-        h.run();
+        h.run_steps(2);
         h.key_press(egui::Key::Enter);
-        h.run();
+        h.run_steps(4);
         assert_eq!(h.state().provider, mareader_settings::Provider::OpenAi);
         assert!(h.state().model.is_empty());
     }

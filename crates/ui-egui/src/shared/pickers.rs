@@ -60,11 +60,20 @@ pub fn select_with<T: Clone>(
     mut cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> (Option<T>, Response) {
     let mut picked = None;
+    // A list that has drawn nothing for a frame lets its field's focus go.
+    side_list::closed(ui.ctx(), search_id);
+    // A press on the list's floating field is not a press outside it.
+    let at = ui.input(|i| i.pointer.interact_pos());
+    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
+    let close = match side_list::owns(ui.ctx(), on) {
+        true => PopupCloseBehavior::IgnoreClicks,
+        false => PopupCloseBehavior::CloseOnClickOutside,
+    };
     let mut c = combo(salt)
         .selected_text(shown)
         .width(spec.combo_width)
         .wrap_mode(egui::TextWrapMode::Truncate)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+        .close_behavior(close);
     if let Some(h) = spec.max_height {
         c = c.height(h);
     }

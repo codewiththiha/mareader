@@ -193,6 +193,7 @@ fn submenu_with(
         popup_id: sub_id,
         width: sub_width,
         parent: None,
+        keep: None,
         enter_opens: true,
         hold_open: false,
     };

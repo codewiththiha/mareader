@@ -21,6 +21,8 @@ pub struct Spec {
     pub popup_id: Id,
     pub width: f32,
     pub parent: Option<Rect>,
+    /// Another surface, such as a floating field, that keeps this one open.
+    pub keep: Option<Rect>,
     pub enter_opens: bool,
     pub hold_open: bool,
 }
@@ -52,9 +54,13 @@ pub fn show<R>(
         (ui.layer_id(), out)
     });
     let (pos, pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
-    let inside = shown.as_ref().is_some_and(|s| {
-        s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
-    });
+    let kept = spec
+        .keep
+        .is_some_and(|keep| pos.is_some_and(|p| keep.contains(p)));
+    let inside = kept
+        || shown.as_ref().is_some_and(|s| {
+            s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
+        });
     if inside {
         state.over = Some(now);
     }
@@ -207,6 +213,7 @@ mod tests {
                     popup_id: Id::new("list"),
                     width: 120.0,
                     parent: None,
+                    keep: None,
                     enter_opens: false,
                     hold_open: false,
                 };
