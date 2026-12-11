@@ -80,10 +80,11 @@ fn grow<'a>(
 }
 
 pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mut Cx<'_>) {
+    let room = sessions::raised(margin(cx));
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-list")
         .auto_shrink(false)
-        .content_margin(margin(cx));
+        .content_margin(room);
     let lit = cx.scroll_to.and(cx.lit);
     if let Some(at) = lit.and_then(|l| rows.iter().position(|r| r.item.pick() == l.pick)) {
         area = area.vertical_scroll_offset(centred(ui, pinned.len() + at, ROW_H));
@@ -121,8 +122,9 @@ pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mu
         }
         if let Some(first) = first {
             let rect = sessions::list_block(first, pinned.len());
-            ui.painter()
-                .set(block, sessions::block_shape(rect, cx.t.radius, cx.t));
+            let shape = sessions::block_shape(rect, cx.t.radius, cx.t);
+            ui.painter().set(block, shape);
+            sessions::label(ui, rect, cx.t);
         }
         cx.level = cx.at;
         let item_start = range.start.saturating_sub(pinned.len());

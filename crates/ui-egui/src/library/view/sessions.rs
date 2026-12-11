@@ -24,8 +24,22 @@ const LAYOUT_SCALE: f32 = 4096.0;
 /// Space the Recent block leaves around its cards in the grid.
 const BLOCK_PAD: f32 = 12.0;
 
-/// Top margin of the grid when pinned sessions show, so the block is not clipped.
-pub(super) const BLOCK_TOP: i8 = 16;
+/// What the group says above itself.
+pub(super) const LEGEND: &str = "RECENT";
+
+/// How far the block's top edge stands above its first row in the list.
+const LEGEND_ROOM: f32 = 15.0;
+
+/// Top margin of a scroll while pinned sessions show: room for the word.
+pub(super) const BLOCK_TOP: i8 = 34;
+
+/// A scroll's margin, given room for the group's word above its edge.
+pub(super) fn raised(room: egui::Margin) -> egui::Margin {
+    egui::Margin {
+        top: room.top.max(BLOCK_TOP),
+        ..room
+    }
+}
 
 /// Inset of the Recent block from the list rows' sides.
 const LIST_INSET: f32 = 4.0;
@@ -138,17 +152,16 @@ fn describe(model: &Library, books: &[&Book], panes: usize) -> (String, String, 
             .map(str::trim)
             .filter(|a| !a.is_empty());
         let detail = match (place, author) {
-            (Some(p), _) => format!("Recent · {p}"),
-            (None, Some(a)) => format!("Recent · {a}"),
-            (None, None) => "Recent session".to_owned(),
+            (Some(p), _) => p,
+            (None, Some(a)) => a.to_owned(),
+            (None, None) => String::new(),
         };
         return (book.title.value.clone(), detail, None);
     }
     let names: Vec<&str> = books.iter().map(|b| b.title.value.as_str()).collect();
     let title = names.join(" · ");
     let badge = format!("{panes} panes");
-    let detail = format!("Recent · {badge}");
-    (title, detail, Some(badge))
+    (title, String::new(), Some(badge))
 }
 
 fn hit(ui: &mut Ui, rect: Rect, pinned: &Pinned<'_>, out: &mut Commands) -> egui::Response {
@@ -240,6 +253,17 @@ pub(super) fn block_shape(rect: Rect, radius: f32, t: &Tokens) -> Shape {
     ])
 }
 
+/// The group's word, standing above the block's top edge.
+pub(super) fn label(ui: &Ui, rect: Rect, t: &Tokens) {
+    let p = ui.painter();
+    let word = p.layout_no_wrap(LEGEND.to_owned(), theme::medium(10.0), t.ink);
+    let at = pos2(
+        rect.left() + BLOCK_PAD + 2.0,
+        rect.top() - word.size().y - 6.0,
+    );
+    p.galley(at, word, t.ink);
+}
+
 /// The Recent block in the grid, one rect per row the pinned cards occupy.
 /// Each row's block runs from its first card to its last, with `BLOCK_PAD` around.
 /// Rects are relative to the grid origin, and the row index comes with each.
@@ -263,7 +287,7 @@ pub(super) fn list_block(first: (usize, Rect), count: usize) -> Rect {
     let (k, row) = first;
     let top = row.top() - k as f32 * ROW_H;
     Rect::from_min_max(
-        pos2(row.left() + LIST_INSET, top + ROW_GAP.y),
+        pos2(row.left() + LIST_INSET, top - LEGEND_ROOM),
         pos2(
             row.right() - LIST_INSET,
             top + count as f32 * ROW_H - ROW_GAP.y,
@@ -344,13 +368,14 @@ pub(super) fn row(ui: &mut Ui, pinned: &Pinned<'_>, cx: &mut Cx<'_>) -> Rect {
     }
     let p = ui.painter();
     let right = rect.right() - ROW_INSET;
-    let tag = pinned.badge.as_deref().unwrap_or("Recent");
-    let g_tag = p.layout_no_wrap(tag.to_owned(), FontId::proportional(12.0), t.muted);
-    let tag_at = pos2(
-        right - g_tag.size().x,
-        rect.center().y - g_tag.size().y / 2.0,
-    );
-    p.galley(tag_at, g_tag, t.muted);
+    if let Some(tag) = pinned.badge.as_deref() {
+        let g_tag = p.layout_no_wrap(tag.to_owned(), FontId::proportional(12.0), t.muted);
+        let tag_at = pos2(
+            right - g_tag.size().x,
+            rect.center().y - g_tag.size().y / 2.0,
+        );
+        p.galley(tag_at, g_tag, t.muted);
+    }
 
     let x = thumb.right() + 14.0;
     let wide = (right - x - 96.0).max(40.0);
@@ -537,7 +562,7 @@ mod tests {
         // Rows 0..3 are pinned; the view starts at row 1, so row 1 is the first seen.
         let row = Rect::from_min_size(pos2(10.0, 500.0 + ROW_H), vec2(300.0, ROW_H));
         let block = list_block((1, row), 3);
-        assert!((block.top() - (500.0 + ROW_GAP.y)).abs() < 0.01);
+        assert!((block.top() - (500.0 - LEGEND_ROOM)).abs() < 0.01);
         assert!((block.bottom() - (500.0 + 3.0 * ROW_H - ROW_GAP.y)).abs() < 0.01);
         assert!((block.left() - (10.0 + LIST_INSET)).abs() < 0.01);
         assert!((block.right() - (310.0 - LIST_INSET)).abs() < 0.01);

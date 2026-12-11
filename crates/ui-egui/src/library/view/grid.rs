@@ -56,11 +56,7 @@ pub(super) fn show(
     };
     let slots = pinned.len() + cards + usize::from(cx.adding.is_some());
     let rows = slots.div_ceil(cols);
-    let mut room = margin(cx);
-    if !pinned.is_empty() {
-        // The Recent block reaches past the first row, so the scroll view keeps room for it.
-        room.top = room.top.max(sessions::BLOCK_TOP);
-    }
+    let room = sessions::raised(margin(cx));
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-grid")
         .auto_shrink(false)
@@ -84,11 +80,14 @@ pub(super) fn show(
             rows,
         };
         // The Recent block sits under the pinned cards, so it is painted first.
-        for (row, block) in sessions::grid_block(pinned.len(), cols, pitch, fill.card) {
+        for (row, rect) in sessions::grid_block(pinned.len(), cols, pitch, fill.card) {
             if range.contains(&row) {
-                let rect = block.translate(origin.to_vec2());
-                ui.painter()
-                    .add(sessions::block_shape(rect, cx.t.radius_lg, cx.t));
+                let rect = rect.translate(origin.to_vec2());
+                let shape = sessions::block_shape(rect, cx.t.radius_lg, cx.t);
+                ui.painter().add(shape);
+                if row == 0 {
+                    sessions::label(ui, rect, cx.t);
+                }
             }
         }
         let carry = DragAndDrop::payload::<Carry>(ui.ctx());
