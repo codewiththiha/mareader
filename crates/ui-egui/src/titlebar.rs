@@ -543,9 +543,16 @@ fn search_field(
     if gap < SEARCH_MIN {
         return;
     }
-    let w = gap.min(SEARCH_W);
+    // The plus and its two gaps, so the field leaves the room it needs.
+    let seat = Tokens::get(ui.ctx()).control + 20.0;
+    let room = gap - seat;
+    let w = gap
+        .min(SEARCH_W)
+        .min(if room >= SEARCH_MIN { room } else { gap });
     let centred = ui.ctx().content_rect().center().x - w / 2.0;
-    let x = centred.clamp(lead_end + PAD, trail_start - PAD - w);
+    let lo = lead_end + PAD;
+    let hi = (trail_start - seat - w).max(lo);
+    let x = centred.min(hi).max(lo);
     let y = ui.max_rect().center().y;
     let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
     search::field(ui, rect, &library.search, out);
