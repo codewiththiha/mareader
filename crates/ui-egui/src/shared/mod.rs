@@ -47,7 +47,7 @@ pub use feedback::{
     accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
     keycap_legend, keycap_pill, muted_chip, paint_keycap, pill_tag, swatch_dot,
 };
-pub use forms::{choices, combo, stepper, switch};
+pub use forms::{choices, stepper, switch};
 pub use growing_input::{GrowingInput, GrowingOutput, growing_input, minimal_surface};
 pub use input_field::{InputField, InputResponse, input, input_multiline};
 pub use menus::{
@@ -55,8 +55,7 @@ pub use menus::{
     menu_rule, menu_section, menu_switch, menu_switch_keyed,
 };
 pub use pickers::{
-    ComboSpec, OPTION_H, picker_branch, picker_option, picker_option_row, picker_option_with,
-    select, select_with,
+    ComboSpec, OPTION_H, picker_option, picker_option_row, picker_option_with, select, select_with,
 };
 pub use popovers::{
     GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, close_on_key, context_menu,

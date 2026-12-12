@@ -158,19 +158,6 @@ pub fn picker_option_with(
     r.clicked()
 }
 
-/// A picker row that opens cascading choices beside it.
-pub fn picker_branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
-    let row = Row {
-        on,
-        lit: r.hovered(),
-        dim: false,
-        mark: Some((Icon::ChevronRight, t.muted)),
-        reserve: 0.0,
-    };
-    paint_picker_row(ui, r, text, row, t);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, text));
-}
-
 /// What one picker row shows: its state, its mark, room for a control.
 struct Row {
     on: bool,

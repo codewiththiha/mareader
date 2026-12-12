@@ -3,14 +3,14 @@
 //! Debug builds only, unlocked by `--debug-animation`. An edit drives the real
 //! menus at once; Play runs one with nothing on screen, Copy gives preset code.
 
-use crate::shared::drag_gate::DragGate;
 use egui::{
     Align2, CornerRadius, Id, Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui, pos2, vec2,
 };
 use mareader_choreo::{Arrival, Curves, Ease, Exit, Fade, IntroSpec, Path, Reverse, intro_frame};
 
+use crate::shared;
 use crate::shared::choreo;
-use crate::shared::combo;
+use crate::shared::drag_gate::DragGate;
 use crate::shared::popup;
 use crate::shared::popup_tuning::{self, Group, Tuning};
 use crate::theme::{self, Tokens};
@@ -273,18 +273,17 @@ fn arrival_row(ui: &mut Ui, arrival: &mut Arrival) {
 fn curve_editor(ui: &mut Ui, label: &str, ease: &mut Ease) {
     ui.push_id(label, |ui| {
         let kind = kind_index(*ease);
+        let names: Vec<(usize, String)> = KINDS
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| (i, (*name).to_owned()))
+            .collect();
         row(ui, label, "", |ui| {
-            combo(ui.id().with("combo"))
-                .selected_text(KINDS[kind].0)
-                .width(150.0)
-                .show_ui(ui, |ui| {
-                    for (i, (name, _)) in KINDS.iter().enumerate() {
-                        let picked = ui.selectable_label(i == kind, *name).clicked();
-                        if picked && i != kind {
-                            *ease = KINDS[i].1;
-                        }
-                    }
-                });
+            let mut at = kind;
+            let id = ui.id().with("combo");
+            if shared::select(ui, id, KINDS[kind].0, 150.0, &mut at, &names).changed() {
+                *ease = KINDS[at].1;
+            }
         });
         ease_params(ui, ease);
         curve_bar(ui, ease);
