@@ -253,15 +253,22 @@ pub(super) fn block_shape(rect: Rect, radius: f32, t: &Tokens) -> Shape {
     ])
 }
 
-/// The group's word, standing above the block's top edge.
+/// The group's word, its middle on the block's top edge.
+///
+/// The page's paper is laid under the word, so the hairline stops at it and
+/// starts again on the other side, as a group's name interrupts its frame.
 pub(super) fn label(ui: &Ui, rect: Rect, t: &Tokens) {
     let p = ui.painter();
     let word = p.layout_no_wrap(LEGEND.to_owned(), theme::medium(10.0), t.ink);
-    let at = pos2(
-        rect.left() + BLOCK_PAD + 2.0,
-        rect.top() - word.size().y - 6.0,
-    );
-    p.galley(at, word, t.ink);
+    let at = word_rect(rect, word.size());
+    p.rect_filled(at.expand2(vec2(5.0, 1.0)), 0.0, t.paper);
+    p.galley(at.min, word, t.ink);
+}
+
+/// Where the group's word sits: over the block's edge, half in, half out.
+fn word_rect(block: Rect, size: Vec2) -> Rect {
+    let at = pos2(block.left() + BLOCK_PAD + 2.0, block.top() - size.y / 2.0);
+    Rect::from_min_size(at, size)
 }
 
 /// The Recent block in the grid, one rect per row the pinned cards occupy.
@@ -555,6 +562,18 @@ mod tests {
         assert!((full.width() - (4.0 * pitch.x + card.x + 2.0 * BLOCK_PAD)).abs() < 0.01);
         assert!((short.width() - (pitch.x + card.x + 2.0 * BLOCK_PAD)).abs() < 0.01);
         assert!((short.top() - (pitch.y - BLOCK_PAD)).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_groups_word_straddles_its_edge() {
+        let block = Rect::from_min_size(pos2(20.0, 100.0), vec2(400.0, 300.0));
+        let word = word_rect(block, vec2(58.0, 13.0));
+        assert!(
+            (word.center().y - block.top()).abs() < 0.01,
+            "half over the block, half over the page: {word:?}"
+        );
+        assert!(word.top() < block.top() && word.bottom() > block.top());
+        assert!(word.left() > block.left(), "inside the block's left corner");
     }
 
     #[test]
