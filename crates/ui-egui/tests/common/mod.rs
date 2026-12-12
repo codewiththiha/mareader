@@ -101,6 +101,25 @@ impl Host for Window {
     }
 }
 
+/// Steps until `done`, giving the app's threads real time between frames.
+///
+/// A frame count is a guess about speed; this line asks for the state instead,
+/// and says so where it waited if the state never comes.
+#[track_caller]
+pub(crate) fn until(
+    h: &mut Harness<'static, MareaderApp>,
+    done: impl Fn(&Harness<'static, MareaderApp>) -> bool,
+) {
+    for _ in 0..600 {
+        h.run_steps(1);
+        if done(h) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("still waiting after 600 frames for the state this line asks for");
+}
+
 pub(crate) fn select_text(h: &mut Harness<'static, MareaderApp>, text: &str) {
     let pane = h.state().active_pane();
     h.state_mut().queue(Sent::Engine(Command::SelectText {
