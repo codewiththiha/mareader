@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use egui::{Button, Id, RichText, Ui};
+use egui::{Id, RichText, Ui};
 use mareader_session::{FACES, Kind, bundled, has_family};
 use mareader_settings::{FontChoice, FontFamily, SystemFont};
 
@@ -50,23 +50,17 @@ pub(in crate::settings_window) fn font_picker(
         };
         let mut group = 0;
         let spec = ComboSpec::new(&items, "Find a font", "No fonts match", FONT_W);
-        let (picked, _) = shared::select_with(
-            ui,
-            name,
-            Id::new((name, "font-search")),
-            shown,
-            spec,
-            &enabled,
-            |ui, font, label| {
-                heading(ui, font, &mut group);
-                ui.add_enabled(
-                    enabled(font),
-                    Button::selectable(*choice == *font, label).truncate(),
-                )
-                .on_disabled_hover_text("Not installed")
-                .clicked()
-            },
-        );
+        let picked = shared::select_with(ui, name, shown, spec, &enabled, |ui, font, label| {
+            heading(ui, font, &mut group);
+            let t = Tokens::get(ui.ctx());
+            let row = ui
+                .add_enabled_ui(enabled(font), |ui| {
+                    shared::picker_option_row(ui, *choice == *font, label, &t)
+                })
+                .inner;
+            row.on_disabled_hover_text("Not installed").clicked()
+        });
+        let (picked, _) = picked;
         if let Some(font) = picked {
             *choice = font;
         }

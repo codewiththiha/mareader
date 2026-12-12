@@ -16,6 +16,9 @@ use crate::theme::Tokens;
 
 #[cfg(not(target_arch = "wasm32"))]
 const PICK_W: f32 = 240.0;
+/// Room a row keeps at its right for the per-model count stepper.
+#[cfg(not(target_arch = "wasm32"))]
+const STEPPER_W: f32 = 80.0;
 
 /// Saved model picker for a task, or `none`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,21 +39,10 @@ pub(in crate::settings_window) fn preset_picker(
     let mut items = vec![(None, none.to_owned())];
     items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
     let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        shown,
-        spec,
-        &|_| true,
-        |ui, id, name| {
-            ui.add_sized(
-                [PICK_W, 26.0],
-                egui::Button::selectable(*chosen == *id, name).truncate(),
-            )
-            .clicked()
-        },
-    );
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &|_| true, |ui, id, name| {
+        let t = Tokens::get(ui.ctx());
+        shared::picker_option(ui, *chosen == *id, name, &t)
+    });
     if let Some(id) = picked {
         *chosen = id;
     }
@@ -72,29 +64,20 @@ pub(in crate::settings_window) fn cards_picker(
     let mut items = vec![(None, none.to_owned())];
     items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
     let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W).max_height(320.0);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        shown,
-        spec,
-        &|_| true,
-        |ui, id, name| {
-            let Some(id) = id else {
-                return ui.selectable_label(chosen.is_none(), name).clicked();
-            };
-            let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
-                return false;
-            };
-            let mut row_picked = false;
-            ui.horizontal(|ui| {
-                let button = egui::Button::selectable(*chosen == Some(p.id), name).truncate();
-                row_picked = ui.add_sized([130.0, 26.0], button).clicked();
-                count_stepper(ui, &mut p.cards_per_request, name);
-            });
-            row_picked
-        },
-    );
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &|_| true, |ui, id, name| {
+        let t = Tokens::get(ui.ctx());
+        let Some(id) = id else {
+            return shared::picker_option(ui, chosen.is_none(), name, &t);
+        };
+        let Some(p) = presets.iter_mut().find(|p| p.id == *id) else {
+            return false;
+        };
+        let on = *chosen == Some(p.id);
+        let count = &mut p.cards_per_request;
+        shared::picker_option_with(ui, on, name, &t, STEPPER_W, |ui| {
+            count_stepper(ui, count, name);
+        })
+    });
     if let Some(id) = picked {
         *chosen = id;
     }
@@ -152,21 +135,17 @@ pub(in crate::settings_window) fn language_picker(
     let enabled = |tag: &Option<String>| tag.as_deref().is_none_or(|t| speaks(t) != Some(false));
     let spec =
         ComboSpec::new(&items, "Find a language", "No language matches", PICK_W).max_height(320.0);
-    let (picked, _) = shared::select_with(
-        ui,
-        salt,
-        Id::new((salt, "search")),
-        name.unwrap_or(none),
-        spec,
-        &enabled,
-        |ui, tag, name| {
-            let button = egui::Button::selectable(*chosen == *tag, name).truncate();
-            let response = ui.add_enabled(enabled(tag), button);
-            let clicked = response.clicked();
-            response.on_disabled_hover_text("Apple Intelligence doesn't write this language");
-            clicked
-        },
-    );
+    let shown = name.unwrap_or(none);
+    let (picked, _) = shared::select_with(ui, salt, shown, spec, &enabled, |ui, tag, name| {
+        let t = Tokens::get(ui.ctx());
+        let row = ui
+            .add_enabled_ui(enabled(tag), |ui| {
+                shared::picker_option_row(ui, *chosen == *tag, name, &t)
+            })
+            .inner;
+        let row = row.on_disabled_hover_text("Apple Intelligence doesn't write this language");
+        row.clicked()
+    });
     if let Some(tag) = picked {
         *chosen = tag;
     }
@@ -187,19 +166,12 @@ pub(in crate::settings_window) fn provider_picker(
         .collect();
     let id = Id::new(("ai-provider", p.id.0));
     let spec = ComboSpec::new(&items, "Find a provider", "No providers match", PICK_W);
-    let (picked, _) = shared::select_with(
-        ui,
-        id,
-        id.with("search"),
-        before.label(),
-        spec,
-        &|_| true,
-        |ui, q, label| {
-            ui.selectable_label(before == *q, label)
-                .on_hover_text(q.detail())
-                .clicked()
-        },
-    );
+    let (picked, _) = shared::select_with(ui, id, before.label(), spec, &|_| true, |ui, q, l| {
+        let t = Tokens::get(ui.ctx());
+        shared::picker_option_row(ui, before == *q, l, &t)
+            .on_hover_text(q.detail())
+            .clicked()
+    });
     if let Some(q) = picked {
         p.provider = q;
     }
@@ -241,6 +213,9 @@ pub(in crate::settings_window) fn build_picker(
             popup_id: id.with("tunes-popup"),
             width: 200.0,
             parent: Some(row.rect),
+            keep: None,
+            place: shared::cascade::Place::Beside,
+            drop: 0.0,
             enter_opens: true,
             hold_open: false,
         };
@@ -329,16 +304,21 @@ mod tests {
         let mut h = Harness::builder()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(
-                |ui, choice| super::font_picker(ui, "Body font", "", choice, None),
+                |ui, choice| {
+                    // A picker needs the room the settings page gives it.
+                    ui.add_space(160.0);
+                    super::font_picker(ui, "Body font", "", choice, None)
+                },
                 FontChoice::Default,
             );
+        crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
-        h.run();
+        h.run_steps(4);
         h.event(egui::Event::Text(face.name.into()));
-        h.run();
+        h.run_steps(2);
         h.key_press(egui::Key::Enter);
-        h.run();
+        h.run_steps(4);
         assert_eq!(*h.state(), FontChoice::Bundled(face.id.to_owned()));
     }
 
@@ -350,14 +330,22 @@ mod tests {
         let preset = ai.preset(id).unwrap().clone();
         let mut h = Harness::builder()
             .with_size(egui::vec2(600.0, 500.0))
-            .build_ui_state(super::provider_picker, preset);
+            .build_ui_state(
+                |ui, preset| {
+                    // A picker needs the room the settings page gives it.
+                    ui.add_space(160.0);
+                    super::provider_picker(ui, preset)
+                },
+                preset,
+            );
+        crate::theme::install_fonts(&h.ctx);
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
-        h.run();
+        h.run_steps(4);
         h.event(egui::Event::Text("openai".into()));
-        h.run();
+        h.run_steps(2);
         h.key_press(egui::Key::Enter);
-        h.run();
+        h.run_steps(4);
         assert_eq!(h.state().provider, mareader_settings::Provider::OpenAi);
         assert!(h.state().model.is_empty());
     }

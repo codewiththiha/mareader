@@ -11,7 +11,7 @@ use crate::shared::engine;
 use crate::side_list::{self, Spec};
 use crate::theme::{self, Tokens};
 
-use super::{POPUP_SENSE, combo};
+use super::{POPUP_SENSE, forms};
 
 /// Shared height of a custom picker option or branch row.
 pub const OPTION_H: f32 = 30.0;
@@ -49,41 +49,31 @@ impl<'a, T> ComboSpec<'a, T> {
     }
 }
 
-/// Shows a searchable combo box with custom row rendering and enablement.
+/// Shows a searchable select with custom row rendering and enablement.
 pub fn select_with<T: Clone>(
     ui: &mut Ui,
     salt: impl egui::AsIdSalt,
-    search_id: Id,
     shown: impl Into<egui::WidgetText>,
     spec: ComboSpec<'_, T>,
     enabled: &dyn Fn(&T) -> bool,
-    mut cell: impl FnMut(&mut Ui, &T, &str) -> bool,
+    cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> (Option<T>, Response) {
-    let mut picked = None;
-    let mut c = combo(salt)
-        .selected_text(shown)
-        .width(spec.combo_width)
-        .wrap_mode(egui::TextWrapMode::Truncate)
-        .close_behavior(PopupCloseBehavior::CloseOnClickOutside);
-    if let Some(h) = spec.max_height {
-        c = c.height(h);
-    }
-    let response = c
-        .show_ui(ui, |ui| {
-            let list_spec = Spec {
-                items: spec.items,
-                find: spec.find,
-                none: spec.none,
-                width: spec.list_width,
-                corners: CornerRadius::same(6),
-            };
-            picked = side_list::dropdown(ui, search_id, list_spec, enabled, &mut cell);
-            if picked.is_some() {
-                ui.close();
-            }
-        })
-        .response;
-    (picked, response)
+    let shown = shown.into();
+    let id = ui.make_persistent_id(salt);
+    let open = ui
+        .data(|d| d.get_temp::<bool>(id.with("open")))
+        .unwrap_or(false);
+    let list = Spec {
+        items: spec.items,
+        find: spec.find,
+        none: spec.none,
+        width: spec.list_width,
+        corners: CornerRadius::same(6),
+    };
+    let width = spec.combo_width;
+    let row = move |ui: &mut Ui| forms::select_button(ui, id, &shown, width, open);
+    let out = side_list::show_below(ui, list, spec.max_height, row, enabled, cell);
+    (out.picked, out.row)
 }
 
 /// A single-choice dropdown; typing filters, arrows move, and Enter picks.
@@ -96,18 +86,10 @@ pub fn select<T: Clone + PartialEq>(
     items: &[(T, String)],
 ) -> Response {
     let spec = ComboSpec::new(items, "Find an option", "No options match", width);
-    let (picked, mut response) = select_with(
-        ui,
-        id,
-        id.with("search"),
-        shown,
-        spec,
-        &|_| true,
-        |ui, value, name| {
-            let button = egui::Button::selectable(*chosen == *value, name).truncate();
-            ui.add_sized([width, 26.0], button).clicked()
-        },
-    );
+    let (picked, mut response) = select_with(ui, id, shown, spec, &|_| true, |ui, v, name| {
+        let t = Tokens::get(ui.ctx());
+        picker_option(ui, *chosen == *v, name, &t)
+    });
     if let Some(value) = picked {
         *chosen = value;
         response.mark_changed();
@@ -117,41 +99,105 @@ pub fn select<T: Clone + PartialEq>(
 
 /// One choice in a custom picker's list; true when picked.
 pub fn picker_option(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
+    picker_option_row(ui, on, text, t).clicked()
+}
+
+/// The same row, kept whole for a tip or a disabled hover.
+pub fn picker_option_row(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> Response {
     let size = vec2(ui.available_width(), OPTION_H);
     let (_, r) = ui.allocate_exact_size(size, Sense::click());
-    let mark = on.then_some((Icon::Check, t.accent));
-    paint_picker_row(ui, &r, (on, r.hovered()), text, mark, t);
+    let dim = !ui.is_enabled();
+    let row = Row {
+        on: on && !dim,
+        lit: r.hovered() && !dim,
+        dim,
+        mark: (on && !dim).then_some((Icon::Check, t.accent)),
+        reserve: 0.0,
+    };
+    paint_picker_row(ui, &r, text, row, t);
+    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
+    r
+}
+
+/// A choice with a control of its own at the row's right, inside `reserve`.
+pub fn picker_option_with(
+    ui: &mut Ui,
+    on: bool,
+    text: &str,
+    t: &Tokens,
+    reserve: f32,
+    extra: impl FnOnce(&mut Ui),
+) -> bool {
+    let size = vec2(ui.available_width(), OPTION_H);
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let row = Row {
+        on,
+        lit: r.hovered(),
+        dim: false,
+        mark: None,
+        reserve,
+    };
+    paint_picker_row(ui, &r, text, row, t);
+    let kept = Rect::from_min_max(
+        pos2(rect.right() - reserve, rect.top()),
+        pos2(rect.right() - 8.0, rect.bottom()),
+    );
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(kept).layout(layout));
+    child.spacing_mut().item_spacing.x = 2.0;
+    extra(&mut child);
     r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
     r.clicked()
 }
 
 /// A picker row that opens cascading choices beside it.
 pub fn picker_branch(ui: &mut Ui, r: &Response, on: bool, text: &str, t: &Tokens) {
-    let mark = Some((Icon::ChevronRight, t.muted));
-    paint_picker_row(ui, r, (on, r.hovered()), text, mark, t);
+    let row = Row {
+        on,
+        lit: r.hovered(),
+        dim: false,
+        mark: Some((Icon::ChevronRight, t.muted)),
+        reserve: 0.0,
+    };
+    paint_picker_row(ui, r, text, row, t);
     r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, text));
 }
 
-fn paint_picker_row(
-    ui: &mut Ui,
-    r: &Response,
-    (on, lit): (bool, bool),
-    text: &str,
+/// What one picker row shows: its state, its mark, room for a control.
+struct Row {
+    on: bool,
+    lit: bool,
+    dim: bool,
     mark: Option<(Icon, Color32)>,
-    t: &Tokens,
-) {
+    /// Kept free at the right for the caller's own control.
+    reserve: f32,
+}
+
+fn paint_picker_row(ui: &mut Ui, r: &Response, text: &str, row: Row, t: &Tokens) {
+    let Row {
+        on,
+        lit,
+        dim,
+        mark,
+        reserve,
+    } = row;
     let rect = r.rect;
     if lit {
         ui.painter().rect_filled(rect, t.radius - 2.0, t.hover);
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let ink = if on { t.accent } else { t.ink };
+    let ink = match (on, dim) {
+        (_, true) => t.muted,
+        (true, false) => t.accent,
+        _ => t.ink,
+    };
     let font = if on {
         theme::medium(t.text)
     } else {
         FontId::proportional(t.text)
     };
-    let room = rect.width() - 40.0;
+    let ends = reserve + if mark.is_some() { 30.0 } else { 14.0 };
+    let room = rect.width() - 10.0 - ends;
     let galley = ui
         .painter()
         .layout_job(truncate_line(text, font, ink, room));
