@@ -37,6 +37,22 @@ pub(crate) fn shelf() -> (tempfile::TempDir, Dictionaries) {
     (dir, dicts)
 }
 
+/// A shelf holding the French and Russian packs, for a Cyrillic pair.
+pub(crate) fn russian_shelf() -> (tempfile::TempDir, Dictionaries) {
+    let (dir, mut dicts) = bare_ai_shelf();
+    for (file, id) in [
+        ("en-fr.parquet", "wiktionary-en-fr"),
+        ("en-ru.parquet", "wiktionary-en-ru"),
+    ] {
+        build(&fixture(file), &db_file(dir.path(), pack(id))).unwrap();
+    }
+    dicts
+        .attach(dir.path().to_owned(), Arc::new(|| {}))
+        .unwrap();
+    dicts.set_inline(true);
+    (dir, dicts)
+}
+
 pub(crate) fn ask(dicts: &mut Dictionaries, query: Query) -> Reply {
     let ticket = dicts.ask(query);
     let (_, mut replies) = dicts.poll();

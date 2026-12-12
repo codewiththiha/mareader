@@ -216,6 +216,7 @@ fn the_tab_lists_packs_and_removes_one() {
     h.run();
     h.get_by_label("Download English → Japanese");
     h.get_by_label("Download English → Korean");
+    h.get_by_label("Download English → Russian");
     h.get_by_label("Remove English → French").click();
     h.run();
     let fr = PACKS

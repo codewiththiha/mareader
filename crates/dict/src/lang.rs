@@ -8,6 +8,7 @@ enum Script {
     Han,
     Hangul,
     Thai,
+    Cyrillic,
     Latin,
 }
 
@@ -36,7 +37,7 @@ const fn one(
     }
 }
 
-use Script::{Han, Hangul, Kana, Latin, Myanmar, Thai};
+use Script::{Cyrillic, Han, Hangul, Kana, Latin, Myanmar, Thai};
 
 /// Every language: those AI tasks write in, packs' among them; by name.
 pub const LANGUAGES: [Language; 40] = [
@@ -70,7 +71,7 @@ pub const LANGUAGES: [Language; 40] = [
     one("pl", "Polish", "pl", &[]),
     one("pt", "Portuguese", "pt", &[]),
     one("ro", "Romanian", "ro", &[]),
-    one("ru", "Russian", "ru", &[]),
+    one("ru", "Russian", "ru", &[Cyrillic]),
     one("si", "Sinhala", "si", &[]),
     one("es", "Spanish", "es", &[Latin]),
     one("sv", "Swedish", "sv", &[]),
@@ -132,6 +133,7 @@ fn script_of(ch: char) -> Option<Script> {
             Some(Script::Hangul)
         }
         0x0E00..=0x0E7F => Some(Script::Thai),
+        0x0400..=0x052F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F => Some(Script::Cyrillic),
         0x41..=0x5A | 0x61..=0x7A | 0xC0..=0x24F => Some(Script::Latin),
         _ => None,
     }
@@ -191,6 +193,15 @@ mod tests {
         assert_eq!(detect("사랑", &all), Some("ko"));
         assert_eq!(detect("รัก", &all), Some("th"));
         assert_eq!(detect("사랑", &["en", "jp"]), None);
+    }
+
+    #[test]
+    fn cyrillic_alone_is_russian_and_ukrainian_keeps_none() {
+        let both = ["en", "ru", "uk"];
+        assert_eq!(detect("вода", &both), Some("ru"));
+        assert_eq!(detect("Вода́", &["en", "ru"]), Some("ru"));
+        assert_eq!(detect("быстро", &["en", "ru", "my"]), Some("ru"));
+        assert_eq!(detect("вода", &["en", "my"]), None, "no Russian installed");
     }
 
     #[test]
