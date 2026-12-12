@@ -14,9 +14,7 @@ use mareader_engine::{command::Command, read_aloud::state::Offer};
 
 pub use super::sense::{Said, sense};
 pub use crate::shared::feedback::{accent_chip as chip, keycap_legend as keys, muted_chip as tag};
-pub use crate::shared::pickers::{
-    OPTION_H, picker_box as picker, picker_branch as branch, picker_option as option,
-};
+pub use crate::shared::pickers::picker_option as option;
 
 /// A search field: a pill whose ring lights while it has the keys.
 pub struct Field<'a> {

@@ -98,7 +98,7 @@ pub fn select_button(
     ui: &mut Ui,
     id: Id,
     shown: &egui::WidgetText,
-    width: f32,
+    (width, least): (f32, f32),
     open: bool,
 ) -> Response {
     let icon = ui.spacing().icon_width;
@@ -107,7 +107,7 @@ pub fn select_button(
     let text = shown
         .clone()
         .into_galley(ui, wrap, room, egui::TextStyle::Button);
-    let height = text.size().y.max(icon) + 2.0 * ui.spacing().button_padding.y;
+    let height = (text.size().y.max(icon) + 2.0 * ui.spacing().button_padding.y).max(least);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let resp = ui.interact(rect, id, Sense::click());
     // Named by the row, not by its value: it reads as a combo, unlabelled.

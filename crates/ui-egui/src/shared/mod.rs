@@ -55,8 +55,8 @@ pub use menus::{
     menu_rule, menu_section, menu_switch, menu_switch_keyed,
 };
 pub use pickers::{
-    ComboSpec, OPTION_H, picker_box, picker_branch, picker_option, picker_option_row,
-    picker_option_with, select, select_with,
+    ComboSpec, OPTION_H, picker_branch, picker_option, picker_option_row, picker_option_with,
+    select, select_with,
 };
 pub use popovers::{
     GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, close_on_key, context_menu,
