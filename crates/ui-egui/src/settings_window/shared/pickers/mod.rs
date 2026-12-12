@@ -295,7 +295,7 @@ pub(in crate::settings_window) fn read_aloud_language_picker(
 #[cfg(test)]
 mod tests {
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
     use mareader_settings::FontChoice;
 
     #[test]
@@ -315,11 +315,103 @@ mod tests {
         h.run();
         h.get_by_role(egui::accesskit::Role::ComboBox).click();
         h.run_steps(4);
+        // No field until a key lands.
+        assert!(h.query_by_label("Find a font").is_none());
         h.event(egui::Event::Text(face.name.into()));
         h.run_steps(2);
+        let field = h
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, "Find a font")
+            .rect();
+        let row = h.get_by_role(egui::accesskit::Role::ComboBox).rect();
+        assert!(field.top() < row.bottom(), "the field floats over the row");
         h.key_press(egui::Key::Enter);
         h.run_steps(4);
         assert_eq!(*h.state(), FontChoice::Bundled(face.id.to_owned()));
+    }
+
+    /// A row at the very top has no room above it, so the list drops and
+    /// the field stays on screen.
+    #[test]
+    fn a_row_at_the_top_keeps_the_field_on_screen() {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(600.0, 500.0))
+            .build_ui_state(
+                |ui, choice| super::font_picker(ui, "Body font", "", choice, None),
+                FontChoice::Default,
+            );
+        crate::theme::install_fonts(&h.ctx);
+        h.run();
+        let row = h.get_by_role(egui::accesskit::Role::ComboBox).rect();
+        h.get_by_role(egui::accesskit::Role::ComboBox).click();
+        h.run_steps(4);
+        h.event(egui::Event::Text("a".into()));
+        h.run_steps(2);
+        let field = h
+            .get_by_role_and_label(egui::accesskit::Role::TextInput, "Find a font")
+            .rect();
+        assert!(field.top() >= 0.0, "the field stays on screen: {row:?}");
+        assert!(
+            field.bottom() <= row.bottom(),
+            "the list made the room: {field:?}"
+        );
+    }
+
+    /// A long list, to watch its height across a search.
+    fn long_list() -> Harness<'static, usize> {
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(600.0, 700.0))
+            .build_ui_state(
+                |ui, chosen: &mut usize| {
+                    ui.add_space(120.0);
+                    let items: Vec<_> = (0..20).map(|i| (i, format!("Item {i}"))).collect();
+                    crate::shared::select(ui, egui::Id::new("dbg"), "Pick", 180.0, chosen, &items);
+                },
+                0usize,
+            );
+        crate::theme::install_fonts(&h.ctx);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::ComboBox).click();
+        h.run_steps(6);
+        h
+    }
+
+    fn erase(h: &mut Harness<'static, usize>, times: usize) {
+        for _ in 0..times {
+            h.event(egui::Event::Key {
+                key: egui::Key::Backspace,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(2);
+        }
+    }
+
+    /// The caret waits after the first keys the list takes.
+    #[test]
+    fn the_caret_lands_after_the_typed_text() {
+        let mut h = long_list();
+        h.event(egui::Event::Text("Item 15".into()));
+        h.run_steps(2);
+        erase(&mut h, 1);
+        let field = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Find an option");
+        assert_eq!(field.accesskit_node().value().as_deref(), Some("Item 1"));
+    }
+
+    /// A search narrows the list; clearing it gives the whole height back.
+    #[test]
+    fn a_cleared_query_gives_the_list_its_height_back() {
+        let mut h = long_list();
+        h.event(egui::Event::Text("Item 15".into()));
+        h.run_steps(4);
+        assert!(h.query_by_label("Item 9").is_none(), "one row matches");
+        erase(&mut h, 8);
+        h.run_steps(4);
+        assert!(
+            h.query_by_label("Item 9").is_some(),
+            "the list is whole again"
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]
