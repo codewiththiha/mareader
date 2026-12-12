@@ -319,7 +319,7 @@ fn main() -> Result<(), String> {
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => presses.push((false, v.replace('_', " "))),
-            // Typed into whatever holds the keys, after the presses: `type=bur`.
+            // Typed into whatever holds the keys: `type=bur`.
             "type" => typed = Some(v.replace('_', " ")),
             // Frames to let each click settle: `click_wait=30`.
             "click_wait" => wait_per_click = v.parse().map_err(|_| "click_wait=frames")?,

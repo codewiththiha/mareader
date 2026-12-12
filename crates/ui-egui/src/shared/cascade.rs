@@ -45,7 +45,7 @@ pub struct Spec {
     pub drop: f32,
     pub enter_opens: bool,
     pub hold_open: bool,
-    /// How it arrives: a search list blooms, every other menu is simply there.
+    /// How it arrives: a search list blooms, every other menu is drawn at once.
     pub look: Look,
 }
 

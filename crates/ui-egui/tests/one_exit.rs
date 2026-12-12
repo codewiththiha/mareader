@@ -1,10 +1,7 @@
 //! One owner for every exit: the engine, never a surface's own clock.
 //!
-//! A floating surface that keeps its own leave record is how a close came to
-//! vanish between two frames (the chooser's cards, then the dropdown's search
-//! field). The record now lives in `shared::engine` — and the popup ghost,
-//! which replays a menu's last paint — so this scan fails if a surface starts
-//! keeping one again.
+//! A surface's own leave record is how a close came to vanish between two
+//! frames; the record lives in `shared::engine` and the popup ghost now.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
