@@ -20,6 +20,8 @@ const FIELD_H: f32 = 34.0;
 const FIELD_GAP: f32 = 7.0;
 /// The field's own drift, so it floats above the menu like a satellite.
 const FIELD_SEED: u32 = 0x5e1d;
+/// Room a list's control may take above its rows.
+const HEAD_ROOM: f32 = 64.0;
 
 /// What a side list holds, and how it reads.
 pub struct Spec<'a, T> {
@@ -106,11 +108,10 @@ pub fn show_beside<T: Clone>(
     show_beside_with(ui, spec, parent, row, None, cell)
 }
 
-/// Where the list sits, how much room it keeps, and how tall it may grow.
+/// Where the list sits, and how tall it may grow.
 #[derive(Clone, Copy)]
 struct Mode {
     place: cascade::Place,
-    drop: f32,
     height: Option<f32>,
 }
 
@@ -125,7 +126,6 @@ pub fn show_below<T: Clone>(
 ) -> Shown<T> {
     let mode = Mode {
         place: cascade::Place::Below,
-        drop: FIELD_H + FIELD_GAP,
         height,
     };
     run(ui, spec, None, row, None, enabled, cell, mode)
@@ -144,7 +144,6 @@ pub fn show_beside_with<T: Clone>(
 ) -> Shown<T> {
     let mode = Mode {
         place: cascade::Place::Beside,
-        drop: 0.0,
         height: None,
     };
     run(ui, spec, parent, row, header, &|_| true, cell, mode)
@@ -174,9 +173,15 @@ fn run<T: Clone>(
     // The field floats over last frame's list; the header keeps focus.
     let list_id = id.with("list");
     let in_header = ui.data(|d| d.get_temp::<bool>(id.with("in-header")));
+    // No field until something is typed: the list takes the first keys.
+    let find = id.with("find");
+    let up = !spec.find.is_empty() && list_rect(ui.ctx(), list_id).is_some();
+    if up && keys_free(ui, find, row_id) {
+        take_typed(ui, find, &mut state.query);
+    }
     let search = match spec.find.is_empty() {
         true => None,
-        false => match list_rect(ui.ctx(), list_id) {
+        false => match list_rect(ui.ctx(), list_id).filter(|_| !state.query.is_empty()) {
             Some(list) => {
                 let (name, width) = (spec.find, list.width());
                 let (focus, query) = (!in_header.unwrap_or(false), &mut state.query);
@@ -184,13 +189,21 @@ fn run<T: Clone>(
             }
             None => {
                 field_gone(ui, id, &[]);
+                ui.data_mut(|d| d.remove_temp::<f64>(id.with("field-opened")));
                 None
             }
         },
     };
+    // The field floats over the row; only the top edge moves the list.
     let drop = match spec.find.is_empty() {
         true => 0.0,
-        false => mode.drop,
+        false => push_down(ui, resp.rect),
+    };
+    // Enter picks with no field up too: the list holds the keys.
+    let keys_enter = match search {
+        Some(ref search) => search.enter,
+        None if up => ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)),
+        None => false,
     };
     let cascade_spec = cascade::Spec {
         id: id.with("cascade"),
@@ -209,6 +222,8 @@ fn run<T: Clone>(
         cascade_spec,
         |ui| {
             shared::menu_style(ui, spec.width);
+            // A popup keeps its last height; the list asks for its room back.
+            ui.set_max_height(mode.height.unwrap_or(LIST_H) + HEAD_ROOM);
             let top = ui.cursor().top();
             let control = header.as_mut().map(|draw| draw(ui));
             let room = mode.height.unwrap_or(LIST_H);
@@ -220,7 +235,7 @@ fn run<T: Clone>(
             match spec.find.is_empty() {
                 true => None,
                 false => {
-                    let enter = search.as_ref().is_some_and(|s| s.enter) && !in_header;
+                    let enter = keys_enter && !in_header;
                     contents(ui, &spec, &mut state, list_h, enter, enabled, cell)
                 }
             }
@@ -251,6 +266,64 @@ fn run<T: Clone>(
     // The row reads this next frame, when it draws its chevron.
     ui.data_mut(|d| d.insert_temp(row_id.with("open"), outcome.open));
     Shown { row: resp, picked }
+}
+
+/// Room the list gives up when its row sits too near the top for the field.
+fn push_down(ui: &Ui, row: Rect) -> f32 {
+    let floor = ui.ctx().content_rect().top();
+    let above = row.bottom() - cascade::GAP - FIELD_GAP - FIELD_H;
+    (floor - above).max(0.0)
+}
+
+/// Whether the keys are the list's: nothing else holds them but its row.
+fn keys_free(ui: &Ui, find: Id, row: Id) -> bool {
+    let Some(focused) = ui.memory(|m| m.focused()) else {
+        return true;
+    };
+    if focused == row {
+        return true;
+    }
+    focused != find
+        && ui
+            .ctx()
+            .viewport(|v| v.this_pass.widgets.get(focused).is_none())
+}
+
+/// Takes what was typed with no field up, so the field opens on it.
+fn take_typed(ui: &Ui, find: Id, query: &mut String) {
+    let (typed, erased) = ui.input_mut(|i| {
+        let mut typed = String::new();
+        let mut erased = false;
+        i.events.retain(|event| match event {
+            egui::Event::Text(text) => {
+                typed.push_str(text);
+                false
+            }
+            egui::Event::Key {
+                key: Key::Backspace,
+                pressed: true,
+                ..
+            } => {
+                erased = true;
+                false
+            }
+            _ => true,
+        });
+        (typed, erased)
+    });
+    if typed.is_empty() && !erased {
+        return;
+    }
+    query.push_str(&typed);
+    if erased {
+        query.pop();
+    }
+    // The caret waits after what was typed, not before it.
+    let end = egui::text::CCursor::new(query.chars().count());
+    let mut edit = egui::TextEdit::load_state(ui.ctx(), find).unwrap_or_default();
+    edit.cursor
+        .set_char_range(Some(egui::text::CCursorRange::one(end)));
+    edit.store(ui.ctx(), find);
 }
 
 /// Whether the embedded control holds the keys, so the field keeps off them.
@@ -336,7 +409,7 @@ fn search_above(
     let ctx = ui.ctx().clone();
     let now = ctx.input(|i| i.time);
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with("field-opened"), || now));
-    let spec = (IntroSpec::SATELLITE, DriftSpec::SATELLITE);
+    let spec = (IntroSpec::SATELLITE, DriftSpec::STILL);
     let frame = choreo::satellite_frame(&ctx, opened, (0, FIELD_SEED), spec, false);
     let top = (list.top() - FIELD_GAP - FIELD_H).max(ctx.content_rect().top());
     let base = Rect::from_min_size(pos2(list.left(), top), vec2(width, FIELD_H));

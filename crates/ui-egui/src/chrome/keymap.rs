@@ -301,7 +301,10 @@ pub fn read(ctx: &Context, platform: Platform, route: Route, out: &mut Commands)
     let palette = crate::palette::is_open(ctx);
     // A focused button wants Space and the arrows, not every key.
     let typing = ctx.text_edit_focused();
-    let focused = ctx.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ctx);
+    // An open side list steers the arrows even with no field of its own up.
+    let focused = ctx.memory(|m| m.focused().is_some())
+        || egui::Popup::is_any_open(ctx)
+        || crate::side_list::holds_escape(ctx);
     // Keys the route ignores stay unconsumed, for the page's own widgets.
     for b in bindings(platform)
         .into_iter()

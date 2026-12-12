@@ -16,6 +16,8 @@ pub struct Finish {
     keys: Vec<egui::Key>,
     /// Words typed after the keys, `_` for a space.
     typed: Vec<String>,
+    /// Backspaces pressed after the typing: `erased=3`.
+    erased: usize,
     frames: usize,
     marks: Vec<[f32; 4]>,
     crop: Option<[f32; 4]>,
@@ -37,6 +39,7 @@ impl Finish {
                 self.keys.push(key.ok_or(format!("no key named {v}"))?);
             }
             "typed" => self.typed.push(v.replace('_', " ")),
+            "erased" => self.erased = v.parse().map_err(|_| "erased=count")?,
             "frames" => self.frames = v.parse().map_err(|_| "frames=count")?,
             "mark" => self.marks.push(rect(v, "mark")?),
             "crop" => self.crop = Some(rect(v, "crop")?),
@@ -145,6 +148,10 @@ impl Finish {
         }
         for text in &self.typed {
             harness.event(egui::Event::Text(text.clone()));
+            harness.run_steps(1);
+        }
+        for _ in 0..self.erased {
+            harness.key_press(egui::Key::Backspace);
             harness.run_steps(1);
         }
         harness.run_steps(self.frames);

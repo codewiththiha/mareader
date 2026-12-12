@@ -114,11 +114,19 @@ fn a_language_row_opens_a_list_with_the_search_over_it() {
         .expect("the Translate into list");
     row.click();
     h.run_steps(4);
+    assert!(
+        h.query_by_label("Find a language").is_none(),
+        "no field until something is typed"
+    );
+    h.event(egui::Event::Text("arab".into()));
+    h.run_steps(2);
     let picked = h.get_by_label("Arabic").rect();
     let field = h
-        .get_all_by_role(egui::accesskit::Role::TextInput)
-        .map(|n| n.rect())
-        .find(|r| r.bottom() <= picked.top())
-        .expect("a search field over the list");
+        .get_by_role_and_label(egui::accesskit::Role::TextInput, "Find a language")
+        .rect();
+    assert!(
+        field.bottom() <= picked.top(),
+        "the field floats above the list: {field:?} {picked:?}"
+    );
     assert!(field.width() > 100.0, "the field spans the list: {field:?}");
 }
