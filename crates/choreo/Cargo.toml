@@ -10,8 +10,8 @@ license.workspace = true
 workspace = true
 
 [features]
-default = []
-# Reverse a new Life's entrance into an outro. Off by default; per-Life wins.
+default = ["auto-outro"]
+# An entrance implies its reversed exit: on by default, per-Life overridable.
 auto-outro = []
 
 [dependencies]

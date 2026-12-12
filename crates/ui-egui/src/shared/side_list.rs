@@ -9,7 +9,8 @@ use egui::{
 };
 
 use crate::icons::Icon;
-use crate::shared::choreo::{self, DriftSpec, Frame, IntroSpec};
+use crate::shared::choreo::{self, Frame, IntroSpec};
+use crate::shared::engine;
 use crate::shared::popup_tuning::{self, Group};
 use crate::shared::{self, cascade};
 use crate::theme::Tokens;
@@ -20,7 +21,10 @@ const FIELD_H: f32 = 34.0;
 /// Room between the search field and the list it searches.
 const FIELD_GAP: f32 = 7.0;
 /// The field's own drift, so it floats above the menu like a satellite.
-const FIELD_SEED: u32 = 0x5e1d;
+/// The field's name in the engine: its entrance, its exit and its drift.
+fn field_key(id: Id) -> Id {
+    id.with("field-life")
+}
 /// Room a list's control may take above its rows.
 const HEAD_ROOM: f32 = 64.0;
 
@@ -392,6 +396,16 @@ struct Search {
     enter: bool,
 }
 
+/// The list rect the field last floated over, kept for its exit.
+#[derive(Clone, Copy)]
+struct Anchor(Rect);
+
+impl Default for Anchor {
+    fn default() -> Self {
+        Anchor(Rect::NOTHING)
+    }
+}
+
 /// The field keeping `query`: up over the list, else leaving where it stood.
 ///
 /// A field that stops being wanted is drawn until its exit is spent, so it
@@ -407,56 +421,38 @@ fn field(
         field_gone(ui, id, &[]);
         return leave(ui, (id, name), query, at);
     };
-    ui.data_mut(|d| {
-        d.remove_temp::<Leaving>(id.with("field-leaving"));
-        d.insert_temp(at, list);
-    });
+    ui.data_mut(|d| d.insert_temp(at, Anchor(list)));
+    let ctx = ui.ctx().clone();
+    engine::enter_spring(&ctx, field_key(id), IntroSpec::SATELLITE, 0);
     let width = list.width();
     Some(search_above(ui, (id, name, width), query, (list, focus)))
-}
-
-/// A field that lost its list; it goes the way it arrived.
-#[derive(Clone, Copy, Default)]
-struct Leaving {
-    /// When it began to leave.
-    at: f64,
-    /// The entrance seconds it had reached when it was let go.
-    from: f32,
 }
 
 /// Draws the field leaving, unwound from the pose its entrance had reached.
 fn leave(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, at: Id) -> Option<Search> {
     let ctx = ui.ctx().clone();
-    let key = id.with("field-leaving");
-    let now = ctx.input(|i| i.time);
+    let key = field_key(id);
     let pass = ctx.cumulative_pass_nr();
     let drawn = ctx
         .data(|d| d.get_temp::<u64>(id.with("field-pass")))
         .is_some_and(|last| last + 1 >= pass);
-    let held = match ctx.data(|d| d.get_temp::<Leaving>(key)) {
-        Some(held) => held,
-        None => {
-            if !drawn {
-                return None;
-            }
-            let sent = Leaving {
-                at: now,
-                from: reached(&ctx, id, now),
-            };
-            ctx.data_mut(|d| d.insert_temp(key, sent));
-            sent
+    if !engine::leaving(&ctx, key) {
+        // A field that was never up has nothing to unwind.
+        if !drawn {
+            return None;
         }
-    };
-    let spec = (IntroSpec::SATELLITE, exit_of(&ctx));
-    let (frame, gone) = choreo::satellite_exit(&ctx, held.at, held.from, spec, false);
-    if gone {
+        engine::leave_exit(&ctx, key, exit_of(&ctx));
+    }
+    if engine::finished(&ctx, key) {
+        engine::forget(&ctx, key);
         ctx.data_mut(|d| {
-            d.remove_temp::<Leaving>(key);
-            d.remove_temp::<f64>(id.with("field-opened"));
+            let _ = d.remove_temp::<Anchor>(at);
         });
         return None;
     }
-    let list = ctx.data(|d| d.get_temp::<Rect>(at))?;
+    let (frame, moving) = engine::frame(&ctx, key);
+    engine::wake(&ctx, moving);
+    let list = ctx.data(|d| d.get_temp::<Anchor>(at))?.0;
     let width = list.width();
     let base = base_of(&ctx, list, width);
     Some(draw_field(ui, (id, name, width), query, base, frame, false))
@@ -465,15 +461,6 @@ fn leave(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, at: Id) -> Opt
 /// How the field leaves: a fade, or the entrance wound back, as tuned.
 fn exit_of(ctx: &Context) -> choreo::Exit {
     popup_tuning::exit(ctx, Group::Other, Group::Other.exit())
-}
-
-/// The entrance seconds the field had reached, held to its span.
-fn reached(ctx: &Context, id: Id, now: f64) -> f32 {
-    let span = IntroSpec::SATELLITE.total_span(1);
-    let Some(opened) = ctx.data(|d| d.get_temp::<f64>(id.with("field-opened"))) else {
-        return span;
-    };
-    ((now - opened).max(0.0) as f32).min(span)
 }
 
 /// Where a field rests: over its list's top edge, never off the page.
@@ -491,10 +478,8 @@ fn search_above(
     (list, focus): (Rect, bool),
 ) -> Search {
     let ctx = ui.ctx().clone();
-    let now = ctx.input(|i| i.time);
-    let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with("field-opened"), || now));
-    let spec = (IntroSpec::SATELLITE, DriftSpec::STILL);
-    let frame = choreo::satellite_frame(&ctx, opened, (0, FIELD_SEED), spec, false);
+    let (frame, moving) = engine::frame(&ctx, field_key(id));
+    engine::wake(&ctx, moving);
     draw_field(
         ui,
         (id, name, width),

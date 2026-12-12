@@ -26,6 +26,8 @@ mod library_missing;
 mod lookup_ai;
 mod modes;
 mod navigation;
+#[cfg(not(target_arch = "wasm32"))]
+mod one_exit;
 mod organize;
 mod page_ai;
 mod page_groups;
