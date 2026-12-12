@@ -150,6 +150,12 @@ pub enum Icon {
     Figure,
     /// A sidebar or boxed aside beside the main text.
     Aside,
+    /// Space's route: a tag on the words it keeps.
+    Space,
+    /// Study mode: the card you turn over.
+    Study,
+    /// Vocabulary's route: the words you keep, growing.
+    Vocabulary,
 }
 
 impl Icon {

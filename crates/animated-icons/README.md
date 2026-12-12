@@ -1,6 +1,6 @@
 # mareader-animated-icons
 
-Toolkit-agnostic build-time Lucide SVG compiler generating 104 animated icon packs as tightly cropped resting glyphs and bounded 60 fps multi-part RGBA sprite atlases.
+Toolkit-agnostic build-time Lucide SVG compiler generating 107 animated icon packs as tightly cropped resting glyphs and bounded 60 fps multi-part RGBA sprite atlases.
 
 ## Capabilities
 
