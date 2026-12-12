@@ -266,21 +266,20 @@ fn a_table_read_aloud_can_be_skipped_and_stepped_back_into() {
     };
     start(&mut h, from);
     h.get_by_label("Pause").click();
-    h.run_steps(2);
+    step_until(&mut h, |h| h.query_by_label("Play").is_some());
     assert!(lit_in_table(&h), "a cell is read first");
     let was = lit(&h);
     h.get_by_label(skip).click();
     step_until(&mut h, |h| lit(h) != was && !lit_in_table(h));
-    h.run_steps(2);
+    step_until(&mut h, |h| h.query_by_label(skip).is_none());
     assert!(!lit_in_table(&h), "past the table: {:?}", lit(&h));
     assert!(lit(&h).is_some_and(|(s, _)| s > at), "it went on");
     assert!(h.query_by_label(skip).is_none(), "no skip outside it");
     let _ = h.get_by_label("Play");
     h.get_by_label("Previous sentence").click();
-    h.run_steps(2);
+    step_until(&mut h, |h| h.query_by_label(skip).is_some());
     assert!(lit_in_table(&h), "back in the table");
     assert!(lit(&h) > was, "on a later cell");
-    assert!(h.query_by_label(skip).is_some(), "it can be skipped again");
 }
 
 #[test]
@@ -384,9 +383,10 @@ fn a_list_can_be_asked_about_or_passed_over() {
     let second = lit_lists(&h);
     assert!(!second.is_empty() && second != first, "the next list");
     h.get_by_label("Read the list").click();
-    h.run_steps(2);
+    step_until(&mut h, |h| {
+        h.query_by_label("Skip the rest of this list").is_some()
+    });
     let _ = h.get_by_label("Pause");
-    assert!(h.query_by_label("Skip the rest of this list").is_some());
     h.dial(|s| s.read_aloud.skips.lists.ask = false);
     start(&mut h, from);
     let seen = std::cell::Cell::new(false);

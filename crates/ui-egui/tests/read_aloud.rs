@@ -51,6 +51,10 @@ fn start(h: &mut Harness<'static, MareaderApp>, from: ReadFrom) {
 }
 
 /// Steps until `done`, giving the pages' thread time between frames.
+///
+/// Running out is a failure with the caller's line on it, so a slow machine
+/// reads as slow, not as a wrong answer.
+#[track_caller]
 fn step_until(
     h: &mut Harness<'static, MareaderApp>,
     done: impl Fn(&Harness<'static, MareaderApp>) -> bool,
@@ -62,6 +66,7 @@ fn step_until(
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+    panic!("still waiting after 600 frames for the state this line asks for");
 }
 
 /// Where the sentence lit now starts and ends.
