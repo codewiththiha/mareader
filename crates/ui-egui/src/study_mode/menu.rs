@@ -71,13 +71,13 @@ pub fn show(ui: &mut Ui, look: &Look, pane: PaneId, out: &mut Commands) -> Secti
         return Section::default();
     };
     let mut started = false;
-    shared::menu_section(ui, Some(Icon::Levels), "Study");
+    shared::menu_section(ui, Some(Icon::Study), "Study");
     // Asking answers for the mode, so the switch waits on neither.
     let missing = check(look.mode, have).err().filter(|_| !look.ask);
     let mut on = running.is_some();
     let can = on || missing.is_none();
     let switch = ui.add_enabled_ui(can, |ui| {
-        shared::menu_switch(ui, Icon::Levels, "Study mode", &mut on)
+        shared::menu_switch(ui, Icon::Study, "Study mode", &mut on)
     });
     let switch = match missing.filter(|_| running.is_none()) {
         Some(why) => switch.inner.on_disabled_hover_text(why.reason()),

@@ -8176,8 +8176,180 @@ static SILENT: Pack = Pack {
     svg: "<g\u{1}><path d=\"M3 12h3l1.5-3 2.2 6 1.6-3H15\"/></g><g\u{1}><path d=\"M16.9 12A2.3 2.3 0 1 1 21.5 12A2.3 2.3 0 1 1 16.9 12Z\"/></g>",
 };
 
+/// Space's mark: a tag on its hole, swung out and settled.
+static TAG: Pack = Pack {
+    id: "tag",
+    dur: 0.65,
+    parts: &[
+        Part {
+            name: "tag",
+            ox: 7.4,
+            oy: 7.4,
+            len: 0.0,
+            w: 2.0,
+        },
+        Part {
+            name: "hole",
+            ox: 7.4,
+            oy: 7.4,
+            len: 0.0,
+            w: 2.0,
+        },
+    ],
+    segs: &[
+        Seg {
+            part: 0,
+            prop: Prop::Rotate,
+            t0: 0.0,
+            dur: 0.62,
+            keys: &[0.0, -13.0, 0.0],
+            times: &[0.0, 0.15, 1.0],
+            eases: &[1, 4],
+        },
+        Seg {
+            part: 0,
+            prop: Prop::Y,
+            t0: 0.0,
+            dur: 0.62,
+            keys: &[0.0, -0.35, 0.0],
+            times: &[0.0, 0.15, 1.0],
+            eases: &[1, 4],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 1,
+            width: false,
+        },
+    ],
+    svg: "<g\u{1}><path d=\"M11.6 2.6H4.2A1.6 1.6 0 0 0 2.6 4.2v7.4a2 2 0 0 0 .6 1.4l8.4 8.4a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8L12.9 3.2a2 2 0 0 0-1.3-.6Z\"/></g><g\u{1}><circle cx=\"7.4\" cy=\"7.4\" r=\"1\"/></g>",
+};
+
+/// Study mode's mark: a card tipped up on its corner and set down again.
+static FLASHCARD: Pack = Pack {
+    id: "flashcard",
+    dur: 0.6,
+    parts: &[Part {
+        name: "card",
+        ox: 17.4,
+        oy: 18.2,
+        len: 0.0,
+        w: 2.0,
+    }],
+    segs: &[
+        Seg {
+            part: 0,
+            prop: Prop::Rotate,
+            t0: 0.0,
+            dur: 0.56,
+            keys: &[0.0, -7.2, 0.0],
+            times: &[0.0, 0.16, 1.0],
+            eases: &[1, 4],
+        },
+        Seg {
+            part: 0,
+            prop: Prop::Y,
+            t0: 0.0,
+            dur: 0.56,
+            keys: &[0.0, -1.1, 0.0],
+            times: &[0.0, 0.16, 1.0],
+            eases: &[1, 4],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 0,
+            width: false,
+        },
+    ],
+    svg: "<g\u{1}><rect x=\"4\" y=\"6.4\" width=\"16\" height=\"11.6\" rx=\"2.2\"/></g><g\u{1}><path d=\"M7.6 10.9h8.8\"/><path d=\"M7.6 14.4h5\"/></g>",
+};
+
+/// Vocabulary's mark: a sprout, whose leaves open and settle.
+static SPROUT: Pack = Pack {
+    id: "sprout",
+    dur: 0.72,
+    parts: &[
+        Part {
+            name: "soil",
+            ox: 12.0,
+            oy: 21.0,
+            len: 0.0,
+            w: 2.0,
+        },
+        Part {
+            name: "stem",
+            ox: 12.0,
+            oy: 16.0,
+            len: 0.0,
+            w: 2.0,
+        },
+        Part {
+            name: "leaf-l",
+            ox: 12.0,
+            oy: 13.4,
+            len: 0.0,
+            w: 2.0,
+        },
+        Part {
+            name: "leaf-r",
+            ox: 12.0,
+            oy: 11.4,
+            len: 0.0,
+            w: 2.0,
+        },
+    ],
+    segs: &[
+        Seg {
+            part: 2,
+            prop: Prop::Rotate,
+            t0: 0.0,
+            dur: 0.68,
+            keys: &[0.0, -21.0, 0.0],
+            times: &[0.0, 0.14, 1.0],
+            eases: &[1, 4],
+        },
+        Seg {
+            part: 3,
+            prop: Prop::Rotate,
+            t0: 0.0,
+            dur: 0.68,
+            keys: &[0.0, 18.0, 0.0],
+            times: &[0.0, 0.14, 1.0],
+            eases: &[1, 4],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 1,
+            width: false,
+        },
+        Hole {
+            part: 2,
+            width: false,
+        },
+        Hole {
+            part: 3,
+            width: false,
+        },
+    ],
+    svg: "<g\u{1}><path d=\"M7.4 21h9.2\"/></g><g\u{1}><path d=\"M12 21V11.4\"/></g><g\u{1}><path d=\"M12 13.4c0-3.2-2.6-5.8-5.8-5.8 0 3.2 2.6 5.8 5.8 5.8Z\"/></g><g\u{1}><path d=\"M12 11.4c0-2.6 2.1-4.7 4.7-4.7 0 2.6-2.1 4.7-4.7 4.7Z\"/></g>",
+};
+
 /// Every declaration, in generator order.
-pub(crate) const ALL: [&Pack; 104] = [
+pub(crate) const ALL: [&Pack; 107] = [
     &PANEL_LEFT,
     &PANEL_LEFT_CLOSE,
     &PANEL_RIGHT,
@@ -8282,4 +8454,7 @@ pub(crate) const ALL: [&Pack; 104] = [
     &PHONON,
     &SYSTEM,
     &SILENT,
+    &TAG,
+    &FLASHCARD,
+    &SPROUT,
 ];

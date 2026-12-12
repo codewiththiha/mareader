@@ -420,7 +420,7 @@ fn pack_registry_and_sampled_packs_match_original_svg() {
 }
 
 #[test]
-#[ignore = "exhaustive 104-pack SVG parity sweep; run with --ignored"]
+#[ignore = "exhaustive 107-pack SVG parity sweep; run with --ignored"]
 fn generated_geometry_and_resting_glyphs_match_every_original_svg() {
     assert_eq!(source::ALL.len(), super::PACKS.len());
     for reference in source::ALL {

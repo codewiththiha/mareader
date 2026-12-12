@@ -77,7 +77,7 @@ fn tools(lib: &Library, t: &Tokens) -> Vec<Tool> {
     vec![
         Tool {
             room: Some(Room::Words),
-            icon: Icon::Levels,
+            icon: Icon::Vocabulary,
             tint: t.accent,
             name: Room::Words.title(),
             about: "Every word you studied, by book, level and status. Memorize, review, export.",

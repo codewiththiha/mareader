@@ -10,7 +10,7 @@ engine (`crates/choreo`, `crates/ui-egui/src/shared/engine.rs`).
 ## Stock icon architecture (`crates/animated-icons` + `ui_egui::icons`)
 
 1. **Build-compiled Lucide geometry, zero runtime SVG parsing:**
-   `crates/animated-icons/build.rs` compiles 104 Lucide-derived icon packs and
+   `crates/animated-icons/build.rs` compiles 107 Lucide-derived icon packs and
    keyframe/spring motion specs into typed Bézier paths, nested scenes, and
    source-ordered layers (`src/source.rs`). Neither `usvg` nor `egui-lucide` is
    used for stock glyphs at runtime.

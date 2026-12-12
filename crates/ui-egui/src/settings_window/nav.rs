@@ -66,7 +66,7 @@ impl TabIcon for Tab {
             Tab::Layout => Icon::Layout,
             Tab::ReadAloud => Icon::ReadAloud,
             Tab::Highlights => Icon::Highlight,
-            Tab::Vocabulary => Icon::Levels,
+            Tab::Vocabulary => Icon::Vocabulary,
             Tab::Dictionary => Icon::Dictionary,
             Tab::Languages => Icon::Translate,
             Tab::Ai => Icon::Ai,
@@ -77,7 +77,7 @@ impl TabIcon for Tab {
             Tab::Updates => Icon::Download,
             #[cfg(debug_assertions)]
             Tab::Debug => Icon::Levels,
-            Tab::Study => Icon::Key,
+            Tab::Study => Icon::Study,
             Tab::Model(model) => Icon::engine(model.id).unwrap_or(Icon::VoiceModel),
         }
     }

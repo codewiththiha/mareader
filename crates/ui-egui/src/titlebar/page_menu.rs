@@ -18,7 +18,7 @@ const MENU_W: f32 = 248.0;
 /// Space's button: a click shows `to`, which `label` names; Space opens at
 /// its hub.
 pub(super) fn space(ui: &mut egui::Ui, label: &str, on: bool, to: Route) -> Option<Sent> {
-    let r = shared::icon_button(ui, Icon::Levels, label, on);
+    let r = shared::icon_button(ui, Icon::Space, label, on);
     let go = match to {
         Route::Space => Command::ShowSpace(Room::Hub),
         other => Command::ShowRoute(other),

@@ -45,7 +45,7 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
             0 => ("No words yet", NONE_YET),
             _ => ("No words match", NONE_MATCH),
         };
-        shared::panel_empty(ui, Some(Icon::Levels), title, hint);
+        shared::panel_empty(ui, Some(Icon::Vocabulary), title, hint);
         return;
     }
     let Shown {

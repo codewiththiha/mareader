@@ -293,7 +293,7 @@ pub fn picks_menu(
         WordOutput::Epub => "Save word list (.epub)",
     };
     let badge = offer.quick.1.as_deref().unwrap_or(offer.level_tag.as_str());
-    let words = shared::menu_row_tag(ui, Icon::Levels, quick, Some(badge), false);
+    let words = shared::menu_row_tag(ui, Icon::Vocabulary, quick, Some(badge), false);
     if words
         .on_hover_text("The words above your level, with their dictionary meanings")
         .clicked()
