@@ -18,6 +18,9 @@ use crate::ui_command::{Commands, Sent};
 use crate::z_order::{self, Tier};
 use crate::{motion, shared, word_card};
 
+/// The key its opening time is kept under, while it shows.
+const BORN: &str = "study-mark-borne";
+
 pub enum Answer<'a> {
     Waiting,
     /// Filling in as the model streams.
@@ -258,8 +261,9 @@ pub fn menu(
     out: &mut Commands,
 ) -> Rect {
     let id = Id::new("study-mark-menu");
+    let now = ctx.input(|i| i.time);
     let (pos, pivot) = menu_place(ctx, id, at, words);
-    let rect = z_order::area(ctx, Tier::Popover, id)
+    let shown = z_order::area(ctx, Tier::Popover, id)
         .pivot(pivot)
         .fixed_pos(pos)
         .constrain(true)
@@ -301,10 +305,30 @@ pub fn menu(
                         out.push(Sent::Engine(Command::Study(act)));
                     }
                 });
-        })
-        .response
-        .rect;
+        });
+    let rect = shown.response.rect;
+    // The same opening the right-click menus get, out of the corner asked at.
+    let born = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with(BORN), || now));
+    let corner = crate::shared::popup::pivot(rect, Some(Rect::from_pos(at)));
+    crate::shared::popup::bloom(
+        ctx,
+        id,
+        shown.response.layer_id,
+        rect,
+        corner,
+        (now - born).max(0.0) as f32,
+        crate::shared::popup_tuning::Group::Context,
+    );
     // A menu summoned here: toasts give it the room.
     crate::toast::keep_clear(ctx, rect);
     rect
+}
+
+/// Forgets the menu's opening, so the next one blooms afresh.
+///
+/// Call each frame the menu is absent: it also plays its exit.
+pub fn menu_closed(ctx: &Context) {
+    let id = Id::new("study-mark-menu");
+    ctx.data_mut(|d| d.remove_temp::<f64>(id.with(BORN)));
+    crate::shared::popup::fade_hand(ctx, id, crate::shared::popup_tuning::Group::Context);
 }

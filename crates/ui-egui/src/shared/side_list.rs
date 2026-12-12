@@ -213,6 +213,7 @@ fn run<T: Clone>(
         drop,
         enter_opens: mode.place == cascade::Place::Below,
         hold_open: !state.query.is_empty(),
+        look: look_for(search.is_some()),
     };
     let outcome = cascade::show(
         ui,
@@ -648,4 +649,27 @@ fn list<T: Clone>(
         }
     });
     picked
+}
+
+/// Only the searchable satellite animates; every other list is simply there.
+fn look_for(searched: bool) -> shared::popup::Look {
+    if searched {
+        return shared::popup::Look::Bloom;
+    }
+    shared::popup::Look::Still
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_search_satellite_animates() {
+        assert_eq!(look_for(true), shared::popup::Look::Bloom, "it blooms");
+        assert_eq!(
+            look_for(false),
+            shared::popup::Look::Still,
+            "the rest are there"
+        );
+    }
 }

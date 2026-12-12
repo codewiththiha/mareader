@@ -296,6 +296,10 @@ impl StudyUi {
                 out,
             )
         });
+        // The highlighter menu opens like a right-click menu, and fades away.
+        if self.menu.is_none() {
+            card::menu_closed(ctx);
+        }
         self.note_rect = match &mut self.note {
             Some(n) => room(n.pane).map(|room| {
                 // Opened from the panel, before its words were placed.

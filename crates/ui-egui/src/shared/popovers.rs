@@ -209,6 +209,7 @@ fn submenu_with(
         drop: 0.0,
         enter_opens: true,
         hold_open: false,
+        look: super::popup::Look::Still,
     };
     let outcome = cascade::show(
         ui,
