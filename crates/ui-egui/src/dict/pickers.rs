@@ -74,7 +74,12 @@ pub fn pack_box(
     let every = "Every dictionary";
     let shown = chosen.clone().unwrap_or_else(|| every.to_owned());
     let mut items: Vec<(String, String)> = vec![(String::new(), every.to_owned())];
-    items.extend(shelf.each().into_iter().map(|(id, label)| (id.to_owned(), label)));
+    items.extend(
+        shelf
+            .each()
+            .into_iter()
+            .map(|(id, label)| (id.to_owned(), label)),
+    );
     items.extend(shelf.ai.iter().map(|l| (ai_only(l), ai_pair(l))));
     let current = s.langs.first().cloned().unwrap_or_default();
     let spec = ComboSpec::new(&items, FIND_PACK, NO_PACK, width).least_height(CONTROL);

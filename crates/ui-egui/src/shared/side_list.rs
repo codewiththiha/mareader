@@ -439,7 +439,10 @@ fn leave(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, at: Id) -> Opt
             if !drawn {
                 return None;
             }
-            let sent = Leaving { at: now, from: reached(&ctx, id, now) };
+            let sent = Leaving {
+                at: now,
+                from: reached(&ctx, id, now),
+            };
             ctx.data_mut(|d| d.insert_temp(key, sent));
             sent
         }
@@ -492,7 +495,14 @@ fn search_above(
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with("field-opened"), || now));
     let spec = (IntroSpec::SATELLITE, DriftSpec::STILL);
     let frame = choreo::satellite_frame(&ctx, opened, (0, FIELD_SEED), spec, false);
-    draw_field(ui, (id, name, width), query, base_of(&ctx, list, width), frame, focus)
+    draw_field(
+        ui,
+        (id, name, width),
+        query,
+        base_of(&ctx, list, width),
+        frame,
+        focus,
+    )
 }
 
 /// The field at `base`, posed by `frame`; `focus` lets it take the keys.
@@ -560,7 +570,6 @@ fn draw_field(
         enter: shown.inner,
     }
 }
-
 
 /// A shut list takes its field's focus, and its rows', with it.
 fn field_gone(ui: &Ui, id: Id, gone: &[LayerId]) {

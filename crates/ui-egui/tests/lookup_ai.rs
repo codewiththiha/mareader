@@ -316,9 +316,15 @@ fn the_dictionary_picker_lists_every_dictionary_and_finds_them() {
     h.run_steps(30);
     h.get_by_label("Dictionary to search").click();
     h.run();
-    assert!(listed(&h, "Every dictionary"), "the list opens under the box");
+    assert!(
+        listed(&h, "Every dictionary"),
+        "the list opens under the box"
+    );
     assert!(listed(&h, "AI dictionary"), "the AI dictionary is one row");
-    assert!(listed(&h, "English → Russian"), "its languages in the same list");
+    assert!(
+        listed(&h, "English → Russian"),
+        "its languages in the same list"
+    );
     h.event(egui::Event::Text("rus".into()));
     h.run();
     let english = listed(&h, "English → English");
