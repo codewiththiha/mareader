@@ -88,7 +88,7 @@ fn tools(lib: &Library, t: &Tokens) -> Vec<Tool> {
             icon: Icon::Note,
             tint: theme::color(t.toast.warning.mark),
             name: Room::Notes.title(),
-            about: "Your highlights, notes and bookmarks from every book, ready to revisit.",
+            about: "Highlights, notes and bookmarks, plus the AI answers you kept.",
             held: format!(
                 "{} · {}",
                 count(lit, "highlight"),
@@ -100,7 +100,7 @@ fn tools(lib: &Library, t: &Tokens) -> Vec<Tool> {
             icon: Icon::Ai,
             tint: t.muted,
             name: "More tools",
-            about: "AI study helpers will live here: quizzes, reviews and summaries of your notes.",
+            about: "Practice and tests the AI makes from a book, with your results kept.",
             held: "Coming soon".to_owned(),
         },
     ]
