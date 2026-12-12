@@ -120,6 +120,17 @@ fn registry_id() -> Id {
     Id::new("mareader-z-order-registry")
 }
 
+/// Every layer registered in the pass being drawn, with its declared tier.
+///
+/// The ghost sweep reads it to know what painted now and what has stopped.
+pub fn this_pass(ctx: &Context) -> Vec<(LayerId, Tier)> {
+    ctx.data(|d| {
+        d.get_temp::<Registry>(registry_id())
+            .map(|reg| reg.this_pass.into_iter().collect())
+            .unwrap_or_default()
+    })
+}
+
 /// Layer id for `id` at `tier`.
 pub fn layer(tier: Tier, id: Id) -> LayerId {
     LayerId::new(tier.order(), id)

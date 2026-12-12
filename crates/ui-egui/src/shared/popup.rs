@@ -10,6 +10,7 @@ use egui::{
 use mareader_choreo::{Arrival, Frame, IntroSpec, exit_frame, intro_frame};
 
 use crate::motion;
+use crate::shared::ghost;
 use crate::shared::popup_tuning::{self, Group};
 use crate::z_order::{self, Tier};
 
@@ -160,6 +161,8 @@ fn show_with<R>(
         closed(&ctx, id, stack, look, group);
         return None;
     };
+    // This surface plays its own exit; the sweep must not replay it too.
+    ghost::skip(&ctx, inner.response.layer_id);
     if let Some(stack) = stack {
         claim_stack(&ctx, id, stack);
     }
@@ -213,6 +216,8 @@ pub(crate) fn bloom(
         return;
     }
     let look = Look::Bloom;
+    // Hand-placed, but still hosted here: the sweep leaves it alone.
+    ghost::skip(ctx, layer);
     // Keep the resting shapes so a close can fade them in place.
     remember(ctx, id, layer, menu, pivot, look, group);
     let spec = popup_tuning::intro(ctx, group, look.spec(group));
@@ -261,14 +266,9 @@ fn paint_bloom(
     frame: Frame,
     look: Look,
 ) {
-    let Some(shapes) = ctx.graphics(|g| g.get(layer).cloned()) else {
+    let Some(shapes) = ghost::take(ctx, layer) else {
         return;
     };
-    ctx.graphics_mut(|g| {
-        if let Some(list) = g.get_mut(layer) {
-            *list = PaintList::default();
-        }
-    });
     paint_ghost(ctx, ghost_layer(id), &shapes, menu, pivot, frame, look);
 }
 
@@ -337,11 +337,7 @@ fn forget(ctx: &Context, id: Id) {
 
 /// Empties the motion layer, so a cut-short menu leaves nothing on screen.
 fn clear_ghost_layer(ctx: &Context, id: Id) {
-    ctx.graphics_mut(|g| {
-        if let Some(list) = g.get_mut(ghost_layer(id)) {
-            *list = PaintList::default();
-        }
-    });
+    ghost::clear(ctx, ghost_layer(id));
 }
 
 /// The layer a menu's paint-only motion draws on: bloom and exit alike.
@@ -351,11 +347,7 @@ fn ghost_layer(id: Id) -> LayerId {
 
 /// Empties one motion layer, so a finished or evicted fade leaves nothing.
 fn clear_layer(ctx: &Context, layer: LayerId) {
-    ctx.graphics_mut(|g| {
-        if let Some(list) = g.get_mut(layer) {
-            *list = PaintList::default();
-        }
-    });
+    ghost::clear(ctx, layer);
 }
 
 /// A fresh foreground layer for a detached fade, serialised so concurrent
@@ -471,7 +463,7 @@ fn remember(
     if look == Look::Still || !motion::enabled(ctx) {
         return;
     }
-    let Some(shapes) = ctx.graphics(|g| g.get(layer).cloned()) else {
+    let Some(shapes) = ghost::copy(ctx, layer) else {
         return;
     };
     let span = popup_tuning::intro(ctx, group, look.spec(group)).total_span(1);
@@ -541,26 +533,20 @@ fn paint_ghost(
     frame: Frame,
     look: Look,
 ) {
-    let mut painter = z_order::painter_on(ctx, layer);
-    painter.set_opacity(frame.opacity.clamp(0.0, 1.0));
+    ghost::clear(ctx, layer);
     let sweep = frame.sweep.clamp(0.0, 1.0);
     let open = opened_box(menu, pivot, sweep);
     let whole = about(pivot, frame.scale[0]);
-    for clipped in shapes.all_entries() {
-        let mut clipped = clipped.clone();
-        match look {
-            Look::Bloom => clipped.transform(whole),
-            Look::Title => {
-                if !open_card(&mut clipped.shape, menu, open, sweep) {
-                    clipped.clip_rect = clipped.clip_rect.intersect(open);
-                }
+    ghost::paint_with(ctx, layer, shapes, frame.opacity, |clipped| match look {
+        Look::Bloom => clipped.transform(whole),
+        Look::Title => {
+            if !open_card(&mut clipped.shape, menu, open, sweep) {
+                clipped.clip_rect = clipped.clip_rect.intersect(open);
             }
-            // Never reached by a still popup; at rest if it ever is.
-            Look::Still => {}
         }
-        painter.set_clip_rect(clipped.clip_rect);
-        painter.add(clipped.shape);
-    }
+        // Never reached by a still popup; at rest if it ever is.
+        Look::Still => {}
+    });
 }
 
 /// A scale about `pivot`: the corner an ordinary popup blooms out of.

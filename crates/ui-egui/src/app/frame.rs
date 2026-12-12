@@ -58,6 +58,8 @@ impl eframe::App for MareaderApp {
         // A field that shut with its list cannot hold the keys afterwards.
         crate::side_list::release_unseen(&ctx);
         crate::z_order::enforce(&ctx);
+        // A floating surface that stopped painting fades where it stood.
+        crate::shared::ghost::sweep(&ctx);
         self.finish(&ctx, outside, commands);
     }
 
