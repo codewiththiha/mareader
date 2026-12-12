@@ -7,6 +7,9 @@ use super::popovers::POPUP_SENSE;
 /// Hover grace in seconds before an unpinned cascade popup folds.
 pub const GRACE: f64 = 0.24;
 
+/// Room between a row and the popup it opens.
+const GAP: f32 = 4.0;
+
 #[derive(Clone, Default)]
 struct State {
     pass: u64,
@@ -15,12 +18,27 @@ struct State {
     hush: bool,
 }
 
-/// Configuration for a cascading popup anchored beside `trigger`.
+/// Where a popup sits against the row that opens it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Place {
+    /// Beside the row, as a submenu: hover opens it after the grace.
+    #[default]
+    Beside,
+    /// Straight under the row, as a select: only a press opens it.
+    Below,
+}
+
+/// Configuration for a popup anchored to `trigger`.
 pub struct Spec {
     pub id: Id,
     pub popup_id: Id,
     pub width: f32,
     pub parent: Option<Rect>,
+    /// Another surface, such as a floating field, that keeps this one open.
+    pub keep: Option<Rect>,
+    pub place: Place,
+    /// Room kept between the row and the popup, for a floating field.
+    pub drop: f32,
     pub enter_opens: bool,
     pub hold_open: bool,
 }
@@ -43,7 +61,16 @@ pub fn show<R>(
 ) -> Outcome<R> {
     let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
     let (mut state, open, mut reset) = advance_trigger(ui, trigger, &spec, now, pass);
-    let popup = popup_beside(trigger, spec.popup_id, open, spec.width, spec.parent);
+    let (place, drop) = (spec.place, spec.drop);
+    let popup = popup_beside(
+        trigger,
+        spec.popup_id,
+        open,
+        spec.width,
+        spec.parent,
+        place,
+        drop,
+    );
     // Siblings in one menu replace each other at once; the menu itself stays.
     let stack = ui.layer_id().id.with("submenu-stack");
     let shown = super::popup::show_in_stack(popup, stack, |ui| {
@@ -52,9 +79,13 @@ pub fn show<R>(
         (ui.layer_id(), out)
     });
     let (pos, pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
-    let inside = shown.as_ref().is_some_and(|s| {
-        s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
-    });
+    let kept = spec
+        .keep
+        .is_some_and(|keep| pos.is_some_and(|p| keep.contains(p)));
+    let inside = kept
+        || shown.as_ref().is_some_and(|s| {
+            s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
+        });
     if inside {
         state.over = Some(now);
     }
@@ -100,7 +131,7 @@ fn advance_trigger(
     }
     state.pass = pass;
     state.hush &= trigger.contains_pointer();
-    if trigger.contains_pointer() && !state.hush {
+    if spec.place == Place::Beside && trigger.contains_pointer() && !state.hush {
         state.over = Some(now);
     }
     ui.ctx()
@@ -142,20 +173,31 @@ fn schedule_linger(ui: &Ui, state: &State, hold_open: bool, now: f64) {
     }
 }
 
-/// Positions a popup beside `trigger` and outside `parent` when space permits.
+/// Positions a popup beside or under `trigger`, outside `parent` if it can.
 pub fn popup_beside<'a>(
     trigger: &Response,
     popup_id: Id,
     open: bool,
     width: f32,
     parent: Option<Rect>,
+    place: Place,
+    drop: f32,
 ) -> Popup<'a> {
+    if place == Place::Below {
+        return Popup::from_response(trigger)
+            .id(popup_id)
+            .open(open)
+            .sense(POPUP_SENSE)
+            .align(RectAlign::BOTTOM_START)
+            .gap(GAP + drop)
+            .width(width);
+    }
     let mut popup = Popup::from_response(trigger)
         .id(popup_id)
         .open(open)
         .sense(POPUP_SENSE)
         .align(RectAlign::RIGHT_START)
-        .gap(4.0)
+        .gap(GAP)
         .width(width);
     let ctx = &trigger.ctx;
     if let Some(parent) = parent {
@@ -169,7 +211,7 @@ pub fn popup_beside<'a>(
             pos2(parent.left(), trigger.interact_rect.top()),
             pos2(parent.right(), trigger.interact_rect.bottom()),
         );
-        let side = if right >= actual_w + 4.0 || (left < actual_w + 4.0 && right >= left) {
+        let side = if right >= actual_w + GAP || (left < actual_w + GAP && right >= left) {
             RectAlign::RIGHT_START
         } else {
             RectAlign::LEFT_START
@@ -207,6 +249,9 @@ mod tests {
                     popup_id: Id::new("list"),
                     width: 120.0,
                     parent: None,
+                    keep: None,
+                    place: Place::Beside,
+                    drop: 0.0,
                     enter_opens: false,
                     hold_open: false,
                 };

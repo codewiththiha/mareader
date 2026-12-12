@@ -55,6 +55,8 @@ impl eframe::App for MareaderApp {
         }
         self.lights(&ctx, route, inset, &mut commands);
         self.windows(&ctx, &mut commands);
+        // A field that shut with its list cannot hold the keys afterwards.
+        crate::side_list::release_unseen(&ctx);
         crate::z_order::enforce(&ctx);
         self.finish(&ctx, outside, commands);
     }
