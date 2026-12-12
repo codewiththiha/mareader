@@ -21,7 +21,11 @@ const BESPOKE: &[&str] = &[
     "Outro::Auto(",
     "Outro::Only(",
     "\"field-leaving\"",
+    "\"field-opened\"",
     "\"study-choose-leave\"",
+    "leave_key",
+    "leaving_at",
+    "out_span",
 ];
 
 #[test]
