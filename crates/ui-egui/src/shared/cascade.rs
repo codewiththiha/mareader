@@ -45,6 +45,8 @@ pub struct Spec {
     pub drop: f32,
     pub enter_opens: bool,
     pub hold_open: bool,
+    /// How it arrives: a search list blooms, every other menu is simply there.
+    pub look: Look,
 }
 
 /// Result of one frame of [`show`].
@@ -77,7 +79,7 @@ pub fn show<R>(
     );
     // Siblings in one menu replace each other at once; the menu itself stays.
     let stack = ui.layer_id().id.with("submenu-stack");
-    let shown = popup::show_in_stack_as(popup, stack, look_for(place), Group::Other, |ui| {
+    let shown = popup::show_in_stack_as(popup, stack, spec.look, Group::Other, |ui| {
         crate::z_order::register_popup(ui.ctx(), ui.layer_id());
         let out = body(ui);
         (ui.layer_id(), out)
@@ -111,14 +113,6 @@ pub fn show<R>(
         reset,
         layer: shown.as_ref().map(|s| s.inner.0),
         inner: shown.map(|s| s.inner.1),
-    }
-}
-
-/// A select blooms and fades under its row; a hover submenu has no motion.
-fn look_for(place: Place) -> Look {
-    match place {
-        Place::Below => Look::Bloom,
-        Place::Beside => Look::Still,
     }
 }
 
@@ -267,6 +261,7 @@ mod tests {
                     drop: 0.0,
                     enter_opens: false,
                     hold_open: false,
+                    look: Look::Still,
                 };
                 open = show(ui, &trigger, spec, |ui| ui.label("choice"), |_| false).open;
             });
