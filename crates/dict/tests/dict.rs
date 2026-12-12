@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use mareader_dict::{Dictionaries, Pack, Pair, Query, Reply, Saved, State, WordMatch, db_file};
 
-use crate::common::{ask, fixture, pack, shelf};
+use crate::common::{ask, fixture, pack, russian_shelf, shelf};
 
 fn look_up(word: &str, to: Option<&str>) -> Query {
     Query::LookUp {
@@ -183,6 +183,30 @@ fn a_whole_download_converts_and_a_partial_one_waits() {
     wait(&mut dicts, |d| *d.state(fr) != State::Converting);
     assert_eq!(*dicts.state(fr), State::Ready);
     assert!(!part(fr).exists());
+}
+
+#[test]
+fn a_russian_pack_answers_with_its_romanization_and_gender() {
+    let (_dir, mut dicts) = russian_shelf();
+    let reply = ask(&mut dicts, look_up("water", Some("ru")));
+    assert_eq!(reply.to.as_deref(), Some("ru"));
+    let first = reply.entries.first().expect("an answer");
+    let answered = (first.answer(), first.romanization.as_deref());
+    assert_eq!(answered, ("вода́", Some("vodá")));
+    let sense = first.sense.as_deref().expect("a sense line");
+    assert!(sense.ends_with("feminine"), "sense {sense:?}");
+}
+
+#[test]
+fn a_cyrillic_word_is_read_as_russian_and_answers_english() {
+    let (_dir, mut dicts) = russian_shelf();
+    let reply = ask(&mut dicts, look_up("вода́", Some("en")));
+    assert_eq!(
+        (reply.from.as_deref(), reply.to.as_deref()),
+        (Some("ru"), Some("en"))
+    );
+    let answers: Vec<&str> = reply.entries.iter().map(|e| e.answer()).collect();
+    assert!(answers.contains(&"water"), "answers {answers:?}");
 }
 
 #[test]
