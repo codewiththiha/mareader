@@ -11,7 +11,7 @@ use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::DeckState;
 use mareader_library::WordStatus;
-use mareader_study::mode::{Missing, Mode, Source};
+use mareader_study::mode::{Missing, Mode, Source, check};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::STACK;
 use mareader_ui_egui::study_mode::choosing;
@@ -373,7 +373,14 @@ fn ask_through_the_menu(h: &mut H) -> Out {
 
 #[test]
 fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
+    use mareader_settings::{Provider, TaskId};
     let mut h = asking(Source::Auto);
+    // Reactive is judged by a model, and a fresh install has none chosen.
+    h.dial(|s| {
+        let id = s.ai.add_preset(Provider::Ollama, "judge");
+        s.ai.tasks.choose(TaskId::StudyCards, Some(id));
+    });
+    h.run();
     let pane = h.state().active_pane();
     ask_through_the_menu(&mut h)?;
     assert!(!h.state().session().study_mode().on(pane), "nothing starts");
@@ -381,8 +388,13 @@ fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
     let other = h.get_by_label(choosing::REACTIVE).rect();
     let side = (pick.center().y - other.center().y).abs() < 1.0;
     assert!(side, "two buttons side by side");
+    until(&mut h, |h| {
+        check(Mode::Reactive, h.state().session().study_have(pane)).is_ok()
+    });
     h.get_by_label(choosing::REACTIVE).click();
-    until(&mut h, |h| h.state().session().study_mode().run(pane).is_some());
+    until(&mut h, |h| {
+        h.state().session().study_mode().run(pane).is_some()
+    });
     let run = h.state().session().study_mode().run(pane);
     assert_eq!(run.map(|r| r.mode), Some(Mode::Reactive), "the pick starts");
     Ok(())
