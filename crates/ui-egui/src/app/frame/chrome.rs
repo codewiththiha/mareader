@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::library::add;
+
 impl MareaderApp {
     pub(super) fn reader_overlay(
         &mut self,
@@ -106,6 +108,10 @@ impl MareaderApp {
             Route::Library => {
                 let rect = self.ui.library_rect.unwrap_or_else(|| ctx.content_rect());
                 let state = self.session.library();
+                let here = add::Here {
+                    model: state.model(),
+                    at: state.at(),
+                };
                 let library = LibraryBar {
                     view: &library_view,
                     auto_columns: ui_library::view::page_columns(rect.width()),
@@ -113,6 +119,7 @@ impl MareaderApp {
                     trail: state.trail(),
                     renaming: state.renaming(),
                     search: state.field(),
+                    here,
                     organizing: state.busy(),
                     paused: (state.organizer().paused())
                         .map(mareader_engine::library::Paused::short),

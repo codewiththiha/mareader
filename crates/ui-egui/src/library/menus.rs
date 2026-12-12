@@ -3,7 +3,7 @@
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent};
+use crate::ui_command::{Commands, LibraryDialog, Sent, UiCommand};
 use egui::{
     Button, Color32, Id, Popup, PopupCloseBehavior, Rect, RectAlign, RichText, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
@@ -302,6 +302,7 @@ pub fn page_menu(
     organizer: Organizer<'_>,
     out: &mut Commands,
 ) {
+    add_submenu(ui, out);
     if shared::menu_row(ui, Icon::FolderPlus, "New shelf", None, false).clicked() {
         shelf(out, ShelfAction::New);
         ui.close();
@@ -334,6 +335,24 @@ pub fn page_menu(
         act(out, Action::Pick(PickAction::Only(sequence.to_vec())));
         ui.close();
     }
+}
+
+/// Adding books the page's own way, for when the plus card is far below.
+pub const ADD_BOOKS: &str = "Add new books";
+
+/// The two file pickers, one hover away.
+fn add_submenu(ui: &mut Ui, out: &mut Commands) {
+    let width = shared::MENU_W;
+    shared::submenu_row(ui, Icon::Plus, ADD_BOOKS, None, width, |ui| {
+        let files = super::add::CHOOSE_FILES;
+        if shared::menu_row(ui, Icon::Import, files, None, false).clicked() {
+            out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Import)));
+        }
+        let folder = super::add::CHOOSE_FOLDER;
+        if shared::menu_row(ui, Icon::FolderPlus, folder, None, false).clicked() {
+            out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
+        }
+    });
 }
 
 /// What the selection bar needs from the page.

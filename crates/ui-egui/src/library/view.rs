@@ -144,34 +144,35 @@ pub fn show(
         pos2(left, top.max(full.top()) + 20.0),
         pos2(left + width, full.bottom()),
     );
-    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
+    let sequence: &[Pick] = &listing.items;
     let items: Vec<Item<'_>> = (listing.items.iter())
         .filter_map(|&pick| Item::of(model, pick))
         .collect();
-    let sequence: &[Pick] = &listing.items;
     let books = items.iter().filter(|i| matches!(i, Item::Book(_))).count();
     // Searching, the count says how many of how many.
     let of = searched.is_some().then_some(listing.total);
     let counts = (books, items.len() - books, of);
-    header(&mut ui, (at, scope), counts, view, model, &t);
-    ui.add_space(12.0);
-    // The plus card ends the page, unless it shows found or lost books.
-    let adding = (searched.is_none() && scope != Scope::Missing).then_some(Here { model, at });
-    let back = ui.available_rect_before_wrap();
-    let back = ui.interact(back, Id::new("library-page"), Sense::CLICK);
+    let organizer = menus::Organizer {
+        busy,
+        paused: paused.as_deref(),
+    };
+    // Right-clicks land anywhere on the page, edges included.
+    let page = Rect::from_min_max(pos2(full.left(), top.max(full.top())), full.max);
+    let back = ui.interact(page, Id::new("library-page"), Sense::CLICK);
     if back.clicked() && picks.active() {
         out.push(Sent::Engine(Command::Library(Action::Pick(
             PickAction::Clear,
         ))));
     }
-    let organizer = menus::Organizer {
-        busy,
-        paused: paused.as_deref(),
-    };
     crate::shared::context_menu(&back, |ui| {
         let missing = super::missing::books(model, sequence, offline, searched.is_some(), at);
         menus::page_menu(ui, picks.active(), sequence, &missing, organizer, out)
     });
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
+    header(&mut ui, (at, scope), counts, view, model, &t);
+    ui.add_space(12.0);
+    // The plus card ends the page, unless it shows found or lost books.
+    let adding = (searched.is_none() && scope != Scope::Missing).then_some(Here { model, at });
     let typing = ui.ctx().egui_wants_keyboard_input();
     let all = KeyboardShortcut::new(Modifiers::COMMAND, Key::A);
     if !typing && ui.input_mut(|i| i.consume_shortcut(&all)) {
