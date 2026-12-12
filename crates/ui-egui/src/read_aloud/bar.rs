@@ -127,7 +127,8 @@ fn advance_motion(
     let full_k = engine::follow_bool(ctx, Id::new("read-aloud-full"), full, morph);
     let f = crate::motion::smoothstep(full_k);
     let shown = advance_appear(ctx, shape, now);
-    let at = advance_anchor(ctx, shape, pane, room, stage.reader, now);
+    // Whatever its size, it rests at the foot; only the bar takes it back.
+    let at = advance_anchor(ctx, shape, pane, room, stage.bar_up, now);
     let colours = advance_tint(ctx, shape, stage.tint, now, morph);
     Motion {
         pane,
@@ -162,11 +163,12 @@ fn advance_anchor(
     shape: &mut Shape,
     pane: Option<Rect>,
     room: Rect,
-    reader: bool,
+    lifted: bool,
     now: f64,
 ) -> Pos2 {
-    // It sits over the page bar in a pane, else near the window's foot.
-    let foot = match pane.is_some() || reader {
+    // Near the foot, but the page bar takes that room while it shows; the
+    // count badge and the progress line sit under neither.
+    let foot = match lifted && pane.is_some() {
         true => room.bottom() - crate::page_bar::BAR_H - 12.0,
         false => room.bottom() - 20.0,
     };
@@ -432,5 +434,23 @@ fn apply_resize(
             (shape.dragged, settings.player_width) = (None, None);
         }
         None => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The foot it settles on: near the pane's edge, or clear of the page bar.
+    #[test]
+    fn the_page_bar_lifts_the_player_only_while_it_shows() {
+        let ctx = Context::default();
+        let room = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let foot = |lifted| {
+            let mut shape = Shape::default();
+            advance_anchor(&ctx, &mut shape, Some(room), room, lifted, 0.0).y
+        };
+        assert_eq!(foot(false), room.bottom() - 20.0);
+        assert_eq!(foot(true), room.bottom() - crate::page_bar::BAR_H - 12.0);
     }
 }

@@ -67,6 +67,8 @@ pub struct Stage<'a> {
     pub toasts: Option<Rect>,
     /// The Dictionary's floating window, if it is up.
     pub dict: Option<Rect>,
+    /// The page bar is up in the player's pane, so it takes the foot.
+    pub bar_up: bool,
     pub parking: mareader_settings::EdgeParking,
 }
 

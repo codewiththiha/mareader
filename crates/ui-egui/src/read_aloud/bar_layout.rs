@@ -207,6 +207,7 @@ mod tests {
             tint: None,
             toasts: None,
             dict,
+            bar_up: false,
             parking,
         }
     }

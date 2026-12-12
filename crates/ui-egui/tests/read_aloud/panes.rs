@@ -104,3 +104,46 @@ fn with_its_book_closed_the_player_adopts_its_resting_panes_look() {
         "the player wears the independent look of the pane it now rests on"
     );
 }
+
+#[test]
+fn the_player_rests_until_the_page_bar_shows() {
+    let mut h = reader_sized(12, egui::vec2(1200.0, 800.0));
+    start(&mut h, ReadFrom::default());
+    h.get_by_label("Pause").click();
+    h.run_steps(60);
+    let id = egui::Id::new("read-aloud-bar");
+    let rest = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
+    let pane = h
+        .state()
+        .pane_rects()
+        .first()
+        .map(|(_, r)| *r)
+        .expect("a pane");
+    let foot = egui::pos2(pane.left() + 40.0, pane.bottom() - 4.0);
+    assert!(
+        !rest.contains(foot),
+        "the pane's foot is clear of the resting player: {foot:?} vs {rest:?}"
+    );
+
+    h.hover_at(foot);
+    h.run_steps(30);
+    let lifted = h
+        .ctx
+        .memory(|m| m.area_rect(id))
+        .expect("the lifted player");
+    assert!(
+        rest.top() - lifted.top() > 20.0,
+        "the bar takes the foot, so the player rises: {rest:?} to {lifted:?}"
+    );
+
+    h.hover_at(egui::pos2(pane.center().x, pane.center().y));
+    h.run_steps(60);
+    let settled = h
+        .ctx
+        .memory(|m| m.area_rect(id))
+        .expect("the settled player");
+    assert!(
+        (settled.top() - rest.top()).abs() < 1.0,
+        "and settles back once the bar goes: {settled:?} vs {rest:?}"
+    );
+}
