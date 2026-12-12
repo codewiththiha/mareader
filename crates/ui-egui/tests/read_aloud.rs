@@ -15,7 +15,7 @@ use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::park::PEEK;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
-use crate::common::{Dials, press, window_at};
+use crate::common::{Dials, press, until as step_until, window_at};
 
 /// A sample PDF, read by the engine that says nothing.
 fn reader(pages: usize) -> Harness<'static, MareaderApp> {
@@ -48,25 +48,6 @@ fn start(h: &mut Harness<'static, MareaderApp>, from: ReadFrom) {
     h.state_mut()
         .queue(Sent::Engine(Command::ReadAloud { pane, from }));
     step_until(h, |h| lit(h).is_some());
-}
-
-/// Steps until `done`, giving the pages' thread time between frames.
-///
-/// Running out is a failure with the caller's line on it, so a slow machine
-/// reads as slow, not as a wrong answer.
-#[track_caller]
-fn step_until(
-    h: &mut Harness<'static, MareaderApp>,
-    done: impl Fn(&Harness<'static, MareaderApp>) -> bool,
-) {
-    for _ in 0..600 {
-        h.run_steps(1);
-        if done(h) {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    panic!("still waiting after 600 frames for the state this line asks for");
 }
 
 /// Where the sentence lit now starts and ends.
