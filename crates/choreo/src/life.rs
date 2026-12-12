@@ -41,6 +41,17 @@ pub const DEFAULT_OUTRO: Outro = Outro::Auto(Reverse {
 #[cfg(not(feature = "auto-outro"))]
 pub const DEFAULT_OUTRO: Outro = Outro::None;
 
+/// Whether an entrance alone implies a reversed exit in this build.
+pub const AUTO_OUTRO: bool = cfg!(feature = "auto-outro");
+
+/// How far into its entrance a subject had got when it was let go.
+///
+/// Held to the entrance's span: past it the subject has landed, and an exit
+/// starts from there, never from however long it stood. Every exit asks here.
+pub fn reached(opened: f64, now: f64, span: f32) -> f32 {
+    ((now - opened).max(0.0) as f32).min(span)
+}
+
 /// The life of a subject.
 ///
 /// The subject appears at [`Life::enter_at`] and leaves at
@@ -209,7 +220,7 @@ impl Life {
     fn exit_from(&self) -> f32 {
         let span = self.entrance_span();
         match self.exit_started {
-            Some(start) => (start - self.entered).clamp(0.0, span) as f32,
+            Some(start) => reached(self.entered, start, span as f32),
             None => span as f32,
         }
     }
@@ -283,6 +294,7 @@ mod tests {
     use super::*;
     use crate::effect::Effect;
     use crate::idle::DriftSpec;
+    use crate::intro::IntroSpec;
     use crate::recipe::Recipe;
 
     fn entrance() -> Timeline {
@@ -356,6 +368,23 @@ mod tests {
         life.enter_at(0.0);
         life.begin_exit(5.0);
         assert!(life.finished(5.0));
+    }
+
+    #[test]
+    fn a_late_exit_leaves_from_the_entrance_span() {
+        let span = IntroSpec::SATELLITE.total_span(1);
+        assert_eq!(reached(0.0, 5.0, span), span, "stood long: it has landed");
+        assert_eq!(reached(10.0, 10.0, span), 0.0, "left before it arrived");
+        let half = reached(0.0, f64::from(span) / 2.0, span);
+        assert!((half - span / 2.0).abs() < 1e-6, "half wound: {half}");
+    }
+
+    #[test]
+    fn an_entrance_alone_implies_an_exit() {
+        assert!(
+            matches!(DEFAULT_OUTRO, Outro::Auto(_)),
+            "reversed by default"
+        );
     }
 
     #[test]

@@ -6,7 +6,10 @@
 use egui::{Color32, Context, Id, Pos2, Rect, Shape, Stroke, Ui, Vec2, epaint::PathShape, pos2};
 use mareader_choreo::Shape as ChoreoShape;
 use mareader_choreo::Subject as ChoreoSubject;
-use mareader_choreo::{BoolFollow, Ease, Effect, Follow, Frame, IntroSpec, Life, Mode, Reverse};
+use mareader_choreo::{
+    BoolFollow, DriftSpec, Ease, Effect, Exit, Follow, Frame, Idle, IntroSpec, Life, Mode, Recipe,
+    Reverse, Timeline,
+};
 
 use crate::motion;
 
@@ -75,6 +78,99 @@ pub fn enter_spring(ctx: &Context, id: Id, spec: IntroSpec, slot: usize) {
             bound.life.enter_at(now);
         }
     });
+}
+
+/// Starts a staggered spring entrance that keeps a slow float while it waits.
+///
+/// The satellites' own feel: the spring, plus the drift that never settles,
+/// seeded so neighbours do not move in step.
+pub fn enter_floating(
+    ctx: &Context,
+    id: Id,
+    spec: IntroSpec,
+    slot: usize,
+    (drift, seed): (DriftSpec, u32),
+) {
+    if !motion::enabled(ctx) {
+        return;
+    }
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if !bound.life.has_entrance() && bound.life.exit_started().is_none() {
+            bound.life.with_spring(spec, slot);
+            bound.life.with_idle(Idle::Drift { spec: drift, seed });
+            bound.life.enter_at(now);
+        }
+    });
+}
+
+/// Starts a subject's exit on a given policy: fade, unwind, or none.
+///
+/// The policy comes from the same dials the popups use, so a floating surface
+/// leaves the way its group is tuned to.
+pub fn leave_exit(ctx: &Context, id: Id, exit: Exit) {
+    let now = ctx.input(|i| i.time);
+    let instant = !motion::enabled(ctx);
+    ctx.data_mut(|d| {
+        let bound = d.get_temp_mut_or_insert_with(id, Bound::default);
+        if bound.life.exiting() {
+            return;
+        }
+        match exit {
+            Exit::Fade(fade) => {
+                bound.life.with_outro(fade_timeline(fade.duration));
+            }
+            Exit::Reverse(reverse) => {
+                bound.life.with_auto_outro(reverse);
+            }
+            Exit::Instant => {
+                bound.life.no_outro();
+            }
+        }
+        bound.life.begin_exit(now);
+        bound.instant_exit = instant || matches!(exit, Exit::Instant);
+    });
+}
+
+/// An only-fade exit as the engine's own timeline.
+fn fade_timeline(secs: f32) -> Timeline {
+    let mut recipe = Recipe::new();
+    recipe.fade_out(f64::from(secs));
+    recipe.build()
+}
+
+/// Whether a subject that was asked to leave is on its way out.
+pub fn leaving(ctx: &Context, id: Id) -> bool {
+    ctx.data(|d| d.get_temp::<Bound>(id))
+        .is_some_and(|b| b.life.exiting())
+}
+
+/// Drops a subject's life, so its next entrance starts clean.
+pub fn forget(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| {
+        let _ = d.remove_temp::<Bound>(id);
+    });
+}
+
+/// Asks for the next frame: at once while moving, slowly while drifting.
+///
+/// A settled subject that floats still needs frames, but only the idle rate
+/// the engine keeps for it; one that is still moving needs every frame.
+pub fn wake_moving(ctx: &Context, id: Id, moving: bool) {
+    if moving {
+        ctx.request_repaint();
+        return;
+    }
+    let drifting = ctx.data(|d| {
+        d.get_temp::<Bound>(id).is_some_and(|b| {
+            matches!(b.life.idle(), Idle::Drift { spec, .. }
+                if spec.amp_x > 0.0 || spec.amp_y > 0.0)
+        })
+    });
+    if drifting {
+        ctx.request_repaint_after_secs(IDLE_STEP_SECS);
+    }
 }
 
 /// Starts a subject's exit, if it has not started already.

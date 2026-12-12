@@ -50,31 +50,6 @@ pub fn satellite_frame(
     frame
 }
 
-/// Evaluates the leave of a satellite, unwound from the seconds it reached.
-///
-/// `from` is the entrance time it stood at; the flag turns true once gone.
-pub fn satellite_exit(
-    ctx: &Context,
-    left_at: f64,
-    from: f32,
-    (intro, exit): (IntroSpec, Exit),
-    outward_down: bool,
-) -> (Frame, bool) {
-    if !motion::enabled(ctx) {
-        return (Frame::IDENTITY, true);
-    }
-    let now = ctx.input(|i| i.time);
-    let elapsed = (now - left_at).max(0.0) as f32;
-    let (mut frame, gone) = exit_frame(elapsed, from, intro, exit);
-    if !outward_down {
-        frame.offset[1] = -frame.offset[1];
-    }
-    if !gone {
-        ctx.request_repaint();
-    }
-    (frame, gone)
-}
-
 /// Applies `frame`'s scale (around `rect`'s centre) and translation to `rect`.
 pub fn pose_rect(rect: Rect, frame: Frame) -> Rect {
     let sx = frame.scale.first().copied().unwrap_or(1.0).max(0.0);
