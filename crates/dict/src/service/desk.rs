@@ -63,11 +63,17 @@ impl Desk {
         (desk, states)
     }
 
-    /// A pack's state on disk at start; a whole download converts.
+    /// A pack's state on disk at start; a whole download converts, and an
+    /// older table is caught up where it lies.
     fn scan(&mut self, pack: &'static Pack) -> State {
         let _ = std::fs::remove_file(building_file(&self.dir, pack));
-        if store::usable(&db_file(&self.dir, pack)) {
+        let db = db_file(&self.dir, pack);
+        if store::usable(&db) {
             return State::Ready;
+        }
+        if store::older(&db) {
+            self.refold_later(pack);
+            return State::Converting;
         }
         let part = part_file(&self.dir, pack);
         match std::fs::metadata(&part).map(|m| m.len()) {
@@ -134,6 +140,21 @@ impl Desk {
                 Err(Stopped::Halted(_)) => say(State::Absent),
                 Err(Stopped::Failed(why)) => say(State::Failed(why)),
             }
+        });
+    }
+
+    /// An older table is rewritten in place, so nothing is fetched again;
+    /// one that cannot be is offered for download as it was.
+    fn refold_later(&self, pack: &'static Pack) {
+        let (dir, tell, waker) = (self.dir.clone(), self.tell.clone(), Arc::clone(&self.waker));
+        std::thread::spawn(move || {
+            let state = if store::refold(&db_file(&dir, pack)).is_ok() {
+                State::Ready
+            } else {
+                State::Absent
+            };
+            let _ = tell.send(Event::State(pack, state));
+            waker();
         });
     }
 
@@ -223,5 +244,50 @@ fn serve(
             }
         }
         waker();
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// A pack an older build converted: its folds keep the stress marks.
+    fn an_old_pack(dir: &Path, pack: &Pack) {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/en-ru.parquet");
+        let db = db_file(dir, pack);
+        build(&src, &db).unwrap();
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let old = "UPDATE entries SET def_fold = definition;
+            INSERT OR REPLACE INTO meta (key, value) VALUES ('layout', '1');";
+        conn.execute_batch(old).unwrap();
+    }
+
+    /// Polls the desk until the Russian pack settles at `want`.
+    fn settle(desk: &mut Desk, pack: &'static Pack, want: &State) -> State {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            let (changes, _) = desk.poll();
+            for (changed, state) in changes {
+                if changed.id == pack.id && state == *want {
+                    return state;
+                }
+            }
+            assert!(Instant::now() < until, "the pack never settled at {want:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn an_older_pack_is_caught_up_where_it_lies() {
+        let dir = tempfile::tempdir().unwrap();
+        let pack = PACKS.iter().find(|p| p.id == "wiktionary-en-ru").unwrap();
+        an_old_pack(dir.path(), pack);
+        let (mut desk, states) = Desk::start(dir.path().to_owned(), Arc::new(|| {}));
+        let at = PACKS.iter().position(|p| p.id == pack.id).unwrap();
+        assert_eq!(states[at], State::Converting, "an old table is caught up");
+        settle(&mut desk, pack, &State::Ready);
+        assert!(store::usable(&db_file(dir.path(), pack)));
+        assert!(!part_file(dir.path(), pack).exists(), "nothing was fetched");
     }
 }

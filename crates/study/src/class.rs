@@ -300,6 +300,52 @@ mod tests {
         assert_eq!(Pos::spell(""), "");
     }
 
+    /// The cells wiktionary-en-ru writes, in the order it writes most;
+    /// those that name no class show as the pack writes them.
+    #[test]
+    fn the_russian_packs_tags_show_as_classes_or_as_written() {
+        let cells = [
+            "noun",
+            "verb",
+            "adjective",
+            "name",
+            "adverb",
+            "phrase",
+            "interjection",
+            "preposition",
+            "proverb",
+            "pronoun",
+            "number",
+            "conjunction",
+            "determiner",
+            "particle",
+            "postposition",
+            "contraction",
+            "other",
+        ];
+        let spelled: Vec<String> = cells.iter().map(|c| Pos::spell(c)).collect();
+        let want = [
+            "noun",
+            "verb",
+            "adjective",
+            "noun",
+            "adverb",
+            "phrase",
+            "interjection",
+            "preposition",
+            "proverb",
+            "pronoun",
+            "numeral",
+            "conjunction",
+            "determiner",
+            "particle",
+            "preposition",
+            "contraction",
+            "other",
+        ];
+        assert_eq!(spelled, want);
+    }
+
     #[test]
     fn every_class_reads_back_from_its_name() {
         for class in Pos::ALL {

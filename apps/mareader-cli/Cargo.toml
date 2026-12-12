@@ -13,6 +13,7 @@ mareader-workspace = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+mareader-dict = { workspace = true }
 mareader-epub = { workspace = true }
 mareader-pdf = { workspace = true }
 rusqlite = { workspace = true }

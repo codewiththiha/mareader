@@ -7,6 +7,9 @@ pub(crate) fn pack(id: &str) -> &'static Pack {
     PACKS.iter().find(|p| p.id == id).unwrap()
 }
 
+/// A pack cut down for a test. The rows of `en-ru.parquet` are copied
+/// whole from `wiktionary-en-ru` at the commit `packs.rs` pins, so the
+/// shapes the tests read are the shapes the download holds.
 pub(crate) fn fixture(name: &str) -> std::path::PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     root.join("tests/fixtures").join(name)

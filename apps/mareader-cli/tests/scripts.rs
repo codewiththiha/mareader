@@ -273,8 +273,12 @@ fn write_dict_pack(state: &Path) {
     for (word, meaning) in rows {
         db.execute(insert, params![word, meaning]).unwrap();
     }
-    let meta = "INSERT INTO meta (key, value) VALUES ('layout', '1'), ('rows', '3');";
-    db.execute_batch(meta).expect("finish pack");
+    // A pack is readable in the layout the app builds today.
+    let meta = format!(
+        "INSERT INTO meta (key, value) VALUES ('layout', '{}'), ('rows', '3');",
+        mareader_dict::LAYOUT
+    );
+    db.execute_batch(&meta).expect("finish pack");
 }
 
 #[test]
