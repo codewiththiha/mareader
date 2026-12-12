@@ -651,7 +651,7 @@ fn list<T: Clone>(
     picked
 }
 
-/// Only the searchable satellite animates; every other list is simply there.
+/// Only the searchable satellite animates; every other list is drawn at once.
 fn look_for(searched: bool) -> shared::popup::Look {
     if searched {
         return shared::popup::Look::Bloom;

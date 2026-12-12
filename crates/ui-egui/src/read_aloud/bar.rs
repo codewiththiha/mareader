@@ -166,8 +166,7 @@ fn advance_anchor(
     lifted: bool,
     now: f64,
 ) -> Pos2 {
-    // Near the foot, but the page bar takes that room while it shows; the
-    // count badge and the progress line sit under neither.
+    // The bar takes the foot room; the badge sits under neither.
     let foot = match lifted && pane.is_some() {
         true => room.bottom() - crate::page_bar::BAR_H - 12.0,
         false => room.bottom() - 20.0,

@@ -1,10 +1,7 @@
 //! Replayed paint: what a floating surface leaves behind when it stops.
 //!
-//! A surface that stops being drawn is gone between two frames, so its close
-//! has nothing to play. This keeps the shapes it last painted and replays them
-//! while they fade, which needs no clock, no pose and no exit code in the
-//! surface itself. [`sweep`] does that for every floating layer; a surface that
-//! plays its own exit says so once with [`skip`].
+//! This keeps the shapes a floating layer last painted and fades them, with
+//! no clock in the surface; [`skip`] opts a layer out that plays its own.
 
 use std::collections::{HashMap, HashSet};
 
@@ -166,9 +163,8 @@ pub fn playing(ctx: &Context) -> usize {
 
 /// Replays every floating layer that stopped painting, once per pass.
 ///
-/// A layer that painted last pass and does not paint this one begins a fade of
-/// its last shapes; a layer that comes back cancels it. The page tier is never
-/// swept, so a route change cannot leave the old page fading over the new one.
+/// A layer that painted last pass and not this one fades its last shapes;
+/// one that comes back cancels it, and the page tier is never swept.
 pub fn sweep(ctx: &Context) {
     let mut store = ctx
         .data_mut(|d| d.remove_temp::<Store>(store_id()))
