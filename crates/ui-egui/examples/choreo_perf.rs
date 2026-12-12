@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use egui::{Color32, Context, Id, Rect, pos2};
 use mareader_choreo::{DriftSpec, Effect, Idle, Life, Recipe};
 use mareader_settings::MotionSettings;
-use mareader_ui_egui::shared::{engine, motion};
+use mareader_ui_egui::shared::{engine, ghost, motion};
+use mareader_ui_egui::z_order::{self, Tier};
 
 /// How many times the engine is sampled for the timing.
 const SAMPLES: u32 = 400_000;
@@ -13,6 +14,11 @@ const SAMPLES: u32 = 400_000;
 const FRAMES: u32 = 2_000;
 /// What one frame may cost at 60 Hz, in nanoseconds.
 const FRAME_NS: u128 = 16_666_667;
+/// What sweeping one layer may cost per frame, in nanoseconds.
+const GHOST_NS: u128 = 166_667;
+/// Shapes a menu paints, and shapes a full floating surface paints.
+const SMALL: usize = 300;
+const LARGE: usize = 3_000;
 /// The engine's part of a frame, in parts per million.
 const SHARE_PPM: u128 = 10_000;
 /// What the engine may cost for one moving subject, in nanoseconds.
@@ -110,6 +116,50 @@ fn front_ns() -> (u128, u128) {
     )
 }
 
+/// What one sweep pass costs a layer: copying it, then replaying it.
+///
+/// The copy is what a surface pays every frame while it is on screen; the
+/// replay is what it pays while it leaves.
+fn ghost_ns(shapes: usize) -> (u128, u128) {
+    const ROUNDS: u128 = 200;
+    let ctx = Context::default();
+    let layer = z_order::layer(Tier::FloatingTool, Id::new(("choreo-perf-ghost", shapes)));
+    let input = egui::RawInput {
+        time: Some(1.0),
+        ..Default::default()
+    };
+    let mut copy = 0u128;
+    let mut replay = 0u128;
+    let mut full = ctx.run_ui(input, |ui| {
+        let ctx = ui.ctx();
+        z_order::register(ctx, Tier::FloatingTool, layer);
+        let painter = ctx.layer_painter(layer);
+        for at in 0..shapes {
+            let (row, col) = (at / 60, at % 60);
+            let min = pos2(col as f32 * 8.0, row as f32 * 8.0);
+            painter.rect_filled(
+                Rect::from_min_size(min, egui::vec2(7.0, 7.0)),
+                0.0,
+                Color32::GRAY,
+            );
+        }
+        let held = ghost::copy(ctx, layer).expect("it painted");
+        let mark = Instant::now();
+        for _ in 0..ROUNDS {
+            std::hint::black_box(ghost::copy(ctx, layer));
+        }
+        copy = mark.elapsed().as_nanos() / ROUNDS;
+        let mark = Instant::now();
+        for _ in 0..ROUNDS {
+            ghost::clear(ctx, layer);
+            ghost::paint_with(ctx, layer, &held, 0.5, |_| {});
+        }
+        replay = mark.elapsed().as_nanos() / ROUNDS;
+    });
+    full.textures_delta.clear();
+    (copy, replay)
+}
+
 /// The heap the engine leaves behind over many samples, in bytes.
 fn heap() -> Option<(u64, u64)> {
     let life = subject();
@@ -201,6 +251,21 @@ fn main() -> Result<(), String> {
         format!("{SHARE_PPM} ppm"),
         share <= SHARE_PPM,
     ));
+    for (what, shapes) in [("a menu", SMALL), ("a full window", LARGE)] {
+        let (copy, replay) = ghost_ns(shapes);
+        held.push(row(
+            &format!("Copying {what}'s paint ({shapes} shapes)"),
+            format!("{copy} ns"),
+            format!("{GHOST_NS} ns"),
+            copy <= GHOST_NS,
+        ));
+        held.push(row(
+            &format!("Replaying {what}'s paint ({shapes} shapes)"),
+            format!("{replay} ns"),
+            format!("{GHOST_NS} ns"),
+            replay <= GHOST_NS,
+        ));
+    }
     if let Some((start, end)) = heap {
         let grew = end.saturating_sub(start);
         held.push(row(

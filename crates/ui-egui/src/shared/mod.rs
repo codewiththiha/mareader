@@ -15,6 +15,7 @@ pub mod feedback;
 pub mod floating_label;
 pub mod fold;
 pub mod forms;
+pub mod ghost;
 pub mod growing_input;
 pub mod help_dot;
 pub mod hover_guard;
