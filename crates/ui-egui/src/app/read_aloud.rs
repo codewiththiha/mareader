@@ -97,6 +97,9 @@ impl MareaderApp {
         let tint = resting
             .filter(|_| reader && self.routing().any())
             .map(|pane| theme::Tokens::new(&self.look(pane)));
+        let bar_up = resting
+            .and_then(|pane| self.ui.page_bars.get(&pane))
+            .is_some_and(crate::page_bar::PageBar::shown);
         let lift = match route {
             Route::Reader => self.toast_lift(ctx, ctx.content_rect()),
             Route::Library | Route::Dictionary | Route::Space => 0.0,
@@ -122,6 +125,7 @@ impl MareaderApp {
             tint,
             toasts,
             dict,
+            bar_up,
             parking,
         };
         let mut settings = self.settings().read_aloud.clone();

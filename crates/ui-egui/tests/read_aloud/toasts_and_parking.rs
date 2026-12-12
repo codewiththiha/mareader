@@ -219,7 +219,14 @@ fn the_player_peeks_as_its_shell_and_restores_on_click() {
     let home = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
     let bottom = h.ctx.content_rect().bottom();
     let aside = h.state().dict().window_rect().expect("dictionary steps up");
-    assert!(aside.top() < dict_home.top() - 20.0, "{aside:?}");
+    assert!(
+        aside.top() < dict_home.top(),
+        "the dictionary steps up: {aside:?}"
+    );
+    assert!(
+        aside.bottom() <= home.top(),
+        "and stands clear of the player: {aside:?} vs {home:?}"
+    );
     assert!(
         h.query_by_label("Play").is_some(),
         "the summoned player stays up"
@@ -278,7 +285,10 @@ fn the_player_peeks_as_its_shell_and_restores_on_click() {
         "controls return after reveal"
     );
     let dict = h.state().dict().window_rect().expect("dictionary window");
-    assert!(dict.top() < 380.0, "the dictionary moves up: {dict:?}");
+    assert!(
+        dict.bottom() <= restored.top() && dict.top() < dict_home.top(),
+        "the dictionary moves up, clear of the player: {dict:?} vs {restored:?}"
+    );
     h.run_steps(240);
     assert!(
         h.query_by_label("Play").is_some(),
@@ -289,9 +299,10 @@ fn the_player_peeks_as_its_shell_and_restores_on_click() {
         .dict()
         .window_rect()
         .expect("dictionary stays aside");
+    let player = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
     assert!(
-        dict.top() < dict_home.top() - 20.0,
-        "it stays clear past the grace period: {dict:?}"
+        dict.bottom() <= player.top() && dict.top() < dict_home.top(),
+        "it stays clear past the grace period: {dict:?} vs {player:?}"
     );
     let at = egui::pos2(dict.left() + 100.0, dict.top() + 20.0);
     pointer(&mut h, at, None);
