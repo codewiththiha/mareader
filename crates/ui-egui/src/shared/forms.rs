@@ -127,12 +127,6 @@ pub fn select_button(
     resp
 }
 
-/// A dropdown with the Lucide chevron; every combo box starts here.
-#[allow(clippy::disallowed_methods)]
-pub fn combo(salt: impl egui::AsIdSalt) -> egui::ComboBox {
-    egui::ComboBox::from_id_salt(salt).icon(combo_chevron)
-}
-
 fn combo_chevron(ui: &Ui, rect: egui::Rect, visuals: &egui::style::WidgetVisuals, open: bool) {
     let icon = if open {
         Icon::ChevronUp
