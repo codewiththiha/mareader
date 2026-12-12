@@ -237,6 +237,8 @@ fn main() -> Result<(), String> {
                 #[cfg(debug_assertions)]
                 mareader_ui_egui::shared::popup_tuning::unlock();
             }
+            // The library, and how many books fill it: `library=show books=3`.
+            "library" | "books" => app.set_option(k, v)?,
             // The find bar, once open: `find=true`.
             "find" if v == "true" => queued.push(Sent::Ui(UiCommand::ShowFind)),
             // Searched, on the first hit from the page read: `find=fox`.
