@@ -116,8 +116,9 @@ fn the_page_menu_opens_at_the_pages_edges() {
 #[test]
 fn the_search_bar_plus_opens_the_add_menu() {
     let mut h = reader(&[("books", "3"), ("library", "show")]);
+    until(&mut h, |h| h.query_by_label("Add books…").is_some());
     h.get_by_label("Add books…").click();
-    h.run();
+    until(&mut h, |h| h.query_by_label("New shelf").is_some());
     for entry in ["Choose files…", "Choose a folder…", "New shelf"] {
         assert!(h.query_by_label(entry).is_some(), "{entry}");
     }

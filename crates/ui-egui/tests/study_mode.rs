@@ -22,7 +22,7 @@ use mareader_ui_egui::study_mode::menu::{KEEPS, SETTINGS};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
-use crate::common::{Dials, click_at, levels_reader, luma, page, scroll, shelves};
+use crate::common::{Dials, click_at, levels_reader, luma, page, scroll, shelves, until};
 
 type H = Harness<'static, MareaderApp>;
 type Out = Result<(), Box<dyn std::error::Error>>;
@@ -382,7 +382,7 @@ fn asking_every_time_offers_the_modes_in_the_middle() -> Out {
     let side = (pick.center().y - other.center().y).abs() < 1.0;
     assert!(side, "two buttons side by side");
     h.get_by_label(choosing::REACTIVE).click();
-    h.run();
+    until(&mut h, |h| h.state().session().study_mode().run(pane).is_some());
     let run = h.state().session().study_mode().run(pane);
     assert_eq!(run.map(|r| r.mode), Some(Mode::Reactive), "the pick starts");
     Ok(())
