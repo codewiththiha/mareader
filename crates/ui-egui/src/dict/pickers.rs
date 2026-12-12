@@ -1,21 +1,24 @@
 //! The Dictionary page's pickers: which dictionary, or which two languages.
 
-use egui::{CornerRadius, Sense, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Ui, WidgetInfo, WidgetType, vec2};
 use mareader_dict::{AI_PACK, HUB, Pack, ai_language, ai_only, language, languages_with};
 use mareader_settings::DictionarySettings;
 
 use super::look;
 use super::page::{CONTROL, SWAP_W};
 use crate::icons::Icon;
-use crate::side_list::{self, Spec};
+use crate::shared;
+use crate::shared::pickers::ComboSpec;
 use crate::theme::Tokens;
 
 /// The AI dictionary's name among the packs.
 pub const AI_LABEL: &str = "AI dictionary";
-/// The AI side menu's first row: every language it keeps.
-pub const ALL_AI: &str = "All AI words";
-/// The AI side menu's search field, which slides in when typed in.
-pub const FIND_AI: &str = "Find a language";
+/// What the dictionary list says when nothing matches.
+const NO_PACK: &str = "No dictionary matches";
+/// The dictionary list's search field, which slides in when typed in.
+const FIND_PACK: &str = "Find a dictionary";
+/// The language lists' search field.
+const FIND_LANG: &str = "Find a language";
 
 /// One language the AI dictionary keeps, as its side menu names it.
 pub fn ai_pair(lang: &str) -> String {
@@ -60,65 +63,42 @@ impl<'a> Shelf<'a> {
     }
 }
 
-pub fn pack_box(ui: &mut Ui, s: &mut DictionarySettings, shelf: Shelf<'_>, width: f32, t: &Tokens) {
+pub fn pack_box(
+    ui: &mut Ui,
+    s: &mut DictionarySettings,
+    shelf: Shelf<'_>,
+    width: f32,
+    _t: &Tokens,
+) {
     let chosen = shelf.chosen(s);
     let every = "Every dictionary";
     let shown = chosen.clone().unwrap_or_else(|| every.to_owned());
-    let id = (ui.make_persistent_id("dict-pack"), "Dictionary to search");
-    look::picker(ui, id, vec2(width, CONTROL), &shown, t, |ui| {
-        if look::option(ui, chosen.is_none(), every, t) {
-            s.langs.clear();
-        }
-        for (id, label) in shelf.each() {
-            let on = chosen.is_some() && s.langs.first().is_some_and(|c| c == id);
-            if id == AI_PACK {
-                ai_row(ui, s, shelf.ai, t);
-            } else if look::option(ui, on, &label, t) {
-                s.langs = vec![id.to_owned()];
-            }
-        }
-    });
+    let mut items: Vec<(String, String)> = vec![(String::new(), every.to_owned())];
+    items.extend(
+        shelf
+            .each()
+            .into_iter()
+            .map(|(id, label)| (id.to_owned(), label)),
+    );
+    items.extend(shelf.ai.iter().map(|l| (ai_only(l), ai_pair(l))));
+    let current = s.langs.first().cloned().unwrap_or_default();
+    let spec = ComboSpec::new(&items, FIND_PACK, NO_PACK, width).least_height(CONTROL);
+    let box_id = ui.make_persistent_id(("dict-pack", "Dictionary to search"));
+    let cell = |ui: &mut Ui, pick: &String, name: &str| {
+        let t = Tokens::get(ui.ctx());
+        look::option(ui, current == *pick, name, &t)
+    };
+    let (picked, row) = shared::select_with(ui, box_id, shown, spec, &|_| true, cell);
+    let name = || WidgetInfo::labeled(WidgetType::ComboBox, true, "Dictionary to search");
+    row.widget_info(name);
+    let Some(id) = picked else {
+        return;
+    };
+    s.langs = match id.is_empty() {
+        true => Vec::new(),
+        false => vec![id],
+    };
 }
-
-/// The AI dictionary, a side list as Custom skills is: a click searches
-/// all it keeps; its list, opened on hover and found in by typing, one
-/// language alone, no pack beside it.
-fn ai_row(ui: &mut Ui, s: &mut DictionarySettings, ai: &[String], t: &Tokens) {
-    let picked = s.langs.first().cloned();
-    let is = |id: &str| picked.as_deref() == Some(id);
-    let on = is(AI_PACK) || picked.as_deref().and_then(ai_language).is_some();
-    let all = std::iter::once((AI_PACK.to_owned(), ALL_AI.to_owned()));
-    let items: Vec<(String, String)> = all
-        .chain(ai.iter().map(|l| (ai_only(l), ai_pair(l))))
-        .collect();
-    let row = |ui: &mut Ui| {
-        let size = vec2(ui.available_width(), look::OPTION_H);
-        let (_, r) = ui.allocate_exact_size(size, Sense::click());
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, AI_LABEL));
-        look::branch(ui, &r, on, AI_LABEL, t);
-        r
-    };
-    let cell = |ui: &mut Ui, id: &String, label: &str| look::option(ui, is(id), label, t);
-    let spec = Spec {
-        items: &items,
-        find: FIND_AI,
-        none: "No language matches",
-        width: AI_SIDE_W,
-        corners: CornerRadius::same((t.radius - 2.0) as u8),
-    };
-    let shown = side_list::show(ui, spec, row, cell);
-    let pick = match shown.row.clicked() {
-        true => Some(AI_PACK.to_owned()),
-        false => shown.picked,
-    };
-    if let Some(id) = pick {
-        s.langs = vec![id];
-        ui.close();
-    }
-}
-
-/// The AI side menu's width: room for its longest pair.
-const AI_SIDE_W: f32 = 220.0;
 
 pub fn languages_row(
     ui: &mut Ui,
@@ -144,21 +124,24 @@ fn language_box(
     (salt, name): (&str, &str),
     width: f32,
     (value, langs): (&mut Option<String>, &[&str]),
-    t: &Tokens,
+    _t: &Tokens,
 ) {
     let shown = value.as_deref().map_or("Automatic".to_owned(), language);
-    let id = (ui.make_persistent_id(salt), name);
-    look::picker(ui, id, vec2(width, CONTROL), &shown, t, |ui| {
-        if look::option(ui, value.is_none(), "Automatic", t) {
-            *value = None;
-        }
-        for l in langs {
-            let on = value.as_deref() == Some(*l);
-            if look::option(ui, on, &language(l), t) {
-                *value = Some((*l).to_owned());
-            }
-        }
-    });
+    let mut items: Vec<(Option<String>, String)> = vec![(None, "Automatic".to_owned())];
+    items.extend(langs.iter().map(|l| (Some((*l).to_owned()), language(l))));
+    let current = value.clone();
+    let no_match = "No language matches";
+    let spec = ComboSpec::new(&items, FIND_LANG, no_match, width).least_height(CONTROL);
+    let cell = |ui: &mut Ui, pick: &Option<String>, label: &str| {
+        let t = Tokens::get(ui.ctx());
+        look::option(ui, current == *pick, label, &t)
+    };
+    let box_id = ui.make_persistent_id((salt, name));
+    let (picked, row) = shared::select_with(ui, box_id, shown, spec, &|_| true, cell);
+    row.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
+    if let Some(id) = picked {
+        *value = id;
+    }
 }
 
 #[cfg(test)]

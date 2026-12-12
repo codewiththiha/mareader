@@ -64,6 +64,7 @@ fn main() -> Result<(), String> {
     let mut ai_key = None;
     let mut scripted = false;
     let mut presses: Vec<(bool, String)> = Vec::new();
+    let mut typed: Option<String> = None;
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
     let mut seed_recent_sessions = false;
@@ -318,6 +319,8 @@ fn main() -> Result<(), String> {
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => presses.push((false, v.replace('_', " "))),
+            // Typed into whatever holds the keys, after the presses: `type=bur`.
+            "type" => typed = Some(v.replace('_', " ")),
             // Frames to let each click settle: `click_wait=30`.
             "click_wait" => wait_per_click = v.parse().map_err(|_| "click_wait=frames")?,
             "seed_space_after_open" => seed_space_after_open = v == "true",
@@ -713,6 +716,10 @@ fn main() -> Result<(), String> {
             node.click();
             harness.run_steps(wait_per_click);
         }
+    }
+    if let Some(text) = &typed {
+        harness.event(egui::Event::Text(text.clone()));
+        harness.run_steps(wait_per_click.max(20));
     }
     harness.run_steps(wait_after_clicks);
     if scroll_after != 0.0 {

@@ -306,52 +306,46 @@ fn listed(h: &H, label: &str) -> bool {
     all.any(|n| n.accesskit_node().toggled().is_some())
 }
 
-/// Opens the dictionary picker and rests on its AI row.
-fn rest_on_ai(h: &mut H) {
-    h.get_by_label("Dictionary to search").click();
-    h.run();
-    h.get_by_label("AI dictionary").hover();
-    h.run();
-}
-
 #[test]
-fn the_ai_dictionary_lists_its_languages_beside_it_and_finds_them() {
+fn the_dictionary_picker_lists_every_dictionary_and_finds_them() {
     let dir = shelf();
     remember(dir.path());
     let mut h = reader(dir.path());
     let page = h.state_mut().set_option("dict_page", "quick");
     page.expect("a known option");
     h.run_steps(30);
-    rest_on_ai(&mut h);
-    let both = listed(&h, "All AI words") && listed(&h, "English → Russian");
-    assert!(both, "open beside the row");
+    h.get_by_label("Dictionary to search").click();
+    h.run();
+    assert!(
+        listed(&h, "Every dictionary"),
+        "the list opens under the box"
+    );
+    assert!(listed(&h, "AI dictionary"), "the AI dictionary is one row");
+    assert!(
+        listed(&h, "English → Russian"),
+        "its languages in the same list"
+    );
     h.event(egui::Event::Text("rus".into()));
     h.run();
     let english = listed(&h, "English → English");
     assert!(listed(&h, "English → Russian") && !english, "typing finds");
-    h.key_press(egui::Key::Escape);
-    h.run();
-    assert!(!listed(&h, "English → Russian"), "Escape folds the list");
-    assert!(listed(&h, "Every dictionary"), "the picker stays");
-    h.key_press(egui::Key::Escape);
-    h.run();
-    assert!(!listed(&h, "Every dictionary"), "then the picker goes");
-
-    // English, Burmese, Russian match: down past the end, back up one.
-    rest_on_ai(&mut h);
-    h.event(egui::Event::Text("english".into()));
-    h.run();
-    use egui::Key::{ArrowDown, ArrowUp, Enter};
-    for key in [ArrowDown, ArrowDown, ArrowDown, ArrowUp, Enter] {
-        h.key_press(key);
-        h.run();
-    }
+    h.key_press(egui::Key::Enter);
     h.run_steps(30);
     let langs = h.state().settings().dictionary.langs.clone();
-    assert_eq!(langs, [ai_only("my")], "Enter: the lit match");
-    assert!(found(&h, "အမြန်"), "the AI's own row");
-    let others = found(&h, "быстрый") || found(&h, "moving fast");
+    assert_eq!(langs, [ai_only("ru")], "Enter takes the lit match");
+    assert!(found(&h, "быстрый"), "the AI's own row answers");
+    let others = found(&h, "မြန်သော") || found(&h, "moving fast");
     assert!(!others, "no other language");
+}
+
+#[test]
+fn the_dictionary_pickers_ai_row_takes_every_language_it_keeps() {
+    let dir = shelf();
+    remember(dir.path());
+    let mut h = reader(dir.path());
+    let page = h.state_mut().set_option("dict_page", "quick");
+    page.expect("a known option");
+    h.run_steps(30);
     h.get_by_label("Dictionary to search").click();
     h.run();
     h.get_by_label("AI dictionary").click();

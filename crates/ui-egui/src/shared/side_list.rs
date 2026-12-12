@@ -9,7 +9,8 @@ use egui::{
 };
 
 use crate::icons::Icon;
-use crate::shared::choreo::{self, DriftSpec, IntroSpec};
+use crate::shared::choreo::{self, DriftSpec, Frame, IntroSpec};
+use crate::shared::popup_tuning::{self, Group};
 use crate::shared::{self, cascade};
 use crate::theme::Tokens;
 use crate::z_order::Tier;
@@ -181,18 +182,11 @@ fn run<T: Clone>(
     }
     let search = match spec.find.is_empty() {
         true => None,
-        false => match list_rect(ui.ctx(), list_id).filter(|_| !state.query.is_empty()) {
-            Some(list) => {
-                let (name, width) = (spec.find, list.width());
-                let (focus, query) = (!in_header.unwrap_or(false), &mut state.query);
-                Some(search_above(ui, (id, name, width), query, (list, focus)))
-            }
-            None => {
-                field_gone(ui, id, &[]);
-                ui.data_mut(|d| d.remove_temp::<f64>(id.with("field-opened")));
-                None
-            }
-        },
+        false => {
+            let (list, focus) = (list_rect(ui.ctx(), list_id), !in_header.unwrap_or(false));
+            let name = spec.find;
+            field(ui, (id, name), &mut state.query, (list, focus))
+        }
     };
     // The field floats over the row; only the top edge moves the list.
     let drop = match spec.find.is_empty() {
@@ -398,6 +392,96 @@ struct Search {
     enter: bool,
 }
 
+/// The field keeping `query`: up over the list, else leaving where it stood.
+///
+/// A field that stops being wanted is drawn until its exit is spent, so it
+/// never vanishes between two frames.
+fn field(
+    ui: &mut Ui,
+    (id, name): (Id, &str),
+    query: &mut String,
+    (list, focus): (Option<Rect>, bool),
+) -> Option<Search> {
+    let at = id.with("field-at");
+    let Some(list) = list.filter(|_| !query.is_empty()) else {
+        field_gone(ui, id, &[]);
+        return leave(ui, (id, name), query, at);
+    };
+    ui.data_mut(|d| {
+        d.remove_temp::<Leaving>(id.with("field-leaving"));
+        d.insert_temp(at, list);
+    });
+    let width = list.width();
+    Some(search_above(ui, (id, name, width), query, (list, focus)))
+}
+
+/// A field that lost its list; it goes the way it arrived.
+#[derive(Clone, Copy, Default)]
+struct Leaving {
+    /// When it began to leave.
+    at: f64,
+    /// The entrance seconds it had reached when it was let go.
+    from: f32,
+}
+
+/// Draws the field leaving, unwound from the pose its entrance had reached.
+fn leave(ui: &mut Ui, (id, name): (Id, &str), query: &mut String, at: Id) -> Option<Search> {
+    let ctx = ui.ctx().clone();
+    let key = id.with("field-leaving");
+    let now = ctx.input(|i| i.time);
+    let pass = ctx.cumulative_pass_nr();
+    let drawn = ctx
+        .data(|d| d.get_temp::<u64>(id.with("field-pass")))
+        .is_some_and(|last| last + 1 >= pass);
+    let held = match ctx.data(|d| d.get_temp::<Leaving>(key)) {
+        Some(held) => held,
+        None => {
+            if !drawn {
+                return None;
+            }
+            let sent = Leaving {
+                at: now,
+                from: reached(&ctx, id, now),
+            };
+            ctx.data_mut(|d| d.insert_temp(key, sent));
+            sent
+        }
+    };
+    let spec = (IntroSpec::SATELLITE, exit_of(&ctx));
+    let (frame, gone) = choreo::satellite_exit(&ctx, held.at, held.from, spec, false);
+    if gone {
+        ctx.data_mut(|d| {
+            d.remove_temp::<Leaving>(key);
+            d.remove_temp::<f64>(id.with("field-opened"));
+        });
+        return None;
+    }
+    let list = ctx.data(|d| d.get_temp::<Rect>(at))?;
+    let width = list.width();
+    let base = base_of(&ctx, list, width);
+    Some(draw_field(ui, (id, name, width), query, base, frame, false))
+}
+
+/// How the field leaves: a fade, or the entrance wound back, as tuned.
+fn exit_of(ctx: &Context) -> choreo::Exit {
+    popup_tuning::exit(ctx, Group::Other, Group::Other.exit())
+}
+
+/// The entrance seconds the field had reached, held to its span.
+fn reached(ctx: &Context, id: Id, now: f64) -> f32 {
+    let span = IntroSpec::SATELLITE.total_span(1);
+    let Some(opened) = ctx.data(|d| d.get_temp::<f64>(id.with("field-opened"))) else {
+        return span;
+    };
+    ((now - opened).max(0.0) as f32).min(span)
+}
+
+/// Where a field rests: over its list's top edge, never off the page.
+fn base_of(ctx: &Context, list: Rect, width: f32) -> Rect {
+    let top = (list.top() - FIELD_GAP - FIELD_H).max(ctx.content_rect().top());
+    Rect::from_min_size(pos2(list.left(), top), vec2(width, FIELD_H))
+}
+
 /// The field the list floats above: drawn before the list, so a key
 /// pressed here filters the items of the same frame.
 fn search_above(
@@ -411,8 +495,26 @@ fn search_above(
     let opened = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with("field-opened"), || now));
     let spec = (IntroSpec::SATELLITE, DriftSpec::STILL);
     let frame = choreo::satellite_frame(&ctx, opened, (0, FIELD_SEED), spec, false);
-    let top = (list.top() - FIELD_GAP - FIELD_H).max(ctx.content_rect().top());
-    let base = Rect::from_min_size(pos2(list.left(), top), vec2(width, FIELD_H));
+    draw_field(
+        ui,
+        (id, name, width),
+        query,
+        base_of(&ctx, list, width),
+        frame,
+        focus,
+    )
+}
+
+/// The field at `base`, posed by `frame`; `focus` lets it take the keys.
+fn draw_field(
+    ui: &mut Ui,
+    (id, name, width): (Id, &str, f32),
+    query: &mut String,
+    base: Rect,
+    frame: Frame,
+    focus: bool,
+) -> Search {
+    let ctx = ui.ctx().clone();
     let posed = choreo::pose_rect(base, frame);
     let area = crate::z_order::area(&ctx, Tier::Popover, id.with("field"))
         .fixed_pos(posed.min)
@@ -425,7 +527,7 @@ fn search_above(
     let fresh = last.is_none_or(|last| last + 1 < pass);
     let free = ctx.memory(|m| m.focused()).is_none();
     // Tab hands the keys on, so the field steps out of its way.
-    if ui.input(|i| i.key_pressed(Key::Tab)) {
+    if focus && ui.input(|i| i.key_pressed(Key::Tab)) {
         ctx.data_mut(|d| d.insert_temp(id.with("tabbed"), pass));
     }
     let tabbed = ctx
@@ -459,7 +561,7 @@ fn search_above(
         if focus && !field.has_focus() {
             field.request_focus();
         }
-        enter
+        enter && focus
     });
     crate::z_order::register_popup(&ctx, shown.response.layer_id);
     Search {

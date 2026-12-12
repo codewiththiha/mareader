@@ -73,6 +73,37 @@ pub(crate) fn reader(dir: &Path) -> H {
     h
 }
 
+/// A reader with motion on, so entrances and exits are visible frame to frame.
+fn moving_reader(dir: &Path) -> H {
+    let mut h = reader(dir);
+    let mut s = h.state().settings().clone();
+    s.motion.enabled = true;
+    let set = Sent::Engine(Command::SetSettings(Box::new(s)));
+    h.state_mut().queue(set);
+    h.run();
+    h
+}
+
+#[test]
+fn the_pickers_search_field_leaves_rather_than_vanishing() {
+    let dir = shelf();
+    let mut h = moving_reader(dir.path());
+    let page = h.state_mut().set_option("dict_page", "quick");
+    page.expect("a known option");
+    h.run_steps(30);
+    h.get_by_label("Dictionary to search").click();
+    h.run();
+    h.event(egui::Event::Text("bur".into()));
+    h.run();
+    let field = |h: &H| h.query_by_label("Find a dictionary").is_some();
+    assert!(field(&h), "typing brings the search field up");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    assert!(field(&h), "shut, the field is still drawn on its way out");
+    h.run_steps(30);
+    assert!(!field(&h), "and is gone once its exit is spent");
+}
+
 /// Settings › Dictionary › Full page: the reader opens the page.
 fn full_page(h: &mut H) {
     let mut s = h.state().settings().clone();

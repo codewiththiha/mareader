@@ -123,6 +123,19 @@ pub fn show_in_stack<R>(
     show_with(popup, Some(stack), Look::Still, Group::Other, None, body)
 }
 
+/// A stacked popup that arrives and leaves like any other, in `look`'s mode.
+///
+/// A select blooms and fades under its row; a submenu stays [`Look::Still`].
+pub fn show_in_stack_as<R>(
+    popup: Popup<'_>,
+    stack: Id,
+    look: Look,
+    group: Group,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<InnerResponse<R>> {
+    show_with(popup, Some(stack), look, group, None, body)
+}
+
 /// Every entry: `stack` decides who may cut whom short, `look` how it arrives.
 /// `anim_anchor` overrides only the opening pivot; the popup still rests at
 /// its own egui anchor.

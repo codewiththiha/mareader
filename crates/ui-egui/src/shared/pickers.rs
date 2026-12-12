@@ -2,16 +2,15 @@
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Id, Popup, PopupCloseBehavior, Rect, RectAlign,
-    Response, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo,
+    WidgetType, pos2, vec2,
 };
 
 use crate::icons::Icon;
-use crate::shared::engine;
 use crate::side_list::{self, Spec};
 use crate::theme::{self, Tokens};
 
-use super::{POPUP_SENSE, forms};
+use super::forms;
 
 /// Shared height of a custom picker option or branch row.
 pub const OPTION_H: f32 = 30.0;
@@ -24,6 +23,7 @@ pub struct ComboSpec<'a, T> {
     pub combo_width: f32,
     pub list_width: f32,
     pub max_height: Option<f32>,
+    pub least_height: f32,
 }
 
 impl<'a, T> ComboSpec<'a, T> {
@@ -35,7 +35,14 @@ impl<'a, T> ComboSpec<'a, T> {
             combo_width: width,
             list_width: width,
             max_height: None,
+            least_height: 0.0,
         }
+    }
+
+    /// The trigger is at least `height` tall, as a page's own rows are.
+    pub fn least_height(mut self, height: f32) -> Self {
+        self.least_height = height;
+        self
     }
 
     pub fn list_width(mut self, width: f32) -> Self {
@@ -71,7 +78,8 @@ pub fn select_with<T: Clone>(
         corners: CornerRadius::same(6),
     };
     let width = spec.combo_width;
-    let row = move |ui: &mut Ui| forms::select_button(ui, id, &shown, width, open);
+    let least = spec.least_height;
+    let row = move |ui: &mut Ui| forms::select_button(ui, id, &shown, (width, least), open);
     let out = side_list::show_below(ui, list, spec.max_height, row, enabled, cell);
     (out.picked, out.row)
 }
@@ -216,66 +224,4 @@ fn truncate_line(text: &str, font: FontId, ink: Color32, width: f32) -> LayoutJo
     let mut job = LayoutJob::simple_singleline(text.to_owned(), font, ink);
     job.wrap = TextWrapping::truncate_at_width(width.max(8.0));
     job
-}
-
-/// Framed dropdown trigger that stays open when clicking a child side-list.
-pub fn picker_box(
-    ui: &mut Ui,
-    (id, name): (Id, &str),
-    size: Vec2,
-    shown: &str,
-    t: &Tokens,
-    list: impl FnOnce(&mut Ui),
-) -> Response {
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let open = Popup::is_id_open(ui.ctx(), id);
-    let lit = engine::follow_bool(ui.ctx(), id.with("lit"), r.hovered() || open, 0.1);
-    let fill = t.surface.lerp_to_gamma(t.hover, lit);
-    let edge = Stroke::new(
-        1.0,
-        t.line.lerp_to_gamma(t.accent, if open { 0.7 } else { 0.0 }),
-    );
-    ui.painter()
-        .rect(rect, t.radius, fill, edge, StrokeKind::Inside);
-    let font = FontId::proportional(t.text);
-    let room = rect.width() - 12.0 - 26.0;
-    let galley = ui
-        .painter()
-        .layout_job(truncate_line(shown, font, t.ink, room));
-    let at = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
-    ui.painter().galley(at, galley, t.ink);
-    let chevron = if open {
-        Icon::ChevronUp
-    } else {
-        Icon::ChevronDown
-    };
-    let spot = Rect::from_center_size(
-        pos2(rect.right() - 16.0, rect.center().y),
-        Vec2::splat(14.0),
-    );
-    chevron.image(ui, 14.0).tint(t.muted).paint_at(ui, spot);
-    if r.hovered() {
-        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-    }
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
-    let width = rect.width().max(160.0);
-    let at = ui.input(|i| i.pointer.interact_pos());
-    let on = at.and_then(|p| ui.ctx().layer_id_at(p));
-    let close = match side_list::owns(ui.ctx(), on) {
-        true => PopupCloseBehavior::IgnoreClicks,
-        false => PopupCloseBehavior::CloseOnClick,
-    };
-    let popup = Popup::from_toggle_button_response(&r)
-        .id(id)
-        .sense(POPUP_SENSE)
-        .close_behavior(close)
-        .align(RectAlign::BOTTOM_START)
-        .gap(4.0)
-        .width(width);
-    super::popup::show(popup, |ui| {
-        ui.spacing_mut().item_spacing.y = 1.0;
-        ui.set_min_width(width - 12.0);
-        list(ui);
-    });
-    r
 }

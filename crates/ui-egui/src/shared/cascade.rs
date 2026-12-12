@@ -1,8 +1,12 @@
 //! Shared hover-grace, click-pin, Escape-fold, and edge-flip cascade popup.
 
-use egui::{Id, Key, LayerId, Modifiers, Popup, Rect, RectAlign, Response, Ui, pos2};
+use egui::{
+    Id, Key, LayerId, Modifiers, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Ui, pos2,
+};
 
 use super::popovers::POPUP_SENSE;
+use super::popup::{self, Look};
+use super::popup_tuning::Group;
 
 /// Hover grace in seconds before an unpinned cascade popup folds.
 pub const GRACE: f64 = 0.24;
@@ -73,7 +77,7 @@ pub fn show<R>(
     );
     // Siblings in one menu replace each other at once; the menu itself stays.
     let stack = ui.layer_id().id.with("submenu-stack");
-    let shown = super::popup::show_in_stack(popup, stack, |ui| {
+    let shown = popup::show_in_stack_as(popup, stack, look_for(place), Group::Other, |ui| {
         crate::z_order::register_popup(ui.ctx(), ui.layer_id());
         let out = body(ui);
         (ui.layer_id(), out)
@@ -107,6 +111,14 @@ pub fn show<R>(
         reset,
         layer: shown.as_ref().map(|s| s.inner.0),
         inner: shown.map(|s| s.inner.1),
+    }
+}
+
+/// A select blooms and fades under its row; a hover submenu has no motion.
+fn look_for(place: Place) -> Look {
+    match place {
+        Place::Below => Look::Bloom,
+        Place::Beside => Look::Still,
     }
 }
 
@@ -188,6 +200,7 @@ pub fn popup_beside<'a>(
             .id(popup_id)
             .open(open)
             .sense(POPUP_SENSE)
+            .close_behavior(PopupCloseBehavior::IgnoreClicks)
             .align(RectAlign::BOTTOM_START)
             .gap(GAP + drop)
             .width(width);
