@@ -200,8 +200,9 @@ slice 5.
   Chinese (Japanese when only it is downloaded); Latin is read as English.
 - **Marks.** A mark drawn over a letter, as Russian packs write the stress,
   is no part of the word asked: "вода" finds "вода́" and shows it as
-  found, not as a near miss. A table built before this rule (layout 1)
-  is dropped, and its pack offered for download again.
+  found, not as a near miss. A table an older build wrote (layout 1) is
+  rewritten where it lies when the app next starts — its rows re-folded
+  and the table restamped — so nothing is downloaded a second time.
 - **Routes.** One pack either way round, else two packs meeting at
   English, so Burmese reaches French; such answers say "via" the English
   word. A card takes exact entries, then prefixes, then near misses (two
