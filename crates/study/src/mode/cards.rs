@@ -120,6 +120,8 @@ pub type CardJob = dyn Pending<Vec<Option<Written>>>;
 pub enum Practice {
     /// Writes a plain back for every word at once.
     Ready,
+    /// Writes the meaning and nothing else, as a bare dictionary entry does.
+    Bare,
     /// Never answers, so the deck keeps waiting.
     Silent,
     /// Fails as an unreachable server does.
@@ -132,11 +134,21 @@ impl Practice {
     pub fn parse(name: &str) -> Option<Self> {
         match name.trim() {
             "ready" => Some(Self::Ready),
+            "bare" => Some(Self::Bare),
             "silent" => Some(Self::Silent),
             "failing" => Some(Self::Failing),
             "keyless" => Some(Self::Keyless),
             _ => None,
         }
+    }
+}
+
+/// The back [`Practice::Bare`] writes: the meaning, and no kin or example.
+fn bare_back(wanted: &Wanted) -> Written {
+    Written {
+        synonyms: Vec::new(),
+        usage: String::new(),
+        ..practice_back(wanted)
     }
 }
 
@@ -166,8 +178,10 @@ impl CardWriter for Practice {
 
     fn write(&self, words: Vec<Wanted>) -> Box<CardJob> {
         let backs: Vec<_> = words.iter().map(|w| Some(practice_back(w))).collect();
+        let bare: Vec<_> = words.iter().map(|w| Some(bare_back(w))).collect();
         let answer = match self {
             Self::Ready => Some(Ok(backs)),
+            Self::Bare => Some(Ok(bare)),
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
@@ -213,6 +227,12 @@ mod tests {
         let failed = Practice::Failing.write(Vec::new()).take();
         assert!(matches!(failed, Some(Err(f)) if f.why == Why::Offline));
         assert_eq!(Practice::parse("silent"), Some(Practice::Silent));
+        let bare = Practice::Bare.write(vec![wanted("brisk")]).take();
+        let bare = bare.and_then(Result::ok).unwrap_or_default();
+        let bare = bare.first().cloned().flatten().unwrap_or_default();
+        assert!(bare.synonyms.is_empty() && bare.usage.is_empty(), "bare");
+        assert!(!bare.meaning.is_empty(), "but it does say what it means");
+        assert_eq!(Practice::parse("bare"), Some(Practice::Bare));
         assert_eq!(Practice::parse("slow"), None);
         assert_ne!(Practice::Ready.id(), Practice::Failing.id());
     }

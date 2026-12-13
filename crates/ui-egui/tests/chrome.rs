@@ -146,6 +146,22 @@ fn the_title_centres_truncates_and_hides_for_want_of_room() {
     let (l, r) = title_box(&wide, title).unwrap_or_else(|| panic!("no title shown"));
     let centre = (l + r) / 2.0;
     assert!((centre - SIZE.x / 2.0).abs() < 2.0, "{l}..{r} off centre");
+    // A docked outline narrows the bar, and the title follows it.
+    let docked = with(
+        &[
+            ("pdf", "sample:3"),
+            ("pinned", "true"),
+            ("sidebar", "outline"),
+        ],
+        SIZE,
+    );
+    let left = docked.state().pane_rects().first().map(|(_, r)| r.left());
+    let (l, r) = title_box(&docked, title).unwrap_or_else(|| panic!("no title shown"));
+    let mid = (left.unwrap_or(0.0) + SIZE.x) / 2.0;
+    assert!(
+        (l + r) / 2.0 > SIZE.x / 2.0 && ((l + r) / 2.0 - mid).abs() < 8.0,
+        "{l}..{r} off the narrow bar at {mid}"
+    );
     let pinned = [("pdf", "sample:3"), ("pinned", "true")];
     let narrow = with(&pinned, egui::vec2(440.0, 600.0));
     let at = title_box(&narrow, title);

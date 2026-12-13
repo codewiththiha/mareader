@@ -64,7 +64,7 @@ impl Judge for Practice {
             Verdict::Wrong => format!("That doesn’t fit “{word}” in this sentence."),
         };
         let judged = match self {
-            Self::Ready => Some(Ok(Judged { verdict, feedback })),
+            Self::Ready | Self::Bare => Some(Ok(Judged { verdict, feedback })),
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),

@@ -30,6 +30,8 @@ const FADE: f32 = 18.0;
 const SPEAK: f32 = 24.0;
 const SOUND_GAP: f32 = 10.0;
 const SPEAK_GAP: f32 = 8.0;
+/// The example's name, over the sentence it was read in.
+const EXAMPLE: &str = "Example";
 
 /// A back too long for its card: the text to clip to `window`, the soft
 /// edges over it, and how far it scrolls.
@@ -74,7 +76,8 @@ pub fn need(painter: &Painter, t: &Tokens, faces: &Faces, width: f32) -> f32 {
     let (inset, side) = margins(width);
     let (size, notes, gap) = EASY;
     let back = parts(painter, t, faces, (width - 2.0 * side, size, notes));
-    let total = back.hero.height + gap + back.notes.height;
+    let air = if back.notes.height > 0.0 { gap } else { 0.0 };
+    let total = back.hero.height + air + back.notes.height;
     total + band_room(t, faces, width) + inset
 }
 
@@ -120,8 +123,18 @@ fn meaning(painter: &Painter, t: &Tokens, text: &str, width: f32, size: f32) -> 
     }
 }
 
+/// Whether the back has a column under its meaning: kin, or a sentence.
+///
+/// A back of one field is only its meaning, so no rule is drawn for it.
+fn noted(faces: &Faces) -> bool {
+    !faces.synonyms.is_empty() || !faces.usage.is_empty()
+}
+
 /// The rule, the word's kind and its kin, and the sentence it was read in.
 fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
+    if !noted(faces) {
+        return Piece::default();
+    }
     let mut out = Vec::new();
     let mut y = 0.0;
     out.push(Shape::rect_filled(
@@ -149,7 +162,7 @@ fn notes_col(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f3
     }
 }
 
-/// Small pills for the word's kin, wrapped to `width`.
+/// The word's kin, named above their pills and wrapped to `width`.
 fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -> Piece {
     let size = (t.text_small + notes).max(10.0);
     let font = theme::medium(size);
@@ -162,7 +175,20 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
         false => (t.card, Some(Stroke::new(1.0, t.line))),
     };
     let mut out = Vec::new();
-    let (mut x, mut y, mut high) = (0.0, 0.0, 0.0);
+    // Named, so a row of loose words is not read as the meaning.
+    let kin = match faces.synonyms.split(", ").count() {
+        1 => "Synonym",
+        _ => "Synonyms",
+    };
+    let named = laid(
+        painter,
+        kin,
+        (theme::medium(size * 0.92), t.muted, false),
+        width,
+    );
+    let mut y = named.rect.height() + 6.0;
+    out.push(Shape::galley(Pos2::ZERO, named, t.muted));
+    let (mut x, mut high) = (0.0, 0.0);
     for (text, color) in all {
         if text.is_empty() {
             continue;
@@ -196,19 +222,29 @@ fn chips(painter: &Painter, t: &Tokens, faces: &Faces, width: f32, notes: f32) -
     }
 }
 
-/// The sentence the word was read in, as a soft quote.
+/// The sentence the word was read in, named above as a soft quote.
 fn quote(painter: &Painter, t: &Tokens, usage: &str, (width, notes): (f32, f32)) -> Piece {
     if usage.is_empty() {
         return Piece::default();
     }
     let size = (t.text_small + notes).max(10.0);
+    let named = laid(
+        painter,
+        EXAMPLE,
+        (theme::medium(size * 0.92), t.muted, false),
+        width,
+    );
+    let y = named.rect.height() + 5.0;
     let font = FontId::proportional(size);
     let galley = laid(painter, usage, (font, t.muted, true), width);
     let height = galley.rect.height();
     Piece {
-        shapes: vec![Shape::galley(Pos2::ZERO, galley, t.muted)],
+        shapes: vec![
+            Shape::galley(Pos2::ZERO, named, t.muted),
+            Shape::galley(pos2(0.0, y), galley, t.muted),
+        ],
         width,
-        height,
+        height: y + height,
     }
 }
 
@@ -306,24 +342,25 @@ impl Cards {
         let mut chosen = None;
         for &(size, notes, gap) in &STEPS {
             let back = parts(&self.painter, t, faces, (width, size, notes));
-            let total = back.hero.height + gap + back.notes.height;
-            chosen = Some((back, gap, total));
+            let air = if back.notes.height > 0.0 { gap } else { 0.0 };
+            let total = back.hero.height + air + back.notes.height;
+            chosen = Some((back, air, total));
             if total <= area.height() {
                 break;
             }
         }
         self.pills(faces, out, true);
-        let (back, gap, total) = chosen?;
+        let (back, air, total) = chosen?;
         let over = total - area.height();
         let (hero_y, notes_y) = match over > 0.0 {
             true => {
                 let top = area.top() - scroll.clamp(0.0, over);
-                (top, top + back.hero.height + gap)
+                (top, top + back.hero.height + air)
             }
             // The meaning centres in the air the notes leave at the foot.
             false => {
                 let notes_y = area.bottom() - back.notes.height;
-                let zone = (notes_y - gap - area.top()).max(back.hero.height);
+                let zone = (notes_y - air - area.top()).max(back.hero.height);
                 (area.top() + (zone - back.hero.height) / 2.0, notes_y)
             }
         };
@@ -464,7 +501,7 @@ fn centred(top: Pos2, galley: Arc<Galley>, color: Color32) -> Shape {
 mod tests {
     use egui::{LayerId, RawInput, Rect, vec2};
 
-    use super::{Cards, Faces, need};
+    use super::{Cards, Faces, need, noted};
     use crate::theme::{self, Tokens};
 
     fn cards(width: f32) -> Cards {
@@ -513,6 +550,29 @@ mod tests {
         let mut quiet = Vec::new();
         cards.front(&Faces::default(), &mut quiet);
         assert!(cards.say.take().is_none(), "nothing to say");
+    }
+
+    #[test]
+    fn a_back_of_one_field_draws_no_rule() {
+        let cards = cards(440.0);
+        let t = Tokens::get(cards.painter.ctx());
+        let bare = Faces {
+            meaning: "very thin".into(),
+            ..Faces::default()
+        };
+        let full = Faces {
+            meaning: "very thin".into(),
+            synonyms: "lean, spare".into(),
+            usage: "A gaunt face.".into(),
+            ..Faces::default()
+        };
+        assert!(!noted(&bare), "the meaning alone keeps no notes column");
+        assert!(noted(&full), "kin and an example are notes");
+        let (small, tall) = (
+            need(&cards.painter, &t, &bare, 440.0),
+            need(&cards.painter, &t, &full, 440.0),
+        );
+        assert!(tall > small, "full {tall} bare {small}");
     }
 
     #[test]

@@ -11,7 +11,8 @@ use crate::{AiSettings, language_name};
 pub struct StudyModeSettings {
     /// The mode the menu turns on; whether it is on is each pane's own.
     pub mode: Mode,
-    /// The page menu asks which mode each time instead of turning `mode` on.
+    /// The page menu asks which mode each time instead of turning `mode` on;
+    /// a fresh reader is asked, so a switch press never guesses.
     pub ask_mode: bool,
     /// Words (the default) or pages; the old characters mode reads as words.
     pub unit: Unit,
@@ -61,7 +62,7 @@ impl Default for StudyModeSettings {
     fn default() -> Self {
         Self {
             mode: Mode::Proactive,
-            ask_mode: false,
+            ask_mode: true,
             unit: Unit::Words,
             pages: Self::PAGES,
             ahead: Self::AHEAD,
@@ -152,7 +153,7 @@ mod tests {
     fn old_settings_without_study_mode_read_as_defaults() {
         let s: StudyModeSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, StudyModeSettings::default());
-        assert!(!s.ask_mode, "the menu turns the mode on unless asked");
+        assert!(s.ask_mode, "the menu asks before it turns a mode on");
         let old = r#"{"unit":"chars","chars":900}"#;
         let s: StudyModeSettings = serde_json::from_str(old).unwrap();
         assert_eq!(s.unit, Unit::Words, "characters mode reads as words");

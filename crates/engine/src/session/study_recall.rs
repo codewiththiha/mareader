@@ -43,16 +43,28 @@ impl Session {
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
+        let writer = self.study_mode.writer();
         let Some(recalling) = self.study_mode.recalling_mut(pane) else {
             return Ok(false);
         };
         let moved = match ask {
-            Ask::Answer(text) => recalling.send(&text, judge),
+            // The judge is sent first, so its verdict never queues for a card.
+            Ask::Answer(text) => {
+                let sent = recalling.send(&text, judge);
+                if sent {
+                    recalling.want_back(writer.as_ref());
+                }
+                sent
+            }
             Ask::Again => recalling.recall.again(),
             Ask::Reveal => {
                 let was = recalling.recall.phase;
                 recalling.recall.reveal();
-                recalling.recall.phase != was
+                let moved = recalling.recall.phase != was;
+                if moved {
+                    recalling.want_back(writer.as_ref());
+                }
+                moved
             }
             Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } => false,
         };

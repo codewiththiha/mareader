@@ -113,7 +113,8 @@ The AI counts once its writer is wired, so `mareader-cli`, which has none,
 uses a dictionary pack. With neither, a deck fails and says what it needs; no
 card is made without a meaning.
 
-*Ask every time* (Settings › Study › Mode) keeps the page menu's Study switch
+*Ask every time* (Settings › Study › Mode, the third button in the mode row
+and the default a fresh reader gets) keeps the page menu's Study switch
 from turning its mode on: two floating buttons ask Proactive or Reactive
 instead (`ui-egui/src/study_mode/choosing.rs`). They drift like the satellite
 blocks over the theme's own paper (`shared::wash`), the ground the deck's cards

@@ -33,14 +33,13 @@ pub fn tab(
     let level = level(s.study.cefr.level);
     section_help(ui, "Mode", &[("", &level)]);
     group(ui, |ui| {
-        let hint = "The one the page menu's Study switch turns on";
+        let hint = "What the page menu's Study switch does";
         let m = &mut s.study.mode;
         row(ui, "Mode", hint, |ui| {
-            choices(ui, &mut m.mode, &Mode::ALL, Mode::label);
+            let mut turn = Turn::of(m.mode, m.ask_mode);
+            choices(ui, &mut turn, Turn::ALL, Turn::label);
+            turn.pick(m);
         });
-        divider(ui);
-        let hint = "The page menu asks which, instead of turning the one above on";
-        switch_row(ui, ASK_EVERY_TIME, hint, &mut m.ask_mode);
     });
     batches(ui, &mut s.study.mode);
     proactive(ui, &mut s.study.mode, ai && dict);
@@ -53,6 +52,45 @@ pub fn tab(
     #[cfg(not(target_arch = "wasm32"))]
     model(ui, &mut s.ai, board, out);
     space(ui, out);
+}
+
+/// What the Study switch does: one mode, or a question each time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Turn {
+    Proactive,
+    Reactive,
+    Ask,
+}
+
+impl Turn {
+    /// The three, left to right; asking is not a mode of its own.
+    const ALL: &'static [Self] = &[Self::Proactive, Self::Reactive, Self::Ask];
+
+    fn of(mode: Mode, ask: bool) -> Self {
+        match (ask, mode) {
+            (true, _) => Self::Ask,
+            (false, Mode::Reactive) => Self::Reactive,
+            (false, Mode::Proactive) => Self::Proactive,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Proactive => Mode::Proactive.label(),
+            Self::Reactive => Mode::Reactive.label(),
+            Self::Ask => ASK_EVERY_TIME,
+        }
+    }
+
+    /// Writes the choice back: asking keeps the mode it would turn on.
+    fn pick(self, m: &mut StudyModeSettings) {
+        m.ask_mode = self == Self::Ask;
+        match self {
+            Self::Proactive => m.mode = Mode::Proactive,
+            Self::Reactive => m.mode = Mode::Reactive,
+            Self::Ask => {}
+        }
+    }
 }
 
 /// Under the mode: the level is Vocabulary's, shared rather than set here.

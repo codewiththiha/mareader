@@ -105,6 +105,10 @@ pub struct Recalling {
     pub(crate) looked_up: bool,
     /// The back being written, and who was asked, whose cache it goes in.
     back_job: Option<(String, Box<CardJob>)>,
+    /// The cache missed: the back is asked for the moment the recall needs it,
+    /// not at the open, so a recall that never answers costs no request and
+    /// the judge the reader waits on never queues behind a card's write.
+    back_owed: bool,
     judging: Option<Box<JudgeJob>>,
     /// When the dismissal began and how long it may take, if closing.
     closing: Option<(f64, f64)>,
@@ -128,19 +132,36 @@ impl Recalling {
             asks: (None, None),
             looked_up: false,
             back_job: None,
+            back_owed: false,
             judging: None,
             closing: None,
             pending: None,
         };
         if let Some(writer) = writer {
-            let wanted = recalling.word.wanted();
             let id = writer.cards.id();
-            recalling.back = writer.backs.get(&id, &wanted);
-            if recalling.back.is_none() {
-                recalling.back_job = Some((id, writer.cards.write(vec![wanted])));
-            }
+            recalling.back = writer.backs.get(&id, &recalling.word.wanted());
+            recalling.back_owed = recalling.back.is_none();
         }
         recalling
+    }
+
+    /// Asks for the back now: the recall shows it, or keeps it for memorized.
+    ///
+    /// A back already in the cache is taken from it and nothing is asked.
+    pub(crate) fn want_back(&mut self, writer: Option<&Writer>) {
+        if !self.back_owed || self.back_job.is_some() {
+            return;
+        }
+        self.back_owed = false;
+        let Some(writer) = writer else {
+            return;
+        };
+        let id = writer.cards.id();
+        let wanted = self.word.wanted();
+        match writer.backs.get(&id, &wanted) {
+            Some(back) => self.back = Some(back),
+            None => self.back_job = Some((id, writer.cards.write(vec![wanted]))),
+        }
     }
 
     /// Sends `answer` to `judge`; false when there is nothing to send.
@@ -216,7 +237,7 @@ impl Recalling {
     /// Whether the dictionary is the one source left to ask: the tagger
     /// and the back are in and named no class, and it was not yet asked.
     pub(crate) fn wants_dictionary(&self) -> bool {
-        let others_done = self.asks.0.is_none() && !self.writing_back();
+        let others_done = self.asks.0.is_none() && !self.writing_back() && !self.back_owed;
         others_done && self.class().is_none() && !self.looked_up
     }
 
@@ -369,10 +390,18 @@ mod tests {
         let ready = writer(Practice::Ready);
         let judge: Arc<dyn Judge> = Arc::new(Practice::Ready);
         let mut r = Recalling::new(PaneId(1), word(), Some(ready.clone()), String::new());
+        assert!(
+            !r.writing_back() && !r.busy(),
+            "an open recall asks for nothing yet"
+        );
+        assert!(r.send("slow", Some(Arc::clone(&judge))));
+        r.want_back(Some(&ready));
+        assert!(
+            r.writing_back(),
+            "the answer asks for the card, after the judge"
+        );
         assert!(r.step(true, Some(&ready)).0, "the back comes in");
         assert_eq!(ready.backs.count(), 1, "and is kept");
-        assert!(r.send("slow", Some(Arc::clone(&judge))));
-        assert_eq!(r.step(true, Some(&ready)), (true, None));
         assert_eq!(r.recall.verdict, Some(Verdict::Wrong));
         assert_eq!(r.answers.len(), 1);
         assert_eq!(r.answers[0].text, "slow");
@@ -399,11 +428,14 @@ mod tests {
     #[test]
     fn the_dictionary_is_asked_only_when_tagger_and_back_name_no_class() {
         let ready = writer(Practice::Ready);
+        let judge: Arc<dyn Judge> = Arc::new(Practice::Ready);
         let mut r = Recalling::new(PaneId(1), word(), Some(ready.clone()), String::new());
         r.asks.0 = Some(TagTicket(1));
         assert!(!r.wants_dictionary(), "the tagger is still out");
         r.asks.0 = None;
-        assert!(!r.wants_dictionary(), "the back is still being written");
+        assert!(!r.wants_dictionary(), "the back is still owed");
+        assert!(r.send("a quick walk", Some(judge)));
+        r.want_back(Some(&ready));
         r.step(true, Some(&ready));
         assert!(r.wants_dictionary(), "neither named a class");
         r.looked_up = true;

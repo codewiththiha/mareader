@@ -95,8 +95,9 @@ The owner ran these on a Mac on 2026-10-17; all passed.
 
 On a Mac, Explain can use the on-device model through `FMBridge`, a small
 Swift program from [fm-bridge](https://github.com/codewiththiha/fm-bridge).
-Only macOS 26 with Xcode 26 can build it, so it is not part of
-`cargo build`:
+It needs a macOS SDK that carries FoundationModels, which macOS 26 and later
+ship: the Command Line Tools are enough, Xcode is not needed. It is not part
+of `cargo build`:
 
 ```sh
 SIGN_IDENTITY="Developer ID Application: …" tools/fm-helper.sh
@@ -115,6 +116,19 @@ cd apps/mareader && cargo packager --release
   `FM_BRIDGE_BIN=/path/to/FMBridge`, else the helper the script wrote in
   `apps/mareader/helper/`, so `cargo run` can use it without packaging.
   When none is found, Settings › AI says so under Apple Intelligence.
+- **A hosted Mac.** CI cleans untracked files from its checkout, so the
+  helper built there is gone by the next job. Put a copy where every build
+  finds it instead, on `PATH`:
+
+  ```sh
+  SIGN_IDENTITY=- tools/fm-helper.sh
+  install -m 755 apps/mareader/helper/FMBridge /opt/homebrew/bin/FMBridge
+  ```
+
+  Debug builds discover it there, whatever directory they are built in.
+  `/opt/homebrew/bin/FMBridge --probe` prints the model's state as JSON
+  (`ready` with its `supportedLanguages` and `contextSize`, or the reason
+  it is unavailable), which is the same check Settings › AI makes.
 - **Other platforms.** The helper is never built or shipped; the AI tab
   hides Apple Intelligence and offers the servers instead.
 

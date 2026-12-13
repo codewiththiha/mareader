@@ -292,7 +292,8 @@ impl TitleBar {
                 let builder = UiBuilder::new()
                     .max_rect(row)
                     .layout(Layout::left_to_right(Align::Center));
-                ui.scope_builder(builder, |ui| self.contents(ui, bar, live, out));
+                let mid = band.center().x;
+                ui.scope_builder(builder, |ui| self.contents(ui, bar, live, mid, out));
             });
     }
 
@@ -301,6 +302,7 @@ impl TitleBar {
         ui: &mut egui::Ui,
         bar: &BarContext<'_>,
         live: bool,
+        mid: f32,
         out: &mut Commands,
     ) {
         // Window furniture animates before a click can move or close it.
@@ -319,10 +321,10 @@ impl TitleBar {
         let mut field = Commands::new();
         match &bar.page {
             BarPage::Library(library) => {
-                search_field(ui, library, (lead_end, trail_start), &mut field)
+                search_field(ui, library, (lead_end, trail_start), mid, &mut field)
             }
             BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space => {
-                title(ui, bar.title, lead_end, trail_start)
+                title(ui, bar.title, lead_end, trail_start, mid)
             }
         }
         for c in lead.into_iter().chain(trail).chain(field).filter(|_| live) {
@@ -531,11 +533,12 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     }
 }
 
-/// Centred on the window like a title, narrowed to the gap.
+/// Centred in its bar like a title, narrowed to the gap.
 fn search_field(
     ui: &mut egui::Ui,
     library: &LibraryBar<'_>,
     (lead_end, trail_start): (f32, f32),
+    mid: f32,
     out: &mut Commands,
 ) {
     const PAD: f32 = 12.0;
@@ -549,7 +552,7 @@ fn search_field(
     let w = gap
         .min(SEARCH_W)
         .min(if room >= SEARCH_MIN { room } else { gap });
-    let centred = ui.ctx().content_rect().center().x - w / 2.0;
+    let centred = mid - w / 2.0;
     let lo = lead_end + PAD;
     let hi = (trail_start - seat - w).max(lo);
     let x = centred.min(hi).max(lo);
@@ -584,8 +587,9 @@ fn add_button(
     add::menu(&resp, id, here, &t, out);
 }
 
-/// Centred on the window when it fits, else in the gap, truncated.
-fn title(ui: &egui::Ui, text: &str, lead_end: f32, trail_start: f32) {
+/// Centred on the bar it sits in, which starts after the rail, else in the
+/// gap, truncated.
+fn title(ui: &egui::Ui, text: &str, lead_end: f32, trail_start: f32, mid: f32) {
     const PAD: f32 = 12.0;
     let gap = (trail_start - lead_end - 2.0 * PAD).max(0.0);
     if gap < 48.0 || text.is_empty() {
@@ -597,7 +601,7 @@ fn title(ui: &egui::Ui, text: &str, lead_end: f32, trail_start: f32) {
     let galley = ui.painter().layout_job(job);
     let rect = ui.max_rect();
     let w = galley.size().x;
-    let centred = ui.ctx().content_rect().center().x - w / 2.0;
+    let centred = mid - w / 2.0;
     let x = centred.clamp(lead_end + PAD, (trail_start - PAD - w).max(lead_end + PAD));
     let y = rect.center().y - galley.size().y / 2.0;
     let size = galley.size();

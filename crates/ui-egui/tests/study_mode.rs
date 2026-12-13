@@ -86,7 +86,11 @@ fn studying() -> Result<(H, PaneId, Shelves), Box<dyn std::error::Error>> {
 fn studying_with(limit: bool) -> Result<(H, PaneId, Shelves), Box<dyn std::error::Error>> {
     let (words, packs) = shelves();
     let mut h = levels_reader(words.path(), Some(packs.path()));
-    h.dial(|s| s.study.mode.limit = limit);
+    // This suite drives the one mode; the question is another suite's.
+    h.dial(|s| {
+        s.study.mode.limit = limit;
+        s.study.mode.ask_mode = false;
+    });
     h.run();
     let pane = h.state().active_pane();
     page_menu(&mut h)?;
@@ -129,7 +133,10 @@ fn the_page_menu_turns_study_mode_on_and_keeps_the_pages_as_written() -> Out {
 fn without_cards_to_write_the_menu_says_what_is_missing() -> Out {
     let (words, _) = shelves();
     let mut h = levels_reader(words.path(), None);
-    h.dial(|s| s.ai.presets.clear());
+    h.dial(|s| {
+        s.ai.presets.clear();
+        s.study.mode.ask_mode = false;
+    });
     h.run();
     page_menu(&mut h)?;
     // Why it is off shows on the switch, not under it.

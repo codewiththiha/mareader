@@ -7,10 +7,11 @@
 - **The page menu** opens with a Study section: the switch, Proactive or
   Reactive, and the pages per batch. When a need is missing the switch is
   off, the reason shows and a row opens the settings tab that fixes it.
-  With *Ask every time* on (Settings › Study › Mode) the switch opens the
-  mode's card instead (`choosing.rs`): Proactive or Reactive, and under Ask
-  a second card asks who writes; a writer that is not set up is a link to
-  its tab in its button's place.
+  *Ask every time* is the default (Settings › Study › Mode, one row of
+  three beside Proactive and Reactive): the switch opens the mode's card
+  instead (`choosing.rs`): Proactive or Reactive, and under Ask a second
+  card asks who writes; a writer that is not set up is a link to its tab
+  in its button's place.
   *Study settings…* opens Settings › Study mode, and goes with the tab
   when neither an AI nor a dictionary is set up. While a pane studies the
   AI tasks below it are disabled. Turning study on, or changing its mode,
@@ -33,11 +34,13 @@
   speaker beside it that says the word (and stops it) without turning the
   card; nothing from the book's sentence, which would give it away. Its
   back is a column, not one centred block: the meaning sets from the left,
-  a short rule divides it from an AI card's synonyms as one small pill, and
-  the sentence the word was read in closes it as plain italic text, with no
-  panel or rule of its own. The word's class sits in the top corner beside
-  the band. A short back centres its meaning over notes pinned to the foot;
-  a long one shrinks by steps first, then scrolls.
+  and under it a short rule opens a notes column, drawn only when a field
+  follows it, so a back that is one meaning keeps no rule. The column names
+  its parts: *Synonyms* over the kin as one small pill, then *Example* over
+  the sentence the word was read in as plain italic text, with no panel of
+  its own. The word's class sits in the top corner beside the band. A short
+  back centres its meaning over the notes at the foot; a long one shrinks by
+  steps first, then scrolls.
   *Click to turn, drag to move on* shows on hover until the reader first
   turns, swipes or steps a card, and never again (a flag kept with the
   window's memory).
@@ -133,6 +136,12 @@
   answer and the recall's word is off screen, a line says *Checking your
   answer · “brisk”* (*Waiting for the model* while queued). View goes back
   to the word; Cancel asks to turn study mode off, as a deck's does.
+  Its verdict and the card's back are two different prompts: the judge
+  reads the answer for a verdict and a line of feedback, the writer fills
+  the card's meaning, synonyms and example. The recall asks for the back
+  when it answers, after the judge is sent, so on a model with one slot
+  the verdict never queues behind a card, and a recall that is closed
+  without an answer asks for nothing.
 - **In sight** (`crate::sight`): one rule says whether a visual is on
   screen, a rect touching its pane's room; the read-aloud player asks it
   too, of its pane above the page bar's band (`sight::reading_room`). A
@@ -186,9 +195,9 @@
   recall again. A memorized word is not shaded at all, in every book, until
   it is un-memorized.
 - **Settings › Study mode** (`settings_window/study.rs`): listed only when
-  an AI model or a dictionary pack could write cards. The mode (with *Ask
-  every time* under it) and a note naming the Vocabulary level it uses (set
-  only in Vocabulary); Batches
+  an AI model or a dictionary pack could write cards. The mode as one row
+  of three, Proactive, Reactive and *Ask every time*, and a note naming the
+  Vocabulary level it uses (set only in Vocabulary); Batches
   (size by words or pages, pages per batch, words per deck up to 50);
   Proactive (prepare ahead, time limit and seconds per card, the lock,
   shading, and *Cards from*, Ask included, only when both could write);
@@ -203,10 +212,11 @@
   `study_deck=reveal` (each pane's card turned), `study_deck=drag:-140`
   (held mid-swipe) or `study_deck=scroll:80` (a long back scrolled),
   `study_notation=ipa|easy|raw` (how the cards write their sound),
-  `study_cards=ready|ai|silent|failing|keyless` (a scripted AI that
+  `study_cards=ready|bare|ai|silent|failing|keyless` (a scripted AI that
   writes every back, for `ai` from a long JSON answer read as a model's
-  would be, and judges "right" correct and "close" close, never answers,
-  fails, or fails for want of an API key) and `recall=word` or `recall=word:answer`, a recall on
+  would be, `bare` writes the meaning and no kin or example, and judges
+  "right" correct and "close" close, never answers, fails, or fails for want
+  of an API key) and `recall=word` or `recall=word:answer`, a recall on
   the first `word` of the page read. The shot applies them once the book and
   its word levels are in, then waits for the deck or the recall.
 
