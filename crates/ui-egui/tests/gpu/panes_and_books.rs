@@ -335,7 +335,7 @@ fn the_library_page_draws_under_a_glass_bar() -> Out {
 
 #[test]
 fn preset_pills_are_filled_with_their_own_theme_colour() -> Out {
-    let mut h = reader(&[("open", "appearance")]);
+    let mut h = reader(&[("open", "appearance"), ("appearance_menu", "classic")]);
     h.run_steps(6);
     let image = h.render()?;
     let ppp = image.width() as f32 / SIZE.x;

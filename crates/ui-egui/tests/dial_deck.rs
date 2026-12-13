@@ -27,37 +27,37 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
 }
 
 #[test]
-fn classic_remains_the_default_and_settings_switches_to_dial_deck() {
+fn dial_deck_is_the_default_and_settings_switches_to_classic() {
     let mut h = reader(&[("epub", "sample:2"), ("pinned", "true")]);
-    assert_eq!(
-        h.state().settings().chrome.appearance_menu,
-        AppearanceMenuStyle::Classic
-    );
-    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
-    h.run_steps(3);
-    assert!(h.query_by_label("Mode & colour").is_some());
-    assert!(h.query_by_label("Tint colour and strength").is_none());
-    h.key_press(Key::Escape);
-    h.run_steps(2);
-
-    // Switch to Dial deck in Settings -> Appearance while reading a book.
-    h.state_mut()
-        .queue(Sent::Engine(Command::OpenSettings(Tab::Appearance)));
-    h.run_steps(3);
-    let pick = h.get_by_label("Dial deck");
-    pick.scroll_to_me();
-    h.run();
-    h.get_by_label("Dial deck").click();
-    h.run_steps(2);
     assert_eq!(
         h.state().settings().chrome.appearance_menu,
         AppearanceMenuStyle::DialDeck
     );
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run_steps(3);
+    assert!(h.query_by_label("Tint colour and strength").is_some());
+    assert!(h.query_by_label("Mode & colour").is_none());
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+
+    // Switch to Classic in Settings -> Appearance while reading a book.
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Appearance)));
+    h.run_steps(3);
+    let pick = h.get_by_label("Classic");
+    pick.scroll_to_me();
+    h.run();
+    h.get_by_label("Classic").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().settings().chrome.appearance_menu,
+        AppearanceMenuStyle::Classic
+    );
 
     h.get_by_label("Open Appearance").click();
     h.run_steps(4);
-    assert!(h.query_by_label("Mode & colour").is_none());
-    assert!(h.query_by_label("Tint colour and strength").is_some());
+    assert!(h.query_by_label("Tint colour and strength").is_none());
+    assert!(h.query_by_label("Mode & colour").is_some());
 }
 
 #[test]

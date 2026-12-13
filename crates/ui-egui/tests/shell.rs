@@ -36,6 +36,7 @@ fn open_appearance(h: &mut Harness<'static, MareaderApp>) {
 /// [`with`], with the engine's own two files kept in `dir`.
 fn with_kept(dir: &std::path::Path, options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     let mut app = MareaderApp::kept(dir);
+    app.set_option("appearance_menu", "classic").ok();
     for (k, v) in options {
         app.set_option(k, v).map_err(|e| e.to_string()).ok();
     }
@@ -44,6 +45,7 @@ fn with_kept(dir: &std::path::Path, options: &[(&str, &str)]) -> Harness<'static
 
 pub(super) fn with(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     let mut app = MareaderApp::default();
+    app.set_option("appearance_menu", "classic").ok();
     for (k, v) in options {
         app.set_option(k, v).map_err(|e| e.to_string()).ok();
     }
@@ -103,7 +105,7 @@ fn independent_themes(h: &mut Harness<'static, MareaderApp>) {
 
 #[test]
 fn the_bar_appears_on_hover_and_hides_after_the_grace() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     assert!(!h.state().bar_shown());
     h.hover_at(egui::pos2(600.0, 20.0));
     h.run_steps(2);
@@ -119,7 +121,7 @@ fn the_bar_appears_on_hover_and_hides_after_the_grace() {
 
 #[test]
 fn a_split_adds_and_focuses_a_pane() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     h.state_mut()
         .queue(mareader_ui_egui::ui_command::Sent::Engine(Command::Split(
             mareader_workspace::SplitAxis::Horizontal,
@@ -159,7 +161,7 @@ fn a_pinned_bar_stays_after_the_pointer_leaves() {
 
 #[test]
 fn keep_title_bar_shown_holds_it_after_the_pointer_leaves() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     h.hover_at(egui::pos2(600.0, 20.0));
     h.run_steps(8);
     h.get_by_label("View & tools").click();
@@ -189,7 +191,7 @@ fn closing_a_pane_from_its_button_focuses_the_survivor() {
 
 #[test]
 fn an_appearance_change_restyles_on_the_frame_it_lands() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     let sepia = mareader_appearance::builtin_presets()
         .into_iter()
         .find(|p| p.id == "sepia")
@@ -207,7 +209,7 @@ fn an_appearance_change_restyles_on_the_frame_it_lands() {
 
 #[test]
 fn the_appearance_popover_switches_mode_and_keeps_the_bar() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     h.get_by_label("Dark").click();
     h.run_steps(2);
@@ -222,7 +224,7 @@ fn the_appearance_popover_switches_mode_and_keeps_the_bar() {
 /// The popover hangs from the bar rather than its button.
 #[test]
 fn the_appearance_popover_hangs_off_the_bar_near_the_edge() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let area = h
@@ -248,7 +250,7 @@ fn the_appearance_popover_hangs_off_the_bar_near_the_edge() {
 
 #[test]
 fn a_preset_swatch_applies_its_look() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     h.get_by_label("Sepia").click();
     h.run_steps(2);
@@ -261,7 +263,7 @@ fn a_preset_swatch_applies_its_look() {
 
 #[test]
 fn preset_pills_are_content_sized_and_share_rows() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     let long = h.get_by_label("Parchment").rect();
     let short = h.get_by_label("Night").rect();
@@ -354,7 +356,7 @@ fn pill_gaps_are_even_across_and_down() {
 
 #[test]
 fn preset_pills_are_wide_enough_for_their_names() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     let font = egui::FontId::proportional(11.0);
     for label in ["Sepia", "Green", "Night", "Parchment", "Cinema"] {
@@ -374,7 +376,7 @@ fn preset_pills_are_wide_enough_for_their_names() {
 
 #[test]
 fn the_bar_toggle_docks_the_sidebar_and_hands_closing_to_it() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     h.hover_at(egui::pos2(600.0, 20.0));
     h.run_steps(8);
     h.get_by_label("Toggle sidebar").click();

@@ -141,7 +141,11 @@ fn reader_commands_and_keys_do_nothing_in_the_library() {
 
 #[test]
 fn the_library_appearance_menu_has_no_page_texture() {
-    let mut h = reader(&[("pdf", "sample:5"), ("pinned", "true")]);
+    let mut h = reader(&[
+        ("pdf", "sample:5"),
+        ("pinned", "true"),
+        ("appearance_menu", "classic"),
+    ]);
     h.get_by_label("Appearance").click();
     h.run();
     assert!(h.query_by_label("Page texture").is_some());

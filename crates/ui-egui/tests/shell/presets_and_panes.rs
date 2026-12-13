@@ -167,7 +167,7 @@ fn a_user_preset_shows_in_its_section_and_deletes_from_its_card() {
 
 #[test]
 fn a_hue_landmark_tints_at_a_gentle_strength() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     h.get_by_label("Rose hue").click();
     h.run_steps(2);
@@ -196,7 +196,7 @@ fn the_appearance_popover_grows_to_its_cap_then_scrolls() {
 
 #[test]
 fn slider_values_never_widen_the_appearance_popover() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let width = |h: &Harness<'static, MareaderApp>| {
@@ -227,7 +227,7 @@ fn slider_values_never_widen_the_appearance_popover() {
 #[test]
 fn the_popover_offers_pane_modes_only_while_split() {
     let modes = ["Theme per pane", "Texture per pane"];
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     for label in modes {
         assert!(h.query_by_role_and_label(Role::CheckBox, label).is_none());
@@ -243,7 +243,7 @@ fn the_popover_offers_pane_modes_only_while_split() {
 
 #[test]
 fn clicking_a_group_label_folds_and_unfolds_it() {
-    let mut h = harness(MareaderApp::default());
+    let mut h = with(&[]);
     open_appearance(&mut h);
     for (group, inside) in [("Film grain", "Static"), ("Presets", "Sepia")] {
         h.get_by_label(group).click();

@@ -93,7 +93,7 @@ fn a_books_page_and_column_rows_follow_its_view() {
 #[test]
 fn the_appearance_popover_offers_a_books_text_dials() {
     let switch = "Override book layout";
-    let mut h = reader(&[("epub", "sample:2")]);
+    let mut h = reader(&[("epub", "sample:2"), ("appearance_menu", "classic")]);
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run_steps(3);
     h.get_by_role_and_label(Role::CheckBox, switch)
@@ -184,7 +184,7 @@ fn the_fonts_tab_switches_a_book_s_emoji_to_the_theme() {
 
 #[test]
 fn a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab() {
-    let mut h = reader(&[("epub", "sample:2")]);
+    let mut h = reader(&[("epub", "sample:2"), ("appearance_menu", "classic")]);
     open_appearance(&mut h);
     assert!(
         h.query_all_by_label("Text ink").next().is_some(),
@@ -200,7 +200,7 @@ fn a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab() {
     h.get_by_role_and_label(Role::Button, less).click();
     h.run_steps(2);
     assert_eq!(h.state().settings().text.ink_contrast, 95.0);
-    let mut h = reader(&[("pdf", "sample:3")]);
+    let mut h = reader(&[("pdf", "sample:3"), ("appearance_menu", "classic")]);
     open_appearance(&mut h);
     assert!(h.query_all_by_label("Strength").next().is_some());
     assert!(h.query_all_by_label("Text ink").next().is_none());

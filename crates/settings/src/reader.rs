@@ -9,9 +9,9 @@ use crate::clamp;
 #[serde(rename_all = "snake_case")]
 pub enum AppearanceMenuStyle {
     /// Folded sections with horizontal sliders.
-    #[default]
     Classic,
     /// Compact tabs with a 2D colour wheel and rotary dials.
+    #[default]
     DialDeck,
 }
 
@@ -49,7 +49,7 @@ impl Default for ChromeSettings {
             dictionary_titlebar_pinned: true,
             sidebar_overlay: false,
             glass: true,
-            appearance_menu: AppearanceMenuStyle::Classic,
+            appearance_menu: AppearanceMenuStyle::DialDeck,
         }
     }
 }
@@ -495,7 +495,7 @@ mod tests {
         let c: ChromeSettings = serde_json::from_str(old).expect("old settings read");
         let pins = Bar::ALL.map(|b| c.pinned(b));
         assert_eq!(pins, [true, false, true], "the new pin takes its default");
-        assert_eq!(c.appearance_menu, AppearanceMenuStyle::Classic);
+        assert_eq!(c.appearance_menu, AppearanceMenuStyle::DialDeck);
     }
 
     #[test]
