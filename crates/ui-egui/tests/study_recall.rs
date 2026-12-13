@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::Recalling;
-use mareader_study::mode::{Mode, Outcome, Phase};
+use mareader_study::mode::{Mode, Outcome, Phase, Verdict};
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::stack::STACK;
 use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, MEMORIZED, UNSURE};
@@ -467,4 +467,152 @@ fn an_outside_click_keeps_the_recall_painting_as_it_fades() {
     );
     h.run_steps(30);
     assert!(recall(&h, pane).is_none(), "and it goes");
+}
+
+/// The `✕` satellite: it shows only while a check runs, and it drops the
+/// request without spending a heart or closing the field.
+#[test]
+fn the_cross_stops_a_check_and_the_field_stays_open() {
+    use mareader_ui_egui::study_mode::recall::STOP;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    click(&mut h, "quick");
+    assert!(h.query_by_label(STOP).is_none(), "no cross while idle");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.run_steps(2);
+    h.get_by_label(STOP).click();
+    h.run_steps(3);
+    let kept = recall(&h, pane).expect("the field stays open");
+    assert!(!kept.busy(), "the check stopped");
+    assert_eq!(kept.recall.attempts, 0, "no heart spent");
+    assert_eq!(kept.recall.phase, Phase::Input, "ready for another go");
+    assert!(h.query_by_label(STOP).is_none(), "the cross goes with it");
+    // The stopped request never lands late.
+    h.run_steps(30);
+    assert_eq!(phase(&h, pane), Some(Phase::Input), "nothing landed");
+}
+
+/// Closing the field leaves the check running, and its word wears a turning
+/// rainbow until the reader comes back to it.
+#[test]
+fn a_check_keeps_running_when_the_field_closes_and_its_ring_turns() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+    };
+    let (mark, first) = ring(&h).expect("its word wears a ring");
+    assert_eq!(mark.ring, RecallRing::Working, "still working");
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        1,
+        "it waits in the background"
+    );
+    h.run_steps(8);
+    let (again, later) = ring(&h).expect("still working");
+    assert_eq!(again.ring, RecallRing::Working);
+    assert!(later != first, "the rainbow turns: {first} -> {later}");
+}
+
+/// A miss kept in the background paints its word red, and the hearts it cost
+/// stay spent when the reader opens it again.
+#[test]
+fn a_miss_kept_in_the_background_goes_red_and_keeps_its_hearts() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
+        "judged"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    let marks = painted_recalls(&h.ctx, pane);
+    let mark = marks
+        .iter()
+        .find(|(m, _)| m.page == page && m.start == start)
+        .map(|(m, _)| *m)
+        .expect("its word wears a ring");
+    assert_eq!(mark.ring, RecallRing::Wrong { left: 2 }, "one heart gone");
+
+    // Clicked again: the heart is still spent and the theme ring takes over.
+    click(&mut h, "quick");
+    h.run_steps(3);
+    let kept = recall(&h, pane).expect("it opens again");
+    assert_eq!(kept.recall.attempts, 1, "the heart stays spent");
+    assert_eq!(
+        kept.recall.verdict,
+        Some(Verdict::Wrong),
+        "and the miss is still there"
+    );
+    let open_ring = painted_recalls(&h.ctx, pane)
+        .into_iter()
+        .any(|(m, _)| (m.page, m.start) == (page, start));
+    assert!(!open_ring, "the open word wears the theme ring instead");
+}
+
+/// A right answer judged without its field holds a still rainbow, and a click
+/// brings the waiting question back.
+#[test]
+fn a_correct_word_finished_in_the_background_holds_a_still_rainbow() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "right");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)),
+        "correct"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+    };
+    let (mark, first) = ring(&h).expect("its word wears a ring");
+    assert_eq!(mark.ring, RecallRing::Ready, "the result waits");
+    h.run_steps(8);
+    let (_, later) = ring(&h).expect("still waiting");
+    assert_eq!(later, first, "the rainbow holds still");
+
+    click(&mut h, "quick");
+    h.run_steps(3);
+    assert_eq!(phase(&h, pane), Some(Phase::Ask), "the result comes back");
 }

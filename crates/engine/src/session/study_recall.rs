@@ -217,8 +217,7 @@ impl Session {
             }
             return true;
         }
-        // Work under way, or a verdict to read, waits in the background: the
-        // field fades out, and the recall stays under it.
+        // Work and verdicts outlive the field: it fades, they wait below it.
         let first = recalling.recall.attempts == 1
             && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
         let done = Done {

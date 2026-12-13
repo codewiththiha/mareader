@@ -11,6 +11,7 @@ use egui::{Context, Id, Rect, Ui};
 use mareader_choreo::{ring_envelope, stroke_sweep};
 use mareader_library::MarkId;
 use mareader_pdf::Bounds;
+use mareader_study::mode::MAX_TRIES;
 use mareader_workspace::PaneId;
 
 use crate::glow::{self, Glow};
@@ -42,6 +43,28 @@ enum TargetKey {
     Mark(MarkId),
     Vocab { page: usize, start: usize },
 }
+
+/// The ring a reactive recall leaves on its word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecallRing {
+    /// The check still runs: its rainbow turns.
+    Working,
+    /// The result waits to be read: the rainbow holds still and opens on click.
+    Ready,
+    /// A miss cost hearts; `left` of them remain.
+    Wrong { left: u8 },
+}
+
+/// One recall's ring, keyed by where its word sits on the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecallMark {
+    pub page: usize,
+    pub start: usize,
+    pub ring: RecallRing,
+}
+
+/// No recall rings, for panes painted without study mode.
+pub const NO_RINGS: &[RecallMark] = &[];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FillMode {
@@ -146,6 +169,8 @@ struct PaneState {
     tracks: Vec<Track>,
     buffers: AsyncBuffers,
     last_painted_strength: f32,
+    /// Recall rings painted in the latest pass, with the travel each wore.
+    last_recalls: Vec<(RecallMark, f32)>,
 }
 
 fn store_id(pane: PaneId) -> Id {
@@ -169,6 +194,8 @@ pub struct PaneFocus {
     animated: bool,
     state: Option<Arc<Mutex<PaneState>>>,
     space_reveal: Option<(MarkId, f32)>,
+    /// Recall rings on words that are not focused right now.
+    recalls: Vec<RecallMark>,
 }
 
 impl PaneFocus {
@@ -263,6 +290,14 @@ pub fn painted_ring_strength(ctx: &Context, pane: PaneId) -> f32 {
         .map_or(0.0, |g| g.last_painted_strength)
 }
 
+/// Recall rings `pane` painted in the latest pass, with the travel each wore.
+pub fn painted_recalls(ctx: &Context, pane: PaneId) -> Vec<(RecallMark, f32)> {
+    pane_state(ctx, pane)
+        .lock()
+        .map(|g| g.last_recalls.clone())
+        .unwrap_or_default()
+}
+
 /// Current `(opacity, width_progress)` for `(page, start)` in `pane`.
 pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) -> (f32, f32) {
     let now = ctx.input(|i| i.time);
@@ -273,6 +308,7 @@ pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) ->
         animated,
         state: Some(pane_state(ctx, pane)),
         space_reveal: None,
+        recalls: Vec::new(),
     };
     focus.vocab_mod(page, start)
 }
@@ -306,6 +342,7 @@ pub fn step_pane(
     pane: PaneId,
     active_note: Option<(MarkId, bool)>,
     active_recall: Option<(usize, usize)>,
+    recalls: &[RecallMark],
     space_reveal: Option<(MarkId, f32)>,
 ) -> PaneFocus {
     let now = ctx.input(|i| i.time);
@@ -332,6 +369,9 @@ pub fn step_pane(
             moving |= ring_mov || fill_mov;
         }
     }
+    if recalls.iter().any(|m| m.ring == RecallRing::Working) {
+        moving = true;
+    }
     if moving {
         ctx.request_repaint_after_secs(1.0 / 60.0);
     }
@@ -341,6 +381,7 @@ pub fn step_pane(
         animated,
         state: Some(shared),
         space_reveal,
+        recalls: recalls.to_vec(),
     }
 }
 
@@ -406,6 +447,7 @@ pub fn paint(
         tracks,
         buffers,
         last_painted_strength,
+        last_recalls,
         ..
     } = &mut *guard;
     let ctx = ui.ctx();
@@ -461,7 +503,89 @@ pub fn paint(
             }
         }
     }
+    last_recalls.clear();
+    paint_recalls(ui, tokens, shaded, focus, &mut strongest, last_recalls);
     *last_painted_strength = strongest;
+}
+
+/// Paints the rainbow and miss rings of recalls that are not focused now.
+fn paint_recalls(
+    ui: &Ui,
+    tokens: &Tokens,
+    shaded: &Shading,
+    focus: &PaneFocus,
+    strongest: &mut f32,
+    painted: &mut Vec<(RecallMark, f32)>,
+) {
+    let ctx = ui.ctx();
+    for mark in &focus.recalls {
+        let Some(word) = shaded
+            .iter()
+            .find(|w| w.page == mark.page && w.chars.start == mark.start)
+        else {
+            continue;
+        };
+        let rects = shaded.rects_of(word);
+        if rects.is_empty() {
+            continue;
+        }
+        let (light, strength, travel) = recall_light(tokens, mark, focus.now);
+        painted.push((*mark, travel as f32));
+        for group in crate::skill_outline::shape::groups(rects) {
+            for line in group {
+                if glow::paint_ring(
+                    ctx,
+                    ui.painter(),
+                    tokens,
+                    line.expand(0.5),
+                    2.5,
+                    light,
+                    strength,
+                    travel,
+                ) {
+                    *strongest = strongest.max(strength);
+                }
+            }
+        }
+    }
+}
+
+/// The colour, strength, and travel a recall's ring wears.
+fn recall_light(tokens: &Tokens, mark: &RecallMark, now: f64) -> (glow::RingLight, f32, f64) {
+    match mark.ring {
+        RecallRing::Working => (glow::RingLight::Rainbow, 1.0, now),
+        // A still rainbow: the colours it stopped on, held for the reading.
+        RecallRing::Ready => (glow::RingLight::Rainbow, 0.85, held_travel(mark)),
+        RecallRing::Wrong { left } => {
+            let spent = f32::from(MAX_TRIES.saturating_sub(left)) / f32::from(MAX_TRIES);
+            (
+                glow::RingLight::Tint(miss_red(tokens, spent)),
+                0.55 + 0.45 * spent,
+                now,
+            )
+        }
+    }
+}
+
+/// A travel value that never moves, so a finished word keeps its colours.
+fn held_travel(mark: &RecallMark) -> f64 {
+    (mark.page.wrapping_mul(31).wrapping_add(mark.start) % 97) as f64
+}
+
+/// Rose for a first miss, near crimson as the hearts run out.
+fn miss_red(t: &Tokens, spent: f32) -> egui::Color32 {
+    let (soft, deep) = if t.dark {
+        (
+            egui::Color32::from_rgb(0xf0, 0x76, 0x84),
+            egui::Color32::from_rgb(0xd8, 0x18, 0x2c),
+        )
+    } else {
+        (
+            egui::Color32::from_rgb(0xdd, 0x5a, 0x6a),
+            egui::Color32::from_rgb(0xb2, 0x0e, 0x24),
+        )
+    };
+    soft.lerp_to_gamma(deep, spent.clamp(0.0, 1.0))
 }
 
 fn to_page_boxes(rects: &[Rect], sheets: &[Sheet]) -> Vec<(usize, Bounds)> {
@@ -515,7 +639,7 @@ mod tests {
             };
             let mut focus = PaneFocus::default();
             let mut full = ctx.run_ui(raw, |ui| {
-                focus = step_pane(ui.ctx(), pane, None, rec, None);
+                focus = step_pane(ui.ctx(), pane, None, rec, NO_RINGS, None);
             });
             full.textures_delta.clear();
             let ring = focus
@@ -559,7 +683,7 @@ mod tests {
             };
             let mut out = PaneFocus::default();
             let mut full = ctx.run_ui(raw, |ui| {
-                out = step_pane(ui.ctx(), pane, note, None, None);
+                out = step_pane(ui.ctx(), pane, note, None, NO_RINGS, None);
             });
             full.textures_delta.clear();
             out
@@ -600,7 +724,7 @@ mod tests {
                 ..Default::default()
             };
             let mut full = ctx.run_ui(raw, |ui| {
-                let focus = step_pane(ui.ctx(), pane, None, rec, None);
+                let focus = step_pane(ui.ctx(), pane, None, rec, NO_RINGS, None);
                 let sheet = sample_sheet(scroll);
                 let mut shaded = Shading::default();
                 if has_word {

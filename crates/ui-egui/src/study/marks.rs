@@ -480,7 +480,14 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    focus = crate::focus_ring::step_pane(ui.ctx(), pane, None, Some((0, 8)), None);
+                    focus = crate::focus_ring::step_pane(
+                        ui.ctx(),
+                        pane,
+                        None,
+                        Some((0, 8)),
+                        crate::focus_ring::NO_RINGS,
+                        None,
+                    );
                 },
             );
             full.textures_delta.clear();

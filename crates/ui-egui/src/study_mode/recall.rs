@@ -32,6 +32,8 @@ pub const MEMORIZED: &str = "Memorized";
 pub const GOT_IT: &str = "Got it";
 pub const RETRY: &str = "Retry";
 pub const CANCEL: &str = "Cancel";
+/// The `✕` satellite: stop the check and keep the field open.
+pub const STOP: &str = "Stop checking";
 pub const CLOSE: &str = "Close recall";
 /// Placeholder inside the minimalist recall input.
 pub const HINT: &str = "Meaning, in any language…";
@@ -268,13 +270,17 @@ fn satellite_bar(
         attempts_used,
         show_give_up: can_skip,
         give_up_label: UNSURE,
+        busy: recalling.busy(),
+        cancel_label: STOP,
         opened,
         pos_opened: draft.pos_seen_at.unwrap_or(opened),
         outward_down,
         exit: motion.satellites,
     };
-    if satellites::show(ui, &sat, t) {
-        send(out, recall(recalling.pane, Ask::Reveal));
+    match satellites::show(ui, &sat, t) {
+        satellites::Asked::Reveal => send(out, recall(recalling.pane, Ask::Reveal)),
+        satellites::Asked::Cancel => send(out, recall(recalling.pane, Ask::Cancel)),
+        satellites::Asked::None => {}
     }
 }
 

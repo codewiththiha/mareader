@@ -31,6 +31,9 @@ pub(super) struct Satellites<'a> {
     pub attempts_used: u8,
     pub show_give_up: bool,
     pub give_up_label: &'a str,
+    /// Whether an answer is being checked: the walk-away cross shows.
+    pub busy: bool,
+    pub cancel_label: &'a str,
     pub opened: f64,
     pub pos_opened: f64,
     pub outward_down: bool,
@@ -38,8 +41,18 @@ pub(super) struct Satellites<'a> {
     pub exit: f32,
 }
 
-/// Draws `[CEFR] [POS]` and `[?] ♥ ♥ ♥`; returns true if `?` was clicked.
-pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
+/// What a click on the satellite row asks the engine for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asked {
+    None,
+    /// The `?` block: give the answer away.
+    Reveal,
+    /// The `✕` block: stop the check and keep the field open.
+    Cancel,
+}
+
+/// Draws `[CEFR] [POS]`, `[?]`/`✕`, and `♥ ♥ ♥`.
+pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> Asked {
     let width = ui.available_width().max(160.0);
     let (row, _) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::hover());
     let ctx = ui.ctx().clone();
@@ -89,12 +102,22 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> bool {
     );
     paint_hearts(ui, hearts_rect, sat, t);
 
-    if sat.show_give_up {
-        let skip_centre = pos2(hearts_rect.left() - 18.0, row.center().y);
-        paint_give_up(ui, skip_centre, sat, t)
-    } else {
-        false
+    // The cross sits nearest the hearts; `?` steps aside while it shows.
+    let mut room = hearts_rect.left() - 18.0;
+    let mut asked = Asked::None;
+    if sat.busy {
+        if paint_stop(ui, pos2(room, row.center().y), sat, t) {
+            asked = Asked::Cancel;
+        }
+        room -= 24.0;
     }
+    if sat.show_give_up {
+        let skip_centre = pos2(room, row.center().y);
+        if paint_give_up(ui, skip_centre, sat, t) {
+            asked = Asked::Reveal;
+        }
+    }
+    asked
 }
 
 fn paint_band_block(
@@ -210,6 +233,68 @@ fn paint_give_up(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) ->
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, sat.give_up_label));
     shared::tip(&resp, sat.give_up_label, None);
     resp.clicked()
+}
+
+/// The `✕` block that stops a check: red, and only while one runs.
+fn paint_stop(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) -> bool {
+    let frame = choreo::satellite_frame(
+        ui.ctx(),
+        sat.opened,
+        (3, 0x5c1d),
+        (IntroSpec::SATELLITE, DriftSpec::SATELLITE),
+        sat.outward_down,
+    );
+    let base = Rect::from_center_size(centre, Vec2::splat(24.0));
+    let rect = choreo::pose_rect(base, frame);
+    let resp = ui.interact(base, sat.id.with("stop"), Sense::click());
+    let alpha = frame.opacity.clamp(0.0, 1.0) * sat.exit.clamp(0.0, 1.0);
+    if alpha > 0.01 {
+        let hot = resp.hovered();
+        let rose = stop_tint(t);
+        let fill = if hot {
+            rose.gamma_multiply(0.20)
+        } else {
+            t.paper
+        };
+        let edge = if hot { rose } else { rose.gamma_multiply(0.55) };
+        let ink = rose.lerp_to_gamma(t.paper, if hot { 0.0 } else { 0.18 });
+        let r = (rect.height() * 0.5).max(1.0);
+        let shade = Shadow {
+            offset: [0, 2],
+            blur: 8,
+            spread: 0,
+            color: t.shadow.gamma_multiply(0.55 * alpha),
+        };
+        ui.painter()
+            .add(shade.as_shape(rect, CornerRadius::same(12)));
+        let stroke = Stroke::new(1.0, edge.gamma_multiply(alpha));
+        ui.painter()
+            .circle(rect.center(), r, fill.gamma_multiply(alpha), stroke);
+        let arm = r * 0.36;
+        let ink = ink.gamma_multiply(alpha);
+        let width = 1.7;
+        let c = rect.center();
+        let down = [c + vec2(-arm, -arm), c + vec2(arm, arm)];
+        let up = [c + vec2(arm, -arm), c + vec2(-arm, arm)];
+        let stroke = Stroke::new(width, ink);
+        ui.painter().line_segment(down, stroke);
+        ui.painter().line_segment(up, stroke);
+        if hot {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+    }
+    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, sat.cancel_label));
+    shared::tip(&resp, sat.cancel_label, None);
+    resp.clicked()
+}
+
+/// The cross's rose, deeper in the dark theme than the paper.
+fn stop_tint(t: &Tokens) -> Color32 {
+    if t.dark {
+        Color32::from_rgb(0xef, 0x6b, 0x7a)
+    } else {
+        Color32::from_rgb(0xd8, 0x3a, 0x4b)
+    }
 }
 
 fn paint_hearts(ui: &mut Ui, cluster: Rect, sat: &Satellites<'_>, t: &Tokens) {

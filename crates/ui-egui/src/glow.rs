@@ -159,6 +159,68 @@ pub fn paint<'a>(
     paint_inner(ctx, painter, tokens, outline.into(), radius, glow, false)
 }
 
+/// The light a reactive recall's word ring wears.
+#[derive(Clone, Copy)]
+pub(crate) enum RingLight {
+    /// The AI's own rainbow; its arc turns with `travel`.
+    Rainbow,
+    /// One colour, as a word that cost hearts wears it.
+    Tint(Color32),
+}
+
+/// Paints the ring a reactive recall leaves on its word.
+///
+/// `travel` is the seconds driving the arc, so a value held still gives a
+/// still rainbow: a finished word keeps the colours it stopped on.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_ring(
+    ctx: &Context,
+    painter: &Painter,
+    tokens: &Tokens,
+    rect: Rect,
+    radius: f32,
+    light: RingLight,
+    strength: f32,
+    travel: f64,
+) -> bool {
+    let strength = strength.clamp(0.0, 1.0);
+    if strength <= 0.005 {
+        return false;
+    }
+    let ring = Ring::new(rect, radius, None);
+    let lap = (ring.length / PACE).clamp(LAP.0, LAP.1);
+    let phase = (travel / f64::from(lap)).rem_euclid(1.0) as f32;
+    let still = !motion::enabled(ctx);
+    let (head, drift, emit) = match light {
+        RingLight::Rainbow if still => (0.0, 0.0, Light::new(&tokens.glow)),
+        RingLight::Rainbow => (head(phase), drift(travel), Light::new(&tokens.glow)),
+        RingLight::Tint(c) => {
+            let rgb = [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0);
+            let emit = Light {
+                hues: [rgb; 4],
+                add: 0.0,
+                strength: 1.0,
+            };
+            (0.0, 0.0, emit)
+        }
+    };
+    let look = Look {
+        head,
+        drift,
+        strength: strength * emit.strength,
+        whole: 0.0,
+        light: emit,
+        accent: true,
+        span: Some(0.5),
+        floor: Some(0.42),
+    };
+    painter.add(Shape::mesh(ring.mesh(&look)));
+    if !still {
+        ctx.request_repaint_after_secs(1.0 / 60.0);
+    }
+    true
+}
+
 /// A moving single-colour flare for a reader destination, not an AI job.
 pub(crate) fn paint_accent<'a>(
     ctx: &Context,
@@ -358,6 +420,10 @@ struct Look {
     whole: f32,
     light: Light,
     accent: bool,
+    /// Share of the ring lit around the arc, when a caller fixes it.
+    span: Option<f32>,
+    /// Least light the ring keeps away from the arc.
+    floor: Option<f32>,
 }
 
 impl Look {
@@ -369,23 +435,25 @@ impl Look {
             whole: glow.whole,
             light,
             accent: false,
+            span: None,
+            floor: None,
         }
     }
 
     /// The colour and brightness `share` of the way round a ring `length` long.
     fn at(&self, share: f32, length: f32) -> ([f32; 3], f32) {
         // Short rings light all round; long ones carry a travelling arc.
-        let half = if self.accent {
+        let half = self.span.unwrap_or(if self.accent {
             0.22
         } else {
             (110.0 / length).clamp(0.25, 0.5)
-        };
+        });
         // The destination arc has no solid ring, even on a short word.
-        let floor = if self.accent {
+        let floor = self.floor.unwrap_or(if self.accent {
             0.0
         } else {
             (1.0 - length / 220.0).clamp(0.12, 0.7)
-        };
+        });
         let laps = if half > 0.34 { 1.0 } else { 2.0 };
         let off = share - self.head;
         let d = ((off + 0.5).rem_euclid(1.0) - 0.5).abs();
@@ -517,6 +585,8 @@ mod tests {
             whole: 0.0,
             light: light(),
             accent: false,
+            span: None,
+            floor: None,
         }
     }
 

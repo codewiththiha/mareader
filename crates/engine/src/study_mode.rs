@@ -214,7 +214,7 @@ impl State {
     }
 
     /// How many recalls wait without a field.
-    pub(crate) fn parked_len(&self) -> usize {
+    pub fn parked_len(&self) -> usize {
         self.parked.len()
     }
 
