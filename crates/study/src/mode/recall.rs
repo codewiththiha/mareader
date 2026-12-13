@@ -78,6 +78,8 @@ pub struct Recall {
     pub feedback: String,
     /// Whether the recall is still open or on its way out.
     pub standing: Standing,
+    /// The field is closing but the work goes on: its results still count.
+    pub keeps_work: bool,
 }
 
 impl Recall {
@@ -93,7 +95,7 @@ impl Recall {
 
     /// The judge's answer; done at once when correct and not asking.
     pub fn judged(&mut self, verdict: Verdict, feedback: String, ask: bool) -> Option<Done> {
-        if self.phase != Phase::Judging || self.closing() {
+        if self.phase != Phase::Judging || self.closed() {
             return None;
         }
         self.attempts = self.attempts.saturating_add(1);
@@ -114,14 +116,14 @@ impl Recall {
 
     /// The judge could not answer: no try is counted.
     pub fn failed(&mut self) {
-        if self.phase == Phase::Judging && !self.closing() {
+        if self.phase == Phase::Judging && !self.closed() {
             self.phase = Phase::Failed;
         }
     }
 
     /// Back to the answer box; false when no try is left.
     pub fn again(&mut self) -> bool {
-        if self.closing() {
+        if self.closed() {
             return false;
         }
         let open = match self.phase {
@@ -137,7 +139,7 @@ impl Recall {
 
     /// "I don't know" or "Show answer".
     pub fn reveal(&mut self) {
-        if matches!(self.phase, Phase::Input | Phase::Result) && !self.closing() {
+        if matches!(self.phase, Phase::Input | Phase::Result) && !self.closed() {
             self.phase = Phase::Revealed;
         }
     }
@@ -152,6 +154,7 @@ impl Recall {
     /// Back in the open after the field closed, with what it knew.
     pub fn reopen(&mut self) {
         self.standing = Standing::Open;
+        self.keeps_work = false;
     }
 
     /// A hint shows after the first miss only.
@@ -166,6 +169,19 @@ impl Recall {
     /// Starts the closing: the recall keeps its shape, but takes no more.
     pub fn begin_close(&mut self) {
         self.standing = Standing::Closing;
+        self.keeps_work = false;
+    }
+
+    /// Starts the closing with its work going on: the field goes, the verdict
+    /// and the card still count when they come.
+    pub fn begin_park(&mut self) {
+        self.standing = Standing::Closing;
+        self.keeps_work = true;
+    }
+
+    /// Whether it is leaving and takes nothing more.
+    fn closed(&self) -> bool {
+        self.closing() && !self.keeps_work
     }
 
     /// Whether the recall is on its way out.

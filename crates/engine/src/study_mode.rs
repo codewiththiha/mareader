@@ -198,6 +198,12 @@ impl State {
         });
     }
 
+    /// Keeps `recalling` for later once its field has gone.
+    pub(crate) fn resume_parked(&mut self, mut recalling: Recalling, now: f64) {
+        recalling.settle_parked();
+        self.park(recalling, now);
+    }
+
     /// Takes the parked recall on `chars` of `page` back out, if there is one.
     pub(crate) fn unpark(&mut self, pane: PaneId, page: usize, start: usize) -> Option<Recalling> {
         let at = self.parked.iter().position(|parked| {
@@ -364,9 +370,16 @@ mod tests {
         state.park(brisk(1), 20.0);
         assert_eq!(state.parked_len(), 2);
         let back = state.unpark(PaneId(1), 1, 2);
-        assert_eq!(back.map(|r| r.word.page), Some(1), "its own word, not the first");
+        assert_eq!(
+            back.map(|r| r.word.page),
+            Some(1),
+            "its own word, not the first"
+        );
         assert_eq!(state.parked_len(), 1, "and only that one came out");
-        assert!(state.unpark(PaneId(2), 0, 2).is_none(), "another pane has none");
+        assert!(
+            state.unpark(PaneId(2), 0, 2).is_none(),
+            "another pane has none"
+        );
     }
 
     #[test]
@@ -377,7 +390,11 @@ mod tests {
         let kept = state.sweep_parked(100.0 + PARKED_SECS);
         assert_eq!(kept.len(), 1, "the older one goes");
         assert_eq!(state.parked_len(), 1, "the newer one stays");
-        assert_eq!(state.recalls(PaneId(1)).len(), 1, "and it is still a recall");
+        assert_eq!(
+            state.recalls(PaneId(1)).len(),
+            1,
+            "and it is still a recall"
+        );
         let kept = state.sweep_parked(3900.0 + PARKED_SECS);
         assert_eq!(kept.len(), 1, "an hour is measured per recall");
         assert!(state.recalls(PaneId(1)).is_empty());

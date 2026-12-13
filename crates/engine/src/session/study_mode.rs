@@ -282,7 +282,7 @@ impl Session {
             return false;
         }
         if recalling.closing_settled(now) {
-            self.study_recall_settle(pane);
+            self.study_recall_settle(pane, now);
             return true;
         }
         true

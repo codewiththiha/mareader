@@ -213,15 +213,29 @@ impl Session {
             }
             if secs <= 0.0 {
                 // Motion is off: the recall goes at once, with no in-between.
-                self.study_recall_settle(pane);
+                self.study_recall_settle(pane, now);
             }
             return true;
         }
-        // Work under way, or a verdict to read, waits in the background.
-        if recalling.keepable() {
-            return self.study_recall_park(pane, now);
+        // Work under way, or a verdict to read, waits in the background: the
+        // field fades out, and the recall stays under it.
+        let first = recalling.recall.attempts == 1
+            && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
+        let done = Done {
+            outcome: Outcome::Learning,
+            attempts: recalling.recall.attempts,
+            first_try: first,
+        };
+        let keep = recalling.keepable();
+        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+            match keep {
+                true => recalling.begin_park(now, secs),
+                false => recalling.begin_close(now, Pending::Abandoned(done), secs),
+            }
         }
-        self.study_mode.take_recall();
+        if secs <= 0.0 {
+            self.study_recall_settle(pane, now);
+        }
         true
     }
 
@@ -252,15 +266,22 @@ impl Session {
         recalling.cancel()
     }
 
-    /// Settles a closing recall: it saves what it must, then goes.
-    pub(super) fn study_recall_settle(&mut self, pane: PaneId) -> bool {
+    /// Settles a closing recall: it saves what it must, or waits without its
+    /// field, then goes.
+    pub(super) fn study_recall_settle(&mut self, pane: PaneId, now: f64) -> bool {
         let Some(recalling) = self.study_mode.take_recall() else {
             return false;
         };
         let Some(pending) = recalling.pending() else {
             return true;
         };
-        let done = pending.done();
+        if pending.parked() {
+            self.study_mode.resume_parked(recalling, now);
+            return true;
+        }
+        let Some(done) = pending.done() else {
+            return true;
+        };
         match pending {
             Pending::Ended(_) => {
                 let word = &recalling.word;
@@ -286,6 +307,7 @@ impl Session {
                     keep(&mut self.library.model, book, &recalling, done, true);
                 }
             }
+            Pending::Parked => {}
         }
         true
     }
