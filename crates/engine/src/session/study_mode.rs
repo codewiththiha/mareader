@@ -75,6 +75,7 @@ impl Session {
 
     pub(crate) fn study_mode_off(&mut self, pane: PaneId) -> bool {
         self.study_recall_close(pane);
+        self.study_mode.forget_parked(pane);
         self.study_mode.stop(pane)
     }
 
@@ -259,7 +260,7 @@ impl Session {
         if self.study_mode.is_empty() {
             return false;
         }
-        let mut changed = self.tick_study_recall();
+        let mut changed = self.tick_study_recall(now);
         changed |= self.tick_study_closing(now);
         for pane in self.study_mode.panes() {
             changed |= self.tick_study_pane(pane, now);

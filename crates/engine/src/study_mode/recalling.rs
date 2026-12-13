@@ -29,6 +29,8 @@ pub enum Ask {
     Again,
     /// "I don't know", or "Show answer" after a miss.
     Reveal,
+    /// Stops the verdict and the card; no try is spent and the field stays.
+    Cancel,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
     /// Closes it; `secs` is how long it may fade out before it goes.
@@ -239,6 +241,31 @@ impl Recalling {
     pub(crate) fn wants_dictionary(&self) -> bool {
         let others_done = self.asks.0.is_none() && !self.writing_back() && !self.back_owed;
         others_done && self.class().is_none() && !self.looked_up
+    }
+
+    /// Whether closing the field leaves something to come back to: a try
+    /// spent, a word being judged or written, or a verdict to read.
+    pub fn keepable(&self) -> bool {
+        self.recall.attempts > 0 || self.busy() || self.recall.phase != Phase::Input
+    }
+
+    /// Stops what is out: the verdict and the card's write.
+    ///
+    /// No try is spent; the answer stays for another go.
+    pub(crate) fn cancel(&mut self) -> bool {
+        let busy = self.busy();
+        self.judging = None;
+        self.back_job = None;
+        self.back_owed = self.back.is_none();
+        self.recall.cancel();
+        busy
+    }
+
+    /// Open again after the field closed, with its tries and its verdict.
+    pub(crate) fn resume(&mut self) {
+        self.closing = None;
+        self.pending = None;
+        self.recall.reopen();
     }
 
     /// Whether a back or a verdict is still coming.

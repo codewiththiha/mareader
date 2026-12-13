@@ -45,7 +45,7 @@ fn said(job: &JobInfo, took: Duration) -> String {
         0..60 => format!("{secs} s"),
         _ => format!("{} min", secs / 60),
     };
-    format!("{} · {doing} {took}", job.task.spec().label)
+    format!("{} · {doing} {took}", job.label())
 }
 
 #[cfg(test)]
@@ -61,6 +61,7 @@ mod tests {
     fn job(task: TaskId, preset: u32, running: bool) -> JobInfo {
         JobInfo {
             task,
+            one: false,
             preset: PresetId(preset),
             model: "Fast".to_owned(),
             running,
@@ -75,6 +76,27 @@ mod tests {
         let secs = Duration::from_secs;
         assert_eq!(said(&explain, secs(4)), "AI Dictionary · running 4 s");
         assert_eq!(said(&cards, secs(150)), "Study cards · waiting 2 min");
+        let back = JobInfo { one: true, ..cards };
+        assert_eq!(
+            said(&back, secs(2)),
+            "Study card · waiting 2 s",
+            "one word's back is one card"
+        );
+    }
+
+    #[test]
+    fn a_recall_s_back_draws_as_one_card_not_a_deck() {
+        let deck = job(TaskId::StudyCards, 1, false);
+        let back = JobInfo { one: true, ..deck };
+        let jobs = vec![back, job(TaskId::StudyCards, 2, false)];
+        let harness = Harness::new_ui(|ui| list(ui, &jobs, PresetId(1)));
+        harness.get_by_label("Study card · waiting 0 s");
+        assert!(
+            harness
+                .query_by_label("Study cards · waiting 0 s")
+                .is_none(),
+            "one card is not a deck"
+        );
     }
 
     #[test]

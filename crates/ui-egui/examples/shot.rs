@@ -54,6 +54,7 @@ fn main() -> Result<(), String> {
     let mut wait_per_click = 8;
     let mut scroll_after = 0.0;
     let mut wait_for_opening = true;
+    let mut recall_wait: Option<String> = None;
     let mut pause_read_aloud = false;
     let mut read_at = None;
     let mut read_target = None;
@@ -88,8 +89,7 @@ fn main() -> Result<(), String> {
             continue;
         }
         match k {
-            // A node to rest the pointer on, in turn with the clicks:
-            // `hover_label=Fine-tunes`.
+            // Rest the pointer on a node: `hover_label=Fine-tunes`.
             "hover_label" => presses.push((true, v.replace('_', " "))),
             "hover" => {
                 let (x, y) = v.split_once(',').ok_or("hover=x,y")?;
@@ -319,6 +319,8 @@ fn main() -> Result<(), String> {
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => presses.push((false, v.replace('_', " "))),
+            // `recall_wait=writing` shoots while the recall's card is written.
+            "recall_wait" => recall_wait = Some(v.to_owned()),
             // Typed into whatever holds the keys: `type=bur`.
             "type" => typed = Some(v.replace('_', " ")),
             // Frames to let each click settle: `click_wait=30`.
@@ -568,7 +570,12 @@ fn main() -> Result<(), String> {
     }
     harness.run_steps(frames);
     if studying || recall {
-        waits::study(&mut harness, recall);
+        match recall_wait.as_deref() {
+            Some("writing") => waits::writing(&mut harness),
+            Some("deck") => waits::deck(&mut harness),
+            Some(other) => return Err(format!("recall_wait: writing or deck, not {other}")),
+            None => waits::study(&mut harness, recall),
+        }
     }
     if live_ai {
         wait_for_ai_answer(&mut harness)?;

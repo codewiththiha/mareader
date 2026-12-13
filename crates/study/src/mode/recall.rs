@@ -142,6 +142,18 @@ impl Recall {
         }
     }
 
+    /// Stops a judgment under way: the answer stays, and no try is spent.
+    pub fn cancel(&mut self) {
+        if self.phase == Phase::Judging {
+            self.phase = Phase::Input;
+        }
+    }
+
+    /// Back in the open after the field closed, with what it knew.
+    pub fn reopen(&mut self) {
+        self.standing = Standing::Open;
+    }
+
     /// A hint shows after the first miss only.
     pub fn hint(&self) -> bool {
         self.phase == Phase::Result && self.attempts == 1

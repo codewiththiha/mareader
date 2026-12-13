@@ -126,6 +126,9 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     if key == "study_cards" {
         return Some(practice(app, value));
     }
+    if key == "study_ai" {
+        return Some(study_ai(app, value));
+    }
     if key == "study_notation" {
         return Some(notation(app, value));
     }
@@ -202,6 +205,28 @@ fn notation(app: &mut MareaderApp, value: &str) -> Result<(), String> {
     };
     let mut settings = app.session.settings().clone();
     settings.study.pronunciation.notation = notation;
+    app.set_settings(settings);
+    Ok(())
+}
+
+/// The Mac's own model for the cards and the judge, as `study_ai=apple`.
+///
+/// A shot then shows the real request in the queue, not a scripted answer.
+fn study_ai(app: &mut MareaderApp, value: &str) -> Result<(), String> {
+    if value != "apple" {
+        return Err("study_ai: apple".into());
+    }
+    let mut settings = app.session.settings().clone();
+    let found = settings
+        .ai
+        .presets
+        .iter()
+        .find(|p| p.provider == Provider::Apple)
+        .map(|p| p.id);
+    let id = found.unwrap_or_else(|| settings.ai.add_preset(Provider::Apple, ""));
+    for task in [TaskId::StudyCards, TaskId::StudyJudge] {
+        settings.ai.tasks.choose(task, Some(id));
+    }
     app.set_settings(settings);
     Ok(())
 }

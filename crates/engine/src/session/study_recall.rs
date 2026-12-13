@@ -37,9 +37,10 @@ impl Session {
         now: f64,
     ) -> Result<bool, String> {
         match ask {
-            Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars),
+            Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars, now),
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
             Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
+            Ask::Cancel => return Ok(self.study_recall_cancel(pane)),
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -66,7 +67,7 @@ impl Session {
                 }
                 moved
             }
-            Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } => false,
+            Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } | Ask::Cancel => false,
         };
         Ok(moved)
     }
@@ -77,6 +78,7 @@ impl Session {
         pane: PaneId,
         page: usize,
         chars: Range<usize>,
+        now: f64,
     ) -> Result<bool, String> {
         let reactive = self
             .study_mode
@@ -90,6 +92,7 @@ impl Session {
             .layer(pane, page)
             .ok_or("That page has no text.")?;
         let asked = asked_at(&layer, page, chars).ok_or("No word is there.")?;
+        let start = asked.chars.start;
         let around = sentence_around(&layer, &asked.chars);
         let sentence = around.unwrap_or(asked.context);
         let spot = crate::study::words::span(
@@ -102,7 +105,13 @@ impl Session {
         let writer = self.study_mode.writer();
         let tag = self.vocab.ask_tag(&word.form, &word.sentence);
         if let Some(open) = self.study_mode.recalling_pane() {
-            self.study_recall_close(open);
+            self.study_recall_park(open, now);
+        }
+        // A word whose field closed comes back with its tries and its verdict.
+        if let Some(mut kept) = self.study_mode.unpark(pane, page, start) {
+            kept.resume();
+            self.study_mode.open_recall(kept);
+            return Ok(true);
         }
         let mut recalling = Recalling::new(pane, word, writer, by);
         recalling.asks.0 = tag;
@@ -197,27 +206,50 @@ impl Session {
         if recalling.closing() {
             return true;
         }
-        let pending = match recalling.ending(Outcome::Missed) {
-            Some(done) => Pending::Ended(done),
-            None => {
-                let first = recalling.recall.attempts == 1
-                    && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
-                let done = Done {
-                    outcome: Outcome::Learning,
-                    attempts: recalling.recall.attempts,
-                    first_try: first,
-                };
-                Pending::Abandoned(done)
+        // A revealed word is done: it is saved and the surface fades out.
+        if let Some(done) = recalling.ending(Outcome::Missed) {
+            if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+                recalling.begin_close(now, Pending::Ended(done), secs);
             }
-        };
-        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
-            recalling.begin_close(now, pending, secs);
+            if secs <= 0.0 {
+                // Motion is off: the recall goes at once, with no in-between.
+                self.study_recall_settle(pane);
+            }
+            return true;
         }
-        if secs <= 0.0 {
-            // Motion is off: the recall goes at once, with no in-between.
-            self.study_recall_settle(pane);
+        // Work under way, or a verdict to read, waits in the background.
+        if recalling.keepable() {
+            return self.study_recall_park(pane, now);
         }
+        self.study_mode.take_recall();
         true
+    }
+
+    /// Closes `pane`'s field and keeps its recall under way without it.
+    ///
+    /// The verdict and the card go on; the word shows a ring until the reader
+    /// comes back to it or an hour passes.
+    pub(super) fn study_recall_park(&mut self, pane: PaneId, now: f64) -> bool {
+        let Some(recalling) = self.study_mode.recalling(pane) else {
+            return false;
+        };
+        if !recalling.keepable() {
+            self.study_mode.take_recall();
+            return true;
+        }
+        let Some(recalling) = self.study_mode.take_recall() else {
+            return false;
+        };
+        self.study_mode.park(recalling, now);
+        true
+    }
+
+    /// Stops `pane`'s verdict and card, spending no try; the field stays.
+    pub(super) fn study_recall_cancel(&mut self, pane: PaneId) -> bool {
+        let Some(recalling) = self.study_mode.recalling_mut(pane) else {
+            return false;
+        };
+        recalling.cancel()
     }
 
     /// Settles a closing recall: it saves what it must, then goes.
@@ -263,6 +295,11 @@ impl Session {
         let Some(recalling) = self.study_mode.take_recall() else {
             return;
         };
+        self.keep_recall(pane, &recalling, done, false);
+    }
+
+    /// Saves `done` for `recalling`, wherever its field is.
+    fn keep_recall(&mut self, pane: PaneId, recalling: &Recalling, done: Done, preserve: bool) {
         let word = &recalling.word;
         let run = self.study_mode.run_mut(pane);
         let book = run.and_then(|r| {
@@ -271,7 +308,7 @@ impl Session {
             r.book
         });
         if let Some(book) = book {
-            keep(&mut self.library.model, book, &recalling, done, false);
+            keep(&mut self.library.model, book, recalling, done, preserve);
         }
         if done.outcome == Outcome::Memorized {
             let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
@@ -280,14 +317,20 @@ impl Session {
     }
 
     /// Takes in the open recall's back and verdict; whether anything moved.
-    pub(super) fn tick_study_recall(&mut self) -> bool {
+    pub(super) fn tick_study_recall(&mut self, now: f64) -> bool {
+        let swept = self.study_mode.sweep_parked(now);
+        let mut changed = !swept.is_empty();
+        for recalling in &swept {
+            self.forget_recall(recalling);
+        }
+        changed |= self.tick_parked_recalls();
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
         let Some(pane) = self.study_mode.recalling_pane() else {
-            return false;
+            return changed;
         };
         let Some(recalling) = self.study_mode.recalling_mut(pane) else {
-            return false;
+            return changed;
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
         let (moved, done) = recalling.step(ask, writer.as_ref());
@@ -295,7 +338,52 @@ impl Session {
         if let Some(done) = done {
             self.study_recall_save(pane, done);
         }
-        moved || heard
+        moved || heard || changed
+    }
+
+    /// Takes in what the recalls without a field have written; whether any of
+    /// them moved. One that finishes is saved and dropped.
+    fn tick_parked_recalls(&mut self) -> bool {
+        let mut moved = false;
+        let mut at = 0;
+        while at < self.study_mode.parked_len() {
+            let ask = self.settings.study.mode.ask_memorize;
+            let writer = self.study_mode.writer();
+            let Some(recalling) = self.study_mode.parked_mut(at) else {
+                break;
+            };
+            let heard = hear(recalling, &mut self.vocab, &mut self.dict);
+            let (stepped, done) = recalling.step(ask, writer.as_ref());
+            look_up(recalling, &mut self.dict);
+            moved |= stepped || heard;
+            match done {
+                Some(done) => {
+                    moved = true;
+                    let Some(recalling) = self.study_mode.take_parked(at) else {
+                        break;
+                    };
+                    let pane = recalling.pane;
+                    self.keep_recall(pane, &recalling, done, false);
+                }
+                None => at += 1,
+            }
+        }
+        moved
+    }
+
+    /// Keeps what a recall swept from the background learned: tried, and left.
+    fn forget_recall(&mut self, recalling: &Recalling) {
+        if recalling.answers.is_empty() {
+            return;
+        }
+        let first = recalling.recall.attempts == 1
+            && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
+        let done = Done {
+            outcome: Outcome::Learning,
+            attempts: recalling.recall.attempts,
+            first_try: first,
+        };
+        self.keep_recall(recalling.pane, recalling, done, true);
     }
 }
 

@@ -176,7 +176,9 @@ way can't keep asking the old model.
   waiting, and since when. Those running come first, then the line in
   its order. Settings › AI models draws a line under each model's row,
   "AI Dictionary · running 4 s" or "Study cards · waiting 12 s", and the
-  seconds tick while any line shows.
+  seconds tick while any line shows. A request that carries one card says
+  "Study card": a recall's back is one word's card, not a deck, and the
+  task's row gives both names (`TaskSpec::one`).
 - **Cards as they are written.** The card writer passes each partial
   answer on as `Event::Partial`. `StudyCards::read` leaves a partial
   answer's last card out, as it may be half written. `DeckJob` fills

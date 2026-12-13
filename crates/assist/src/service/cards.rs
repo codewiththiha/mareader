@@ -72,6 +72,7 @@ impl CardWriter for AiCards {
 
     fn write(&self, words: Vec<Wanted>) -> Box<CardJob> {
         let now = self.now();
+        let one = words.len() == 1;
         let (words, language) = (Arc::new(words), now.ai.study_language());
         let tag = now.ai.tasks.study.language.clone();
         // Each card comes as it is written, so a waiting deck fills.
@@ -86,7 +87,8 @@ impl CardWriter for AiCards {
             }
         };
         let id = TaskId::StudyCards;
-        let (who, route) = (now.asker(id), now.route(id));
+        let (mut who, route) = (now.asker(id), now.route(id));
+        who.one = one;
         let job: Running<Vec<Option<Written>>> = self.0.dispatch().ask_in(who, route, tag, step);
         Box::new(job)
     }
