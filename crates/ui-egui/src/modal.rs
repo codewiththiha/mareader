@@ -221,6 +221,16 @@ pub fn primary(ui: &mut Ui, label: &str, fill: Color32, t: &Tokens) -> egui::Res
     ui.add(button)
 }
 
+/// A quiet button held in its own outline, so it reads as a target.
+pub fn secondary(ui: &mut Ui, label: &str, t: &Tokens) -> egui::Response {
+    let button = Button::new(RichText::new(label).color(t.ink))
+        .fill(t.paper)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(t.radius)
+        .min_size(vec2(84.0, 30.0));
+    ui.add(button)
+}
+
 /// A quiet button beside it.
 pub fn quiet(ui: &mut Ui, label: &str, t: &Tokens) -> egui::Response {
     let button = Button::new(RichText::new(label).color(t.ink))

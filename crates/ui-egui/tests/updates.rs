@@ -57,8 +57,8 @@ fn windows_updates_tab_shows_auto_update_and_automatic_check_switches() {
 fn macos_startup_modal_shows_summary_and_dismisses_on_download() {
     let mut h = reader(&[("platform", "mac"), ("mock_update", "mac:notify")]);
     assert!(h.query_by_label("Update available").is_some());
-    assert!(h.query_by_label("New").is_some());
-    assert!(h.query_by_label("Fixes").is_some());
+    assert!(h.query_by_label("NEW").is_some());
+    assert!(h.query_by_label("FIXES").is_some());
     assert!(
         h.query_by_role_and_label(Role::Button, "Download update")
             .is_some()

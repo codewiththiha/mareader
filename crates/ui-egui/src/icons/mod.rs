@@ -89,13 +89,15 @@ pub enum Icon {
     Chip,
     /// A custom server's badge: it has no logo of its own.
     Server,
-    /// Providers' own logos, from `assets/logos`.
+    /// Providers' own logos, and the release page's, from `assets/logos`.
     OpenAi,
     Gemini,
     OpenRouter,
     Ollama,
     LmStudio,
     Apple,
+    /// The release page on GitHub, for the update modal's header.
+    GitHub,
     /// Try a model once.
     Try,
     /// Say a word aloud.
@@ -204,6 +206,10 @@ impl Icon {
             Self::Apple => logo(
                 "bytes://mareader/logo-apple.svg",
                 include_str!("../../assets/logos/apple.svg"),
+            ),
+            Self::GitHub => logo(
+                "bytes://mareader/logo-github.svg",
+                include_str!("../../assets/logos/github.svg"),
             ),
             _ => None,
         }

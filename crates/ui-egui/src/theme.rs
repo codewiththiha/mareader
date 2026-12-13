@@ -16,7 +16,15 @@ pub const SEMIBOLD: &str = "inter-semibold";
 /// One value for every scrim in the app, so the page recedes by the same
 /// amount under the chooser as it does under a modal's card.
 pub fn dim(t: &Tokens) -> Color32 {
-    Color32::from_black_alpha(if t.dark { 150 } else { 84 })
+    Color32::from_black_alpha(if t.dark { 150 } else { 102 })
+}
+
+/// A well sunk into a card: the surface a shade darker, and no border.
+pub fn inset(t: &Tokens) -> Color32 {
+    let s = t.surface;
+    let k = if t.dark { 0.84 } else { 0.93 };
+    let ch = |v: u8| (f32::from(v) * k).round().clamp(0.0, 255.0) as u8;
+    Color32::from_rgb(ch(s.r()), ch(s.g()), ch(s.b()))
 }
 
 /// Literata, the reading face: drawn covers set their initial in it.

@@ -1,6 +1,10 @@
 //! Centered in-app startup update modal showing structured release highlights.
 
-use egui::{Context, Frame, Label, Margin, ProgressBar, RichText, ScrollArea, Stroke, Ui};
+use egui::text::LayoutJob;
+use egui::{
+    Align, Context, Frame, Label, Layout, Margin, ProgressBar, Rect, RichText, ScrollArea, Sense,
+    TextFormat, Ui, Vec2, pos2, vec2,
+};
 use mareader_engine::command::Command;
 use mareader_engine::updates::{Action, ReleaseInfo, State, Status, UpdatePlatform};
 
@@ -8,6 +12,9 @@ use crate::icons::Icon;
 use crate::modal::{self, Dialog};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
+
+/// What the header's GitHub mark says it does.
+const RELEASE_LABEL: &str = "View release on GitHub";
 
 /// Draws the startup/manual update modal when an update prompt is open.
 pub(crate) fn show(ctx: &Context, updates: &State, out: &mut Commands) {
@@ -29,16 +36,10 @@ pub(crate) fn show(ctx: &Context, updates: &State, out: &mut Commands) {
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 12.0;
 
-        modal::heading(
-            ui,
-            Some((Icon::Download, t.accent)),
-            "Update available",
-            Some(&subtitle),
-            &t,
-        );
-
-        summary_card(ui, release, &t);
+        header(ui, &subtitle, &t, out);
+        summary_well(ui, release, &t);
         status_band(ui, updates, &t);
+        hairline(ui, &t);
         action_row(ui, updates, release, &t, out);
     });
 
@@ -47,10 +48,54 @@ pub(crate) fn show(ctx: &Context, updates: &State, out: &mut Commands) {
     }
 }
 
-fn summary_card(ui: &mut Ui, release: &ReleaseInfo, t: &Tokens) {
+/// The mark, the title and its line, with the release page beside them.
+fn header(ui: &mut Ui, subtitle: &str, t: &Tokens, out: &mut Commands) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        ui.add(Icon::Download.image(ui, 18.0).tint(t.accent));
+        let room = (ui.available_width() - 30.0).max(0.0);
+        ui.allocate_ui_with_layout(vec2(room, 0.0), Layout::top_down(Align::Min), |ui| {
+            ui.set_width(room);
+            ui.spacing_mut().item_spacing.y = 3.0;
+            let title = RichText::new("Update available")
+                .font(theme::medium(15.0))
+                .color(t.ink);
+            ui.add(Label::new(title).wrap());
+            ui.add(Label::new(RichText::new(subtitle).color(t.muted)).wrap());
+        });
+        if release_link(ui, t) {
+            out.push(Sent::Engine(Command::Update(Action::OpenNotes)));
+        }
+    });
+}
+
+/// A small GitHub mark, top-right, opening the release page.
+fn release_link(ui: &mut Ui, t: &Tokens) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+    if resp.hovered() {
+        ui.painter().rect_filled(rect, t.radius, t.hover);
+    }
+    let mark = Rect::from_center_size(rect.center(), Vec2::splat(15.0));
+    let tint = if resp.hovered() { t.ink } else { t.muted };
+    Icon::GitHub.paint(ui, mark, tint);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, RELEASE_LABEL));
+    resp.on_hover_text(RELEASE_LABEL).clicked()
+}
+
+/// A hairline, so the footer stands apart from the notes above it.
+fn hairline(ui: &mut Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(
+        Rect::from_min_size(pos2(rect.min.x, rect.min.y), rect.size()),
+        0.0,
+        t.line,
+    );
+}
+
+/// The notes, sunk into the card rather than boxed inside it.
+fn summary_well(ui: &mut Ui, release: &ReleaseInfo, t: &Tokens) {
     Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.line))
+        .fill(theme::inset(t))
         .corner_radius(t.radius)
         .inner_margin(Margin::symmetric(14, 12))
         .show(ui, |ui| {
@@ -80,15 +125,18 @@ fn summary_card(ui: &mut Ui, release: &ReleaseInfo, t: &Tokens) {
 }
 
 fn bullet_group(ui: &mut Ui, title: &str, items: &[String], t: &Tokens) {
-    ui.label(
-        RichText::new(title)
-            .font(theme::medium(t.text_small))
-            .color(t.muted),
-    );
+    let format = TextFormat {
+        font_id: theme::medium(11.5),
+        color: t.ink,
+        extra_letter_spacing: 0.8,
+        ..TextFormat::default()
+    };
+    let job = LayoutJob::single_section(title.to_uppercase(), format);
+    ui.add(Label::new(job).selectable(false));
     for item in items {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            ui.label(RichText::new("•").color(t.accent));
+            ui.label(RichText::new("•").color(t.accent.gamma_multiply(0.62)));
             ui.add(Label::new(RichText::new(item).color(t.ink)).wrap());
         });
     }
@@ -143,7 +191,7 @@ fn action_row(ui: &mut Ui, updates: &State, release: &ReleaseInfo, t: &Tokens, o
             if modal::primary(ui, "Restart now", t.accent, t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::Restart)));
             }
-            if modal::quiet(ui, "Later", t).clicked() {
+            if modal::secondary(ui, "Later", t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::Dismiss)));
             }
         }
@@ -151,7 +199,7 @@ fn action_row(ui: &mut Ui, updates: &State, release: &ReleaseInfo, t: &Tokens, o
             if modal::primary(ui, "Download manually", t.accent, t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::OpenDownload)));
             }
-            if modal::quiet(ui, "Later", t).clicked() {
+            if modal::secondary(ui, "Later", t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::Dismiss)));
             }
         }
@@ -162,7 +210,7 @@ fn action_row(ui: &mut Ui, updates: &State, release: &ReleaseInfo, t: &Tokens, o
             if modal::quiet(ui, "Release notes", t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::OpenNotes)));
             }
-            if modal::quiet(ui, "Later", t).clicked() {
+            if modal::secondary(ui, "Later", t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::Dismiss)));
             }
         }
@@ -171,11 +219,11 @@ fn action_row(ui: &mut Ui, updates: &State, release: &ReleaseInfo, t: &Tokens, o
                 out.push(Sent::Engine(Command::Update(Action::OpenDownload)));
             }
             if release.download_url != release.html_url
-                && modal::quiet(ui, "Release notes", t).clicked()
+                && modal::secondary(ui, "Release notes", t).clicked()
             {
                 out.push(Sent::Engine(Command::Update(Action::OpenNotes)));
             }
-            if modal::quiet(ui, "Later", t).clicked() {
+            if modal::secondary(ui, "Later", t).clicked() {
                 out.push(Sent::Engine(Command::Update(Action::Dismiss)));
             }
         }
