@@ -330,7 +330,10 @@ impl Recalling {
 
 #[cfg(test)]
 mod tests {
-    use mareader_study::mode::{Practice, Verdict};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use mareader_study::mode::{CardWriter, PER_REQUEST, Practice, Verdict, practice_back};
+    use mareader_study::pending::{News, Pending as Job};
 
     use super::*;
     use crate::study_mode::Backs;
@@ -444,6 +447,77 @@ mod tests {
         tagged.heard.tagger = Some(Pos::Adjective);
         assert!(!tagged.wants_dictionary(), "the tagger named it");
         assert_eq!(tagged.class(), Some(Pos::Adjective));
+    }
+
+    /// A writer that counts the requests a recall makes of it.
+    struct Counting(Arc<AtomicUsize>);
+
+    /// A request answered at once, as a fast model's answer would be.
+    type Answer = Vec<Option<Written>>;
+
+    struct AtOnce(Option<Result<Answer, mareader_study::Failure>>);
+
+    impl Job<Answer> for AtOnce {
+        fn news(&mut self) -> Vec<News<Answer>> {
+            self.0.take().map(News::Done).into_iter().collect()
+        }
+    }
+
+    impl CardWriter for Counting {
+        fn by(&self) -> String {
+            "Counting answers".to_owned()
+        }
+
+        fn id(&self) -> String {
+            "counting".to_owned()
+        }
+
+        fn per_request(&self) -> usize {
+            usize::from(PER_REQUEST)
+        }
+
+        fn write(&self, words: Vec<Wanted>) -> Box<CardJob> {
+            self.0.fetch_add(words.len(), Ordering::SeqCst);
+            let backs = words.iter().map(|w| Some(practice_back(w))).collect();
+            Box::new(AtOnce(Some(Ok(backs))))
+        }
+    }
+
+    fn counting() -> (Arc<AtomicUsize>, Writer) {
+        let cards = Arc::new(AtomicUsize::new(0));
+        let writer = Writer {
+            cards: Arc::new(Counting(Arc::clone(&cards))),
+            backs: Backs::default(),
+        };
+        (cards, writer)
+    }
+
+    #[test]
+    fn a_recall_asks_for_one_word_and_never_for_a_deck() {
+        let (asked, ready) = counting();
+        let judge: Arc<dyn Judge> = Arc::new(Practice::Ready);
+        let mut r = Recalling::new(PaneId(1), word(), Some(ready.clone()), String::new());
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "the open asks nothing");
+        assert!(r.send("slow", Some(Arc::clone(&judge))));
+        r.want_back(Some(&ready));
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "the answer asks one");
+        r.step(true, Some(&ready));
+        assert_eq!(r.recall.verdict, Some(Verdict::Wrong));
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "a miss asks no more");
+        assert!(r.recall.again());
+        assert!(r.send("right: lively", Some(judge)));
+        r.want_back(Some(&ready));
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "a retry takes it");
+        r.step(true, Some(&ready));
+        r.recall.reveal();
+        r.want_back(Some(&ready));
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "the reveal does too");
+        let (none, bare) = counting();
+        let mut open = Recalling::new(PaneId(1), word(), Some(bare.clone()), String::new());
+        open.recall.reveal();
+        open.want_back(Some(&bare));
+        assert_eq!(none.load(Ordering::SeqCst), 1, "one word, one card");
+        assert_eq!(open.recall.phase, Phase::Revealed);
     }
 
     #[test]
