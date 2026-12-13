@@ -349,11 +349,13 @@ impl MareaderApp {
                     .recalling(id)
                     .filter(|r| !r.closing())
                     .map(|r| (r.word.page, r.word.chars.start));
+                let rings = recall_marks(session, id);
                 let focus = crate::focus_ring::step_pane(
                     ctx,
                     id,
                     study.active_note(id),
                     active_recall,
+                    &rings,
                     reveal_for_pane(highlight_reveal, id),
                 );
                 let cx = ViewContext {
@@ -449,6 +451,45 @@ fn pane_marks(
     let book = session.book_in(pane);
     let name = session.documents().title(pane).unwrap_or_default();
     study.marks_of(session.study(), session.library_model(), book, name, look)
+}
+
+/// Rings for the recalls `pane` keeps in the background or has just finished.
+///
+/// The open one keeps the theme ring; only what is working, waiting, or spent
+/// wears a recall ring.
+fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
+    use crate::focus_ring::{RecallMark, RecallRing};
+    use mareader_study::mode::{MAX_TRIES, Verdict};
+    let state = session.study_mode();
+    let open = state
+        .recalling(pane)
+        .filter(|r| !r.closing())
+        .map(|r| (r.word.page, r.word.chars.start));
+    state
+        .recalls(pane)
+        .into_iter()
+        .filter_map(|recalling| {
+            let key = (recalling.word.page, recalling.word.chars.start);
+            let ring = if recalling.busy() {
+                RecallRing::Working
+            } else if open == Some(key) {
+                return None;
+            } else if recalling.recall.verdict == Some(Verdict::Correct) {
+                // The result waits to be read, not a miss: it holds still.
+                RecallRing::Ready
+            } else if recalling.recall.attempts > 0 {
+                let left = MAX_TRIES.saturating_sub(recalling.recall.attempts);
+                RecallRing::Wrong { left }
+            } else {
+                RecallRing::Ready
+            };
+            Some(RecallMark {
+                page: key.0,
+                start: key.1,
+                ring,
+            })
+        })
+        .collect()
 }
 
 fn pane_bookmarks(session: &Session, study: &StudyUi, pane: PaneId) -> Vec<usize> {

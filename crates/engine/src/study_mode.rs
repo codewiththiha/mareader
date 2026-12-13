@@ -127,6 +127,19 @@ pub fn nothing_new(range: &str) -> String {
 }
 
 /// Every pane's study mode, and the gates of documents outside the library.
+/// How long a recall whose field closed is kept, in seconds.
+pub const PARKED_SECS: f64 = 3600.0;
+
+/// A recall whose field closed while its word was still under way.
+///
+/// Its judgment and its card go on without the field, and its tries are
+/// there when the word is clicked again.
+pub(crate) struct Parked {
+    recalling: Recalling,
+    /// When the field closed.
+    since: f64,
+}
+
 #[derive(Default)]
 pub struct State {
     runs: BTreeMap<PaneId, (DocId, Run)>,
@@ -138,6 +151,8 @@ pub struct State {
     judge: Option<Arc<dyn Judge>>,
     /// The recall open in a Reactive pane, if any.
     recalling: Option<Recalling>,
+    /// Recalls whose field closed, oldest first; kept for [`PARKED_SECS`].
+    parked: Vec<Parked>,
 }
 
 impl State {
@@ -175,6 +190,76 @@ impl State {
         self.recalling.take()
     }
 
+    /// Keeps `recalling` for later, its field closed.
+    pub(crate) fn park(&mut self, recalling: Recalling, now: f64) {
+        self.parked.push(Parked {
+            recalling,
+            since: now,
+        });
+    }
+
+    /// Keeps `recalling` for later once its field has gone.
+    pub(crate) fn resume_parked(&mut self, mut recalling: Recalling, now: f64) {
+        recalling.settle_parked();
+        self.park(recalling, now);
+    }
+
+    /// Takes the parked recall on `chars` of `page` back out, if there is one.
+    pub(crate) fn unpark(&mut self, pane: PaneId, page: usize, start: usize) -> Option<Recalling> {
+        let at = self.parked.iter().position(|parked| {
+            let word = &parked.recalling.word;
+            parked.recalling.pane == pane && word.page == page && word.chars.start == start
+        })?;
+        Some(self.parked.remove(at).recalling)
+    }
+
+    /// How many recalls wait without a field.
+    pub fn parked_len(&self) -> usize {
+        self.parked.len()
+    }
+
+    /// The `at`th parked recall, to step its verdict and its card.
+    pub(crate) fn parked_mut(&mut self, at: usize) -> Option<&mut Recalling> {
+        self.parked.get_mut(at).map(|parked| &mut parked.recalling)
+    }
+
+    /// Drops the `at`th parked recall, handing it back.
+    pub(crate) fn take_parked(&mut self, at: usize) -> Option<Recalling> {
+        let parked = self.parked.remove(at);
+        Some(parked.recalling)
+    }
+
+    /// Drops the recalls kept longer than [`PARKED_SECS`], handing them back
+    /// so what they learned can be kept first.
+    pub(crate) fn sweep_parked(&mut self, now: f64) -> Vec<Recalling> {
+        let mut kept = Vec::new();
+        let mut live = Vec::with_capacity(self.parked.len());
+        for parked in self.parked.drain(..) {
+            match now - parked.since >= PARKED_SECS {
+                true => kept.push(parked.recalling),
+                false => live.push(parked),
+            }
+        }
+        self.parked = live;
+        kept
+    }
+
+    /// Drops every parked recall of `pane`, as study mode ends there.
+    pub(crate) fn forget_parked(&mut self, pane: PaneId) {
+        self.parked.retain(|parked| parked.recalling.pane != pane);
+    }
+
+    /// Every recall `pane` has: the open one, then those without a field.
+    pub fn recalls(&self, pane: PaneId) -> Vec<&Recalling> {
+        let open = self.recalling.as_ref().filter(|r| r.pane == pane);
+        let parked = self
+            .parked
+            .iter()
+            .filter(|parked| parked.recalling.pane == pane)
+            .map(|parked| &parked.recalling);
+        open.into_iter().chain(parked).collect()
+    }
+
     /// The AI's writer with the backs it wrote before; none without one.
     pub(crate) fn writer(&self) -> Option<Writer> {
         let backs = self.backs.clone();
@@ -205,7 +290,8 @@ impl State {
 
     pub fn busy(&self) -> bool {
         let recalling = self.recalling.as_ref().is_some_and(Recalling::busy);
-        recalling || self.runs.values().any(|(_, run)| run.busy())
+        let parked = self.parked.iter().any(|p| p.recalling.busy());
+        recalling || parked || self.runs.values().any(|(_, run)| run.busy())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -232,6 +318,7 @@ impl State {
         if self.recalling(pane).is_some() {
             self.recalling = None;
         }
+        self.forget_parked(pane);
         self.runs.remove(&pane).is_some()
     }
 
@@ -254,5 +341,72 @@ impl State {
                 run.restale();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::study_mode::recalling::Word;
+    use mareader_study::mode::Key;
+
+    fn brisk(page: usize) -> Recalling {
+        let word = Word {
+            key: Key::new("brisk", None),
+            form: "brisk".to_owned(),
+            sentence: "A brisk walk.".to_owned(),
+            band: 4,
+            page,
+            chars: 2..7,
+            spot: None,
+        };
+        Recalling::new(PaneId(1), word, None, String::new())
+    }
+
+    #[test]
+    fn a_parked_recall_comes_back_by_its_word() {
+        let mut state = State::default();
+        state.park(brisk(0), 10.0);
+        state.park(brisk(1), 20.0);
+        assert_eq!(state.parked_len(), 2);
+        let back = state.unpark(PaneId(1), 1, 2);
+        assert_eq!(
+            back.map(|r| r.word.page),
+            Some(1),
+            "its own word, not the first"
+        );
+        assert_eq!(state.parked_len(), 1, "and only that one came out");
+        assert!(
+            state.unpark(PaneId(2), 0, 2).is_none(),
+            "another pane has none"
+        );
+    }
+
+    #[test]
+    fn a_parked_recall_is_swept_after_an_hour() {
+        let mut state = State::default();
+        state.park(brisk(0), 100.0);
+        state.park(brisk(1), 3900.0);
+        let kept = state.sweep_parked(100.0 + PARKED_SECS);
+        assert_eq!(kept.len(), 1, "the older one goes");
+        assert_eq!(state.parked_len(), 1, "the newer one stays");
+        assert_eq!(
+            state.recalls(PaneId(1)).len(),
+            1,
+            "and it is still a recall"
+        );
+        let kept = state.sweep_parked(3900.0 + PARKED_SECS);
+        assert_eq!(kept.len(), 1, "an hour is measured per recall");
+        assert!(state.recalls(PaneId(1)).is_empty());
+    }
+
+    #[test]
+    fn study_mode_off_drops_the_parked_recalls_of_its_pane() {
+        let mut state = State::default();
+        state.park(brisk(0), 0.0);
+        assert_eq!(state.recalls(PaneId(1)).len(), 1);
+        state.forget_parked(PaneId(1));
+        assert!(state.recalls(PaneId(1)).is_empty());
+        assert_eq!(state.parked_len(), 0);
     }
 }

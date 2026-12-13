@@ -29,6 +29,8 @@ pub enum Ask {
     Again,
     /// "I don't know", or "Show answer" after a miss.
     Reveal,
+    /// Stops the verdict and the card; no try is spent and the field stays.
+    Cancel,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
     /// Closes it; `secs` is how long it may fade out before it goes.
@@ -48,14 +50,23 @@ pub enum Pending {
     Ended(Done),
     /// The recall was abandoned; what it learned is kept.
     Abandoned(Done),
+    /// The field closed with work under way: the recall waits without it.
+    Parked,
 }
 
 impl Pending {
-    /// The outcome the recall leaves behind.
-    pub fn done(&self) -> Done {
+    /// The outcome the recall leaves behind; none while it goes on without
+    /// its field.
+    pub fn done(&self) -> Option<Done> {
         match self {
-            Pending::Ended(done) | Pending::Abandoned(done) => *done,
+            Pending::Ended(done) | Pending::Abandoned(done) => Some(*done),
+            Pending::Parked => None,
         }
+    }
+
+    /// Whether the work goes on after the field goes.
+    pub fn parked(&self) -> bool {
+        matches!(self, Pending::Parked)
     }
 }
 
@@ -241,6 +252,38 @@ impl Recalling {
         others_done && self.class().is_none() && !self.looked_up
     }
 
+    /// Whether closing the field leaves something to come back to: a try
+    /// spent, a word being judged or written, or a verdict to read.
+    pub fn keepable(&self) -> bool {
+        self.recall.attempts > 0 || self.busy() || self.recall.phase != Phase::Input
+    }
+
+    /// Stops what is out: the verdict and the card's write.
+    ///
+    /// No try is spent; the answer stays for another go.
+    pub(crate) fn cancel(&mut self) -> bool {
+        let busy = self.busy();
+        self.judging = None;
+        self.back_job = None;
+        self.back_owed = self.back.is_none();
+        self.recall.cancel();
+        busy
+    }
+
+    /// The field has gone: the surface is over, its work goes on.
+    pub(crate) fn settle_parked(&mut self) {
+        self.closing = None;
+        self.pending = None;
+        self.recall.reopen();
+    }
+
+    /// Open again after the field closed, with its tries and its verdict.
+    pub(crate) fn resume(&mut self) {
+        self.closing = None;
+        self.pending = None;
+        self.recall.reopen();
+    }
+
     /// Whether a back or a verdict is still coming.
     pub fn busy(&self) -> bool {
         self.back_job.is_some() || self.judging.is_some()
@@ -265,6 +308,16 @@ impl Recalling {
         let synonym = self.back.as_ref()?.synonyms.first()?;
         let first = synonym.chars().next()?;
         Some(format!("Hint: a synonym starts with “{first}”."))
+    }
+
+    /// Starts the closing with the verdict and the card still coming: the
+    /// recall waits without its field, for up to an hour.
+    pub fn begin_park(&mut self, now: f64, secs: f64) {
+        if self.closing.is_none() {
+            self.closing = Some((now, secs.max(0.0)));
+            self.pending = Some(Pending::Parked);
+            self.recall.begin_park();
+        }
     }
 
     /// Starts the closing, remembering what still has to be saved.
@@ -370,7 +423,7 @@ mod tests {
         assert!(!r.closing_settled(0.12));
         assert!(r.closing_settled(0.24), "the closing is over");
         assert_eq!(
-            r.pending().map(|p| p.done().outcome),
+            r.pending().and_then(|p| p.done()).map(|d| d.outcome),
             Some(Outcome::Learning)
         );
     }

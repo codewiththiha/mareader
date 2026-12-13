@@ -14,8 +14,8 @@ use crate::study_mode::{Action, Ask};
 pub(crate) const ACTS: &str = "toggle|off|start|reopen|known|undo|next_batch|retry|use_dictionary|skip_rest|read_previous|recall";
 
 /// What a recall asks; `open` takes `page`, `from` and `to`, `answer` `text`.
-const ASKS: &str = "open|answer|again|reveal|memorized|learning|missed|close";
-const ASKS_OR_NONE: &str = "open|answer|again|reveal|memorized|learning|missed|close?";
+const ASKS: &str = "open|answer|again|reveal|cancel|memorized|learning|missed|close";
+const ASKS_OR_NONE: &str = "open|answer|again|reveal|cancel|memorized|learning|missed|close?";
 
 const MODES: &[(&str, Mode)] = &[("proactive", Mode::Proactive), ("reactive", Mode::Reactive)];
 const SOURCES: &[(&str, Source)] = &[
@@ -92,6 +92,7 @@ fn recall(params: &Value) -> Result<Ask, String> {
         "answer" => Ask::Answer(json::text(params, "text")?),
         "again" => Ask::Again,
         "reveal" => Ask::Reveal,
+        "cancel" => Ask::Cancel,
         "memorized" => Ask::Finish(Outcome::Memorized),
         "learning" => Ask::Finish(Outcome::Learning),
         "missed" => Ask::Finish(Outcome::Missed),
