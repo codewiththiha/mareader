@@ -44,13 +44,20 @@ impl Queued {
 pub struct Asker {
     pub task: TaskId,
     pub class: Class,
+    /// The request carries one card rather than a batch, as a recall's back
+    /// does; it is named for one card while it runs.
+    pub one: bool,
 }
 
 impl From<TaskId> for Asker {
     /// `task` at its row's class, as the Try button and tests ask.
     fn from(task: TaskId) -> Self {
         let class = task.spec().class;
-        Self { task, class }
+        Self {
+            task,
+            class,
+            one: false,
+        }
     }
 }
 
@@ -60,6 +67,16 @@ struct Wait {
     preset: PresetId,
     task: TaskId,
     class: Class,
+    one: bool,
+    since: Instant,
+}
+
+/// A task holding a model, and what its request carries.
+struct Held {
+    id: u64,
+    task: TaskId,
+    /// The request carries one card rather than a batch.
+    one: bool,
     since: Instant,
 }
 
@@ -68,6 +85,8 @@ struct Wait {
 pub(crate) struct Place {
     pub preset: PresetId,
     pub task: TaskId,
+    /// The request carries one card rather than a batch.
+    pub one: bool,
     pub running: bool,
     /// When it took its place, or joined the line.
     pub since: Instant,
@@ -76,7 +95,7 @@ pub(crate) struct Place {
 #[derive(Default)]
 struct State {
     /// Who runs on each model now, and since when.
-    held: HashMap<PresetId, Vec<(u64, TaskId, Instant)>>,
+    held: HashMap<PresetId, Vec<Held>>,
     /// Who waits, oldest first.
     queued: Vec<Wait>,
     /// Usable keys per provider, once counted.
@@ -147,7 +166,7 @@ impl Drop for Ticket {
         if let Ok(mut state) = self.slots.state.lock()
             && let Some(list) = state.held.get_mut(&self.preset)
         {
-            list.retain(|(id, ..)| *id != self.id);
+            list.retain(|h| h.id != self.id);
         }
         self.slots.freed.notify_waiters();
     }
@@ -233,12 +252,13 @@ impl Slots {
         };
         let mut places = Vec::new();
         for (preset, list) in &state.held {
-            for (_, task, since) in list {
+            for held in list {
                 places.push(Place {
                     preset: *preset,
-                    task: *task,
+                    task: held.task,
+                    one: held.one,
                     running: true,
-                    since: *since,
+                    since: held.since,
                 });
             }
         }
@@ -249,6 +269,7 @@ impl Slots {
             places.push(Place {
                 preset: w.preset,
                 task: w.task,
+                one: w.one,
                 running: false,
                 since: w.since,
             });
@@ -256,13 +277,20 @@ impl Slots {
         places
     }
 
-    fn admit(&self, state: &mut State, preset: PresetId, id: u64, task: TaskId) -> Ticket {
+    fn admit(
+        &self,
+        state: &mut State,
+        preset: PresetId,
+        id: u64,
+        (task, one): (TaskId, bool),
+    ) -> Ticket {
         let since = Instant::now();
-        state
-            .held
-            .entry(preset)
-            .or_default()
-            .push((id, task, since));
+        state.held.entry(preset).or_default().push(Held {
+            id,
+            task,
+            one,
+            since,
+        });
         Ticket {
             slots: Arc::clone(&self.0),
             preset,
@@ -272,14 +300,14 @@ impl Slots {
 
     /// A place now, if `p` has room and no one is in line before `who`.
     pub fn try_take(&self, p: &ModelPreset, who: impl Into<Asker>) -> Option<Ticket> {
-        let Asker { task, class } = who.into();
+        let Asker { task, class, one } = who.into();
         let room = self.room(p);
         let mut state = self.state()?;
         if state.waiting(p.id, class) || !state.fits(p.id, class, room) {
             return None;
         }
         let id = state.id();
-        Some(self.admit(&mut state, p.id, id, task))
+        Some(self.admit(&mut state, p.id, id, (task, one)))
     }
 
     /// A place on `p` at `who`'s turn; none if `fuse` runs out first.
@@ -316,7 +344,7 @@ impl Slots {
 
     /// One look at `p`'s line for `who`, in line as `id` if it is.
     fn look(&self, p: &ModelPreset, who: Asker, id: Option<u64>) -> Option<Turn> {
-        let (room, Asker { task, class }) = (self.room(p), who);
+        let (room, Asker { task, class, one }) = (self.room(p), who);
         let mut state = self.state()?;
         let turn = match id {
             Some(id) => state.first(p.id, id),
@@ -325,7 +353,7 @@ impl Slots {
         if turn && state.fits(p.id, class, room) {
             let id = id.unwrap_or_else(|| state.id());
             state.queued.retain(|w| w.id != id);
-            return Some(Turn::In(self.admit(&mut state, p.id, id, task)));
+            return Some(Turn::In(self.admit(&mut state, p.id, id, (task, one))));
         }
         if id.is_some() {
             return Some(Turn::Waits);
@@ -336,10 +364,10 @@ impl Slots {
 
     /// Puts `who` in line; its id, and how many run or wait before it.
     fn join(&self, state: &mut State, p: &ModelPreset, who: Asker, room: usize) -> (u64, usize) {
-        let (id, Asker { task, class }) = (state.id(), who);
+        let (id, Asker { task, class, one }) = (state.id(), who);
         let none = Vec::new();
         let held = state.held.get(&p.id).unwrap_or(&none);
-        let other = held.iter().map(|(_, t, _)| *t).find(|t| *t != task);
+        let other = held.iter().map(|h| h.task).find(|t| *t != task);
         let before = state.queued.iter();
         let before = before.filter(|w| w.preset == p.id && w.class <= class);
         let ahead = held.len() + before.count();
@@ -348,6 +376,7 @@ impl Slots {
             preset: p.id,
             task,
             class,
+            one,
             since: Instant::now(),
         });
         // A task behind its own kind is no news; another task's is.
@@ -407,6 +436,22 @@ mod tests {
     }
 
     #[test]
+    fn a_place_says_whether_its_request_carries_one_card() {
+        let (slots, p) = (Slots::default(), model(3));
+        let one = Asker {
+            task: TaskId::StudyCards,
+            class: Class::Ahead,
+            one: true,
+        };
+        let back = slots.try_take(&p, one);
+        let deck = slots.try_take(&p, TaskId::StudyCards);
+        assert!(back.is_some() && deck.is_some());
+        let places = slots.places();
+        assert_eq!(places.len(), 2);
+        assert_eq!(places.iter().filter(|p| p.one).count(), 1, "one of two");
+    }
+
+    #[test]
     fn work_made_ahead_leaves_the_last_place_free() {
         let (slots, p) = (Slots::default(), model(2));
         let deck = slots.try_take(&p, TaskId::StudyCards);
@@ -457,10 +502,12 @@ mod tests {
         let soon = Asker {
             task: TaskId::Organize,
             class: Class::Waited,
+            one: false,
         };
         let later = Asker {
             task: TaskId::Explain,
             class: Class::Ahead,
+            one: false,
         };
         block(async {
             let mut jobs = Vec::new();

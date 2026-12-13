@@ -32,12 +32,25 @@ pub(crate) struct Seat {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JobInfo {
     pub task: TaskId,
+    /// The request carries one card rather than a batch; it is named for one.
+    pub one: bool,
     pub preset: PresetId,
     /// The model's name in the settings followed; blank once removed.
     pub model: String,
     pub running: bool,
     /// When it started, or joined the line.
     pub since: Instant,
+}
+
+impl JobInfo {
+    /// What it is called: its task's name, or its one card's name.
+    pub fn label(&self) -> &'static str {
+        let spec = self.task.spec();
+        match self.one {
+            true => spec.one.unwrap_or(spec.label),
+            false => spec.label,
+        }
+    }
 }
 
 /// The runtime, shut down without waiting, from wherever it drops.
@@ -84,7 +97,11 @@ impl Followed {
     /// `id` at the class the reader gave it.
     pub fn asker(&self, id: TaskId) -> Asker {
         let class = self.ai.class(id);
-        Asker { task: id, class }
+        Asker {
+            task: id,
+            class,
+            one: false,
+        }
     }
 
     /// The name of `id`'s first model; blank for none.
@@ -155,6 +172,7 @@ impl Dispatcher {
         let name = |id| now.ai.preset(id).map(ModelPreset::title);
         let info = |p: Place| JobInfo {
             task: p.task,
+            one: p.one,
             preset: p.preset,
             model: name(p.preset).unwrap_or_default(),
             running: p.running,
@@ -602,6 +620,22 @@ mod tests {
     }
 
     #[test]
+    fn a_job_of_one_card_is_named_for_one() {
+        let job = |task, one| JobInfo {
+            task,
+            one,
+            preset: PresetId(1),
+            model: "Fast".to_owned(),
+            running: true,
+            since: std::time::Instant::now(),
+        };
+        assert_eq!(job(TaskId::StudyCards, true).label(), "Study card");
+        assert_eq!(job(TaskId::StudyCards, false).label(), "Study cards");
+        assert_eq!(job(TaskId::Explain, false).label(), "AI Dictionary");
+        assert_eq!(job(TaskId::StudyJudge, true).label(), "Study judge");
+    }
+
+    #[test]
     fn a_background_job_waits_for_a_busy_model() {
         let (rt, slots, log) = (runtime(), Slots::default(), Log::default());
         let a = seat(1, "A", vec![Ok(json!("a"))], &log);
@@ -611,6 +645,7 @@ mod tests {
         let later = Asker {
             task: TaskId::Explain,
             class: Class::Ahead,
+            one: false,
         };
         let job = ask(&rt, &slots, later, route);
         let started = std::time::Instant::now();

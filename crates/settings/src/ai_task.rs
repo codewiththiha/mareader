@@ -87,6 +87,9 @@ impl Retry {
 pub struct TaskSpec {
     /// Its name in Settings, as "AI Dictionary".
     pub label: &'static str,
+    /// Its name while one request carries a single card, as "Study card";
+    /// none for a task whose requests carry no cards.
+    pub one: Option<&'static str>,
     /// What it is busy with, as "organizing your library".
     pub doing: &'static str,
     /// Its class until the reader picks another; see [`AiSettings::class`].
@@ -98,6 +101,7 @@ pub struct TaskSpec {
 const fn row(label: &'static str, doing: &'static str, class: Class) -> TaskSpec {
     TaskSpec {
         label,
+        one: None,
         doing,
         class,
         follows: Some(TaskId::Explain),
@@ -110,7 +114,10 @@ const EXPLAIN: TaskSpec = TaskSpec {
 };
 const ORGANIZE: TaskSpec = row("Organize library", "organizing your library", Class::Ahead);
 const SELECTION_AI: TaskSpec = row("Selection AI", "selections and pages", Class::Asked);
-const STUDY_CARDS: TaskSpec = row("Study cards", "writing study cards", Class::Ahead);
+const STUDY_CARDS: TaskSpec = TaskSpec {
+    one: Some("Study card"),
+    ..row("Study cards", "writing study cards", Class::Ahead)
+};
 const STUDY_JUDGE: TaskSpec = row("Study judge", "judging a recall", Class::Waited);
 
 impl TaskId {

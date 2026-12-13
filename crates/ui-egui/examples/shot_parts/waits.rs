@@ -48,6 +48,54 @@ pub fn study(harness: &mut H<'_>, recall: bool) {
     }
 }
 
+/// Steps until a recall is having its back written, so a shot catches the
+/// request while it is still in the queue; says so after half a minute.
+pub fn writing(harness: &mut H<'_>) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while !writing_now(harness) {
+        if Instant::now() > until {
+            eprintln!("recall_wait: no back being written after 30 s; shooting as it is");
+            break;
+        }
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    harness.run_steps(2);
+}
+
+/// Steps until a deck is being made for the active pane, so a shot catches
+/// the deck's request while it is still in the queue; says so after a while.
+pub fn deck(harness: &mut H<'_>) {
+    let until = Instant::now() + Duration::from_secs(30);
+    while !deck_now(harness) {
+        if Instant::now() > until {
+            eprintln!("recall_wait: no deck being made after 30 s; shooting as it is");
+            break;
+        }
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    harness.run_steps(2);
+}
+
+/// Whether the active pane's deck is being made now.
+fn deck_now(harness: &H<'_>) -> bool {
+    let pane = harness.state().active_pane();
+    let state = harness.state().session().study_mode();
+    state
+        .run(pane)
+        .is_some_and(|run| matches!(run.deck, DeckState::Making { .. }))
+}
+
+/// Whether the active pane's recall is asking for its back now.
+fn writing_now(harness: &H<'_>) -> bool {
+    let pane = harness.state().active_pane();
+    let state = harness.state().session().study_mode();
+    state
+        .recalling(pane)
+        .is_some_and(|recalling| recalling.writing_back())
+}
+
 /// An open or failed deck in Proactive mode; a recall with its back.
 fn studied(harness: &H<'_>, recall: bool) -> bool {
     let app = harness.state();
