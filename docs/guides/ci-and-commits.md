@@ -58,6 +58,12 @@ Details and benchmarks live in [`docs/verification.md`](../verification.md):
 
 ## Commits, pull requests, and release notes
 
+- **Land on a branch, never straight on `main`.** Work happens on
+  `<type>/<slug>`, is pushed, and comes in with `git merge --no-ff`, so every
+  slice keeps one merge commit of its own. Delete the branch once it is in
+  (`git branch -d`, and the remote one with `git push <remote> --delete`), and
+  never force-push `main`: it takes no history rewrite, so a slice that landed
+  directly there cannot be turned into a merge afterwards.
 - **Conventional commits (`<= 50` chars):** `type(scope): summary` (`feat`,
   `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`), imperative,
   lowercase, no trailing period. Enforced by `tools/commit_check.py` (`--install`

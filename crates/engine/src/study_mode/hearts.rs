@@ -1,8 +1,7 @@
 //! The hearts a word spends, in the book it is read in.
 //!
-//! A word has [`MAX_TRIES`] hearts. They belong to the word and not to the
-//! place it is printed, so every occurrence in a book shares them; they last
-//! an hour from the last one spent, and then all of them come back.
+//! Three tries belong to the word, not to the place it is printed, so every
+//! occurrence in a book shares them; they last an hour, then all come back.
 
 use std::collections::HashMap;
 

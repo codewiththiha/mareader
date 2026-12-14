@@ -393,8 +393,10 @@ fn the_card_shows_over_the_library_and_leads_back_to_the_words() {
     h.run_steps(2);
     assert_eq!(h.state().route(), Route::Library);
     assert!(carded(&h), "the library hides the words");
-    step_until(&mut h, |h| lit(h) != first);
-    assert!(h.state().read_aloud().playing(), "reading goes on");
+    // The move and the sound both come from the player: wait on the state.
+    step_until(&mut h, |h| {
+        lit(h) != first && h.state().read_aloud().playing()
+    });
     h.run_steps(30);
     h.get_by_label("Show where it's reading").click();
     h.run_steps(4);
