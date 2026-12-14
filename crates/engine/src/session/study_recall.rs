@@ -1,7 +1,7 @@
 //! Reactive recall lifecycle, judgment and saved outcomes.
 //!
-//! Completed library recalls save the shaded word and attempt count; documents
-//! outside the library are not persisted.
+//! `open` asks a word, `step` hears its judge and card, `dismiss` closes its
+//! field (parking it), `settle` saves it; the ticks step the rest.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
 use mareader_session::TextLayer;
-use mareader_study::mode::{Done, Judge, Key, MAX_TRIES, Mode, Outcome, Phase, Pos};
+use mareader_study::mode::{Done, Judge, Key, Outcome, Pos};
 use mareader_workspace::PaneId;
 
 use super::Session;
@@ -80,11 +80,7 @@ impl Session {
         chars: Range<usize>,
         now: f64,
     ) -> Result<bool, String> {
-        let reactive = self
-            .study_mode
-            .run(pane)
-            .is_some_and(|r| r.mode == Mode::Reactive);
-        if !reactive {
+        if !self.study_mode.reactive(pane) {
             return Err(mode::REACTIVE_ONLY.to_owned());
         }
         let layer = self
@@ -110,10 +106,10 @@ impl Session {
         let book = self.study_mode.run(pane).and_then(|run| run.book);
         let lemma = word.key.lemma.clone();
         // Every heart spent: the word waits out the hour, here or elsewhere.
-        let spent = self.study_mode.spent_hearts(book, &lemma);
-        if spent >= MAX_TRIES {
+        if self.study_mode.hearts.spent_out(book, &lemma) {
             return Ok(false);
         }
+        let spent = self.study_mode.hearts.spent(book, &lemma);
         // A word whose field closed comes back with its tries and its verdict.
         let form = word.form.clone();
         if let Some(mut kept) = self.study_mode.unpark(pane, page, start, &form) {
@@ -172,7 +168,7 @@ impl Session {
         let done = recalling
             .ending(outcome)
             .ok_or("The recall can't end that way now.")?;
-        self.study_recall_save(pane, done);
+        self.save_open_recall(pane, done);
         Ok(true)
     }
 
@@ -184,23 +180,13 @@ impl Session {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
-        match recalling.ending(Outcome::Missed) {
-            Some(done) => self.study_recall_save(pane, done),
-            None => {
-                let book = self.study_mode.run(pane).and_then(|run| run.book);
-                if let (Some(book), Some(recalling)) = (book, self.study_mode.take_recall())
-                    && !recalling.answers.is_empty()
-                {
-                    let first = recalling.recall.attempts == 1
-                        && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
-                    let done = Done {
-                        outcome: Outcome::Learning,
-                        attempts: recalling.recall.attempts,
-                        first_try: first,
-                    };
-                    keep(&mut self.library.model, book, &recalling, done, true);
-                }
-            }
+        if let Some(done) = recalling.ending(Outcome::Missed) {
+            self.save_open_recall(pane, done);
+            return true;
+        }
+        let book = self.study_mode.run(pane).and_then(|run| run.book);
+        if let Some(recalling) = self.study_mode.take_recall() {
+            self.forget_recall(&recalling, book);
         }
         true
     }
@@ -294,28 +280,11 @@ impl Session {
             return true;
         };
         match pending {
-            Pending::Ended(_) => {
-                let word = &recalling.word;
-                let run = self.study_mode.run_mut(pane);
-                let book = run.and_then(|r| {
-                    r.recalled
-                        .push((word.page, word.chars.clone(), done.outcome));
-                    r.book
-                });
-                if let Some(book) = book {
-                    keep(&mut self.library.model, book, &recalling, done, false);
-                }
-                if done.outcome == Outcome::Memorized {
-                    let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
-                    self.emit(Event::Toast(Toast::info(said)));
-                }
-            }
+            Pending::Ended(_) => self.keep_recall(pane, None, &recalling, done, false),
             Pending::Abandoned(_) => {
-                let book = self.study_mode.run(pane).and_then(|run| run.book);
-                if let Some(book) = book
-                    && !recalling.answers.is_empty()
-                {
-                    keep(&mut self.library.model, book, &recalling, done, true);
+                if !recalling.answers.is_empty() {
+                    let book = self.study_mode.run(pane).and_then(|run| run.book);
+                    self.keep_recall(pane, book, &recalling, done, true);
                 }
             }
             Pending::Parked => {}
@@ -324,40 +293,36 @@ impl Session {
     }
 
     /// Saves `done` for the open recall's word and closes it.
-    fn study_recall_save(&mut self, pane: PaneId, done: Done) {
+    fn save_open_recall(&mut self, pane: PaneId, done: Done) {
         let Some(recalling) = self.study_mode.take_recall() else {
             return;
         };
-        self.keep_recall(pane, &recalling, done, false);
+        self.keep_recall(pane, None, &recalling, done, false);
     }
 
-    /// Saves `done` for `recalling`, wherever its field is.
-    fn keep_recall(&mut self, pane: PaneId, recalling: &Recalling, done: Done, preserve: bool) {
-        self.keep_recall_in(pane, None, recalling, done, preserve);
-    }
-
-    /// Saves `done` for `recalling`, in `fallback`'s book when its pane has no
-    /// run left to ask.
-    fn keep_recall_in(
+    /// Saves what `recalling` learned in its run, and in the library.
+    ///
+    /// `book` stands in when the pane has no run left; `preserve` keeps a
+    /// status the word already had.
+    fn keep_recall(
         &mut self,
         pane: PaneId,
-        fallback: Option<BookId>,
+        book: Option<BookId>,
         recalling: &Recalling,
         done: Done,
         preserve: bool,
     ) {
         let word = &recalling.word;
-        let run = self.study_mode.run_mut(pane);
-        let book = match run {
-            Some(r) => {
-                r.recalled
+        let book = match self.study_mode.run_mut(pane) {
+            Some(run) => {
+                run.recalled
                     .push((word.page, word.chars.clone(), done.outcome));
-                r.book
+                run.book
             }
-            None => fallback,
+            None => book,
         };
         if let Some(book) = book {
-            keep(&mut self.library.model, book, recalling, done, preserve);
+            save_word(&mut self.library.model, book, recalling, done, preserve);
         }
         if done.outcome == Outcome::Memorized {
             let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
@@ -383,22 +348,15 @@ impl Session {
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
         let (moved, done) = recalling.step(ask, writer.as_ref());
-        // The result landed with its field open, so the reader saw it.
-        if matches!(
-            recalling.recall.phase,
-            Phase::Result | Phase::Ask | Phase::Revealed
-        ) {
-            recalling.seen = true;
-        }
+        // A result that lands with its field open is one the reader has read.
+        recalling.seen |= recalling.shows_result();
         look_up(recalling, &mut self.dict);
-        let spent = (recalling.hearts(), recalling.word.key.lemma.clone());
+        let (spent, lemma) = (recalling.hearts_spent(), recalling.word.key.lemma.clone());
         if let Some(done) = done {
-            self.study_recall_save(pane, done);
+            self.save_open_recall(pane, done);
         }
-        if spent.0 > 0 {
-            let book = self.study_mode.run(pane).and_then(|run| run.book);
-            self.study_mode.spend_hearts(book, &spent.1, spent.0, now);
-        }
+        let book = self.study_mode.run(pane).and_then(|run| run.book);
+        self.study_mode.hearts.spend(book, &lemma, spent, now);
         moved || heard || changed
     }
 
@@ -424,12 +382,11 @@ impl Session {
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
-            let spent = (recalling.hearts(), recalling.word.key.lemma.clone());
+            let spent = recalling.hearts_spent();
+            let lemma = recalling.word.key.lemma.clone();
             moved |= stepped || heard;
-            if spent.0 > 0 {
-                let book = self.study_mode.parked_book(at);
-                self.study_mode.spend_hearts(book, &spent.1, spent.0, now);
-            }
+            let book = self.study_mode.parked_book(at);
+            self.study_mode.hearts.spend(book, &lemma, spent, now);
             match done {
                 Some(done) => {
                     moved = true;
@@ -437,7 +394,7 @@ impl Session {
                         break;
                     };
                     let pane = recalling.pane;
-                    self.keep_recall(pane, &recalling, done, false);
+                    self.keep_recall(pane, book, &recalling, done, false);
                 }
                 None => at += 1,
             }
@@ -457,7 +414,7 @@ impl Session {
             attempts: recalling.recall.attempts,
             first_try: first,
         };
-        self.keep_recall_in(recalling.pane, book, recalling, done, true);
+        self.keep_recall(recalling.pane, book, recalling, done, true);
     }
 }
 
@@ -485,8 +442,8 @@ fn hear(recalling: &mut Recalling, vocab: &mut Vocab, dict: &mut crate::dict::Se
     heard
 }
 
-/// Keeps a recalled word and where `book` showed it, with its tries.
-fn keep(model: &mut Library, book: BookId, recalling: &Recalling, done: Done, preserve: bool) {
+/// Saves a recalled word and where `book` showed it, with its tries.
+fn save_word(model: &mut Library, book: BookId, recalling: &Recalling, done: Done, preserve: bool) {
     let word = &recalling.word;
     let status = match done.outcome {
         Outcome::Learning => WordStatus::Learning,
@@ -598,14 +555,14 @@ mod tests {
             attempts: 1,
             first_try: true,
         };
-        keep(&mut lib, book, &recall, done, false);
+        save_word(&mut lib, book, &recall, done, false);
         recall.answers[0].text = "rapid".into();
         let dismissed = Done {
             outcome: Outcome::Learning,
             attempts: 1,
             first_try: false,
         };
-        keep(&mut lib, book, &recall, dismissed, true);
+        save_word(&mut lib, book, &recall, dismissed, true);
         let seen = lib.sightings(book).into_iter().next().unwrap();
         assert_eq!(seen.recall_history.sessions.len(), 2);
         assert_eq!(

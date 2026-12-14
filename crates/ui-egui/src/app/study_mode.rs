@@ -94,8 +94,7 @@ impl MareaderApp {
 
     /// A click on a shaded word: a recall in Reactive mode, else Explain.
     pub(super) fn shaded(&mut self, pane: PaneId, page: usize, chars: Range<usize>, at: Rect) {
-        let run = self.session.study_mode().run(pane);
-        if run.is_some_and(|r| r.mode == Mode::Reactive) {
+        if self.session.study_mode().reactive(pane) {
             let ask = Ask::Open { page, chars };
             self.queue(Sent::Engine(Command::StudyMode(Action::Recall {
                 pane,
@@ -110,8 +109,7 @@ impl MareaderApp {
     fn recall_shot(&mut self, out: &mut Commands) {
         let pane = self.active();
         let state = self.session.study_mode();
-        let reactive = state.run(pane).is_some_and(|r| r.mode == Mode::Reactive);
-        if !reactive || state.recalling(pane).is_some() {
+        if !state.reactive(pane) || state.recalling(pane).is_some() {
             return;
         }
         let Some(shot) = self.ui.study_mode.recall_shot.take() else {

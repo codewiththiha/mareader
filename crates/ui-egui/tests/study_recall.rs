@@ -862,20 +862,20 @@ fn giving_up_keeps_the_words_hearts_for_the_hour() {
         wait(&mut h, |h| recall(h, pane).is_none()),
         "the field goes"
     );
-    let quiet = |h: &H| mareader_ui_egui::study_mode::quiet(h.state().session(), pane);
+    let spent_out = |h: &H| mareader_ui_egui::study_mode::spent_out(h.state().session(), pane);
     assert!(
-        quiet(&h).contains("quick"),
+        spent_out(&h).contains("quick"),
         "a word with no hearts keeps no shade"
     );
     h.state_mut().set_option("study_mode", "off").unwrap();
     h.run_steps(4);
     assert!(
-        quiet(&h).is_empty(),
+        spent_out(&h).is_empty(),
         "the shade is the mode's, like the ring"
     );
     h.state_mut().set_option("study_mode", "reactive").unwrap();
     h.run_steps(4);
-    assert!(quiet(&h).contains("quick"), "and it comes back spent");
+    assert!(spent_out(&h).contains("quick"), "and it comes back spent");
     h.state_mut()
         .queue(Sent::Engine(Command::GoTo { pane, page: 1 }));
     h.run_steps(6);

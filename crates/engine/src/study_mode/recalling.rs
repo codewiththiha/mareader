@@ -93,7 +93,10 @@ impl Word {
     }
 }
 
-/// One open recall.
+/// One recall: a word, its question, its judgment and its card.
+///
+/// Its life runs `Input` to judged to `Result`/`Ask`/`Revealed`, then ends
+/// one of three ways: saved, canceled with no try spent, or parked.
 pub struct Recalling {
     pub pane: PaneId,
     pub word: Word,
@@ -257,11 +260,25 @@ impl Recalling {
     }
 
     /// The hearts the word has spent; giving up for lost spends the rest.
-    pub fn hearts(&self) -> u8 {
+    pub fn hearts_spent(&self) -> u8 {
         match self.recall.phase == Phase::Revealed {
             true => MAX_TRIES,
             false => self.recall.attempts,
         }
+    }
+
+    /// The hearts the word has left, as its ring counts them.
+    pub fn hearts_left(&self) -> u8 {
+        MAX_TRIES.saturating_sub(self.hearts_spent())
+    }
+
+    /// Whether its result is in front of the reader: a verdict, a word to
+    /// memorize, or the answer revealed.
+    pub fn shows_result(&self) -> bool {
+        matches!(
+            self.recall.phase,
+            Phase::Result | Phase::Ask | Phase::Revealed
+        )
     }
 
     /// Whether closing the field leaves something to come back to: a try
@@ -613,10 +630,16 @@ mod tests {
     #[test]
     fn giving_up_spends_every_heart_on_the_word() {
         let mut r = Recalling::new(PaneId(1), word(), None, String::new());
-        assert_eq!(r.hearts(), 0, "not tried yet");
+        assert_eq!(r.hearts_left(), MAX_TRIES, "not tried yet");
         r.recall.attempts = 1;
-        assert_eq!(r.hearts(), 1, "one miss");
+        assert_eq!(r.hearts_spent(), 1, "one miss");
+        assert_eq!(r.hearts_left(), MAX_TRIES - 1);
         r.recall.reveal();
-        assert_eq!(r.hearts(), MAX_TRIES, "\"I don't know\" spends the rest");
+        assert_eq!(
+            r.hearts_spent(),
+            MAX_TRIES,
+            "\"I don't know\" spends the rest"
+        );
+        assert_eq!(r.hearts_left(), 0);
     }
 }

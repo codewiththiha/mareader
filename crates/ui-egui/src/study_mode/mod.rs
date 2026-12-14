@@ -25,13 +25,13 @@ use mareader_engine::pane::ViewMode;
 use mareader_engine::session::Session;
 use mareader_engine::sounds::Heard;
 use mareader_engine::study_mode::{Action, DeckState, Run};
-use mareader_study::mode::{Batch, Mode};
+use mareader_study::mode::Batch;
 use mareader_workspace::PaneId;
 
 use crate::selection::Sheet;
 use crate::thumbnails::StudyMarks;
 use crate::ui_command::Commands;
-use crate::vocab::Settled;
+use crate::vocab::{Settled, Skips};
 
 /// The page's shading while `pane` studies: kept only with hints on.
 ///
@@ -42,7 +42,7 @@ pub fn shading(
     look: Option<crate::vocab::Look>,
 ) -> Option<crate::vocab::Look> {
     let run = session.study_mode().run(pane);
-    if run.is_some_and(|r| r.mode == Mode::Reactive) {
+    if session.study_mode().reactive(pane) {
         return look.map(|look| crate::vocab::Look {
             click: true,
             hover: false,
@@ -62,8 +62,14 @@ pub fn span(session: &Session, pane: PaneId) -> gate::StudySpan {
     }
 }
 
+/// What study mode keeps unshaded in `pane`: spots recalled this run and
+/// words whose hearts are all spent in its book.
+pub fn skips(session: &Session, pane: PaneId) -> Skips {
+    Skips::new(settled(session, pane), spent_out(session, pane))
+}
+
 /// The words `pane` recalled this run, so vocabulary shading steps aside.
-pub fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
+fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
     let Some(run) = session.study_mode().run(pane) else {
         return Vec::new();
     };
@@ -76,10 +82,10 @@ pub fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
         .collect()
 }
 
-/// The words whose hearts are all spent in `pane`'s book: never shaded.
-pub fn quiet(session: &Session, pane: PaneId) -> HashSet<String> {
+/// The words of `pane`'s book with every heart spent: never shaded.
+pub fn spent_out(session: &Session, pane: PaneId) -> HashSet<String> {
     session
-        .study_quiet(pane)
+        .study_spent_out(pane)
         .iter()
         .map(|lemma| mareader_cefr::normalize(lemma))
         .collect()

@@ -1,11 +1,12 @@
 //! Engine state for per-pane deck study and Reactive recalls.
 //!
-//! Library books persist their gates; external documents keep run state only
-//! for the session.
+//! Read `run` (a deck), `recalling` (a word), this file (runs, parked recalls,
+//! `hearts`), then `crate::session`'s study files, which drive all three.
 
 pub mod backs;
 pub mod counts;
 pub mod deck_job;
+mod hearts;
 pub mod known;
 pub(crate) mod location;
 pub mod open;
@@ -20,11 +21,12 @@ use std::sync::Arc;
 use mareader_library::{BookId, Spot};
 use mareader_session::DocId;
 use mareader_settings::{Settings, TaskId};
-use mareader_study::mode::{CardWriter, Judge, Key, MAX_TRIES, Mode, Source};
+use mareader_study::mode::{CardWriter, Judge, Key, Mode, Source};
 use mareader_workspace::PaneId;
 
 pub use backs::{Backs, Shown, Writer};
 pub use deck_job::{Built, DeckJob, Doing, Tags};
+pub(crate) use hearts::Hearts;
 pub use known::Known;
 pub use open::Rest;
 pub use recalling::{Ask, Pending, Recalling, Word};
@@ -156,9 +158,8 @@ pub struct State {
     recalling: Option<Recalling>,
     /// Recalls whose field closed, oldest first; kept for [`PARKED_SECS`].
     parked: Vec<Parked>,
-    /// Tries spent on a word in a book, with when they last were; kept for
-    /// [`PARKED_SECS`] so every place the word appears spends the same hearts.
-    hearts: HashMap<(Option<BookId>, String), (u8, f64)>,
+    /// What each word has spent of its hearts, in the book it was read in.
+    pub(crate) hearts: Hearts,
 }
 
 impl State {
@@ -234,35 +235,6 @@ impl State {
         Some(self.parked.remove(at).recalling)
     }
 
-    /// Notes that `tries` tries have gone on `lemma` of `book`.
-    pub(crate) fn spend_hearts(&mut self, book: Option<BookId>, lemma: &str, tries: u8, now: f64) {
-        let spent = self
-            .hearts
-            .entry((book, lemma.to_owned()))
-            .or_insert((0, now));
-        spent.0 = spent.0.max(tries);
-        spent.1 = now;
-    }
-
-    /// The words of `book` that have spent every heart: nothing opens them.
-    pub(crate) fn given_up(&self, book: Option<BookId>) -> Vec<String> {
-        let mut out: Vec<String> = self
-            .hearts
-            .iter()
-            .filter(|((owner, _), (tries, _))| *owner == book && *tries >= MAX_TRIES)
-            .map(|((_, lemma), _)| lemma.clone())
-            .collect();
-        out.sort();
-        out
-    }
-
-    /// The tries `lemma` of `book` has already spent while its hour lasts.
-    pub(crate) fn spent_hearts(&self, book: Option<BookId>, lemma: &str) -> u8 {
-        self.hearts
-            .get(&(book, lemma.to_owned()))
-            .map_or(0, |(tries, _)| *tries)
-    }
-
     /// How many recalls wait without a field.
     pub fn parked_len(&self) -> usize {
         self.parked.len()
@@ -301,8 +273,7 @@ impl State {
             }
         }
         self.parked = live;
-        // Hearts age with the recalls they were spent on.
-        self.hearts.retain(|_, (_, at)| now - *at < PARKED_SECS);
+        self.hearts.age(now);
         kept
     }
 
@@ -338,6 +309,11 @@ impl State {
     /// Whether study mode is on in `pane`.
     pub fn on(&self, pane: PaneId) -> bool {
         self.runs.contains_key(&pane)
+    }
+
+    /// Whether `pane` studies by recalling words, not by working a deck.
+    pub fn reactive(&self, pane: PaneId) -> bool {
+        self.run(pane).is_some_and(|run| run.mode == Mode::Reactive)
     }
 
     /// The first page `pane` may not pass, if one is locked.
@@ -458,44 +434,6 @@ mod tests {
         let kept = state.sweep_parked(3900.0 + PARKED_SECS);
         assert_eq!(kept.len(), 1, "an hour is measured per recall");
         assert!(state.recalls(PaneId(1)).is_empty());
-    }
-
-    #[test]
-    fn hearts_are_spent_on_the_word_and_age_with_it() {
-        let mut state = State::default();
-        state.spend_hearts(None, "brisk", 2, 10.0);
-        assert_eq!(state.spent_hearts(None, "brisk"), 2, "the word's own");
-        assert_eq!(
-            state.spent_hearts(None, "quick"),
-            0,
-            "another word has none"
-        );
-        let book = Some(BookId(7));
-        assert_eq!(state.spent_hearts(book, "brisk"), 0, "another book, none");
-        state.spend_hearts(book, "brisk", 1, 20.0);
-        state.spend_hearts(book, "brisk", 2, 25.0);
-        assert_eq!(state.spent_hearts(book, "brisk"), 2, "the most spent");
-        let last = 25.0 + PARKED_SECS;
-        state.sweep_parked(last - 1.0);
-        assert_eq!(
-            state.spent_hearts(book, "brisk"),
-            2,
-            "the hour counts from the last"
-        );
-        state.sweep_parked(last);
-        assert_eq!(state.spent_hearts(book, "brisk"), 0, "an hour is the end");
-    }
-
-    #[test]
-    fn a_word_with_every_heart_spent_is_given_up_for_the_hour() {
-        let mut state = State::default();
-        state.spend_hearts(None, "brisk", 2, 10.0);
-        assert!(state.given_up(None).is_empty(), "two of three left it open");
-        state.spend_hearts(None, "brisk", MAX_TRIES, 20.0);
-        assert_eq!(state.given_up(None), vec!["brisk".to_owned()]);
-        assert!(state.given_up(Some(BookId(7))).is_empty(), "not another");
-        state.sweep_parked(20.0 + PARKED_SECS);
-        assert!(state.given_up(None).is_empty(), "till the hour");
     }
 
     #[test]

@@ -377,8 +377,7 @@ impl MareaderApp {
                     picked: study.picked(id),
                     asking: session.study().asking_marks(),
                     shading: study_mode::shading(session, id, context.shading),
-                    settled: study_mode::settled(session, id),
-                    quiet: study_mode::quiet(session, id),
+                    skips: study_mode::skips(session, id),
                     menu_shot: menu_shot && id == view.active,
                     found: pane_found(&context.lit, id),
                     aloud: session.read_aloud().lit(id),
@@ -460,7 +459,7 @@ fn pane_marks(
 /// wears a recall ring.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
     use crate::focus_ring::{RecallMark, RecallRing};
-    use mareader_study::mode::{MAX_TRIES, Verdict};
+    use mareader_study::mode::Verdict;
     let state = session.study_mode();
     // Rings belong to the mode: with it off, words show nothing.
     if state.run(pane).is_none() {
@@ -484,9 +483,10 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
                 RecallRing::Ready
             } else if recalling.recall.verdict == Some(Verdict::Correct) {
                 RecallRing::Right
-            } else if recalling.recall.attempts > 0 {
-                let left = MAX_TRIES.saturating_sub(recalling.recall.attempts);
-                RecallRing::Wrong { left }
+            } else if recalling.hearts_spent() > 0 {
+                RecallRing::Wrong {
+                    left: recalling.hearts_left(),
+                }
             } else {
                 RecallRing::Ready
             };

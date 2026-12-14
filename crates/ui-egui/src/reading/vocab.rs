@@ -1,9 +1,11 @@
 //! Words above the reader's level, shaded on the pages on screen;
 //! see `docs/study.md` section Vocabulary.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use egui::{CursorIcon, Id, Pos2, Rect, Ui};
+use mareader_pdf::TextLayer;
 use mareader_settings::Reserved;
 
 use crate::selection::Pages;
@@ -81,6 +83,47 @@ pub struct Settled {
     pub start: usize,
 }
 
+/// What study mode keeps unshaded in a pane, and why.
+///
+/// A word goes unshaded when this run already recalled it here, or when every
+/// heart of it is spent in this book, wherever it is printed.
+#[derive(Debug, Default)]
+pub struct Skips {
+    /// Spots this run has recalled, which have had their turn on this page.
+    settled: Vec<Settled>,
+    /// Words with no hearts left, normalized, by lemma.
+    spent_out: HashSet<String>,
+}
+
+impl Skips {
+    /// The skips of a pane: what it recalled this run and what it spent out.
+    pub fn new(settled: Vec<Settled>, spent_out: HashSet<String>) -> Self {
+        Self { settled, spent_out }
+    }
+
+    /// Whether the word at `chars` of `page`, as `layer` prints it, is shaded
+    /// no more.
+    pub fn hides(&self, layer: &TextLayer, page: usize, chars: &Range<usize>) -> bool {
+        let here = self
+            .settled
+            .iter()
+            .any(|w| w.page == page && w.start == chars.start);
+        here || self.spent_out_at(layer, chars)
+    }
+
+    /// Whether every heart of this word is spent in the book it is read in.
+    fn spent_out_at(&self, layer: &TextLayer, chars: &Range<usize>) -> bool {
+        if self.spent_out.is_empty() {
+            return false;
+        }
+        let Some(text) = layer.text.chars().get(chars.clone()) else {
+            return false;
+        };
+        let word: String = text.iter().map(|c| c.ch).collect();
+        self.spent_out.contains(&mareader_cefr::normalize(&word))
+    }
+}
+
 /// The shaded words on screen, their line boxes in one list.
 #[derive(Debug, Default)]
 pub struct Shading {
@@ -117,13 +160,12 @@ impl std::ops::Deref for Shading {
     }
 }
 
-/// The shaded words on the pages on screen, skipping `settled` and `quiet`.
+/// The shaded words on the pages on screen, skipping what `skips` hides.
 pub fn place(
     vocab: &mut dyn ShadingSource,
     look: &Look,
     pages: &Pages<'_>,
-    settled: &[Settled],
-    quiet: &std::collections::HashSet<String>,
+    skips: &Skips,
 ) -> Shading {
     let mut out = Shading::default();
     for sheet in pages.sheets.iter().filter(|s| s.shown.is_positive()) {
@@ -132,11 +174,7 @@ pub fn place(
         };
         let words = vocab.page(pages.doc, sheet.page, &layer, look.level);
         for (chars, boxes, band) in &words.words {
-            if settled
-                .iter()
-                .any(|w| w.page == sheet.page && w.start == chars.start)
-                || quieted(&layer, chars, quiet)
-            {
+            if skips.hides(&layer, sheet.page, chars) {
                 continue;
             }
             let start = out.rects.len();
@@ -160,23 +198,7 @@ pub fn place(
     out
 }
 
-/// Whether `chars` of `layer` is a word whose hearts are all spent.
-fn quieted(
-    layer: &mareader_pdf::TextLayer,
-    chars: &Range<usize>,
-    quiet: &std::collections::HashSet<String>,
-) -> bool {
-    if quiet.is_empty() {
-        return false;
-    }
-    let Some(text) = layer.text.chars().get(chars.clone()) else {
-        return false;
-    };
-    let word: String = text.iter().map(|c| c.ch).collect();
-    quiet.contains(&mareader_cefr::normalize(&word))
-}
-
-/// Each shaded word in the reserved look, modulated by reverse wipe or draw-back.
+/// Each shaded word in the reserved look, wiped or drawn back as it goes.
 pub fn add(
     shaded: &Shading,
     look: &Look,
@@ -276,12 +298,21 @@ mod tests {
     #[test]
     fn a_word_with_every_heart_spent_is_not_shaded() {
         let page = layer("a quick fox");
-        let quiet: std::collections::HashSet<String> = ["quick".to_owned()].into();
-        assert!(quieted(&page, &(2..7), &quiet), "quick gave up");
-        assert!(!quieted(&page, &(8..11), &quiet), "the fox still shades");
-        assert!(
-            !quieted(&page, &(2..7), &std::collections::HashSet::default()),
-            "nothing spent, nothing lost"
-        );
+        let spent_out: HashSet<String> = ["quick".to_owned()].into();
+        let skips = Skips::new(Vec::new(), spent_out);
+        assert!(skips.hides(&page, 0, &(2..7)), "quick is out");
+        assert!(!skips.hides(&page, 0, &(8..11)), "the fox still shades");
+        let none = Skips::default();
+        assert!(!none.hides(&page, 0, &(2..7)), "nothing spent, no skips");
+    }
+
+    #[test]
+    fn a_word_recalled_here_is_shaded_no_more_on_that_page_only() {
+        let page = layer("a quick fox");
+        let settled = vec![Settled { page: 0, start: 2 }];
+        let skips = Skips::new(settled, HashSet::default());
+        assert!(skips.hides(&page, 0, &(2..7)), "its turn is over here");
+        assert!(!skips.hides(&page, 1, &(2..7)), "but not on page 1");
+        assert!(!skips.hides(&page, 0, &(8..11)), "nor for the fox");
     }
 }

@@ -158,7 +158,9 @@
   and its visual in view; one test walks `Kind::ALL` through them. It
   fails if `Session::activities` misses the job, or if a visual in view
   leaves its line in the stack.
-  Closing the recall drops the judge, with a *Stopped checking* toast.
+  Closing the recall keeps the judge: the field goes, the check goes on,
+  and the stack still lists it, so *Stopped checking* is said only when the
+  work really stops.
 - **Toasts rise above it** (`stack::toast_lift`): a toast never covers
   a stack, nor waits behind it, so a failure's toast shows with its red
   line.

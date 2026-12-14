@@ -24,12 +24,14 @@ impl Session {
         &self.study_mode
     }
 
-    /// The words whose hearts are all spent in `pane`'s book: shut, unshaded.
-    pub fn study_quiet(&self, pane: PaneId) -> Vec<String> {
+    /// The words of `pane`'s book with every heart spent: shut and unshaded.
+    ///
+    /// None with the mode off: shade and hearts belong to the mode, like rings.
+    pub fn study_spent_out(&self, pane: PaneId) -> Vec<String> {
         let Some(run) = self.study_mode.run(pane) else {
             return Vec::new();
         };
-        self.study_mode.given_up(run.book)
+        self.study_mode.hearts.spent_out_words(run.book)
     }
 
     /// The first page `pane` may not pass while study mode holds it.
@@ -301,11 +303,7 @@ impl Session {
             return self.study_mode_off(pane);
         }
         let Some(why) = self.study_lost(pane) else {
-            if self
-                .study_mode
-                .run(pane)
-                .is_some_and(|r| r.mode == Mode::Reactive)
-            {
+            if self.study_mode.reactive(pane) {
                 return false;
             }
             let planned = self.study_plan(pane) | self.study_count(pane);

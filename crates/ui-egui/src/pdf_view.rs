@@ -274,10 +274,8 @@ pub struct ViewContext {
     pub asking: Vec<MarkId>,
     /// How hard words are shaded; none while shading is off.
     pub shading: Option<crate::vocab::Look>,
-    /// Words recalled in study mode, in their own look.
-    pub settled: Vec<crate::vocab::Settled>,
-    /// Words whose hearts are all spent in this book: not shaded at all.
-    pub quiet: std::collections::HashSet<String>,
+    /// What study mode keeps unshaded here: recalled spots, spent-out words.
+    pub skips: crate::vocab::Skips,
     /// The find bar's hits, in the pane it searches.
     pub found: Option<mareader_engine::search::Lit>,
     /// The phrase read aloud, in the pane reading.
