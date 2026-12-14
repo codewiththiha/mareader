@@ -616,3 +616,29 @@ fn a_correct_word_finished_in_the_background_holds_a_still_rainbow() {
     h.run_steps(3);
     assert_eq!(phase(&h, pane), Some(Phase::Ask), "the result comes back");
 }
+
+/// Closing an input that was never answered leaves no ring on its word.
+#[test]
+fn closing_an_unanswered_input_paints_no_rainbow_ring() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(2);
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    assert!(!open.busy(), "nothing is being checked");
+    h.key_press(egui::Key::Escape);
+    for frame in 0..24 {
+        h.run_steps(1);
+        let ring = painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start);
+        assert!(
+            ring.is_none(),
+            "no ring on an unanswered word: {ring:?} at {frame}"
+        );
+    }
+    assert!(recall(&h, pane).is_none(), "the field went");
+}

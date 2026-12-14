@@ -249,6 +249,15 @@ impl State {
         self.parked.retain(|parked| parked.recalling.pane != pane);
     }
 
+    /// Takes every recall `pane` parked, so the caller keeps what it learned.
+    pub(crate) fn take_parked_of(&mut self, pane: PaneId) -> Vec<Recalling> {
+        let (mine, others) = std::mem::take(&mut self.parked)
+            .into_iter()
+            .partition(|parked| parked.recalling.pane == pane);
+        self.parked = others;
+        mine.into_iter().map(|parked| parked.recalling).collect()
+    }
+
     /// Every recall `pane` has: the open one, then those without a field.
     pub fn recalls(&self, pane: PaneId) -> Vec<&Recalling> {
         let open = self.recalling.as_ref().filter(|r| r.pane == pane);
@@ -351,6 +360,10 @@ mod tests {
     use mareader_study::mode::Key;
 
     fn brisk(page: usize) -> Recalling {
+        brisk_in(PaneId(1), page)
+    }
+
+    fn brisk_in(pane: PaneId, page: usize) -> Recalling {
         let word = Word {
             key: Key::new("brisk", None),
             form: "brisk".to_owned(),
@@ -360,7 +373,7 @@ mod tests {
             chars: 2..7,
             spot: None,
         };
-        Recalling::new(PaneId(1), word, None, String::new())
+        Recalling::new(pane, word, None, String::new())
     }
 
     #[test]
@@ -401,12 +414,15 @@ mod tests {
     }
 
     #[test]
-    fn study_mode_off_drops_the_parked_recalls_of_its_pane() {
+    fn study_mode_off_hands_back_its_pane_s_parked_recalls() {
         let mut state = State::default();
         state.park(brisk(0), 0.0);
-        assert_eq!(state.recalls(PaneId(1)).len(), 1);
-        state.forget_parked(PaneId(1));
+        state.park(brisk_in(PaneId(2), 0), 1.0);
+        let taken = state.take_parked_of(PaneId(1));
+        assert_eq!(taken.len(), 1, "only its own pane's");
+        assert_eq!(taken[0].word.page, 0);
         assert!(state.recalls(PaneId(1)).is_empty());
-        assert_eq!(state.parked_len(), 0);
+        assert_eq!(state.parked_len(), 1, "the other pane keeps its own");
+        assert_eq!(state.recalls(PaneId(2)).len(), 1);
     }
 }

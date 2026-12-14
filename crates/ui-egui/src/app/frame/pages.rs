@@ -461,9 +461,9 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::{MAX_TRIES, Verdict};
     let state = session.study_mode();
+    // The open one keeps the theme ring as it fades; it has nothing to say.
     let open = state
         .recalling(pane)
-        .filter(|r| !r.closing())
         .map(|r| (r.word.page, r.word.chars.start));
     state
         .recalls(pane)

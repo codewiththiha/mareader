@@ -180,6 +180,8 @@ pub struct StudyModeUi {
     pub recall_shot: Option<String>,
     /// Shots: the pane study keys aim at, else the focused one.
     pub shot_pane: Option<PaneId>,
+    /// Shots: close the recall's field once its answer is on its way.
+    pub park_shot: bool,
 }
 
 impl StudyModeUi {

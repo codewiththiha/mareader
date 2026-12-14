@@ -11,7 +11,7 @@ use mareader_engine::command::Command;
 use mareader_engine::sounds::Heard;
 use mareader_engine::study_mode::{Action, Ask};
 use mareader_settings::{Notation, Provider, TaskId};
-use mareader_study::mode::{Mode, Practice};
+use mareader_study::mode::{Mode, Phase, Practice};
 use std::ops::Range;
 
 impl MareaderApp {
@@ -67,7 +67,29 @@ impl MareaderApp {
                 }
             }
         }
+        self.recall_park_shot(out);
         self.recall_shot(out);
+    }
+
+    /// Shots: closes the field once the answer is out, so the word works alone.
+    fn recall_park_shot(&mut self, out: &mut Commands) {
+        if !self.ui.study_mode.park_shot {
+            return;
+        }
+        let pane = self.active();
+        let state = self.session.study_mode();
+        let Some(recalling) = state.recalling(pane) else {
+            return;
+        };
+        if recalling.recall.phase == Phase::Input {
+            return;
+        }
+        self.ui.study_mode.park_shot = false;
+        let ask = Ask::Close { secs: 0.0 };
+        out.push(Sent::Engine(Command::StudyMode(Action::Recall {
+            pane,
+            ask,
+        })));
     }
 
     /// A click on a shaded word: a recall in Reactive mode, else Explain.
@@ -134,6 +156,10 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     }
     if key == "recall" {
         app.ui.study_mode.recall_shot = Some(value.to_owned());
+        return Some(Ok(()));
+    }
+    if key == "recall_park" {
+        app.ui.study_mode.park_shot = value.trim() == "1";
         return Some(Ok(()));
     }
     if key == "study_focus" {

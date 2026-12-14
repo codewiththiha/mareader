@@ -393,7 +393,7 @@ impl Session {
     }
 
     /// Keeps what a recall swept from the background learned: tried, and left.
-    fn forget_recall(&mut self, recalling: &Recalling) {
+    pub(super) fn forget_recall(&mut self, recalling: &Recalling) {
         if recalling.answers.is_empty() {
             return;
         }
