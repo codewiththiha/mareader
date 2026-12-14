@@ -12,12 +12,11 @@ use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::Recalling;
 use mareader_study::mode::{Mode, Outcome, Phase, Verdict};
 use mareader_ui_egui::MareaderApp;
-use mareader_ui_egui::activity::stack::STACK;
 use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, MEMORIZED, UNSURE};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
-use crate::common::{click, levels_reader, shelves};
+use crate::common::{click, click_on, levels_reader, shelves};
 
 type H = Harness<'static, MareaderApp>;
 type Shelves = (tempfile::TempDir, tempfile::TempDir);
@@ -211,9 +210,14 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
         .queue(Sent::Engine(Command::GoTo { pane, page: 4 }));
     h.run_steps(20);
     assert!(recall(&h, pane).is_some(), "the recall waits");
-    h.get_by_label(STACK).hover();
-    h.run_steps(20);
-    h.get_by_label_contains("Checking your answer · “quick”");
+    // The stack's list still carries it, so nothing reports it stopped.
+    let state = h.state().session().study_mode();
+    let listed = mareader_engine::activity::of_study(state);
+    assert!(
+        listed.iter().any(|a| a.said.contains("quick")),
+        "the parked check is still listed: {:?}",
+        listed.iter().map(|a| a.said.as_str()).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -583,7 +587,7 @@ fn a_miss_kept_in_the_background_goes_red_and_keeps_its_hearts() {
 /// A right answer judged without its field holds a still rainbow, and a click
 /// brings the waiting question back.
 #[test]
-fn a_correct_word_finished_in_the_background_holds_a_still_rainbow() {
+fn a_correct_word_read_wears_a_green_ring() {
     use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
 
     let (mut h, pane, _shelves) = recalling("ready");
@@ -606,11 +610,11 @@ fn a_correct_word_finished_in_the_background_holds_a_still_rainbow() {
             .into_iter()
             .find(|(m, _)| m.page == page && m.start == start)
     };
-    let (mark, first) = ring(&h).expect("its word wears a ring");
-    assert_eq!(mark.ring, RecallRing::Ready, "the result waits");
+    let (mark, _) = ring(&h).expect("its word wears a ring");
+    assert_eq!(mark.ring, RecallRing::Right, "read, and right");
     h.run_steps(8);
-    let (_, later) = ring(&h).expect("still waiting");
-    assert_eq!(later, first, "the rainbow holds still");
+    let (still, _) = ring(&h).expect("still waiting");
+    assert_eq!(still.ring, RecallRing::Right, "green, not a rainbow");
 
     click(&mut h, "quick");
     h.run_steps(3);
@@ -678,4 +682,266 @@ fn a_toggled_mode_keeps_the_hearts_a_word_spent() {
     h.run_steps(3);
     let kept = recall(&h, pane).map(|r| r.recall.attempts);
     assert_eq!(kept, Some(2), "the two hearts stay spent");
+}
+
+/// What was typed while a check ran is still in the field when it is opened
+/// again, so the reader sees the answer they gave.
+#[test]
+fn the_answer_is_still_in_the_field_when_it_is_opened_again() {
+    use crate::common::spot;
+    use egui::{Event, Modifiers, PointerButton};
+    use mareader_ui_egui::study_mode::recall::painted_text;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.run_steps(2);
+    assert_eq!(
+        painted_text(&h.ctx, pane).as_deref(),
+        Some("slow"),
+        "the field keeps it while it is checked"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    // Open it by hand: the check is out, so `Harness::run` would spin.
+    let pos = spot(&h, "quick");
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.step();
+    }
+    h.run_steps(3);
+    assert!(recall(&h, pane).is_some(), "it opens again");
+    assert_eq!(
+        painted_text(&h.ctx, pane).as_deref(),
+        Some("slow"),
+        "and the answer is back with it"
+    );
+}
+
+/// A verdict that lands with the field closed is not a red word: it waits as
+/// a still rainbow until the reader opens it.
+#[test]
+fn a_verdict_that_lands_unread_waits_as_rainbow_then_goes_red() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "slow");
+    // The judge answers a moment later; close the field while it thinks.
+    h.key_press(egui::Key::Escape);
+    let landed = |h: &H| {
+        h.state()
+            .session()
+            .study_mode()
+            .recalls(pane)
+            .into_iter()
+            .any(|r| r.recall.phase == Phase::Result)
+    };
+    assert!(wait(&mut h, landed), "the verdict lands without its field");
+    h.run_steps(2);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+            .map(|(m, _)| m.ring)
+    };
+    assert_eq!(
+        ring(&h),
+        Some(RecallRing::Ready),
+        "unread, so still a rainbow"
+    );
+
+    // Opened and read: only now is it a miss.
+    click(&mut h, "quick");
+    h.run_steps(3);
+    assert_eq!(phase(&h, pane), Some(Phase::Result), "the result is there");
+    assert_eq!(ring(&h), None, "open, so the theme ring, not a recall ring");
+
+    // Closed again, now that it has been read: red.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    assert_eq!(
+        ring(&h),
+        Some(RecallRing::Wrong { left: 2 }),
+        "read, so red"
+    );
+}
+
+/// Rings belong to the mode: with Reactive off, a kept word paints nothing.
+#[test]
+fn the_red_ring_waits_for_the_mode_to_come_back() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
+        "judged"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+            .map(|(m, _)| m.ring)
+    };
+    assert_eq!(ring(&h), Some(RecallRing::Wrong { left: 2 }), "a miss");
+
+    h.state_mut().set_option("study_mode", "off").unwrap();
+    h.run_steps(4);
+    assert_eq!(ring(&h), None, "no ring with the mode off");
+
+    h.state_mut().set_option("study_mode", "reactive").unwrap();
+    h.run_steps(4);
+    assert_eq!(
+        ring(&h),
+        Some(RecallRing::Wrong { left: 2 }),
+        "and it is back, its heart still spent"
+    );
+}
+
+/// "I don't know" then a closed field: the word is done, and nothing opens a
+/// fresh three-heart recall on that occurrence again.
+#[test]
+fn a_revealed_word_closed_by_escape_stays_settled() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    h.get_by_label(UNSURE).click();
+    h.run_steps(3);
+    assert_eq!(phase(&h, pane), Some(Phase::Revealed));
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(3);
+    assert_eq!(recalled(&h, pane), [Outcome::Missed], "kept as missed");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_none(), "the word stays settled");
+}
+
+/// "I don't know" spends every heart on the word, and the mode going off and
+/// back on gives none of them back: the word waits out the hour.
+#[test]
+fn giving_up_keeps_the_words_hearts_for_the_hour() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    h.get_by_label(UNSURE).click();
+    h.run_steps(3);
+    assert_eq!(phase(&h, pane), Some(Phase::Revealed));
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    let quiet = |h: &H| mareader_ui_egui::study_mode::quiet(h.state().session(), pane);
+    assert!(
+        quiet(&h).contains("quick"),
+        "a word with no hearts keeps no shade"
+    );
+    h.state_mut().set_option("study_mode", "off").unwrap();
+    h.run_steps(4);
+    assert!(
+        quiet(&h).is_empty(),
+        "the shade is the mode's, like the ring"
+    );
+    h.state_mut().set_option("study_mode", "reactive").unwrap();
+    h.run_steps(4);
+    assert!(quiet(&h).contains("quick"), "and it comes back spent");
+    h.state_mut()
+        .queue(Sent::Engine(Command::GoTo { pane, page: 1 }));
+    h.run_steps(6);
+    click_on(&mut h, 1, "quick");
+    h.run_steps(3);
+    assert!(
+        recall(&h, pane).is_none(),
+        "no heart comes back for the hour"
+    );
+}
+
+/// Closing the field does not stop the check, and the AI stack says so: no
+/// "Stopped checking" for work that is still out there.
+#[test]
+fn a_parked_check_is_still_listed_in_the_ai_stack() {
+    let (mut h, pane, _shelves) = recalling("silent");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    // The stack's list still carries it, so nothing reports it stopped.
+    let state = h.state().session().study_mode();
+    let listed = mareader_engine::activity::of_study(state);
+    assert!(
+        listed.iter().any(|a| a.said.contains("quick")),
+        "the parked check is still listed: {:?}",
+        listed.iter().map(|a| a.said.as_str()).collect::<Vec<_>>()
+    );
+}
+
+/// Hearts belong to the word, not to the place: the same word on another page
+/// comes back with the hearts it already spent.
+#[test]
+fn the_same_word_on_another_page_has_the_same_hearts() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
+        "judged"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        1,
+        "one heart spent, parked"
+    );
+
+    // The sample's pages repeat the line, so page 1 has the same word.
+    h.state_mut()
+        .queue(Sent::Engine(Command::GoTo { pane, page: 1 }));
+    h.run_steps(6);
+    click_on(&mut h, 1, "quick");
+    h.run_steps(3);
+    let again = recall(&h, pane).expect("it opens on the other page");
+    assert_ne!(again.word.page, 0, "a different place");
+    assert_eq!(again.recall.attempts, 1, "the same word, the same hearts");
 }

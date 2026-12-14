@@ -128,6 +128,8 @@ pub enum Practice {
     Failing,
     /// Fails as a provider with no API key does.
     Keyless,
+    /// Answers a moment later, as a model does: for a check in flight.
+    Slow,
 }
 
 impl Practice {
@@ -138,6 +140,7 @@ impl Practice {
             "silent" => Some(Self::Silent),
             "failing" => Some(Self::Failing),
             "keyless" => Some(Self::Keyless),
+            "slow" => Some(Self::Slow),
             _ => None,
         }
     }
@@ -185,8 +188,40 @@ impl CardWriter for Practice {
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
+            Self::Slow => Some(Ok(backs)),
         };
-        Box::new(Once(answer))
+        match self {
+            Self::Slow => Box::new(After::of(answer)),
+            _ => Box::new(Once(answer)),
+        }
+    }
+}
+
+/// How long [`Practice::Slow`] takes to answer, in milliseconds.
+const SLOW_MS: u64 = 180;
+
+/// An answer after a moment, as a model's comes.
+pub(super) struct After<T> {
+    pub(super) at: std::time::Instant,
+    pub(super) answer: Option<T>,
+}
+
+impl<T> After<T> {
+    pub(super) fn of(answer: Option<T>) -> Self {
+        let wait = std::time::Duration::from_millis(SLOW_MS);
+        Self {
+            at: std::time::Instant::now() + wait,
+            answer,
+        }
+    }
+}
+
+impl<O: Send> Pending<O> for After<Result<O, Failure>> {
+    fn news(&mut self) -> Vec<News<O>> {
+        if std::time::Instant::now() < self.at {
+            return Vec::new();
+        }
+        self.answer.take().map(News::Done).into_iter().collect()
     }
 }
 
@@ -233,7 +268,7 @@ mod tests {
         assert!(bare.synonyms.is_empty() && bare.usage.is_empty(), "bare");
         assert!(!bare.meaning.is_empty(), "but it does say what it means");
         assert_eq!(Practice::parse("bare"), Some(Practice::Bare));
-        assert_eq!(Practice::parse("slow"), None);
+        assert_eq!(Practice::parse("slow"), Some(Practice::Slow));
         assert_ne!(Practice::Ready.id(), Practice::Failing.id());
     }
 

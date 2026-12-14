@@ -24,6 +24,14 @@ impl Session {
         &self.study_mode
     }
 
+    /// The words whose hearts are all spent in `pane`'s book: shut, unshaded.
+    pub fn study_quiet(&self, pane: PaneId) -> Vec<String> {
+        let Some(run) = self.study_mode.run(pane) else {
+            return Vec::new();
+        };
+        self.study_mode.given_up(run.book)
+    }
+
     /// The first page `pane` may not pass while study mode holds it.
     pub fn study_gate(&self, pane: PaneId) -> Option<usize> {
         self.study_mode.gate(pane)

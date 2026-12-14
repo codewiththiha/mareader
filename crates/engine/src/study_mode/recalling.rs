@@ -11,8 +11,8 @@ use mareader_dict::Ticket as ClassTicket;
 use mareader_library::RecallAnswer;
 use mareader_settings::{TaskId, no_model};
 use mareader_study::mode::{
-    Attempt, CardJob, Classes, Done, Judge, JudgeJob, Key, Outcome, Phase, Pos, Recall, Wanted,
-    Written,
+    Attempt, CardJob, Classes, Done, Judge, JudgeJob, Key, MAX_TRIES, Outcome, Phase, Pos, Recall,
+    Wanted, Written,
 };
 use mareader_workspace::PaneId;
 
@@ -121,6 +121,9 @@ pub struct Recalling {
     /// the judge the reader waits on never queues behind a card's write.
     back_owed: bool,
     judging: Option<Box<JudgeJob>>,
+    /// Whether the reader has seen its result: a verdict that landed in front
+    /// of them, or a field opened again on it.
+    pub seen: bool,
     /// When the dismissal began and how long it may take, if closing.
     closing: Option<(f64, f64)>,
     /// What still has to happen once the closing settles.
@@ -145,6 +148,7 @@ impl Recalling {
             back_job: None,
             back_owed: false,
             judging: None,
+            seen: false,
             closing: None,
             pending: None,
         };
@@ -252,6 +256,14 @@ impl Recalling {
         others_done && self.class().is_none() && !self.looked_up
     }
 
+    /// The hearts the word has spent; giving up for lost spends the rest.
+    pub fn hearts(&self) -> u8 {
+        match self.recall.phase == Phase::Revealed {
+            true => MAX_TRIES,
+            false => self.recall.attempts,
+        }
+    }
+
     /// Whether closing the field leaves something to come back to: a try
     /// spent, a word being judged or written, or a verdict to read.
     pub fn keepable(&self) -> bool {
@@ -281,6 +293,7 @@ impl Recalling {
     pub(crate) fn resume(&mut self) {
         self.closing = None;
         self.pending = None;
+        self.seen = true;
         self.recall.reopen();
     }
 
@@ -595,5 +608,15 @@ mod tests {
         r.recall.reveal();
         let done = r.ending(Outcome::Missed).map(|d| d.attempts);
         assert_eq!(done, Some(1), "a reveal counts one attempt");
+    }
+
+    #[test]
+    fn giving_up_spends_every_heart_on_the_word() {
+        let mut r = Recalling::new(PaneId(1), word(), None, String::new());
+        assert_eq!(r.hearts(), 0, "not tried yet");
+        r.recall.attempts = 1;
+        assert_eq!(r.hearts(), 1, "one miss");
+        r.recall.reveal();
+        assert_eq!(r.hearts(), MAX_TRIES, "\"I don't know\" spends the rest");
     }
 }

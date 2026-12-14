@@ -16,7 +16,7 @@ use mareader_ui_egui::selection::Sheet;
 use mareader_ui_egui::ui_command::Sent;
 
 mod levels;
-pub(crate) use levels::{click, levels_reader, shelves, spot};
+pub(crate) use levels::{click, click_on, levels_reader, shelves, spot};
 
 fn harness(
     options: &[(&str, &str)],

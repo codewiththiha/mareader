@@ -203,8 +203,14 @@ impl Activity {
 
 /// The AI's work on every studying pane's cards, each pane's gate first.
 pub fn of_study(state: &State) -> Vec<Activity> {
-    let judging = |pane| state.recalling(pane).and_then(judge);
-    let jobs = |(pane, run)| of_run(pane, run).into_iter().chain(judging(pane));
+    // Parked judges stay listed, so a closed field reads as still going.
+    let jobs = |(pane, run)| {
+        let judging = state.recalls(pane).into_iter().filter_map(judge);
+        of_run(pane, run)
+            .into_iter()
+            .chain(judging)
+            .collect::<Vec<_>>()
+    };
     state.runs().flat_map(jobs).collect()
 }
 

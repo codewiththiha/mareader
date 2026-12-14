@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
 use mareader_session::TextLayer;
-use mareader_study::mode::{Done, Judge, Key, Mode, Outcome, Pos};
+use mareader_study::mode::{Done, Judge, Key, MAX_TRIES, Mode, Outcome, Phase, Pos};
 use mareader_workspace::PaneId;
 
 use super::Session;
@@ -107,6 +107,13 @@ impl Session {
         if let Some(open) = self.study_mode.recalling_pane() {
             self.study_recall_park(open, now);
         }
+        let book = self.study_mode.run(pane).and_then(|run| run.book);
+        let lemma = word.key.lemma.clone();
+        // Every heart spent: the word waits out the hour, here or elsewhere.
+        let spent = self.study_mode.spent_hearts(book, &lemma);
+        if spent >= MAX_TRIES {
+            return Ok(false);
+        }
         // A word whose field closed comes back with its tries and its verdict.
         let form = word.form.clone();
         if let Some(mut kept) = self.study_mode.unpark(pane, page, start, &form) {
@@ -115,6 +122,8 @@ impl Session {
             return Ok(true);
         }
         let mut recalling = Recalling::new(pane, word, writer, by);
+        // The word's hearts are the word's, wherever it is tried in the book.
+        recalling.recall.attempts = spent;
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
         self.study_mode.open_recall(recalling);
@@ -363,7 +372,7 @@ impl Session {
         for parked in &swept {
             self.forget_recall(&parked.recalling, parked.book);
         }
-        changed |= self.tick_parked_recalls();
+        changed |= self.tick_parked_recalls(now);
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
         let Some(pane) = self.study_mode.recalling_pane() else {
@@ -374,23 +383,34 @@ impl Session {
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
         let (moved, done) = recalling.step(ask, writer.as_ref());
+        // The result landed with its field open, so the reader saw it.
+        if matches!(
+            recalling.recall.phase,
+            Phase::Result | Phase::Ask | Phase::Revealed
+        ) {
+            recalling.seen = true;
+        }
         look_up(recalling, &mut self.dict);
+        let spent = (recalling.hearts(), recalling.word.key.lemma.clone());
         if let Some(done) = done {
             self.study_recall_save(pane, done);
+        }
+        if spent.0 > 0 {
+            let book = self.study_mode.run(pane).and_then(|run| run.book);
+            self.study_mode.spend_hearts(book, &spent.1, spent.0, now);
         }
         moved || heard || changed
     }
 
     /// Takes in what the recalls without a field have written; whether any of
     /// them moved. One that finishes is saved and dropped.
-    fn tick_parked_recalls(&mut self) -> bool {
+    fn tick_parked_recalls(&mut self, now: f64) -> bool {
         let mut moved = false;
         let mut at = 0;
         while at < self.study_mode.parked_len() {
             let ask = self.settings.study.mode.ask_memorize;
             let writer = self.study_mode.writer();
-            // A word whose pane has no run waits where it is: the mode may
-            // come back inside its hour, and its hearts with it.
+            // No run: the word waits where it is, hearts and all.
             let Some(pane) = self.study_mode.parked_pane(at) else {
                 break;
             };
@@ -404,7 +424,12 @@ impl Session {
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
+            let spent = (recalling.hearts(), recalling.word.key.lemma.clone());
             moved |= stepped || heard;
+            if spent.0 > 0 {
+                let book = self.study_mode.parked_book(at);
+                self.study_mode.spend_hearts(book, &spent.1, spent.0, now);
+            }
             match done {
                 Some(done) => {
                     moved = true;

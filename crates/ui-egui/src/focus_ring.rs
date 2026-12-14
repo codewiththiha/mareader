@@ -51,8 +51,10 @@ pub enum RecallRing {
     Working,
     /// The result waits to be read: the rainbow holds still and opens on click.
     Ready,
-    /// A miss cost hearts; `left` of them remain.
+    /// A miss cost hearts, and the reader has read the verdict.
     Wrong { left: u8 },
+    /// Read, and right: the word is marked as kept.
+    Right,
 }
 
 /// One recall's ring, keyed by where its word sits on the page.
@@ -369,7 +371,7 @@ pub fn step_pane(
             moving |= ring_mov || fill_mov;
         }
     }
-    if recalls.iter().any(|m| m.ring == RecallRing::Working) {
+    if animated && recalls.iter().any(|m| m.ring == RecallRing::Working) {
         moving = true;
     }
     if moving {
@@ -564,12 +566,22 @@ fn recall_light(tokens: &Tokens, mark: &RecallMark, now: f64) -> (glow::RingLigh
                 now,
             )
         }
+        RecallRing::Right => (glow::RingLight::Tint(right_green(tokens)), 0.9, now),
     }
 }
 
 /// A travel value that never moves, so a finished word keeps its colours.
 fn held_travel(mark: &RecallMark) -> f64 {
     (mark.page.wrapping_mul(31).wrapping_add(mark.start) % 97) as f64
+}
+
+/// The green a word wears once its right answer has been read.
+fn right_green(t: &Tokens) -> egui::Color32 {
+    if t.dark {
+        egui::Color32::from_rgb(0x63, 0xc9, 0x8b)
+    } else {
+        egui::Color32::from_rgb(0x2e, 0x9e, 0x63)
+    }
 }
 
 /// Rose for a first miss, near crimson as the hearts run out.

@@ -117,12 +117,13 @@ impl std::ops::Deref for Shading {
     }
 }
 
-/// The shaded words on the pages on screen, skipping `settled` ones.
+/// The shaded words on the pages on screen, skipping `settled` and `quiet`.
 pub fn place(
     vocab: &mut dyn ShadingSource,
     look: &Look,
     pages: &Pages<'_>,
     settled: &[Settled],
+    quiet: &std::collections::HashSet<String>,
 ) -> Shading {
     let mut out = Shading::default();
     for sheet in pages.sheets.iter().filter(|s| s.shown.is_positive()) {
@@ -134,6 +135,7 @@ pub fn place(
             if settled
                 .iter()
                 .any(|w| w.page == sheet.page && w.start == chars.start)
+                || quieted(&layer, chars, quiet)
             {
                 continue;
             }
@@ -156,6 +158,22 @@ pub fn place(
         }
     }
     out
+}
+
+/// Whether `chars` of `layer` is a word whose hearts are all spent.
+fn quieted(
+    layer: &mareader_pdf::TextLayer,
+    chars: &Range<usize>,
+    quiet: &std::collections::HashSet<String>,
+) -> bool {
+    if quiet.is_empty() {
+        return false;
+    }
+    let Some(text) = layer.text.chars().get(chars.clone()) else {
+        return false;
+    };
+    let word: String = text.iter().map(|c| c.ch).collect();
+    quiet.contains(&mareader_cefr::normalize(&word))
 }
 
 /// Each shaded word in the reserved look, modulated by reverse wipe or draw-back.
@@ -231,4 +249,39 @@ pub fn dwell(
             .request_repaint_after_secs((DWELL - (now - since)) as f32);
     }
     ready.then_some(index)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use mareader_pdf::{Bounds, PageText, TextLayer};
+
+    use super::*;
+
+    fn layer(words: &str) -> TextLayer {
+        let box_ = Bounds {
+            x0: 0.0,
+            y0: 0.0,
+            x1: 10.0,
+            y1: 20.0,
+        };
+        let chars = words.chars().map(|ch| (ch, box_));
+        let text = PageText::from_lines([(false, chars.collect())]);
+        TextLayer {
+            text,
+            ..TextLayer::default()
+        }
+    }
+
+    #[test]
+    fn a_word_with_every_heart_spent_is_not_shaded() {
+        let page = layer("a quick fox");
+        let quiet: std::collections::HashSet<String> = ["quick".to_owned()].into();
+        assert!(quieted(&page, &(2..7), &quiet), "quick gave up");
+        assert!(!quieted(&page, &(8..11), &quiet), "the fox still shades");
+        assert!(
+            !quieted(&page, &(2..7), &std::collections::HashSet::default()),
+            "nothing spent, nothing lost"
+        );
+    }
 }

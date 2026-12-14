@@ -108,12 +108,17 @@ pub(crate) fn levels_reader(words: &Path, packs: Option<&Path>) -> H {
     h
 }
 
-/// The middle of the first `needle` on page 0, on screen.
-pub(crate) fn spot(h: &H, needle: &str) -> Pos2 {
+/// The middle of the first `needle` on page `page`, on screen.
+pub(crate) fn spot_on(h: &H, page: usize, needle: &str) -> Pos2 {
     let pane = h.state().active_pane();
     let docs = h.state().documents();
-    let layer = docs.reading(pane).unwrap().document.text_layer(0).unwrap();
-    let sheet = *docs.sheets(pane).iter().find(|s| s.page == 0).unwrap();
+    let layer = docs
+        .reading(pane)
+        .unwrap()
+        .document
+        .text_layer(page)
+        .unwrap();
+    let sheet = *docs.sheets(pane).iter().find(|s| s.page == page).unwrap();
     let chars = layer.text.chars();
     let text: String = chars.iter().map(|c| c.ch).collect();
     let at = text.find(needle).unwrap();
@@ -121,9 +126,19 @@ pub(crate) fn spot(h: &H, needle: &str) -> Pos2 {
     sheet.to_screen(chars.get(i).unwrap().bounds).center()
 }
 
+/// The middle of the first `needle` on page 0, on screen.
+pub(crate) fn spot(h: &H, needle: &str) -> Pos2 {
+    spot_on(h, 0, needle)
+}
+
 /// A click on the middle of the first `needle` on page 0.
 pub(crate) fn click(h: &mut H, needle: &str) {
-    let pos = spot(h, needle);
+    click_on(h, 0, needle);
+}
+
+/// A click on the middle of the first `needle` on page `page`.
+pub(crate) fn click_on(h: &mut H, page: usize, needle: &str) {
+    let pos = spot_on(h, page, needle);
     h.hover_at(pos);
     h.step();
     for pressed in [true, false] {

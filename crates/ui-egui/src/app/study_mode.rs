@@ -259,7 +259,7 @@ fn study_ai(app: &mut MareaderApp, value: &str) -> Result<(), String> {
 
 /// A scripted writer for the cards, with a model chosen so the AI writes them.
 fn practice(app: &mut MareaderApp, value: &str) -> Result<(), String> {
-    let hint = "study_cards: ready, bare, ai, silent, failing or keyless";
+    let hint = "study_cards: ready, bare, ai, slow, silent, failing or keyless";
     let practice = match value {
         "ai" => Practice::Ready,
         _ => Practice::parse(value).ok_or(hint)?,

@@ -76,6 +76,15 @@ pub fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
         .collect()
 }
 
+/// The words whose hearts are all spent in `pane`'s book: never shaded.
+pub fn quiet(session: &Session, pane: PaneId) -> HashSet<String> {
+    session
+        .study_quiet(pane)
+        .iter()
+        .map(|lemma| mareader_cefr::normalize(lemma))
+        .collect()
+}
+
 /// One pane's place in its deck: the card shown, and whether it is turned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cursor {

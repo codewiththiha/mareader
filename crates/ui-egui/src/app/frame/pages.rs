@@ -378,6 +378,7 @@ impl MareaderApp {
                     asking: session.study().asking_marks(),
                     shading: study_mode::shading(session, id, context.shading),
                     settled: study_mode::settled(session, id),
+                    quiet: study_mode::quiet(session, id),
                     menu_shot: menu_shot && id == view.active,
                     found: pane_found(&context.lit, id),
                     aloud: session.read_aloud().lit(id),
@@ -461,6 +462,10 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::{MAX_TRIES, Verdict};
     let state = session.study_mode();
+    // Rings belong to the mode: with it off, words show nothing.
+    if state.run(pane).is_none() {
+        return Vec::new();
+    }
     // The open one keeps the theme ring as it fades; it has nothing to say.
     let open = state
         .recalling(pane)
@@ -474,9 +479,11 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
                 RecallRing::Working
             } else if open == Some(key) {
                 return None;
-            } else if recalling.recall.verdict == Some(Verdict::Correct) {
-                // The result waits to be read, not a miss: it holds still.
+            } else if !recalling.seen {
+                // Finished, but not read yet: a still rainbow, never a miss.
                 RecallRing::Ready
+            } else if recalling.recall.verdict == Some(Verdict::Correct) {
+                RecallRing::Right
             } else if recalling.recall.attempts > 0 {
                 let left = MAX_TRIES.saturating_sub(recalling.recall.attempts);
                 RecallRing::Wrong { left }

@@ -64,6 +64,8 @@ pub struct Draft {
     last_rect: Option<Rect>,
     miss_cache: Option<MissBanner>,
     dismissed_try: Option<u8>,
+    /// The field wants the keyboard on its next live pass.
+    focus_pending: bool,
 }
 
 impl Draft {
@@ -72,8 +74,10 @@ impl Draft {
         let current = Some((recalling.pane, word.page, word.chars.clone()));
         if self.word != current {
             self.word = current;
-            self.text.clear();
-            self.focused = None;
+            // The word brings what was typed back with it.
+            self.text.clone_from(&recalling.answer);
+            self.focus_pending = true;
+            self.focused = Some(recalling.recall.attempts);
             self.pos_seen_at = None;
             self.last_rect = None;
             self.miss_cache = None;
@@ -167,6 +171,7 @@ pub fn show(
             motion.satellites,
         );
         d.insert_temp(Id::new(("study-recall-lift", pane)), motion.lift);
+        d.insert_temp(Id::new(("study-recall-text", pane)), draft.text.clone());
     });
     // Keep the bounce rising until it settles (the satellites drive the exit).
     if motion.lift != 0.0 {
@@ -226,6 +231,11 @@ pub fn painted_alpha(ctx: &Context, pane: PaneId) -> Option<f32> {
 /// How solid the recall painted its satellites in the latest pass.
 pub fn painted_satellites(ctx: &Context, pane: PaneId) -> Option<f32> {
     ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-satellites", pane))))
+}
+
+/// The text the recall's input held in the latest pass, for tests.
+pub fn painted_text(ctx: &Context, pane: PaneId) -> Option<String> {
+    ctx.data(|d| d.get_temp::<String>(Id::new(("study-recall-text", pane))))
 }
 
 /// How far below its resting place the recall input painted in the latest pass.
@@ -484,12 +494,15 @@ fn input_box(
 
     if !judging && !motion.leaving {
         let tries = recalling.recall.attempts;
-        if draft.focused != Some(tries) {
-            if draft.focused.replace(tries).is_some() {
-                draft.text.clear();
-            }
+        // A retry starts empty; the same try keeps what it was answered with.
+        if draft.focused.is_some_and(|had| had < tries) {
+            draft.text.clear();
+        }
+        if draft.focused != Some(tries) || draft.focus_pending {
+            draft.focus_pending = false;
             shown.response.request_focus();
         }
+        draft.focused = Some(tries);
     }
     if shown.submitted && !draft.text.trim().is_empty() {
         let answer = draft.text.clone();

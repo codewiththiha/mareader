@@ -68,8 +68,12 @@ impl Judge for Practice {
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
+            Self::Slow => Some(Ok(Judged { verdict, feedback })),
         };
-        Box::new(Once(judged))
+        match self {
+            Self::Slow => Box::new(super::cards::After::of(judged)),
+            _ => Box::new(Once(judged)),
+        }
     }
 }
 
