@@ -75,10 +75,7 @@ impl Session {
 
     pub(crate) fn study_mode_off(&mut self, pane: PaneId) -> bool {
         self.study_recall_close(pane);
-        // Ends without losing what the words behind the field learned.
-        for recalling in self.study_mode.take_parked_of(pane) {
-            self.forget_recall(&recalling);
-        }
+        // The parking outlives the mode: its hour is what ends it, not this.
         self.study_mode.stop(pane)
     }
 

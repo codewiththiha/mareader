@@ -108,7 +108,8 @@ impl Session {
             self.study_recall_park(open, now);
         }
         // A word whose field closed comes back with its tries and its verdict.
-        if let Some(mut kept) = self.study_mode.unpark(pane, page, start) {
+        let form = word.form.clone();
+        if let Some(mut kept) = self.study_mode.unpark(pane, page, start, &form) {
             kept.resume();
             self.study_mode.open_recall(kept);
             return Ok(true);
@@ -250,10 +251,11 @@ impl Session {
             self.study_mode.take_recall();
             return true;
         }
+        let book = self.study_mode.run(pane).and_then(|run| run.book);
         let Some(recalling) = self.study_mode.take_recall() else {
             return false;
         };
-        self.study_mode.park(recalling, now);
+        self.study_mode.park(recalling, now, book);
         true
     }
 
@@ -275,7 +277,8 @@ impl Session {
             return true;
         };
         if pending.parked() {
-            self.study_mode.resume_parked(recalling, now);
+            let book = self.study_mode.run(pane).and_then(|run| run.book);
+            self.study_mode.resume_parked(recalling, now, book);
             return true;
         }
         let Some(done) = pending.done() else {
@@ -321,13 +324,29 @@ impl Session {
 
     /// Saves `done` for `recalling`, wherever its field is.
     fn keep_recall(&mut self, pane: PaneId, recalling: &Recalling, done: Done, preserve: bool) {
+        self.keep_recall_in(pane, None, recalling, done, preserve);
+    }
+
+    /// Saves `done` for `recalling`, in `fallback`'s book when its pane has no
+    /// run left to ask.
+    fn keep_recall_in(
+        &mut self,
+        pane: PaneId,
+        fallback: Option<BookId>,
+        recalling: &Recalling,
+        done: Done,
+        preserve: bool,
+    ) {
         let word = &recalling.word;
         let run = self.study_mode.run_mut(pane);
-        let book = run.and_then(|r| {
-            r.recalled
-                .push((word.page, word.chars.clone(), done.outcome));
-            r.book
-        });
+        let book = match run {
+            Some(r) => {
+                r.recalled
+                    .push((word.page, word.chars.clone(), done.outcome));
+                r.book
+            }
+            None => fallback,
+        };
         if let Some(book) = book {
             keep(&mut self.library.model, book, recalling, done, preserve);
         }
@@ -341,8 +360,8 @@ impl Session {
     pub(super) fn tick_study_recall(&mut self, now: f64) -> bool {
         let swept = self.study_mode.sweep_parked(now);
         let mut changed = !swept.is_empty();
-        for recalling in &swept {
-            self.forget_recall(recalling);
+        for parked in &swept {
+            self.forget_recall(&parked.recalling, parked.book);
         }
         changed |= self.tick_parked_recalls();
         let ask = self.settings.study.mode.ask_memorize;
@@ -370,6 +389,15 @@ impl Session {
         while at < self.study_mode.parked_len() {
             let ask = self.settings.study.mode.ask_memorize;
             let writer = self.study_mode.writer();
+            // A word whose pane has no run waits where it is: the mode may
+            // come back inside its hour, and its hearts with it.
+            let Some(pane) = self.study_mode.parked_pane(at) else {
+                break;
+            };
+            if self.study_mode.run(pane).is_none() {
+                at += 1;
+                continue;
+            }
             let Some(recalling) = self.study_mode.parked_mut(at) else {
                 break;
             };
@@ -393,7 +421,7 @@ impl Session {
     }
 
     /// Keeps what a recall swept from the background learned: tried, and left.
-    pub(super) fn forget_recall(&mut self, recalling: &Recalling) {
+    pub(super) fn forget_recall(&mut self, recalling: &Recalling, book: Option<BookId>) {
         if recalling.answers.is_empty() {
             return;
         }
@@ -404,7 +432,7 @@ impl Session {
             attempts: recalling.recall.attempts,
             first_try: first,
         };
-        self.keep_recall(recalling.pane, recalling, done, true);
+        self.keep_recall_in(recalling.pane, book, recalling, done, true);
     }
 }
 

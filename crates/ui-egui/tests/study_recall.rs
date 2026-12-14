@@ -642,3 +642,40 @@ fn closing_an_unanswered_input_paints_no_rainbow_ring() {
     }
     assert!(recall(&h, pane).is_none(), "the field went");
 }
+
+/// Two tries, the field closed, the mode toggled off and on: the hearts the
+/// word spent are still spent, because an hour has not passed.
+#[test]
+fn a_toggled_mode_keeps_the_hearts_a_word_spent() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    for n in 1..=2 {
+        answer(&mut h, "slow");
+        assert!(
+            wait(&mut h, |h| recall(h, pane).map(|r| r.recall.attempts)
+                == Some(n)),
+            "try {n} judged"
+        );
+        h.run_steps(2);
+    }
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        1,
+        "one heart left, parked"
+    );
+
+    // Reactive off, then straight back on: a minute, not an hour.
+    for mode in ["off", "reactive"] {
+        h.state_mut().set_option("study_mode", mode).unwrap();
+        h.run_steps(3);
+    }
+    click(&mut h, "quick");
+    h.run_steps(3);
+    let kept = recall(&h, pane).map(|r| r.recall.attempts);
+    assert_eq!(kept, Some(2), "the two hearts stay spent");
+}
