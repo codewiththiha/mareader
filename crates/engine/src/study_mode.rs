@@ -324,7 +324,9 @@ impl State {
     pub fn busy(&self) -> bool {
         let recalling = self.recalling.as_ref().is_some_and(Recalling::busy);
         let parked = self.parked.iter().any(|p| p.recalling.busy());
-        recalling || parked || self.runs.values().any(|(_, run)| run.busy())
+        // A sense being named needs frames, though nothing waits on it.
+        let naming = self.recalling.as_ref().is_some_and(Recalling::naming_sense);
+        naming || recalling || parked || self.runs.values().any(|(_, run)| run.busy())
     }
 
     pub(crate) fn is_empty(&self) -> bool {

@@ -98,7 +98,8 @@ impl Session {
         );
         let mut word = self.study_word(asked.word, sentence, page, asked.chars);
         word.spot = spot;
-        let by = self.study_mode.judge().map(|j| j.by()).unwrap_or_default();
+        let judge = self.study_mode.judge();
+        let by = judge.as_ref().map(|judge| judge.by()).unwrap_or_default();
         let writer = self.study_mode.writer();
         let tag = self.vocab.ask_tag(&word.form, &word.sentence);
         if let Some(open) = self.study_mode.recalling_pane() {
@@ -119,6 +120,8 @@ impl Session {
         }
         let spent = self.study_mode.hearts.spent(book, &lemma);
         let mut recalling = Recalling::new(pane, word, writer, by);
+        // The sense here, asked before any answer: both use it.
+        recalling.ask_sense(judge.as_deref());
         // The word's hearts are the word's, wherever it is tried in the book.
         recalling.recall.attempts = spent;
         recalling.asks.0 = tag;

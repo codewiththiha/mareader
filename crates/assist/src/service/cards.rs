@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use mareader_settings::TaskId;
 use mareader_study::mode::{
-    Attempt, CardJob, CardWriter, Judge, JudgeJob, Judged, PER_REQUEST, PER_REQUEST_MAX, Wanted,
-    Written,
+    About, Attempt, CardJob, CardWriter, Judge, JudgeJob, Judged, PER_REQUEST, PER_REQUEST_MAX,
+    SenseJob, Wanted, Written,
 };
 
 use super::Assist;
@@ -18,6 +18,7 @@ use crate::retry;
 use crate::running::{Running, Say};
 use crate::study_judge::StudyJudge;
 use crate::study_mode::StudyCards;
+use crate::study_sense::StudySense;
 
 impl Assist {
     /// The writer of study mode's cards, on the cards' model.
@@ -25,7 +26,8 @@ impl Assist {
         Arc::new(AiCards(self.jobs_on.clone(), None))
     }
 
-    /// The judge of Reactive mode's recalls, on the judge's model.
+    /// The judge of Reactive mode's recalls, on the judge's model; it names a
+    /// word's sense too, on that model and no other.
     pub fn judge(&self) -> Arc<dyn Judge> {
         Arc::new(AiCards(self.jobs_on.clone(), None))
     }
@@ -122,5 +124,22 @@ impl Judge for AiCards {
         let (who, route) = (now.asker(id), now.route(id));
         let job: Running<Judged> = self.0.dispatch().ask_in(who, route, tag, step);
         Box::new(job)
+    }
+
+    fn sense(&self, about: About) -> Option<Box<SenseJob>> {
+        let now = self.now();
+        let about = Arc::new(about);
+        let tag = now.ai.tasks.study.language.clone();
+        let step = move |backend: Arc<dyn Backend>, retry, _: Say<_, _>| {
+            let about = Arc::clone(&about);
+            async move {
+                let task = StudySense { about: &about };
+                retry::attempt(backend.as_ref(), &task, &|_| {}, retry).await
+            }
+        };
+        let id = TaskId::StudyJudge;
+        let (who, route) = (now.asker(id), now.route(id));
+        let job: Running<String> = self.0.dispatch().ask_in(who, route, tag, step);
+        Some(Box::new(job))
     }
 }

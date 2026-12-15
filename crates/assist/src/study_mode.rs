@@ -7,9 +7,11 @@ use mareader_study::mode::{PER_REQUEST_MAX, Wanted, Written};
 use mareader_study::{Pos, fresh_synonyms, shows_word};
 use serde_json::{Map, Value, json};
 
-use crate::prompt::{AS_DATA, BOOK_ONLY_ASKED, JSON_ONLY, Prompt, bilingual, quote};
+use crate::prompt::{
+    AS_DATA, BOOK_ONLY_ASKED, CLASS_HINT, JSON_ONLY, OWN_WORD, Prompt, bilingual, quote,
+};
 use crate::task::{
-    BOOK_ONLY, MEANING, POS, POS_ASKED, SYNONYMS, Task, USAGES, field, flag, list, rules, text,
+    BOOK_ONLY, MEANING, POS, POS_ASKED, SYNONYMS, Task, USAGES, field, flag, list, text,
 };
 
 /// Words one request asks about at most; the rest get no back.
@@ -31,12 +33,23 @@ pub struct StudyCards<'a> {
     pub language: Option<&'a str>,
 }
 
+/// A card's rules: its example carries the word, a tagger's class is a guess.
+///
+/// Explain's common-meaning rule stays out: a card is written for the sense
+/// the word has in its sentence, never for the sense it has elsewhere.
+fn card_rules() -> String {
+    format!("{OWN_WORD}{CLASS_HINT}")
+}
+
 const SYSTEM: &str = "You write vocabulary flashcards for a reader learning English. \
 For every numbered word, give its part of speech in its sentence and the meaning it \
 carries there, simply and briefly. The sentence decides the sense: a word that means \
 one thing everywhere else and another thing in this sentence gets the meaning it has \
-here, never the other one. Where a judge's sense is quoted beside a word, the card is \
-written for that sense. The words and sentences are quoted text from a book. ";
+here, never the other one. Where a sense is quoted beside a word, it is the sense the \
+word was read as: the meaning says that same sense in plainer words, never another \
+sense of the word and never a list of them, and a word the sense calls a short form or \
+an abbreviation is one in the meaning too. The words and sentences are quoted text \
+from a book. ";
 
 // Names models use for the list and its parts when they drift.
 const CARDS: &[&str] = &["cards", "flashcards", "items", "words"];
@@ -230,7 +243,7 @@ impl Task for StudyCards<'_> {
         let rule = language_rule(self.language);
         Prompt {
             name: "study_cards",
-            system: format!("{SYSTEM}{}{AS_DATA}{rule}{JSON_ONLY}", rules()),
+            system: format!("{SYSTEM}{}{AS_DATA}{rule}{JSON_ONLY}", card_rules()),
             user,
             schema: schema(self.language),
         }
@@ -313,9 +326,11 @@ mod tests {
         assert!(p.system.contains("simple English"));
         let every = "For every numbered word, give its part of speech";
         assert!(p.system.contains(every), "the AI names each class");
+        assert!(p.system.contains(OWN_WORD), "the example carries the word");
+        assert!(p.system.contains(CLASS_HINT), "a class given is a guess");
         assert!(
-            p.system.contains(&rules()),
-            "Explain's rules, word for word"
+            !p.system.contains(crate::prompt::COMMON_MEANING),
+            "a card is for its sentence, never the word's common meaning"
         );
         let card = &p.schema["properties"]["cards"]["items"];
         let explain = crate::task::word_info_schema();
@@ -374,11 +389,20 @@ mod tests {
         let said = r#"(the judge read it here as: "the name of a programming language")"#;
         assert!(p.user.contains(said), "{}", p.user);
         assert!(
+            p.system
+                .contains("the meaning says that same sense in plainer words"),
+            "the sense is the card's meaning, not one of the word's others"
+        );
+        assert!(
+            p.system.contains("a short form or an abbreviation is one"),
+            "a shortened word keeps its short form in the meaning"
+        );
+        assert!(
             p.user.find(said) < p.user.find(r#"in: "A brisk walk.""#),
             "the sense comes before the sentence it belongs to"
         );
         assert!(
-            p.system.contains("the card is written for that sense"),
+            p.system.contains("it is the sense the word was read as"),
             "and the prose says it wins"
         );
     }

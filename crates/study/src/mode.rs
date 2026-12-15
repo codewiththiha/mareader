@@ -9,6 +9,7 @@ mod deck;
 mod judge;
 mod keys;
 mod recall;
+mod sense;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,7 @@ pub use deck::{Allowance, Card, Deck, Location, MOST_CARDS, Sighting, also_as, b
 pub use judge::{Attempt, Judge, JudgeJob, Judged, Judgement, PriorAttempt, practice_verdict};
 pub use keys::{Key, bases, lemma, proper};
 pub use recall::{Done, MAX_TRIES, Outcome, Phase, Recall, Standing, Verdict};
+pub use sense::{About, SenseJob, ready as sense_ready};
 
 /// The two ways to study while reading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]

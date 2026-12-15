@@ -26,6 +26,7 @@ mod skill;
 mod slots;
 mod study_judge;
 mod study_mode;
+mod study_sense;
 mod task;
 
 pub use apple::Apple;
@@ -48,4 +49,5 @@ pub use skill::{SKILL_CHARS, SkillTask, rule};
 pub use slots::{Asker, Queued, Slots, Ticket};
 pub use study_judge::StudyJudge;
 pub use study_mode::{MAX_WORDS, StudyCards};
+pub use study_sense::StudySense;
 pub use task::{Explain, Task, word_info_schema};

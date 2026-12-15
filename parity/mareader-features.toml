@@ -1695,8 +1695,12 @@ command = "study.mode"
 evidence = [
     "crates/engine/src/study_mode/recalling.rs::a_revealed_card_is_written_for_the_sense_the_judge_named",
     "crates/engine/src/study_mode/recalling.rs::answers_after_the_first_ask_for_no_more_cards",
-    "crates/assist/src/study_judge.rs::a_loosely_put_right_sense_is_still_correct",
-    "crates/assist/src/study_judge.rs::the_prompt_asks_for_the_sense_before_the_verdict",
+    "crates/assist/src/study_judge.rs::a_right_answer_is_never_marked_down_for_its_wording",
+    "crates/assist/src/study_judge.rs::a_settled_sense_is_quoted_and_never_asked_for_again",
+    "crates/assist/src/study_judge.rs::without_a_settled_sense_the_judge_names_one_first",
+    "crates/assist/src/study_sense.rs::the_prompt_quotes_the_word_and_its_sentence_and_nothing_else",
+    "crates/engine/src/study_mode/recalling.rs::the_sense_is_named_from_the_sentence_before_any_answer",
+    "crates/engine/src/study_mode/recalling.rs::the_first_answer_asks_for_the_card_of_the_sense_the_sentence_gave",
     "crates/assist/src/study_judge.rs::the_prompt_carries_the_class_and_the_tries_before",
     "crates/assist/tests/study_mode.rs::a_recall_is_judged_by_study_s_model_with_the_answer_quoted",
     "crates/engine/src/study_mode/recalling.rs::a_miss_hints_the_class_and_a_correct_answer_asks",
@@ -1710,7 +1714,7 @@ evidence = [
     "crates/ui-egui/tests/study_recall.rs::exhausting_all_three_hearts_morphs_automatically_into_the_meaning",
     "crates/ui-egui/tests/study_recall.rs::dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro",
 ]
-notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model to name the sense before it grades it, so a definition, a paraphrase or a translation counts as much as a synonym (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, hints the word's class on a miss, keeps the sense the judge named and writes the word's back for that sense once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
+notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; a sense pass reads the word and its sentence alone when the recall opens, so neither the grade nor the card leans on the answer the reader wrote (crates/assist/src/study_sense.rs), and StudyJudge grades against that sense as settled, where a definition, a paraphrase, a translation or a short form answered by what it shortens all count (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, hints the word's class on a miss, writes the word's back for the sense the sentence gave it once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
 
 [[feature]]
 id = "study.space"

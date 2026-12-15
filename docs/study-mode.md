@@ -237,26 +237,28 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
 - **Reactive recall:** `recall` with `ask` works one recall at a time: `open`
   (`page`, `from`, `to`) on a word of a Reactive pane, `answer` (`text`),
   `again`, `reveal`, `memorized`, `learning`, `missed` or `close`. Opening
-  it keys and bands the word from the levels and asks the card writer for
-  its back (kept like a card's), which gives the meaning once revealed; the
-  hint after a miss names the word's class, never a synonym. The judge's
-  sense is kept. Answering again asks for no card: the first answer asks for
-  one, and the reveal asks once for a card written for the sense, so the
-  meaning the reader is shown never teaches another sense than the one the
-  judge graded. Each answer goes
-  to the `Judge`: `StudyJudge` on study's model, a closed schema of sense,
-  verdict and feedback, with the sentence's part of speech and the tries
-  already judged. A definition, a paraphrase or a translation is correct,
-  however loosely it is put; a synonym is never required, and an answer that
-  is right but less detailed than the judge's own sense of it is still right. A judge that fails costs no try and keeps the
-  answer. With `study.mode.ask_memorize` off, a
-  correct answer memorizes at once. The word is saved met by Reactive, with
-  its tries and whether the first was right; a reveal saves it as missed,
-  and closing a revealed recall does too.
+  it keys and bands the word from the levels and asks the **sense pass**
+  (`StudySense`, `crates/assist/src/study_sense.rs`) for the sense the word
+  has in its sentence, from the word and the sentence alone; the hint after a
+  miss names the word's class, never a synonym.
+  That sense is settled for the whole recall: the card writer is asked for a
+  back for it (kept like a card's) at the first answer, which is the meaning
+  the reveal shows, and each answer goes to the `Judge` as `StudyJudge` on
+  study's model, a closed schema of check, verdict and feedback, with the
+  sense quoted, the sentence's part of speech and the tries already judged. A
+  definition, a paraphrase, a translation, a wider or plainer wording and a
+  short form answered by what it shortens are all correct; a synonym is never
+  required, and the prompt works that case. Because the sense is read before
+  any answer, neither the grade nor the card can lean toward what the reader
+  wrote. A judge that fails costs no try and keeps the answer. With
+  `study.mode.ask_memorize` off, a correct answer memorizes at once. The word
+  is saved met by Reactive, with its tries and whether the first was right; a
+  reveal saves it as missed, and closing a revealed recall does too.
 - **Reading order.** Each file answers one question, and reading them in this
   order is reading the whole of Reactive mode:
   1. `crates/study/src/mode/recall.rs` — one word's rule: its phases, its
-     three tries, what a verdict does.
+     three tries, what a verdict does; `mode/sense.rs` — `About`, what the
+     sense pass is given, and `Judge::sense`, which names it.
   2. `crates/engine/src/study_mode/recalling.rs` — one recall in the engine:
      its word, its judge, its card, and `shows_result` (the reader has the
      verdict in front of them).

@@ -4,6 +4,7 @@
 //! and shot behavior.
 
 use super::cards::Once;
+use super::sense::{About, SenseJob};
 use super::{Practice, Verdict};
 use crate::class::Pos;
 use crate::pending::Pending;
@@ -26,6 +27,10 @@ pub struct Attempt {
     pub answer: String,
     /// The part of speech the recall worked out, when it knows one.
     pub pos: Option<Pos>,
+    /// The sense the word has here, named from the word and its sentence
+    /// alone before the answer was read. The judge grades against it and never
+    /// re-decides it; none when no pass named one.
+    pub sense: Option<String>,
     /// Earlier tries in this recall, oldest first; empty on the first.
     pub prior: Vec<PriorAttempt>,
 }
@@ -49,6 +54,14 @@ pub trait Judge: Send + Sync {
 
     /// Starts on `attempt`; dropping the job cancels it.
     fn judge(&self, attempt: Attempt) -> Box<JudgeJob>;
+
+    /// Starts on the sense the word has in `about`, read from the word and
+    /// the sentence alone; none when this judge names no senses.
+    ///
+    /// The card and the grade both come from it, never from an answer.
+    fn sense(&self, _about: About) -> Option<Box<SenseJob>> {
+        None
+    }
 }
 
 /// An answer being judged.
@@ -112,6 +125,7 @@ mod tests {
             sentence: "A brisk walk.".to_owned(),
             answer: answer.to_owned(),
             pos: None,
+            sense: None,
             prior: Vec::new(),
         }
     }
