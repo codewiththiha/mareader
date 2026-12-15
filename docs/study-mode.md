@@ -257,9 +257,10 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   the reveal shows, and each answer goes to the `Judge` as `StudyJudge` on
   study's model, a closed schema of check, verdict and feedback, with the
   sense quoted, the sentence's part of speech and the tries already judged. A
-  definition, a paraphrase, a translation, a wider or plainer wording and a
-  short form answered by what it shortens are all correct; a synonym is never
-  required, and the prompt works that case. Because the sense is read before
+  definition, a paraphrase, a translation, a plainer or rougher wording of the
+  sense and a short form answered by what it shortens are all correct; a
+  synonym is never required, and a category wide enough to fit other words of
+  the sentence is close, not correct. Because the sense is read before
   any answer, neither the grade nor the card can lean toward what the reader
   wrote. A judge that fails costs no try and keeps the answer. With
   `study.mode.ask_memorize` off, a correct answer memorizes at once. The word

@@ -48,14 +48,14 @@ grade the answer against that sense and nothing else. \n\
 /// How an answer is graded, whatever named the sense.
 const RUBRIC: &str = "correct when the answer carries that sense, however it is said: a \
 paraphrase, a synonym, a translation into any language, a longer or a shorter version of \
-it, a category it belongs to, an example that pins it, or the same idea in rougher words. \
-Spelling, grammar, register and length never matter, and a plain answer is never a lesser \
-one. An answer that says in plainer words what the sense says is correct, however much \
-blunter or wider it is than the sense. A word that shortens another is answered by \
-saying what it shortens. \n\
-close when it reaches for the sense but stops at a neighbour: a wider category, a \
-related sense, only half of it. wrong when it names another sense of the word, its \
-opposite, only repeats the word, or guesses what the sentence does not support. \n\
+it, a category few other words fit, an example that pins it, or the same idea in rougher \
+words. Spelling, grammar, register and length never matter, and a plainer, blunter or \
+rougher wording of the same sense is never a lesser answer. A word that shortens another \
+is answered by saying what it shortens. \n\
+close when it reaches for the sense but stops at a neighbour: a category wide enough to \
+fit other words of the sentence too, a related sense, only half of it. wrong when it \
+names another sense of the word, its opposite, only repeats the word, or guesses what the \
+sentence does not support. \n\
 Do this in order: say in one line what the answer says the word means here, then whether \
 that is the sense, then the verdict, then why. If what the answer says is the sense, the \
 verdict is correct. \n\
@@ -108,9 +108,8 @@ An answer that took the nudge is graded on the sense, not nudged again.\n",
     block
 }
 
-/// The answer's shape: a sense only when none was settled, and the check
-/// before the verdict, which the prompt asks for in words since JSON sorts
-/// the fields.
+/// The answer's shape: a sense only when none was settled, and the keys in
+/// the order the model is asked to write them.
 fn schema(settled: bool) -> Value {
     let mut properties = Map::new();
     if !settled {
@@ -362,6 +361,26 @@ mod tests {
     }
 
     #[test]
+    fn the_schema_lists_the_sense_and_the_check_before_the_verdict() {
+        let attempt = attempt("brown things on iron");
+        let p = StudyJudge {
+            attempt: &attempt,
+            language: None,
+        }
+        .prompt();
+        let text = serde_json::to_string(&p.schema).expect("a schema serializes");
+        let at = |key: &str| text.find(key).unwrap_or(usize::MAX);
+        assert!(
+            at("\"sense\"") < at("\"check\"") && at("\"check\"") < at("\"verdict\""),
+            "the model is asked for the sense, then the check, then the verdict: {text}"
+        );
+        assert!(
+            at("\"verdict\"") < at("\"feedback\""),
+            "the feedback comes after the verdict it explains: {text}"
+        );
+    }
+
+    #[test]
     fn a_right_answer_is_never_marked_down_for_its_wording() {
         let mut settled = attempt("short form of string");
         settled.sense = Some("short for string".to_owned());
@@ -371,9 +390,12 @@ mod tests {
         }
         .prompt();
         assert!(p.system.contains("however it is said"), "wordings are free");
+        let wording =
+            "a plainer, blunter or rougher wording of the same sense is never a lesser answer";
+        assert!(p.system.contains(wording), "plainness is not a miss");
         assert!(
-            p.system.contains("a plain answer is never a lesser one"),
-            "plainness is not a miss"
+            !p.system.contains("however much blunter or wider it is"),
+            "a wider answer is not waved through as a wording"
         );
         let shortens = "A word that shortens another is answered by saying what it shortens";
         assert!(
@@ -393,6 +415,11 @@ mod tests {
             p.system
                 .contains("close when it reaches for the sense but stops at a neighbour"),
             "close is the sense next door, not a coarser wording"
+        );
+        let wide = "a category wide enough to fit other words of the sentence too";
+        assert!(
+            p.system.contains(wide),
+            "a category too wide to pin the word is close, and says so once"
         );
         let mut heard = attempt("a programming language");
         heard.prior = vec![PriorAttempt {
