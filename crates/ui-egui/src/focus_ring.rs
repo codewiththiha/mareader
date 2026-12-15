@@ -8,13 +8,13 @@ mod workers;
 use std::sync::{Arc, Mutex};
 
 use egui::{Context, Id, Rect, Ui};
-use mareader_choreo::{ring_envelope, stroke_sweep};
+use mareader_choreo::{Ease, Follow, Mode, ring_envelope, stroke_sweep};
 use mareader_library::MarkId;
 use mareader_pdf::Bounds;
 use mareader_study::mode::MAX_TRIES;
 use mareader_workspace::PaneId;
 
-use crate::glow::{self, Glow};
+use crate::glow::{self, Glow, RingLook};
 use crate::motion;
 use crate::selection::Sheet;
 use crate::study::marks::Placed;
@@ -27,6 +27,8 @@ const RING_IN_SECS: f32 = 0.20;
 const RING_OUT_SECS: f32 = 0.50;
 const DRAW_BACK_SECS: f32 = 0.46;
 const PREWARM_SLOT: usize = usize::MAX / 2;
+/// Seconds a recall ring takes to stop turning, change colour, or go.
+const RECALL_SECS: f32 = 0.3;
 
 /// Outset from raw text bounds to the outer visible rim of the focus ring.
 pub const RING_OUTSET: f32 = crate::skill_outline::shape::PAD + 2.0;
@@ -169,6 +171,24 @@ impl Track {
     }
 }
 
+/// One recall's ring, eased: its light, its turning, and its colour.
+struct RecallClock {
+    /// Where its word sits on the page.
+    key: (usize, usize),
+    /// The state it last showed, for what the pass reports.
+    mark: RecallMark,
+    /// Whether its word still wants a ring this frame.
+    wanted: bool,
+    /// Where the word was last seen, so a fade can finish where it began.
+    rects: Vec<Rect>,
+    /// Seconds of turning so far: a stopped ring keeps the colours it had.
+    travel: f64,
+    /// `[strength, turn, mix, r, g, b]`, retargeted as the recall changes.
+    ease: Follow<6>,
+    /// How it is lit now.
+    look: RingLook,
+}
+
 #[derive(Default)]
 struct PaneState {
     next_id: usize,
@@ -177,8 +197,10 @@ struct PaneState {
     last_painted_strength: f32,
     /// The colour the focus ring wore in place of the accent, if it did.
     last_tint: Option<egui::Color32>,
-    /// Recall rings painted in the latest pass, with the travel each wore.
-    last_recalls: Vec<(RecallMark, f32)>,
+    /// Recall rings painted in the latest pass, and how each was lit.
+    last_recalls: Vec<(RecallMark, RingLook)>,
+    /// Every recall ring on the page, easing between its states.
+    rings: Vec<RecallClock>,
 }
 
 fn store_id(pane: PaneId) -> Id {
@@ -202,8 +224,6 @@ pub struct PaneFocus {
     animated: bool,
     state: Option<Arc<Mutex<PaneState>>>,
     space_reveal: Option<(MarkId, f32)>,
-    /// Recall rings on words that are not focused right now.
-    recalls: Vec<RecallMark>,
 }
 
 impl PaneFocus {
@@ -303,8 +323,8 @@ pub fn painted_tint(ctx: &Context, pane: PaneId) -> Option<egui::Color32> {
     pane_state(ctx, pane).lock().ok().and_then(|g| g.last_tint)
 }
 
-/// Recall rings `pane` painted in the latest pass, with the travel each wore.
-pub fn painted_recalls(ctx: &Context, pane: PaneId) -> Vec<(RecallMark, f32)> {
+/// Recall rings `pane` painted in the latest pass, and how each was lit.
+pub fn painted_recalls(ctx: &Context, pane: PaneId) -> Vec<(RecallMark, RingLook)> {
     pane_state(ctx, pane)
         .lock()
         .map(|g| g.last_recalls.clone())
@@ -321,7 +341,6 @@ pub fn pane_vocab_mod(ctx: &Context, pane: PaneId, page: usize, start: usize) ->
         animated,
         state: Some(pane_state(ctx, pane)),
         space_reveal: None,
-        recalls: Vec::new(),
     };
     focus.vocab_mod(page, start)
 }
@@ -395,9 +414,8 @@ pub fn step_pane(
             let (_, _, fill_mov) = track.fill_mod(now, animated);
             moving |= ring_mov || fill_mov;
         }
-    }
-    if animated && recalls.iter().any(|m| m.ring == RecallRing::Working) {
-        moving = true;
+        // A ring that is turning, stopping, or blending still moves.
+        moving |= step_recalls(&mut guard.rings, recalls, ctx, now);
     }
     if moving {
         ctx.request_repaint_after_secs(1.0 / 60.0);
@@ -408,7 +426,6 @@ pub fn step_pane(
         animated,
         state: Some(shared),
         space_reveal,
-        recalls: recalls.to_vec(),
     }
 }
 
@@ -476,6 +493,7 @@ pub fn paint(
         last_painted_strength,
         last_tint,
         last_recalls,
+        rings,
         ..
     } = &mut *guard;
     *last_tint = None;
@@ -532,8 +550,107 @@ pub fn paint(
         }
     }
     last_recalls.clear();
-    paint_recalls(ui, tokens, shaded, focus, &mut strongest, last_recalls);
+    paint_recalls(
+        ui,
+        tokens,
+        shaded,
+        tracks,
+        rings,
+        &mut strongest,
+        last_recalls,
+    );
     *last_painted_strength = strongest;
+}
+
+/// Steps every recall ring towards its state: turning, colour, and light.
+///
+/// Returns whether any of them is still on its way, so the pass repaints.
+fn step_recalls(
+    rings: &mut Vec<RecallClock>,
+    marks: &[RecallMark],
+    ctx: &Context,
+    now: f64,
+) -> bool {
+    let tokens = Tokens::get(ctx);
+    let dt = ctx.input(|i| i.stable_dt).clamp(0.0, 0.1);
+    let mode = Mode::Tween {
+        secs: f64::from(motion::secs(ctx, RECALL_SECS)),
+        ease: Ease::Out,
+    };
+    for mark in marks {
+        let key = (mark.page, mark.start);
+        if rings.iter().any(|ring| ring.key == key) {
+            continue;
+        }
+        // A new ring fades up where it is, already in its own colours.
+        let to = ring_target(&tokens, mark.ring);
+        let from = [0.0, to[1], to[2], to[3], to[4], to[5]];
+        rings.push(RecallClock {
+            key,
+            mark: *mark,
+            wanted: true,
+            rects: Vec::new(),
+            travel: held_travel(mark),
+            ease: Follow::starting(from, to, mode, now),
+            look: ring_look(from, held_travel(mark)),
+        });
+    }
+    let mut moving = false;
+    for ring in rings.iter_mut() {
+        let want = marks
+            .iter()
+            .find(|mark| (mark.page, mark.start) == ring.key)
+            .copied();
+        ring.wanted = want.is_some();
+        if let Some(mark) = want {
+            ring.mark = mark;
+        }
+        let to = want.map_or_else(|| [0.0; 6], |mark| ring_target(&tokens, mark.ring));
+        ring.ease.set_mode(mode);
+        if ring.ease.target() != to {
+            ring.ease.retarget(to, now);
+        }
+        let (value, easing) = ring.ease.sample(now);
+        // The clock turns only as fast as it has: a stop keeps its colours.
+        ring.travel += f64::from(value[1]) * f64::from(dt);
+        ring.look = ring_look(value, ring.travel);
+        moving |= easing || value[1] > 0.001;
+    }
+    rings.retain(|ring| ring.wanted || ring.look.strength > 0.005);
+    moving
+}
+
+/// The six eased values as the light they paint.
+fn ring_look(value: [f32; 6], travel: f64) -> RingLook {
+    let [strength, _, mix, r, g, b] = value;
+    let at = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    RingLook {
+        strength,
+        travel,
+        mix,
+        colour: egui::Color32::from_rgb(at(r), at(g), at(b)),
+    }
+}
+
+/// What a recall's ring wears at `ring`, as `[light, turn, mix, r, g, b]`.
+fn ring_target(tokens: &Tokens, ring: RecallRing) -> [f32; 6] {
+    let colour = |c: egui::Color32| [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0);
+    let (strength, mix, tint) = match ring {
+        RecallRing::Working => (1.0, 0.0, tokens.accent),
+        RecallRing::Ready => (0.85, 0.0, tokens.accent),
+        RecallRing::Wrong { left } => {
+            let spent = f32::from(MAX_TRIES.saturating_sub(left)) / f32::from(MAX_TRIES);
+            (0.55 + 0.45 * spent, 1.0, miss_red(tokens, spent))
+        }
+        RecallRing::Right => (0.9, 1.0, right_green(tokens)),
+    };
+    let turn = if ring == RecallRing::Working {
+        1.0
+    } else {
+        0.0
+    };
+    let [r, g, b] = colour(tint);
+    [strength, turn, mix, r, g, b]
 }
 
 /// Paints the rainbow and miss rings of recalls that are not focused now.
@@ -541,58 +658,50 @@ fn paint_recalls(
     ui: &Ui,
     tokens: &Tokens,
     shaded: &Shading,
-    focus: &PaneFocus,
+    tracks: &[Track],
+    rings: &mut [RecallClock],
     strongest: &mut f32,
-    painted: &mut Vec<(RecallMark, f32)>,
+    painted: &mut Vec<(RecallMark, RingLook)>,
 ) {
     let ctx = ui.ctx();
-    for mark in &focus.recalls {
-        let Some(word) = shaded
+    let clip = ui.clip_rect();
+    for ring in rings.iter_mut() {
+        // A word under recall is unshaded here, so its ring borrows this fit.
+        let rects = shaded
             .iter()
-            .find(|w| w.page == mark.page && w.chars.start == mark.start)
-        else {
-            continue;
-        };
-        let rects = shaded.rects_of(word);
-        if rects.is_empty() {
+            .find(|w| w.page == ring.key.0 && w.chars.start == ring.key.1)
+            .map(|w| shaded.rects_of(w).to_vec())
+            .filter(|rects| !rects.is_empty())
+            .or_else(|| {
+                tracks
+                    .iter()
+                    .find(|t| {
+                        t.key
+                            == TargetKey::Vocab {
+                                page: ring.key.0,
+                                start: ring.key.1,
+                            }
+                    })
+                    .map(|t| t.rects.clone())
+                    .filter(|rects| !rects.is_empty())
+            });
+        if let Some(rects) = rects {
+            ring.rects = rects;
+        }
+        if ring.rects.is_empty() {
             continue;
         }
-        let (light, strength, travel) = recall_light(tokens, mark, focus.now);
-        painted.push((*mark, travel as f32));
-        for group in crate::skill_outline::shape::groups(rects) {
+        painted.push((ring.mark, ring.look));
+        for group in crate::skill_outline::shape::groups(&ring.rects) {
             for line in group {
-                if glow::paint_ring(
-                    ctx,
-                    ui.painter(),
-                    tokens,
-                    line.expand(0.5),
-                    2.5,
-                    light,
-                    strength,
-                    travel,
-                ) {
-                    *strongest = strongest.max(strength);
+                if !clip.expand(24.0).intersects(*line) {
+                    continue;
+                }
+                if glow::paint_ring(ctx, ui.painter(), tokens, line.expand(0.5), 2.5, ring.look) {
+                    *strongest = strongest.max(ring.look.strength);
                 }
             }
         }
-    }
-}
-
-/// The colour, strength, and travel a recall's ring wears.
-fn recall_light(tokens: &Tokens, mark: &RecallMark, now: f64) -> (glow::RingLight, f32, f64) {
-    match mark.ring {
-        RecallRing::Working => (glow::RingLight::Rainbow, 1.0, now),
-        // A still rainbow: the colours it stopped on, held for the reading.
-        RecallRing::Ready => (glow::RingLight::Rainbow, 0.85, held_travel(mark)),
-        RecallRing::Wrong { left } => {
-            let spent = f32::from(MAX_TRIES.saturating_sub(left)) / f32::from(MAX_TRIES);
-            (
-                glow::RingLight::Tint(miss_red(tokens, spent)),
-                0.55 + 0.45 * spent,
-                now,
-            )
-        }
-        RecallRing::Right => (glow::RingLight::Tint(right_green(tokens)), 0.9, now),
     }
 }
 

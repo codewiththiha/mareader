@@ -24,7 +24,7 @@ fn mesh(look: &Look, vertices: Vec<Vertex>, indices: Vec<u32>) -> Mesh {
 pub(super) fn path(geometry: &outline::Geometry, origin: Pos2, reach: f32, look: &Look) -> Mesh {
     let mut vertices = Vec::with_capacity(geometry.samples.len());
     for sample in &geometry.samples {
-        let (rgb, level) = look.at(sample.share, geometry.length);
+        let (rgb, level) = look.at(sample.share);
         let flare = reach * (0.45 + 0.55 * level);
         let keep = if sample.distance < 0.0 {
             (1.0 + sample.distance / 0.5).clamp(0.0, 1.0)
@@ -62,7 +62,7 @@ impl Ring {
         let mut vertices = Vec::with_capacity(self.points.len() * k as usize);
         let mut indices = Vec::with_capacity(self.points.len() * (k as usize - 1) * 6);
         for ((p, normal), share) in self.points.iter().zip(&self.shares) {
-            let (rgb, level) = look.at(*share, self.length);
+            let (rgb, level) = look.at(*share);
             let (alpha, flare) = (level * look.strength, self.reach * (0.45 + 0.55 * level));
             // Half a point inside the outline smooths its edge.
             vertices.push(Vertex {

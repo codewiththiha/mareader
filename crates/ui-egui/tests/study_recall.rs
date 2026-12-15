@@ -16,7 +16,7 @@ use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, KEEP, MEMORIZE
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
-use crate::common::{click, click_on, levels_reader, shelves};
+use crate::common::{click, click_on, levels_reader, shelves, spot};
 
 type H = Harness<'static, MareaderApp>;
 type Shelves = (tempfile::TempDir, tempfile::TempDir);
@@ -32,6 +32,22 @@ pub(crate) fn recalling(script: &str) -> (H, PaneId, Shelves) {
     let mode = h.state().session().study_mode().run(pane).map(|r| r.mode);
     assert_eq!(mode, Some(Mode::Reactive), "Reactive mode is on");
     (h, pane, (words, packs))
+}
+
+/// A click stepped one frame at a time, so a fade can be watched.
+fn tap(h: &mut H, needle: &str) {
+    let pos = spot(h, needle);
+    h.hover_at(pos);
+    h.run_steps(1);
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.run_steps(1);
+    }
 }
 
 fn recall(h: &H, pane: PaneId) -> Option<&Recalling> {
@@ -593,7 +609,146 @@ fn a_check_keeps_running_when_the_field_closes_and_its_ring_turns() {
     h.run_steps(8);
     let (again, later) = ring(&h).expect("still working");
     assert_eq!(again.ring, RecallRing::Working);
-    assert!(later != first, "the rainbow turns: {first} -> {later}");
+    assert!(
+        later.travel != first.travel,
+        "the rainbow turns: {first:?} -> {later:?}"
+    );
+}
+
+/// A check that finishes stops its ring where it was turning, and the ring
+/// keeps the colours it stopped on rather than jumping to new ones.
+#[test]
+fn a_finished_check_stops_its_ring_where_it_turned() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+    };
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    let (mark, before) = ring(&h).expect("its ring turns while the check runs");
+    assert_eq!(mark.ring, RecallRing::Working, "turning");
+    h.run_steps(3);
+    let later = ring(&h).map(|(_, look)| look.travel).expect("a ring");
+    assert!(later > before.travel, "the rainbow turns: {before:?}");
+
+    // The field closes, so the verdict lands unread and the ring holds.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.state_mut().set_option("animations", "true").unwrap();
+    let landed = |h: &H| ring(h).is_some_and(|(m, _)| m.ring == RecallRing::Ready);
+    assert!(wait(&mut h, landed), "the verdict lands unread");
+    let at_ready = ring(&h).map(|(_, look)| look.travel).expect("a ring");
+    assert!(
+        (at_ready - later).abs() < 1.0,
+        "it keeps the place it turned to: {later} -> {at_ready}"
+    );
+    h.run_steps(40);
+    let stopped = ring(&h).map(|(_, look)| look.travel).expect("a ring");
+    h.run_steps(10);
+    let still = ring(&h).map(|(_, look)| look.travel).expect("a ring");
+    assert_eq!(stopped, still, "stopped where it turned");
+}
+
+/// A ring hands over when its word takes the keyboard: it dims away over a
+/// few frames instead of popping out, and comes back the same way.
+#[test]
+fn a_ring_dims_away_instead_of_popping() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+    };
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.key_press(egui::Key::Escape);
+    let landed = |h: &H| ring(h).is_some_and(|(m, _)| m.ring == RecallRing::Ready);
+    assert!(wait(&mut h, landed), "the verdict lands, unread");
+    h.state_mut().set_option("animations", "true").unwrap();
+    h.run_steps(20);
+    let before = ring(&h).map(|(_, look)| look.strength).expect("a ring");
+    assert!(before > 0.7, "a still rainbow waits: {before}");
+
+    // Clicked, the words field takes over and the ring dims away.
+    tap(&mut h, "quick");
+    let mut dimming = Vec::new();
+    for _ in 0..200 {
+        let Some(seen) = ring(&h).map(|(_, look)| look.strength) else {
+            break;
+        };
+        dimming.push(seen);
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(
+        dimming.len() > 3,
+        "dimming over frames, not popping: {dimming:?}"
+    );
+    assert!(
+        dimming[3] < before * 0.95,
+        "and it really is dimming: {dimming:?}"
+    );
+    assert!(
+        dimming.windows(2).all(|w| w[1] <= w[0] + 1e-6),
+        "and only ever dimmer: {dimming:?}"
+    );
+    assert!(ring(&h).is_none(), "then the theme ring alone");
+
+    // Closed again, read now: the red comes up the same way, dim then deep.
+    h.key_press(egui::Key::Escape);
+    let mut warming: Vec<(f32, egui::Color32)> = Vec::new();
+    for _ in 0..300 {
+        if let Some((mark, look)) = ring(&h)
+            && mark.ring == (RecallRing::Wrong { left: 2 })
+        {
+            warming.push((look.strength * look.mix, look.colour));
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(1));
+        if warming.len() > 40 {
+            break;
+        }
+    }
+    assert!(
+        warming.len() > 3,
+        "red comes up over frames, not in one: {warming:?}"
+    );
+    let first = warming.first().map(|w| w.0).unwrap_or(0.0);
+    let last = warming.last().map(|w| w.0).unwrap_or(0.0);
+    assert!(first < last * 0.8, "it comes up: {first} -> {last}");
+    assert!(
+        warming.windows(2).all(|w| w[1].0 >= w[0].0 - 1e-6),
+        "and only ever redder: {warming:?}"
+    );
+    let c = warming.last().map(|w| w.1).expect("a red ring on its word");
+    assert!(
+        c.r() > c.g() && c.r() > c.b(),
+        "and it is red: {} {} {}",
+        c.r(),
+        c.g(),
+        c.b()
+    );
 }
 
 /// A miss kept in the background paints its word red, and the hearts it cost
@@ -635,10 +790,13 @@ fn a_miss_kept_in_the_background_goes_red_and_keeps_its_hearts() {
         Some(Verdict::Wrong),
         "and the miss is still there"
     );
-    let open_ring = painted_recalls(&h.ctx, pane)
-        .into_iter()
-        .any(|(m, _)| (m.page, m.start) == (page, start));
-    assert!(!open_ring, "the open word wears the theme ring instead");
+    // The rainbow hands over to the theme ring instead of popping away.
+    let handed = |h: &H| {
+        !painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .any(|(m, _)| (m.page, m.start) == (page, start))
+    };
+    assert!(wait(&mut h, handed), "the open word wears the theme ring");
 }
 
 /// A right answer judged without its field holds a still rainbow, and a click
@@ -703,10 +861,12 @@ fn a_right_answer_stays_green_in_focus() {
         green.g() > green.r() && green.g() > green.b(),
         "green in focus, not the accent blue: {green:?}"
     );
-    let doubled = painted_recalls(&h.ctx, pane)
-        .into_iter()
-        .any(|(m, _)| (m.page, m.start) == (page, start));
-    assert!(!doubled, "one ring, not two");
+    let handed = |h: &H| {
+        !painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .any(|(m, _)| (m.page, m.start) == (page, start))
+    };
+    assert!(wait(&mut h, handed), "one ring, not two");
 
     h.key_press(egui::Key::Escape);
     assert!(
@@ -881,7 +1041,15 @@ fn a_verdict_that_lands_unread_waits_as_rainbow_then_goes_red() {
     click(&mut h, "quick");
     h.run_steps(3);
     assert_eq!(phase(&h, pane), Some(Phase::Result), "the result is there");
-    assert_eq!(ring(&h), None, "open, so the theme ring, not a recall ring");
+    let handed = |h: &H| {
+        !painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .any(|(m, _)| (m.page, m.start) == (page, start))
+    };
+    assert!(
+        wait(&mut h, handed),
+        "open, so the theme ring, not a recall ring"
+    );
 
     // Closed again, now that it has been read: red.
     h.key_press(egui::Key::Escape);
@@ -926,14 +1094,14 @@ fn the_red_ring_waits_for_the_mode_to_come_back() {
     assert_eq!(ring(&h), Some(RecallRing::Wrong { left: 2 }), "a miss");
 
     h.state_mut().set_option("study_mode", "off").unwrap();
-    h.run_steps(4);
-    assert_eq!(ring(&h), None, "no ring with the mode off");
+    assert!(
+        wait(&mut h, |h| ring(h).is_none()),
+        "no ring with the mode off"
+    );
 
     h.state_mut().set_option("study_mode", "reactive").unwrap();
-    h.run_steps(4);
-    assert_eq!(
-        ring(&h),
-        Some(RecallRing::Wrong { left: 2 }),
+    assert!(
+        wait(&mut h, |h| ring(h) == Some(RecallRing::Wrong { left: 2 })),
         "and it is back, its heart still spent"
     );
 }

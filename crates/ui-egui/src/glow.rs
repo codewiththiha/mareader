@@ -159,65 +159,58 @@ pub fn paint<'a>(
     paint_inner(ctx, painter, tokens, outline.into(), radius, glow, None)
 }
 
-/// The light a reactive recall's word ring wears.
-#[derive(Clone, Copy)]
-pub(crate) enum RingLight {
-    /// The AI's own rainbow; its arc turns with `travel`.
-    Rainbow,
-    /// One colour, as a word that cost hearts wears it.
-    Tint(Color32),
+/// How a recall's word ring is lit this frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingLook {
+    /// 0 dark to 1 full.
+    pub strength: f32,
+    /// Seconds of turning: held still, the colours keep where they stopped.
+    pub travel: f64,
+    /// 0 the AI's rainbow, 1 `colour` alone, and each share between.
+    pub mix: f32,
+    /// The colour `mix` moves towards.
+    pub colour: Color32,
 }
+
+/// The lit share and floor a recall's ring keeps: a bold half-lit band, so a
+/// word's ring reads at a glance where a card's flare reads as light.
+const RING_SPAN: f32 = 0.5;
+const RING_FLOOR: f32 = 0.42;
 
 /// Paints the ring a reactive recall leaves on its word.
 ///
-/// `travel` is the seconds driving the arc, so a value held still gives a
-/// still rainbow: a finished word keeps the colours it stopped on.
-#[allow(clippy::too_many_arguments)]
+/// The AI glow's own mesh and palette, taken to `colour` by `mix`, so a
+/// finished check stops where it turned and a verdict blends into red.
 pub(crate) fn paint_ring(
     ctx: &Context,
     painter: &Painter,
     tokens: &Tokens,
     rect: Rect,
     radius: f32,
-    light: RingLight,
-    strength: f32,
-    travel: f64,
+    ring: RingLook,
 ) -> bool {
-    let strength = strength.clamp(0.0, 1.0);
+    let strength = ring.strength.clamp(0.0, 1.0);
     if strength <= 0.005 {
         return false;
     }
-    let ring = Ring::new(rect, radius, None);
-    let lap = (ring.length / PACE).clamp(LAP.0, LAP.1);
-    let phase = (travel / f64::from(lap)).rem_euclid(1.0) as f32;
-    let still = !motion::enabled(ctx);
-    let (head, drift, emit) = match light {
-        RingLight::Rainbow if still => (0.0, 0.0, Light::new(&tokens.glow)),
-        RingLight::Rainbow => (head(phase), drift(travel), Light::new(&tokens.glow)),
-        RingLight::Tint(c) => {
-            let rgb = [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0);
-            let emit = Light {
-                hues: [rgb; 4],
-                add: 0.0,
-                strength: 1.0,
-            };
-            (0.0, 0.0, emit)
-        }
+    let mesh = Ring::new(rect, radius, None);
+    let lap = (mesh.length / PACE).clamp(LAP.0, LAP.1);
+    let phase = (ring.travel / f64::from(lap)).rem_euclid(1.0) as f32;
+    let (head, drift) = match motion::enabled(ctx) {
+        true => (head(phase), drift(ring.travel)),
+        false => (0.0, 0.0),
     };
+    let light = Light::new(&tokens.glow).mixed(ring.colour, ring.mix);
     let look = Look {
         head,
         drift,
-        strength: strength * emit.strength,
+        strength: strength * light.strength,
         whole: 0.0,
-        light: emit,
-        accent: true,
-        span: Some(0.5),
-        floor: Some(0.42),
+        light,
+        span: RING_SPAN,
+        floor: RING_FLOOR,
     };
-    painter.add(Shape::mesh(ring.mesh(&look)));
-    if !still {
-        ctx.request_repaint_after_secs(1.0 / 60.0);
-    }
+    painter.add(Shape::mesh(mesh.mesh(&look)));
     true
 }
 
@@ -273,7 +266,7 @@ fn paint_inner(
                 strength: 1.0,
             };
             look.strength = glow.strength;
-            look.accent = true;
+            (look.span, look.floor) = Look::span_of(length, true);
             if !motion::enabled(ctx) {
                 look.head = 0.125;
                 look.drift = 0.0;
@@ -336,17 +329,18 @@ fn look_at(ctx: &Context, tokens: &Tokens, glow: Glow, length: f32, travel_time:
     }
     .at(t);
     let light = Light::new(&tokens.glow);
+    let span = Look::span_of(length, false);
     match motion::reduced(ctx) {
         true => Look {
             head: 0.125,
             drift: 0.0,
             strength: glow.strength * breath,
-            ..Look::new(light, glow)
+            ..Look::new(light, glow, span)
         },
         false => Look {
             head: head(phase),
             drift: drift(t),
-            ..Look::new(light, glow)
+            ..Look::new(light, glow, span)
         },
     }
 }
@@ -439,41 +433,40 @@ struct Look {
     strength: f32,
     whole: f32,
     light: Light,
-    accent: bool,
-    /// Share of the ring lit around the arc, when a caller fixes it.
-    span: Option<f32>,
+    /// Share of the ring lit around the arc.
+    span: f32,
     /// Least light the ring keeps away from the arc.
-    floor: Option<f32>,
+    floor: f32,
 }
 
 impl Look {
-    fn new(light: Light, glow: Glow) -> Self {
+    fn new(light: Light, glow: Glow, (span, floor): (f32, f32)) -> Self {
         Self {
             head: 0.0,
             drift: 0.0,
             strength: glow.strength * light.strength,
             whole: glow.whole,
             light,
-            accent: false,
-            span: None,
-            floor: None,
+            span,
+            floor,
         }
     }
 
-    /// The colour and brightness `share` of the way round a ring `length` long.
-    fn at(&self, share: f32, length: f32) -> ([f32; 3], f32) {
-        // Short rings light all round; long ones carry a travelling arc.
-        let half = self.span.unwrap_or(if self.accent {
-            0.22
-        } else {
-            (110.0 / length).clamp(0.25, 0.5)
-        });
-        // The destination arc has no solid ring, even on a short word.
-        let floor = self.floor.unwrap_or(if self.accent {
-            0.0
-        } else {
-            (1.0 - length / 220.0).clamp(0.12, 0.7)
-        });
+    /// The lit share and floor a ring of `length` takes: short rings light
+    /// all round, long ones carry a travelling arc, and an accent neither.
+    fn span_of(length: f32, accent: bool) -> (f32, f32) {
+        match accent {
+            true => (0.22, 0.0),
+            false => (
+                (110.0 / length).clamp(0.25, 0.5),
+                (1.0 - length / 220.0).clamp(0.12, 0.7),
+            ),
+        }
+    }
+
+    /// The colour and brightness `share` of the way round the ring.
+    fn at(&self, share: f32) -> ([f32; 3], f32) {
+        let (half, floor) = (self.span, self.floor);
         let laps = if half > 0.34 { 1.0 } else { 2.0 };
         let off = share - self.head;
         let d = ((off + 0.5).rem_euclid(1.0) - 0.5).abs();
@@ -509,6 +502,19 @@ impl Light {
             hues: p.hues.map(|c| c.to_unit()),
             add: p.add.clamp(0.0, 1.0),
             strength: p.strength,
+        }
+    }
+
+    /// The palette taken `mix` of the way to one colour, as a verdict does.
+    fn mixed(self, colour: Color32, mix: f32) -> Self {
+        let mix = mix.clamp(0.0, 1.0);
+        let to = [colour.r(), colour.g(), colour.b()].map(|v| f32::from(v) / 255.0);
+        Self {
+            hues: self
+                .hues
+                .map(|h| [0, 1, 2].map(|c| h[c] + (to[c] - h[c]) * mix)),
+            add: self.add * (1.0 - mix),
+            strength: self.strength + (1.0 - self.strength) * mix,
         }
     }
 
@@ -604,9 +610,8 @@ mod tests {
             strength: 1.0,
             whole: 0.0,
             light: light(),
-            accent: false,
-            span: None,
-            floor: None,
+            span: 0.5,
+            floor: 0.12,
         }
     }
 
@@ -637,10 +642,22 @@ mod tests {
 
     #[test]
     fn a_small_ring_lights_all_round_and_a_long_one_an_arc() {
-        let small = (0..20).map(|i| look(0.0).at(i as f32 / 20.0, 60.0).1);
-        assert!(small.fold(1.0_f32, f32::min) > 0.5);
-        let far = look(0.0).at(0.5, 800.0).1;
-        let near = look(0.0).at(0.0, 800.0).1;
+        let (span, floor) = Look::span_of(60.0, false);
+        let small = Look {
+            span,
+            floor,
+            ..look(0.0)
+        };
+        let all = (0..20).map(|i| small.at(i as f32 / 20.0).1);
+        assert!(all.fold(1.0_f32, f32::min) > 0.5);
+        let (span, floor) = Look::span_of(800.0, false);
+        let long = Look {
+            span,
+            floor,
+            ..look(0.0)
+        };
+        let far = long.at(0.5).1;
+        let near = long.at(0.0).1;
         assert!(far < 0.15 && near > 0.99, "{far} {near}");
     }
 
@@ -652,14 +669,14 @@ mod tests {
         };
         for i in 0..40 {
             let share = i as f32 / 40.0;
-            assert!((done.at(share, 800.0).1 - 0.85).abs() < 1e-4);
+            assert!((done.at(share).1 - 0.85).abs() < 1e-4);
         }
         let later = Look {
             drift: 0.04,
             ..done
         };
-        assert_ne!(done.at(0.5, 800.0).0, later.at(0.5, 800.0).0);
-        assert_eq!(done.at(0.5, 800.0).1, later.at(0.5, 800.0).1);
+        assert_ne!(done.at(0.5).0, later.at(0.5).0);
+        assert_eq!(done.at(0.5).1, later.at(0.5).1);
     }
 
     #[test]
@@ -718,14 +735,16 @@ mod tests {
 
     #[test]
     fn accent_arc_moves_even_around_short_words_and_has_no_solid_ring() {
+        let (span, floor) = Look::span_of(60.0, true);
         let look = Look {
-            accent: true,
+            span,
+            floor,
             ..look(0.0)
         };
-        assert!(look.at(0.0, 60.0).1 > 0.99);
-        assert_eq!(look.at(0.5, 60.0).1, 0.0);
+        assert!(look.at(0.0).1 > 0.99);
+        assert_eq!(look.at(0.5).1, 0.0);
         let moved = Look { head: 0.5, ..look };
-        assert!(moved.at(0.5, 60.0).1 > 0.99);
-        assert_eq!(moved.at(0.0, 60.0).1, 0.0);
+        assert!(moved.at(0.5).1 > 0.99);
+        assert_eq!(moved.at(0.0).1, 0.0);
     }
 }
