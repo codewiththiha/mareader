@@ -381,7 +381,11 @@ fn tab_body(
         }
         Tab::Vocabulary => {
             let heard = (live.vocab, live.voices.sounds, live.voices.english.as_ref());
-            vocabulary::tab(ui, (&mut s.study, &mut s.dictionary), heard, out);
+            let can = vocabulary::Can {
+                ai: cx.explains && Tab::Ai.available(),
+                dict: !live.dict.languages().is_empty(),
+            };
+            vocabulary::tab(ui, (&mut s.study, &mut s.dictionary), heard, can, out);
         }
         Tab::Dictionary => dictionary::tab(ui, &mut s.dictionary, live.dict, out),
         Tab::Languages => languages::tab(

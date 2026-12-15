@@ -43,11 +43,14 @@ fn no_gap_lets_strip_pages_touch() {
     }
     h.run();
     let s = sheets(&h);
-    assert!((s[1].top() - s[0].bottom() - 12.0).abs() < 1.0, "{s:?}");
-    h.dial(|s| s.layout.no_gap = true);
+    assert!(
+        (s[1].top() - s[0].bottom()).abs() < 1.0,
+        "they touch: {s:?}"
+    );
+    h.dial(|s| s.layout.no_gap = false);
     h.run();
     let s = sheets(&h);
-    assert!((s[1].top() - s[0].bottom()).abs() < 1.0, "{s:?}");
+    assert!((s[1].top() - s[0].bottom() - 12.0).abs() < 1.0, "{s:?}");
 }
 
 #[test]

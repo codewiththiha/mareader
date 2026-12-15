@@ -12,10 +12,10 @@ use crate::study::marks::Under;
 
 use mareader_engine::vocab::ShadingSource;
 
-/// How long the pointer rests on a word before it is looked up.
-const DWELL: f64 = 0.16;
 /// How much stronger the word under the pointer is drawn.
 const HOVER_LIFT: f32 = 0.2;
+/// How long the pointer may leave the words before its rest is paid again.
+const LEAVE_GRACE: f64 = 0.4;
 
 /// The page's colour for CEFR band 1 (A1) through 6 (C2).
 pub fn level_color(band: u8) -> mareader_appearance::Rgb {
@@ -52,6 +52,8 @@ pub struct Look {
     pub click: bool,
     /// Resting on a shaded word looks it up.
     pub hover: bool,
+    /// Seconds the first rest waits before the card shows; zero is at once.
+    pub delay: f64,
     pub ink: Reserved,
     pub opacity: f32,
 }
@@ -244,7 +246,13 @@ pub fn hovered(ui: &Ui, shaded: &Shading) -> Option<usize> {
 /// What a rest is on, when it began and whether it was told.
 type Rest = Option<((usize, usize), f64, bool)>;
 
+/// Whether this visit to the words has shown a card, and when it left them.
+type Visit = (bool, Option<f64>);
+
 /// The word the pointer has rested on long enough, once per rest.
+///
+/// Only the first rest of a visit pays the wait; leaving the words for
+/// longer than [`LEAVE_GRACE`] pays it again.
 pub fn dwell(
     ui: &Ui,
     id: Id,
@@ -263,17 +271,43 @@ pub fn dwell(
         Some((k, since, told)) if Some(k) == key => (since, told),
         _ => (now, false),
     };
+    let shown = visited(ui, id, on.is_some(), now);
     let (Some(key), Some((index, _)), true) = (key, on, look.hover) else {
         ui.data_mut(|d| d.insert_temp::<Rest>(id, None));
         return None;
     };
-    let ready = !told && now - since >= DWELL;
+    let ready = !told && (shown || now - since >= look.delay);
+    if ready {
+        ui.data_mut(|d| d.insert_temp::<Visit>(id.with("shown"), (true, None)));
+    }
     ui.data_mut(|d| d.insert_temp::<Rest>(id, Some((key, since, told || ready))));
     if !told && !ready {
         ui.ctx()
-            .request_repaint_after_secs((DWELL - (now - since)) as f32);
+            .request_repaint_after_secs((look.delay - (now - since)) as f32);
     }
     ready.then_some(index)
+}
+
+/// Whether this visit has already shown a card; leaving the words ends it.
+fn visited(ui: &Ui, id: Id, on_word: bool, now: f64) -> bool {
+    let key = id.with("shown");
+    let (shown, left): Visit = ui.data(|d| d.get_temp(key)).unwrap_or((false, None));
+    let next = stepping((shown, left), on_word, now);
+    ui.data_mut(|d| d.insert_temp::<Visit>(key, next));
+    next.0
+}
+
+/// The visit's tally after a frame: still on the words, or away from them.
+fn stepping((shown, left): Visit, on_word: bool, now: f64) -> Visit {
+    if on_word {
+        (shown, None)
+    } else if !shown {
+        (false, None)
+    } else {
+        // The gap between words is short; a real leave ends the visit.
+        let at = left.unwrap_or(now);
+        (now - at < LEAVE_GRACE, Some(at))
+    }
 }
 
 #[cfg(test)]
@@ -293,6 +327,22 @@ mod tests {
         );
         let none = Skips::default();
         assert!(!none.hides(0, &(2..7)), "nothing given up, no skips");
+    }
+
+    #[test]
+    fn a_visit_shows_at_once_until_the_pointer_leaves_the_words() {
+        let paid: Visit = (true, None);
+        // Word after word: the wait paid at the first one still holds.
+        assert!(stepping(paid, true, 10.0).0, "the next word shows at once");
+        // Away from them, it holds for the grace and then goes.
+        let left = stepping(paid, false, 10.0);
+        assert!(left.0 && left.1 == Some(10.0), "the gap starts");
+        assert!(stepping(left, false, 10.0 + LEAVE_GRACE / 2.0).0, "a gap");
+        let gone = stepping(left, false, 10.0 + LEAVE_GRACE * 2.0);
+        assert!(!gone.0, "a real leave ends the visit");
+        // Back on the words, nothing is paid yet.
+        assert!(!stepping(gone, true, 20.0).0);
+        assert!(!stepping((false, None), false, 30.0).0);
     }
 
     #[test]

@@ -169,7 +169,7 @@ impl Default for LayoutSettings {
             progress_bar: false,
             startup_fit: StartupFit::Width,
             default_zoom: 1.0,
-            no_gap: false,
+            no_gap: true,
             auto_resize: true,
             page_shadow: false,
             page_margin: 0.0,
@@ -187,11 +187,20 @@ pub enum PaperArea {
 }
 
 /// The backdrop takes the PDF page's own paper colour, themed.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PaperSettings {
     pub blend: bool,
     pub area: PaperArea,
+}
+
+impl Default for PaperSettings {
+    fn default() -> Self {
+        Self {
+            blend: true,
+            area: PaperArea::default(),
+        }
+    }
 }
 
 /// `enabled` gates the rest; each switch keeps its value while off.

@@ -72,7 +72,9 @@ fn the_gutter_takes_the_page_paper_through_the_theme() -> Out {
     let got = pixel(&image, gutter(&h, &image)?);
     assert!(near(got, want, 3), "gutter {got:?}, baked {want:?}");
     // Blend off: the theme's own paper, whatever the page shows.
-    let mut h = reader(&base);
+    let mut off = base.to_vec();
+    off.push(("blend", "false"));
+    let mut h = reader(&off);
     assert_eq!(paper(&h, PaperArea::Edges), None, "nothing is read");
     let image = h.render()?;
     let got = pixel(&image, gutter(&h, &image)?);
@@ -191,12 +193,12 @@ fn blend_mode_click_lands_at_once_and_fades_smoothly() -> Out {
     h.state_mut()
         .queue(Sent::Engine(Command::OpenSettings(Tab::Appearance)));
     h.run_steps(4);
-    assert!(!h.state().settings().paper.blend);
+    assert!(h.state().settings().paper.blend, "on to begin with");
     h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Blend mode")
         .click();
     h.step();
     assert!(
-        h.state().settings().paper.blend,
+        !h.state().settings().paper.blend,
         "blend mode lands at once without rollback"
     );
     assert!(h.state().fading(), "blend toggle starts a live look fade");

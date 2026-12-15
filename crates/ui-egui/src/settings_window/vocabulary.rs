@@ -19,10 +19,19 @@ use mareader_engine::dict::Download;
 use mareader_engine::sounds::{EnglishVoice, Sounds, Spoken};
 use mareader_engine::vocab::Vocab;
 
+/// What a shaded word's look-ups need: an AI to explain one, a dictionary
+/// to answer for one. A switch whose need is missing stays away.
+#[derive(Clone, Copy, Debug)]
+pub struct Can {
+    pub ai: bool,
+    pub dict: bool,
+}
+
 pub fn tab(
     ui: &mut Ui,
     (study, dictionary): (&mut StudySettings, &mut DictionarySettings),
     (vocab, sounds, english): (&Vocab, &Sounds, Option<&EnglishVoice>),
+    can: Can,
     out: &mut Commands,
 ) {
     section(ui, "Word data");
@@ -43,7 +52,7 @@ pub fn tab(
         );
     }
     if ready {
-        shading(ui, study, dictionary);
+        shading(ui, study, dictionary, can);
     }
     if sounds.ready() {
         section(ui, "Pronunciation");
@@ -54,7 +63,7 @@ pub fn tab(
 }
 
 /// Shading words above the reader's level, and how it looks.
-fn shading(ui: &mut Ui, study: &mut StudySettings, dictionary: &mut DictionarySettings) {
+fn shading(ui: &mut Ui, study: &mut StudySettings, dictionary: &mut DictionarySettings, can: Can) {
     section(ui, "Vocabulary highlighter");
     group(ui, |ui| {
         let c = &mut study.cefr;
@@ -62,23 +71,32 @@ fn shading(ui: &mut Ui, study: &mut StudySettings, dictionary: &mut DictionarySe
         switch_row(ui, "Shade words above my level", hint, &mut c.enabled);
         divider(ui);
         level_row(ui, &mut c.level);
-        divider(ui);
-        let hint = "Opens it in the AI Dictionary, marking it";
-        switch_row(
-            ui,
-            "Click a shaded word to look it up",
-            hint,
-            &mut c.click_explain,
-        );
-        divider(ui);
-        let hint = "Its dictionary card, when a language pack is downloaded";
-        switch_row(
-            ui,
-            "Rest on a shaded word to look it up",
-            hint,
-            &mut dictionary.hover,
-        );
+        if can.ai {
+            divider(ui);
+            let hint = "Opens it in the AI Dictionary, marking it";
+            switch_row(
+                ui,
+                "Click a shaded word to look it up",
+                hint,
+                &mut c.click_explain,
+            );
+        }
+        if can.dict {
+            divider(ui);
+            let hint = "Its card, from the language packs downloaded";
+            switch_row(
+                ui,
+                "Rest on a shaded word to look it up",
+                hint,
+                &mut dictionary.hover,
+            );
+        }
     });
+    // The wait is the reader's, and only the first rest pays it.
+    if can.dict && dictionary.hover {
+        section(ui, "Hover card");
+        group(ui, |ui| delay_row(ui, dictionary));
+    }
     section_help(
         ui,
         "Shading look",
@@ -88,6 +106,26 @@ fn shading(ui: &mut Ui, study: &mut StudySettings, dictionary: &mut DictionarySe
         )],
     );
     group(ui, |ui| look_rows(ui, study));
+}
+
+/// How long a rest waits before its card shows, in milliseconds.
+fn delay_row(ui: &mut Ui, dictionary: &mut DictionarySettings) {
+    let hint = "Only the first rest waits; moving on to another word shows at once";
+    row(ui, "Wait before the card", hint, |ui| {
+        ui.spacing_mut().slider_width = 140.0;
+        let (lo, hi) = DictionarySettings::HOVER_DELAY;
+        let mut ms = f64::from(dictionary.hover_delay_ms);
+        let slider = Slider::new(&mut ms, f64::from(lo)..=f64::from(hi))
+            .step_by(10.0)
+            .fixed_decimals(0)
+            .custom_formatter(|v, _| match v.round() as u32 {
+                0 => "At once".to_owned(),
+                ms => format!("{ms} ms"),
+            });
+        if ui.add(slider).changed() {
+            dictionary.hover_delay_ms = ms.round().clamp(f64::from(lo), f64::from(hi)) as u32;
+        }
+    });
 }
 
 /// Whether the cards show how words sound, which accent, written how.

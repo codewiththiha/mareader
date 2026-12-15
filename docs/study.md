@@ -95,7 +95,7 @@ characters, 16 synonyms of 80, 8 usages of 400, cut text ending in "…".
 | AI answers | Apple Intelligence through `fm-bridge` (macOS) or OpenAI-compatible servers everywhere, the card filling as the answer streams, Retry | configure a provider in Settings › AI, select a word, Explain answers in place |
 | Highlighters | Full, half and underline looks; user highlights from the selection menu on PDFs and books; Settings › Highlights for each pen's colour, menu buttons and colour-on-click; reserved AI look; multi-mark removal | select text, click Highlight or Underline: it stays after a relaunch; add Half in Settings and it joins the menu; change a colour and highlights follow live |
 | Offline dictionaries | Dictionary packs downloaded with mirrors and resume, converted to SQLite, Look up in the selection bar, lookup card and Dictionary panel | download a pack, select a word, Look up |
-| CEFR vocabulary shading | Word-level dataset and role tagger, level setting, reserved highlighter look (red by default), click to explain, hover to look up | turn CEFR on at B2: harder words are shaded; click to explain, rest to look up; `pdf=sample:5 cefr=<dir> workers=0` in shots |
+| CEFR vocabulary shading | Word-level dataset and role tagger, level setting, reserved highlighter look (red by default), click to explain, hover to look up with a set wait | turn CEFR on at B2: harder words are shaded; click to explain, rest to look up; `pdf=sample:5 cefr=<dir> workers=0` in shots |
 
 ## Detailed study sub-specs (`docs/study/`)
 
@@ -298,10 +298,14 @@ slice 5.
   *View* turns back to the mark and opens its card. A word kept by no
   mark only says so for 3 s. A glow on a thumbnail doesn't count.
 - **Rest to look up** (`dictionary.hover`, on by default): resting on a
-  shaded word for 160 ms opens its dictionary card, once per rest. It
-  never replaces a Look up or Explain card and waits for a downloaded
-  pack; leaving the word and its card (8 points of slack) or a press
-  outside closes it.
+  shaded word opens its dictionary card, once per rest, after
+  `dictionary.hover_delay_ms` (160 by default, 0 to 1000 in Settings ›
+  Vocabulary › Hover card). The wait is paid once a visit: moving from
+  word to word shows each card at once, as the app's tooltips do, until
+  the pointer leaves the words for longer than 0.4 s. It never replaces
+  a Look up or Explain card and waits for a dictionary that can answer;
+  leaving the word and its card (8 points of slack) or a press outside
+  closes it.
 - **Left for later.** A browser shows the tab but can't download; word
   roles for books in other languages.
 - **Checks.** The cefr crate converts a fixture parquet, plans hard words

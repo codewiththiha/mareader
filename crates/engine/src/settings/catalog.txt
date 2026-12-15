@@ -82,6 +82,7 @@ Vocabulary|Vocabulary highlighter|Shade words above my level|cefr highlight|cond
 Vocabulary|Vocabulary highlighter|My level|reading level cefr|conditional
 Vocabulary|Vocabulary highlighter|Click a shaded word to look it up|click ai dictionary|conditional
 Vocabulary|Vocabulary highlighter|Rest on a shaded word to look it up|hover dictionary|conditional
+Vocabulary|Hover card|Wait before the card|hover delay milliseconds rest dictionary card|conditional
 Vocabulary|Shading look|Mark|cefr highlight pen|conditional
 Vocabulary|Shading look|Colour|cefr shading color|conditional
 Vocabulary|Pronunciation|Show on word cards|pronunciation sounds|conditional

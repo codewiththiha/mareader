@@ -463,6 +463,7 @@ mod tests {
             },
             opacity: 0.42,
             hover: false,
+            delay: 0.0,
             click: true,
         };
         let light_tone = Appearance::default().page_tone();

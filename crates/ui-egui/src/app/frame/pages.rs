@@ -214,6 +214,7 @@ impl MareaderApp {
             level: cefr.level.band(),
             click: cefr.click_explain,
             hover: self.settings().dictionary.hover,
+            delay: f64::from(self.settings().dictionary.hover_delay_ms) / 1000.0,
             ink: self.settings().study.highlights.cefr,
             opacity: self.settings().study.highlights.opacity,
         });

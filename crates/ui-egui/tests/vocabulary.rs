@@ -109,6 +109,95 @@ fn resting_on_a_shaded_word_opens_its_dictionary_card() {
     assert_eq!(h.state().dict().card_word(), None);
 }
 
+/// How many nodes name the rest's wait: its row and the slider's label.
+fn waits(h: &H) -> usize {
+    h.query_all_by_label("Wait before the card").count()
+}
+
+/// Frames until a rest on `at` opens its card, `hovered` all the while.
+fn frames_to_card(h: &mut H, at: Pos2, most: usize) -> Option<usize> {
+    for n in 0..most {
+        h.hover_at(at);
+        h.run_steps(1);
+        if h.state().dict().card_word().is_some() {
+            return Some(n);
+        }
+    }
+    None
+}
+
+#[test]
+fn the_rest_waits_the_delay_the_tab_sets() {
+    let (words, packs) = shelves();
+    let mut h = reader(words.path(), Some(packs.path()));
+    let mut s = h.state().settings().clone();
+    s.dictionary.hover_delay_ms = 1000;
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetSettings(Box::new(s))));
+    h.run();
+    let quick = spot(&h, "quick");
+    h.hover_at(quick);
+    // Half the second gone, and its card is still away.
+    h.run_steps(30);
+    assert_eq!(h.state().dict().card_word(), None, "still waiting");
+    // Past the second, the card is there.
+    let late = frames_to_card(&mut h, quick, 100);
+    assert!(late.is_some_and(|n| n + 30 < 70), "the wait was spent");
+    assert_eq!(h.state().dict().card_word(), Some("quick"));
+    assert!(h.state().dict().card_rested());
+}
+
+#[test]
+fn the_vocabulary_tab_offers_a_look_up_only_where_something_answers() {
+    // No pack downloaded: resting on a word can bring nothing.
+    let (words, _) = shelves();
+    let mut h = reader(words.path(), None);
+    h.set_size(egui::vec2(1000.0, 1200.0));
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Vocabulary)));
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::CheckBox, "Click a shaded word to look it up")
+            .is_some(),
+        "the AI answers a click"
+    );
+    assert!(
+        h.query_by_role_and_label(Role::CheckBox, "Rest on a shaded word to look it up")
+            .is_none(),
+        "no pack, no rest"
+    );
+    assert_eq!(waits(&h), 0);
+    // An AI turned off takes its own switch with it.
+    h.state_mut().set_option("explain", "none").unwrap();
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::CheckBox, "Click a shaded word to look it up")
+            .is_none(),
+        "nothing explains a click"
+    );
+}
+
+#[test]
+fn the_vocabulary_tab_offers_the_rest_its_pack_and_its_wait() {
+    let (words, packs) = shelves();
+    let mut h = reader(words.path(), Some(packs.path()));
+    h.set_size(egui::vec2(1000.0, 1200.0));
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Vocabulary)));
+    h.run();
+    assert!(
+        h.query_by_role_and_label(Role::CheckBox, "Rest on a shaded word to look it up")
+            .is_some()
+    );
+    assert!(waits(&h) > 0, "its wait is there");
+    // Turned off, there is no wait to set.
+    h.get_by_role_and_label(Role::CheckBox, "Rest on a shaded word to look it up")
+        .click();
+    h.run();
+    assert!(!h.state().settings().dictionary.hover);
+    assert_eq!(waits(&h), 0);
+}
+
 #[test]
 fn a_dictionary_card_names_the_class_beside_its_word_as_the_ai_card_does() {
     let (words, packs) = shelves();

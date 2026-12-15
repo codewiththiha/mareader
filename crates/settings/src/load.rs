@@ -76,7 +76,27 @@ fn migrate(root: &mut Map<String, Value>, notes: &mut Vec<String>) {
     if stored < 10 {
         crate::selection_migration::v9_to_v10(root);
     }
+    if stored < 11 {
+        v10_to_v11(root);
+    }
     root.insert("version".to_owned(), json!(SCHEMA_VERSION));
+}
+
+/// v11 blends the paper, touches pages, and picks the dial deck and easy
+/// notation for every install. A section never stored already reads so.
+fn v10_to_v11(root: &mut Map<String, Value>) {
+    fn put(root: &mut Map<String, Value>, section: &str, key: &str, value: Value) {
+        if let Some(Value::Object(fields)) = root.get_mut(section) {
+            fields.insert(key.to_owned(), value);
+        }
+    }
+    put(root, "paper", "blend", json!(true));
+    put(root, "layout", "no_gap", json!(true));
+    put(root, "chrome", "appearance_menu", json!("dial_deck"));
+    let heard = root.get_mut("study").map(|s| s.get_mut("pronunciation"));
+    if let Some(Some(Value::Object(fields))) = heard {
+        fields.insert("notation".to_owned(), json!("easy"));
+    }
 }
 
 /// v8 keeps every task's models in one map; study's one model does both.
@@ -305,7 +325,9 @@ fn section<T: DeserializeOwned>(slot: &mut T, v: Value, key: &str, notes: &mut V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BarItem, Corners, Notation, Pen, PronunciationSettings, Swatch};
+    use crate::{
+        AppearanceMenuStyle, BarItem, Corners, Notation, Pen, PronunciationSettings, Swatch,
+    };
 
     #[test]
     fn an_empty_object_is_all_defaults() {
@@ -477,6 +499,36 @@ mod tests {
             load(v6).settings.study.highlights.bar,
             [BarItem::Copy, BarItem::Skills]
         );
+    }
+
+    #[test]
+    fn v10_takes_the_new_look_once_and_then_keeps_the_readers_own() {
+        let old = r#"{"version":10,"paper":{"blend":false},
+            "layout":{"no_gap":false,"page_shadow":false},
+            "chrome":{"appearance_menu":"tabs"},
+            "study":{"pronunciation":{"notation":"ipa"}}}"#;
+        let loaded = load(old).settings;
+        assert!(loaded.paper.blend, "the paper blends now");
+        assert!(loaded.layout.no_gap, "pages touch now");
+        assert_eq!(loaded.chrome.appearance_menu, AppearanceMenuStyle::DialDeck);
+        assert_eq!(loaded.study.pronunciation.notation, crate::Notation::Easy);
+        assert!(!loaded.layout.page_shadow, "the shadow stays off");
+        // Saved again, the reader's own choice is what stays.
+        let mut mine = loaded.clone();
+        mine.paper.blend = false;
+        let back = load(&to_json(&mine)).settings;
+        assert!(!back.paper.blend, "a turned-off blend is kept");
+    }
+
+    #[test]
+    fn a_fresh_install_blends_its_paper_and_touches_its_pages() {
+        let s = crate::Settings::default();
+        assert!(s.paper.blend);
+        assert!(s.layout.no_gap);
+        assert!(!s.layout.page_shadow);
+        assert_eq!(s.chrome.appearance_menu, AppearanceMenuStyle::DialDeck);
+        assert_eq!(s.study.pronunciation.notation, crate::Notation::Easy);
+        assert_eq!(s.dictionary.hover_delay_ms, 160, "the wait it always had");
     }
 
     #[test]

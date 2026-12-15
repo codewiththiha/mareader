@@ -399,6 +399,8 @@ impl StudySettings {
 pub struct DictionarySettings {
     /// Looks a word up on hover rather than only on click.
     pub hover: bool,
+    /// How long a rest waits before its card shows, in milliseconds.
+    pub hover_delay_ms: u32,
     /// A word with no entry shows the closest ones on its card.
     pub near: bool,
     pub default_lang: Option<String>,
@@ -455,6 +457,9 @@ impl DictionaryWindow {
 pub const RECENT: usize = 12;
 
 impl DictionarySettings {
+    /// The wait before a rest opens its card, in milliseconds.
+    pub const HOVER_DELAY: (u32, u32) = (0, 1000);
+
     /// Keeps `word` first among the recent searches.
     pub fn remember(&mut self, word: &str) {
         let word = word.trim();
@@ -467,6 +472,8 @@ impl DictionarySettings {
     }
 
     pub fn sanitize(&mut self) {
+        let (lo, hi) = Self::HOVER_DELAY;
+        self.hover_delay_ms = self.hover_delay_ms.clamp(lo, hi);
         let langs = [&mut self.default_lang, &mut self.from, &mut self.to];
         for lang in langs.into_iter().flatten() {
             *lang = mareader_dict::language_code(lang);
@@ -487,6 +494,7 @@ impl Default for DictionarySettings {
     fn default() -> Self {
         Self {
             hover: true,
+            hover_delay_ms: 160,
             near: true,
             default_lang: None,
             langs: Vec::new(),
