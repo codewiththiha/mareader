@@ -53,7 +53,7 @@ pub enum RecallRing {
     Ready,
     /// A miss cost hearts, and the reader has read the verdict.
     Wrong { left: u8 },
-    /// Read, and right: the word is marked as kept.
+    /// The answer was right, read or not: the word is marked as kept.
     Right,
 }
 
@@ -86,6 +86,9 @@ struct Track {
     start_progress: f32,
     /// `(released_at, ring_from, progress_from)` once dismissed.
     released_at: Option<(f64, f32, f32)>,
+    /// The colour its ring wears instead of the accent, while its recall has
+    /// one of its own: kept through the fade so the outro is the same colour.
+    tint: Option<egui::Color32>,
     rects: Vec<Rect>,
     /// Page-space boxes `(page, bounds)` so a fading ring tracks scroll/zoom.
     page_boxes: Vec<(usize, Bounds)>,
@@ -105,6 +108,7 @@ impl Track {
             start_ring: 0.0,
             start_progress,
             released_at: None,
+            tint: None,
             rects: Vec::new(),
             page_boxes: Vec::new(),
         }
@@ -171,6 +175,8 @@ struct PaneState {
     tracks: Vec<Track>,
     buffers: AsyncBuffers,
     last_painted_strength: f32,
+    /// The colour the focus ring wore in place of the accent, if it did.
+    last_tint: Option<egui::Color32>,
     /// Recall rings painted in the latest pass, with the travel each wore.
     last_recalls: Vec<(RecallMark, f32)>,
 }
@@ -292,6 +298,11 @@ pub fn painted_ring_strength(ctx: &Context, pane: PaneId) -> f32 {
         .map_or(0.0, |g| g.last_painted_strength)
 }
 
+/// The colour `pane`'s focus ring wore in place of the accent, if it did.
+pub fn painted_tint(ctx: &Context, pane: PaneId) -> Option<egui::Color32> {
+    pane_state(ctx, pane).lock().ok().and_then(|g| g.last_tint)
+}
+
 /// Recall rings `pane` painted in the latest pass, with the travel each wore.
 pub fn painted_recalls(ctx: &Context, pane: PaneId) -> Vec<(RecallMark, f32)> {
     pane_state(ctx, pane)
@@ -339,11 +350,15 @@ pub fn prewarm_vocab(ctx: &Context, pane: PaneId, rects: &[Rect]) {
 }
 
 /// Steps `pane`'s focus-ring state and schedules 60 Hz repaints while moving.
+///
+/// `tint` is the colour the focused recall's ring wears in place of the
+/// accent, for as long as its state has one of its own.
 pub fn step_pane(
     ctx: &Context,
     pane: PaneId,
     active_note: Option<(MarkId, bool)>,
     active_recall: Option<(usize, usize)>,
+    tint: Option<egui::Color32>,
     recalls: &[RecallMark],
     space_reveal: Option<(MarkId, f32)>,
 ) -> PaneFocus {
@@ -360,10 +375,20 @@ pub fn step_pane(
         } = &mut *guard;
         sync_target(tracks, next_id, desired_mark, true, now, animated);
         sync_target(tracks, next_id, desired_vocab, false, now, animated);
+        let tinted = match (active_recall, tint) {
+            (Some((page, start)), Some(colour)) => Some((TargetKey::Vocab { page, start }, colour)),
+            _ => None,
+        };
+        for track in tracks.iter_mut().filter(|t| t.released_at.is_none()) {
+            track.tint = tinted
+                .filter(|(key, _)| *key == track.key)
+                .map(|(_, colour)| colour);
+        }
         guard.tracks.retain(|t| !t.done(now, animated));
         if guard.tracks.is_empty() {
             guard.buffers.clear();
             guard.last_painted_strength = 0.0;
+            guard.last_tint = None;
         }
         for track in &guard.tracks {
             let (_, ring_mov) = track.ring_strength(now, animated);
@@ -449,9 +474,11 @@ pub fn paint(
         tracks,
         buffers,
         last_painted_strength,
+        last_tint,
         last_recalls,
         ..
     } = &mut *guard;
+    *last_tint = None;
     let ctx = ui.ctx();
     let clip = ui.clip_rect();
     let mut strongest = 0.0_f32;
@@ -481,27 +508,26 @@ pub fn paint(
         if strength <= 0.005 || track.rects.is_empty() {
             continue;
         }
+        // A recall whose state has a colour of its own keeps it in focus.
+        let own = track.tint;
+        let tint = own.unwrap_or(tokens.accent);
         for group in crate::skill_outline::shape::groups(&track.rects) {
             if !group.iter().any(|r| clip.expand(24.0).intersects(*r)) {
                 continue;
             }
             // Snug per-line ring, hugging the highlight like the AI lookup.
+            let glow = Glow {
+                strength,
+                whole: 1.0,
+            };
             let mut painted = false;
             for line in group {
-                painted |= glow::paint_accent(
-                    ctx,
-                    ui.painter(),
-                    tokens,
-                    line.expand(0.5),
-                    2.5,
-                    Glow {
-                        strength,
-                        whole: 1.0,
-                    },
-                );
+                let rect = line.expand(0.5);
+                painted |= glow::paint_accent_in(ctx, ui.painter(), tokens, rect, 2.5, glow, tint);
             }
             if painted {
                 strongest = strongest.max(strength);
+                *last_tint = own;
             }
         }
     }
@@ -576,7 +602,7 @@ fn held_travel(mark: &RecallMark) -> f64 {
 }
 
 /// The green a word wears once its right answer has been read.
-fn right_green(t: &Tokens) -> egui::Color32 {
+pub(crate) fn right_green(t: &Tokens) -> egui::Color32 {
     if t.dark {
         egui::Color32::from_rgb(0x63, 0xc9, 0x8b)
     } else {
@@ -651,7 +677,7 @@ mod tests {
             };
             let mut focus = PaneFocus::default();
             let mut full = ctx.run_ui(raw, |ui| {
-                focus = step_pane(ui.ctx(), pane, None, rec, NO_RINGS, None);
+                focus = step_pane(ui.ctx(), pane, None, rec, None, NO_RINGS, None);
             });
             full.textures_delta.clear();
             let ring = focus
@@ -695,7 +721,7 @@ mod tests {
             };
             let mut out = PaneFocus::default();
             let mut full = ctx.run_ui(raw, |ui| {
-                out = step_pane(ui.ctx(), pane, note, None, NO_RINGS, None);
+                out = step_pane(ui.ctx(), pane, note, None, None, NO_RINGS, None);
             });
             full.textures_delta.clear();
             out
@@ -736,7 +762,7 @@ mod tests {
                 ..Default::default()
             };
             let mut full = ctx.run_ui(raw, |ui| {
-                let focus = step_pane(ui.ctx(), pane, None, rec, NO_RINGS, None);
+                let focus = step_pane(ui.ctx(), pane, None, rec, None, NO_RINGS, None);
                 let sheet = sample_sheet(scroll);
                 let mut shaded = Shading::default();
                 if has_word {

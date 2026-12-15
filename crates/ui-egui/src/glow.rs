@@ -156,7 +156,7 @@ pub fn paint<'a>(
     radius: f32,
     glow: Glow,
 ) -> bool {
-    paint_inner(ctx, painter, tokens, outline.into(), radius, glow, false)
+    paint_inner(ctx, painter, tokens, outline.into(), radius, glow, None)
 }
 
 /// The light a reactive recall's word ring wears.
@@ -230,7 +230,28 @@ pub(crate) fn paint_accent<'a>(
     radius: f32,
     glow: Glow,
 ) -> bool {
-    paint_inner(ctx, painter, tokens, outline.into(), radius, glow, true)
+    paint_accent_in(ctx, painter, tokens, outline, radius, glow, tokens.accent)
+}
+
+/// The same flare in `tint`'s colour: a right answer's green, in focus.
+pub(crate) fn paint_accent_in<'a>(
+    ctx: &Context,
+    painter: &Painter,
+    tokens: &Tokens,
+    outline: impl Into<Outline<'a>>,
+    radius: f32,
+    glow: Glow,
+    tint: Color32,
+) -> bool {
+    paint_inner(
+        ctx,
+        painter,
+        tokens,
+        outline.into(),
+        radius,
+        glow,
+        Some(tint),
+    )
 }
 
 fn paint_inner(
@@ -240,12 +261,11 @@ fn paint_inner(
     outline: Outline<'_>,
     radius: f32,
     glow: Glow,
-    accent: bool,
+    accent: Option<Color32>,
 ) -> bool {
     let make_look = |length, time| {
         let mut look = look_at(ctx, tokens, glow, length, time);
-        if accent {
-            let c = tokens.accent;
+        if let Some(c) = accent {
             let rgb = [c.r(), c.g(), c.b()].map(|v| f32::from(v) / 255.0);
             look.light = Light {
                 hues: [rgb; 4],
@@ -295,7 +315,7 @@ fn paint_inner(
         }
     };
     painter.add(Shape::mesh(mesh));
-    if !accent {
+    if accent.is_none() {
         wake(ctx, length);
     } else if motion::enabled(ctx) && glow.whole < 1.0 {
         ctx.request_repaint_after_secs(1.0 / 60.0);

@@ -366,11 +366,15 @@ fn skill_ending(skills: &skills::State, ask: AskId) -> Ending {
 }
 
 /// Closing the recall, or study mode going off, drops its judge.
+///
+/// Gone while its pane still studies, it landed: its word was kept, or its
+/// field closed with the verdict read. Saying it stopped would be a lie.
 fn judge_ending(study: &State, (pane, page, at): (PaneId, usize, usize)) -> Ending {
     let same = |r: &&Recalling| r.word.page == page && r.word.chars.start == at;
     match study.recalling(pane).filter(same) {
         Some(r) if r.failure.is_some() => Ending::Failed,
         Some(_) => Ending::Landed,
+        None if study.on(pane) => Ending::Quiet,
         None => Ending::Stopped,
     }
 }

@@ -62,10 +62,28 @@ pub fn span(session: &Session, pane: PaneId) -> gate::StudySpan {
     }
 }
 
-/// What study mode keeps unshaded in `pane`: spots recalled this run and
-/// words whose hearts are all spent in its book.
+/// What study mode keeps unshaded in `pane`: spots recalled this run, words
+/// whose hearts are all spent in its book, and spots still under recall.
 pub fn skips(session: &Session, pane: PaneId) -> Skips {
-    Skips::new(settled(session, pane), spent_out(session, pane))
+    Skips::new(
+        settled(session, pane),
+        spent_out(session, pane),
+        live(session, pane),
+    )
+}
+
+/// The spots whose recall is open or waiting: their rings sit on them, so no
+/// skip may take their shade away.
+fn live(session: &Session, pane: PaneId) -> Vec<Settled> {
+    session
+        .study_mode()
+        .recalls(pane)
+        .into_iter()
+        .map(|recalling| Settled {
+            page: recalling.word.page,
+            start: recalling.word.chars.start,
+        })
+        .collect()
 }
 
 /// The words `pane` recalled this run, so vocabulary shading steps aside.

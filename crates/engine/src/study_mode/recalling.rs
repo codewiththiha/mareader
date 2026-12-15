@@ -46,9 +46,7 @@ pub enum Ask {
 /// What still has to happen when a closing recall settles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pending {
-    /// The recall ended; it is saved as `done`.
-    Ended(Done),
-    /// The recall was abandoned; what it learned is kept.
+    /// The recall was left; what it learned is kept.
     Abandoned(Done),
     /// The field closed with work under way: the recall waits without it.
     Parked,
@@ -59,7 +57,7 @@ impl Pending {
     /// its field.
     pub fn done(&self) -> Option<Done> {
         match self {
-            Pending::Ended(done) | Pending::Abandoned(done) => Some(*done),
+            Pending::Abandoned(done) => Some(*done),
             Pending::Parked => None,
         }
     }

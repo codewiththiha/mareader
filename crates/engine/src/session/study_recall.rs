@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
 use mareader_session::TextLayer;
-use mareader_study::mode::{Done, Judge, Key, Outcome, Pos};
+use mareader_study::mode::{Done, Judge, Key, Outcome, Phase, Pos};
 use mareader_workspace::PaneId;
 
 use super::Session;
@@ -106,18 +106,18 @@ impl Session {
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
         let lemma = word.key.lemma.clone();
-        // Every heart spent: the word waits out the hour, here or elsewhere.
-        if self.study_mode.hearts.spent_out(book, &lemma) {
-            return Ok(false);
-        }
-        let spent = self.study_mode.hearts.spent(book, &lemma);
-        // A word whose field closed comes back with its tries and its verdict.
+        // A closed field leaves its word its tries and its verdict.
         let form = word.form.clone();
         if let Some(mut kept) = self.study_mode.unpark(pane, page, start, &form) {
             kept.resume();
             self.study_mode.open_recall(kept);
             return Ok(true);
         }
+        // Every heart spent: the word waits out the hour, here or elsewhere.
+        if self.study_mode.hearts.spent_out(book, &lemma) {
+            return Ok(false);
+        }
+        let spent = self.study_mode.hearts.spent(book, &lemma);
         let mut recalling = Recalling::new(pane, word, writer, by);
         // The word's hearts are the word's, wherever it is tried in the book.
         recalling.recall.attempts = spent;
@@ -194,24 +194,13 @@ impl Session {
 
     /// Dismisses the recall: it fades out, then goes.
     ///
-    /// The save waits until the closing settles, so the word is kept even
-    /// though the surface is still on its way out.
+    /// Only the reader ends a recall: a verdict, a check, or an answer shown
+    /// waits below the closed field until *Got it* or *Memorized* is pressed.
     pub(super) fn study_recall_dismiss(&mut self, pane: PaneId, now: f64, secs: f64) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
         if recalling.closing() {
-            return true;
-        }
-        // A revealed word is done: it is saved and the surface fades out.
-        if let Some(done) = recalling.ending(Outcome::Missed) {
-            if let Some(recalling) = self.study_mode.recalling_mut(pane) {
-                recalling.begin_close(now, Pending::Ended(done), secs);
-            }
-            if secs <= 0.0 {
-                // Motion is off: the recall goes at once, with no in-between.
-                self.study_recall_settle(pane, now);
-            }
             return true;
         }
         // Work and verdicts outlive the field: it fades, they wait below it.
@@ -281,7 +270,6 @@ impl Session {
             return true;
         };
         match pending {
-            Pending::Ended(_) => self.keep_recall(pane, None, &recalling, done, false),
             Pending::Abandoned(_) => {
                 if !recalling.answers.is_empty() {
                     let book = self.study_mode.run(pane).and_then(|run| run.book);
@@ -404,18 +392,25 @@ impl Session {
     }
 
     /// Keeps what a recall swept from the background learned: tried, and left.
+    ///
+    /// A word whose answer was already shown is missed, however long it waited
+    /// for its field to come back; any other keeps the status it had.
     pub(super) fn forget_recall(&mut self, recalling: &Recalling, book: Option<BookId>) {
         if recalling.answers.is_empty() {
             return;
         }
+        let shown = recalling.recall.phase == Phase::Revealed;
         let first = recalling.recall.attempts == 1
             && recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
         let done = Done {
-            outcome: Outcome::Learning,
+            outcome: match shown {
+                true => Outcome::Missed,
+                false => Outcome::Learning,
+            },
             attempts: recalling.recall.attempts,
             first_try: first,
         };
-        self.keep_recall(recalling.pane, book, recalling, done, true);
+        self.keep_recall(recalling.pane, book, recalling, done, !shown);
     }
 }
 

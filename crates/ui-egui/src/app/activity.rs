@@ -31,7 +31,8 @@ impl MareaderApp {
         for news in self.ui.activity.update(ctx, jobs, &ending) {
             let toast = match news {
                 News::Failed(a) => Toast::error(a.failed_said()),
-                News::Stopped(a) => Toast::info(a.stopped_said()),
+                // Stopped work is not a success: no check mark for it.
+                News::Stopped(a) => Toast::warning(a.stopped_said()),
             };
             self.ui.toasts.push(toast);
         }

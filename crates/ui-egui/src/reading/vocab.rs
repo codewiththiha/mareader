@@ -85,30 +85,37 @@ pub struct Settled {
 
 /// What study mode keeps unshaded in a pane, and why.
 ///
-/// A word goes unshaded when this run already recalled it here, or when every
-/// heart of it is spent in this book, wherever it is printed.
+/// A word goes unshaded when this run recalled it here, or when every heart of
+/// it is spent in the book. One with a recall under way keeps its shade.
 #[derive(Debug, Default)]
 pub struct Skips {
     /// Spots this run has recalled, which have had their turn on this page.
     settled: Vec<Settled>,
     /// Words with no hearts left, normalized, by lemma.
     spent_out: HashSet<String>,
+    /// Spots whose recall is open or waiting without its field.
+    live: Vec<Settled>,
 }
 
 impl Skips {
-    /// The skips of a pane: what it recalled this run and what it spent out.
-    pub fn new(settled: Vec<Settled>, spent_out: HashSet<String>) -> Self {
-        Self { settled, spent_out }
+    /// The skips of a pane: what it recalled this run, what it spent out, and
+    /// what still has a recall under way.
+    pub fn new(settled: Vec<Settled>, spent_out: HashSet<String>, live: Vec<Settled>) -> Self {
+        Self {
+            settled,
+            spent_out,
+            live,
+        }
     }
 
     /// Whether the word at `chars` of `page`, as `layer` prints it, is shaded
     /// no more.
     pub fn hides(&self, layer: &TextLayer, page: usize, chars: &Range<usize>) -> bool {
-        let here = self
-            .settled
-            .iter()
-            .any(|w| w.page == page && w.start == chars.start);
-        here || self.spent_out_at(layer, chars)
+        let at = |w: &Settled| w.page == page && w.start == chars.start;
+        if self.live.iter().any(at) {
+            return false;
+        }
+        self.settled.iter().any(at) || self.spent_out_at(layer, chars)
     }
 
     /// Whether every heart of this word is spent in the book it is read in.
@@ -299,7 +306,7 @@ mod tests {
     fn a_word_with_every_heart_spent_is_not_shaded() {
         let page = layer("a quick fox");
         let spent_out: HashSet<String> = ["quick".to_owned()].into();
-        let skips = Skips::new(Vec::new(), spent_out);
+        let skips = Skips::new(Vec::new(), spent_out, Vec::new());
         assert!(skips.hides(&page, 0, &(2..7)), "quick is out");
         assert!(!skips.hides(&page, 0, &(8..11)), "the fox still shades");
         let none = Skips::default();
@@ -307,10 +314,20 @@ mod tests {
     }
 
     #[test]
+    fn a_word_with_a_recall_under_way_keeps_its_shade() {
+        let page = layer("a quick fox");
+        let spent_out: HashSet<String> = ["quick".to_owned()].into();
+        let live = vec![Settled { page: 0, start: 2 }];
+        let skips = Skips::new(Vec::new(), spent_out, live);
+        assert!(!skips.hides(&page, 0, &(2..7)), "its ring needs a word");
+        assert!(!skips.hides(&page, 0, &(8..11)), "the fox is not skipped");
+    }
+
+    #[test]
     fn a_word_recalled_here_is_shaded_no_more_on_that_page_only() {
         let page = layer("a quick fox");
         let settled = vec![Settled { page: 0, start: 2 }];
-        let skips = Skips::new(settled, HashSet::default());
+        let skips = Skips::new(settled, HashSet::default(), Vec::new());
         assert!(skips.hides(&page, 0, &(2..7)), "its turn is over here");
         assert!(!skips.hides(&page, 1, &(2..7)), "but not on page 1");
         assert!(!skips.hides(&page, 0, &(8..11)), "nor for the fox");

@@ -621,6 +621,59 @@ fn a_correct_word_read_wears_a_green_ring() {
     assert_eq!(phase(&h, pane), Some(Phase::Ask), "the result comes back");
 }
 
+/// A right answer keeps its green ring in focus, and keeps it on the word
+/// once the field goes: the theme accent never takes it over.
+#[test]
+fn a_right_answer_stays_green_in_focus() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls, painted_tint};
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    assert!(
+        painted_tint(&h.ctx, pane).is_none(),
+        "the theme accent, before an answer"
+    );
+    answer(&mut h, "right");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)),
+        "correct"
+    );
+    h.run_steps(2);
+    let green = painted_tint(&h.ctx, pane).expect("a colour of its own");
+    assert!(
+        green.g() > green.r() && green.g() > green.b(),
+        "green in focus, not the accent blue: {green:?}"
+    );
+    let doubled = painted_recalls(&h.ctx, pane)
+        .into_iter()
+        .any(|(m, _)| (m.page, m.start) == (page, start));
+    assert!(!doubled, "one ring, not two");
+
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(2);
+    assert!(
+        painted_tint(&h.ctx, pane).is_none(),
+        "the field's ring went"
+    );
+    let ring = painted_recalls(&h.ctx, pane)
+        .into_iter()
+        .find(|(m, _)| m.page == page && m.start == start)
+        .map(|(m, _)| m.ring);
+    assert_eq!(ring, Some(RecallRing::Right), "and the word keeps green");
+    h.run_steps(8);
+    let again = painted_recalls(&h.ctx, pane)
+        .into_iter()
+        .find(|(m, _)| m.page == page && m.start == start)
+        .map(|(m, _)| m.ring);
+    assert_eq!(again, Some(RecallRing::Right), "it does not go away");
+}
+
 /// Closing an input that was never answered leaves no ring on its word.
 #[test]
 fn closing_an_unanswered_input_paints_no_rainbow_ring() {
@@ -828,12 +881,16 @@ fn the_red_ring_waits_for_the_mode_to_come_back() {
     );
 }
 
-/// "I don't know" then a closed field: the word is done, and nothing opens a
-/// fresh three-heart recall on that occurrence again.
+/// "I don't know" then a closed field: the word keeps its red ring, and comes
+/// back to be ended until the reader presses *Got it*.
 #[test]
-fn a_revealed_word_closed_by_escape_stays_settled() {
+fn a_revealed_word_keeps_its_red_ring_until_got_it() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
     let (mut h, pane, _shelves) = recalling("ready");
     click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
     h.get_by_label(UNSURE).click();
     h.run_steps(3);
     assert_eq!(phase(&h, pane), Some(Phase::Revealed));
@@ -843,7 +900,33 @@ fn a_revealed_word_closed_by_escape_stays_settled() {
         "the field goes"
     );
     h.run_steps(3);
+    assert!(
+        recalled(&h, pane).is_empty(),
+        "the answer is not saved behind the reader's back"
+    );
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+            .map(|(m, _)| m.ring)
+    };
+    assert_eq!(
+        ring(&h),
+        Some(RecallRing::Wrong { left: 0 }),
+        "every heart spent: red, and it stays"
+    );
+    h.run_steps(8);
+    assert_eq!(ring(&h), Some(RecallRing::Wrong { left: 0 }), "still red");
+    // The word comes back to be ended, not to be tried again.
+    click(&mut h, "quick");
+    h.run_steps(3);
+    assert_eq!(phase(&h, pane), Some(Phase::Revealed), "the answer returns");
+    assert!(h.query_by_label(GOT_IT).is_some(), "with Got it beside it");
+    h.get_by_label(GOT_IT).click();
+    h.run_steps(3);
+    assert!(recall(&h, pane).is_none(), "the recall ends");
     assert_eq!(recalled(&h, pane), [Outcome::Missed], "kept as missed");
+    assert_eq!(ring(&h), None, "and its ring goes with it");
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_none(), "the word stays settled");
 }
@@ -885,6 +968,50 @@ fn giving_up_keeps_the_words_hearts_for_the_hour() {
         recall(&h, pane).is_none(),
         "no heart comes back for the hour"
     );
+}
+
+/// A check that lands says nothing: its result is on the word already.
+#[test]
+fn a_check_that_lands_toasts_nothing() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    h.state_mut().queue(Sent::Engine(Command::SetField {
+        path: "study.mode.ask_memorize".into(),
+        value: "false".into(),
+    }));
+    h.run_steps(2);
+    click(&mut h, "quick");
+    answer(&mut h, "right");
+    let saved = |h: &H| recalled(h, pane) == [Outcome::Memorized];
+    assert!(wait(&mut h, saved), "the word is kept at once");
+    h.run_steps(6);
+    let (toasts, _) = h.state().toasts();
+    let said: Vec<&str> = toasts.iter().map(|t| t.message.as_str()).collect();
+    assert!(
+        said.iter().all(|m| !m.contains("checking")),
+        "no stopped-check news for work that landed: {said:?}"
+    );
+}
+
+/// A check that really stops is not a success: no green check for it.
+#[test]
+fn a_stopped_check_toasts_in_amber() {
+    use mareader_engine::toast::Tone;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_some_and(Recalling::busy)),
+        "the check runs"
+    );
+    h.state_mut().set_option("study_mode", "off").unwrap();
+    h.run_steps(6);
+    let (toasts, _) = h.state().toasts();
+    let stopped = toasts
+        .iter()
+        .find(|t| t.message.contains("Stopped checking"));
+    let toast = stopped.expect("the stopped check is said");
+    assert_eq!(toast.tone, Tone::Warning, "amber, not a green check");
 }
 
 /// Closing the field does not stop the check, and the AI stack says so: no

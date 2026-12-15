@@ -344,24 +344,24 @@ impl MareaderApp {
                 let mut ai = page_ai.overlays(ctx, session, id);
                 let reserve = ui_panes::close_reserve(lift, context.tokens.control);
                 ai.top = crate::chrome_clearance::top(ui.max_rect(), view.chrome_bottom, reserve);
-                let active_recall = session
-                    .study_mode()
-                    .recalling(id)
-                    .filter(|r| !r.closing())
-                    .map(|r| (r.word.page, r.word.chars.start));
+                let tokens = style.map_or(context.tokens, |s| s.tokens);
+                let open = session.study_mode().recalling(id).filter(|r| !r.closing());
+                let active_recall = open.map(|r| (r.word.page, r.word.chars.start));
+                let tint = open.and_then(|r| recall_tint(r, &tokens));
                 let rings = recall_marks(session, id);
                 let focus = crate::focus_ring::step_pane(
                     ctx,
                     id,
                     study.active_note(id),
                     active_recall,
+                    tint,
                     &rings,
                     reveal_for_pane(highlight_reveal, id),
                 );
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
-                    tokens: style.map_or(context.tokens, |s| s.tokens),
+                    tokens,
                     top_inset: (context.pinned_bottom - ui.max_rect().top()).max(0.0),
                     page: PageLook::new(layout, pane_text),
                     paper: style.and_then(|s| s.paper),
@@ -455,8 +455,8 @@ fn pane_marks(
 
 /// Rings for the recalls `pane` keeps in the background or has just finished.
 ///
-/// The open one keeps the theme ring; only what is working, waiting, or spent
-/// wears a recall ring.
+/// The open one keeps the focus ring, green while its answer stands right;
+/// only what is working, waiting, or spent wears a recall ring of its own.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::Verdict;
@@ -465,7 +465,7 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
     if state.run(pane).is_none() {
         return Vec::new();
     }
-    // The open one keeps the theme ring as it fades; it has nothing to say.
+    // The open one keeps the focus ring as it fades; it has nothing to say.
     let open = state
         .recalling(pane)
         .map(|r| (r.word.page, r.word.chars.start));
@@ -478,11 +478,12 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
                 RecallRing::Working
             } else if open == Some(key) {
                 return None;
+            } else if recalling.recall.verdict == Some(Verdict::Correct) {
+                // Right is right whether or not the verdict was read.
+                RecallRing::Right
             } else if !recalling.seen {
                 // Finished, but not read yet: a still rainbow, never a miss.
                 RecallRing::Ready
-            } else if recalling.recall.verdict == Some(Verdict::Correct) {
-                RecallRing::Right
             } else if recalling.hearts_spent() > 0 {
                 RecallRing::Wrong {
                     left: recalling.hearts_left(),
@@ -497,6 +498,21 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
             })
         })
         .collect()
+}
+
+/// The colour the open recall's ring wears in place of the accent, if any.
+///
+/// A right answer stays green while its field has the focus; a miss keeps the
+/// theme accent there, and takes its own colour once the field has gone.
+fn recall_tint(
+    recalling: &mareader_engine::study_mode::Recalling,
+    tokens: &crate::theme::Tokens,
+) -> Option<egui::Color32> {
+    let right = recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
+    match right {
+        true => Some(crate::focus_ring::right_green(tokens)),
+        false => None,
+    }
 }
 
 fn pane_bookmarks(session: &Session, study: &StudyUi, pane: PaneId) -> Vec<usize> {

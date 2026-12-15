@@ -485,6 +485,7 @@ mod tests {
                         pane,
                         None,
                         Some((0, 8)),
+                        None,
                         crate::focus_ring::NO_RINGS,
                         None,
                     );
