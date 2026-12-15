@@ -236,6 +236,7 @@ mod tests {
             (Tab::Ai, include_str!("ai.rs")),
             (Tab::Skills, include_str!("skills.rs")),
             (Tab::Study, include_str!("study.rs")),
+            (Tab::Space, include_str!("space.rs")),
             (Tab::Models, include_str!("models.rs")),
             (Tab::Updates, include_str!("updates.rs")),
         ];

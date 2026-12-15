@@ -78,6 +78,7 @@ impl TabIcon for Tab {
             #[cfg(debug_assertions)]
             Tab::Debug => Icon::Levels,
             Tab::Study => Icon::Study,
+            Tab::Space => Icon::Space,
             Tab::Model(model) => Icon::engine(model.id).unwrap_or(Icon::VoiceModel),
         }
     }

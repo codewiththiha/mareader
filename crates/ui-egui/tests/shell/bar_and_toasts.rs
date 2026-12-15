@@ -24,7 +24,7 @@ fn the_icon_animation_switch_stills_only_icons() {
 #[test]
 fn every_settings_tab_is_named_in_its_sidebar() {
     use mareader_engine::settings::Tab;
-    let mut h = with(&[("settings", "layout")]);
+    let mut h = with_tall(&[("settings", "layout")]);
     let study = Tab::Study.label();
     let named = |h: &Harness<'static, MareaderApp>, label| {
         let buttons = h.query_all_by_role_and_label(Role::Button, label);

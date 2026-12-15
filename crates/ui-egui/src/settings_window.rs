@@ -36,6 +36,7 @@ mod search;
 mod shared;
 #[cfg(not(target_arch = "wasm32"))]
 mod skills;
+mod space;
 mod study;
 mod updates;
 mod vocabulary;
@@ -422,6 +423,7 @@ fn tab_body(
         }
         #[cfg(target_arch = "wasm32")]
         Tab::Ai | Tab::Skills | Tab::Models => pending(ui, "AI answers need the desktop app."),
+        Tab::Space => space::tab(ui, s),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
         #[cfg(debug_assertions)]

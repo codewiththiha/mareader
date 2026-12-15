@@ -82,8 +82,8 @@ pub use removal::{Data, Receipt, Removing};
 pub use run::{Asked, Copied, Fold, Landed, MergeAsk, Plan, Planned};
 pub use shelves::{Membership, NAME_MAX, Shelf, ShelfError, ShelfKind, ShelfRemoved, ShelfWatch};
 pub use study_words::{
-    LearnedBy, MeaningBy, NewWord, RecallAnswer, RecallHistory, RecallSession, WordSighting,
-    WordState, WordStatus,
+    Cap, CapMode, LearnedBy, MeaningBy, NewWord, RecallAnswer, RecallHistory, RecallSession,
+    WordSighting, WordState, WordStatus,
 };
 pub use tree::Duplicated;
 pub use view::{COLUMNS_MAX, COLUMNS_MIN, CoverFit, Home, Layout, SortKey, View, natural};

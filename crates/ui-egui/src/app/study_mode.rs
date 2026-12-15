@@ -95,6 +95,8 @@ impl MareaderApp {
     /// A click on a shaded word: a recall in Reactive mode, else Explain.
     pub(super) fn shaded(&mut self, pane: PaneId, page: usize, chars: Range<usize>, at: Rect) {
         if self.session.study_mode().reactive(pane) {
+            // A click asks for the keyboard however often the word opens.
+            self.ui.study_mode.recall.refocus();
             let ask = Ask::Open { page, chars };
             self.queue(Sent::Engine(Command::StudyMode(Action::Recall {
                 pane,

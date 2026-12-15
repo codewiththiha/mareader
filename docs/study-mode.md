@@ -143,6 +143,12 @@ while the setting is on, so a pane that could only study one way still asks.
   sentence, meaning, who asked it and the last tries. The id hashes the book
   and the word, so a word met in a second book is a second sighting: its own
   form, sentence and three tries, while the status stays the word's.
+- **Tries kept:** a recall's answers stay with the sighting that was met, so
+  a word keeps its tries per book, but the cap counts them together across
+  every book: 30 by default (Settings › Space › Vocab). Past the cap the
+  word's oldest try goes, or, evenly by book, the oldest try of the book
+  holding most, so a word met once in a book is never emptied for one met
+  often (`Library::cap_tries`).
 - **The gate** is `unlocked` on the book's position record: the text read
   past its cards, as a `Spot`. Older builds keep it as an unknown field.
 - **Removal:** forgetting a word is a tombstone that Undo lifts. Erasing a

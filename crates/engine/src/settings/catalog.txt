@@ -133,6 +133,8 @@ Study|AI|Cards in|study language|
 Study|AI|Study cards|ai cards model cards per request batch size|
 Study|AI|Study judge|ai recall model|
 Study|Your words|Vocabs|word list|
+Space|Tries|Tries a word keeps|vocab cap tries limit history|
+Space|Tries|When one goes|oldest evenly by book evict|
 Models|Models|Models|ai model presets add edit provider|
 Models|Models|Name|model name|conditional
 Models|Models|Provider|model provider|conditional

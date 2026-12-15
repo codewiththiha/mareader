@@ -271,7 +271,10 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
   unmarked keep no row — their meaning is in the AI dictionary anyway. A word
   met again in another book is a second sighting there with its own tries,
   while memorizing it holds in every book, and stops it being shaded as a
-  word above the reader's level.
+  word above the reader's level. A try stays with the book it was met in,
+  but the cap counts a word's tries across every book, 30 by default: past
+  it the oldest goes, or the oldest of the book holding most, so a book
+  that met the word once keeps that try (Settings › Space › Vocab).
 - **Space,** from the library bar or Settings › Study mode, lists them
   across books: a rail down the left (books with their format and count,
   levels, learned by, word class),
@@ -284,7 +287,8 @@ the session and the reader are in [`../study-mode.md`](../study-mode.md).
   up to seven words around the word (`space::MetAt`), since sightings
   keep no page.
 - **Settings.** The tab sits after AI in the Study group, when an AI or a
-  dictionary could write cards. *Mode* is the one the page menu turns on;
+  dictionary could write cards. Its own *Space › Vocab* tab holds the cap
+  on a word's tries and which one goes past it. *Mode* is the one the page menu turns on;
   the level is Vocabulary's *My level*, named in a note. The AI rows
   pick study's own model and language, which follow the AI Dictionary's
   until set.

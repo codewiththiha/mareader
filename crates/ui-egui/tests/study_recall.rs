@@ -104,6 +104,63 @@ fn a_shaded_word_is_recalled_wrong_then_right_and_memorized() {
 }
 
 #[test]
+fn a_click_on_a_shade_leaves_the_answer_box_ready_to_type() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opens");
+    let field = egui::Id::new(("study-recall-field", pane));
+    h.run_steps(4);
+    assert!(h.ctx.memory(|m| m.has_focus(field)), "focused on opening");
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
+        "judged"
+    );
+    h.run_steps(3);
+    assert!(h.ctx.memory(|m| m.has_focus(field)), "the retry keeps it");
+}
+
+#[test]
+fn a_shade_clicked_again_takes_the_keyboard_back() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    let field = egui::Id::new(("study-recall-field", pane));
+    click(&mut h, "quick");
+    h.run_steps(4);
+    assert!(h.ctx.memory(|m| m.has_focus(field)), "focused on opening");
+    // A quick second click is a double click and opens nothing.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "Escape closes it"
+    );
+    h.run_steps(30);
+    click(&mut h, "quick");
+    h.run_steps(4);
+    assert!(recall(&h, pane).is_some(), "the shade opens it again");
+    assert!(h.ctx.memory(|m| m.has_focus(field)), "focused again");
+    // A parked close keeps its shade and try; the click types again.
+    answer(&mut h, "slow");
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
+        "judged"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "Escape parks it"
+    );
+    h.run_steps(30);
+    click(&mut h, "quick");
+    h.run_steps(4);
+    assert_eq!(
+        recall(&h, pane).map(|r| r.recall.attempts),
+        Some(1),
+        "the try came back"
+    );
+    assert!(h.ctx.memory(|m| m.has_focus(field)), "focused once more");
+}
+
+#[test]
 fn a_failing_judge_keeps_the_answer_and_counts_no_try() {
     let (mut h, pane, _shelves) = recalling("failing");
     h.state_mut().set_option("recall", "quick:right").unwrap();

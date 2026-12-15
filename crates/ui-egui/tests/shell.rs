@@ -52,6 +52,16 @@ pub(super) fn with(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     harness(app)
 }
 
+/// [`with`], in a window tall enough for the whole sidebar, no scrolling.
+fn with_tall(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
+    let mut app = MareaderApp::default();
+    app.set_option("appearance_menu", "classic").ok();
+    for (k, v) in options {
+        app.set_option(k, v).map_err(|e| e.to_string()).ok();
+    }
+    sized(app, egui::vec2(1200.0, 1000.0))
+}
+
 fn open_settings(h: &mut Harness<'static, MareaderApp>) {
     h.hover_at(egui::pos2(700.0, 20.0));
     h.run_steps(8);

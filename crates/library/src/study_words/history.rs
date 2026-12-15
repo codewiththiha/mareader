@@ -57,6 +57,19 @@ impl RecallHistory {
         self.prune();
     }
 
+    /// The oldest session kept, by the wall clock, then by its stamp.
+    pub(super) fn oldest(&self) -> Option<(u64, Stamp)> {
+        self.sessions
+            .iter()
+            .map(|(at, run)| (run.when, *at))
+            .min_by_key(|(when, at)| (*when, *at))
+    }
+
+    /// Drops the session stamped `at`; whether it was there.
+    pub(super) fn forget(&mut self, at: Stamp) -> bool {
+        self.sessions.remove(&at).is_some()
+    }
+
     fn prune(&mut self) {
         if let Some(clear) = self.cleared {
             self.sessions.retain(|at, _| *at > clear);

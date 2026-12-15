@@ -1720,6 +1720,24 @@ evidence = [
 notes = "A recall's tries are the place's own: keeping a word at one place leaves the same word at another whole, a place left without an answer records nothing and wears no ring, and giving up keeps no shade only at that place for the hour, every other occurrence opening whole. The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; a sense pass reads the word and its sentence alone when the recall opens, so neither the grade nor the card leans on the answer the reader wrote (crates/assist/src/study_sense.rs), and StudyJudge grades against that sense as settled, where a definition, a paraphrase, a translation or a short form answered by what it shortens all count (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, hints the word's class on a miss, writes the word's back for the sense the sentence gave it once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
 
 [[feature]]
+id = "study.tries-cap"
+title = "A word's tries share one list across its books, capped, with the oldest going"
+area = "I"
+tier = "P1"
+milestone = "M8"
+status = "shipped"
+ui_only = true
+evidence = [
+    "crates/library/src/study_words.rs::a_word_past_its_cap_gives_up_its_oldest_tries",
+    "crates/library/src/study_words.rs::an_even_cap_keeps_a_books_only_try_and_takes_from_the_fullest",
+    "crates/engine/src/session/study_recall.rs::saving_a_recall_keeps_a_words_tries_under_the_cap",
+    "crates/settings/src/lib.rs::a_space_cap_starts_at_thirty_and_never_leaves_its_range",
+    "crates/ui-egui/tests/study_recall.rs::a_click_on_a_shade_leaves_the_answer_box_ready_to_type",
+    "crates/ui-egui/tests/study_recall.rs::a_shade_clicked_again_takes_the_keyboard_back",
+]
+notes = "A word's sessions stay with the sighting that was met, and the cap counts them across every book, so it acts on the merged word: Settings › Space › Vocab steps it from 5 to 200, 30 by default, and picks the mode. Oldest drops the word's oldest try whichever book it came from; Evenly drops the oldest try of the book holding most, so a word met once in a book keeps that try. Library::cap_tries prunes after each saved recall (crates/library/src/study_words.rs), reading newest first so a tie in wall time falls to the stamp"
+
+[[feature]]
 id = "study.space"
 title = "Space: every studied word across books, filtered, grouped and exported"
 area = "I"

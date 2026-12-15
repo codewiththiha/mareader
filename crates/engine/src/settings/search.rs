@@ -55,6 +55,7 @@ fn parse(line: &'static str) -> Option<Entry> {
         "Ai" => Tab::Ai,
         "Skills" => Tab::Skills,
         "Study" => Tab::Study,
+        "Space" => Tab::Space,
         "Models" => Tab::Models,
         "Panes" => Tab::Panes,
         "Motion" => Tab::Motion,

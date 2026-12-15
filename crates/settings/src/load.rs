@@ -286,7 +286,8 @@ fn parse_sections(
         workspace,
         library,
         read_aloud,
-        updates
+        updates,
+        space
     );
     // What's left was never read: a section missing above resets each launch.
     root.remove("version");

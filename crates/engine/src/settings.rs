@@ -23,6 +23,8 @@ pub enum Tab {
     Skills,
     /// Study mode: its batches, decks and recall.
     Study,
+    /// Space: how many tries a word keeps, and which go first.
+    Space,
     /// The models tasks ask, and their providers' keys.
     Models,
     Panes,
@@ -38,7 +40,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 14] = [
+    pub const ALL: [Tab; 15] = [
         Tab::Appearance,
         Tab::Layout,
         Tab::ReadAloud,
@@ -49,6 +51,7 @@ impl Tab {
         Tab::Ai,
         Tab::Skills,
         Tab::Study,
+        Tab::Space,
         Tab::Models,
         Tab::Panes,
         Tab::Motion,
@@ -67,6 +70,7 @@ impl Tab {
             Tab::Ai => "AI",
             Tab::Skills => "Skills",
             Tab::Study => "Study mode",
+            Tab::Space => "Vocab",
             Tab::Models => "AI models",
             Tab::Panes => "Panes",
             Tab::Motion => "Motion",
@@ -89,6 +93,7 @@ impl Tab {
             "language" | "languages" => Some(Tab::Languages),
             "update" | "updates" => Some(Tab::Updates),
             "study" | "study_mode" | "study-mode" => Some(Tab::Study),
+            "vocab" | "space" | "tries" => Some(Tab::Space),
             "skill" | "selection_ai" => Some(Tab::Skills),
             #[cfg(debug_assertions)]
             "debug" | "animation-debug" => Some(Tab::Debug),
@@ -104,6 +109,7 @@ impl Tab {
             Tab::Appearance | Tab::Layout | Tab::ReadAloud | Tab::Model(_) => "Reading",
             Tab::Highlights | Tab::Vocabulary | Tab::Dictionary | Tab::Languages => "Study",
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
+            Tab::Space => "Space",
             Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates => "App",
             #[cfg(debug_assertions)]
             Tab::Debug => "App",
@@ -122,7 +128,7 @@ impl Tab {
         if self == T::Debug {
             return true;
         }
-        study || voices || matches!(self, T::Ai | T::Skills | T::Models | T::Updates)
+        study || voices || matches!(self, T::Ai | T::Skills | T::Models | T::Updates | T::Space)
     }
 
     /// Every tab always shows, so the list never shifts under the pointer.

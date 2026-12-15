@@ -1,7 +1,9 @@
 //! Words studied: where each stands for the reader, and where it was met.
 
+mod cap;
 mod history;
 
+pub use cap::{Cap, CapMode};
 pub use history::{RecallAnswer, RecallHistory, RecallSession};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -312,6 +314,51 @@ impl Library {
         put(&mut seen.alive, true, at);
     }
 
+    /// Keeps at most `cap.kept` of `word`'s tries, counting every book.
+    ///
+    /// Returns how many went; `Even` takes from the fullest book, so a word
+    /// met once in a book keeps that try.
+    pub fn cap_tries(&mut self, word: WordId, cap: Cap) -> usize {
+        let mut gone = 0;
+        while let Some((id, at)) = self.try_to_give_up(word, cap) {
+            let Some(seen) = self.sightings.get_mut(&id) else {
+                break;
+            };
+            if !seen.recall_history.forget(at) {
+                break;
+            }
+            gone += 1;
+        }
+        gone
+    }
+
+    /// The sighting and stamp of the try `cap` gives up for `word`, if any.
+    fn try_to_give_up(&self, word: WordId, cap: Cap) -> Option<(SightingId, Stamp)> {
+        let held: Vec<(SightingId, usize, (u64, Stamp))> = self
+            .sightings
+            .iter()
+            .filter(|(_, seen)| seen.alive.value && seen.word == word)
+            .filter_map(|(id, seen)| {
+                let oldest = seen.recall_history.oldest()?;
+                Some((*id, seen.recall_history.sessions.len(), oldest))
+            })
+            .collect();
+        let total: usize = held.iter().map(|(_, count, _)| *count).sum();
+        if total <= cap.kept {
+            return None;
+        }
+        let given_up = match cap.mode {
+            CapMode::Oldest => held.iter().min_by_key(|(id, _, oldest)| (*oldest, *id)),
+            CapMode::Even => {
+                let most = held.iter().map(|(_, count, _)| *count).max()?;
+                let fullest = held.iter().filter(|(_, count, _)| *count == most);
+                fullest.min_by_key(|(id, _, oldest)| (*oldest, *id))
+            }
+        }?;
+        let (id, _, (_, at)) = given_up;
+        Some((*id, *at))
+    }
+
     /// Forgets what a deck saved for cards nobody marked known.
     ///
     /// A word only a deck met, still learning, was left by the finish that
@@ -526,7 +573,8 @@ mod tests {
     use crate::tests::save;
     use crate::tests::support::{opened, unsent};
     use crate::{
-        BookId, Data, DeviceId, Format, Kind, LearnedBy, Library, NewWord, Spot, WordId, WordStatus,
+        BookId, Cap, CapMode, Data, DeviceId, Format, Kind, LearnedBy, Library, NewWord, Spot,
+        WordId, WordStatus,
     };
 
     const A: DeviceId = DeviceId(1);
@@ -745,6 +793,82 @@ mod tests {
         let gone = lib.sightings.values().all(|s| s.context.value.is_empty());
         assert!(gone, "the book's sentences leave too");
         assert_eq!(lib.words().count(), 1, "the word itself is the reader's");
+    }
+
+    #[test]
+    fn a_word_past_its_cap_gives_up_its_oldest_tries() {
+        use crate::RecallAnswer;
+        let mut lib = Library::new(A);
+        let one = book(&mut lib, "/a.epub", 1);
+        let said = |text: &str| NewWord {
+            by: LearnedBy::Reactive,
+            answers: vec![RecallAnswer {
+                text: text.into(),
+                ..Default::default()
+            }],
+            ..word("lintel", WordStatus::Learning)
+        };
+        let mut id = None;
+        for n in 0..5 {
+            let at = 1_000 + n;
+            id = lib.record_word(one, said("beam"), at);
+        }
+        let id = id.unwrap();
+        let cap = Cap {
+            kept: 3,
+            mode: CapMode::Oldest,
+        };
+        assert_eq!(lib.cap_tries(id, cap), 2, "two went past the cap");
+        let seen = lib.sightings(one).into_iter().next().cloned().unwrap();
+        let kept: Vec<u64> = seen
+            .recall_history
+            .sessions
+            .values()
+            .map(|r| r.when)
+            .collect();
+        assert_eq!(kept, [1_002, 1_003, 1_004], "the newest three stay");
+        assert_eq!(lib.cap_tries(id, cap), 0, "a capped word stops");
+    }
+
+    #[test]
+    fn an_even_cap_keeps_a_books_only_try_and_takes_from_the_fullest() {
+        use crate::RecallAnswer;
+        let mut lib = Library::new(A);
+        let first = book(&mut lib, "/a.epub", 1);
+        let second = book(&mut lib, "/b.epub", 2);
+        let said = |text: &str| NewWord {
+            by: LearnedBy::Reactive,
+            answers: vec![RecallAnswer {
+                text: text.into(),
+                ..Default::default()
+            }],
+            ..word("lintel", WordStatus::Learning)
+        };
+        let id = lib.record_word(first, said("beam"), 1_000).unwrap();
+        for n in 0..4 {
+            lib.record_word(second, said("door"), 2_000 + n);
+        }
+        let even = Cap {
+            kept: 4,
+            mode: CapMode::Even,
+        };
+        assert_eq!(lib.cap_tries(id, even), 1);
+        let first_only = lib.sightings(first).into_iter().next().cloned().unwrap();
+        assert_eq!(first_only.recall_history.sessions.len(), 1, "it stays");
+        let full = lib.sightings(second).into_iter().next().cloned().unwrap();
+        assert_eq!(full.recall_history.sessions.len(), 3, "one went");
+        assert_eq!(
+            first_only.recall_history.oldest().map(|(when, _)| when),
+            Some(1_000),
+            "its try is the oldest of the word"
+        );
+        let oldest = Cap {
+            kept: 3,
+            mode: CapMode::Oldest,
+        };
+        assert_eq!(lib.cap_tries(id, oldest), 1);
+        let first_now = lib.sightings(first).into_iter().next().cloned().unwrap();
+        assert!(first_now.recall_history.sessions.is_empty(), "it goes");
     }
 
     #[test]

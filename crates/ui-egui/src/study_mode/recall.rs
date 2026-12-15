@@ -64,8 +64,9 @@ pub struct Draft {
     last_rect: Option<Rect>,
     miss_cache: Option<MissBanner>,
     dismissed_try: Option<u8>,
-    /// The field wants the keyboard on its next live pass.
-    focus_pending: bool,
+    /// The try whose field wants the keyboard, till it holds it: a click can
+    /// take the focus back on the very frame the field asks for it.
+    focus_wanted: Option<u8>,
 }
 
 impl Draft {
@@ -76,16 +77,21 @@ impl Draft {
             self.word = current;
             // The word brings what was typed back with it.
             self.text.clone_from(&recalling.answer);
-            self.focus_pending = true;
-            self.focused = Some(recalling.recall.attempts);
             self.pos_seen_at = None;
             self.last_rect = None;
             self.miss_cache = None;
             self.dismissed_try = None;
+            // A word new to the draft asks for the keyboard.
+            self.refocus();
         }
         if recalling.class().is_some() && self.pos_seen_at.is_none() {
             self.pos_seen_at = Some(now);
         }
+    }
+
+    /// Asks for the keyboard on the next pass: a new word, or a shade clicked.
+    pub fn refocus(&mut self) {
+        self.focused = None;
     }
 }
 
@@ -498,9 +504,15 @@ fn input_box(
         if draft.focused.is_some_and(|had| had < tries) {
             draft.text.clear();
         }
-        if draft.focused != Some(tries) || draft.focus_pending {
-            draft.focus_pending = false;
-            shown.response.request_focus();
+        if draft.focused != Some(tries) {
+            draft.focus_wanted = Some(tries);
+        }
+        if draft.focus_wanted == Some(tries) {
+            if shown.response.has_focus() {
+                draft.focus_wanted = None;
+            } else {
+                shown.response.request_focus();
+            }
         }
         draft.focused = Some(tries);
     }

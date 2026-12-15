@@ -18,6 +18,7 @@ mod load;
 mod reader;
 mod selection_migration;
 mod skills;
+mod space;
 mod study;
 mod study_mode;
 mod swatch;
@@ -46,6 +47,7 @@ pub use reader::{
     Skip, Skips, StartupFit,
 };
 pub use skills::{CustomSkill, Skill, SkillId, Skills};
+pub use space::SpaceSettings;
 pub use study::StudySettings;
 pub use study::{
     Accent, BarItem, CefrLevel, CefrSettings, DictionaryOpens, DictionarySettings,
@@ -91,6 +93,8 @@ pub struct Settings {
     pub library: View,
     pub read_aloud: ReadAloudSettings,
     pub updates: UpdateSettings,
+    /// Space: the vocab route's cap on a word's tries.
+    pub space: SpaceSettings,
 }
 
 impl Default for Settings {
@@ -111,6 +115,7 @@ impl Default for Settings {
             library: View::default(),
             read_aloud: ReadAloudSettings::default(),
             updates: UpdateSettings::default(),
+            space: SpaceSettings::default(),
         }
     }
 }
@@ -128,6 +133,7 @@ impl Settings {
         self.workspace.sanitize();
         self.library.sanitize();
         self.read_aloud.sanitize();
+        self.space.sanitize();
         let builtin: Vec<String> = builtin_presets().into_iter().map(|p| p.id).collect();
         self.user_presets.retain(|p| {
             !p.id.trim().is_empty() && !p.name.trim().is_empty() && !builtin.contains(&p.id)
@@ -231,6 +237,22 @@ mod tests {
         assert_eq!(s.library.sort, mareader_library::SortKey::Title);
         let old = load(r#"{"version":2}"#).settings;
         assert_eq!(old.library, mareader_library::View::default());
+    }
+
+    #[test]
+    fn a_space_cap_starts_at_thirty_and_never_leaves_its_range() {
+        let mut s = Settings::default();
+        assert_eq!(s.space.kept_tries, 30);
+        assert_eq!(s.space.mode, mareader_library::CapMode::Even);
+        s.set_path("space.kept_tries", "250").unwrap();
+        assert_eq!(s.space.kept_tries, SpaceSettings::KEPT_MAX);
+        s.set_path("space.kept_tries", "1").unwrap();
+        assert_eq!(s.space.kept_tries, SpaceSettings::KEPT_MIN);
+        s.set_path("space.mode", "\"oldest\"").unwrap();
+        assert_eq!(s.space.mode, mareader_library::CapMode::Oldest);
+        assert_eq!(s.space.cap().kept, usize::from(SpaceSettings::KEPT_MIN));
+        let back = load(&to_json(&s)).settings.space;
+        assert_eq!(back, s.space, "it survives a save");
     }
 
     #[test]

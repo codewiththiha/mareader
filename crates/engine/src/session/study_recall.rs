@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use mareader_library::{BookId, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
+use mareader_library::{BookId, Cap, LearnedBy, Library, MeaningBy, NewWord, WordId, WordStatus};
 use mareader_session::TextLayer;
 use mareader_study::mode::{Done, Judge, Key, Outcome, Phase, Pos};
 use mareader_workspace::PaneId;
@@ -312,7 +312,15 @@ impl Session {
             None => book,
         };
         if let Some(book) = book {
-            save_word(&mut self.library.model, book, recalling, done, preserve);
+            let cap = self.settings.space.cap();
+            save_word(
+                &mut self.library.model,
+                book,
+                recalling,
+                done,
+                preserve,
+                cap,
+            );
         }
         if done.outcome == Outcome::Memorized {
             let said = format!("“{}” added to memorized.", recalling.word.key.lemma);
@@ -441,7 +449,16 @@ fn hear(recalling: &mut Recalling, vocab: &mut Vocab, dict: &mut crate::dict::Se
 }
 
 /// Saves a recalled word and where `book` showed it, with its tries.
-fn save_word(model: &mut Library, book: BookId, recalling: &Recalling, done: Done, preserve: bool) {
+///
+/// The word's tries are then kept under `cap`, whatever book they came from.
+fn save_word(
+    model: &mut Library,
+    book: BookId,
+    recalling: &Recalling,
+    done: Done,
+    preserve: bool,
+    cap: Cap,
+) {
     let word = &recalling.word;
     let status = match done.outcome {
         Outcome::Learning => WordStatus::Learning,
@@ -483,7 +500,9 @@ fn save_word(model: &mut Library, book: BookId, recalling: &Recalling, done: Don
             }
         }),
     };
-    model.record_word(book, new, wall_ms());
+    if let Some(id) = model.record_word(book, new, wall_ms()) {
+        model.cap_tries(id, cap);
+    }
 }
 
 /// The whole sentence around page characters `chars`, as a card shows it.
@@ -498,19 +517,25 @@ fn sentence_around(layer: &TextLayer, chars: &Range<usize>) -> Option<String> {
 mod tests {
     use std::path::PathBuf;
 
+    /// Room for every try the tests save, so the cap never trims them.
+    const CAP: Cap = Cap {
+        kept: 50,
+        mode: mareader_library::CapMode::Even,
+    };
+
     use mareader_library::{ContentId, DeviceId, Format, Measure, Opened, RecallAnswer};
     use mareader_study::mode::Written;
 
     use super::*;
 
-    #[test]
-    fn keeping_and_dismissing_sessions_preserves_answers_and_existing_status() {
+    /// A library with one book and a recall of `quick` in it.
+    fn recalling_once() -> (Library, BookId, Recalling) {
         let mut lib = Library::new(DeviceId(1));
         let book = lib.record_open(
             Opened {
-                path: PathBuf::from("/recall.epub"),
+                path: PathBuf::from("/cap.epub"),
                 measure: Measure {
-                    content: ContentId(1),
+                    content: ContentId(2),
                     stamp: Default::default(),
                 },
                 format: Format::Epub,
@@ -519,7 +544,7 @@ mod tests {
             },
             1_000,
         );
-        let mut recall = Recalling::new(
+        let recall = Recalling::new(
             PaneId(1),
             Word {
                 key: Key::new("quick", None),
@@ -536,6 +561,44 @@ mod tests {
             None,
             String::new(),
         );
+        (lib, book, recall)
+    }
+
+    #[test]
+    fn saving_a_recall_keeps_a_words_tries_under_the_cap() {
+        let (mut lib, book, mut recall) = recalling_once();
+        recall.back = Some(Written::default());
+        let done = Done {
+            outcome: Outcome::Learning,
+            attempts: 1,
+            first_try: false,
+        };
+        let cap = Cap {
+            kept: 2,
+            mode: mareader_library::CapMode::Oldest,
+        };
+        for n in 0..4 {
+            recall.answers.push(RecallAnswer {
+                text: format!("try {n}"),
+                ..Default::default()
+            });
+            save_word(&mut lib, book, &recall, done, true, cap);
+        }
+        let seen = lib.sightings(book).into_iter().next().unwrap();
+        assert_eq!(seen.recall_history.sessions.len(), 2, "the cap holds");
+        let kept: Vec<&str> = seen
+            .recall_history
+            .sessions
+            .values()
+            .filter_map(|run| run.answers.last())
+            .map(|answer| answer.text.as_str())
+            .collect();
+        assert_eq!(kept, ["try 2", "try 3"], "the oldest goes");
+    }
+
+    #[test]
+    fn keeping_and_dismissing_sessions_preserves_answers_and_existing_status() {
+        let (mut lib, book, mut recall) = recalling_once();
         recall.back = Some(Written {
             meaning: "fast".into(),
             synonyms: vec!["brisk".into()],
@@ -552,14 +615,14 @@ mod tests {
             attempts: 1,
             first_try: true,
         };
-        save_word(&mut lib, book, &recall, done, false);
+        save_word(&mut lib, book, &recall, done, false, CAP);
         recall.answers[0].text = "rapid".into();
         let dismissed = Done {
             outcome: Outcome::Learning,
             attempts: 1,
             first_try: false,
         };
-        save_word(&mut lib, book, &recall, dismissed, true);
+        save_word(&mut lib, book, &recall, dismissed, true, CAP);
         let seen = lib.sightings(book).into_iter().next().unwrap();
         assert_eq!(seen.recall_history.sessions.len(), 2);
         assert_eq!(
