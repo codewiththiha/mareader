@@ -18,6 +18,9 @@ use mareader_workspace::PaneId;
 
 use super::backs::Writer;
 
+/// Ticks a sense pass waits for the word's class before asking without it.
+const SENSE_WAIT: u8 = 2;
+
 /// What the recall popover asks.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -125,6 +128,10 @@ pub struct Recalling {
     /// The sense being named, and whether naming it was given up.
     sense_job: Option<Box<SenseJob>>,
     sense_failed: bool,
+    /// The sense is owed at the open, asked once the word's class is known.
+    sense_wanted: bool,
+    /// Ticks spent waiting for that class, so a slow one never holds it.
+    sense_wait: u8,
     /// Whether the word's card was asked for, plain or taken from the cache.
     asked: bool,
     /// The sense a card was last asked for, if any: one at a time, and none
@@ -171,6 +178,8 @@ impl Recalling {
             sense: None,
             sense_job: None,
             sense_failed: false,
+            sense_wanted: false,
+            sense_wait: 0,
             asked: false,
             sense_asked: None,
             sense_owed: false,
@@ -199,10 +208,34 @@ impl Recalling {
         if self.asked || self.back_job.is_some() {
             return;
         }
+        // The sense is on its way: the card is asked for it, not asked twice.
+        if self.sense_job.is_some() || self.sense_wanted {
+            self.back_owed = true;
+            return;
+        }
         self.asked = true;
         self.back_owed = false;
         let sense = self.sense.clone();
         self.ask(writer, sense);
+    }
+
+    /// Wants the sense pass at the open, asked on the tick that knows the
+    /// word's class.
+    pub(crate) fn want_sense(&mut self) {
+        self.sense_wanted = true;
+    }
+
+    /// Asks the sense pass once the tagger has named the word's class, or
+    /// after [`SENSE_WAIT`] ticks without one, so a slow tagger never holds it.
+    pub(crate) fn ask_sense_when_classed(&mut self, judge: Option<&dyn Judge>, classed: bool) {
+        if !self.sense_wanted {
+            return;
+        }
+        self.sense_wait = self.sense_wait.saturating_add(1);
+        if classed || self.sense_wait > SENSE_WAIT {
+            self.sense_wanted = false;
+            self.ask_sense(judge);
+        }
     }
 
     /// Asks for the sense the word has here, from the word and its sentence
@@ -282,6 +315,7 @@ impl Recalling {
             self.failure = Some(no_model(TaskId::StudyJudge));
             return true;
         };
+        self.sense_wanted = false;
         self.ask_sense(Some(judge.as_ref()));
         let attempt = Attempt {
             form: self.word.form.clone(),
@@ -307,12 +341,18 @@ impl Recalling {
             match named {
                 Ok(sense) if !sense.trim().is_empty() => {
                     self.sense = Some(sense);
-                    // A card asked before the sense was named asks again.
-                    if self.asked {
+                    // A card asked before the sense asks again; a held one now.
+                    if self.asked || self.back_owed {
                         self.want_readable_back(writer);
                     }
                 }
-                _ => self.sense_failed = true,
+                _ => {
+                    self.sense_failed = true;
+                    // No sense is coming: the card the word is owed goes plain.
+                    if self.back_owed {
+                        self.want_back(writer);
+                    }
+                }
             }
         }
         let landed = self.back_job.as_mut().and_then(|(_, _, job)| job.take());
@@ -910,7 +950,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sense_named_after_the_card_was_asked_writes_it_again() {
+    fn a_card_owed_while_the_sense_is_out_is_asked_for_it_once() {
         let naming = Arc::new(Naming::default());
         let ready = Writer {
             cards: naming.clone(),
@@ -922,17 +962,99 @@ mod tests {
         r.ask_sense(Some(judge.as_ref()));
         assert!(r.send("brown things on iron", Some(judge.clone())));
         r.want_back(Some(&ready));
-        assert_eq!(
-            naming.0.lock().expect("the writer's log")[0].sense,
-            None,
-            "asked plainly, while the sense is still out"
+        assert!(
+            naming.0.lock().expect("the writer's log").is_empty(),
+            "no card is asked while the sense is out: it would be thrown away"
         );
         r.step(true, Some(&ready));
         let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(seen.len(), 2, "the sense's card is asked once it lands");
+        assert_eq!(seen.len(), 1, "one card, asked once the sense lands");
         assert_eq!(
-            seen[1].sense.as_deref(),
-            Some("the name of a programming language")
+            seen[0].sense.as_deref(),
+            Some("the name of a programming language"),
+            "and asked for the sense, not for the word's common meaning"
+        );
+    }
+
+    #[test]
+    fn a_card_owed_to_a_sense_that_fails_is_asked_plain() {
+        /// A judge whose sense pass cannot name one.
+        struct Mute;
+
+        impl Judge for Mute {
+            fn by(&self) -> String {
+                "A mute judge".to_owned()
+            }
+
+            fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
+                Box::new(AtHand(Some(Judged {
+                    verdict: practice_verdict(&attempt.answer),
+                    feedback: String::new(),
+                    sense: None,
+                })))
+            }
+
+            fn sense(&self, _about: About) -> Option<Box<SenseJob>> {
+                Some(sense_ready(None))
+            }
+        }
+
+        let naming = Arc::new(Naming::default());
+        let ready = Writer {
+            cards: naming.clone(),
+            backs: Backs::default(),
+        };
+        let judge: Arc<dyn Judge> = Arc::new(Mute);
+        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
+        r.ask_sense(Some(judge.as_ref()));
+        assert!(r.send("brown things on iron", Some(judge)));
+        r.want_back(Some(&ready));
+        r.step(true, Some(&ready));
+        let seen = naming.0.lock().expect("the writer's log");
+        assert_eq!(seen.len(), 1, "the card the word was owed is not lost");
+        assert_eq!(seen[0].sense, None, "with no sense, it is asked plainly");
+    }
+
+    #[test]
+    fn the_sense_pass_waits_for_the_word_s_class() {
+        let ready = writer(Practice::Ready);
+        let judge = Sensing::new("the name of a programming language");
+        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
+        r.heard.tagger = Some(Pos::Noun);
+        r.want_sense();
+        r.ask_sense_when_classed(Some(judge.as_ref()), false);
+        assert!(
+            judge.abouts.lock().expect("the pass's log").is_empty(),
+            "a class still coming is waited for, not raced"
+        );
+        r.ask_sense_when_classed(Some(judge.as_ref()), true);
+        let seen = judge.abouts.lock().expect("the pass's log");
+        assert_eq!(seen.len(), 1, "asked once the class is in");
+        assert_eq!(
+            seen[0].pos,
+            Some(Pos::Noun),
+            "and the pass reads the class the judge is given"
+        );
+    }
+
+    #[test]
+    fn a_class_that_never_comes_does_not_hold_the_sense() {
+        let ready = writer(Practice::Ready);
+        let judge = Sensing::new("the name of a programming language");
+        let mut r = Recalling::new(PaneId(1), rust(), Some(ready), String::new());
+        r.want_sense();
+        for _ in 0..SENSE_WAIT {
+            r.ask_sense_when_classed(Some(judge.as_ref()), false);
+        }
+        assert!(
+            judge.abouts.lock().expect("the pass's log").is_empty(),
+            "a tick or two, no more"
+        );
+        r.ask_sense_when_classed(Some(judge.as_ref()), false);
+        assert_eq!(
+            judge.abouts.lock().expect("the pass's log").len(),
+            1,
+            "then the pass is asked without one"
         );
     }
 

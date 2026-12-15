@@ -119,11 +119,14 @@ impl Session {
             return Ok(false);
         }
         let mut recalling = Recalling::new(pane, word, writer, by);
-        // The sense here, asked before any answer: both use it.
-        recalling.ask_sense(judge.as_deref());
         // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
+        // The sense, asked before any answer, waits for the tagger's class.
+        recalling.want_sense();
+        if recalling.asks.0.is_none() {
+            recalling.ask_sense(judge.as_deref());
+        }
         self.study_mode.open_recall(recalling);
         Ok(true)
     }
@@ -338,6 +341,7 @@ impl Session {
         changed |= self.tick_parked_recalls(now);
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
+        let judge = self.study_mode.judge();
         let Some(pane) = self.study_mode.recalling_pane() else {
             return changed;
         };
@@ -345,6 +349,7 @@ impl Session {
             return changed;
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
+        recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
         let (moved, done) = recalling.step(ask, writer.as_ref());
         // A result that lands with its field open is one the reader has read.
         recalling.seen |= recalling.shows_result();
@@ -367,6 +372,7 @@ impl Session {
         while at < self.study_mode.parked_len() {
             let ask = self.settings.study.mode.ask_memorize;
             let writer = self.study_mode.writer();
+            let judge = self.study_mode.judge();
             // No run: the word waits where it is, hearts and all.
             let Some(pane) = self.study_mode.parked_pane(at) else {
                 break;
@@ -379,6 +385,7 @@ impl Session {
                 break;
             };
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
+            recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
             let spent = recalling.hearts_spent();

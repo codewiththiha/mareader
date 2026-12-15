@@ -249,8 +249,9 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   `again`, `reveal`, `memorized`, `learning`, `missed` or `close`. Opening
   it keys and bands the word from the levels and asks the **sense pass**
   (`StudySense`, `crates/assist/src/study_sense.rs`) for the sense the word
-  has in its sentence, from the word and the sentence alone; the hint after a
-  miss names the word's class, never a synonym.
+  has in its sentence, from the word and the sentence alone, once the tagger
+  has named its class, so the pass reads what the judge is given; the hint
+  after a miss names the word's class, never a synonym.
   That sense is settled for the whole recall: the card writer is asked for a
   back for it (kept like a card's) at the first answer, which is the meaning
   the reveal shows, and each answer goes to the `Judge` as `StudyJudge` on
