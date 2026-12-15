@@ -63,7 +63,8 @@ impl Session {
                 recalling.recall.reveal();
                 let moved = recalling.recall.phase != was;
                 if moved {
-                    recalling.want_back(writer.as_ref());
+                    // The card the reader reads, for the sense the judge named.
+                    recalling.want_readable_back(writer.as_ref());
                 }
                 moved
             }
@@ -459,7 +460,7 @@ fn save_word(model: &mut Library, book: BookId, recalling: &Recalling, done: Don
     } else {
         status
     };
-    let meaning = recalling.back.as_ref().map(|b| b.meaning.clone());
+    let meaning = recalling.card().map(|b| b.meaning.clone());
     let new = NewWord {
         lemma: word.key.lemma.clone(),
         pos: class,
@@ -475,10 +476,9 @@ fn save_word(model: &mut Library, book: BookId, recalling: &Recalling, done: Don
         first_try: done.first_try,
         answers: recalling.answers.clone(),
         synonyms: recalling
-            .back
-            .as_ref()
+            .card()
             .map_or_else(Vec::new, |b| b.synonyms.clone()),
-        usages: recalling.back.as_ref().map_or_else(Vec::new, |b| {
+        usages: recalling.card().map_or_else(Vec::new, |b| {
             if b.usage.is_empty() {
                 Vec::new()
             } else {

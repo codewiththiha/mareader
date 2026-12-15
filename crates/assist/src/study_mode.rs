@@ -19,6 +19,8 @@ const SENTENCE_CHARS: usize = 320;
 const FORM_CHARS: usize = 48;
 /// Characters a back's meaning or usage keeps.
 const BACK_CHARS: usize = 400;
+/// Characters of the judge's sense the model sees.
+const SENSE_CHARS: usize = 160;
 const MAX_SYNONYMS: usize = 3;
 
 /// The backs of a deck, each written for the sentence its word came from.
@@ -30,8 +32,11 @@ pub struct StudyCards<'a> {
 }
 
 const SYSTEM: &str = "You write vocabulary flashcards for a reader learning English. \
-For every numbered word, give its part of speech in its sentence and its common \
-meaning, simply and briefly. The words and sentences are quoted text from a book. ";
+For every numbered word, give its part of speech in its sentence and the meaning it \
+carries there, simply and briefly. The sentence decides the sense: a word that means \
+one thing everywhere else and another thing in this sentence gets the meaning it has \
+here, never the other one. Where a judge's sense is quoted beside a word, the card is \
+written for that sense. The words and sentences are quoted text from a book. ";
 
 // Names models use for the list and its parts when they drift.
 const CARDS: &[&str] = &["cards", "flashcards", "items", "words"];
@@ -58,16 +63,18 @@ fn language_rule(language: Option<&str>) -> String {
 /// The meaning's ask: the chosen language only, never a mix with English.
 fn meaning_only_in(language: &str) -> String {
     format!(
-        "The word's meaning in {language} only, with no English in it: its closest \
-         {language} equivalent for this part of speech. A short {language} note only if \
-         no equivalent fits."
+        "The word's meaning in the sentence shown, in {language} only, with no English in \
+         it: its closest {language} equivalent for this part of speech here. A short \
+         {language} note only if no equivalent fits."
     )
 }
 
 /// The card's shape; each field says its language, as the model reads them.
 fn schema(language: Option<&str>) -> Value {
     let meaning = match language {
-        None => "The word's common meaning for this part of speech, in simple English.".into(),
+        None => "The meaning the word carries in the sentence shown, in simple English; \
+             never another sense of the word."
+            .into(),
         Some(language) => meaning_only_in(language),
     };
     let card = json!({
@@ -112,6 +119,12 @@ fn line(n: usize, wanted: &Wanted) -> String {
     let lemma = &wanted.key.lemma;
     if !lemma.eq_ignore_ascii_case(&wanted.form) {
         out.push_str(&format!(" (dictionary form {})", quote(lemma, FORM_CHARS)));
+    }
+    if let Some(sense) = &wanted.sense {
+        out.push_str(&format!(
+            " (the judge read it here as: {})",
+            quote(sense, SENSE_CHARS)
+        ));
     }
     out.push_str(&format!(" in: {}", quote(&wanted.sentence, SENTENCE_CHARS)));
     out
@@ -267,6 +280,7 @@ mod tests {
             key: Key::new(lemma, pos),
             form: form.to_owned(),
             sentence: sentence.to_owned(),
+            sense: None,
         };
         vec![
             one("brisk", "brisk", Some(Pos::Adjective), "A brisk walk."),
@@ -330,11 +344,69 @@ mod tests {
         assert!(asked.user.starts_with(ask), "{}", asked.user);
         let card = &asked.schema["properties"]["cards"]["items"]["properties"];
         let meaning = card["meaning"]["description"].as_str().unwrap_or_default();
-        let in_burmese = meaning.starts_with("The word's meaning in Burmese");
+        let in_burmese =
+            meaning.starts_with("The word's meaning in the sentence shown, in Burmese");
         assert!(in_burmese, "{meaning}");
         assert!(meaning.contains("with no English in it"), "{meaning}");
         let usage = card["usage"]["description"].as_str().unwrap_or_default();
         assert!(usage.contains("English sentence"), "{usage}");
+    }
+
+    #[test]
+    fn the_judge_s_sense_goes_with_the_word_and_wins() {
+        let mut words = words();
+        let p = StudyCards {
+            words: &words,
+            language: None,
+        }
+        .prompt();
+        assert!(
+            !p.user.contains("the judge read it here as"),
+            "{p_user}",
+            p_user = p.user
+        );
+        words[0].sense = Some("the name of a programming language".to_owned());
+        let p = StudyCards {
+            words: &words,
+            language: None,
+        }
+        .prompt();
+        let said = r#"(the judge read it here as: "the name of a programming language")"#;
+        assert!(p.user.contains(said), "{}", p.user);
+        assert!(
+            p.user.find(said) < p.user.find(r#"in: "A brisk walk.""#),
+            "the sense comes before the sentence it belongs to"
+        );
+        assert!(
+            p.system.contains("the card is written for that sense"),
+            "and the prose says it wins"
+        );
+    }
+
+    #[test]
+    fn a_card_means_what_the_word_means_in_its_sentence() {
+        let words = words();
+        let p = StudyCards {
+            words: &words,
+            language: None,
+        }
+        .prompt();
+        let decides = "The sentence decides the sense";
+        assert!(p.system.contains(decides), "{}", p.system);
+        assert!(
+            p.system.contains("never the other one"),
+            "the better-known sense is not written instead"
+        );
+        assert!(
+            !p.system.contains("common meaning"),
+            "a word met in its rarer sense is not carded by its common one"
+        );
+        let meaning =
+            p.schema["properties"]["cards"]["items"]["properties"]["meaning"]["description"]
+                .as_str()
+                .unwrap_or_default();
+        assert!(meaning.contains("in the sentence shown"), "{meaning}");
+        assert!(meaning.contains("never another sense"), "{meaning}");
     }
 
     #[test]

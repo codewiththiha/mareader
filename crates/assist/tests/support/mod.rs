@@ -151,7 +151,7 @@ async fn read(sock: &mut tokio::net::TcpStream) -> Option<Seen> {
 pub const QUICK: &str = r#"{"pos":"adjective","meaning":"Fast.","synonyms":["swift","rapid"],"usages":["Be quick.","A quick look."]}"#;
 pub const ONE_BACK: &str =
     r#"{"cards":[{"n":1,"meaning":"Hidden.","synonyms":[],"usage":"An arcane rule."}]}"#;
-pub const VERDICT: &str = r#"{"verdict":"close","feedback":"Nearly: here it means roamed."}"#;
+pub const VERDICT: &str = r#"{"sense":"walked with no aim","verdict":"close","feedback":"Nearly: here it means roamed."}"#;
 pub const SHELVING: &str = r#"{"shelves":["Poetry"]}"#;
 pub const FILING: &str = r#"{"placements":[{"book":"b1","shelf":1},{"book":"b2","shelf":0}]}"#;
 pub const SUMMARY: &str = r#"{"paragraphs":["The fox ran home before the rain."]}"#;
@@ -206,6 +206,7 @@ pub fn rule_wanted(lemma: &str) -> mareader_study::mode::Wanted {
         key: mareader_study::mode::Key::new(lemma, None),
         form: lemma.to_owned(),
         sentence: format!("An {lemma} rule."),
+        sense: None,
     }
 }
 
@@ -215,6 +216,8 @@ pub fn attempt() -> mareader_study::mode::Attempt {
         lemma: "wander".to_owned(),
         sentence: "He wandered off.".to_owned(),
         answer: "walked".to_owned(),
+        pos: None,
+        prior: Vec::new(),
     }
 }
 

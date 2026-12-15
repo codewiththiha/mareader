@@ -5,16 +5,29 @@
 
 use super::cards::Once;
 use super::{Practice, Verdict};
+use crate::class::Pos;
 use crate::pending::Pending;
 use crate::{Failure, Why};
 
-/// One answer to judge: the word as printed, its lemma and its sentence.
+/// An answer already judged in this recall, kept so a retry can read it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PriorAttempt {
+    pub answer: String,
+    pub verdict: Verdict,
+    pub feedback: String,
+}
+
+/// One answer to judge: the word, its sentence, and what came before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Attempt {
     pub form: String,
     pub lemma: String,
     pub sentence: String,
     pub answer: String,
+    /// The part of speech the recall worked out, when it knows one.
+    pub pos: Option<Pos>,
+    /// Earlier tries in this recall, oldest first; empty on the first.
+    pub prior: Vec<PriorAttempt>,
 }
 
 /// What the judge made of an answer, and why, in a sentence or two.
@@ -22,6 +35,9 @@ pub struct Attempt {
 pub struct Judged {
     pub verdict: Verdict,
     pub feedback: String,
+    /// The meaning the judge read the word as in this sentence, when it said
+    /// one: the card the reader is shown is written for this sense.
+    pub sense: Option<String>,
 }
 
 pub type Judgement = Result<Judged, Failure>;
@@ -64,11 +80,19 @@ impl Judge for Practice {
             Verdict::Wrong => format!("That doesn’t fit “{word}” in this sentence."),
         };
         let judged = match self {
-            Self::Ready | Self::Bare => Some(Ok(Judged { verdict, feedback })),
+            Self::Ready | Self::Bare => Some(Ok(Judged {
+                verdict,
+                feedback,
+                sense: None,
+            })),
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
-            Self::Slow => Some(Ok(Judged { verdict, feedback })),
+            Self::Slow => Some(Ok(Judged {
+                verdict,
+                feedback,
+                sense: None,
+            })),
         };
         match self {
             Self::Slow => Box::new(super::cards::After::of(judged)),
@@ -87,6 +111,8 @@ mod tests {
             lemma: "brisk".to_owned(),
             sentence: "A brisk walk.".to_owned(),
             answer: answer.to_owned(),
+            pos: None,
+            prior: Vec::new(),
         }
     }
 

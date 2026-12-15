@@ -86,8 +86,8 @@ fn a_shaded_word_is_recalled_wrong_then_right_and_memorized() {
     h.run_steps(2);
     assert!(h.query_by_label("Not quite").is_some());
     assert!(
-        h.query_by_label_contains("a synonym starts with").is_some(),
-        "a hint"
+        h.query_by_label_contains("a synonym starts with").is_none(),
+        "no synonym is asked for"
     );
     // Inline retry keeps the minimalist input ready to type immediately.
     answer(&mut h, "right");

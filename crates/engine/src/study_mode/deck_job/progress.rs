@@ -92,6 +92,7 @@ mod tests {
             key: Key::new(lemma, None),
             form: lemma.to_owned(),
             sentence: String::new(),
+            sense: None,
         };
         let mut backs = vec![back("cached"), None, None];
         let asked = [(1, wanted("brisk")), (2, wanted("arcane"))];

@@ -1693,8 +1693,14 @@ milestone = "M8"
 status = "shipped"
 command = "study.mode"
 evidence = [
+    "crates/engine/src/study_mode/recalling.rs::a_revealed_card_is_written_for_the_sense_the_judge_named",
+    "crates/engine/src/study_mode/recalling.rs::answers_after_the_first_ask_for_no_more_cards",
+    "crates/assist/src/study_judge.rs::a_loosely_put_right_sense_is_still_correct",
+    "crates/assist/src/study_judge.rs::the_prompt_asks_for_the_sense_before_the_verdict",
+    "crates/assist/src/study_judge.rs::the_prompt_carries_the_class_and_the_tries_before",
     "crates/assist/tests/study_mode.rs::a_recall_is_judged_by_study_s_model_with_the_answer_quoted",
-    "crates/engine/src/study_mode/recalling.rs::a_miss_hints_from_the_back_and_a_correct_answer_asks",
+    "crates/engine/src/study_mode/recalling.rs::a_miss_hints_the_class_and_a_correct_answer_asks",
+    "crates/engine/src/study_mode/recalling.rs::a_retry_shows_the_judge_the_class_and_the_try_before",
     "crates/engine/src/study_mode/recalling.rs::a_failed_judge_keeps_the_answer_and_costs_no_try",
     "crates/engine/tests/study_mode.rs::a_recall_opens_only_in_reactive_mode",
     "crates/ui-egui/tests/study_recall.rs::a_shaded_word_is_recalled_wrong_then_right_and_memorized",
@@ -1704,7 +1710,7 @@ evidence = [
     "crates/ui-egui/tests/study_recall.rs::exhausting_all_three_hearts_morphs_automatically_into_the_meaning",
     "crates/ui-egui/tests/study_recall.rs::dim_reactive_click_wipes_in_reverse_with_concurrent_ring_and_smooth_close_outro",
 ]
-notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, writes the word's back for the hint and the answer, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
+notes = "The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge asks study's model to name the sense before it grades it, so a definition, a paraphrase or a translation counts as much as a synonym (crates/assist/src/study_judge.rs, service/cards.rs); the engine opens one recall per Reactive pane, hints the word's class on a miss, keeps the sense the judge named and writes the word's back for that sense once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel)"
 
 [[feature]]
 id = "study.space"
@@ -1752,6 +1758,9 @@ milestone = "M8"
 status = "shipped"
 command = "study.mode"
 evidence = [
+    "crates/assist/src/study_mode.rs::a_card_means_what_the_word_means_in_its_sentence",
+    "crates/assist/src/study_mode.rs::the_judge_s_sense_goes_with_the_word_and_wins",
+    "crates/engine/src/study_mode/backs.rs::a_sense_the_judge_named_keeps_its_own_card",
     "crates/assist/tests/study_mode.rs::a_deck_s_backs_come_in_one_request_by_number",
     "crates/assist/tests/study_mode.rs::a_dropped_deck_frees_its_model_and_no_model_says_so",
     "crates/engine/src/study_mode/run.rs::decks_ahead_follow_the_batches_still_coming",
@@ -1764,7 +1773,7 @@ evidence = [
     "crates/engine/src/study_mode/deck_job.rs::half_a_deck_is_shown_while_the_rest_is_written",
     "crates/engine/src/study_mode/run.rs::the_rest_lands_without_the_cards_the_deck_has",
 ]
-notes = "StudyCards writes a deck's backs in requests of the model's Cards per request, cut evenly by mode::chunks and asked at once (crates/assist/src/study_mode.rs, service/cards.rs, engine deck_job/writing.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language A deck opens once half its cards are written; the rest joins as it lands, and if it fails the deck offers Try again, Finish with the dictionary or Skip the rest (engine open.rs, session/study_rest.rs, ui study_mode/rest.rs)."
+notes = "StudyCards writes a deck's backs in requests of the model's Cards per request, cut evenly by mode::chunks; each back means what the word means in the sentence it was met in, never another sense of the word, and the sense the recall judge named is passed along when there is one and asked at once (crates/assist/src/study_mode.rs, service/cards.rs, engine deck_job/writing.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language A deck opens once half its cards are written; the rest joins as it lands, and if it fails the deck offers Try again, Finish with the dictionary or Skip the rest (engine open.rs, session/study_rest.rs, ui study_mode/rest.rs)."
 
 [[feature]]
 id = "settings.persist"

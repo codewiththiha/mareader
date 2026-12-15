@@ -179,12 +179,14 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
 - **AI cards:** *Cards from* picks who writes the backs: Auto (the AI when
   study has a model, else the dictionary), AI, Dictionary, or Ask, answered
   per run from the chooser's second card. The AI writes a
-  deck's backs in `StudyCards` requests (the word's common meaning, its
-  class, up to three synonyms, one example that uses the word itself, and
-  whether only this book uses it, as a name does) on study's model, else
-  Explain's, in study's language. The sentence goes along only so the AI
-  knows which word and class are meant; the meaning never retells the
-  story. Each request carries at most the model's **Cards per request**
+  deck's backs in `StudyCards` requests (the meaning the word carries in the
+  sentence it was met in, its class, up to three synonyms, one example that
+  uses the word itself, and whether only this book uses it, as a name does)
+  on study's model, else Explain's, in study's language. The sentence decides
+  the sense: a word met in its rarer sense is not carded by its common one,
+  and the meaning never retells the story. When a recall's judge has named
+  the sense, the request carries it beside the word and the card is written
+  for it. Each request carries at most the model's **Cards per request**
   (in the Study cards model menu, default 10, range 1–20). A deck is cut
   evenly into enough requests to stay within that limit (`request_chunks`):
   at 10, 13 words go as 7 and 6, and 32 as four groups of 8. All are asked at
@@ -236,10 +238,18 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   (`page`, `from`, `to`) on a word of a Reactive pane, `answer` (`text`),
   `again`, `reveal`, `memorized`, `learning`, `missed` or `close`. Opening
   it keys and bands the word from the levels and asks the card writer for
-  its back (kept like a card's), which gives the hint after a miss and the
-  meaning once revealed. Each answer goes to the `Judge`: `StudyJudge` on
-  study's model, a closed schema of verdict and feedback. A judge that fails
-  costs no try and keeps the answer. With `study.mode.ask_memorize` off, a
+  its back (kept like a card's), which gives the meaning once revealed; the
+  hint after a miss names the word's class, never a synonym. The judge's
+  sense is kept. Answering again asks for no card: the first answer asks for
+  one, and the reveal asks once for a card written for the sense, so the
+  meaning the reader is shown never teaches another sense than the one the
+  judge graded. Each answer goes
+  to the `Judge`: `StudyJudge` on study's model, a closed schema of sense,
+  verdict and feedback, with the sentence's part of speech and the tries
+  already judged. A definition, a paraphrase or a translation is correct,
+  however loosely it is put; a synonym is never required, and an answer that
+  is right but less detailed than the judge's own sense of it is still right. A judge that fails costs no try and keeps the
+  answer. With `study.mode.ask_memorize` off, a
   correct answer memorizes at once. The word is saved met by Reactive, with
   its tries and whether the first was right; a reveal saves it as missed,
   and closing a revealed recall does too.

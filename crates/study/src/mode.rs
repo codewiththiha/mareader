@@ -21,7 +21,7 @@ pub use cards::{
     Written, chunks, practice_back, request_chunks,
 };
 pub use deck::{Allowance, Card, Deck, Location, MOST_CARDS, Sighting, also_as, build};
-pub use judge::{Attempt, Judge, JudgeJob, Judged, Judgement, practice_verdict};
+pub use judge::{Attempt, Judge, JudgeJob, Judged, Judgement, PriorAttempt, practice_verdict};
 pub use keys::{Key, bases, lemma, proper};
 pub use recall::{Done, MAX_TRIES, Outcome, Phase, Recall, Standing, Verdict};
 
