@@ -106,7 +106,7 @@ impl Session {
             self.study_recall_park(open, now);
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
-        let lemma = word.key.lemma.clone();
+        let place = (page, start);
         // A closed field leaves its word its tries and its verdict.
         let form = word.form.clone();
         if let Some(mut kept) = self.study_mode.unpark(pane, page, start, &form) {
@@ -114,16 +114,14 @@ impl Session {
             self.study_mode.open_recall(kept);
             return Ok(true);
         }
-        // Every heart spent: the word waits out the hour, here or elsewhere.
-        if self.study_mode.hearts.spent_out(book, &lemma) {
+        // Every heart spent here: this place waits out the hour, and no other.
+        if self.study_mode.hearts.spent_out(book, place) {
             return Ok(false);
         }
-        let spent = self.study_mode.hearts.spent(book, &lemma);
         let mut recalling = Recalling::new(pane, word, writer, by);
         // The sense here, asked before any answer: both use it.
         recalling.ask_sense(judge.as_deref());
-        // The word's hearts are the word's, wherever it is tried in the book.
-        recalling.recall.attempts = spent;
+        // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
         self.study_mode.open_recall(recalling);
@@ -343,12 +341,13 @@ impl Session {
         // A result that lands with its field open is one the reader has read.
         recalling.seen |= recalling.shows_result();
         look_up(recalling, &mut self.dict);
-        let (spent, lemma) = (recalling.hearts_spent(), recalling.word.key.lemma.clone());
+        let spent = recalling.hearts_spent();
+        let place = (recalling.word.page, recalling.word.chars.start);
         if let Some(done) = done {
             self.save_open_recall(pane, done);
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
-        self.study_mode.hearts.spend(book, &lemma, spent, now);
+        self.study_mode.hearts.spend(book, place, spent, now);
         moved || heard || changed
     }
 
@@ -375,10 +374,10 @@ impl Session {
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
             let spent = recalling.hearts_spent();
-            let lemma = recalling.word.key.lemma.clone();
+            let place = (recalling.word.page, recalling.word.chars.start);
             moved |= stepped || heard;
             let book = self.study_mode.parked_book(at);
-            self.study_mode.hearts.spend(book, &lemma, spent, now);
+            self.study_mode.hearts.spend(book, place, spent, now);
             match done {
                 Some(done) => {
                     moved = true;

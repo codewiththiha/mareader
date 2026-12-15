@@ -91,9 +91,13 @@ adjective or adverb).
   `[CEFR]` and `[POS]` blocks, flipping above or below so the minimalist
   `growing_input` stays flush with the word). Misses retry inline without an
   extra button click, showing a hint after the first miss, and morph into the
-  meaning once all three hearts are spent. The hearts belong to the *word in
-  the book*, not to the place it is printed: every occurrence shares them, and
-  they come back an hour after the last one went.
+  meaning once all three hearts are spent. The tries belong to the *place* the
+  word is printed at: a right answer kept at one place leaves the same word at
+  another with all three hearts, and a place left without an answer records
+  nothing and wears no ring. A place given up on — three tries spent, or its
+  meaning revealed — keeps no shade there for the hour, and comes back shaded
+  once the mode is turned on again; the same word at another place is
+  untouched, opens with all three hearts and answers as any other.
 - **I don't know (`?`):** the subtle `?` satellite reveals the meaning in one
   click and saves the word as missed.
 - **A correct answer** can ask "Add to memorized?".
@@ -253,7 +257,10 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   wrote. A judge that fails costs no try and keeps the answer. With
   `study.mode.ask_memorize` off, a correct answer memorizes at once. The word
   is saved met by Reactive, with its tries and whether the first was right; a
-  reveal saves it as missed, and closing a revealed recall does too.
+  reveal saves it as missed, and closing a revealed recall does too. A recall's
+  tries are its own place's, so keeping a word at one place asks nothing of the
+  same word at another: `Hearts` (`study_mode/hearts.rs`) keeps one place, by
+  page and first character, and only what that place gave up on.
 - **Reading order.** Each file answers one question, and reading them in this
   order is reading the whole of Reactive mode:
   1. `crates/study/src/mode/recall.rs` — one word's rule: its phases, its
@@ -262,8 +269,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   2. `crates/engine/src/study_mode/recalling.rs` — one recall in the engine:
      its word, its judge, its card, and `shows_result` (the reader has the
      verdict in front of them).
-  3. `crates/engine/src/study_mode/hearts.rs` — what a word has spent:
-     `spend`, `spent`, `left`, `spent_out`, and the hour that `age` ends.
+  3. `crates/engine/src/study_mode/hearts.rs` — what a place given up on has
+     spent: `Place`, `spend`, `spent_out_places`, and the hour `age` ends.
   4. `crates/engine/src/study_mode.rs` — per pane: the run, the open recall,
      the parked ones (`Parked`, a recall whose field closed) and the hearts.
   5. `crates/engine/src/session/study_recall.rs` — the lifecycle that ties
@@ -272,7 +279,7 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   6. `crates/ui-egui/src/study_mode/recall.rs` — the popover that shows it.
   7. `crates/ui-egui/src/app/frame/pages.rs::recall_marks` and
      `crates/ui-egui/src/reading/vocab.rs` — what the page shows of it: a
-     ring per recall, and no shade under a word with no hearts left.
+     ring per recall, and no shade at a place given up on.
 - **One hour, one rule.** A recall's field closing, its verdict landing
   unseen, and its hearts are all kept for `PARKED_SECS` and swept together,
   so a word comes back within the hour exactly as it was left: same ring,

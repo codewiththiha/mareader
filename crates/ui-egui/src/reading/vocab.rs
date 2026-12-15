@@ -5,7 +5,6 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 use egui::{CursorIcon, Id, Pos2, Rect, Ui};
-use mareader_pdf::TextLayer;
 use mareader_settings::Reserved;
 
 use crate::selection::Pages;
@@ -85,14 +84,14 @@ pub struct Settled {
 
 /// What study mode keeps unshaded in a pane, and why.
 ///
-/// A word goes unshaded when this run recalled it here, or when every heart of
-/// it is spent in the book. One with a recall under way keeps its shade.
+/// A word goes unshaded when this run recalled it here, or when it was given
+/// up on here. One with a recall under way keeps its shade.
 #[derive(Debug, Default)]
 pub struct Skips {
     /// Spots this run has recalled, which have had their turn on this page.
     settled: Vec<Settled>,
-    /// Words with no hearts left, normalized, by lemma.
-    spent_out: HashSet<String>,
+    /// Spots given up on, whose word keeps no shade there for the hour.
+    spent_out: HashSet<(usize, usize)>,
     /// Spots whose recall is open or waiting without its field.
     live: Vec<Settled>,
 }
@@ -100,7 +99,11 @@ pub struct Skips {
 impl Skips {
     /// The skips of a pane: what it recalled this run, what it spent out, and
     /// what still has a recall under way.
-    pub fn new(settled: Vec<Settled>, spent_out: HashSet<String>, live: Vec<Settled>) -> Self {
+    pub fn new(
+        settled: Vec<Settled>,
+        spent_out: HashSet<(usize, usize)>,
+        live: Vec<Settled>,
+    ) -> Self {
         Self {
             settled,
             spent_out,
@@ -110,24 +113,17 @@ impl Skips {
 
     /// Whether the word at `chars` of `page`, as `layer` prints it, is shaded
     /// no more.
-    pub fn hides(&self, layer: &TextLayer, page: usize, chars: &Range<usize>) -> bool {
+    pub fn hides(&self, page: usize, chars: &Range<usize>) -> bool {
         let at = |w: &Settled| w.page == page && w.start == chars.start;
         if self.live.iter().any(at) {
             return false;
         }
-        self.settled.iter().any(at) || self.spent_out_at(layer, chars)
+        self.settled.iter().any(at) || self.spent_out_at(page, chars)
     }
 
-    /// Whether every heart of this word is spent in the book it is read in.
-    fn spent_out_at(&self, layer: &TextLayer, chars: &Range<usize>) -> bool {
-        if self.spent_out.is_empty() {
-            return false;
-        }
-        let Some(text) = layer.text.chars().get(chars.clone()) else {
-            return false;
-        };
-        let word: String = text.iter().map(|c| c.ch).collect();
-        self.spent_out.contains(&mareader_cefr::normalize(&word))
+    /// Whether this place was given up on: no shade, till the hour is up.
+    fn spent_out_at(&self, page: usize, chars: &Range<usize>) -> bool {
+        self.spent_out.contains(&(page, chars.start))
     }
 }
 
@@ -181,7 +177,7 @@ pub fn place(
         };
         let words = vocab.page(pages.doc, sheet.page, &layer, look.level);
         for (chars, boxes, band) in &words.words {
-            if skips.hides(&layer, sheet.page, chars) {
+            if skips.hides(sheet.page, chars) {
                 continue;
             }
             let start = out.rects.len();
@@ -283,53 +279,37 @@ pub fn dwell(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
-    use mareader_pdf::{Bounds, PageText, TextLayer};
-
     use super::*;
 
-    fn layer(words: &str) -> TextLayer {
-        let box_ = Bounds {
-            x0: 0.0,
-            y0: 0.0,
-            x1: 10.0,
-            y1: 20.0,
-        };
-        let chars = words.chars().map(|ch| (ch, box_));
-        let text = PageText::from_lines([(false, chars.collect())]);
-        TextLayer {
-            text,
-            ..TextLayer::default()
-        }
-    }
-
     #[test]
-    fn a_word_with_every_heart_spent_is_not_shaded() {
-        let page = layer("a quick fox");
-        let spent_out: HashSet<String> = ["quick".to_owned()].into();
+    fn a_place_given_up_on_keeps_no_shade_there() {
+        let spent_out: HashSet<(usize, usize)> = [(0, 2)].into();
         let skips = Skips::new(Vec::new(), spent_out, Vec::new());
-        assert!(skips.hides(&page, 0, &(2..7)), "quick is out");
-        assert!(!skips.hides(&page, 0, &(8..11)), "the fox still shades");
+        assert!(skips.hides(0, &(2..7)), "the place given up on is out");
+        assert!(!skips.hides(0, &(8..11)), "the fox still shades");
+        assert!(
+            !skips.hides(1, &(2..7)),
+            "the same word elsewhere shades on"
+        );
         let none = Skips::default();
-        assert!(!none.hides(&page, 0, &(2..7)), "nothing spent, no skips");
+        assert!(!none.hides(0, &(2..7)), "nothing given up, no skips");
     }
 
     #[test]
     fn a_word_with_a_recall_under_way_keeps_its_shade() {
-        let page = layer("a quick fox");
-        let spent_out: HashSet<String> = ["quick".to_owned()].into();
+        let spent_out: HashSet<(usize, usize)> = [(0, 2)].into();
         let live = vec![Settled { page: 0, start: 2 }];
         let skips = Skips::new(Vec::new(), spent_out, live);
-        assert!(!skips.hides(&page, 0, &(2..7)), "its ring needs a word");
-        assert!(!skips.hides(&page, 0, &(8..11)), "the fox is not skipped");
+        assert!(!skips.hides(0, &(2..7)), "its ring needs a word");
+        assert!(!skips.hides(0, &(8..11)), "the fox is not skipped");
     }
 
     #[test]
     fn a_word_recalled_here_is_shaded_no_more_on_that_page_only() {
-        let page = layer("a quick fox");
         let settled = vec![Settled { page: 0, start: 2 }];
         let skips = Skips::new(settled, HashSet::default(), Vec::new());
-        assert!(skips.hides(&page, 0, &(2..7)), "its turn is over here");
-        assert!(!skips.hides(&page, 1, &(2..7)), "but not on page 1");
-        assert!(!skips.hides(&page, 0, &(8..11)), "nor for the fox");
+        assert!(skips.hides(0, &(2..7)), "its turn is over here");
+        assert!(!skips.hides(1, &(2..7)), "but not on page 1");
+        assert!(!skips.hides(0, &(8..11)), "nor for the fox");
     }
 }

@@ -100,13 +100,9 @@ fn settled(session: &Session, pane: PaneId) -> Vec<Settled> {
         .collect()
 }
 
-/// The words of `pane`'s book with every heart spent: never shaded.
-pub fn spent_out(session: &Session, pane: PaneId) -> HashSet<String> {
-    session
-        .study_spent_out(pane)
-        .iter()
-        .map(|lemma| mareader_cefr::normalize(lemma))
-        .collect()
+/// The places of `pane`'s book given up on: never shaded there.
+pub fn spent_out(session: &Session, pane: PaneId) -> HashSet<(usize, usize)> {
+    session.study_spent_out(pane).into_iter().collect()
 }
 
 /// One pane's place in its deck: the card shown, and whether it is turned.

@@ -12,7 +12,7 @@ use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::Recalling;
 use mareader_study::mode::{Mode, Outcome, Phase, Verdict};
 use mareader_ui_egui::MareaderApp;
-use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, MEMORIZED, UNSURE};
+use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, KEEP, MEMORIZED, UNSURE};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
 
@@ -931,12 +931,15 @@ fn a_revealed_word_keeps_its_red_ring_until_got_it() {
     assert!(recall(&h, pane).is_none(), "the word stays settled");
 }
 
-/// "I don't know" spends every heart on the word, and the mode going off and
-/// back on gives none of them back: the word waits out the hour.
+/// "I don't know" spends the hearts of the place it is given up at: that spot
+/// keeps no shade for the hour, and the same word elsewhere opens whole and
+/// answers as any other.
 #[test]
-fn giving_up_keeps_the_words_hearts_for_the_hour() {
+fn giving_up_on_a_word_leaves_the_same_word_elsewhere_answerable() {
     let (mut h, pane, _shelves) = recalling("ready");
     click(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
     h.get_by_label(UNSURE).click();
     h.run_steps(3);
     assert_eq!(phase(&h, pane), Some(Phase::Revealed));
@@ -947,8 +950,8 @@ fn giving_up_keeps_the_words_hearts_for_the_hour() {
     );
     let spent_out = |h: &H| mareader_ui_egui::study_mode::spent_out(h.state().session(), pane);
     assert!(
-        spent_out(&h).contains("quick"),
-        "a word with no hearts keeps no shade"
+        spent_out(&h).contains(&(page, start)),
+        "the place given up on keeps no shade"
     );
     h.state_mut().set_option("study_mode", "off").unwrap();
     h.run_steps(4);
@@ -958,15 +961,28 @@ fn giving_up_keeps_the_words_hearts_for_the_hour() {
     );
     h.state_mut().set_option("study_mode", "reactive").unwrap();
     h.run_steps(4);
-    assert!(spent_out(&h).contains("quick"), "and it comes back spent");
+    assert!(
+        spent_out(&h).contains(&(page, start)),
+        "and it comes back spent"
+    );
+
+    // The sample's pages repeat the line, so page 1 has the same word.
     h.state_mut()
         .queue(Sent::Engine(Command::GoTo { pane, page: 1 }));
     h.run_steps(6);
     click_on(&mut h, 1, "quick");
     h.run_steps(3);
+    let again = recall(&h, pane).expect("the same word elsewhere still opens");
+    assert_ne!(
+        (again.word.page, again.word.chars.start),
+        (page, start),
+        "a different place"
+    );
+    assert_eq!(again.recall.attempts, 0, "with every heart of its own");
+    answer(&mut h, "right");
     assert!(
-        recall(&h, pane).is_none(),
-        "no heart comes back for the hour"
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)),
+        "and it can be answered"
     );
 }
 
@@ -1040,26 +1056,40 @@ fn a_parked_check_is_still_listed_in_the_ai_stack() {
     );
 }
 
-/// Hearts belong to the word, not to the place: the same word on another page
-/// comes back with the hearts it already spent.
+/// A word is its place's business: a right answer kept at one place is over
+/// there and nowhere else. The same word at another place opens whole, and a
+/// place left without an answer records nothing and wears no ring.
 #[test]
-fn the_same_word_on_another_page_has_the_same_hearts() {
+fn keeping_a_word_at_one_place_leaves_the_same_word_elsewhere_alone() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
     let (mut h, pane, _shelves) = recalling("ready");
     click(&mut h, "quick");
-    answer(&mut h, "slow");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "right");
     assert!(
-        wait(&mut h, |h| phase(h, pane) == Some(Phase::Result)),
-        "judged"
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Ask)),
+        "correct"
     );
-    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
     assert!(
-        wait(&mut h, |h| recall(h, pane).is_none()),
-        "the field goes"
+        h.query_by_label(KEEP).is_some(),
+        "the ask offers Keep practising"
     );
+    // What that button sends: the recall ends, nothing waits.
+    let keep = mareader_engine::study_mode::Action::Recall {
+        pane,
+        ask: mareader_engine::study_mode::Ask::Finish(Outcome::Learning),
+    };
+    h.state_mut().queue(Sent::Engine(Command::StudyMode(keep)));
+    h.run_steps(3);
+    assert!(recall(&h, pane).is_none(), "the recall ends at its place");
+    assert_eq!(recalled(&h, pane), [Outcome::Learning], "kept as learning");
     assert_eq!(
         h.state().session().study_mode().parked_len(),
-        1,
-        "one heart spent, parked"
+        0,
+        "nothing waits in the background"
     );
 
     // The sample's pages repeat the line, so page 1 has the same word.
@@ -1069,6 +1099,30 @@ fn the_same_word_on_another_page_has_the_same_hearts() {
     click_on(&mut h, 1, "quick");
     h.run_steps(3);
     let again = recall(&h, pane).expect("it opens on the other page");
-    assert_ne!(again.word.page, 0, "a different place");
-    assert_eq!(again.recall.attempts, 1, "the same word, the same hearts");
+    let other = (again.word.page, again.word.chars.start);
+    assert_ne!(other, (page, start), "a different place");
+    assert_eq!(again.recall.attempts, 0, "all three hearts of its own");
+    assert_eq!(again.recall.verdict, None, "and nothing judged here");
+
+    // Left without an answer: that place learns nothing, wears nothing.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        0,
+        "no recall waits for the word at that place"
+    );
+    assert_eq!(
+        recalled(&h, pane),
+        [Outcome::Learning],
+        "and nothing more is recorded"
+    );
+    h.run_steps(2);
+    let ring = painted_recalls(&h.ctx, pane)
+        .into_iter()
+        .find(|(mark, _)| (mark.page, mark.start) == other);
+    assert!(ring.is_none(), "the untouched place wears no ring");
 }

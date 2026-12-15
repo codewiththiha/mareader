@@ -27,6 +27,7 @@ use mareader_workspace::PaneId;
 pub use backs::{Backs, Shown, Writer};
 pub use deck_job::{Built, DeckJob, Doing, Tags};
 pub(crate) use hearts::Hearts;
+pub use hearts::Place;
 pub use known::Known;
 pub use open::Rest;
 pub use recalling::{Ask, Pending, Recalling, Word};
@@ -158,7 +159,7 @@ pub struct State {
     recalling: Option<Recalling>,
     /// Recalls whose field closed, oldest first; kept for [`PARKED_SECS`].
     parked: Vec<Parked>,
-    /// What each word has spent of its hearts, in the book it was read in.
+    /// What each place has spent of its hearts, in the book it is read in.
     pub(crate) hearts: Hearts,
 }
 

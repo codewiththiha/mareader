@@ -24,14 +24,14 @@ impl Session {
         &self.study_mode
     }
 
-    /// The words of `pane`'s book with every heart spent: shut and unshaded.
+    /// The places of `pane`'s book given up on: shut and unshaded there.
     ///
     /// None with the mode off: shade and hearts belong to the mode, like rings.
-    pub fn study_spent_out(&self, pane: PaneId) -> Vec<String> {
+    pub fn study_spent_out(&self, pane: PaneId) -> Vec<crate::study_mode::Place> {
         let Some(run) = self.study_mode.run(pane) else {
             return Vec::new();
         };
-        self.study_mode.hearts.spent_out_words(run.book)
+        self.study_mode.hearts.spent_out_places(run.book)
     }
 
     /// The first page `pane` may not pass while study mode holds it.
