@@ -109,8 +109,8 @@ impl MareaderApp {
                     out.push(Sent::Engine(Command::GoTo { pane, page }));
                 }
             }
+            // The field opens on the verdict; its line goes once it does.
             (Button::View, Key::Judge { pane, page, at }) => {
-                self.ui.activity.view(key, now);
                 self.recall_view(pane, page, at, out);
             }
             (Button::View, Key::Organize { .. }) => {
@@ -135,9 +135,10 @@ impl MareaderApp {
                 self.session.study_cancel(ask);
             }
             // A corner stop keeps the keyboard: the press was the ring's.
-            (Button::Cancel, Key::Warm { pane, .. }) => {
+            (Button::Cancel, Key::Warm { pane, page, at }) => {
+                self.ui.activity.stop(key);
                 self.ui.study_mode.recall.refocus();
-                self.recall_ask(pane, RecallAsk::StopCard, out);
+                self.recall_ask(pane, RecallAsk::StopCard { page, at }, out);
             }
             (Button::View, Key::Skill { ask, .. }) => {
                 self.ui.activity.view(key, now);
@@ -155,7 +156,7 @@ impl MareaderApp {
                 }
             }
             (Button::Continue, _) => {}
-            // A helper has nothing to open: it only ever offers *Cancel*.
+            // A helper's line offers no *View*; the arm keeps the match total.
             (Button::View, Key::Warm { .. }) => {}
             (Button::Dismiss, _) => self.ui.activity.dismiss(key, now),
         }

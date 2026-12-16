@@ -1715,6 +1715,14 @@ fn a_card_cancelled_from_the_corner_is_asked_again_at_the_answer() {
         !recall(&h, pane).is_some_and(Recalling::writing_back),
         "it stops"
     );
+    // The line and the toast say it, the card's word in both.
+    let stopped = "Stopped writing the card for";
+    assert!(h.query_all_by_label_contains(stopped).count() > 0);
+    h.run_steps(40);
+    assert!(
+        h.query_by_label_contains("Card written").is_none(),
+        "a stopped card is never said to be written"
+    );
     // A miss keeps the recall open: a hit would end it on the verdict.
     answer_again(&mut h, "slow");
     h.run_steps(4);

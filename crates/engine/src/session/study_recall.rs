@@ -42,7 +42,9 @@ impl Session {
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
             Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
             Ask::Cancel => return Ok(self.study_recall_cancel(pane)),
-            Ask::StopCard => return Ok(self.study_recall_stop_card(pane)),
+            Ask::StopCard { page, at } => {
+                return Ok(self.study_recall_stop_card(pane, page, at));
+            }
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -74,7 +76,7 @@ impl Session {
             | Ask::Finish(_)
             | Ask::Close { .. }
             | Ask::Cancel
-            | Ask::StopCard => false,
+            | Ask::StopCard { .. } => false,
         };
         Ok(moved)
     }
@@ -158,16 +160,15 @@ impl Session {
         Ok(true)
     }
 
-    /// Stops the card the app is writing behind the field, at *Cancel* on
-    /// its line; the word is owed it again at the next answer.
-    fn study_recall_stop_card(&mut self, pane: PaneId) -> bool {
-        // A card written for a field that has gone is the reader's to stop.
-        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+    /// Stops the card written for the word at `page`/`at`; the word is owed it
+    /// again at the next answer. The line names the work, so only that stops.
+    fn study_recall_stop_card(&mut self, pane: PaneId, page: usize, at: usize) -> bool {
+        if let Some(recalling) = self.study_mode.recalling_at(pane, page, at) {
             return recalling.stop_card();
         }
         self.study_mode
-            .writes_mut(pane)
-            .map(|recalling| recalling.stop_card())
+            .write_at(pane, page, at)
+            .map(Recalling::stop_card)
             .unwrap_or(false)
     }
 

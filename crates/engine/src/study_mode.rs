@@ -247,11 +247,31 @@ impl State {
         page: usize,
         start: usize,
     ) -> Option<Recalling> {
-        let at = self.parked.iter().position(|parked| {
-            let word = &parked.recalling.word;
-            parked.recalling.pane == pane && word.page == page && word.chars.start == start
-        })?;
+        let at = self
+            .parked
+            .iter()
+            .position(|parked| at_word(&parked.recalling, pane, page, start))?;
         Some(self.parked.remove(at).recalling)
+    }
+
+    /// The open or parked recall on the word at `page`/`start`, to stop a card.
+    pub(crate) fn recalling_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        at: usize,
+    ) -> Option<&mut Recalling> {
+        if self
+            .recalling
+            .as_ref()
+            .is_some_and(|recalling| at_word(recalling, pane, page, at))
+        {
+            return self.recalling.as_mut();
+        }
+        self.parked
+            .iter_mut()
+            .find(|parked| at_word(&parked.recalling, pane, page, at))
+            .map(|parked| &mut parked.recalling)
     }
 
     /// How many recalls wait without a field.
@@ -369,11 +389,16 @@ impl State {
         self.writes.iter()
     }
 
-    /// The card being written for a field that has gone, to stop it.
-    pub(crate) fn writes_mut(&mut self, pane: PaneId) -> Option<&mut Recalling> {
+    /// The card written for the word at `page`/`at`, if one is being written.
+    pub(crate) fn write_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        at: usize,
+    ) -> Option<&mut Recalling> {
         self.writes
             .iter_mut()
-            .find(|recalling| recalling.pane == pane)
+            .find(|recalling| at_word(recalling, pane, page, at))
     }
 
     /// The `at`th such card, to step what it is writing.
@@ -429,6 +454,12 @@ impl State {
             }
         }
     }
+}
+
+/// Whether `recalling` is the word at `page`/`start` of `pane`.
+fn at_word(recalling: &Recalling, pane: PaneId, page: usize, start: usize) -> bool {
+    let word = &recalling.word;
+    recalling.pane == pane && word.page == page && word.chars.start == start
 }
 
 #[cfg(test)]

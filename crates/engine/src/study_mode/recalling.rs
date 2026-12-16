@@ -33,8 +33,14 @@ pub enum Ask {
     Cancel,
     /// Opens the field again on a word whose verdict landed unread.
     Resume { page: usize, start: usize },
-    /// Stops the card written behind the field; owed again at the next answer.
-    StopCard,
+    /// Stops the card written behind the field for the word at `page`/`at`;
+    /// the word is owed it again at the next answer.
+    StopCard {
+        /// The page the word is on.
+        page: usize,
+        /// Where the word starts on that page.
+        at: usize,
+    },
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
     /// Closes it; `secs` is how long it may fade out before it goes.
@@ -236,9 +242,14 @@ impl Recalling {
                 None => String::new(),
             };
             moved = true;
-            let back = answer
-                .ok()
-                .and_then(|backs| backs.into_iter().next().flatten());
+            let back = match answer {
+                Ok(backs) => backs.into_iter().next().flatten(),
+                // A write that failed is asked again at the next answer.
+                Err(_) => {
+                    self.asked = false;
+                    None
+                }
+            };
             if let (Some(back), Some(writer)) = (&back, writer) {
                 writer.backs.put(&id, &self.word.wanted(), back.clone());
             }

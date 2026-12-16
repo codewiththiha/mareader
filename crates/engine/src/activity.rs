@@ -53,7 +53,17 @@ impl Kind {
     /// Whether it works behind the field, with no visual of its own to open:
     /// the word's card. Listed only when the reader asks.
     pub fn helper(self) -> bool {
-        matches!(self, Self::Warm)
+        match self {
+            Self::Cards
+            | Self::Organize
+            | Self::Explain
+            | Self::Skill
+            | Self::Page
+            | Self::Pages
+            | Self::Follow
+            | Self::Judge => false,
+            Self::Warm => true,
+        }
     }
 }
 
@@ -232,11 +242,13 @@ pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
     let jobs = |(pane, run)| {
         let live = state.recalls(pane);
         let judging: Vec<Activity> = live.iter().copied().filter_map(judge).collect();
-        let helping = live
-            .iter()
-            .flat_map(|recalling| behind(recalling))
-            .filter(|_| helpers)
-            .collect::<Vec<_>>();
+        let helping = match helpers {
+            true => live
+                .iter()
+                .filter_map(|recalling| behind(recalling))
+                .collect(),
+            false => Vec::new(),
+        };
         of_run(pane, run)
             .into_iter()
             .chain(judging)
@@ -246,39 +258,32 @@ pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
     let mut all: Vec<Activity> = state.runs().flat_map(jobs).collect();
     // A field left unanswered keeps its card going, listed like any other.
     if helpers {
-        all.extend(state.writes().flat_map(behind));
+        all.extend(state.writes().filter_map(behind));
     }
     all
 }
 
 /// The work `recalling`'s word has behind its field: its card being written.
 /// It shows nothing of its own.
-fn behind(recalling: &Recalling) -> Vec<Activity> {
+fn behind(recalling: &Recalling) -> Option<Activity> {
     let word = &recalling.word;
     let range = format!("“{}”", word.form);
-    let (page, at) = (word.page, word.chars.start);
-    let mut all = Vec::new();
-    let job = |key: Key, task: TaskId, said: String| Activity {
-        key,
-        task,
-        said,
-        range: range.clone(),
-        page,
+    // One card, no visual of its own: a line while it is written, and no job.
+    recalling.writing_back().then(|| Activity {
+        key: Key::Warm {
+            pane: recalling.pane,
+            page: word.page,
+            at: word.chars.start,
+        },
+        task: TaskId::StudyCards,
+        said: format!("Writing the card · {range}"),
+        page: word.page,
+        range,
         keeps: false,
         told: false,
         asks: false,
         stage: Stage::Running(None),
-    };
-    if recalling.writing_back() {
-        let key = Key::Warm {
-            pane: recalling.pane,
-            page,
-            at,
-        };
-        let task = TaskId::StudyCards;
-        all.push(job(key, task, format!("Writing the card · {range}")));
-    }
-    all
+    })
 }
 
 /// The judge checking `recalling`'s answer, while it does.
@@ -440,10 +445,12 @@ fn skill_ending(skills: &skills::State, ask: AskId) -> Ending {
 /// field closed with the verdict read. Saying it stopped would be a lie.
 fn judge_ending(study: &State, (pane, page, at): (PaneId, usize, usize)) -> Ending {
     let same = |r: &&Recalling| r.word.page == page && r.word.chars.start == at;
+    let open = study.recalling(pane).is_some_and(|r| same(&r));
     // A parked recall keeps its verdict too: a closed field may be reopened.
     match study.recalls(pane).into_iter().find(same) {
         Some(r) if r.failure.is_some() => Ending::Failed,
-        Some(r) if r.checked() => Ending::Landed,
+        // Read where it was written: the field has it, so no line to keep.
+        Some(r) if r.checked() && !open => Ending::Landed,
         Some(_) => Ending::Quiet,
         None if study.on(pane) => Ending::Quiet,
         None => Ending::Stopped,

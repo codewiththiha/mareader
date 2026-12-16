@@ -7,6 +7,8 @@ pub mod ring;
 pub mod seen;
 pub mod stack;
 
+use std::collections::BTreeSet;
+
 use egui::Context;
 use mareader_engine::activity::place::{self, Spot};
 use mareader_engine::activity::{Activity, End, Ending, Key, Ledger, News};
@@ -18,6 +20,8 @@ use stack::Line;
 #[derive(Default)]
 pub struct ActivityUi {
     ledger: Ledger,
+    /// Jobs the reader stopped from the corner, until their line goes.
+    stopped: BTreeSet<Key>,
 }
 
 impl ActivityUi {
@@ -33,7 +37,14 @@ impl ActivityUi {
     ) -> Vec<News> {
         let now = ctx.input(|i| i.time);
         let shown = |key| seen::shown(ctx, key);
-        let news = self.ledger.update(jobs, (ending, &shown), now);
+        let asked: BTreeSet<Key> = jobs.iter().map(|job| job.key).collect();
+        let stopped = &self.stopped;
+        // A job the reader stopped from the corner ends so, not as it would.
+        let ending = |key: Key| match stopped.contains(&key) {
+            true => Ending::Stopped,
+            false => ending(key),
+        };
+        let news = self.ledger.update(jobs, (&ending, &shown), now);
         let seen: Vec<Key> = self
             .ledger
             .rows(now)
@@ -44,7 +55,20 @@ impl ActivityUi {
         for key in seen {
             self.ledger.seen(key, now);
         }
+        let showing: BTreeSet<Key> = self
+            .ledger
+            .rows(now)
+            .iter()
+            .map(|row| row.activity.key)
+            .collect();
+        self.stopped
+            .retain(|key| asked.contains(key) || showing.contains(key));
         news
+    }
+
+    /// The reader stopped `key` from the corner: its line ends saying so.
+    pub fn stop(&mut self, key: Key) {
+        self.stopped.insert(key);
     }
 
     /// The stacks and their lines, oldest first, over `panes`: every job the

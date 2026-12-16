@@ -22,12 +22,17 @@ const KEPT: usize = 3;
 /// or culled for the count. A line never blinks away.
 pub const OUTRO: f64 = 0.4;
 
-/// How a job in the stack stands: going on, or ended.
+/// How a job in the stack stands: going on, or one of the ways it ends.
+///
+/// `Stopped` is the reader's own doing and says so; `Gone` ended with nothing
+/// of its own to say, and fades as it stood.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum End {
     Going,
     Done,
     Failed,
+    Stopped,
+    Gone,
 }
 
 /// One line of the stack, and since when it stood so.
@@ -44,7 +49,7 @@ impl Row {
     /// How long it stays once ended, or `None` while it goes on.
     pub fn life(&self) -> Option<f64> {
         match self.end {
-            End::Going => None,
+            End::Going | End::Stopped | End::Gone => None,
             _ if self.background() => Some(BACKGROUND),
             _ => Some(LANDED),
         }
@@ -105,9 +110,9 @@ impl Ledger {
             let was = self.live.remove(&activity.key);
             let failed = activity.stage == Stage::Failed;
             let end = if failed { End::Failed } else { End::Going };
-            let since = match &was {
-                Some(row) if row.end == end => row.since,
-                _ => now,
+            let (since, leaving) = match &was {
+                Some(row) if row.end == end => (row.since, row.leaving),
+                _ => (now, None),
             };
             let new = was.as_ref().is_none_or(|row| row.end != End::Failed);
             if failed && new && !activity.told {
@@ -120,7 +125,7 @@ impl Ledger {
                     activity,
                     end,
                     since,
-                    leaving: None,
+                    leaving,
                 },
             );
         }
@@ -140,37 +145,32 @@ impl Ledger {
         (ending, seen): (Ending, bool),
         (now, news): (f64, &mut Vec<News>),
     ) {
-        let end = match ending {
+        let (end, leaving) = match ending {
             // A background line says what became of the work, and goes.
-            Ending::Quiet if row.background() => End::Done,
-            // Gone without a word of its own: it still fades out.
-            Ending::Quiet => return self.leave(row, now),
+            Ending::Quiet if row.background() => (End::Done, None),
+            // Gone without a word of its own: it fades as it stood.
+            Ending::Quiet => (End::Gone, Some(now)),
             Ending::Stopped => {
                 news.push(News::Stopped(row.activity.clone()));
-                return self.leave(row, now);
+                (End::Stopped, Some(now))
             }
             // Read where it was written: no line to keep, but no blink either.
-            Ending::Landed if row.activity.keeps && seen => return self.leave(row, now),
-            Ending::Landed => End::Done,
+            Ending::Landed if row.activity.keeps && seen => (End::Gone, Some(now)),
+            Ending::Landed => (End::Done, None),
             Ending::Failed => {
                 row.activity.said = row.activity.failed_said();
                 if !row.activity.told {
                     news.push(News::Failed(row.activity.clone()));
                 }
-                End::Failed
+                (End::Failed, None)
             }
         };
         self.ended.push(Row {
             end,
             since: now,
+            leaving,
             ..row
         });
-    }
-
-    /// Lets `row` go: it fades for `OUTRO` and then goes.
-    fn leave(&mut self, mut row: Row, now: f64) {
-        row.leaving.get_or_insert(now);
-        self.ended.push(row);
     }
 
     /// The stack's lines at `now`, oldest first: what goes on, then what
@@ -209,6 +209,9 @@ impl Ledger {
     }
 
     /// Dismisses an ended line; a failure still owned stays out of sight.
+    ///
+    /// The mark is `leaving`, which `update` keeps for as long as the job
+    /// still ends the same way: a failure the owner holds stays hidden.
     pub fn dismiss(&mut self, key: Key, now: f64) {
         self.seen(key, now);
         if let Some(row) = self.live.get_mut(&key).filter(|r| r.end == End::Failed) {
@@ -390,7 +393,7 @@ mod tests {
         let mut ledger = Ledger::default();
         ledger.update(vec![job(4, Stage::Queued, true)], (YES, SEEN), 0.0);
         ledger.update(Vec::new(), (YES, SEEN), 1.0);
-        assert_eq!(ends(&ledger, 1.0), [End::Going], "no line, but no blink");
+        assert_eq!(ends(&ledger, 1.0), [End::Gone], "no line, but no blink");
         assert!(ledger.rows(1.5).is_empty());
     }
 
@@ -403,7 +406,7 @@ mod tests {
             ledger.update(Vec::new(), (QUIET, NO), 1.0).is_empty(),
             "no line of its own, and no toast"
         );
-        assert_eq!(ends(&ledger, 1.1), [End::Going], "its ring fades out");
+        assert_eq!(ends(&ledger, 1.1), [End::Gone], "its ring fades out");
         assert!(ledger.rows(1.5).is_empty(), "then goes");
     }
 
@@ -459,8 +462,36 @@ mod tests {
         ledger.update(vec![job(4, Stage::Queued, true)], (YES, NO), 0.0);
         let news = ledger.update(Vec::new(), (STOPPED, NO), 1.0);
         assert_eq!(news, [News::Stopped(job(4, Stage::Queued, true))]);
-        assert_eq!(ends(&ledger, 1.1), [End::Going], "on its way out");
+        assert_eq!(ends(&ledger, 1.1), [End::Stopped], "on its way out");
+        assert_eq!(
+            ledger.rows(1.1)[0].life(),
+            None,
+            "a stop has no ten seconds: it fades and goes"
+        );
         assert!(ledger.rows(1.5).is_empty());
+    }
+
+    /// A failure the owner still holds stays out of sight once dismissed.
+    #[test]
+    fn a_dismissed_failure_stays_hidden_while_it_still_fails() {
+        let mut ledger = Ledger::default();
+        let failed = vec![job(7, Stage::Failed, false)];
+        ledger.update(failed.clone(), (YES, NO), 0.0);
+        assert_eq!(ends(&ledger, 0.1), [End::Failed], "red while it stands");
+        ledger.dismiss(failed[0].key, 0.2);
+        assert!(
+            ledger.update(failed.clone(), (YES, NO), 0.3).is_empty(),
+            "nothing said twice"
+        );
+        assert!(ledger.rows(0.7).is_empty(), "it fades and is gone");
+        assert!(
+            ledger.update(failed, (YES, NO), 4.0).is_empty(),
+            "the owner still holds it"
+        );
+        assert!(
+            ledger.rows(4.0).is_empty(),
+            "and it stays out of sight, not back on the stack"
+        );
     }
 
     #[test]

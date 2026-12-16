@@ -84,6 +84,10 @@ impl Line {
             End::Failed => (a.said.clone(), Look::Failed, &[Button::Dismiss]),
             End::Done if a.keeps => (a.done_said(), Look::Done, &[Button::View, Button::Dismiss]),
             End::Done => (a.done_said(), Look::Done, &[]),
+            // The reader stopped it: it says so, with nothing left to press.
+            End::Stopped => (a.stopped_said(), Look::Queued, &[]),
+            // It ended with nothing of its own to say: it fades as it stood.
+            End::Gone => (a.said.clone(), going(a.stage), &[]),
         };
         // A line on its way out has nothing left to press.
         let buttons = match row.going() {
