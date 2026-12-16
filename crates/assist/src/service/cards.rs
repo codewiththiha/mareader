@@ -192,6 +192,8 @@ mod language_tests {
         ai.presets.clear();
         let apple = ai.add_preset(Provider::Apple, "");
         ai.tasks.choose(TaskId::StudyCards, Some(apple));
+        // The judge follows Explain, whose model only a Mac starts with.
+        ai.tasks.choose(TaskId::StudyJudge, Some(apple));
         ai.tasks.study.language = Some("my".into());
         let backend = Arc::new(Apple {
             seen: Mutex::new(Vec::new()),
