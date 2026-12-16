@@ -8,7 +8,7 @@ mod pages;
 
 pub mod place;
 
-pub use ledger::{End, LINGER, Ledger, News, Row};
+pub use ledger::{End, LINGER, Ledger, News, OUTRO, Row};
 pub use pages::{key_of, of_pages};
 
 use mareader_settings::TaskId;

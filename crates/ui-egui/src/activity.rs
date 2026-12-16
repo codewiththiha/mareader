@@ -44,7 +44,7 @@ impl ActivityUi {
             .map(|row| row.activity.key)
             .collect();
         for key in seen {
-            self.ledger.seen(key);
+            self.ledger.seen(key, now);
         }
         news
     }
@@ -60,9 +60,10 @@ impl ActivityUi {
     ) -> Vec<(Spot, Vec<Line>)> {
         let now = ctx.input(|i| i.time);
         let rows = self.ledger.rows(now);
+        // A line on its way out fades where it stands: the filter picks shows.
         let kept = rows
             .iter()
-            .filter(|row| !out_of_view_only || !seen::shown(ctx, row.activity.key));
+            .filter(|row| row.going() || !out_of_view_only || !seen::shown(ctx, row.activity.key));
         let items: Vec<_> = kept
             .map(|r| (r.activity.key, r.activity.key.scope()))
             .collect();
@@ -90,6 +91,11 @@ impl ActivityUi {
         self.ledger.rows(now).iter().any(|row| row.lingers())
     }
 
+    /// Whether a line is fading out this frame: its frames come at full rate.
+    pub fn fading(&self, now: f64) -> bool {
+        self.ledger.fading(now)
+    }
+
     /// The page View goes to for `key`, and drops its waiting line.
     pub fn view(&mut self, key: Key, now: f64) -> Option<usize> {
         let page = self
@@ -98,7 +104,7 @@ impl ActivityUi {
             .iter()
             .find(|r| r.activity.key == key)
             .map(|r| r.activity.page);
-        self.ledger.seen(key);
+        self.ledger.seen(key, now);
         page
     }
 

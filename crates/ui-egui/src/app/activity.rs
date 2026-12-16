@@ -46,7 +46,10 @@ impl MareaderApp {
             };
             self.show_stack(ctx, at, &lines, out);
         }
-        if self.ui.activity.lingering(now) {
+        // A fading line wants every frame; a waiting one, a tick now and then.
+        if self.ui.activity.fading(now) {
+            ctx.request_repaint();
+        } else if self.ui.activity.lingering(now) {
             ctx.request_repaint_after_secs(0.1);
         }
     }
@@ -131,8 +134,7 @@ impl MareaderApp {
             (Button::Cancel, Key::Explain { ask, .. }) => {
                 self.session.study_cancel(ask);
             }
-            // Stopped from the corner, the field keeps the keyboard: the
-            // reader pressed the ring, not away from their word.
+            // A corner stop keeps the keyboard: the press was the ring's.
             (Button::Cancel, Key::Warm { pane, .. }) => {
                 self.ui.study_mode.recall.refocus();
                 self.recall_ask(pane, RecallAsk::StopCard, out);

@@ -218,8 +218,7 @@ fn clicked_outside(ctx: &Context, surface: Option<Rect>, word: Rect) -> bool {
     let Some(p) = press else {
         return false;
     };
-    // A press on the corner's stack is the corner's: it stops a job, and
-    // closing the field on it would take the word away with the click.
+    // A press on the corner's stack is the corner's: it stops the job alone.
     !surface.expand(4.0).contains(p)
         && !word.expand(4.0).contains(p)
         && !crate::activity::stack::over(ctx, p)

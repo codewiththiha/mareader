@@ -33,9 +33,11 @@ const KEEP: f32 = 2.0;
 const GAP: f32 = 6.0;
 /// How far round the stack's column the page bar's edge waits for a rest.
 const COLUMN: f32 = 12.0;
-/// Seconds to fan out and to fold; a lingering line's last, fading.
+/// Seconds to fan out and to fold.
 const OPEN: f32 = 0.2;
-const FADE: f64 = 0.4;
+/// Seconds a line takes to fade: the ledger's own outro, so every way out of
+/// the stack — a line's time up, seen, dismissed, stopped — fades alike.
+const FADE: f64 = mareader_engine::activity::OUTRO;
 
 /// A button on a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +84,11 @@ impl Line {
             End::Failed => (a.said.clone(), Look::Failed, &[Button::Dismiss]),
             End::Done if a.keeps => (a.done_said(), Look::Done, &[Button::View, Button::Dismiss]),
             End::Done => (a.done_said(), Look::Done, &[]),
+        };
+        // A line on its way out has nothing left to press.
+        let buttons = match row.going() {
+            true => &[][..],
+            false => buttons,
         };
         let alpha = row
             .left(now)

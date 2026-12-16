@@ -51,8 +51,7 @@ impl MareaderApp {
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
-            // A check says where it stands in its field, and a closed field
-            // says so in the corner: the word in sight is no proof of either.
+            // A check speaks in its field, a closed field in the corner.
             let word_at = |recalling: &Recalling| {
                 let word = [(recalling.word.page, recalling.word.chars.clone())];
                 docs.spans_rect(id, &word)

@@ -82,6 +82,30 @@ fn an_answer_landed_out_of_view_waits_until_view_opens_its_card() {
     assert!(h.query_by_label(STACK).is_none(), "seen, the line goes");
 }
 
+/// A line let go fades out where it stands: the ring is still there while it
+/// goes, with nothing left to press, and then it is gone.
+#[test]
+fn a_line_let_go_fades_out_with_nothing_left_to_press() {
+    let mut h = slow_reader();
+    explain_and_turn_away(&mut h, "quick");
+    let landed = |h: &H| h.query_by_label_contains("Explained “quick”").is_some();
+    assert!(until(&mut h, landed), "it says the answer came");
+    h.get_by_label(VIEW).click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label(STACK).is_some(),
+        "on its way out, not gone"
+    );
+    assert!(
+        h.query_by_label(VIEW).is_none(),
+        "a fading line has nothing to press"
+    );
+    assert!(
+        until(&mut h, |h| h.query_by_label(STACK).is_none()),
+        "and then it fades away"
+    );
+}
+
 /// A landed answer's line goes by itself after 5 s, though none saw it.
 #[test]
 fn a_landed_line_goes_by_itself_after_a_moment() {
@@ -145,7 +169,11 @@ fn a_skill_out_of_view_runs_in_the_stack_and_cancels_with_a_toast() {
     assert!(h.state().skills().asks().is_empty(), "its card is closed");
     let toast = h.state().toast().map(|t| t.message.clone());
     assert_eq!(toast.as_deref(), Some("Stopped Simplify"));
-    assert!(h.query_by_label(STACK).is_none());
+    h.run_steps(30);
+    assert!(
+        h.query_by_label(STACK).is_none(),
+        "its line fades out, then goes"
+    );
 }
 
 /// An offscreen skill failure shows a red line and toast, then expires.
