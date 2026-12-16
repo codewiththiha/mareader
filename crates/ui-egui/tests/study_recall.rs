@@ -1351,3 +1351,48 @@ fn keeping_a_word_at_one_place_leaves_the_same_word_elsewhere_alone() {
         .find(|(mark, _)| (mark.page, mark.start) == other);
     assert!(ring.is_none(), "the untouched place wears no ring");
 }
+
+#[test]
+fn a_failed_check_leaves_the_word_bare() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("failing");
+    h.state_mut().set_option("recall", "quick:right").unwrap();
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Failed)),
+        "the judge fails"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(4);
+    let parked = h.state().session().study_mode().recalls(pane);
+    assert_eq!(parked.len(), 1, "the place still waits for a try");
+    let failed = parked.first().is_some_and(|r| r.failure.is_some());
+    assert!(failed, "and its check never landed");
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "no ring of any kind, not even the rainbow"
+    );
+}
+
+/// The recall surface floats whole: the window never cuts it, nor a pane.
+#[test]
+fn the_recall_surface_is_never_cut_by_a_pane() {
+    use mareader_ui_egui::study_mode::recall::surface;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opens");
+    h.run_steps(6);
+    let window = h.ctx.content_rect();
+    let shown = surface(&h.ctx, pane).expect("the surface painted");
+    assert!(window.contains_rect(shown), "{shown:?} inside {window:?}");
+    crate::common::scroll(&mut h, -140.0);
+    h.run_steps(4);
+    if let Some(low) = surface(&h.ctx, pane) {
+        assert!(window.contains_rect(low), "{low:?} inside {window:?}");
+    }
+}

@@ -475,6 +475,10 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
         .into_iter()
         .filter_map(|recalling| {
             let key = (recalling.word.page, recalling.word.chars.start);
+            // A check that never landed says nothing: the word stays as it was.
+            if recalling.failure.is_some() {
+                return None;
+            }
             let ring = if recalling.busy() {
                 RecallRing::Working
             } else if open == Some(key) {

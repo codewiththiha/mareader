@@ -183,7 +183,7 @@ pub fn show(
     if motion.lift != 0.0 {
         ctx.request_repaint();
     }
-    let (rect, _) = bubble.show_bare_with_side(ctx, gap, |ui, cap, side| {
+    let (rect, _) = bubble.show_floating_with_side(ctx, gap, |ui, cap, side| {
         ui.spacing_mut().item_spacing.y = 0.0;
         match side {
             Side::Above => {
@@ -203,6 +203,7 @@ pub fn show(
         }
     });
     draft.last_rect = Some(rect);
+    ctx.data_mut(|d| d.insert_temp(Id::new(("study-recall-rect", pane)), rect));
 
     if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         send(out, recall(pane, close(ctx)));
@@ -227,6 +228,10 @@ fn dismissible_on_outside(phase: Phase) -> bool {
 
 fn recall(pane: PaneId, ask: Ask) -> Action {
     Action::Recall { pane, ask }
+}
+
+pub fn surface(ctx: &Context, pane: PaneId) -> Option<Rect> {
+    ctx.data(|d| d.get_temp::<Rect>(Id::new(("study-recall-rect", pane))))
 }
 
 /// How solid the recall painted its input in the latest pass, for tests.

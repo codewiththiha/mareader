@@ -101,7 +101,8 @@ adjective or adverb).
 - **I don't know (`?`):** the subtle `?` satellite reveals the meaning in one
   click and saves the word as missed.
 - **A correct answer** can ask "Add to memorized?".
-- **A failed judge** costs no try.
+- **A failed judge** costs no try and paints nothing: the word keeps the
+  shade it had and wears no ring.
 
 ### What each mode needs (`mode.rs`)
 

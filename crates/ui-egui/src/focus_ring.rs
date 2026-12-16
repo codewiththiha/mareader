@@ -550,15 +550,7 @@ pub fn paint(
         }
     }
     last_recalls.clear();
-    paint_recalls(
-        ui,
-        tokens,
-        shaded,
-        tracks,
-        rings,
-        &mut strongest,
-        last_recalls,
-    );
+    paint_recalls(ui, tokens, shaded, rings, &mut strongest, last_recalls);
     *last_painted_strength = strongest;
 }
 
@@ -658,7 +650,6 @@ fn paint_recalls(
     ui: &Ui,
     tokens: &Tokens,
     shaded: &Shading,
-    tracks: &[Track],
     rings: &mut [RecallClock],
     strongest: &mut f32,
     painted: &mut Vec<(RecallMark, RingLook)>,
@@ -666,35 +657,16 @@ fn paint_recalls(
     let ctx = ui.ctx();
     let clip = ui.clip_rect();
     for ring in rings.iter_mut() {
-        // A word under recall is unshaded here, so its ring borrows this fit.
-        let rects = shaded
-            .iter()
-            .find(|w| w.page == ring.key.0 && w.chars.start == ring.key.1)
-            .map(|w| shaded.rects_of(w).to_vec())
-            .filter(|rects| !rects.is_empty())
-            .or_else(|| {
-                tracks
-                    .iter()
-                    .find(|t| {
-                        t.key
-                            == TargetKey::Vocab {
-                                page: ring.key.0,
-                                start: ring.key.1,
-                            }
-                    })
-                    .map(|t| t.rects.clone())
-                    .filter(|rects| !rects.is_empty())
-            });
-        if let Some(rects) = rects {
-            ring.rects = rects;
-        }
-        if ring.rects.is_empty() {
+        let Some(rects) = recall_fit(shaded, ring.key) else {
+            ring.rects.clear();
             continue;
-        }
+        };
+        ring.rects = rects;
         painted.push((ring.mark, ring.look));
         for group in crate::skill_outline::shape::groups(&ring.rects) {
             for line in group {
-                if !clip.expand(24.0).intersects(*line) {
+                // The pane's edge is the ring's edge, as it is the page's.
+                if !clip.intersects(*line) {
                     continue;
                 }
                 if glow::paint_ring(ctx, ui.painter(), tokens, line.expand(0.5), 2.5, ring.look) {
@@ -703,6 +675,15 @@ fn paint_recalls(
             }
         }
     }
+}
+
+/// Where a recall's ring sits: its word's boxes, if shaded now.
+fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<Vec<Rect>> {
+    shaded
+        .iter()
+        .find(|w| w.page == key.0 && w.chars.start == key.1)
+        .map(|w| shaded.rects_of(w).to_vec())
+        .filter(|rects| !rects.is_empty())
 }
 
 /// A travel value that never moves, so a finished word keeps its colours.
@@ -773,6 +754,20 @@ mod tests {
             shown: rect,
             scale: 1.0,
         }
+    }
+
+    #[test]
+    fn a_recall_ring_only_fits_where_its_word_is() {
+        let mut shaded = Shading::default();
+        let boxes = [Rect::from_min_size(
+            pos2(10.0, 10.0),
+            egui::vec2(40.0, 16.0),
+        )];
+        shaded.push_for_test(2, 30..36, &boxes);
+        assert_eq!(recall_fit(&shaded, (2, 30)), Some(boxes.to_vec()));
+        // Another page, or the same place on one: nothing to sit on.
+        assert_eq!(recall_fit(&shaded, (3, 30)), None);
+        assert_eq!(recall_fit(&shaded, (2, 36)), None);
     }
 
     #[test]

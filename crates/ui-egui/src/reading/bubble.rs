@@ -92,7 +92,7 @@ impl Bubble {
         gap: f32,
         add: impl FnOnce(&mut Ui, f32, Side) -> R,
     ) -> (Rect, R) {
-        self.place(ctx, Some(t), gap, add)
+        self.place(ctx, Some(t), gap, false, add)
     }
 
     /// Anchors frameless content (no popup card, no caret) with the same smart flip.
@@ -102,7 +102,16 @@ impl Bubble {
         gap: f32,
         add: impl FnOnce(&mut Ui, f32, Side) -> R,
     ) -> (Rect, R) {
-        self.place(ctx, None, gap, add)
+        self.place(ctx, None, gap, false, add)
+    }
+
+    pub fn show_floating_with_side<R>(
+        self,
+        ctx: &Context,
+        gap: f32,
+        add: impl FnOnce(&mut Ui, f32, Side) -> R,
+    ) -> (Rect, R) {
+        self.place(ctx, None, gap, true, add)
     }
 
     fn place<R>(
@@ -110,6 +119,7 @@ impl Bubble {
         ctx: &Context,
         framed: Option<&Tokens>,
         gap: f32,
+        kept: bool,
         add: impl FnOnce(&mut Ui, f32, Side) -> R,
     ) -> (Rect, R) {
         let memo_id = self.id.with("memo");
@@ -119,8 +129,8 @@ impl Bubble {
             opened: now,
             ..Memo::default()
         };
-        let kept: Option<Memo> = ctx.data(|d| d.get_temp(memo_id));
-        let mut memo = kept.filter(|m| m.pass + 1 >= pass).unwrap_or(fresh);
+        let prior: Option<Memo> = ctx.data(|d| d.get_temp(memo_id));
+        let mut memo = prior.filter(|m| m.pass + 1 >= pass).unwrap_or(fresh);
         let (at, room) = (self.at, self.room);
         let rooms = (
             room.bottom() - at.bottom() - gap - MARGIN,
@@ -159,14 +169,21 @@ impl Bubble {
             Side::Above => at.top() - gap - lift,
         };
         let (pos, pivot) = anchor((at, room), card_w, side, y, framed.is_none());
+        let bounds = kept.then(|| keep_bounds(room, ctx.content_rect(), card_w, memo.height));
+        let pos = bounds.map_or(pos, |b| into(pos, pivot, card_w, memo.height, b));
         let shown = z_order::area(ctx, Tier::PageCard, self.id)
             .pivot(pivot)
             .fixed_pos(pos)
             .constrain(false)
             .sizing_pass(need.is_none())
-            .show(ctx, |ui| match framed {
-                Some(t) => self.contents(ui, t, (width, cap), side, add),
-                None => self.bare_contents(ui, (width, cap), side, add),
+            .show(ctx, |ui| {
+                if let Some(b) = bounds {
+                    ui.set_clip_rect(b);
+                }
+                match framed {
+                    Some(t) => self.contents(ui, t, (width, cap), side, add),
+                    None => self.bare_contents(ui, (width, cap), side, add),
+                }
             });
         // Summoned over the page: toasts give it the room.
         crate::toast::keep_clear(ctx, shown.response.rect);
@@ -222,6 +239,36 @@ impl Bubble {
         caret(ui, frame.response.rect, self.at.center().x, side, t);
         frame.inner
     }
+}
+
+/// Where a kept card may sit: its room when it fits there, else the screen.
+fn keep_bounds(room: Rect, screen: Rect, w: f32, h: f32) -> Rect {
+    let room = room.intersect(screen);
+    let fits = room.width() >= w && room.height() >= h && !room.is_negative();
+    match fits {
+        true => room,
+        false => screen,
+    }
+}
+
+/// Slides a card inside `bounds`; a taller one keeps its top edge.
+fn into(pos: egui::Pos2, pivot: Align2, card_w: f32, card_h: f32, bounds: Rect) -> egui::Pos2 {
+    let at = Rect::from_min_size(pos, egui::Vec2::ZERO);
+    let card = pivot.align_size_within_rect(egui::vec2(card_w, card_h.max(0.0)), at);
+    let mut d = egui::Vec2::ZERO;
+    if card.right() > bounds.right() {
+        d.x = bounds.right() - card.right();
+    }
+    if card.left() + d.x < bounds.left() {
+        d.x = bounds.left() - card.left();
+    }
+    if card.bottom() > bounds.bottom() {
+        d.y = bounds.bottom() - card.bottom();
+    }
+    if card.top() + d.y < bounds.top() {
+        d.y = bounds.top() - card.top();
+    }
+    pos + d
 }
 
 /// Centres framed cards, or aligns bare cards to the text's start or end.
@@ -341,6 +388,37 @@ mod tests {
         // Unmeasured, below wins while it leaves room.
         assert_eq!(below((300.0, 500.0), None), Side::Below);
         assert_eq!(below((100.0, 500.0), None), Side::Above);
+    }
+
+    #[test]
+    fn a_kept_card_stays_in_its_pane_while_it_fits() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        let pane = Rect::from_min_size(pos2(20.0, 40.0), egui::vec2(360.0, 300.0));
+        assert_eq!(keep_bounds(pane, screen, 324.0, 180.0), pane);
+        assert_eq!(keep_bounds(pane, screen, 324.0, 420.0), screen);
+    }
+
+    #[test]
+    fn a_floating_card_is_slid_back_whole() {
+        let window = Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(800.0, 600.0));
+        // Low in the window, the card rises till its bottom edge is in.
+        let pos = into(pos2(300.0, 560.0), Align2::LEFT_TOP, 200.0, 120.0, window);
+        assert_eq!(pos, pos2(300.0, 480.0));
+        // Above the top, it comes down to touch it.
+        let pos = into(pos2(300.0, -50.0), Align2::LEFT_TOP, 200.0, 120.0, window);
+        assert_eq!(pos, pos2(300.0, 0.0));
+        // Past the right edge, it comes back to lie against it.
+        let pos = into(
+            pos2(860.0, 200.0),
+            Align2::RIGHT_BOTTOM,
+            200.0,
+            120.0,
+            window,
+        );
+        assert_eq!(pos, pos2(800.0, 200.0));
+        // Taller than the window: its top edge is kept, the content capping.
+        let pos = into(pos2(10.0, 500.0), Align2::LEFT_TOP, 200.0, 900.0, window);
+        assert_eq!(pos, pos2(10.0, 0.0));
     }
 
     /// One frame of a card whose scrolling body holds `rows` lines.
