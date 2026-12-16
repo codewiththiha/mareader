@@ -111,12 +111,17 @@
   turn study mode off. Lines fan up from the corner, ring first, then the
   words and buttons. Where a low deck covers the corner, it glides up
   above it, never past the pane's middle and never to the top (`seen::deck`
-  marks where the deck drew, and that its job is in view). The gate's deck, finished while away, stays as *Cards ready* with
-  *View* for 5 s; one made ahead says *Next cards ready* for 3 s. A
-  failure shows red for 3 s, longer while hovered. A failed or stopped deck
-  also shows a toast. Dictionary cards come at once and never show it.
-  Any ended line keeps 5 s, hovered it stays a moment more; a landed one
-  whose own visual is already on the page goes at once, nothing to *View*.
+  marks where the deck drew, and that its job is in view). The gate's deck,
+  finished while away, stays as *Cards ready* with *View*; one made ahead
+  says *Next cards ready*. A failure shows red as long as any line does,
+  longer while hovered, and a failed or stopped deck also shows a toast.
+  Dictionary cards come at once and never show it. Any ended line keeps
+  10 s (`ledger::LANDED`), hovered it stays a moment more, and every way
+  out is one 0.4 s fade (`ledger::OUTRO`): seen, dismissed, stopped, or
+  quietly done, so no line ever blinks away. A landed line whose own visual
+  is already on the page goes at once, nothing to *View*. A line of the
+  work done behind the field keeps 5 s (`ledger::BACKGROUND`): it has no
+  view to open, so it says what became of the work and clears itself.
 - **One stack, or one a pane** (`engine::activity::place`): the app's own work,
   as organizing the library, is global. Alone, it stacks once, at the
   workspace's bottom left, however many panes show. Once a pane's job
@@ -126,8 +131,9 @@
   card says how organizing goes, so the stack leaves it out.
 - **Progress out of view only** (Settings › AI › Progress, on by default):
   the corner keeps to work whose own visual is away. Off, it stops asking
-  and lists every job, one whose card sits open on the page included; a
-  landed one still goes after its 5 s, View in reach the while.
+  and lists every job, one whose card sits open on the page included. A
+  landed line the reader is already looking at is read as it lands, so it
+  still fades at once: *View* is for what is not in sight.
 - **The AI Dictionary** joins it (`docs/study.md`, The glow): each word
   asked is a line while its glow and card are both out of view, and so
   does each skill card (`docs/selection-ai.md`) while its card is away.
@@ -142,9 +148,11 @@
   answer and the recall's word is off screen, a line says *Checking your
   answer · “brisk”* (*Waiting for the model* while queued). View goes back
   to the word; Cancel asks to turn study mode off, as a deck's does. Its
-  verdict, landed, keeps its line 5 s like any other, and View on it
-  opens the word's field again on the verdict the judge gave, so nothing
-  read is lost to a field closed in a hurry. Nothing keeps a field open
+  verdict, landed with the field gone, keeps its line ten seconds like any
+  other; one that lands with the field open keeps no line at all, the field
+  already showing it. View on it opens the word's field again on the
+  verdict the judge gave, so nothing read is lost to a field closed in a
+  hurry. Nothing keeps a field open
   for a word once its answer is in: the line is how the reader gets back.
   Its verdict and the card's back are two different prompts: the judge
   reads the answer for a verdict and a line of feedback, the writer fills
@@ -152,16 +160,17 @@
   when it answers, after the judge is sent, so on a model with one slot
   the verdict never queues behind a card, and a recall that is closed
   without an answer asks for nothing.
-- **Work behind the field** (`Key::Warm`, `Key::Sense`; Settings › AI ›
-  Background work, off by default): a word is owed a card, and has a
-  sense named in its sentence, before the reader answers. Neither has a
-  card, bubble or view of its own, so neither is a line unless asked for;
-  asked, each is one in the same stack, *Writing the card · “brisk”* and
-  *Naming the sense · “brisk”*, under the app's own lines. They show
-  status only, no *View* (nothing to open), but each keeps *Cancel*:
-  stopped, the work stops and the word is asked again at its next answer
-  or reveal, so a cross costs the reader nothing but the wait. Being a
-  job class that only appears once a phase is under way, they follow the
+- **Work behind the field** (`Key::Warm`; Settings › AI › Background work,
+  off by default): a word is owed a card before the reader answers. It has
+  no card, bubble or view of its own, so it is not a line unless asked for;
+  asked, it is one in the same stack, *Writing the card · “brisk”*, under
+  the app's own lines. It shows status only, no *View* (nothing to open),
+  but keeps *Cancel*. The line names its word, so a cross stops that word's
+  card and no other write in the same pane; the word is asked again at its
+  next answer or reveal, so a cross costs the reader nothing but the wait.
+  A stop ends the line saying so (*Stopped writing the card for “brisk”*),
+  never as *Card written*, and it fades within the same 0.4 s outro. Being
+  a job class that only appears once a phase is under way, it follows the
   rule every such class follows.
 - **In sight** (`crate::sight`): one rule says whether a visual is on
   screen, a rect touching its pane's room; the read-aloud player asks it
