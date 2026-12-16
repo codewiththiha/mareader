@@ -230,14 +230,16 @@ impl Session {
 
     /// Closes `pane`'s field and keeps its recall under way without it.
     ///
-    /// The verdict and the card go on; the word shows a ring until the reader
-    /// comes back to it or an hour passes.
+    /// The verdict goes on; the word shows a ring until the reader comes back
+    /// to it or an hour passes. A recall nobody answered is let go instead.
     pub(super) fn study_recall_park(&mut self, pane: PaneId, now: f64) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
         if !recalling.keepable() {
-            self.study_mode.take_recall();
+            if let Some(let_go) = self.study_mode.take_recall().filter(Recalling::owing) {
+                self.study_mode.write_on(let_go);
+            }
             return true;
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
@@ -278,6 +280,9 @@ impl Session {
                 if !recalling.answers.is_empty() {
                     let book = self.study_mode.run(pane).and_then(|run| run.book);
                     self.keep_recall(pane, book, &recalling, done, true);
+                } else if recalling.owing() {
+                    // The place is let go; the card it was owed is not.
+                    self.study_mode.write_on(recalling);
                 }
             }
             Pending::Parked => {}
@@ -339,6 +344,7 @@ impl Session {
             self.forget_recall(&parked.recalling, parked.book);
         }
         changed |= self.tick_parked_recalls(now);
+        changed |= self.tick_orphaned_writes();
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
         let judge = self.study_mode.judge();
@@ -362,6 +368,35 @@ impl Session {
         let book = self.study_mode.run(pane).and_then(|run| run.book);
         self.study_mode.hearts.spend(book, place, spent, now);
         moved || heard || changed
+    }
+
+    /// Takes in the cards written for fields that have gone; whether any of
+    /// them moved. One that owes nothing more is forgotten, having shown
+    /// nothing all along.
+    fn tick_orphaned_writes(&mut self) -> bool {
+        let mut moved = false;
+        let ask = self.settings.study.mode.ask_memorize;
+        let writer = self.study_mode.writer();
+        let judge = self.study_mode.judge();
+        let mut at = 0;
+        while at < self.study_mode.writes_len() {
+            let Some(recalling) = self.study_mode.write_mut(at) else {
+                break;
+            };
+            let heard = hear(recalling, &mut self.vocab, &mut self.dict);
+            recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
+            let (stepped, _) = recalling.step(ask, writer.as_ref());
+            look_up(recalling, &mut self.dict);
+            let owing = recalling.owing();
+            moved |= stepped || heard;
+            if owing {
+                at += 1;
+            } else {
+                self.study_mode.take_write(at);
+                moved = true;
+            }
+        }
+        moved
     }
 
     /// Takes in what the recalls without a field have written; whether any of

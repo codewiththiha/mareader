@@ -100,9 +100,19 @@ adjective or adverb).
   untouched, opens with all three hearts and answers as any other.
 - **I don't know (`?`):** the subtle `?` satellite reveals the meaning in one
   click and saves the word as missed.
+- **One cross, one meaning.** The `✕` shows only while an answer is being
+  checked, and stops that check and nothing else. It takes the `?`'s place, so
+  the two never share the row, and the card the app writes for the word goes
+  on behind the field whatever the reader does.
 - **A correct answer** can ask "Add to memorized?".
 - **A failed judge** costs no try and paints nothing: the word keeps the
   shade it had and wears no ring.
+- **Quiet work.** Only a check in flight turns the word's ring; the card the
+  AI writes behind the field, and the word's sense being named, show nothing.
+  The open field says what it is doing on its own satellite bar. A card
+  already being written when the field goes still lands and is kept: closing
+  a field cancels nothing the app owes the word, and a place nobody answered
+  leaves no field, no ring and no cross behind it.
 
 ### What each mode needs (`mode.rs`)
 

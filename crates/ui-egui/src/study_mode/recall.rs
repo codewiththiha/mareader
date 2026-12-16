@@ -291,7 +291,7 @@ fn satellite_bar(
         attempts_used,
         show_give_up: can_skip,
         give_up_label: UNSURE,
-        busy: recalling.busy(),
+        checking: recalling.judging().is_some(),
         cancel_label: STOP,
         opened,
         pos_opened: draft.pos_seen_at.unwrap_or(opened),

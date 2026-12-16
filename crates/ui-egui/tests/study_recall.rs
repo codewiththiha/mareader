@@ -564,13 +564,103 @@ fn the_cross_stops_a_check_and_the_field_stays_open() {
     h.get_by_label(STOP).click();
     h.run_steps(3);
     let kept = recall(&h, pane).expect("the field stays open");
-    assert!(!kept.busy(), "the check stopped");
+    assert!(kept.judging().is_none(), "the check stopped");
     assert_eq!(kept.recall.attempts, 0, "no heart spent");
     assert_eq!(kept.recall.phase, Phase::Input, "ready for another go");
     assert!(h.query_by_label(STOP).is_none(), "the cross goes with it");
     // The stopped request never lands late.
     h.run_steps(30);
     assert_eq!(phase(&h, pane), Some(Phase::Input), "nothing landed");
+}
+
+/// The cross belongs to the check alone. Once it has stopped the check, the
+/// card the app is still writing shows no cross: the `?` is the only block
+/// beside the hearts, and never the two together.
+#[test]
+fn a_card_the_app_writes_shows_no_cross() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+    use mareader_ui_egui::study_mode::recall::STOP;
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
+    assert!(wait(&mut h, checking), "the check runs");
+    assert!(h.query_by_label(STOP).is_some(), "the cross shows");
+    assert!(
+        h.query_by_label(UNSURE).is_none(),
+        "and the ? steps aside while it checks"
+    );
+    h.get_by_label(STOP).click();
+    h.run_steps(2);
+    let kept = recall(&h, pane).expect("the field stays open");
+    assert!(kept.judging().is_none(), "the check stopped");
+    assert!(kept.writing_back(), "the card is still being written");
+    assert!(h.query_by_label(STOP).is_none(), "no cross without a check");
+    assert!(
+        h.query_by_label(UNSURE).is_some(),
+        "the ? is back, beside no cross"
+    );
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "and the app's own work wears no ring"
+    );
+    // A place nobody answered is let go, not parked on the card's account.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        0,
+        "nothing waits"
+    );
+    h.run_steps(4);
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "and nothing rings"
+    );
+}
+
+/// A card already being written when the field goes, on a place nobody
+/// answered, still lands: it is kept, nothing shows for it, and the next open
+/// of that word finds it ready.
+#[test]
+fn a_card_written_for_a_closed_field_is_kept() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+    use mareader_ui_egui::study_mode::recall::STOP;
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    answer(&mut h, "slow");
+    let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
+    assert!(wait(&mut h, checking), "the check runs");
+    h.get_by_label(STOP).click();
+    h.run_steps(2);
+    let kept = recall(&h, pane).expect("the field stays open");
+    assert!(
+        kept.judging().is_none() && kept.writing_back(),
+        "a card is out and no check is"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        0,
+        "nothing waits under the field"
+    );
+    // The card lands with no field to watch it.
+    std::thread::sleep(Duration::from_millis(260));
+    h.run_steps(4);
+    assert!(painted_recalls(&h.ctx, pane).is_empty(), "nothing rings");
+    click(&mut h, "quick");
+    let again = recall(&h, pane).expect("the recall opens again");
+    assert!(again.back.is_some(), "the card written behind is kept");
+    assert!(!again.writing_back(), "and nothing is asked for it");
 }
 
 /// Closing the field leaves the check running, and its word wears a turning
@@ -1395,4 +1485,33 @@ fn the_recall_surface_is_never_cut_by_a_pane() {
     if let Some(low) = surface(&h.ctx, pane) {
         assert!(window.contains_rect(low), "{low:?} inside {window:?}");
     }
+}
+
+/// The app's own warm-up is quiet: a card written behind the open field turns
+/// no ring while no check is out. The field says so on its satellite bar.
+#[test]
+fn a_card_written_behind_the_field_turns_no_ring() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opens");
+    h.get_by_label(UNSURE).click();
+    let mut caught = false;
+    for _ in 0..8 {
+        h.run_steps(1);
+        let Some(writing) = recall(&h, pane) else {
+            break;
+        };
+        if !writing.writing_back() {
+            continue;
+        }
+        caught = true;
+        assert!(writing.judging().is_none(), "no check is out");
+        assert!(
+            painted_recalls(&h.ctx, pane).is_empty(),
+            "the card written behind the field shows no ring"
+        );
+    }
+    assert!(caught, "the card is written behind the open field");
 }

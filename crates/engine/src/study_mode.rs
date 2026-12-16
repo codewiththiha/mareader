@@ -159,6 +159,9 @@ pub struct State {
     recalling: Option<Recalling>,
     /// Recalls whose field closed, oldest first; kept for [`PARKED_SECS`].
     parked: Vec<Parked>,
+    /// Recalls nobody answered, kept only while the app still owes their
+    /// cards: they are written and kept, and nothing of them shows.
+    writes: Vec<Recalling>,
     /// What each place has spent of its hearts, in the book it is read in.
     pub(crate) hearts: Hearts,
 }
@@ -327,11 +330,35 @@ impl State {
         let parked = self.parked.iter().any(|p| p.recalling.busy());
         // A sense being named needs frames, though nothing waits on it.
         let naming = self.recalling.as_ref().is_some_and(Recalling::naming_sense);
-        naming || recalling || parked || self.runs.values().any(|(_, run)| run.busy())
+        // So does a card written for a field that has gone.
+        let writing = !self.writes.is_empty();
+        naming || recalling || parked || writing || self.runs.values().any(|(_, run)| run.busy())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.runs.is_empty() && self.parked.is_empty()
+        self.runs.is_empty() && self.parked.is_empty() && self.writes.is_empty()
+    }
+
+    /// Keeps `recalling` for the card it still owes, with nothing of it on
+    /// screen: the field went unanswered, so the place is let go.
+    pub(crate) fn write_on(&mut self, mut recalling: Recalling) {
+        recalling.orphan();
+        self.writes.push(recalling);
+    }
+
+    /// How many cards are being written for fields that have gone.
+    pub(crate) fn writes_len(&self) -> usize {
+        self.writes.len()
+    }
+
+    /// The `at`th such card, to step what it is writing.
+    pub(crate) fn write_mut(&mut self, at: usize) -> Option<&mut Recalling> {
+        self.writes.get_mut(at)
+    }
+
+    /// Drops the `at`th such card, once it owes nothing.
+    pub(crate) fn take_write(&mut self, at: usize) -> Option<Recalling> {
+        Some(self.writes.remove(at))
     }
 
     pub(crate) fn panes(&self) -> Vec<PaneId> {

@@ -489,28 +489,22 @@ impl Recalling {
     }
 
     /// Whether closing the field leaves something to come back to: a try
-    /// spent, a word being judged or written, or a verdict to read.
+    /// spent, or a verdict to read. A card the app is writing on its own is
+    /// not: the reader never asked for that place, and a field reopened on an
+    /// empty recall would say nothing.
     pub fn keepable(&self) -> bool {
-        self.recall.attempts > 0 || self.busy() || self.recall.phase != Phase::Input
+        self.recall.attempts > 0 || self.recall.phase != Phase::Input
     }
 
-    /// Stops what is out: the verdict and the card's write.
+    /// Stops the check that is out, and nothing else, for the cross that says
+    /// so. The card and the sense are the app's own work on the word, owed to
+    /// the reader either way, so they go on unwatched.
     ///
     /// No try is spent; the answer stays for another go.
     pub(crate) fn cancel(&mut self) -> bool {
-        let busy = self.busy();
-        self.judging = None;
-        self.back_job = None;
-        self.sense_job = None;
-        if self.back.is_none() {
-            self.back = self.held.take();
-        }
-        self.asked = self.back.is_some();
-        self.sense_asked = None;
-        self.sense_owed = false;
-        self.back_owed = !self.asked;
+        let checking = self.judging.take().is_some();
         self.recall.cancel();
-        busy
+        checking
     }
 
     /// The field has gone: the surface is over, its work goes on.
@@ -531,6 +525,21 @@ impl Recalling {
     /// Whether a back or a verdict is still coming.
     pub fn busy(&self) -> bool {
         self.back_job.is_some() || self.judging.is_some()
+    }
+
+    /// Whether the app still owes the word a card: one being written, or the
+    /// sense it is written for being named. The reader waits on nothing.
+    pub fn owing(&self) -> bool {
+        self.back_job.is_some() || self.sense_job.is_some()
+    }
+
+    /// Lets the field go and keeps the app's work: no check is left to stop,
+    /// and the card and the sense go on unwatched.
+    pub(crate) fn orphan(&mut self) {
+        self.judging = None;
+        self.closing = None;
+        self.pending = None;
+        self.recall.cancel();
     }
 
     /// Whether the judge works on an answer: none when not judging, else
@@ -737,6 +746,27 @@ mod tests {
             again.back.is_some() && !again.busy(),
             "a kept back is not asked again"
         );
+    }
+
+    /// The cross stops the check it names and nothing else: the card the app
+    /// is writing for the word is owed to the reader either way.
+    #[test]
+    fn a_cross_stops_a_check_and_leaves_the_card_alone() {
+        let slow = writer(Practice::Slow);
+        let judge: Arc<dyn Judge> = Arc::new(Practice::Silent);
+        let mut r = Recalling::new(PaneId(1), word(), Some(slow.clone()), String::new());
+        assert!(r.send("slow", Some(judge)), "the answer goes to the judge");
+        r.want_back(Some(&slow));
+        assert!(
+            r.judging().is_some() && r.writing_back(),
+            "a check and a card, together"
+        );
+        assert!(r.cancel(), "a check was running");
+        assert!(r.judging().is_none(), "the check stopped");
+        assert_eq!(r.recall.phase, Phase::Input, "ready for another go");
+        assert_eq!(r.recall.attempts, 0, "no heart spent");
+        assert!(r.writing_back(), "the card goes on without the reader");
+        assert!(!r.cancel(), "and there is no second cross to take");
     }
 
     /// A judgment made at once, handed over on the first look.

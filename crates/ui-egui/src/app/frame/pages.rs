@@ -457,7 +457,7 @@ fn pane_marks(
 /// Rings for the recalls `pane` keeps in the background or has just finished.
 ///
 /// The open one keeps the focus ring, green while its answer stands right;
-/// only what is working, waiting, or spent wears a recall ring of its own.
+/// only a check, a wait, or a spent place wears a recall ring of its own.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::Verdict;
@@ -479,7 +479,7 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
             if recalling.failure.is_some() {
                 return None;
             }
-            let ring = if recalling.busy() {
+            let ring = if recalling.judging().is_some() {
                 RecallRing::Working
             } else if open == Some(key) {
                 return None;
