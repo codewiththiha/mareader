@@ -10,6 +10,7 @@ use mareader_settings::{
 use super::highlights::{ReservedKind, preview, reserved_rows};
 use super::{
     ROW_H, cards_picker, choices, divider, group, note, preset_picker, row, section, section_help,
+    switch_row,
 };
 use crate::icons::Icon;
 use crate::shared;
@@ -21,6 +22,12 @@ use mareader_engine::settings::Tab;
 mod busy;
 
 const PICK_W: f32 = 240.0;
+/// What the corner stack is for, said over its section.
+const PROGRESS: &str = "The corner ring lists the AI's work; this decides which of it.";
+/// The switch that keeps the stack to work whose own visual is away.
+pub const OUT_OF_VIEW_ONLY: &str = "Show progress out of view only";
+/// What turning it off does.
+const OUT_OF_VIEW_HINT: &str = "Off lists every AI job, even one whose card is on the page";
 const DICTIONARY: &str = TaskId::Explain.spec().label;
 /// Books per request Apple's small context holds.
 const APPLE_BATCH: u16 = 20;
@@ -43,6 +50,20 @@ pub fn tab(
     library(ui, ai);
     pages(ui, ai);
     busy::show(ui, ai);
+    progress(ui, ai);
+}
+
+/// Where the AI's work shows: the corner stack, and what it keeps to.
+fn progress(ui: &mut Ui, ai: &mut AiSettings) {
+    section_help(ui, "Progress", &[("", PROGRESS)]);
+    group(ui, |ui| {
+        switch_row(
+            ui,
+            OUT_OF_VIEW_ONLY,
+            OUT_OF_VIEW_HINT,
+            &mut ai.progress_out_of_view,
+        );
+    });
 }
 
 /// Asks once whether Apple Intelligence is on this Mac.

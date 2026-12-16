@@ -37,7 +37,8 @@ impl MareaderApp {
             self.ui.toasts.push(toast);
         }
         let panes: Vec<PaneId> = self.ui.pane_rects.iter().map(|(p, _)| *p).collect();
-        for (spot, lines) in self.ui.activity.stacks(ctx, &panes) {
+        let out_of_view_only = self.session.settings().ai.progress_out_of_view;
+        for (spot, lines) in self.ui.activity.stacks(ctx, &panes, out_of_view_only) {
             let Some(at) = self.stack_at(ctx, spot) else {
                 continue;
             };

@@ -22,6 +22,9 @@ pub struct ActivityUi {
 
 impl ActivityUi {
     /// Takes this frame's `jobs`; says what a toast should tell.
+    ///
+    /// A landed line whose own visual comes into view goes at once: there is
+    /// nothing left to press *View* for.
     pub fn update(
         &mut self,
         ctx: &Context,
@@ -44,15 +47,21 @@ impl ActivityUi {
         news
     }
 
-    /// The stacks and their lines, oldest first, over `panes`: the jobs
-    /// whose own visual is out of view.
-    pub fn stacks(&self, ctx: &Context, panes: &[PaneId]) -> Vec<(Spot, Vec<Line>)> {
+    /// The stacks and their lines, oldest first, over `panes`: every job the
+    /// corner keeps, which with `out_of_view_only` is the ones whose own
+    /// visual is away and without it is all of them.
+    pub fn stacks(
+        &self,
+        ctx: &Context,
+        panes: &[PaneId],
+        out_of_view_only: bool,
+    ) -> Vec<(Spot, Vec<Line>)> {
         let now = ctx.input(|i| i.time);
         let rows = self.ledger.rows(now);
-        let hidden = rows
+        let kept = rows
             .iter()
-            .filter(|row| !seen::shown(ctx, row.activity.key));
-        let items: Vec<_> = hidden
+            .filter(|row| !out_of_view_only || !seen::shown(ctx, row.activity.key));
+        let items: Vec<_> = kept
             .map(|r| (r.activity.key, r.activity.key.scope()))
             .collect();
         let line = |key: Key| {

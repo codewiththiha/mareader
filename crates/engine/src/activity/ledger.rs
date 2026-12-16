@@ -1,7 +1,8 @@
 //! Tracks completed jobs after their owners drop them.
 //!
-//! Each frame reconciles active and landed jobs, chooses toasts, and retains
-//! unseen completions until dismissed; failures linger briefly.
+//! Each frame reconciles active and landed jobs and chooses toasts. A landed
+//! answer keeps its line five seconds, *View* beside it; a failure or a quick
+//! *ready* keeps three.
 
 use std::collections::BTreeMap;
 
@@ -9,6 +10,8 @@ use super::{Activity, Ending, Key, Stage};
 
 /// Seconds a failure, or a quick *ready*, stays in the stack.
 pub const LINGER: f64 = 3.0;
+/// Seconds a landed answer stays, long enough to press *View*.
+pub const LANDED: f64 = 5.0;
 /// The most landed jobs kept waiting to be seen; the oldest goes first.
 const KEPT: usize = 3;
 
@@ -29,18 +32,24 @@ pub struct Row {
 }
 
 impl Row {
+    /// How long it stays once ended, or `None` while it goes on.
+    pub fn life(&self) -> Option<f64> {
+        match self.end {
+            End::Going => None,
+            End::Failed => Some(LINGER),
+            End::Done if self.activity.keeps => Some(LANDED),
+            End::Done => Some(LINGER),
+        }
+    }
+
     /// Whether it goes by itself once it has lingered.
     pub fn lingers(&self) -> bool {
-        match self.end {
-            End::Going => false,
-            End::Failed => true,
-            End::Done => !self.activity.keeps,
-        }
+        self.life().is_some()
     }
 
     /// Seconds before it goes by itself, if it does.
     pub fn left(&self, now: f64) -> Option<f64> {
-        self.lingers().then_some(LINGER - (now - self.since))
+        self.life().map(|life| life - (now - self.since))
     }
 }
 
@@ -165,19 +174,21 @@ impl Ledger {
     /// Holds a lingering line where it stands, as while hovered.
     pub fn hold(&mut self, key: Key, now: f64) {
         let rows = self.live.values_mut().chain(self.ended.iter_mut());
-        for row in rows.filter(|r| r.activity.key == key && r.lingers()) {
-            row.since = row.since.max(now - LINGER + 1.0);
+        for row in rows.filter(|r| r.activity.key == key) {
+            if let Some(life) = row.life() {
+                row.since = row.since.max(now - life + 1.0);
+            }
         }
     }
 
-    /// Lets lingering lines go once their time is up; keeps a few waiting.
+    /// Lets ended lines go once their time is up; keeps a few landed ones.
     fn trim(&mut self, now: f64) {
         self.ended
             .retain(|row| row.left(now).is_none_or(|left| left > 0.0));
-        let waiting = self.ended.iter().filter(|r| !r.lingers()).count();
-        let mut over = waiting.saturating_sub(KEPT);
+        let landed = self.ended.iter().filter(|r| r.end == End::Done).count();
+        let mut over = landed.saturating_sub(KEPT);
         self.ended.retain(|row| {
-            let drop = over > 0 && !row.lingers();
+            let drop = over > 0 && row.end == End::Done;
             over -= usize::from(drop);
             !drop
         });
@@ -218,15 +229,25 @@ mod tests {
     }
 
     #[test]
-    fn a_landed_job_waits_to_be_seen_then_goes() {
+    fn a_landed_answer_keeps_its_line_five_seconds() {
         let mut ledger = Ledger::default();
         let going = job(4, Stage::Running(Some(0.5)), true);
         assert!(ledger.update(vec![going], (YES, SEEN), 0.0).is_empty());
         assert_eq!(ends(&ledger, 0.0), [End::Going]);
         assert!(ledger.update(Vec::new(), (YES, NO), 1.0).is_empty());
-        assert_eq!(ends(&ledger, 60.0), [End::Done], "stays until seen");
-        ledger.seen(job(4, Stage::Queued, true).key);
-        assert!(ledger.rows(60.0).is_empty());
+        assert_eq!(ends(&ledger, 5.5), [End::Done], "long enough for View");
+        assert!(ledger.rows(6.5).is_empty(), "then it goes unseen");
+    }
+
+    #[test]
+    fn a_landed_line_seen_goes_at_once() {
+        let mut ledger = Ledger::default();
+        let waiting = job(4, Stage::Queued, true);
+        ledger.update(vec![waiting.clone()], (YES, NO), 0.0);
+        ledger.update(Vec::new(), (YES, NO), 1.0);
+        assert_eq!(ends(&ledger, 1.0), [End::Done]);
+        ledger.seen(waiting.key);
+        assert!(ledger.rows(2.0).is_empty(), "seen, nothing is left to view");
     }
 
     #[test]
@@ -274,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_few_landed_lines_wait() {
+    fn only_a_few_landed_lines_show() {
         let mut ledger = Ledger::default();
         let jobs = (0..5).map(|n| job(n, Stage::Queued, true)).collect();
         ledger.update(jobs, (YES, NO), 0.0);

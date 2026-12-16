@@ -112,9 +112,11 @@
   words and buttons. Where a low deck covers the corner, it glides up
   above it, never past the pane's middle and never to the top (`seen::deck`
   marks where the deck drew, and that its job is in view). The gate's deck, finished while away, stays as *Cards ready* with
-  *View* until seen; one made ahead says *Next cards ready* for 3 s. A
+  *View* for 5 s; one made ahead says *Next cards ready* for 3 s. A
   failure shows red for 3 s, longer while hovered. A failed or stopped deck
   also shows a toast. Dictionary cards come at once and never show it.
+  Any ended line keeps 5 s, hovered it stays a moment more; a landed one
+  whose own visual is already on the page goes at once, nothing to *View*.
 - **One stack, or one a pane** (`engine::activity::place`): the app's own work,
   as organizing the library, is global. Alone, it stacks once, at the
   workspace's bottom left, however many panes show. Once a pane's job
@@ -122,6 +124,10 @@
   owning pane its own in front of them; when that job's visual is back in
   view, the one workspace stack returns. On the library page, its own
   card says how organizing goes, so the stack leaves it out.
+- **Progress out of view only** (Settings › AI › Progress, on by default):
+  the corner keeps to work whose own visual is away. Off, it stops asking
+  and lists every job, one whose card sits open on the page included; a
+  landed one still goes after its 5 s, View in reach the while.
 - **The AI Dictionary** joins it (`docs/study.md`, The glow): each word
   asked is a line while its glow and card are both out of view, and so
   does each skill card (`docs/selection-ai.md`) while its card is away.

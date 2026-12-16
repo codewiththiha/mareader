@@ -147,7 +147,7 @@ pub struct Activity {
     pub range: String,
     /// The page View goes to.
     pub page: usize,
-    /// Whether, once done, it waits to be seen; else it says so a moment.
+    /// Whether, once done, its line stays 5 s with *View*; else a moment.
     pub keeps: bool,
     /// Whether its owner toasts its failure itself; the stack then doesn't.
     pub told: bool,
