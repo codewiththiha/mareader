@@ -109,8 +109,9 @@ impl MareaderApp {
                     out.push(Sent::Engine(Command::GoTo { pane, page }));
                 }
             }
-            // The field opens on the verdict; its line goes once it does.
+            // The field opens on the verdict, so its line has been read.
             (Button::View, Key::Judge { pane, page, at }) => {
+                self.ui.activity.view(key, now);
                 self.recall_view(pane, page, at, out);
             }
             (Button::View, Key::Organize { .. }) => {

@@ -601,7 +601,10 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) 
                 });
             }
             None => {
-                let none = "The meaning couldn’t be written. Look it up after.";
+                let none = match recalling.card_stopped() {
+                    true => "You stopped writing the meaning. It comes back at your next answer.",
+                    false => "The meaning couldn’t be written. Look it up after.",
+                };
                 ui.label(RichText::new(none).size(t.text_small).color(t.muted));
             }
         }

@@ -238,7 +238,8 @@ impl Ledger {
             },
             Ending::Failed => {
                 row.activity.said = row.activity.failed_said();
-                if !row.activity.told {
+                // A helper's failure is its line: it was never asked to toast.
+                if !row.activity.told && !row.background() {
                     news.push(News::Failed(row.activity.clone()));
                 }
                 Life::Ended {

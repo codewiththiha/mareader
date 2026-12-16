@@ -1626,6 +1626,12 @@ fn a_verdict_found_in_view_keeps_its_line_and_view_opens_the_field() {
     h.get_by_label(VIEW).click();
     h.run_steps(10);
     assert!(recall(&h, pane).is_some(), "the field opens again");
+    let line = "Answer checked · “quick”";
+    h.run_steps(30);
+    assert!(
+        h.query_by_label_contains(line).is_none(),
+        "read: it goes now, not when its keep runs out"
+    );
     assert_eq!(phase(&h, pane), Some(Phase::Result), "on its verdict");
 }
 
@@ -1674,6 +1680,12 @@ fn a_right_verdict_left_behind_its_field_keeps_its_line() {
     h.get_by_label(VIEW).click();
     h.run_steps(10);
     assert!(recall(&h, pane).is_some(), "the field opens again");
+    let line = "Answer checked · “quick”";
+    h.run_steps(30);
+    assert!(
+        h.query_by_label_contains(line).is_none(),
+        "read: it goes now, not when its keep runs out"
+    );
     assert_eq!(
         phase(&h, pane),
         Some(Phase::Ask),

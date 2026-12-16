@@ -133,6 +133,9 @@ pub fn nothing_new(range: &str) -> String {
 /// How long a recall whose field closed is kept, in seconds.
 pub const PARKED_SECS: f64 = 3600.0;
 
+/// How long a failed card write is remembered: as long as its line lives.
+const FAILURE_SECS: f64 = crate::activity::BACKGROUND + crate::activity::OUTRO;
+
 /// A recall whose field closed while its word was still under way.
 ///
 /// Its judgment and its card go on without the field, and its tries are
@@ -162,6 +165,8 @@ pub struct State {
     /// Recalls nobody answered, kept only while the app still owes their
     /// cards: they are written and kept, and nothing of them shows.
     writes: Vec<Recalling>,
+    /// Card writes that failed, by word, kept while their line says so.
+    failures: Vec<((PaneId, usize, usize), f64)>,
     /// What each place has spent of its hearts, in the book it is read in.
     pub(crate) hearts: Hearts,
 }
@@ -384,6 +389,51 @@ impl State {
         self.writes.iter()
     }
 
+    /// Takes the card being written for a field that has gone, on the word at
+    /// `page`/`at`: the field is open on it again, so its write goes with it.
+    pub(crate) fn take_write(&mut self, pane: PaneId, page: usize, at: usize) -> Option<Recalling> {
+        let found = self
+            .writes
+            .iter()
+            .position(|recalling| at_word(recalling, pane, page, at))?;
+        Some(self.writes.remove(found))
+    }
+
+    /// Moves every card write that failed onto its word, and forgets the ones
+    /// whose line has gone: a failure is news for as long as its line lives.
+    pub(crate) fn note_write_failures(&mut self, now: f64) {
+        let open = self.recalling.iter_mut();
+        let parked = self.parked.iter_mut().map(|parked| &mut parked.recalling);
+        let mut failed = Vec::new();
+        for recalling in open.chain(parked).chain(self.writes.iter_mut()) {
+            if recalling.take_failed() {
+                let word = &recalling.word;
+                failed.push((recalling.pane, word.page, word.chars.start));
+            }
+        }
+        self.failures.retain(|(_, at)| now - at < FAILURE_SECS);
+        for (pane, page, at) in failed {
+            self.note_write_failure(pane, page, at, now);
+        }
+    }
+
+    /// Notes that the card for the word at `page`/`at` failed to write.
+    pub(crate) fn note_write_failure(&mut self, pane: PaneId, page: usize, at: usize, now: f64) {
+        self.failures.push(((pane, page, at), now));
+    }
+
+    /// Whether the card for the word at `page`/`at` failed to write.
+    pub(crate) fn write_failure(&self, pane: PaneId, page: usize, at: usize) -> bool {
+        self.failures
+            .iter()
+            .any(|(word, _)| *word == (pane, page, at))
+    }
+
+    /// A new ask for the card: what failed before is not news any more.
+    pub(crate) fn forget_write_failure(&mut self, pane: PaneId, page: usize, at: usize) {
+        self.failures.retain(|(word, _)| *word != (pane, page, at));
+    }
+
     /// The card written for the word at `page`/`at`, if one is being written.
     pub(crate) fn write_at(
         &mut self,
@@ -491,6 +541,35 @@ mod tests {
             spot: None,
         };
         Recalling::new(pane, word, None, String::new())
+    }
+
+    #[test]
+    fn a_card_that_failed_is_news_until_its_line_goes() {
+        let mut state = State::default();
+        let (pane, page, at) = (PaneId(1), 2, 3);
+        state.note_write_failure(pane, page, at, 10.0);
+        assert!(state.write_failure(pane, page, at), "its line says so");
+        assert!(!state.write_failure(pane, page, 4), "and names its word");
+        state.note_write_failures(10.0 + FAILURE_SECS);
+        assert!(!state.write_failure(pane, page, at), "the line has gone");
+        state.note_write_failure(pane, page, at, 20.0);
+        state.forget_write_failure(pane, page, at);
+        assert!(!state.write_failure(pane, page, at), "a new ask forgets it");
+    }
+
+    #[test]
+    fn a_word_opened_again_takes_back_the_write_it_left() {
+        let mut state = State::default();
+        state.write_on(brisk(0));
+        assert!(
+            state.take_write(PaneId(1), 0, 2).is_some(),
+            "its card comes back"
+        );
+        assert!(state.take_write(PaneId(1), 0, 2).is_none(), "and only once");
+        assert!(
+            state.take_write(PaneId(2), 0, 2).is_none(),
+            "another pane has none"
+        );
     }
 
     #[test]
