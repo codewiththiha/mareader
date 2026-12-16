@@ -11,6 +11,7 @@ use mareader_engine::library::Action;
 use mareader_engine::page_ai::Action as PageAi;
 use mareader_engine::skills::Action as Skill;
 use mareader_engine::study::state::Key as Ask;
+use mareader_engine::study_mode::{Action as StudyAction, Ask as RecallAsk};
 
 impl MareaderApp {
     /// The stacks of the AI's work its own visuals leave unseen.
@@ -26,9 +27,14 @@ impl MareaderApp {
             crate::activity::seen::in_view(ctx, Key::Explain { pane, ask });
         }
         let jobs = self.session.activities(now);
+        let out_of_view_only = self.session.settings().ai.progress_out_of_view;
         let session = &self.session;
         let ending = |key| session.activity_ending(key);
-        for news in self.ui.activity.update(ctx, jobs, &ending) {
+        let news = self
+            .ui
+            .activity
+            .update(ctx, jobs, &ending, out_of_view_only);
+        for news in news {
             let toast = match news {
                 News::Failed(a) => Toast::error(a.failed_said()),
                 // Stopped work is not a success: no check mark for it.
@@ -37,7 +43,6 @@ impl MareaderApp {
             self.ui.toasts.push(toast);
         }
         let panes: Vec<PaneId> = self.ui.pane_rects.iter().map(|(p, _)| *p).collect();
-        let out_of_view_only = self.session.settings().ai.progress_out_of_view;
         for (spot, lines) in self.ui.activity.stacks(ctx, &panes, out_of_view_only) {
             let Some(at) = self.stack_at(ctx, spot) else {
                 continue;
@@ -99,11 +104,14 @@ impl MareaderApp {
     fn press_activity(&mut self, button: Button, key: Key, now: f64, out: &mut Commands) {
         match (button, key) {
             (Button::View, Key::Cards { pane, .. } | Key::Page { pane, .. })
-            | (Button::View, Key::Pages { pane, .. } | Key::Follow { pane, .. })
-            | (Button::View, Key::Judge { pane, .. }) => {
+            | (Button::View, Key::Pages { pane, .. } | Key::Follow { pane, .. }) => {
                 if let Some(page) = self.ui.activity.view(key, now) {
                     out.push(Sent::Engine(Command::GoTo { pane, page }));
                 }
+            }
+            (Button::View, Key::Judge { pane, page, at }) => {
+                self.ui.activity.view(key, now);
+                self.recall_view(pane, page, at, out);
             }
             (Button::View, Key::Organize { .. }) => {
                 self.ui.activity.view(key, now);
@@ -126,6 +134,16 @@ impl MareaderApp {
             (Button::Cancel, Key::Explain { ask, .. }) => {
                 self.session.study_cancel(ask);
             }
+            // Stopped from the corner, the field keeps the keyboard: the
+            // reader pressed the ring, not away from their word.
+            (Button::Cancel, Key::Warm { pane, .. }) => {
+                self.ui.study_mode.recall.refocus();
+                self.recall_ask(pane, RecallAsk::StopCard, out);
+            }
+            (Button::Cancel, Key::Sense { pane, .. }) => {
+                self.ui.study_mode.recall.refocus();
+                self.recall_ask(pane, RecallAsk::StopSense, out);
+            }
             (Button::View, Key::Skill { ask, .. }) => {
                 self.ui.activity.view(key, now);
                 out.push(Sent::Engine(Command::Skill(Skill::Show(ask))));
@@ -142,8 +160,26 @@ impl MareaderApp {
                 }
             }
             (Button::Continue, _) => {}
+            // A helper has nothing to open: it only ever offers *Cancel*.
+            (Button::View, Key::Warm { .. } | Key::Sense { .. }) => {}
             (Button::Dismiss, _) => self.ui.activity.dismiss(key, now),
         }
+    }
+}
+
+impl MareaderApp {
+    /// *View* on a verdict's line: back to the word, its field opened again,
+    /// so the reader reads what the judge said.
+    fn recall_view(&mut self, pane: PaneId, page: usize, at: usize, out: &mut Commands) {
+        out.push(Sent::Engine(Command::GoTo { pane, page }));
+        let ask = RecallAsk::Resume { page, start: at };
+        self.recall_ask(pane, ask, out);
+    }
+
+    /// One ask of a recall's field, for a button on a line of its work.
+    fn recall_ask(&mut self, pane: PaneId, ask: RecallAsk, out: &mut Commands) {
+        let action = StudyAction::Recall { pane, ask };
+        out.push(Sent::Engine(Command::StudyMode(action)));
     }
 }
 

@@ -28,6 +28,18 @@ const PROGRESS: &str = "The corner ring lists the AI's work; this decides which 
 pub const OUT_OF_VIEW_ONLY: &str = "Show progress out of view only";
 /// What turning it off does.
 const OUT_OF_VIEW_HINT: &str = "Off lists every AI job, even one whose card is on the page";
+/// The work done behind the field, explained under its section's `?`.
+const BEHIND: &str = concat!(
+    "A word is owed a card, and has a sense in its sentence, both written ",
+    "before you answer. Neither has a card, bubble or view of its own to ",
+    "open, and neither is listed by default. Shown, each is a line in the ",
+    "corner with Cancel; stop one and the next answer or reveal asks again ",
+    "for it, since the field needs it either way.",
+);
+/// The switch that lists that work.
+pub const BEHIND_SWITCH: &str = "List background work in the corner";
+/// What turning it on does.
+const BEHIND_HINT: &str = "Cancel any of it there; the next answer asks for it again";
 const DICTIONARY: &str = TaskId::Explain.spec().label;
 /// Books per request Apple's small context holds.
 const APPLE_BATCH: u16 = 20;
@@ -51,6 +63,15 @@ pub fn tab(
     pages(ui, ai);
     busy::show(ui, ai);
     progress(ui, ai);
+    behind(ui, ai);
+}
+
+/// The work done behind the field: a word's card, and its sense.
+fn behind(ui: &mut Ui, ai: &mut AiSettings) {
+    section_help(ui, "Background work", &[("", BEHIND)]);
+    group(ui, |ui| {
+        switch_row(ui, BEHIND_SWITCH, BEHIND_HINT, &mut ai.progress_helpers);
+    });
 }
 
 /// Where the AI's work shows: the corner stack, and what it keeps to.

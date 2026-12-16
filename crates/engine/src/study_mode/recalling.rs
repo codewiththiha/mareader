@@ -34,6 +34,12 @@ pub enum Ask {
     Reveal,
     /// Stops the verdict and the card; no try is spent and the field stays.
     Cancel,
+    /// Opens the field again on a word whose verdict landed unread.
+    Resume { page: usize, start: usize },
+    /// Stops the card written behind the field; owed again at the next answer.
+    StopCard,
+    /// Stops the sense named before an answer; asked again at the next one.
+    StopSense,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
     /// Closes it; `secs` is how long it may fade out before it goes.
@@ -571,6 +577,34 @@ impl Recalling {
         self.closing = None;
         self.pending = None;
         self.recall.cancel();
+    }
+
+    /// Whether the judge's verdict is in, the field open or closed: the
+    /// answer the reader gave was read.
+    pub fn checked(&self) -> bool {
+        self.recall.phase == Phase::Result
+    }
+
+    /// Stops the card being written behind the field, as *Cancel* on its
+    /// line asks. The word is owed it again at the next answer or reveal.
+    pub(crate) fn stop_card(&mut self) -> bool {
+        let writing = self.back_job.take().is_some();
+        if writing {
+            self.asked = false;
+            self.back_owed = false;
+            self.sense_owed = false;
+        }
+        writing
+    }
+
+    /// Stops the sense being named, as *Cancel* on its line asks. Nothing is
+    /// given up on: the next answer asks for it again.
+    pub(crate) fn stop_sense(&mut self) -> bool {
+        let naming = self.sense_job.take().is_some();
+        if naming {
+            self.sense_wanted = false;
+        }
+        naming
     }
 
     /// Whether the judge works on an answer: none when not judging, else

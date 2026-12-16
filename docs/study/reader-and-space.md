@@ -141,13 +141,28 @@
 - **The judge** joins it (`Key::Judge`): while it checks a recall's
   answer and the recall's word is off screen, a line says *Checking your
   answer · “brisk”* (*Waiting for the model* while queued). View goes back
-  to the word; Cancel asks to turn study mode off, as a deck's does.
+  to the word; Cancel asks to turn study mode off, as a deck's does. Its
+  verdict, landed, keeps its line 5 s like any other, and View on it
+  opens the word's field again on the verdict the judge gave, so nothing
+  read is lost to a field closed in a hurry. Nothing keeps a field open
+  for a word once its answer is in: the line is how the reader gets back.
   Its verdict and the card's back are two different prompts: the judge
   reads the answer for a verdict and a line of feedback, the writer fills
   the card's meaning, synonyms and example. The recall asks for the back
   when it answers, after the judge is sent, so on a model with one slot
   the verdict never queues behind a card, and a recall that is closed
   without an answer asks for nothing.
+- **Work behind the field** (`Key::Warm`, `Key::Sense`; Settings › AI ›
+  Background work, off by default): a word is owed a card, and has a
+  sense named in its sentence, before the reader answers. Neither has a
+  card, bubble or view of its own, so neither is a line unless asked for;
+  asked, each is one in the same stack, *Writing the card · “brisk”* and
+  *Naming the sense · “brisk”*, under the app's own lines. They show
+  status only, no *View* (nothing to open), but each keeps *Cancel*:
+  stopped, the work stops and the word is asked again at its next answer
+  or reveal, so a cross costs the reader nothing but the wait. Being a
+  job class that only appears once a phase is under way, they follow the
+  rule every such class follows.
 - **In sight** (`crate::sight`): one rule says whether a visual is on
   screen, a rect touching its pane's room; the read-aloud player asks it
   too, of its pane above the page bar's band (`sight::reading_room`). A

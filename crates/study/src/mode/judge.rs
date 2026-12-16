@@ -84,6 +84,18 @@ impl Judge for Practice {
         "Sample answers".to_owned()
     }
 
+    /// The sense a scripted judge names: [`Practice::Naming`] never finishes,
+    /// so a test can watch its line in the corner and stop it.
+    fn sense(&self, _about: About) -> Option<Box<SenseJob>> {
+        match self {
+            Self::Naming => {
+                let never: Once<Result<String, Failure>> = Once(None);
+                Some(Box::new(never))
+            }
+            _ => None,
+        }
+    }
+
     fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
         let verdict = practice_verdict(&attempt.answer);
         let word = &attempt.lemma;
@@ -98,7 +110,7 @@ impl Judge for Practice {
                 feedback,
                 sense: None,
             })),
-            Self::Silent => None,
+            Self::Silent | Self::Naming => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
             Self::Slow => Some(Ok(Judged {

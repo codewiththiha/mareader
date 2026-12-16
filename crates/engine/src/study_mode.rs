@@ -239,6 +239,21 @@ impl State {
         Some(self.parked.remove(at).recalling)
     }
 
+    /// Takes the parked recall on `page` at `start`, whatever it was read as:
+    /// what *View* on a verdict's line asks for.
+    pub(crate) fn unpark_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        start: usize,
+    ) -> Option<Recalling> {
+        let at = self.parked.iter().position(|parked| {
+            let word = &parked.recalling.word;
+            parked.recalling.pane == pane && word.page == page && word.chars.start == start
+        })?;
+        Some(self.parked.remove(at).recalling)
+    }
+
     /// How many recalls wait without a field.
     pub fn parked_len(&self) -> usize {
         self.parked.len()

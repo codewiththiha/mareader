@@ -12,6 +12,7 @@ use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::Recalling;
 use mareader_study::mode::{Mode, Outcome, Phase, Verdict};
 use mareader_ui_egui::MareaderApp;
+use mareader_ui_egui::activity::stack::{CANCEL as STACK_CANCEL, STACK, VIEW};
 use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, KEEP, MEMORIZED, UNSURE};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
@@ -101,6 +102,24 @@ fn slow_cards(h: &mut H) {
 fn stuck_cards(h: &mut H) {
     h.state_mut().set_option("study_cards", "silent").unwrap();
     h.run_steps(1);
+}
+
+/// Types `text` in the answer box again, after a press took the keyboard
+/// away from it, and checks it.
+fn answer_again(h: &mut H, text: &str) {
+    h.get_by_role(Role::MultilineTextInput).click();
+    h.run_steps(2);
+    answer(h, text);
+}
+
+/// Sets one settings field by its dotted path, as the switch would.
+fn field(h: &mut H, path: &str, value: &str) {
+    let ask = Command::SetField {
+        path: path.into(),
+        value: value.into(),
+    };
+    h.state_mut().queue(Sent::Engine(ask));
+    h.run_steps(2);
 }
 
 /// Types `text` in the answer box and checks it.
@@ -301,6 +320,22 @@ fn the_study_mode_tab_shows_each_group() {
     assert!(sense > 0, "the sense pass switch");
 }
 
+/// The AI tab keeps the work behind the field under its own switch.
+#[test]
+fn the_ai_tab_shows_the_background_work_switch() {
+    let (mut h, _pane, _shelves) = recalling("ready");
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Ai)));
+    h.run_steps(3);
+    assert_eq!(h.state().settings_window().tab(), Tab::Ai);
+    let section = h.query_all_by_label_contains("Background work").count();
+    assert!(section > 0, "its own section");
+    let switch = h
+        .query_all_by_label_contains("List background work in the corner")
+        .count();
+    assert!(switch > 0, "the switch itself");
+}
+
 /// A judge remains visible in the AI stack when its recall word is offscreen.
 #[test]
 fn a_judge_out_of_view_works_in_the_ai_stack() {
@@ -315,7 +350,7 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
     assert!(recall(&h, pane).is_some(), "the recall waits");
     // The stack's list still carries it, so nothing reports it stopped.
     let state = h.state().session().study_mode();
-    let listed = mareader_engine::activity::of_study(state);
+    let listed = mareader_engine::activity::of_study(state, false);
     assert!(
         listed.iter().any(|a| a.said.contains("quick")),
         "the parked check is still listed: {:?}",
@@ -1413,7 +1448,7 @@ fn a_parked_check_is_still_listed_in_the_ai_stack() {
     );
     // The stack's list still carries it, so nothing reports it stopped.
     let state = h.state().session().study_mode();
-    let listed = mareader_engine::activity::of_study(state);
+    let listed = mareader_engine::activity::of_study(state, false);
     assert!(
         listed.iter().any(|a| a.said.contains("quick")),
         "the parked check is still listed: {:?}",
@@ -1557,4 +1592,155 @@ fn a_card_written_behind_the_field_turns_no_ring() {
             "the card written behind the field shows no ring"
         );
     }
+}
+
+/// With the out-of-view filter off, a verdict's line keeps its five seconds
+/// with the word showing, and *View* opens its field again on it.
+#[test]
+fn a_verdict_found_in_view_keeps_its_line_and_view_opens_the_field() {
+    let (mut h, pane, _shelves) = recalling("slow");
+    field(&mut h, "ai.progress_out_of_view", "false");
+    open_field(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the field opens");
+    // A miss keeps the recall open on its verdict; a hit would end it.
+    answer(&mut h, "slow");
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    let checked = |h: &H| {
+        h.state()
+            .session()
+            .study_mode()
+            .recalls(pane)
+            .into_iter()
+            .any(|r| r.recall.phase == Phase::Result)
+    };
+    assert!(wait(&mut h, checked), "the verdict lands without its field");
+    assert!(
+        wait(&mut h, |h| h.query_by_label(STACK).is_some()),
+        "its line stays in the corner"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Answer checked · “quick”");
+    h.get_by_label(VIEW).click();
+    h.run_steps(10);
+    assert!(recall(&h, pane).is_some(), "the field opens again");
+    assert_eq!(phase(&h, pane), Some(Phase::Result), "on its verdict");
+}
+
+/// With the filter on, a verdict whose word shows says nothing in the corner.
+#[test]
+fn a_verdict_found_in_view_keeps_out_of_the_corner() {
+    let (mut h, pane, _shelves) = recalling("slow");
+    open_field(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the field opens");
+    // A miss keeps the recall open on its verdict; a hit would end it.
+    answer(&mut h, "slow");
+    h.key_press(egui::Key::Escape);
+    let checked = |h: &H| {
+        h.state()
+            .session()
+            .study_mode()
+            .recalls(pane)
+            .into_iter()
+            .any(|r| r.recall.phase == Phase::Result)
+    };
+    assert!(wait(&mut h, checked), "the verdict lands without its field");
+    h.run_steps(4);
+    if h.query_by_label(STACK).is_some() {
+        h.get_by_label(STACK).hover();
+        h.run_steps(20);
+    }
+    assert!(
+        h.query_by_label_contains("Answer checked · “quick”")
+            .is_none(),
+        "in view, the corner says nothing"
+    );
+}
+
+/// The card written behind the field is a line only when asked for, and
+/// *Cancel* on it stops it; the next answer asks for it again.
+#[test]
+fn a_card_cancelled_from_the_corner_is_asked_again_at_the_answer() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    field(&mut h, "ai.progress_helpers", "true");
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written behind the field"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    h.get_by_label(STACK_CANCEL).click();
+    h.run_steps(6);
+    assert!(
+        !recall(&h, pane).is_some_and(Recalling::writing_back),
+        "it stops"
+    );
+    // A miss keeps the recall open: a hit would end it on the verdict.
+    answer_again(&mut h, "slow");
+    h.run_steps(4);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the answer asks for the card again"
+    );
+}
+
+/// Unasked, the card behind the field is no line at all.
+#[test]
+fn a_card_behind_the_field_keeps_out_of_the_corner() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written"
+    );
+    h.run_steps(4);
+    if h.query_by_label(STACK).is_some() {
+        h.get_by_label(STACK).hover();
+        h.run_steps(20);
+    }
+    assert!(
+        h.query_by_label_contains("Writing the card").is_none(),
+        "quiet by default"
+    );
+}
+
+/// The sense named before an answer is a line only when asked for, and
+/// *Cancel* on it stops it; the next answer asks for it again.
+#[test]
+fn a_sense_cancelled_from_the_corner_is_asked_again_at_the_answer() {
+    let (mut h, pane, _shelves) = recalling("silent");
+    h.state_mut().set_option("study_judge", "naming").unwrap();
+    field(&mut h, "study.mode.sense", "true");
+    field(&mut h, "ai.progress_helpers", "true");
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(8);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::naming_sense),
+        "the sense is being named"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Naming the sense · “quick”");
+    h.get_by_label(STACK_CANCEL).click();
+    h.run_steps(6);
+    assert!(
+        !recall(&h, pane).is_some_and(Recalling::naming_sense),
+        "it stops"
+    );
+    answer_again(&mut h, "slow");
+    h.run_steps(4);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::naming_sense),
+        "the answer asks for the sense again"
+    );
 }

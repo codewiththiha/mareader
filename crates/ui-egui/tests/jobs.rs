@@ -34,12 +34,81 @@ fn scene(kind: Kind) -> fn() -> Scene {
         Kind::Pages => pages,
         Kind::Follow => follow,
         Kind::Judge => judge,
+        // A helper shows nothing of its own; its own test says so below.
+        Kind::Warm => || behind(true),
+        Kind::Sense => || naming(true),
+    }
+}
+
+/// Sets one settings field by its dotted path.
+fn field(h: &mut H, path: &str, value: &str) {
+    let ask = Command::SetField {
+        path: path.into(),
+        value: value.into(),
+    };
+    send(h, ask);
+}
+
+/// A word recalled, its card owed and never written: the work behind it.
+fn behind(asked: bool) -> Scene {
+    let (mut h, _pane, shelves) = crate::study_recall::recalling("ready");
+    h.state_mut().set_option("study_cards", "silent").unwrap();
+    if asked {
+        field(&mut h, "ai.progress_helpers", "true");
+    }
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    (h, Some(shelves))
+}
+
+/// A word recalled, its sense named and never answered: the work behind it.
+fn naming(asked: bool) -> Scene {
+    let (mut h, _pane, shelves) = crate::study_recall::recalling("silent");
+    h.state_mut().set_option("study_judge", "naming").unwrap();
+    field(&mut h, "study.mode.sense", "true");
+    if asked {
+        field(&mut h, "ai.progress_helpers", "true");
+    }
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(8);
+    (h, Some(shelves))
+}
+
+/// The scene where `kind`'s work behind the field runs, listed or not.
+fn helper_scene(kind: Kind, asked: bool) -> Scene {
+    match kind {
+        Kind::Sense => naming(asked),
+        _ => behind(asked),
+    }
+}
+
+/// The work behind the field is listed only when the reader asks, and has
+/// nothing of its own to be in view.
+#[test]
+fn a_helper_job_is_listed_only_when_asked_and_shows_nothing() {
+    for &kind in Kind::ALL.iter().filter(|kind| kind.helper()) {
+        let (quiet, _shelves) = helper_scene(kind, false);
+        let now = quiet.ctx.input(|i| i.time);
+        let listed = quiet.state().session().activities(now);
+        assert!(
+            !listed.iter().any(|job| job.key.kind() == kind),
+            "{kind:?} is at work, unasked, so it is no line"
+        );
+
+        let (h, _shelves) = helper_scene(kind, true);
+        let now = h.ctx.input(|i| i.time);
+        let jobs = h.state().session().activities(now);
+        let Some(key) = jobs.iter().map(|j| j.key).find(|k| k.kind() == kind) else {
+            panic!("{kind:?} is at work, but Session::activities never lists it")
+        };
+        assert!(!seen::shown(&h.ctx, key), "{key:?} has nothing to show");
+        h.get_by_label(STACK);
     }
 }
 
 #[test]
 fn every_kind_of_job_is_listed_and_its_visual_keeps_it_out_of_the_stack() {
-    for &kind in Kind::ALL {
+    for &kind in Kind::ALL.iter().filter(|kind| !kind.helper()) {
         let (h, _shelves) = scene(kind)();
         let now = h.ctx.input(|i| i.time);
         let jobs = h.state().session().activities(now);

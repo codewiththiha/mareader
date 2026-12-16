@@ -134,6 +134,9 @@ pub enum Practice {
     Keyless,
     /// Answers a moment later, as a model does: for a check in flight.
     Slow,
+    /// Names the word's sense at once and never reads an answer: the sense
+    /// pass seen in flight, for a line in the corner to stop.
+    Naming,
 }
 
 impl Practice {
@@ -145,6 +148,7 @@ impl Practice {
             "failing" => Some(Self::Failing),
             "keyless" => Some(Self::Keyless),
             "slow" => Some(Self::Slow),
+            "naming" => Some(Self::Naming),
             _ => None,
         }
     }
@@ -192,7 +196,7 @@ impl CardWriter for Practice {
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
-            Self::Slow => Some(Ok(backs)),
+            Self::Slow | Self::Naming => Some(Ok(backs)),
         };
         match self {
             Self::Slow => Box::new(After::of(answer)),

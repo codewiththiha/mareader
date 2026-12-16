@@ -8,7 +8,8 @@ use crate::study::state::Key as Ask;
 impl Session {
     /// Every job the AI works on at `now`: the panes', then the library's.
     pub fn activities(&self, now: f64) -> Vec<Activity> {
-        let mut all = activity::of_study(self.study_mode());
+        let helpers = self.settings().ai.progress_helpers;
+        let mut all = activity::of_study(self.study_mode(), helpers);
         all.extend(self.explains());
         all.extend(activity::of_skills(&self.skills));
         let page_of = |pane, own| {

@@ -9,7 +9,7 @@ use mareader_assist::SampleCards;
 use mareader_engine::activity::Key;
 use mareader_engine::command::Command;
 use mareader_engine::sounds::Heard;
-use mareader_engine::study_mode::{Action, Ask};
+use mareader_engine::study_mode::{Action, Ask, Recalling};
 use mareader_settings::{Notation, Provider, TaskId};
 use mareader_study::mode::{Mode, Phase, Practice};
 use std::ops::Range;
@@ -52,19 +52,25 @@ impl MareaderApp {
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
-            if let Some(recalling) = state.recalling(id) {
+            // A word in sight says so, its field open or parked: a verdict
+            // the reader can read there is no news for the corner.
+            let word_at = |recalling: &Recalling| {
                 let word = [(recalling.word.page, recalling.word.chars.clone())];
-                if let Some(at) = docs.spans_rect(id, &word) {
-                    let (page, start) = (recalling.word.page, recalling.word.chars.start);
-                    let judge = Key::Judge {
-                        pane: id,
-                        page,
-                        at: start,
-                    };
-                    crate::activity::seen::watch(ctx, judge, (rect, at));
-                    let draft = &mut self.ui.study_mode.recall;
-                    recall::show(ctx, recalling, (at, rect), draft, out);
+                docs.spans_rect(id, &word)
+            };
+            for recalling in state.recalls(id) {
+                let page = recalling.word.page;
+                let at = recalling.word.chars.start;
+                if let Some(spot) = word_at(recalling) {
+                    let judge = Key::Judge { pane: id, page, at };
+                    crate::activity::seen::watch(ctx, judge, (rect, spot));
                 }
+            }
+            if let Some(recalling) = state.recalling(id)
+                && let Some(at) = word_at(recalling)
+            {
+                let draft = &mut self.ui.study_mode.recall;
+                recall::show(ctx, recalling, (at, rect), draft, out);
             }
         }
         self.recall_park_shot(out);

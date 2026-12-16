@@ -108,7 +108,11 @@ adjective or adverb).
 - **A failed judge** costs no try and paints nothing: the word keeps the
   shade it had and wears no ring.
 - **Quiet work.** Only a check in flight turns the word's ring; the card the
-  AI writes behind the field, and the word's sense being named, show nothing.
+  AI writes behind the field, and the word's sense being named, show nothing
+  but their line in the corner, and that only when Settings › AI ›
+  Background work asks for it, where each can be stopped. A check's line
+  keeps its 5 s once the verdict lands, View opening the word's field
+  again on it.
   The open field says what it is doing on its own satellite bar. A card
   already being written when the field goes still lands and is kept: closing
   a field cancels nothing the app owes the word, and a place nobody answered

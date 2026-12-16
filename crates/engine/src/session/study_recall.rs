@@ -38,9 +38,12 @@ impl Session {
     ) -> Result<bool, String> {
         match ask {
             Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars, now),
+            Ask::Resume { page, start } => return self.study_recall_resume(pane, page, start, now),
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
             Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
             Ask::Cancel => return Ok(self.study_recall_cancel(pane)),
+            Ask::StopCard => return Ok(self.study_recall_stop_card(pane)),
+            Ask::StopSense => return Ok(self.study_recall_stop_sense(pane)),
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -68,7 +71,13 @@ impl Session {
                 }
                 moved
             }
-            Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } | Ask::Cancel => false,
+            Ask::Open { .. }
+            | Ask::Resume { .. }
+            | Ask::Finish(_)
+            | Ask::Close { .. }
+            | Ask::Cancel
+            | Ask::StopCard
+            | Ask::StopSense => false,
         };
         Ok(moved)
     }
@@ -129,6 +138,49 @@ impl Session {
         recalling.warm_up(judge.as_deref(), writer.as_ref());
         self.study_mode.open_recall(recalling);
         Ok(true)
+    }
+
+    /// Opens the field again on the word whose verdict landed unread, as
+    /// *View* on its line asks. A field already open on it is left as it is.
+    fn study_recall_resume(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        start: usize,
+        now: f64,
+    ) -> Result<bool, String> {
+        if !self.study_mode.reactive(pane) {
+            return Err(mode::REACTIVE_ONLY.to_owned());
+        }
+        let same = |r: &&Recalling| r.word.page == page && r.word.chars.start == start;
+        let elsewhere = self.study_mode.recalling(pane).is_some_and(|r| !same(&r));
+        if elsewhere {
+            self.study_recall_park(pane, now);
+        }
+        let Some(mut kept) = self.study_mode.unpark_at(pane, page, start) else {
+            return Ok(false);
+        };
+        kept.resume();
+        self.study_mode.open_recall(kept);
+        Ok(true)
+    }
+
+    /// Stops the card the app is writing behind the field, at *Cancel* on
+    /// its line; the word is owed it again at the next answer.
+    fn study_recall_stop_card(&mut self, pane: PaneId) -> bool {
+        self.study_mode
+            .recalling_mut(pane)
+            .map(|recalling| recalling.stop_card())
+            .unwrap_or(false)
+    }
+
+    /// Stops the sense being named, at *Cancel* on its line; the next answer
+    /// asks for it again.
+    fn study_recall_stop_sense(&mut self, pane: PaneId) -> bool {
+        self.study_mode
+            .recalling_mut(pane)
+            .map(|recalling| recalling.stop_sense())
+            .unwrap_or(false)
     }
 
     /// The word printed as `form`, keyed and banded by the levels.

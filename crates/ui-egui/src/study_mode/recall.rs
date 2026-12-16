@@ -214,12 +214,15 @@ fn clicked_outside(ctx: &Context, surface: Option<Rect>, word: Rect) -> bool {
     let Some(surface) = surface else {
         return false;
     };
-    ctx.input(|i| {
-        i.pointer
-            .press_origin()
-            .filter(|_| i.pointer.any_pressed())
-            .is_some_and(|p| !surface.expand(4.0).contains(p) && !word.expand(4.0).contains(p))
-    })
+    let press = ctx.input(|i| i.pointer.press_origin().filter(|_| i.pointer.any_pressed()));
+    let Some(p) = press else {
+        return false;
+    };
+    // A press on the corner's stack is the corner's: it stops a job, and
+    // closing the field on it would take the word away with the click.
+    !surface.expand(4.0).contains(p)
+        && !word.expand(4.0).contains(p)
+        && !crate::activity::stack::over(ctx, p)
 }
 
 fn dismissible_on_outside(phase: Phase) -> bool {

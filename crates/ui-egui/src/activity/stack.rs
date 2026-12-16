@@ -194,6 +194,15 @@ pub fn toast_lift(ctx: &Context, stage: Rect) -> f32 {
     engine::follow_linear(ctx, Id::new("toast-over-stack"), target, time)
 }
 
+/// Whether `pos` lies on a stack standing this pass or the last. A press
+/// there is the corner's, so it never counts as a click on the page under it.
+pub fn over(ctx: &Context, pos: Pos2) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let kept: Vec<(u64, Rect)> = ctx.data(|d| d.get_temp(standing_id())).unwrap_or_default();
+    kept.into_iter()
+        .any(|(at, r)| at + 1 >= pass && r.contains(pos))
+}
+
 /// The top of a stack overlapping this pane's lower-left column.
 pub fn top(ctx: &Context, pane: Rect) -> Option<f32> {
     let pass = ctx.cumulative_pass_nr();

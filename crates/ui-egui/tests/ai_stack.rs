@@ -358,7 +358,7 @@ fn the_corner_lists_what_is_in_view_when_told_to() {
     // Its card open, the answer lands where the reader looks: no line for it.
     let explaining = |h: &H| {
         let state = h.state().session().study_mode();
-        let live = mareader_engine::activity::of_study(state);
+        let live = mareader_engine::activity::of_study(state, false);
         live.iter().any(|a| a.said.starts_with("Explaining"))
     };
     assert!(until(&mut h, |h| !explaining(h)), "the answer lands");
