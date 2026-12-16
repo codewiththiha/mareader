@@ -273,8 +273,12 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   synonym is never required, and a category wide enough to fit other words of
   the sentence is close, not correct. Because the sense is read before
   any answer, neither the grade nor the card can lean toward what the reader
-  wrote. A judge that fails costs no try and keeps the answer. A model that
-  cannot write the study language writes the feedback in one it speaks, as
+  wrote. Naming it is the reader's choice and off by default
+  (`study.mode.sense`): with it off no sense call is made, and both the card
+  and the judge read the word in its sentence themselves, the judge naming
+  the sense it read in its own reply before it grades. A judge that fails
+  costs no try and keeps the answer. A model that cannot write the study
+  language writes the feedback in one it speaks, as
   Apple Intelligence does when the language is not among those it lists; the
   sense and its check stay English whatever the reader studies. With
   `study.mode.ask_memorize` off, a correct answer memorizes at once. The word

@@ -125,6 +125,9 @@ pub struct Recalling {
     /// alone before any answer. The card the reveal shows and the grade both
     /// come from it, so neither bends to what the reader wrote.
     sense: Option<String>,
+    /// The reader asked for no sense pass: the card and the judge read the
+    /// sentence themselves, and no sense is named before an answer.
+    sense_off: bool,
     /// The sense being named, and whether naming it was given up.
     sense_job: Option<Box<SenseJob>>,
     sense_failed: bool,
@@ -176,6 +179,7 @@ impl Recalling {
             asks: (None, None),
             looked_up: false,
             sense: None,
+            sense_off: false,
             sense_job: None,
             sense_failed: false,
             sense_wanted: false,
@@ -198,6 +202,26 @@ impl Recalling {
             recalling.back_owed = !recalling.asked;
         }
         recalling
+    }
+
+    /// The reader asked for no sense pass: nothing is named before an answer,
+    /// and the card and the judge read the sentence themselves.
+    pub(crate) fn without_sense(&mut self) {
+        self.sense_off = true;
+    }
+
+    /// Asks at the open for what the recall will need. With a sense pass it
+    /// names the word's sense first and the card follows it; without one the
+    /// card is asked for now, so it is ready before the reader answers.
+    pub(crate) fn warm_up(&mut self, judge: Option<&dyn Judge>, writer: Option<&Writer>) {
+        if self.sense_off {
+            self.want_back(writer);
+            return;
+        }
+        self.want_sense();
+        if self.asks.0.is_none() {
+            self.ask_sense(judge);
+        }
     }
 
     /// Asks for the word's card at its first answer, so a word memorized on
@@ -228,7 +252,7 @@ impl Recalling {
     /// Asks the sense pass once the tagger has named the word's class, or
     /// after [`SENSE_WAIT`] ticks without one, so a slow tagger never holds it.
     pub(crate) fn ask_sense_when_classed(&mut self, judge: Option<&dyn Judge>, classed: bool) {
-        if !self.sense_wanted {
+        if !self.sense_wanted || self.sense_off {
             return;
         }
         self.sense_wait = self.sense_wait.saturating_add(1);
@@ -238,12 +262,17 @@ impl Recalling {
         }
     }
 
+    /// Whether a sense is named already, is on its way, or was given up on.
+    fn sense_settled(&self) -> bool {
+        self.sense.is_some() || self.sense_job.is_some() || self.sense_failed
+    }
+
     /// Asks for the sense the word has here, from the word and its sentence
     /// alone, before the reader answers. Called at the open, so the sense is
     /// usually named by the time an answer is: the judge grades against it and
     /// the card is written for it.
     pub(crate) fn ask_sense(&mut self, judge: Option<&dyn Judge>) {
-        if self.sense.is_some() || self.sense_job.is_some() || self.sense_failed {
+        if self.sense_off || self.sense_settled() {
             return;
         }
         let Some(judge) = judge else {
@@ -427,7 +456,9 @@ impl Recalling {
     /// failed to be asked still leaves the word a sense, and a miss may be
     /// given up for lost, so *I don't know* shows its card rather than wait.
     fn hear_sense(&mut self, sense: Option<String>, writer: Option<&Writer>) {
-        if self.sense.is_some() {
+        // Nobody asked for a sense: the judge's own reading is not passed on,
+        // so it can neither hold a card back nor ask for a second one.
+        if self.sense_off || self.sense.is_some() {
             return;
         }
         let Some(named) = sense.filter(|sense| !sense.trim().is_empty()) else {
@@ -767,6 +798,73 @@ mod tests {
         assert_eq!(r.recall.attempts, 0, "no heart spent");
         assert!(r.writing_back(), "the card goes on without the reader");
         assert!(!r.cancel(), "and there is no second cross to take");
+    }
+
+    /// With the sense pass off, the card is asked for at the open and the
+    /// sense is never named: the card and the judge read the sentence.
+    #[test]
+    fn without_a_sense_pass_the_card_is_asked_at_the_open() {
+        let ready = writer(Practice::Ready);
+        let judge = Sensing::new("the name of a programming language");
+        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
+        r.without_sense();
+        r.warm_up(Some(judge.as_ref()), Some(&ready));
+        assert!(r.writing_back(), "the card is asked for at once");
+        assert!(!r.naming_sense(), "and no sense is named");
+        r.step(true, Some(&ready));
+        assert!(r.sense().is_none(), "no sense is ever set");
+        let seen = judge.abouts.lock().expect("the pass's log");
+        assert!(seen.is_empty(), "the sense pass is never asked");
+    }
+
+    /// With the sense pass on, the sense is asked at the open and the card
+    /// waits for it, as the reader's setting asked.
+    #[test]
+    fn with_a_sense_pass_the_card_waits_for_the_sense() {
+        let slow = writer(Practice::Slow);
+        let judge = Sensing::new("the name of a programming language");
+        let mut r = Recalling::new(PaneId(1), rust(), Some(slow.clone()), String::new());
+        r.warm_up(Some(judge.as_ref()), Some(&slow));
+        assert!(r.naming_sense(), "the sense is asked first");
+        assert!(!r.writing_back(), "and the card waits for it");
+        r.step(true, Some(&slow));
+        assert!(r.writing_back(), "the card follows the sense");
+    }
+
+    /// A judge names a sense of its own in its reply: nobody asked for one
+    /// when the pass is off, so it is dropped rather than kept, and no second
+    /// card is written for it.
+    #[test]
+    fn with_the_sense_pass_off_a_judge_s_naming_is_not_kept() {
+        let ready = writer(Practice::Ready);
+        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
+        r.without_sense();
+        r.warm_up(None, Some(&ready));
+        assert!(r.writing_back(), "the card is asked for at the open");
+        r.step(true, Some(&ready));
+        assert!(!r.writing_back(), "and it lands before any answer");
+        assert!(r.send("brown things on iron", Some(Arc::new(ReadsIt))));
+        r.step(true, Some(&ready));
+        assert!(r.sense().is_none(), "the judge's naming is let go");
+        assert!(!r.writing_back(), "so no card is asked for one");
+    }
+
+    /// A judge that names a sense in its own reply, unasked.
+    struct ReadsIt;
+
+    impl Judge for ReadsIt {
+        fn by(&self) -> String {
+            "A reading judge".to_owned()
+        }
+
+        fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
+            let verdict = practice_verdict(&attempt.answer);
+            Box::new(AtHand(Some(Judged {
+                verdict,
+                feedback: "Read it again.".to_owned(),
+                sense: Some("a meaning the judge named itself".to_owned()),
+            })))
+        }
     }
 
     /// A judgment made at once, handed over on the first look.

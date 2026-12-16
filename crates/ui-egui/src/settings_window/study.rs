@@ -15,6 +15,8 @@ use mareader_engine::command::Command;
 pub const OPEN_VOCABS: &str = "Open Vocabs";
 /// The switch that makes the page menu's Study entry ask which mode.
 pub const ASK_EVERY_TIME: &str = "Ask every time";
+/// The switch that names a word's sense before the reader answers.
+pub const SENSE_FIRST: &str = "Name the word's sense first";
 /// Under Reactive: what the judge reads an answer for.
 const ANY_LANGUAGE: &str = "Answers may be in any language: the AI judges meaning, not spelling.";
 /// A count's unit for one, then for more.
@@ -48,6 +50,9 @@ pub fn tab(
         let hint = "After a correct answer; off memorizes it at once";
         let ask = &mut s.study.mode.ask_memorize;
         switch_row(ui, "Ask before adding to memorized", hint, ask);
+        let hint = "One more AI call before any answer: the card and the \
+                    judge are told the sense the sentence forces";
+        switch_row(ui, SENSE_FIRST, hint, &mut s.study.mode.sense);
     });
     #[cfg(not(target_arch = "wasm32"))]
     model(ui, &mut s.ai, board, out);

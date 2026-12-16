@@ -148,6 +148,9 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
     if key == "study_cards" {
         return Some(practice(app, value));
     }
+    if key == "study_judge" {
+        return Some(judge(app, value));
+    }
     if key == "study_ai" {
         return Some(study_ai(app, value));
     }
@@ -254,6 +257,14 @@ fn study_ai(app: &mut MareaderApp, value: &str) -> Result<(), String> {
         settings.ai.tasks.choose(task, Some(id));
     }
     app.set_settings(settings);
+    Ok(())
+}
+
+/// A scripted judge for the recalls, leaving the card writer as it is.
+fn judge(app: &mut MareaderApp, value: &str) -> Result<(), String> {
+    let hint = "study_judge: ready, bare, slow, silent, failing or keyless";
+    let practice = Practice::parse(value).ok_or(hint)?;
+    app.session.study_set_judge(Arc::new(practice));
     Ok(())
 }
 

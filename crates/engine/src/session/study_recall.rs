@@ -118,15 +118,15 @@ impl Session {
         if self.study_mode.hearts.spent_out(book, place) {
             return Ok(false);
         }
-        let mut recalling = Recalling::new(pane, word, writer, by);
+        let mut recalling = Recalling::new(pane, word, writer.clone(), by);
         // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
-        // The sense, asked before any answer, waits for the tagger's class.
-        recalling.want_sense();
-        if recalling.asks.0.is_none() {
-            recalling.ask_sense(judge.as_deref());
+        // Naming the word's sense is the reader's choice, and off by default.
+        if !self.settings.study.mode.sense {
+            recalling.without_sense();
         }
+        recalling.warm_up(judge.as_deref(), writer.as_ref());
         self.study_mode.open_recall(recalling);
         Ok(true)
     }

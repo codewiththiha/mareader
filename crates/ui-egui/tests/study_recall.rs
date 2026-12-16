@@ -22,10 +22,14 @@ type H = Harness<'static, MareaderApp>;
 type Shelves = (tempfile::TempDir, tempfile::TempDir);
 
 /// A reader in Reactive mode, a scripted AI writing backs and judging.
+///
+/// The card writer answers at once; `script` scripts the judge alone, so a
+/// judge that never lands leaves no card being written behind it.
 pub(crate) fn recalling(script: &str) -> (H, PaneId, Shelves) {
     let (words, packs) = shelves();
     let mut h = levels_reader(words.path(), Some(packs.path()));
-    h.state_mut().set_option("study_cards", script).unwrap();
+    h.state_mut().set_option("study_cards", "ready").unwrap();
+    h.state_mut().set_option("study_judge", script).unwrap();
     h.state_mut().set_option("study_mode", "reactive").unwrap();
     h.run_steps(4);
     let pane = h.state().active_pane();
@@ -75,6 +79,28 @@ fn wait(h: &mut H, done: impl Fn(&H) -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(5));
     }
     done(h)
+}
+
+/// Opens the recall on `needle` a frame at a time. A card being written keeps
+/// the app repainting, so `click`'s run to rest never settles: two steps let
+/// the click command land instead.
+fn open_field(h: &mut H, needle: &str) {
+    tap(h, needle);
+    h.run_steps(2);
+}
+
+/// A card writer that answers a moment later, as a model does. A write is in
+/// flight while the field is open, so the field is opened a frame at a time
+/// ([`open_field`]) rather than run to rest.
+fn slow_cards(h: &mut H) {
+    h.state_mut().set_option("study_cards", "slow").unwrap();
+    h.run_steps(1);
+}
+
+/// A card writer that never answers, so one write stays in flight for good.
+fn stuck_cards(h: &mut H) {
+    h.state_mut().set_option("study_cards", "silent").unwrap();
+    h.run_steps(1);
 }
 
 /// Types `text` in the answer box and checks it.
@@ -269,6 +295,10 @@ fn the_study_mode_tab_shows_each_group() {
     }
     let ask = h.query_all_by_label_contains("Ask before adding").count();
     assert!(ask > 0, "the Reactive switch");
+    let sense = h
+        .query_all_by_label_contains("Name the word's sense")
+        .count();
+    assert!(sense > 0, "the sense pass switch");
 }
 
 /// A judge remains visible in the AI stack when its recall word is offscreen.
@@ -582,7 +612,8 @@ fn a_card_the_app_writes_shows_no_cross() {
     use mareader_ui_egui::study_mode::recall::STOP;
 
     let (mut h, pane, _shelves) = recalling("slow");
-    click(&mut h, "quick");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
     answer(&mut h, "slow");
     let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
     assert!(wait(&mut h, checking), "the check runs");
@@ -623,6 +654,24 @@ fn a_card_the_app_writes_shows_no_cross() {
     );
 }
 
+/// The sense pass is off unless the reader asks: the card is asked for the
+/// moment the field opens, from the word and its sentence alone.
+#[test]
+fn with_no_sense_pass_the_card_is_written_at_the_open() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    assert!(!h.state().settings().study.mode.sense, "off unless asked");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opens");
+    assert!(open.writing_back(), "the card is asked for at once");
+    assert!(open.sense().is_none(), "and no sense is named");
+    assert!(open.judging().is_none(), "no check is out");
+    h.run_steps(2);
+    assert!(painted_recalls(&h.ctx, pane).is_empty(), "nothing rings");
+}
+
 /// A card already being written when the field goes, on a place nobody
 /// answered, still lands: it is kept, nothing shows for it, and the next open
 /// of that word finds it ready.
@@ -632,7 +681,8 @@ fn a_card_written_for_a_closed_field_is_kept() {
     use mareader_ui_egui::study_mode::recall::STOP;
 
     let (mut h, pane, _shelves) = recalling("slow");
-    click(&mut h, "quick");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
     answer(&mut h, "slow");
     let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
     assert!(wait(&mut h, checking), "the check runs");
@@ -1493,25 +1543,18 @@ fn the_recall_surface_is_never_cut_by_a_pane() {
 fn a_card_written_behind_the_field_turns_no_ring() {
     use mareader_ui_egui::focus_ring::painted_recalls;
 
-    let (mut h, pane, _shelves) = recalling("slow");
-    click(&mut h, "quick");
-    assert!(recall(&h, pane).is_some(), "the recall opens");
+    let (mut h, pane, _shelves) = recalling("silent");
+    stuck_cards(&mut h);
+    open_field(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opens");
+    assert!(open.writing_back(), "the card is written behind the field");
+    assert!(open.judging().is_none(), "and no check is out");
     h.get_by_label(UNSURE).click();
-    let mut caught = false;
-    for _ in 0..8 {
+    for _ in 0..6 {
         h.run_steps(1);
-        let Some(writing) = recall(&h, pane) else {
-            break;
-        };
-        if !writing.writing_back() {
-            continue;
-        }
-        caught = true;
-        assert!(writing.judging().is_none(), "no check is out");
         assert!(
             painted_recalls(&h.ctx, pane).is_empty(),
             "the card written behind the field shows no ring"
         );
     }
-    assert!(caught, "the card is written behind the open field");
 }
