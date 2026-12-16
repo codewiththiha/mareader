@@ -379,11 +379,6 @@ impl State {
         self.writes.push(recalling);
     }
 
-    /// How many cards are being written for fields that have gone.
-    pub(crate) fn writes_len(&self) -> usize {
-        self.writes.len()
-    }
-
     /// The cards being written for fields that have gone, to list their work.
     pub(crate) fn writes(&self) -> impl Iterator<Item = &Recalling> {
         self.writes.iter()
@@ -401,14 +396,27 @@ impl State {
             .find(|recalling| at_word(recalling, pane, page, at))
     }
 
-    /// The `at`th such card, to step what it is writing.
-    pub(crate) fn write_mut(&mut self, at: usize) -> Option<&mut Recalling> {
-        self.writes.get_mut(at)
-    }
-
-    /// Drops the `at`th such card, once it owes nothing.
-    pub(crate) fn take_write(&mut self, at: usize) -> Option<Recalling> {
-        Some(self.writes.remove(at))
+    /// Steps every card written for a field that has gone, through `step`,
+    /// which says whether it moved and whether it still owes anything; one
+    /// that owes nothing is dropped. Whether any of them moved.
+    pub(crate) fn tick_writes(
+        &mut self,
+        mut step: impl FnMut(&mut Recalling) -> (bool, bool),
+    ) -> bool {
+        let mut moved = false;
+        let mut at = 0;
+        while let Some(recalling) = self.writes.get_mut(at) {
+            let (stepped, owing) = step(recalling);
+            moved |= stepped;
+            match owing {
+                true => at += 1,
+                false => {
+                    self.writes.remove(at);
+                    moved = true;
+                }
+            }
+        }
+        moved
     }
 
     pub(crate) fn panes(&self) -> Vec<PaneId> {

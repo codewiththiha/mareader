@@ -413,27 +413,21 @@ impl Session {
     /// them moved. One that owes nothing more is forgotten, having shown
     /// nothing all along.
     fn tick_orphaned_writes(&mut self) -> bool {
-        let mut moved = false;
-        let ask = self.settings.study.mode.ask_memorize;
-        let writer = self.study_mode.writer();
-        let mut at = 0;
-        while at < self.study_mode.writes_len() {
-            let Some(recalling) = self.study_mode.write_mut(at) else {
-                break;
-            };
-            let heard = hear(recalling, &mut self.vocab, &mut self.dict);
+        let Session {
+            study_mode,
+            vocab,
+            dict,
+            settings,
+            ..
+        } = self;
+        let ask = settings.study.mode.ask_memorize;
+        let writer = study_mode.writer();
+        study_mode.tick_writes(|recalling| {
+            let heard = hear(recalling, &mut *vocab, &mut *dict);
             let (stepped, _) = recalling.step(ask, writer.as_ref());
-            look_up(recalling, &mut self.dict);
-            let owing = recalling.owing();
-            moved |= stepped || heard;
-            if owing {
-                at += 1;
-            } else {
-                self.study_mode.take_write(at);
-                moved = true;
-            }
-        }
-        moved
+            look_up(recalling, &mut *dict);
+            (stepped || heard, recalling.owing())
+        })
     }
 
     /// Takes in what the recalls without a field have written; whether any of

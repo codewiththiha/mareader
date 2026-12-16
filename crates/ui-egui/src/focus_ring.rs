@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Context, Id, Rect, Ui};
 use mareader_choreo::{Ease, Follow, Mode, ring_envelope, stroke_sweep};
+use mareader_engine::study_mode::Recalling;
 use mareader_library::MarkId;
 use mareader_pdf::Bounds;
-use mareader_study::mode::MAX_TRIES;
+use mareader_study::mode::{MAX_TRIES, Verdict};
 use mareader_workspace::PaneId;
 
 use crate::glow::{self, Glow, RingLook};
@@ -57,6 +58,64 @@ pub enum RecallRing {
     Wrong { left: u8 },
     /// The answer was right, read or not: the word is marked as kept.
     Right,
+}
+
+/// What a word's ring has to say, one state per word.
+///
+/// A `match` over these keeps the precedence visible: no branch can hide
+/// behind another, and each state reads as what the reader sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ring {
+    /// Nothing: the check failed, so the word stands as it was.
+    Quiet,
+    /// The check runs now: a turning rainbow.
+    Checking,
+    /// The open field owns the word: the focus ring draws instead.
+    Focus,
+    /// A verdict landed and is not read: a still rainbow, opening on click.
+    Unread,
+    /// Read, and right.
+    Right,
+    /// Read, and missed with `left` hearts: red, brighter the more it cost.
+    Miss { left: u8 },
+}
+
+impl Ring {
+    /// The ring this state leaves on the word, or none where it says nothing.
+    pub fn wheel(self) -> Option<RecallRing> {
+        match self {
+            Self::Quiet | Self::Focus => None,
+            Self::Checking => Some(RecallRing::Working),
+            Self::Unread => Some(RecallRing::Ready),
+            Self::Right => Some(RecallRing::Right),
+            Self::Miss { left } => Some(RecallRing::Wrong { left }),
+        }
+    }
+}
+
+/// How `recalling`'s ring stands, given where its word sits when open.
+pub fn ring_of(recalling: &Recalling, open: Option<(usize, usize)>) -> Ring {
+    let word = (recalling.word.page, recalling.word.chars.start);
+    if recalling.failure.is_some() {
+        return Ring::Quiet;
+    }
+    if recalling.judging().is_some() {
+        return Ring::Checking;
+    }
+    if open == Some(word) {
+        return Ring::Focus;
+    }
+    if !recalling.seen {
+        return Ring::Unread;
+    }
+    match (recalling.recall.verdict, recalling.hearts_spent()) {
+        (Some(Verdict::Correct), _) => Ring::Right,
+        (_, spent) if spent > 0 => Ring::Miss {
+            left: recalling.hearts_left(),
+        },
+        // No path lands here; an unread word is what it reads as.
+        _ => Ring::Unread,
+    }
 }
 
 /// One recall's ring, keyed by where its word sits on the page.
@@ -507,11 +566,9 @@ pub fn paint(
                 .filter(|m| m.id == id)
                 .flat_map(|m| m.rects.iter().copied())
                 .collect(),
-            TargetKey::Vocab { page, start } => shaded
-                .iter()
-                .find(|w| w.page == page && w.chars.start == start)
-                .map(|w| shaded.rects_of(w).to_vec())
-                .unwrap_or_default(),
+            TargetKey::Vocab { page, start } => {
+                recall_fit(shaded, (page, start)).unwrap_or_default()
+            }
         };
         if !live.is_empty() {
             track.page_boxes = to_page_boxes(&live, sheets);
@@ -678,12 +735,15 @@ fn paint_recalls(
 }
 
 /// Where a recall's ring sits: its word's boxes, if shaded now.
-fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<Vec<Rect>> {
-    shaded
+pub fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<Vec<Rect>> {
+    let word = shaded
         .iter()
-        .find(|w| w.page == key.0 && w.chars.start == key.1)
-        .map(|w| shaded.rects_of(w).to_vec())
-        .filter(|rects| !rects.is_empty())
+        .find(|w| w.page == key.0 && w.chars.start == key.1)?;
+    let rects = shaded.rects_of(word);
+    match rects.is_empty() {
+        true => None,
+        false => Some(rects.to_vec()),
+    }
 }
 
 /// A travel value that never moves, so a finished word keeps its colours.
@@ -901,5 +961,17 @@ mod tests {
             "soft outro tail: {out_late}"
         );
         assert_eq!(out_done, 0.0, "cleanly gone once outro completes");
+    }
+
+    /// Every ring state names the light it leaves, and two leave none.
+    #[test]
+    fn each_ring_state_names_the_light_it_leaves() {
+        assert_eq!(Ring::Quiet.wheel(), None, "a failed check says nothing");
+        assert_eq!(Ring::Focus.wheel(), None, "the field's own ring has it");
+        assert_eq!(Ring::Checking.wheel(), Some(RecallRing::Working));
+        assert_eq!(Ring::Unread.wheel(), Some(RecallRing::Ready));
+        assert_eq!(Ring::Right.wheel(), Some(RecallRing::Right));
+        let missed = Some(RecallRing::Wrong { left: 1 });
+        assert_eq!(Ring::Miss { left: 1 }.wheel(), missed, "red while owed");
     }
 }

@@ -3,7 +3,7 @@
 //! Every frame reconciles active and landed jobs, choosing toasts. A line that
 //! ends stays ten seconds — five behind the field — then fades over `OUTRO`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Activity, Ending, Key, Stage};
 
@@ -35,21 +35,54 @@ pub enum End {
     Gone,
 }
 
-/// One line of the stack, and since when it stood so.
+/// How far along a line is: one state, not a flag beside another.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Life {
+    /// The job runs, and its line says what it does.
+    Going,
+    /// It ended as `end` at `at`, and keeps its line for that end's life.
+    Ended { end: End, at: f64 },
+    /// It is going: from `at` it fades for `OUTRO`, then it is not.
+    Leaving { end: End, at: f64 },
+}
+
+/// One line of the stack, and how far along its life it is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub activity: Activity,
-    pub end: End,
-    pub since: f64,
-    /// When it was let go: it fades for `OUTRO` from there, then goes.
-    pub leaving: Option<f64>,
+    life: Life,
 }
 
 impl Row {
+    /// A line for `activity`, ended as `end` at `now`, saying what it says.
+    pub fn ended(activity: Activity, end: End, now: f64) -> Self {
+        let life = Life::Ended { end, at: now };
+        let mut row = Self { activity, life };
+        row.say_it();
+        row
+    }
+
+    /// What became of the job: `Going` while it runs.
+    pub fn end(&self) -> End {
+        match self.life {
+            Life::Going => End::Going,
+            Life::Ended { end, .. } | Life::Leaving { end, .. } => end,
+        }
+    }
+
     /// How long it stays once ended, or `None` while it goes on.
     pub fn life(&self) -> Option<f64> {
-        match self.end {
-            End::Going | End::Stopped | End::Gone => None,
+        match self.life {
+            Life::Going => None,
+            Life::Ended { end, .. } => self.stays(end),
+            Life::Leaving { .. } => None,
+        }
+    }
+
+    /// How long a line ending as `end` stays: a stop or a quiet go, not at all.
+    fn stays(&self, end: End) -> Option<f64> {
+        match end {
+            End::Stopped | End::Gone => None,
             _ if self.background() => Some(BACKGROUND),
             _ => Some(LANDED),
         }
@@ -62,21 +95,55 @@ impl Row {
 
     /// Whether it goes by itself once it has lingered, or is going now.
     pub fn lingers(&self) -> bool {
-        self.life().is_some() || self.leaving.is_some()
+        match self.life {
+            Life::Going => false,
+            Life::Ended { end, .. } => self.stays(end).is_some(),
+            Life::Leaving { .. } => true,
+        }
     }
 
     /// Whether it is on its way out, fading.
     pub fn going(&self) -> bool {
-        self.leaving.is_some()
+        matches!(self.life, Life::Leaving { .. })
     }
 
-    /// Seconds before it goes, its own life or its fade, whichever ends first.
+    /// Seconds before it goes, its own life or its fade, whichever is first.
     pub fn left(&self, now: f64) -> Option<f64> {
-        let life = self.life().map(|life| life - (now - self.since));
-        let out = self.leaving.map(|at| OUTRO - (now - at));
-        match (life, out) {
-            (Some(life), Some(out)) => Some(life.min(out)),
-            (life, out) => life.or(out),
+        let left = match self.life {
+            Life::Going => None,
+            Life::Ended { end, at } => self.stays(end).map(|stay| stay - (now - at)),
+            Life::Leaving { at, .. } => Some(OUTRO - (now - at)),
+        };
+        left.map(|left| left.max(0.0))
+    }
+
+    /// Lets it go: it fades for `OUTRO` from `now`, then it is not.
+    fn leave(&mut self, now: f64) {
+        self.life = match self.life {
+            Life::Ended { end, .. } => Life::Leaving { end, at: now },
+            _ => self.life,
+        };
+    }
+
+    /// Says what its ending says, once, so no frame writes it again.
+    fn say_it(&mut self) {
+        let said = match self.life {
+            Life::Ended { end: End::Done, .. } => self.activity.done_said(),
+            Life::Leaving {
+                end: End::Stopped, ..
+            } => self.activity.stopped_said(),
+            _ => return,
+        };
+        self.activity.said = said;
+    }
+
+    /// A hovered line keeps a second of its stay: its clock slides to suit.
+    fn hold_at(&mut self, now: f64) {
+        if let Life::Ended { end, at } = self.life
+            && let Some(stay) = self.stays(end)
+        {
+            let at = at.max(now - stay + 1.0);
+            self.life = Life::Ended { end, at };
         }
     }
 }
@@ -97,11 +164,11 @@ pub struct Ledger {
 
 impl Ledger {
     /// Takes this frame's jobs at `now`; `ending` says how a job gone ended,
-    /// `seen` whether its result is in view.
+    /// `in_view` whether its result is in view.
     pub fn update(
         &mut self,
         jobs: Vec<Activity>,
-        (ending, seen): (&dyn Fn(Key) -> Ending, &dyn Fn(Key) -> bool),
+        (ending, in_view): (&dyn Fn(Key) -> Ending, &dyn Fn(Key) -> bool),
         now: f64,
     ) -> Vec<News> {
         let mut news = Vec::new();
@@ -109,29 +176,26 @@ impl Ledger {
         for activity in jobs {
             let was = self.live.remove(&activity.key);
             let failed = activity.stage == Stage::Failed;
-            let end = if failed { End::Failed } else { End::Going };
-            let (since, leaving) = match &was {
-                Some(row) if row.end == end => (row.since, row.leaving),
-                _ => (now, None),
-            };
-            let new = was.as_ref().is_none_or(|row| row.end != End::Failed);
+            let new = was.as_ref().is_none_or(|row| row.end() != End::Failed);
             if failed && new && !activity.told {
                 news.push(News::Failed(activity.clone()));
             }
-            self.ended.retain(|row| row.activity.key != activity.key);
-            live.insert(
-                activity.key,
-                Row {
-                    activity,
-                    end,
-                    since,
-                    leaving,
+            let life = match (&was, failed) {
+                (Some(row), true) if row.end() == End::Failed => row.life,
+                (_, true) => Life::Ended {
+                    end: End::Failed,
+                    at: now,
                 },
-            );
+                (_, false) => Life::Going,
+            };
+            live.insert(activity.key, Row { activity, life });
         }
+        // One pass, not one per job: a job back takes its line with it.
+        let back: BTreeSet<&Key> = live.keys().collect();
+        self.ended.retain(|row| !back.contains(&row.activity.key));
         for (key, row) in std::mem::replace(&mut self.live, live) {
-            if row.end != End::Failed {
-                self.gone(row, (ending(key), seen(key)), (now, &mut news));
+            if row.end() != End::Failed {
+                self.gone(row, (ending(key), in_view(key)), (now, &mut news));
             }
         }
         self.trim(now);
@@ -145,32 +209,47 @@ impl Ledger {
         (ending, seen): (Ending, bool),
         (now, news): (f64, &mut Vec<News>),
     ) {
-        let (end, leaving) = match ending {
+        let life = match ending {
             // A background line says what became of the work, and goes.
-            Ending::Quiet if row.background() => (End::Done, None),
+            Ending::Quiet if row.background() => Life::Ended {
+                end: End::Done,
+                at: now,
+            },
             // Gone without a word of its own: it fades as it stood.
-            Ending::Quiet => (End::Gone, Some(now)),
+            Ending::Quiet => Life::Leaving {
+                end: End::Gone,
+                at: now,
+            },
             Ending::Stopped => {
                 news.push(News::Stopped(row.activity.clone()));
-                (End::Stopped, Some(now))
+                Life::Leaving {
+                    end: End::Stopped,
+                    at: now,
+                }
             }
             // Read where it was written: no line to keep, but no blink either.
-            Ending::Landed if row.activity.keeps && seen => (End::Gone, Some(now)),
-            Ending::Landed => (End::Done, None),
+            Ending::Landed if row.activity.keeps && seen => Life::Leaving {
+                end: End::Gone,
+                at: now,
+            },
+            Ending::Landed => Life::Ended {
+                end: End::Done,
+                at: now,
+            },
             Ending::Failed => {
                 row.activity.said = row.activity.failed_said();
                 if !row.activity.told {
                     news.push(News::Failed(row.activity.clone()));
                 }
-                (End::Failed, None)
+                Life::Ended {
+                    end: End::Failed,
+                    at: now,
+                }
             }
         };
-        self.ended.push(Row {
-            end,
-            since: now,
-            leaving,
-            ..row
-        });
+        row.life = life;
+        row.say_it();
+        self.ended.push(row);
     }
 
     /// The stack's lines at `now`, oldest first: what goes on, then what
@@ -180,42 +259,44 @@ impl Ledger {
         self.live.values().chain(&self.ended).filter(up).collect()
     }
 
-    /// The landed job's result was seen; its line fades out and goes.
-    pub fn seen(&mut self, key: Key, now: f64) {
+    /// The landed job's result was seen: its line fades out and goes.
+    pub fn saw(&mut self, key: Key, now: f64) {
         let rows = self.ended.iter_mut().filter(|row| row.activity.key == key);
         for row in rows {
-            row.leaving.get_or_insert(now);
+            row.leave(now);
         }
     }
 
     /// Whether a line is fading out this frame, so frames keep coming.
     pub fn fading(&self, now: f64) -> bool {
-        self.rows(now)
-            .iter()
-            .any(|row| row.left(now).is_some_and(|left| left <= OUTRO))
+        let fading = |row: &Row| row.left(now).is_some_and(|left| left <= OUTRO);
+        self.live.values().chain(&self.ended).any(fading)
+    }
+
+    /// Whether any line goes by itself soon, so frames keep coming.
+    pub fn waiting(&self) -> bool {
+        self.live.values().chain(&self.ended).any(Row::lingers)
     }
 
     /// A job that ended between frames, as its owner tells: its line at `now`.
     pub fn land(&mut self, activity: Activity, end: End, now: f64) {
         self.ended.retain(|row| row.activity.key != activity.key);
-        let since = now;
-        self.ended.push(Row {
-            activity,
-            end,
-            since,
-            leaving: None,
-        });
+        self.ended.push(Row::ended(activity, end, now));
         self.trim(now);
     }
 
     /// Dismisses an ended line; a failure still owned stays out of sight.
     ///
-    /// The mark is `leaving`, which `update` keeps for as long as the job
-    /// still ends the same way: a failure the owner holds stays hidden.
+    /// Its `Leaving` rides across frames in `update`, as long as the job still
+    /// fails: the line it dismissed does not come back.
     pub fn dismiss(&mut self, key: Key, now: f64) {
-        self.seen(key, now);
-        if let Some(row) = self.live.get_mut(&key).filter(|r| r.end == End::Failed) {
-            row.leaving.get_or_insert(now);
+        self.saw(key, now);
+        let live = self
+            .live
+            .values_mut()
+            .filter(|row| row.end() == End::Failed);
+        for row in live.filter(|row| row.activity.key == key) {
+            row.leave(now);
         }
     }
 
@@ -223,9 +304,7 @@ impl Ledger {
     pub fn hold(&mut self, key: Key, now: f64) {
         let rows = self.live.values_mut().chain(self.ended.iter_mut());
         for row in rows.filter(|r| r.activity.key == key) {
-            if let Some(life) = row.life() {
-                row.since = row.since.max(now - life + 1.0);
-            }
+            row.hold_at(now);
         }
     }
 
@@ -236,7 +315,7 @@ impl Ledger {
     fn trim(&mut self, now: f64) {
         self.ended
             .retain(|row| row.left(now).is_none_or(|left| left > 0.0));
-        let landed = |row: &&Row| row.end == End::Done && !row.going();
+        let landed = |row: &&Row| row.end() == End::Done && !row.going();
         let mut over = self
             .ended
             .iter()
@@ -248,14 +327,15 @@ impl Ledger {
             if over == 0 {
                 break;
             }
-            if row.end != End::Done || row.going() {
+            if row.end() != End::Done || row.going() {
                 continue;
             }
             over -= 1;
-            if row.since < now {
-                row.leaving.get_or_insert(now);
-            } else {
-                gone.push(at);
+            match row.life {
+                // It landed this same frame, unseen: it goes at once.
+                Life::Ended { at: ended, .. } if ended >= now => gone.push(at),
+                // It was on screen: it fades, as every line does.
+                _ => row.leave(now),
             }
         }
         for at in gone.into_iter().rev() {
@@ -307,7 +387,7 @@ mod tests {
     const NO: &dyn Fn(Key) -> bool = &|_| false;
 
     fn ends(ledger: &Ledger, now: f64) -> Vec<End> {
-        ledger.rows(now).iter().map(|row| row.end).collect()
+        ledger.rows(now).iter().map(|row| row.end()).collect()
     }
 
     fn pages(ledger: &Ledger, now: f64) -> Vec<usize> {
@@ -380,7 +460,7 @@ mod tests {
         ledger.update(vec![waiting.clone()], (YES, NO), 0.0);
         ledger.update(Vec::new(), (YES, NO), 1.0);
         assert_eq!(ends(&ledger, 1.0), [End::Done]);
-        ledger.seen(waiting.key, 2.0);
+        ledger.saw(waiting.key, 2.0);
         assert_eq!(ends(&ledger, 2.0), [End::Done], "nothing is left to view");
         let left = ledger.rows(2.2)[0].left(2.2).expect("on its way out");
         assert!(left > 0.0 && left < OUTRO, "fading, not blinking: {left}");

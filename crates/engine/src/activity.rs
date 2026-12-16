@@ -268,7 +268,7 @@ pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
 fn behind(recalling: &Recalling) -> Option<Activity> {
     let word = &recalling.word;
     let range = format!("“{}”", word.form);
-    // One card, no visual of its own: a line while it is written, and no job.
+    // One card, no visual of its own: a line while it is written.
     recalling.writing_back().then(|| Activity {
         key: Key::Warm {
             pane: recalling.pane,

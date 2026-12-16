@@ -49,7 +49,7 @@ impl MareaderApp {
         // A fading line wants every frame; a waiting one, a tick now and then.
         if self.ui.activity.fading(now) {
             ctx.request_repaint();
-        } else if self.ui.activity.lingering(now) {
+        } else if self.ui.activity.lingering() {
             ctx.request_repaint_after_secs(0.1);
         }
     }

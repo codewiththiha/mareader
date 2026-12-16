@@ -7,7 +7,7 @@ pub mod ring;
 pub mod seen;
 pub mod stack;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Context;
 use mareader_engine::activity::place::{self, Spot};
@@ -49,11 +49,11 @@ impl ActivityUi {
             .ledger
             .rows(now)
             .into_iter()
-            .filter(|row| row.end == End::Done && shown(row.activity.key))
+            .filter(|row| row.end() == End::Done && shown(row.activity.key))
             .map(|row| row.activity.key)
             .collect();
         for key in seen {
-            self.ledger.seen(key, now);
+            self.ledger.saw(key, now);
         }
         let showing: BTreeSet<Key> = self
             .ledger
@@ -82,20 +82,24 @@ impl ActivityUi {
     ) -> Vec<(Spot, Vec<Line>)> {
         let now = ctx.input(|i| i.time);
         let rows = self.ledger.rows(now);
-        // A line on its way out fades where it stands: the filter picks shows.
-        let kept = rows
-            .iter()
-            .filter(|row| row.going() || !out_of_view_only || !seen::shown(ctx, row.activity.key));
-        let items: Vec<_> = kept
-            .map(|r| (r.activity.key, r.activity.key.scope()))
-            .collect();
-        let line = |key: Key| {
-            let row = rows.iter().find(|row| row.activity.key == key);
-            row.map(|row| Line::of(row, now))
-        };
-        let lines = |keys: Vec<Key>| keys.into_iter().filter_map(line).collect();
+        let mut kept = BTreeMap::new();
+        let mut items = Vec::new();
+        for row in rows {
+            let key = row.activity.key;
+            // Only a line whose own visual is away shows; one going does.
+            if !row.going() && out_of_view_only && seen::shown(ctx, key) {
+                continue;
+            }
+            items.push((key, key.scope()));
+            kept.insert(key, Line::of(row, now));
+        }
+        // Each key is placed once, so a line is drawn once: no scan per key.
         let stacks = place::place(panes, &items).into_iter();
-        stacks.map(|(spot, keys)| (spot, lines(keys))).collect()
+        let draw = |(spot, keys): (Spot, Vec<Key>)| {
+            let lines = keys.into_iter().filter_map(|key| kept.remove(&key));
+            (spot, lines.collect())
+        };
+        stacks.map(draw).collect()
     }
 
     /// Says the jobs `which` picks show their own work on this page.
@@ -109,8 +113,8 @@ impl ActivityUi {
     }
 
     /// Whether any line goes by itself soon, so frames keep coming.
-    pub fn lingering(&self, now: f64) -> bool {
-        self.ledger.rows(now).iter().any(|row| row.lingers())
+    pub fn lingering(&self) -> bool {
+        self.ledger.waiting()
     }
 
     /// Whether a line is fading out this frame: its frames come at full rate.
@@ -126,7 +130,7 @@ impl ActivityUi {
             .iter()
             .find(|r| r.activity.key == key)
             .map(|r| r.activity.page);
-        self.ledger.seen(key, now);
+        self.ledger.saw(key, now);
         page
     }
 

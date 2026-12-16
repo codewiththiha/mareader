@@ -458,8 +458,7 @@ fn pane_marks(
 /// the focus ring, green while right; a check, a wait, or a spent place wears a
 /// still rainbow until read, then green for right and red for a miss.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
-    use crate::focus_ring::{RecallMark, RecallRing};
-    use mareader_study::mode::Verdict;
+    use crate::focus_ring::{RecallMark, ring_of};
     let state = session.study_mode();
     // Rings belong to the mode: with it off, words show nothing.
     if state.run(pane).is_none() {
@@ -473,30 +472,10 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
         .recalls(pane)
         .into_iter()
         .filter_map(|recalling| {
-            let key = (recalling.word.page, recalling.word.chars.start);
-            // A check that never landed says nothing: the word stays as it was.
-            if recalling.failure.is_some() {
-                return None;
-            }
-            let ring = if recalling.judging().is_some() {
-                RecallRing::Working
-            } else if open == Some(key) {
-                return None;
-            } else if !recalling.seen {
-                // Finished, but not read yet: a still rainbow, right or wrong.
-                RecallRing::Ready
-            } else if recalling.recall.verdict == Some(Verdict::Correct) {
-                RecallRing::Right
-            } else if recalling.hearts_spent() > 0 {
-                RecallRing::Wrong {
-                    left: recalling.hearts_left(),
-                }
-            } else {
-                RecallRing::Ready
-            };
+            let ring = ring_of(recalling, open).wheel()?;
             Some(RecallMark {
-                page: key.0,
-                start: key.1,
+                page: recalling.word.page,
+                start: recalling.word.chars.start,
                 ring,
             })
         })

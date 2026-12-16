@@ -74,20 +74,17 @@ impl Line {
     /// `row`'s line at `now`, fading in a lingering line's last moment.
     pub fn of(row: &Row, now: f64) -> Self {
         let a = &row.activity;
-        let (said, look, buttons): (_, _, &'static [Button]) = match row.end {
-            End::Going if a.asks => (
-                a.said.clone(),
-                going(a.stage),
-                &[Button::Continue, Button::Cancel],
-            ),
-            End::Going => (a.said.clone(), going(a.stage), &[Button::Cancel]),
-            End::Failed => (a.said.clone(), Look::Failed, &[Button::Dismiss]),
-            End::Done if a.keeps => (a.done_said(), Look::Done, &[Button::View, Button::Dismiss]),
-            End::Done => (a.done_said(), Look::Done, &[]),
+        // Its ending said what it says once, when it ended; the line reads it.
+        let (look, buttons): (_, &'static [Button]) = match row.end() {
+            End::Going if a.asks => (going(a.stage), &[Button::Continue, Button::Cancel]),
+            End::Going => (going(a.stage), &[Button::Cancel]),
+            End::Failed => (Look::Failed, &[Button::Dismiss]),
+            End::Done if a.keeps => (Look::Done, &[Button::View, Button::Dismiss]),
+            End::Done => (Look::Done, &[]),
             // The reader stopped it: it says so, with nothing left to press.
-            End::Stopped => (a.stopped_said(), Look::Queued, &[]),
+            End::Stopped => (Look::Queued, &[]),
             // It ended with nothing of its own to say: it fades as it stood.
-            End::Gone => (a.said.clone(), going(a.stage), &[]),
+            End::Gone => (going(a.stage), &[]),
         };
         // A line on its way out has nothing left to press.
         let buttons = match row.going() {
@@ -99,7 +96,7 @@ impl Line {
             .map_or(1.0, |left| (left / FADE).clamp(0.0, 1.0));
         Self {
             key: a.key,
-            said,
+            said: a.said.clone(),
             look,
             buttons,
             alpha: alpha as f32,
@@ -465,8 +462,8 @@ mod tests {
     /// press: there is no view of its own to open.
     #[test]
     fn a_background_line_offers_nothing_to_open() {
-        let row = |keeps| Row {
-            activity: Activity {
+        let row = |keeps| {
+            let activity = Activity {
                 key: Key::Warm {
                     pane: PaneId(1),
                     page: 0,
@@ -480,10 +477,8 @@ mod tests {
                 told: false,
                 asks: false,
                 stage: Stage::Running(None),
-            },
-            end: End::Done,
-            since: 0.0,
-            leaving: None,
+            };
+            Row::ended(activity, End::Done, 0.0)
         };
         let helper = Line::of(&row(false), 1.0);
         assert_eq!(helper.said, "Card written · “quick”", "its status, said");
