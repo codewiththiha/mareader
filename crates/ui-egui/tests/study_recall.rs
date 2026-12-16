@@ -1631,33 +1631,67 @@ fn a_verdict_found_in_view_keeps_its_line_and_view_opens_the_field() {
     assert_eq!(phase(&h, pane), Some(Phase::Result), "on its verdict");
 }
 
-/// With the filter on, a verdict whose word shows says nothing in the corner.
+/// A right answer left behind its field keeps its line with *View*, as a miss
+/// does, and its word waits as a still rainbow — one rule for both verdicts.
 #[test]
-fn a_verdict_found_in_view_keeps_out_of_the_corner() {
+fn a_right_verdict_left_behind_its_field_keeps_its_line() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
     let (mut h, pane, _shelves) = recalling("slow");
     open_field(&mut h, "quick");
-    assert!(recall(&h, pane).is_some(), "the field opens");
-    // A miss keeps the recall open on its verdict; a hit would end it.
-    answer(&mut h, "slow");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "right");
+    // The field goes while the check is still out there.
     h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
     let checked = |h: &H| {
         h.state()
             .session()
             .study_mode()
             .recalls(pane)
             .into_iter()
-            .any(|r| r.recall.phase == Phase::Result)
+            .any(Recalling::checked)
     };
     assert!(wait(&mut h, checked), "the verdict lands without its field");
-    h.run_steps(4);
-    if h.query_by_label(STACK).is_some() {
-        h.get_by_label(STACK).hover();
-        h.run_steps(20);
-    }
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+            .map(|(m, _)| m.ring)
+    };
+    h.run_steps(2);
+    let still = ring(&h);
+    assert_eq!(still, Some(RecallRing::Ready), "unread: the still rainbow");
     assert!(
-        h.query_by_label_contains("Answer checked · “quick”")
-            .is_none(),
-        "in view, the corner says nothing"
+        wait(&mut h, |h| h.query_by_label(STACK).is_some()),
+        "its line is there, as a miss's is"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Answer checked · “quick”");
+    h.get_by_label(VIEW).click();
+    h.run_steps(10);
+    assert!(recall(&h, pane).is_some(), "the field opens again");
+    assert_eq!(
+        phase(&h, pane),
+        Some(Phase::Ask),
+        "on its verdict, kept or not"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes again"
+    );
+    h.run_steps(2);
+    let read = ring(&h);
+    assert_eq!(
+        read,
+        Some(RecallRing::Right),
+        "read, and right: green, where a read miss goes red"
     );
 }
 
@@ -1712,6 +1746,52 @@ fn a_card_behind_the_field_keeps_out_of_the_corner() {
         h.query_by_label_contains("Writing the card").is_none(),
         "quiet by default"
     );
+}
+
+/// A card being written is a line whether the field stands open or not: with
+/// the unanswered field gone the work goes on, and so does its line.
+#[test]
+fn a_helper_line_outlives_the_field_it_was_opened_with() {
+    use mareader_engine::activity::Kind;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    field(&mut h, "ai.progress_helpers", "true");
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written behind the field"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    // The field goes unanswered: the card is still owed, and still runs.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(4);
+    let writing = |h: &H| {
+        let now = h.ctx.input(|i| i.time);
+        let jobs = h.state().session().activities(now);
+        jobs.iter().any(|job| matches!(job.key.kind(), Kind::Warm))
+    };
+    assert!(
+        writing(&h),
+        "the card outlives the field it was opened with"
+    );
+    assert!(
+        h.query_by_label(STACK).is_some(),
+        "and keeps its place in the corner"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    h.get_by_label(STACK_CANCEL).click();
+    h.run_steps(6);
+    assert!(!writing(&h), "the cross still stops it");
 }
 
 /// The sense named before an answer is a line only when asked for, and

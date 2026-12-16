@@ -6,7 +6,6 @@ use crate::study_mode::{Pane, menu::Look, recall};
 use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use mareader_assist::SampleCards;
-use mareader_engine::activity::Key;
 use mareader_engine::command::Command;
 use mareader_engine::sounds::Heard;
 use mareader_engine::study_mode::{Action, Ask, Recalling};
@@ -52,20 +51,12 @@ impl MareaderApp {
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
-            // A word in sight says so, its field open or parked: a verdict
-            // the reader can read there is no news for the corner.
+            // A check says where it stands in its field, and a closed field
+            // says so in the corner: the word in sight is no proof of either.
             let word_at = |recalling: &Recalling| {
                 let word = [(recalling.word.page, recalling.word.chars.clone())];
                 docs.spans_rect(id, &word)
             };
-            for recalling in state.recalls(id) {
-                let page = recalling.word.page;
-                let at = recalling.word.chars.start;
-                if let Some(spot) = word_at(recalling) {
-                    let judge = Key::Judge { pane: id, page, at };
-                    crate::activity::seen::watch(ctx, judge, (rect, spot));
-                }
-            }
             if let Some(recalling) = state.recalling(id)
                 && let Some(at) = word_at(recalling)
             {

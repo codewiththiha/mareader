@@ -168,8 +168,12 @@ impl Session {
     /// Stops the card the app is writing behind the field, at *Cancel* on
     /// its line; the word is owed it again at the next answer.
     fn study_recall_stop_card(&mut self, pane: PaneId) -> bool {
+        // A card written for a field that has gone is the reader's to stop.
+        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+            return recalling.stop_card();
+        }
         self.study_mode
-            .recalling_mut(pane)
+            .writes_mut(pane)
             .map(|recalling| recalling.stop_card())
             .unwrap_or(false)
     }
@@ -177,8 +181,11 @@ impl Session {
     /// Stops the sense being named, at *Cancel* on its line; the next answer
     /// asks for it again.
     fn study_recall_stop_sense(&mut self, pane: PaneId) -> bool {
+        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
+            return recalling.stop_sense();
+        }
         self.study_mode
-            .recalling_mut(pane)
+            .writes_mut(pane)
             .map(|recalling| recalling.stop_sense())
             .unwrap_or(false)
     }

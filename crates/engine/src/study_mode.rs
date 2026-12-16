@@ -366,6 +366,18 @@ impl State {
         self.writes.len()
     }
 
+    /// The cards being written for fields that have gone, to list their work.
+    pub(crate) fn writes(&self) -> impl Iterator<Item = &Recalling> {
+        self.writes.iter()
+    }
+
+    /// The card being written for a field that has gone, to stop it.
+    pub(crate) fn writes_mut(&mut self, pane: PaneId) -> Option<&mut Recalling> {
+        self.writes
+            .iter_mut()
+            .find(|recalling| recalling.pane == pane)
+    }
+
     /// The `at`th such card, to step what it is writing.
     pub(crate) fn write_mut(&mut self, at: usize) -> Option<&mut Recalling> {
         self.writes.get_mut(at)

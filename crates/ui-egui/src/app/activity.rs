@@ -27,13 +27,9 @@ impl MareaderApp {
             crate::activity::seen::in_view(ctx, Key::Explain { pane, ask });
         }
         let jobs = self.session.activities(now);
-        let out_of_view_only = self.session.settings().ai.progress_out_of_view;
         let session = &self.session;
         let ending = |key| session.activity_ending(key);
-        let news = self
-            .ui
-            .activity
-            .update(ctx, jobs, &ending, out_of_view_only);
+        let news = self.ui.activity.update(ctx, jobs, &ending);
         for news in news {
             let toast = match news {
                 News::Failed(a) => Toast::error(a.failed_said()),
@@ -43,6 +39,7 @@ impl MareaderApp {
             self.ui.toasts.push(toast);
         }
         let panes: Vec<PaneId> = self.ui.pane_rects.iter().map(|(p, _)| *p).collect();
+        let out_of_view_only = self.session.settings().ai.progress_out_of_view;
         for (spot, lines) in self.ui.activity.stacks(ctx, &panes, out_of_view_only) {
             let Some(at) = self.stack_at(ctx, spot) else {
                 continue;

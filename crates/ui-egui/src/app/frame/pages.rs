@@ -458,6 +458,8 @@ fn pane_marks(
 ///
 /// The open one keeps the focus ring, green while its answer stands right;
 /// only a check, a wait, or a spent place wears a recall ring of its own.
+/// A verdict not yet read waits as a still rainbow, right or wrong; read, the
+/// word takes its own colour — green for right, red for a miss.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::Verdict;
@@ -483,12 +485,11 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
                 RecallRing::Working
             } else if open == Some(key) {
                 return None;
-            } else if recalling.recall.verdict == Some(Verdict::Correct) {
-                // Right is right whether or not the verdict was read.
-                RecallRing::Right
             } else if !recalling.seen {
-                // Finished, but not read yet: a still rainbow, never a miss.
+                // Finished, but not read yet: a still rainbow, right or wrong.
                 RecallRing::Ready
+            } else if recalling.recall.verdict == Some(Verdict::Correct) {
+                RecallRing::Right
             } else if recalling.hearts_spent() > 0 {
                 RecallRing::Wrong {
                     left: recalling.hearts_left(),

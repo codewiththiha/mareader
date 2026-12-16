@@ -24,21 +24,17 @@ impl ActivityUi {
     /// Takes this frame's `jobs`; says what a toast should tell.
     ///
     /// A landed line whose own visual comes into view goes at once: there is
-    /// nothing left to press *View* for. With `out_of_view_only` off, a
-    /// judge's line keeps its five seconds even with the word in view, so the
-    /// verdict can be opened from the corner.
+    /// nothing left to press *View* for. A recall's check is the field's own
+    /// work, so the engine lists it only once the field has gone, and no word
+    /// in sight is proof that its verdict was read.
     pub fn update(
         &mut self,
         ctx: &Context,
         jobs: Vec<Activity>,
         ending: &dyn Fn(Key) -> Ending,
-        out_of_view_only: bool,
     ) -> Vec<News> {
         let now = ctx.input(|i| i.time);
-        let shown = |key| match key {
-            Key::Judge { .. } if !out_of_view_only => false,
-            _ => seen::shown(ctx, key),
-        };
+        let shown = |key| seen::shown(ctx, key);
         let news = self.ledger.update(jobs, (ending, &shown), now);
         let seen: Vec<Key> = self
             .ledger

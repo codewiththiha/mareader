@@ -238,9 +238,14 @@ impl Activity {
 /// The AI's work on every studying pane's cards, each pane's gate first.
 ///
 /// `helpers` adds the work done behind the field — the word's card and its
-/// sense — which has no visual of its own and is a helper, not a job.
+/// sense — which has no visual of its own and is a helper, not a job. It goes
+/// on after the field: a word left unanswered keeps the card it was owed.
 pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
-    // Parked judges stay listed, so a closed field reads as still going.
+    // A check lists while it runs and for its five seconds after, whether its
+    // field stands open or not: *View* opens the field on the verdict again,
+    // and a verdict read where it was written still says it was checked. The
+    // card and the sense behind the word are the app's own work on it, owed
+    // whether a field was ever opened at all.
     let jobs = |(pane, run)| {
         let live = state.recalls(pane);
         let judging: Vec<Activity> = live.iter().copied().filter_map(judge).collect();
@@ -255,7 +260,13 @@ pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
             .chain(helping)
             .collect::<Vec<_>>()
     };
-    state.runs().flat_map(jobs).collect()
+    let mut all: Vec<Activity> = state.runs().flat_map(jobs).collect();
+    // A field that went before it was answered leaves its card behind: the
+    // work goes on with nothing to show for it, so it lists like any other.
+    if helpers {
+        all.extend(state.writes().flat_map(behind));
+    }
+    all
 }
 
 /// The work `recalling`'s word has behind its field: its card being written,

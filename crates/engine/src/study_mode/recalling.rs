@@ -580,9 +580,10 @@ impl Recalling {
     }
 
     /// Whether the judge's verdict is in, the field open or closed: the
-    /// answer the reader gave was read.
+    /// answer the reader gave was read. A right answer asks whether to keep
+    /// it, so its verdict is in on `Phase::Ask` as a miss's is on `Result`.
     pub fn checked(&self) -> bool {
-        self.recall.phase == Phase::Result
+        self.recall.verdict.is_some()
     }
 
     /// Stops the card being written behind the field, as *Cancel* on its

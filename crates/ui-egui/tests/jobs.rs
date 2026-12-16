@@ -1,8 +1,11 @@
 //! Every kind of AI job proves its place in the stack. At work,
 //! `Session::activities` lists it, and while its own visual is in view its
-//! line keeps out of the stack. A new kind can't build until [`scene`]
-//! gives it one, so its test always exists.
+//! line keeps out of the stack. A recall's check is the one exception: no word
+//! in view means its verdict was read, so it lists either way — its own test
+//! says so below. A new kind can't build until [`scene`] gives it one, so its
+//! test always exists.
 
+use egui::Key;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::activity::Kind;
@@ -33,6 +36,7 @@ fn scene(kind: Kind) -> fn() -> Scene {
         Kind::Page => page,
         Kind::Pages => pages,
         Kind::Follow => follow,
+        // A check has nothing in view to hold it back; its own test says so.
         Kind::Judge => judge,
         // A helper shows nothing of its own; its own test says so below.
         Kind::Warm => || behind(true),
@@ -108,7 +112,10 @@ fn a_helper_job_is_listed_only_when_asked_and_shows_nothing() {
 
 #[test]
 fn every_kind_of_job_is_listed_and_its_visual_keeps_it_out_of_the_stack() {
-    for &kind in Kind::ALL.iter().filter(|kind| !kind.helper()) {
+    for &kind in Kind::ALL
+        .iter()
+        .filter(|kind| !kind.helper() && **kind != Kind::Judge)
+    {
         let (h, _shelves) = scene(kind)();
         let now = h.ctx.input(|i| i.time);
         let jobs = h.state().session().activities(now);
@@ -119,6 +126,28 @@ fn every_kind_of_job_is_listed_and_its_visual_keeps_it_out_of_the_stack() {
         let stacked = h.query_by_label(STACK).is_some();
         assert!(!stacked, "{kind:?} in view: the stack stays clear");
     }
+}
+
+/// A check has no visual of its own — its field is not the word — so it lists
+/// with the field open or gone, and the corner keeps it either way.
+#[test]
+fn a_check_lists_with_its_field_open_and_left_behind() {
+    let (mut h, _shelves) = judge();
+    let now = h.ctx.input(|i| i.time);
+    let jobs = h.state().session().activities(now);
+    let Some(key) = jobs.iter().map(|j| j.key).find(|k| k.kind() == Kind::Judge) else {
+        panic!("the check is at work, so it lists")
+    };
+    assert!(!seen::shown(&h.ctx, key), "{key:?} has nothing to show");
+    h.get_by_label(STACK);
+    h.key_press(Key::Escape);
+    h.run_steps(6);
+    let now = h.ctx.input(|i| i.time);
+    let jobs = h.state().session().activities(now);
+    assert!(
+        jobs.iter().any(|job| job.key.kind() == Kind::Judge),
+        "left behind, the check still lists"
+    );
 }
 
 /// A deck being written, its waiting card at the gate in view.
