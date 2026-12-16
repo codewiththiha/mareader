@@ -9,7 +9,7 @@ impl Dispatcher {
     /// Re-resolves a pinned task only if its Apple target is now unsupported.
     /// The original models and other settings stay fixed.
     pub fn compatible(&self, original: &Followed, task: TaskId) -> Option<Arc<Followed>> {
-        if original.route(task).first()?.preset.provider != Provider::Apple {
+        if original.first(task)?.preset.provider != Provider::Apple {
             return None;
         }
         let state = crate::board::AppleState::Ready(self.apple_languages.lock().ok()?.clone()?);

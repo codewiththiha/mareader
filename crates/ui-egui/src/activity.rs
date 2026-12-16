@@ -47,22 +47,20 @@ impl ActivityUi {
         let news = self.ledger.update(jobs, (&ending, &shown), now);
         let seen: Vec<Key> = self
             .ledger
-            .rows(now)
-            .into_iter()
+            .each(now)
             .filter(|row| row.end() == End::Done && shown(row.activity.key))
             .map(|row| row.activity.key)
             .collect();
         for key in seen {
             self.ledger.saw(key, now);
         }
-        let showing: BTreeSet<Key> = self
-            .ledger
-            .rows(now)
-            .iter()
-            .map(|row| row.activity.key)
-            .collect();
-        self.stopped
-            .retain(|key| asked.contains(key) || showing.contains(key));
+        // The stops a line still shows are kept: the rest are forgotten.
+        if !self.stopped.is_empty() {
+            let showing: BTreeSet<Key> =
+                self.ledger.each(now).map(|row| row.activity.key).collect();
+            self.stopped
+                .retain(|key| asked.contains(key) || showing.contains(key));
+        }
         news
     }
 
@@ -81,10 +79,9 @@ impl ActivityUi {
         out_of_view_only: bool,
     ) -> Vec<(Spot, Vec<Line>)> {
         let now = ctx.input(|i| i.time);
-        let rows = self.ledger.rows(now);
         let mut kept = BTreeMap::new();
         let mut items = Vec::new();
-        for row in rows {
+        for row in self.ledger.each(now) {
             let key = row.activity.key;
             // Only a line whose own visual is away shows; one going does.
             if !row.going() && out_of_view_only && seen::shown(ctx, key) {
@@ -104,9 +101,9 @@ impl ActivityUi {
 
     /// Says the jobs `which` picks show their own work on this page.
     pub fn in_view_where(&self, ctx: &Context, now: f64, which: &dyn Fn(Key) -> bool) {
-        let rows = self.ledger.rows(now);
-        let keys = rows
-            .iter()
+        let keys = self
+            .ledger
+            .each(now)
             .map(|row| row.activity.key)
             .filter(|&key| which(key));
         keys.for_each(|key| seen::in_view(ctx, key));

@@ -252,11 +252,16 @@ impl Ledger {
         self.ended.push(row);
     }
 
-    /// The stack's lines at `now`, oldest first: what goes on, then what
-    /// ended; a failure its owner keeps shows only while it lingers.
+    /// Every line at `now`, oldest first, without collecting them: what goes
+    /// on, then what ended; a failure its owner keeps shows while it lingers.
+    pub fn each(&self, now: f64) -> impl Iterator<Item = &Row> {
+        let up = move |row: &&Row| row.left(now).is_none_or(|left| left > 0.0);
+        self.live.values().chain(&self.ended).filter(up)
+    }
+
+    /// The stack's lines at `now`, oldest first: the same lines, gathered.
     pub fn rows(&self, now: f64) -> Vec<&Row> {
-        let up = |row: &&Row| row.left(now).is_none_or(|left| left > 0.0);
-        self.live.values().chain(&self.ended).filter(up).collect()
+        self.each(now).collect()
     }
 
     /// The landed job's result was seen: its line fades out and goes.
