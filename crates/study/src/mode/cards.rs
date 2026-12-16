@@ -63,10 +63,6 @@ pub struct Wanted {
     pub key: Key,
     pub form: String,
     pub sentence: String,
-    /// The sense the judge named for this sentence, when it named one: the
-    /// card is then written for that sense, and never mixes with the card a
-    /// writer made before the judge spoke.
-    pub sense: Option<String>,
 }
 
 /// One card's back as the AI wrote it.
@@ -247,7 +243,6 @@ mod tests {
             key: Key::new(lemma, None),
             form: lemma.to_owned(),
             sentence: format!("A {lemma} day."),
-            sense: None,
         }
     }
 

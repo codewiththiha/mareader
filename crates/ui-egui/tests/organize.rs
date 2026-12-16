@@ -237,5 +237,7 @@ fn off_the_library_its_run_stacks_once_in_the_workspace_corner() {
     h.run_steps(4);
     assert!(held(&h).is_empty(), "pausing lets the books go");
     assert!(toast(&h).starts_with("Organizing paused"), "{}", toast(&h));
+    // Its line fades out before the corner is clear.
+    h.run_steps(30);
     assert_eq!(stacks(&h), 0, "nothing is left in the corner");
 }

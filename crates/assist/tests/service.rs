@@ -200,7 +200,6 @@ fn an_explain_click_during_deck_writing_is_answered_next() {
         key: Key::new("arcane", None),
         form: "arcane".to_owned(),
         sentence: "An arcane rule.".to_owned(),
-        sense: None,
     };
     let next_deck = a.cards().write(vec![word]);
     until(|| a.slots().queued(model.id) == 1);

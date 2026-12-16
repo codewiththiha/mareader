@@ -163,12 +163,13 @@ way can't keep asking the old model.
 - **Cached backs.** A deck, and a recall's back, file what comes under
   the writer's `id()` read when they were asked. Study cards ask only
   their first model, so that is the model that wrote them.
-- **A sense before an answer.** `StudySense` (`crates/assist/src/study_sense.rs`)
-  shares the judge's row and model, and is given the word and its sentence
-  alone: the sense it names settles the grade and the card the reveal shows,
-  so neither leans on what the reader wrote. Its schema is one field. A
-  scripted answer in a test must carry every field `StudyJudge` asks for,
-  `check` too: a closed schema reads a missing field as no answer at all.
+- **The judge reads the sense itself.** `StudyJudge`
+  (`crates/assist/src/study_judge.rs`) is given the word, its sentence, its
+  class and the tries before, and nothing the reader wrote decides the sense:
+  it reads the word's sense in that sentence first, then grades against it.
+  Its schema is `check`, `verdict` and `feedback`, and a scripted answer in a
+  test must carry every field: a closed schema reads a missing field as no
+  answer at all.
 - **One pending answer.** The engine sees every AI job as
   `mareader_study::pending::Pending`: `news()` gives `Partial`, then
   `Done`. `Writing`, `CardJob` and `JudgeJob` are aliases of it, and

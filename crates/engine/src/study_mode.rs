@@ -159,6 +159,9 @@ pub struct State {
     recalling: Option<Recalling>,
     /// Recalls whose field closed, oldest first; kept for [`PARKED_SECS`].
     parked: Vec<Parked>,
+    /// Recalls nobody answered, kept only while the app still owes their
+    /// cards: they are written and kept, and nothing of them shows.
+    writes: Vec<Recalling>,
     /// What each place has spent of its hearts, in the book it is read in.
     pub(crate) hearts: Hearts,
 }
@@ -234,6 +237,41 @@ impl State {
                 && word.form == form
         })?;
         Some(self.parked.remove(at).recalling)
+    }
+
+    /// Takes the parked recall on `page` at `start`, whatever it was read as:
+    /// what *View* on a verdict's line asks for.
+    pub(crate) fn unpark_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        start: usize,
+    ) -> Option<Recalling> {
+        let at = self
+            .parked
+            .iter()
+            .position(|parked| at_word(&parked.recalling, pane, page, start))?;
+        Some(self.parked.remove(at).recalling)
+    }
+
+    /// The open or parked recall on the word at `page`/`start`, to stop a card.
+    pub(crate) fn recalling_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        at: usize,
+    ) -> Option<&mut Recalling> {
+        if self
+            .recalling
+            .as_ref()
+            .is_some_and(|recalling| at_word(recalling, pane, page, at))
+        {
+            return self.recalling.as_mut();
+        }
+        self.parked
+            .iter_mut()
+            .find(|parked| at_word(&parked.recalling, pane, page, at))
+            .map(|parked| &mut parked.recalling)
     }
 
     /// How many recalls wait without a field.
@@ -325,13 +363,60 @@ impl State {
     pub fn busy(&self) -> bool {
         let recalling = self.recalling.as_ref().is_some_and(Recalling::busy);
         let parked = self.parked.iter().any(|p| p.recalling.busy());
-        // A sense being named needs frames, though nothing waits on it.
-        let naming = self.recalling.as_ref().is_some_and(Recalling::naming_sense);
-        naming || recalling || parked || self.runs.values().any(|(_, run)| run.busy())
+        // A card written for a field that has gone needs frames too.
+        let writing = !self.writes.is_empty();
+        recalling || parked || writing || self.runs.values().any(|(_, run)| run.busy())
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.runs.is_empty() && self.parked.is_empty()
+        self.runs.is_empty() && self.parked.is_empty() && self.writes.is_empty()
+    }
+
+    /// Keeps `recalling` for the card it still owes, with nothing of it on
+    /// screen: the field went unanswered, so the place is let go.
+    pub(crate) fn write_on(&mut self, mut recalling: Recalling) {
+        recalling.orphan();
+        self.writes.push(recalling);
+    }
+
+    /// The cards being written for fields that have gone, to list their work.
+    pub(crate) fn writes(&self) -> impl Iterator<Item = &Recalling> {
+        self.writes.iter()
+    }
+
+    /// The card written for the word at `page`/`at`, if one is being written.
+    pub(crate) fn write_at(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        at: usize,
+    ) -> Option<&mut Recalling> {
+        self.writes
+            .iter_mut()
+            .find(|recalling| at_word(recalling, pane, page, at))
+    }
+
+    /// Steps every card written for a field that has gone, through `step`,
+    /// which says whether it moved and whether it still owes anything; one
+    /// that owes nothing is dropped. Whether any of them moved.
+    pub(crate) fn tick_writes(
+        &mut self,
+        mut step: impl FnMut(&mut Recalling) -> (bool, bool),
+    ) -> bool {
+        let mut moved = false;
+        let mut at = 0;
+        while let Some(recalling) = self.writes.get_mut(at) {
+            let (stepped, owing) = step(recalling);
+            moved |= stepped;
+            match owing {
+                true => at += 1,
+                false => {
+                    self.writes.remove(at);
+                    moved = true;
+                }
+            }
+        }
+        moved
     }
 
     pub(crate) fn panes(&self) -> Vec<PaneId> {
@@ -377,6 +462,12 @@ impl State {
             }
         }
     }
+}
+
+/// Whether `recalling` is the word at `page`/`start` of `pane`.
+fn at_word(recalling: &Recalling, pane: PaneId, page: usize, start: usize) -> bool {
+    let word = &recalling.word;
+    recalling.pane == pane && word.page == page && word.chars.start == start
 }
 
 #[cfg(test)]

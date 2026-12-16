@@ -8,7 +8,7 @@ mod pages;
 
 pub mod place;
 
-pub use ledger::{End, LINGER, Ledger, News, Row};
+pub use ledger::{BACKGROUND, End, LANDED, Ledger, News, OUTRO, Row};
 pub use pages::{key_of, of_pages};
 
 use mareader_settings::TaskId;
@@ -45,7 +45,27 @@ macro_rules! kinds {
     };
 }
 
-kinds!(Cards, Organize, Explain, Skill, Page, Pages, Follow, Judge);
+kinds!(
+    Cards, Organize, Explain, Skill, Page, Pages, Follow, Judge, Warm
+);
+
+impl Kind {
+    /// Whether it works behind the field, with no visual of its own to open:
+    /// the word's card. Listed only when the reader asks.
+    pub fn helper(self) -> bool {
+        match self {
+            Self::Cards
+            | Self::Organize
+            | Self::Explain
+            | Self::Skill
+            | Self::Page
+            | Self::Pages
+            | Self::Follow
+            | Self::Judge => false,
+            Self::Warm => true,
+        }
+    }
+}
 
 /// One job, the same across frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -70,6 +90,12 @@ pub enum Key {
         page: usize,
         at: usize,
     },
+    /// The word's card, written behind the field on the app's own account.
+    Warm {
+        pane: PaneId,
+        page: usize,
+        at: usize,
+    },
 }
 
 impl Key {
@@ -81,7 +107,8 @@ impl Key {
             | Self::Page { pane, .. }
             | Self::Pages { pane, .. }
             | Self::Follow { pane, .. }
-            | Self::Judge { pane, .. } => Scope::Pane(pane),
+            | Self::Judge { pane, .. }
+            | Self::Warm { pane, .. } => Scope::Pane(pane),
             Self::Organize { .. } => Scope::Global,
         }
     }
@@ -96,6 +123,7 @@ impl Key {
             Self::Pages { .. } => Kind::Pages,
             Self::Follow { .. } => Kind::Follow,
             Self::Judge { .. } => Kind::Judge,
+            Self::Warm { .. } => Kind::Warm,
         }
     }
 
@@ -109,7 +137,8 @@ impl Key {
             | Self::Skill { .. }
             | Self::Page { .. }
             | Self::Pages { .. }
-            | Self::Judge { .. } => "Cancel",
+            | Self::Judge { .. }
+            | Self::Warm { .. } => "Cancel",
         }
     }
 }
@@ -147,7 +176,7 @@ pub struct Activity {
     pub range: String,
     /// The page View goes to.
     pub page: usize,
-    /// Whether, once done, it waits to be seen; else it says so a moment.
+    /// Whether, once done, its line stays 5 s with *View*; else a moment.
     pub keeps: bool,
     /// Whether its owner toasts its failure itself; the stack then doesn't.
     pub told: bool,
@@ -169,6 +198,7 @@ impl Activity {
                 format!("Finished {}", self.range)
             }
             (Key::Judge { .. }, _) => format!("Answer checked · {}", self.range),
+            (Key::Warm { .. }, _) => format!("Card written · {}", self.range),
         }
     }
 
@@ -183,6 +213,7 @@ impl Activity {
                 format!("Couldn’t finish {}", self.range)
             }
             Key::Judge { .. } => format!("Couldn’t check your answer · {}", self.range),
+            Key::Warm { .. } => format!("Couldn’t write the card for {}", self.range),
         }
     }
 
@@ -197,21 +228,62 @@ impl Activity {
                 format!("Stopped {}", self.range)
             }
             Key::Judge { .. } => format!("Stopped checking {}", self.range),
+            Key::Warm { .. } => format!("Stopped writing the card for {}", self.range),
         }
     }
 }
 
 /// The AI's work on every studying pane's cards, each pane's gate first.
-pub fn of_study(state: &State) -> Vec<Activity> {
-    // Parked judges stay listed, so a closed field reads as still going.
+///
+/// `helpers` adds the work behind the field — the word's card — which has no
+/// visual of its own and is a helper, not a job: it goes on after the field.
+pub fn of_study(state: &State, helpers: bool) -> Vec<Activity> {
+    // A check lists while it runs and five seconds after, field open or not.
     let jobs = |(pane, run)| {
-        let judging = state.recalls(pane).into_iter().filter_map(judge);
+        let live = state.recalls(pane);
+        let judging: Vec<Activity> = live.iter().copied().filter_map(judge).collect();
+        let helping = match helpers {
+            true => live
+                .iter()
+                .filter_map(|recalling| behind(recalling))
+                .collect(),
+            false => Vec::new(),
+        };
         of_run(pane, run)
             .into_iter()
             .chain(judging)
+            .chain(helping)
             .collect::<Vec<_>>()
     };
-    state.runs().flat_map(jobs).collect()
+    let mut all: Vec<Activity> = state.runs().flat_map(jobs).collect();
+    // A field left unanswered keeps its card going, listed like any other.
+    if helpers {
+        all.extend(state.writes().filter_map(behind));
+    }
+    all
+}
+
+/// The work `recalling`'s word has behind its field: its card being written.
+/// It shows nothing of its own.
+fn behind(recalling: &Recalling) -> Option<Activity> {
+    let word = &recalling.word;
+    let range = format!("“{}”", word.form);
+    // One card, no visual of its own: a line while it is written.
+    recalling.writing_back().then(|| Activity {
+        key: Key::Warm {
+            pane: recalling.pane,
+            page: word.page,
+            at: word.chars.start,
+        },
+        task: TaskId::StudyCards,
+        said: format!("Writing the card · {range}"),
+        page: word.page,
+        range,
+        keeps: false,
+        told: false,
+        asks: false,
+        stage: Stage::Running(None),
+    })
 }
 
 /// The judge checking `recalling`'s answer, while it does.
@@ -327,6 +399,8 @@ pub fn ending(owners: Owners<'_>, key: Key) -> Ending {
         Key::Skill { ask, .. } => skill_ending(skills, ask),
         Key::Page { .. } | Key::Pages { .. } | Key::Follow { .. } => pages::ending(pages, key),
         Key::Judge { pane, page, at } => judge_ending(study, (pane, page, at)),
+        // A helper has nothing to show: it ends without a line or a toast.
+        Key::Warm { .. } => Ending::Quiet,
     }
 }
 
@@ -371,9 +445,13 @@ fn skill_ending(skills: &skills::State, ask: AskId) -> Ending {
 /// field closed with the verdict read. Saying it stopped would be a lie.
 fn judge_ending(study: &State, (pane, page, at): (PaneId, usize, usize)) -> Ending {
     let same = |r: &&Recalling| r.word.page == page && r.word.chars.start == at;
-    match study.recalling(pane).filter(same) {
+    let open = study.recalling(pane).is_some_and(|r| same(&r));
+    // A parked recall keeps its verdict too: a closed field may be reopened.
+    match study.recalls(pane).into_iter().find(same) {
         Some(r) if r.failure.is_some() => Ending::Failed,
-        Some(_) => Ending::Landed,
+        // Read where it was written: the field has it, so no line to keep.
+        Some(r) if r.checked() && !open => Ending::Landed,
+        Some(_) => Ending::Quiet,
         None if study.on(pane) => Ending::Quiet,
         None => Ending::Stopped,
     }

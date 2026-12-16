@@ -9,9 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use egui::{Context, Id, Rect, Ui};
 use mareader_choreo::{Ease, Follow, Mode, ring_envelope, stroke_sweep};
+use mareader_engine::study_mode::Recalling;
 use mareader_library::MarkId;
 use mareader_pdf::Bounds;
-use mareader_study::mode::MAX_TRIES;
+use mareader_study::mode::{MAX_TRIES, Verdict};
 use mareader_workspace::PaneId;
 
 use crate::glow::{self, Glow, RingLook};
@@ -57,6 +58,79 @@ pub enum RecallRing {
     Wrong { left: u8 },
     /// The answer was right, read or not: the word is marked as kept.
     Right,
+}
+
+/// What a word's ring has to say, one state per word.
+///
+/// A `match` over these keeps the precedence visible: no branch can hide
+/// behind another, and each state reads as what the reader sees.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ring {
+    /// Nothing: the check failed, so the word stands as it was.
+    Quiet,
+    /// The check runs now: a turning rainbow.
+    Checking,
+    /// The open field owns the word: the focus ring draws instead.
+    Focus,
+    /// A result waits to be read: a still rainbow, opening on click.
+    Unread,
+    /// Read, and right.
+    Right,
+    /// Read, and missed with `left` hearts: red, brighter the more it cost.
+    Miss { left: u8 },
+}
+
+impl Ring {
+    /// The ring this state leaves on the word, or none where it says nothing.
+    pub fn wheel(self) -> Option<RecallRing> {
+        match self {
+            Self::Quiet | Self::Focus => None,
+            Self::Checking => Some(RecallRing::Working),
+            Self::Unread => Some(RecallRing::Ready),
+            Self::Right => Some(RecallRing::Right),
+            Self::Miss { left } => Some(RecallRing::Wrong { left }),
+        }
+    }
+}
+
+/// How `recalling`'s ring stands, given where its word sits when open.
+pub fn ring_of(recalling: &Recalling, open: Option<(usize, usize)>) -> Ring {
+    let word = (recalling.word.page, recalling.word.chars.start);
+    // The field's own states come first: while they hold, they own the word.
+    match (
+        recalling.failure.is_some(),
+        recalling.judging().is_some(),
+        open == Some(word),
+    ) {
+        (true, ..) => return Ring::Quiet,
+        (_, true, _) => return Ring::Checking,
+        (.., true) => return Ring::Focus,
+        _ => {}
+    }
+    // Then what the reader has of it: unread, right, missed, or nothing said.
+    match (
+        recalling.read,
+        recalling.verdict(),
+        recalling.hearts_spent() > 0,
+    ) {
+        (false, ..) => Ring::Unread,
+        (true, Some(Verdict::Correct), _) => Ring::Right,
+        // A miss spent hearts: a wrong answer, or a word revealed after them.
+        (true, _, true) => Ring::Miss {
+            left: recalling.hearts_left(),
+        },
+        // Read with no heart spent: no verdict to wear, so the ring waits.
+        (true, _, false) => Ring::Unread,
+    }
+}
+
+/// The colour a word wears for what the judge said of it: green once right.
+pub(crate) fn verdict_tint(verdict: Option<Verdict>, t: &Tokens) -> Option<egui::Color32> {
+    match verdict {
+        Some(Verdict::Correct) => Some(right_green(t)),
+        // A near miss and a wrong answer wear the ring's own colours.
+        Some(Verdict::Close | Verdict::Wrong) | None => None,
+    }
 }
 
 /// One recall's ring, keyed by where its word sits on the page.
@@ -501,21 +575,26 @@ pub fn paint(
     let clip = ui.clip_rect();
     let mut strongest = 0.0_f32;
     for track in tracks.iter_mut() {
-        let live: Vec<Rect> = match track.key {
-            TargetKey::Mark(id) => placed
-                .iter()
-                .filter(|m| m.id == id)
-                .flat_map(|m| m.rects.iter().copied())
-                .collect(),
-            TargetKey::Vocab { page, start } => shaded
-                .iter()
-                .find(|w| w.page == page && w.chars.start == start)
-                .map(|w| shaded.rects_of(w).to_vec())
-                .unwrap_or_default(),
+        let mut mark_live = Vec::new();
+        let live: &[Rect] = match track.key {
+            TargetKey::Mark(id) => {
+                let rects = placed
+                    .iter()
+                    .filter(|m| m.id == id)
+                    .flat_map(|m| m.rects.iter().copied());
+                mark_live.extend(rects);
+                &mark_live
+            }
+            TargetKey::Vocab { page, start } => {
+                recall_fit(shaded, (page, start)).unwrap_or_default()
+            }
         };
         if !live.is_empty() {
-            track.page_boxes = to_page_boxes(&live, sheets);
-            track.rects = live;
+            track.page_boxes = to_page_boxes(live, sheets);
+            // Its boxes change only when the page moves: copy them only then.
+            if track.rects.as_slice() != live {
+                track.rects = live.to_vec();
+            }
             if track.mode == FillMode::WipeOut {
                 workers::ensure_wipe_plan(ctx, buffers, track.id, &track.rects);
             }
@@ -550,15 +629,7 @@ pub fn paint(
         }
     }
     last_recalls.clear();
-    paint_recalls(
-        ui,
-        tokens,
-        shaded,
-        tracks,
-        rings,
-        &mut strongest,
-        last_recalls,
-    );
+    paint_recalls(ui, tokens, shaded, rings, &mut strongest, last_recalls);
     *last_painted_strength = strongest;
 }
 
@@ -658,7 +729,6 @@ fn paint_recalls(
     ui: &Ui,
     tokens: &Tokens,
     shaded: &Shading,
-    tracks: &[Track],
     rings: &mut [RecallClock],
     strongest: &mut f32,
     painted: &mut Vec<(RecallMark, RingLook)>,
@@ -666,35 +736,18 @@ fn paint_recalls(
     let ctx = ui.ctx();
     let clip = ui.clip_rect();
     for ring in rings.iter_mut() {
-        // A word under recall is unshaded here, so its ring borrows this fit.
-        let rects = shaded
-            .iter()
-            .find(|w| w.page == ring.key.0 && w.chars.start == ring.key.1)
-            .map(|w| shaded.rects_of(w).to_vec())
-            .filter(|rects| !rects.is_empty())
-            .or_else(|| {
-                tracks
-                    .iter()
-                    .find(|t| {
-                        t.key
-                            == TargetKey::Vocab {
-                                page: ring.key.0,
-                                start: ring.key.1,
-                            }
-                    })
-                    .map(|t| t.rects.clone())
-                    .filter(|rects| !rects.is_empty())
-            });
-        if let Some(rects) = rects {
-            ring.rects = rects;
-        }
-        if ring.rects.is_empty() {
+        let Some(rects) = recall_fit(shaded, ring.key) else {
+            ring.rects.clear();
             continue;
+        };
+        if ring.rects.as_slice() != rects {
+            ring.rects = rects.to_vec();
         }
         painted.push((ring.mark, ring.look));
         for group in crate::skill_outline::shape::groups(&ring.rects) {
             for line in group {
-                if !clip.expand(24.0).intersects(*line) {
+                // The pane's edge is the ring's edge, as it is the page's.
+                if !clip.intersects(*line) {
                     continue;
                 }
                 if glow::paint_ring(ctx, ui.painter(), tokens, line.expand(0.5), 2.5, ring.look) {
@@ -703,6 +756,15 @@ fn paint_recalls(
             }
         }
     }
+}
+
+/// Where a recall's ring sits: its word's boxes, if shaded now.
+pub fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<&[Rect]> {
+    let word = shaded
+        .iter()
+        .find(|w| w.page == key.0 && w.chars.start == key.1)?;
+    let rects = shaded.rects_of(word);
+    (!rects.is_empty()).then_some(rects)
 }
 
 /// A travel value that never moves, so a finished word keeps its colours.
@@ -773,6 +835,20 @@ mod tests {
             shown: rect,
             scale: 1.0,
         }
+    }
+
+    #[test]
+    fn a_recall_ring_only_fits_where_its_word_is() {
+        let mut shaded = Shading::default();
+        let boxes = [Rect::from_min_size(
+            pos2(10.0, 10.0),
+            egui::vec2(40.0, 16.0),
+        )];
+        shaded.push_for_test(2, 30..36, &boxes);
+        assert_eq!(recall_fit(&shaded, (2, 30)), Some(&boxes[..]));
+        // Another page, or the same place on one: nothing to sit on.
+        assert_eq!(recall_fit(&shaded, (3, 30)), None);
+        assert_eq!(recall_fit(&shaded, (2, 36)), None);
     }
 
     #[test]
@@ -906,5 +982,17 @@ mod tests {
             "soft outro tail: {out_late}"
         );
         assert_eq!(out_done, 0.0, "cleanly gone once outro completes");
+    }
+
+    /// Every ring state names the light it leaves, and two leave none.
+    #[test]
+    fn each_ring_state_names_the_light_it_leaves() {
+        assert_eq!(Ring::Quiet.wheel(), None, "a failed check says nothing");
+        assert_eq!(Ring::Focus.wheel(), None, "the field's own ring has it");
+        assert_eq!(Ring::Checking.wheel(), Some(RecallRing::Working));
+        assert_eq!(Ring::Unread.wheel(), Some(RecallRing::Ready));
+        assert_eq!(Ring::Right.wheel(), Some(RecallRing::Right));
+        let missed = Some(RecallRing::Wrong { left: 1 });
+        assert_eq!(Ring::Miss { left: 1 }.wheel(), missed, "red while owed");
     }
 }

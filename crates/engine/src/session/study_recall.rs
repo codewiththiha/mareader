@@ -38,9 +38,13 @@ impl Session {
     ) -> Result<bool, String> {
         match ask {
             Ask::Open { page, chars } => return self.study_recall_open(pane, page, chars, now),
+            Ask::Resume { page, start } => return self.study_recall_resume(pane, page, start, now),
             Ask::Finish(outcome) => return self.study_recall_finish(pane, outcome),
             Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
             Ask::Cancel => return Ok(self.study_recall_cancel(pane)),
+            Ask::StopCard { page, at } => {
+                return Ok(self.study_recall_stop_card(pane, page, at));
+            }
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -63,12 +67,16 @@ impl Session {
                 recalling.recall.reveal();
                 let moved = recalling.recall.phase != was;
                 if moved {
-                    // The card the reader reads, for the sense the judge named.
-                    recalling.want_readable_back(writer.as_ref());
+                    recalling.want_back(writer.as_ref());
                 }
                 moved
             }
-            Ask::Open { .. } | Ask::Finish(_) | Ask::Close { .. } | Ask::Cancel => false,
+            Ask::Open { .. }
+            | Ask::Resume { .. }
+            | Ask::Finish(_)
+            | Ask::Close { .. }
+            | Ask::Cancel
+            | Ask::StopCard { .. } => false,
         };
         Ok(moved)
     }
@@ -118,17 +126,50 @@ impl Session {
         if self.study_mode.hearts.spent_out(book, place) {
             return Ok(false);
         }
-        let mut recalling = Recalling::new(pane, word, writer, by);
+        let mut recalling = Recalling::new(pane, word, writer.clone(), by);
         // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
-        // The sense, asked before any answer, waits for the tagger's class.
-        recalling.want_sense();
-        if recalling.asks.0.is_none() {
-            recalling.ask_sense(judge.as_deref());
-        }
+        recalling.warm_up(writer.as_ref());
         self.study_mode.open_recall(recalling);
         Ok(true)
+    }
+
+    /// Opens the field again on the word whose verdict landed unread, as
+    /// *View* on its line asks. A field already open on it is left as it is.
+    fn study_recall_resume(
+        &mut self,
+        pane: PaneId,
+        page: usize,
+        start: usize,
+        now: f64,
+    ) -> Result<bool, String> {
+        if !self.study_mode.reactive(pane) {
+            return Err(mode::REACTIVE_ONLY.to_owned());
+        }
+        let same = |r: &&Recalling| r.word.page == page && r.word.chars.start == start;
+        let elsewhere = self.study_mode.recalling(pane).is_some_and(|r| !same(&r));
+        if elsewhere {
+            self.study_recall_park(pane, now);
+        }
+        let Some(mut kept) = self.study_mode.unpark_at(pane, page, start) else {
+            return Ok(false);
+        };
+        kept.resume();
+        self.study_mode.open_recall(kept);
+        Ok(true)
+    }
+
+    /// Stops the card written for the word at `page`/`at`; the word is owed it
+    /// again at the next answer. The line names the work, so only that stops.
+    fn study_recall_stop_card(&mut self, pane: PaneId, page: usize, at: usize) -> bool {
+        if let Some(recalling) = self.study_mode.recalling_at(pane, page, at) {
+            return recalling.stop_card();
+        }
+        self.study_mode
+            .write_at(pane, page, at)
+            .map(Recalling::stop_card)
+            .unwrap_or(false)
     }
 
     /// The word printed as `form`, keyed and banded by the levels.
@@ -230,14 +271,16 @@ impl Session {
 
     /// Closes `pane`'s field and keeps its recall under way without it.
     ///
-    /// The verdict and the card go on; the word shows a ring until the reader
-    /// comes back to it or an hour passes.
+    /// The verdict goes on; the word shows a ring until the reader comes back
+    /// to it or an hour passes. A recall nobody answered is let go instead.
     pub(super) fn study_recall_park(&mut self, pane: PaneId, now: f64) -> bool {
         let Some(recalling) = self.study_mode.recalling(pane) else {
             return false;
         };
         if !recalling.keepable() {
-            self.study_mode.take_recall();
+            if let Some(let_go) = self.study_mode.take_recall().filter(Recalling::owing) {
+                self.study_mode.write_on(let_go);
+            }
             return true;
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
@@ -278,6 +321,9 @@ impl Session {
                 if !recalling.answers.is_empty() {
                     let book = self.study_mode.run(pane).and_then(|run| run.book);
                     self.keep_recall(pane, book, &recalling, done, true);
+                } else if recalling.owing() {
+                    // The place is let go; the card it was owed is not.
+                    self.study_mode.write_on(recalling);
                 }
             }
             Pending::Parked => {}
@@ -339,9 +385,9 @@ impl Session {
             self.forget_recall(&parked.recalling, parked.book);
         }
         changed |= self.tick_parked_recalls(now);
+        changed |= self.tick_orphaned_writes();
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
-        let judge = self.study_mode.judge();
         let Some(pane) = self.study_mode.recalling_pane() else {
             return changed;
         };
@@ -349,10 +395,9 @@ impl Session {
             return changed;
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
-        recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
         let (moved, done) = recalling.step(ask, writer.as_ref());
         // A result that lands with its field open is one the reader has read.
-        recalling.seen |= recalling.shows_result();
+        recalling.read |= recalling.shows_result();
         look_up(recalling, &mut self.dict);
         let spent = recalling.hearts_spent();
         let place = (recalling.word.page, recalling.word.chars.start);
@@ -364,6 +409,27 @@ impl Session {
         moved || heard || changed
     }
 
+    /// Takes in the cards written for fields that have gone; whether any of
+    /// them moved. One that owes nothing more is forgotten, having shown
+    /// nothing all along.
+    fn tick_orphaned_writes(&mut self) -> bool {
+        let Session {
+            study_mode,
+            vocab,
+            dict,
+            settings,
+            ..
+        } = self;
+        let ask = settings.study.mode.ask_memorize;
+        let writer = study_mode.writer();
+        study_mode.tick_writes(|recalling| {
+            let heard = hear(recalling, &mut *vocab, &mut *dict);
+            let (stepped, _) = recalling.step(ask, writer.as_ref());
+            look_up(recalling, &mut *dict);
+            (stepped || heard, recalling.owing())
+        })
+    }
+
     /// Takes in what the recalls without a field have written; whether any of
     /// them moved. One that finishes is saved and dropped.
     fn tick_parked_recalls(&mut self, now: f64) -> bool {
@@ -372,7 +438,6 @@ impl Session {
         while at < self.study_mode.parked_len() {
             let ask = self.settings.study.mode.ask_memorize;
             let writer = self.study_mode.writer();
-            let judge = self.study_mode.judge();
             // No run: the word waits where it is, hearts and all.
             let Some(pane) = self.study_mode.parked_pane(at) else {
                 break;
@@ -385,7 +450,6 @@ impl Session {
                 break;
             };
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
-            recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
             let spent = recalling.hearts_spent();

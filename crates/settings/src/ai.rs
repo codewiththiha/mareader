@@ -403,6 +403,12 @@ pub fn language_name(tag: &str) -> Option<&'static str> {
 pub struct AiSettings {
     pub presets: Vec<ModelPreset>,
     pub tasks: AiTasks,
+    /// The corner stack keeps to work whose own visual is away; off lists
+    /// every job, seen on the page or not.
+    pub progress_out_of_view: bool,
+    /// The corner also lists the work done behind the field — a word's card —
+    /// which shows nothing of its own. Off, it runs quietly.
+    pub progress_helpers: bool,
     pub openai: Endpoint,
     pub gemini: Endpoint,
     pub openrouter: Endpoint,
@@ -417,6 +423,8 @@ impl Default for AiSettings {
         let mut ai = Self {
             presets: Vec::new(),
             tasks: AiTasks::default(),
+            progress_out_of_view: true,
+            progress_helpers: false,
             openai: Endpoint::default(),
             gemini: Endpoint::default(),
             openrouter: Endpoint::default(),
@@ -576,6 +584,33 @@ mod tests {
             ),
             false => assert!(ai.presets.is_empty() && ai.tasks.models.is_empty()),
         }
+    }
+
+    #[test]
+    fn the_corner_keeps_to_work_out_of_view_unless_told() {
+        let ai = AiSettings::default();
+        assert!(
+            ai.progress_out_of_view,
+            "by default, only work gone from view"
+        );
+        let json = serde_json::to_string(&ai).unwrap_or_default();
+        let mut ai: AiSettings = serde_json::from_str(&json).unwrap_or_default();
+        ai.progress_out_of_view = false;
+        let json = serde_json::to_string(&ai).unwrap_or_default();
+        let ai: AiSettings = serde_json::from_str(&json).unwrap_or_default();
+        assert!(!ai.progress_out_of_view, "and the choice is kept");
+    }
+
+    #[test]
+    fn the_helpers_behind_the_field_stay_out_of_the_corner_unless_asked() {
+        let ai = AiSettings::default();
+        assert!(!ai.progress_helpers, "off: they run quietly");
+        let json = serde_json::to_string(&ai).unwrap_or_default();
+        let mut ai: AiSettings = serde_json::from_str(&json).unwrap_or_default();
+        ai.progress_helpers = true;
+        let json = serde_json::to_string(&ai).unwrap_or_default();
+        let ai: AiSettings = serde_json::from_str(&json).unwrap_or_default();
+        assert!(ai.progress_helpers, "and the choice is kept");
     }
 
     #[test]

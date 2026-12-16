@@ -6,10 +6,9 @@ use crate::study_mode::{Pane, menu::Look, recall};
 use egui::Context;
 #[cfg(not(target_arch = "wasm32"))]
 use mareader_assist::SampleCards;
-use mareader_engine::activity::Key;
 use mareader_engine::command::Command;
 use mareader_engine::sounds::Heard;
-use mareader_engine::study_mode::{Action, Ask};
+use mareader_engine::study_mode::{Action, Ask, Recalling};
 use mareader_settings::{Notation, Provider, TaskId};
 use mareader_study::mode::{Mode, Phase, Practice};
 use std::ops::Range;
@@ -52,19 +51,16 @@ impl MareaderApp {
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
-            if let Some(recalling) = state.recalling(id) {
+            // A check speaks in its field, a closed field in the corner.
+            let word_at = |recalling: &Recalling| {
                 let word = [(recalling.word.page, recalling.word.chars.clone())];
-                if let Some(at) = docs.spans_rect(id, &word) {
-                    let (page, start) = (recalling.word.page, recalling.word.chars.start);
-                    let judge = Key::Judge {
-                        pane: id,
-                        page,
-                        at: start,
-                    };
-                    crate::activity::seen::watch(ctx, judge, (rect, at));
-                    let draft = &mut self.ui.study_mode.recall;
-                    recall::show(ctx, recalling, (at, rect), draft, out);
-                }
+                docs.spans_rect(id, &word)
+            };
+            if let Some(recalling) = state.recalling(id)
+                && let Some(at) = word_at(recalling)
+            {
+                let draft = &mut self.ui.study_mode.recall;
+                recall::show(ctx, recalling, (at, rect), draft, out);
             }
         }
         self.recall_park_shot(out);
@@ -147,6 +143,9 @@ impl MareaderApp {
 pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<Result<(), String>> {
     if key == "study_cards" {
         return Some(practice(app, value));
+    }
+    if key == "study_judge" {
+        return Some(judge(app, value));
     }
     if key == "study_ai" {
         return Some(study_ai(app, value));
@@ -254,6 +253,14 @@ fn study_ai(app: &mut MareaderApp, value: &str) -> Result<(), String> {
         settings.ai.tasks.choose(task, Some(id));
     }
     app.set_settings(settings);
+    Ok(())
+}
+
+/// A scripted judge for the recalls, leaving the card writer as it is.
+fn judge(app: &mut MareaderApp, value: &str) -> Result<(), String> {
+    let hint = "study_judge: ready, bare, slow, silent, failing or keyless";
+    let practice = Practice::parse(value).ok_or(hint)?;
+    app.session.study_set_judge(Arc::new(practice));
     Ok(())
 }
 

@@ -42,10 +42,9 @@ fn stamped<K: std::hash::Hash + Eq + Send + Sync + Clone + 'static>(
     key: &K,
 ) -> bool {
     let pass = ctx.cumulative_pass_nr();
-    let stamps: Option<Stamps<K>> = ctx.data(|d| d.get_temp(id));
-    stamps
-        .and_then(|s| s.get(key).copied())
-        .is_some_and(|at| at + 1 >= pass)
+    // Read in place: a copy of every stamp per line per frame adds up.
+    let at = ctx.data_mut(|d| d.get_temp_mut_or_default::<Stamps<K>>(id).get(key).copied());
+    at.is_some_and(|at| at + 1 >= pass)
 }
 
 /// Says `key`'s own visual painted on screen this pass.

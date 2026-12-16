@@ -57,7 +57,7 @@ fn explain_and_turn_away(h: &mut H, word: &str) {
 
 /// Steps until `done` holds, the explainer's wait passing meanwhile.
 fn until(h: &mut H, done: impl Fn(&H) -> bool) -> bool {
-    for _ in 0..400 {
+    for _ in 0..1000 {
         if done(h) {
             return true;
         }
@@ -80,6 +80,44 @@ fn an_answer_landed_out_of_view_waits_until_view_opens_its_card() {
     assert_eq!(h.state().study().card_word(), Some("quick"));
     h.get_by_label("Synonyms");
     assert!(h.query_by_label(STACK).is_none(), "seen, the line goes");
+}
+
+/// A line let go fades out where it stands: the ring is still there while it
+/// goes, with nothing left to press, and then it is gone.
+#[test]
+fn a_line_let_go_fades_out_with_nothing_left_to_press() {
+    let mut h = slow_reader();
+    explain_and_turn_away(&mut h, "quick");
+    let landed = |h: &H| h.query_by_label_contains("Explained “quick”").is_some();
+    assert!(until(&mut h, landed), "it says the answer came");
+    h.get_by_label(VIEW).click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label(STACK).is_some(),
+        "on its way out, not gone"
+    );
+    assert!(
+        h.query_by_label(VIEW).is_none(),
+        "a fading line has nothing to press"
+    );
+    assert!(
+        until(&mut h, |h| h.query_by_label(STACK).is_none()),
+        "and then it fades away"
+    );
+}
+
+/// A landed answer's line goes by itself after 10 s, though none saw it.
+#[test]
+fn a_landed_line_goes_by_itself_after_a_moment() {
+    let mut h = slow_reader();
+    explain_and_turn_away(&mut h, "quick");
+    let landed = |h: &H| h.query_by_label_contains("Explained “quick”").is_some();
+    assert!(until(&mut h, landed), "it says the answer came");
+    h.hover_at(egui::pos2(300.0, 300.0));
+    assert!(
+        until(&mut h, |h| h.query_by_label(STACK).is_none()),
+        "a moment on, it goes, View or no View"
+    );
 }
 
 /// Cancelling an offscreen explain stops the job and emits a toast.
@@ -131,7 +169,11 @@ fn a_skill_out_of_view_runs_in_the_stack_and_cancels_with_a_toast() {
     assert!(h.state().skills().asks().is_empty(), "its card is closed");
     let toast = h.state().toast().map(|t| t.message.clone());
     assert_eq!(toast.as_deref(), Some("Stopped Simplify"));
-    assert!(h.query_by_label(STACK).is_none());
+    h.run_steps(30);
+    assert!(
+        h.query_by_label(STACK).is_none(),
+        "its line fades out, then goes"
+    );
 }
 
 /// An offscreen skill failure shows a red line and toast, then expires.
@@ -147,7 +189,7 @@ fn a_skill_failing_out_of_view_shows_red_a_moment_and_toasts() {
         .count();
     assert_eq!(said, 2, "its red line, and the toast above the stack");
     h.hover_at(egui::pos2(300.0, 300.0));
-    h.run_steps(240);
+    h.run_steps(700);
     assert!(h.query_by_label(STACK).is_none(), "it goes by itself");
 }
 
@@ -308,4 +350,50 @@ fn a_continuous_run_leaves_the_stack_while_its_bubble_spins_in_view() {
     h.get_by_label(STACK).hover();
     h.run_steps(20);
     h.get_by_label_contains("Simplifying");
+}
+
+/// With the setting on, the corner keeps to work whose own card is away; off,
+/// it lists every job, one whose card sits open on the page included.
+#[test]
+fn the_corner_lists_what_is_in_view_when_told_to() {
+    let mut h = slow_reader();
+    let pane = h.state().active_pane();
+    send(
+        &mut h,
+        Command::SelectText {
+            pane,
+            page: 0,
+            text: "quick".into(),
+        },
+    );
+    send(&mut h, Command::Explain(pane));
+    assert!(h.state().study().card_open(), "its card opens on the word");
+    assert!(
+        h.query_by_label(STACK).is_none(),
+        "in view: the corner stays clear"
+    );
+    send(
+        &mut h,
+        Command::SetField {
+            path: "ai.progress_out_of_view".into(),
+            value: "false".into(),
+        },
+    );
+    assert!(
+        until(&mut h, |h| h.query_by_label(STACK).is_some()),
+        "told to, the corner lists it"
+    );
+    // Its card open, the answer lands where the reader looks: no line for it.
+    let explaining = |h: &H| {
+        let state = h.state().session().study_mode();
+        let live = mareader_engine::activity::of_study(state, false);
+        live.iter().any(|a| a.said.starts_with("Explaining"))
+    };
+    assert!(until(&mut h, |h| !explaining(h)), "the answer lands");
+    h.get_by_label(STACK).hover();
+    h.run_steps(30);
+    assert!(
+        h.query_by_label_contains("Explained “quick”").is_none(),
+        "open, it has nothing to View"
+    );
 }

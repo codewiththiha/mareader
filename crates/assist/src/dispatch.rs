@@ -81,6 +81,12 @@ impl Followed {
         route.map(|(_, seats)| seats.clone()).unwrap_or_default()
     }
 
+    /// `id`'s first model, without copying the route to look at it.
+    pub fn first(&self, id: TaskId) -> Option<&Seat> {
+        let route = self.routes.iter().find(|(task, _)| *task == id);
+        route.and_then(|(_, seats)| seats.first())
+    }
+
     /// The models `skill` may ask; a skill not known asks Selection AI's.
     pub fn skill_route(&self, skill: Skill) -> Vec<Seat> {
         let found = self.skills.iter().find(|(s, _)| *s == skill);
@@ -90,8 +96,12 @@ impl Followed {
 
     /// The name of `skill`'s first model; blank for none.
     pub fn skill_by(&self, skill: Skill) -> String {
-        let route = self.skill_route(skill);
-        route.first().map(|s| s.preset.title()).unwrap_or_default()
+        let seats = self.skills.iter().find(|(s, _)| *s == skill);
+        let first = match seats {
+            Some((_, seats)) => seats.first(),
+            None => self.first(TaskId::SelectionAi),
+        };
+        first.map(|s| s.preset.title()).unwrap_or_default()
     }
 
     /// `id` at the class the reader gave it.
@@ -106,9 +116,7 @@ impl Followed {
 
     /// The name of `id`'s first model; blank for none.
     pub fn by(&self, id: TaskId) -> String {
-        let route = self.routes.iter().find(|(task, _)| *task == id);
-        let first = route.and_then(|(_, seats)| seats.first());
-        first.map(|s| s.preset.title()).unwrap_or_default()
+        self.first(id).map(|s| s.preset.title()).unwrap_or_default()
     }
 }
 

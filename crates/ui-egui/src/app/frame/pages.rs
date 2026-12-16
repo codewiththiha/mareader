@@ -454,13 +454,11 @@ fn pane_marks(
     study.marks_of(session.study(), session.library_model(), book, name, look)
 }
 
-/// Rings for the recalls `pane` keeps in the background or has just finished.
-///
-/// The open one keeps the focus ring, green while its answer stands right;
-/// only what is working, waiting, or spent wears a recall ring of its own.
+/// Rings for the recalls `pane` keeps or has just finished: the open one keeps
+/// the focus ring, green while right; a check, a wait, or a spent place wears a
+/// still rainbow until read, then green for right and red for a miss.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
-    use crate::focus_ring::{RecallMark, RecallRing};
-    use mareader_study::mode::Verdict;
+    use crate::focus_ring::{RecallMark, ring_of};
     let state = session.study_mode();
     // Rings belong to the mode: with it off, words show nothing.
     if state.run(pane).is_none() {
@@ -474,27 +472,10 @@ fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::Recal
         .recalls(pane)
         .into_iter()
         .filter_map(|recalling| {
-            let key = (recalling.word.page, recalling.word.chars.start);
-            let ring = if recalling.busy() {
-                RecallRing::Working
-            } else if open == Some(key) {
-                return None;
-            } else if recalling.recall.verdict == Some(Verdict::Correct) {
-                // Right is right whether or not the verdict was read.
-                RecallRing::Right
-            } else if !recalling.seen {
-                // Finished, but not read yet: a still rainbow, never a miss.
-                RecallRing::Ready
-            } else if recalling.hearts_spent() > 0 {
-                RecallRing::Wrong {
-                    left: recalling.hearts_left(),
-                }
-            } else {
-                RecallRing::Ready
-            };
+            let ring = ring_of(recalling, open).wheel()?;
             Some(RecallMark {
-                page: key.0,
-                start: key.1,
+                page: recalling.word.page,
+                start: recalling.word.chars.start,
                 ring,
             })
         })
@@ -509,11 +490,7 @@ fn recall_tint(
     recalling: &mareader_engine::study_mode::Recalling,
     tokens: &crate::theme::Tokens,
 ) -> Option<egui::Color32> {
-    let right = recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
-    match right {
-        true => Some(crate::focus_ring::right_green(tokens)),
-        false => None,
-    }
+    crate::focus_ring::verdict_tint(recalling.verdict(), tokens)
 }
 
 fn pane_bookmarks(session: &Session, study: &StudyUi, pane: PaneId) -> Vec<usize> {

@@ -31,8 +31,9 @@ pub(super) struct Satellites<'a> {
     pub attempts_used: u8,
     pub show_give_up: bool,
     pub give_up_label: &'a str,
-    /// Whether an answer is being checked: the walk-away cross shows.
-    pub busy: bool,
+    /// Whether an answer is being checked: the walk-away cross shows, and the
+    /// `?` steps aside. The app's own card write is not a check.
+    pub checking: bool,
     pub cancel_label: &'a str,
     pub opened: f64,
     pub pos_opened: f64,
@@ -105,7 +106,7 @@ pub(super) fn show(ui: &mut Ui, sat: &Satellites<'_>, t: &Tokens) -> Asked {
     // The cross sits nearest the hearts; `?` steps aside while it shows.
     let mut room = hearts_rect.left() - 18.0;
     let mut asked = Asked::None;
-    if sat.busy {
+    if sat.checking {
         if paint_stop(ui, pos2(room, row.center().y), sat, t) {
             asked = Asked::Cancel;
         }

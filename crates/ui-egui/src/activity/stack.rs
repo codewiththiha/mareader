@@ -33,9 +33,11 @@ const KEEP: f32 = 2.0;
 const GAP: f32 = 6.0;
 /// How far round the stack's column the page bar's edge waits for a rest.
 const COLUMN: f32 = 12.0;
-/// Seconds to fan out and to fold; a lingering line's last, fading.
+/// Seconds to fan out and to fold.
 const OPEN: f32 = 0.2;
-const FADE: f64 = 0.4;
+/// Seconds a line takes to fade: the ledger's own outro, so every way out of
+/// the stack — a line's time up, seen, dismissed, stopped — fades alike.
+const FADE: f64 = mareader_engine::activity::OUTRO;
 
 /// A button on a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,23 +74,29 @@ impl Line {
     /// `row`'s line at `now`, fading in a lingering line's last moment.
     pub fn of(row: &Row, now: f64) -> Self {
         let a = &row.activity;
-        let (said, look, buttons): (_, _, &'static [Button]) = match row.end {
-            End::Going if a.asks => (
-                a.said.clone(),
-                going(a.stage),
-                &[Button::Continue, Button::Cancel],
-            ),
-            End::Going => (a.said.clone(), going(a.stage), &[Button::Cancel]),
-            End::Failed => (a.said.clone(), Look::Failed, &[Button::Dismiss]),
-            End::Done if a.keeps => (a.done_said(), Look::Done, &[Button::View, Button::Dismiss]),
-            End::Done => (a.done_said(), Look::Done, &[]),
+        // Its ending said what it says once, when it ended; the line reads it.
+        let (look, buttons): (_, &'static [Button]) = match row.end() {
+            End::Going if a.asks => (going(a.stage), &[Button::Continue, Button::Cancel]),
+            End::Going => (going(a.stage), &[Button::Cancel]),
+            End::Failed => (Look::Failed, &[Button::Dismiss]),
+            End::Done if a.keeps => (Look::Done, &[Button::View, Button::Dismiss]),
+            End::Done => (Look::Done, &[]),
+            // The reader stopped it: it says so, with nothing left to press.
+            End::Stopped => (Look::Queued, &[]),
+            // It ended with nothing of its own to say: it fades as it stood.
+            End::Gone => (going(a.stage), &[]),
+        };
+        // A line on its way out has nothing left to press.
+        let buttons = match row.going() {
+            true => &[][..],
+            false => buttons,
         };
         let alpha = row
             .left(now)
             .map_or(1.0, |left| (left / FADE).clamp(0.0, 1.0));
         Self {
             key: a.key,
-            said,
+            said: a.said.clone(),
             look,
             buttons,
             alpha: alpha as f32,
@@ -192,6 +200,15 @@ pub fn toast_lift(ctx: &Context, stage: Rect) -> f32 {
     let target = now.filter(under).map(rise).fold(0.0, f32::max);
     let time = crate::motion::secs(ctx, FADE);
     engine::follow_linear(ctx, Id::new("toast-over-stack"), target, time)
+}
+
+/// Whether `pos` lies on a stack standing this pass or the last. A press
+/// there is the corner's, so it never counts as a click on the page under it.
+pub fn over(ctx: &Context, pos: Pos2) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let kept: Vec<(u64, Rect)> = ctx.data(|d| d.get_temp(standing_id())).unwrap_or_default();
+    kept.into_iter()
+        .any(|(at, r)| at + 1 >= pass && r.contains(pos))
 }
 
 /// The top of a stack overlapping this pane's lower-left column.
@@ -393,6 +410,8 @@ fn glide(ctx: &Context, id: Id, to: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use mareader_engine::activity::Activity;
+
     use super::*;
 
     #[test]
@@ -437,6 +456,38 @@ mod tests {
         assert_eq!(tally(&going), (Mood::Working, 3), "then the glow's colours");
         let ended = [done.clone(), done];
         assert_eq!(tally(&ended), (Mood::Done, 2), "green once all are done");
+    }
+
+    /// A background line says what became of the work and offers nothing to
+    /// press: there is no view of its own to open.
+    #[test]
+    fn a_background_line_offers_nothing_to_open() {
+        let row = |keeps| {
+            let activity = Activity {
+                key: Key::Warm {
+                    pane: PaneId(1),
+                    page: 0,
+                    at: 2,
+                },
+                task: mareader_settings::TaskId::StudyCards,
+                said: String::new(),
+                range: "“quick”".to_owned(),
+                page: 0,
+                keeps,
+                told: false,
+                asks: false,
+                stage: Stage::Running(None),
+            };
+            Row::ended(activity, End::Done, 0.0)
+        };
+        let helper = Line::of(&row(false), 1.0);
+        assert_eq!(helper.said, "Card written · “quick”", "its status, said");
+        assert!(
+            helper.buttons.is_empty(),
+            "no View: nothing of its own opens"
+        );
+        let kept = Line::of(&row(true), 1.0);
+        assert_eq!(kept.buttons, [Button::View, Button::Dismiss]);
     }
 
     #[test]

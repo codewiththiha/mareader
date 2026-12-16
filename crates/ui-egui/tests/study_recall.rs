@@ -12,6 +12,7 @@ use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::Recalling;
 use mareader_study::mode::{Mode, Outcome, Phase, Verdict};
 use mareader_ui_egui::MareaderApp;
+use mareader_ui_egui::activity::stack::{CANCEL as STACK_CANCEL, STACK, VIEW};
 use mareader_ui_egui::study_mode::recall::{CANCEL, CHECK, GOT_IT, KEEP, MEMORIZED, UNSURE};
 use mareader_ui_egui::ui_command::Sent;
 use mareader_workspace::PaneId;
@@ -22,10 +23,14 @@ type H = Harness<'static, MareaderApp>;
 type Shelves = (tempfile::TempDir, tempfile::TempDir);
 
 /// A reader in Reactive mode, a scripted AI writing backs and judging.
+///
+/// The card writer answers at once; `script` scripts the judge alone, so a
+/// judge that never lands leaves no card being written behind it.
 pub(crate) fn recalling(script: &str) -> (H, PaneId, Shelves) {
     let (words, packs) = shelves();
     let mut h = levels_reader(words.path(), Some(packs.path()));
-    h.state_mut().set_option("study_cards", script).unwrap();
+    h.state_mut().set_option("study_cards", "ready").unwrap();
+    h.state_mut().set_option("study_judge", script).unwrap();
     h.state_mut().set_option("study_mode", "reactive").unwrap();
     h.run_steps(4);
     let pane = h.state().active_pane();
@@ -75,6 +80,46 @@ fn wait(h: &mut H, done: impl Fn(&H) -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(5));
     }
     done(h)
+}
+
+/// Opens the recall on `needle` a frame at a time. A card being written keeps
+/// the app repainting, so `click`'s run to rest never settles: two steps let
+/// the click command land instead.
+fn open_field(h: &mut H, needle: &str) {
+    tap(h, needle);
+    h.run_steps(2);
+}
+
+/// A card writer that answers a moment later, as a model does. A write is in
+/// flight while the field is open, so the field is opened a frame at a time
+/// ([`open_field`]) rather than run to rest.
+fn slow_cards(h: &mut H) {
+    h.state_mut().set_option("study_cards", "slow").unwrap();
+    h.run_steps(1);
+}
+
+/// A card writer that never answers, so one write stays in flight for good.
+fn stuck_cards(h: &mut H) {
+    h.state_mut().set_option("study_cards", "silent").unwrap();
+    h.run_steps(1);
+}
+
+/// Types `text` in the answer box again, after a press took the keyboard
+/// away from it, and checks it.
+fn answer_again(h: &mut H, text: &str) {
+    h.get_by_role(Role::MultilineTextInput).click();
+    h.run_steps(2);
+    answer(h, text);
+}
+
+/// Sets one settings field by its dotted path, as the switch would.
+fn field(h: &mut H, path: &str, value: &str) {
+    let ask = Command::SetField {
+        path: path.into(),
+        value: value.into(),
+    };
+    h.state_mut().queue(Sent::Engine(ask));
+    h.run_steps(2);
 }
 
 /// Types `text` in the answer box and checks it.
@@ -269,6 +314,26 @@ fn the_study_mode_tab_shows_each_group() {
     }
     let ask = h.query_all_by_label_contains("Ask before adding").count();
     assert!(ask > 0, "the Reactive switch");
+    let sense = h
+        .query_all_by_label_contains("Name the word's sense")
+        .count();
+    assert_eq!(sense, 0, "no pass runs before an answer, so no switch");
+}
+
+/// The AI tab keeps the work behind the field under its own switch.
+#[test]
+fn the_ai_tab_shows_the_background_work_switch() {
+    let (mut h, _pane, _shelves) = recalling("ready");
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Ai)));
+    h.run_steps(3);
+    assert_eq!(h.state().settings_window().tab(), Tab::Ai);
+    let section = h.query_all_by_label_contains("Background work").count();
+    assert!(section > 0, "its own section");
+    let switch = h
+        .query_all_by_label_contains("List background work in the corner")
+        .count();
+    assert!(switch > 0, "the switch itself");
 }
 
 /// A judge remains visible in the AI stack when its recall word is offscreen.
@@ -285,7 +350,7 @@ fn a_judge_out_of_view_works_in_the_ai_stack() {
     assert!(recall(&h, pane).is_some(), "the recall waits");
     // The stack's list still carries it, so nothing reports it stopped.
     let state = h.state().session().study_mode();
-    let listed = mareader_engine::activity::of_study(state);
+    let listed = mareader_engine::activity::of_study(state, false);
     assert!(
         listed.iter().any(|a| a.said.contains("quick")),
         "the parked check is still listed: {:?}",
@@ -564,13 +629,121 @@ fn the_cross_stops_a_check_and_the_field_stays_open() {
     h.get_by_label(STOP).click();
     h.run_steps(3);
     let kept = recall(&h, pane).expect("the field stays open");
-    assert!(!kept.busy(), "the check stopped");
+    assert!(kept.judging().is_none(), "the check stopped");
     assert_eq!(kept.recall.attempts, 0, "no heart spent");
     assert_eq!(kept.recall.phase, Phase::Input, "ready for another go");
     assert!(h.query_by_label(STOP).is_none(), "the cross goes with it");
     // The stopped request never lands late.
     h.run_steps(30);
     assert_eq!(phase(&h, pane), Some(Phase::Input), "nothing landed");
+}
+
+/// The cross belongs to the check alone. Once it has stopped the check, the
+/// card the app is still writing shows no cross: the `?` is the only block
+/// beside the hearts, and never the two together.
+#[test]
+fn a_card_the_app_writes_shows_no_cross() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+    use mareader_ui_egui::study_mode::recall::STOP;
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
+    answer(&mut h, "slow");
+    let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
+    assert!(wait(&mut h, checking), "the check runs");
+    assert!(h.query_by_label(STOP).is_some(), "the cross shows");
+    assert!(
+        h.query_by_label(UNSURE).is_none(),
+        "and the ? steps aside while it checks"
+    );
+    h.get_by_label(STOP).click();
+    h.run_steps(2);
+    let kept = recall(&h, pane).expect("the field stays open");
+    assert!(kept.judging().is_none(), "the check stopped");
+    assert!(kept.writing_back(), "the card is still being written");
+    assert!(h.query_by_label(STOP).is_none(), "no cross without a check");
+    assert!(
+        h.query_by_label(UNSURE).is_some(),
+        "the ? is back, beside no cross"
+    );
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "and the app's own work wears no ring"
+    );
+    // A place nobody answered is let go, not parked on the card's account.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        0,
+        "nothing waits"
+    );
+    h.run_steps(4);
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "and nothing rings"
+    );
+}
+
+/// The card is asked for the moment the field opens, from the word and its
+/// sentence alone: no pass runs before the reader answers.
+#[test]
+fn the_card_is_written_at_the_open() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opens");
+    assert!(open.writing_back(), "the card is asked for at once");
+    assert!(open.judging().is_none(), "no check is out");
+    h.run_steps(2);
+    assert!(painted_recalls(&h.ctx, pane).is_empty(), "nothing rings");
+}
+
+/// A card already being written when the field goes, on a place nobody
+/// answered, still lands: it is kept, nothing shows for it, and the next open
+/// of that word finds it ready.
+#[test]
+fn a_card_written_for_a_closed_field_is_kept() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+    use mareader_ui_egui::study_mode::recall::STOP;
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    slow_cards(&mut h);
+    open_field(&mut h, "quick");
+    answer(&mut h, "slow");
+    let checking = |h: &H| recall(h, pane).is_some_and(|r| r.judging().is_some());
+    assert!(wait(&mut h, checking), "the check runs");
+    h.get_by_label(STOP).click();
+    h.run_steps(2);
+    let kept = recall(&h, pane).expect("the field stays open");
+    assert!(
+        kept.judging().is_none() && kept.writing_back(),
+        "a card is out and no check is"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    assert_eq!(
+        h.state().session().study_mode().parked_len(),
+        0,
+        "nothing waits under the field"
+    );
+    // The card lands with no field to watch it.
+    std::thread::sleep(Duration::from_millis(260));
+    h.run_steps(4);
+    assert!(painted_recalls(&h.ctx, pane).is_empty(), "nothing rings");
+    click(&mut h, "quick");
+    let again = recall(&h, pane).expect("the recall opens again");
+    assert!(again.back.is_some(), "the card written behind is kept");
+    assert!(!again.writing_back(), "and nothing is asked for it");
 }
 
 /// Closing the field leaves the check running, and its word wears a turning
@@ -1273,7 +1446,7 @@ fn a_parked_check_is_still_listed_in_the_ai_stack() {
     );
     // The stack's list still carries it, so nothing reports it stopped.
     let state = h.state().session().study_mode();
-    let listed = mareader_engine::activity::of_study(state);
+    let listed = mareader_engine::activity::of_study(state, false);
     assert!(
         listed.iter().any(|a| a.said.contains("quick")),
         "the parked check is still listed: {:?}",
@@ -1350,4 +1523,279 @@ fn keeping_a_word_at_one_place_leaves_the_same_word_elsewhere_alone() {
         .into_iter()
         .find(|(mark, _)| (mark.page, mark.start) == other);
     assert!(ring.is_none(), "the untouched place wears no ring");
+}
+
+#[test]
+fn a_failed_check_leaves_the_word_bare() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("failing");
+    h.state_mut().set_option("recall", "quick:right").unwrap();
+    assert!(
+        wait(&mut h, |h| phase(h, pane) == Some(Phase::Failed)),
+        "the judge fails"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(4);
+    let parked = h.state().session().study_mode().recalls(pane);
+    assert_eq!(parked.len(), 1, "the place still waits for a try");
+    let failed = parked.first().is_some_and(|r| r.failure.is_some());
+    assert!(failed, "and its check never landed");
+    assert!(
+        painted_recalls(&h.ctx, pane).is_empty(),
+        "no ring of any kind, not even the rainbow"
+    );
+}
+
+/// The recall surface floats whole: the window never cuts it, nor a pane.
+#[test]
+fn the_recall_surface_is_never_cut_by_a_pane() {
+    use mareader_ui_egui::study_mode::recall::surface;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    click(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the recall opens");
+    h.run_steps(6);
+    let window = h.ctx.content_rect();
+    let shown = surface(&h.ctx, pane).expect("the surface painted");
+    assert!(window.contains_rect(shown), "{shown:?} inside {window:?}");
+    crate::common::scroll(&mut h, -140.0);
+    h.run_steps(4);
+    if let Some(low) = surface(&h.ctx, pane) {
+        assert!(window.contains_rect(low), "{low:?} inside {window:?}");
+    }
+}
+
+/// The app's own warm-up is quiet: a card written behind the open field turns
+/// no ring while no check is out. The field says so on its satellite bar.
+#[test]
+fn a_card_written_behind_the_field_turns_no_ring() {
+    use mareader_ui_egui::focus_ring::painted_recalls;
+
+    let (mut h, pane, _shelves) = recalling("silent");
+    stuck_cards(&mut h);
+    open_field(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opens");
+    assert!(open.writing_back(), "the card is written behind the field");
+    assert!(open.judging().is_none(), "and no check is out");
+    h.get_by_label(UNSURE).click();
+    for _ in 0..6 {
+        h.run_steps(1);
+        assert!(
+            painted_recalls(&h.ctx, pane).is_empty(),
+            "the card written behind the field shows no ring"
+        );
+    }
+}
+
+/// With the out-of-view filter off, a verdict's line keeps its ten seconds
+/// with the word showing, and *View* opens its field again on it.
+#[test]
+fn a_verdict_found_in_view_keeps_its_line_and_view_opens_the_field() {
+    let (mut h, pane, _shelves) = recalling("slow");
+    field(&mut h, "ai.progress_out_of_view", "false");
+    open_field(&mut h, "quick");
+    assert!(recall(&h, pane).is_some(), "the field opens");
+    // A miss keeps the recall open on its verdict; a hit would end it.
+    answer(&mut h, "slow");
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    let checked = |h: &H| {
+        h.state()
+            .session()
+            .study_mode()
+            .recalls(pane)
+            .into_iter()
+            .any(|r| r.recall.phase == Phase::Result)
+    };
+    assert!(wait(&mut h, checked), "the verdict lands without its field");
+    assert!(
+        wait(&mut h, |h| h.query_by_label(STACK).is_some()),
+        "its line stays in the corner"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Answer checked · “quick”");
+    h.get_by_label(VIEW).click();
+    h.run_steps(10);
+    assert!(recall(&h, pane).is_some(), "the field opens again");
+    assert_eq!(phase(&h, pane), Some(Phase::Result), "on its verdict");
+}
+
+/// A right answer left behind its field keeps its line with *View*, as a miss
+/// does, and its word waits as a still rainbow — one rule for both verdicts.
+#[test]
+fn a_right_verdict_left_behind_its_field_keeps_its_line() {
+    use mareader_ui_egui::focus_ring::{RecallRing, painted_recalls};
+
+    let (mut h, pane, _shelves) = recalling("slow");
+    open_field(&mut h, "quick");
+    let open = recall(&h, pane).expect("the recall opened");
+    let (page, start) = (open.word.page, open.word.chars.start);
+    answer(&mut h, "right");
+    // The field goes while the check is still out there.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    let checked = |h: &H| {
+        h.state()
+            .session()
+            .study_mode()
+            .recalls(pane)
+            .into_iter()
+            .any(Recalling::checked)
+    };
+    assert!(wait(&mut h, checked), "the verdict lands without its field");
+    let ring = |h: &H| {
+        painted_recalls(&h.ctx, pane)
+            .into_iter()
+            .find(|(m, _)| m.page == page && m.start == start)
+            .map(|(m, _)| m.ring)
+    };
+    h.run_steps(2);
+    let still = ring(&h);
+    assert_eq!(still, Some(RecallRing::Ready), "unread: the still rainbow");
+    assert!(
+        wait(&mut h, |h| h.query_by_label(STACK).is_some()),
+        "its line is there, as a miss's is"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Answer checked · “quick”");
+    h.get_by_label(VIEW).click();
+    h.run_steps(10);
+    assert!(recall(&h, pane).is_some(), "the field opens again");
+    assert_eq!(
+        phase(&h, pane),
+        Some(Phase::Ask),
+        "on its verdict, kept or not"
+    );
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes again"
+    );
+    h.run_steps(2);
+    let read = ring(&h);
+    assert_eq!(
+        read,
+        Some(RecallRing::Right),
+        "read, and right: green, where a read miss goes red"
+    );
+}
+
+/// The card written behind the field is a line only when asked for, and
+/// *Cancel* on it stops it; the next answer asks for it again.
+#[test]
+fn a_card_cancelled_from_the_corner_is_asked_again_at_the_answer() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    field(&mut h, "ai.progress_helpers", "true");
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written behind the field"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    h.get_by_label(STACK_CANCEL).click();
+    h.run_steps(6);
+    assert!(
+        !recall(&h, pane).is_some_and(Recalling::writing_back),
+        "it stops"
+    );
+    // The line and the toast say it, the card's word in both.
+    let stopped = "Stopped writing the card for";
+    assert!(h.query_all_by_label_contains(stopped).count() > 0);
+    h.run_steps(40);
+    assert!(
+        h.query_by_label_contains("Card written").is_none(),
+        "a stopped card is never said to be written"
+    );
+    // A miss keeps the recall open: a hit would end it on the verdict.
+    answer_again(&mut h, "slow");
+    h.run_steps(4);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the answer asks for the card again"
+    );
+}
+
+/// Unasked, the card behind the field is no line at all.
+#[test]
+fn a_card_behind_the_field_keeps_out_of_the_corner() {
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written"
+    );
+    h.run_steps(4);
+    if h.query_by_label(STACK).is_some() {
+        h.get_by_label(STACK).hover();
+        h.run_steps(20);
+    }
+    assert!(
+        h.query_by_label_contains("Writing the card").is_none(),
+        "quiet by default"
+    );
+}
+
+/// A card being written is a line whether the field stands open or not: with
+/// the unanswered field gone the work goes on, and so does its line.
+#[test]
+fn a_helper_line_outlives_the_field_it_was_opened_with() {
+    use mareader_engine::activity::Kind;
+
+    let (mut h, pane, _shelves) = recalling("ready");
+    stuck_cards(&mut h);
+    field(&mut h, "ai.progress_helpers", "true");
+    h.state_mut().set_option("recall", "quick").unwrap();
+    h.run_steps(6);
+    assert!(
+        recall(&h, pane).is_some_and(Recalling::writing_back),
+        "the card is being written behind the field"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    // The field goes unanswered: the card is still owed, and still runs.
+    h.key_press(egui::Key::Escape);
+    assert!(
+        wait(&mut h, |h| recall(h, pane).is_none()),
+        "the field goes"
+    );
+    h.run_steps(4);
+    let writing = |h: &H| {
+        let now = h.ctx.input(|i| i.time);
+        let jobs = h.state().session().activities(now);
+        jobs.iter().any(|job| matches!(job.key.kind(), Kind::Warm))
+    };
+    assert!(
+        writing(&h),
+        "the card outlives the field it was opened with"
+    );
+    assert!(
+        h.query_by_label(STACK).is_some(),
+        "and keeps its place in the corner"
+    );
+    h.get_by_label(STACK).hover();
+    h.run_steps(20);
+    h.get_by_label_contains("Writing the card · “quick”");
+    h.get_by_label(STACK_CANCEL).click();
+    h.run_steps(6);
+    assert!(!writing(&h), "the cross still stops it");
 }
