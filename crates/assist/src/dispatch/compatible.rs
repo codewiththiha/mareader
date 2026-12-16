@@ -15,7 +15,7 @@ impl Dispatcher {
         let state = crate::board::AppleState::Ready(self.apple_languages.lock().ok()?.clone()?);
         let old = match task {
             TaskId::Explain => &original.ai.tasks.explain.language,
-            TaskId::StudyCards => &original.ai.tasks.study.language,
+            TaskId::StudyCards | TaskId::StudyJudge => &original.ai.tasks.study.language,
             _ => return None,
         };
         let tag = old.as_deref()?;
@@ -26,7 +26,9 @@ impl Dispatcher {
         let mut next = original.clone();
         match task {
             TaskId::Explain => next.ai.tasks.explain.language = Some(chosen.to_owned()),
-            TaskId::StudyCards => next.ai.tasks.study.language = Some(chosen.to_owned()),
+            TaskId::StudyCards | TaskId::StudyJudge => {
+                next.ai.tasks.study.language = Some(chosen.to_owned());
+            }
             _ => return None,
         }
         Some(Arc::new(next))
@@ -78,6 +80,14 @@ mod tests {
         assert!(d.compatible(&explain, TaskId::Explain).is_none(), "no loop");
         let cards = d.compatible(&old, TaskId::StudyCards).unwrap();
         assert_eq!(cards.ai.tasks.study.language.as_deref(), Some("en"));
+        // The judge reads the same language its feedback is written in.
+        let judge = d.compatible(&old, TaskId::StudyJudge).unwrap();
+        assert_eq!(judge.ai.tasks.study.language.as_deref(), Some("en"));
+        assert_eq!(
+            judge.route(TaskId::StudyJudge)[0].preset.id,
+            PresetId(apple.0),
+            "the fallback speaks English, it does not leave the model"
+        );
         assert_eq!(
             d.followed().ai.tasks.explain.language.as_deref(),
             Some("ja")

@@ -262,7 +262,10 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   synonym is never required, and a category wide enough to fit other words of
   the sentence is close, not correct. Because the sense is read before
   any answer, neither the grade nor the card can lean toward what the reader
-  wrote. A judge that fails costs no try and keeps the answer. With
+  wrote. A judge that fails costs no try and keeps the answer. A model that
+  cannot write the study language writes the feedback in one it speaks, as
+  Apple Intelligence does when the language is not among those it lists; the
+  sense and its check stay English whatever the reader studies. With
   `study.mode.ask_memorize` off, a correct answer memorizes at once. The word
   is saved met by Reactive, with its tries and whether the first was right; a
   reveal saves it as missed, and closing a revealed recall does too. A recall's
