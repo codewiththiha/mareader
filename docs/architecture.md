@@ -317,4 +317,5 @@ mareader typography setting has a parley equivalent.
 | [0005](adr/0005-functional-parity.md) | Match mareader's features, not its pixels or its structure |
 | [0006](adr/0006-one-document-many-views.md) | A book opens once; panes are views sharing one cache and worker pool |
 | [0007](adr/0007-engine-first.md) | Engine-first architecture: `mareader-engine` (L5) owns all durable state and commands; `ui-egui` (L6) draws; `mareader-cli` (L7) proves zero-toolkit execution |
+| [0008](adr/0008-corner-follow-ups.md) | The corner keeps its eager card write at the open, its unreachable *View* arm, and one card per recall; typed buttons, a debounce and coalescing wait for a measured reason |
 

@@ -157,11 +157,15 @@
   Its verdict and the card's back are two different prompts: the judge
   reads the answer for a verdict and a line of feedback, the writer fills
   the card's meaning, synonyms and example. The recall asks for the back
-  when it answers, after the judge is sent, so on a model with one slot
-  the verdict never queues behind a card, and a recall that is closed
-  without an answer asks for nothing.
-- **Work behind the field** (`Key::Warm`; Settings › AI › Background work,
-  off by default): a word is owed a card before the reader answers. It has
+  as the field opens, before the reader has answered, so a word memorized
+  on the first try still reaches Space with a meaning and the card is
+  usually written before any answer is sent: on a model with one slot the
+  verdict does not queue behind it. A field closed without an answer still
+  costs its card, cached for the next open; a write that fails is dropped,
+  and asked again at the next answer.
+- **Work behind the field** (`Key::Warm`): every opened field asks for its
+  word's card before the reader answers, and Settings › AI › Background work
+  (off by default) decides only whether that shows as a line. It has
   no card, bubble or view of its own, so it is not a line unless asked for;
   asked, it is one in the same stack, *Writing the card · “brisk”*, under
   the app's own lines. It shows status only, no *View* (nothing to open),
