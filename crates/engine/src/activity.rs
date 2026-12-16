@@ -399,8 +399,11 @@ pub fn ending(owners: Owners<'_>, key: Key) -> Ending {
         Key::Skill { ask, .. } => skill_ending(skills, ask),
         Key::Page { .. } | Key::Pages { .. } | Key::Follow { .. } => pages::ending(pages, key),
         Key::Judge { pane, page, at } => judge_ending(study, (pane, page, at)),
-        // A helper has nothing to show: it ends without a line or a toast.
-        Key::Warm { .. } => Ending::Quiet,
+        // A card that could not be written ends saying so; one written quietly.
+        Key::Warm { pane, page, at } => match study.write_failure(pane, page, at) {
+            true => Ending::Failed,
+            false => Ending::Quiet,
+        },
     }
 }
 

@@ -33,7 +33,7 @@ const BEHIND: &str = concat!(
     "A word is owed a card, written before you answer. It has no card, ",
     "bubble or view of its own to open, and is not listed by default. Shown, ",
     "it is a line in the corner that says what became of it and goes of its ",
-    "own accord; there is nothing to open, and no Cancel on it.",
+    "own accord; there is nothing to open, but Cancel stops the write.",
 );
 /// The switch that lists that work.
 pub const BEHIND_SWITCH: &str = "List background work in the corner";

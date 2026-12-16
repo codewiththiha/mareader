@@ -161,8 +161,8 @@
   on the first try still reaches Space with a meaning and the card is
   usually written before any answer is sent: on a model with one slot the
   verdict does not queue behind it. A field closed without an answer still
-  costs its card, cached for the next open; a write that fails is dropped,
-  and asked again at the next answer.
+  costs its card, cached for the next open; a write that fails is said to
+  have failed in its line, and asked again at the next answer.
 - **Work behind the field** (`Key::Warm`): every opened field asks for its
   word's card before the reader answers, and Settings › AI › Background work
   (off by default) decides only whether that shows as a line. It has
@@ -173,9 +173,10 @@
   card and no other write in the same pane; the word is asked again at its
   next answer or reveal, so a cross costs the reader nothing but the wait.
   A stop ends the line saying so (*Stopped writing the card for “brisk”*),
-  never as *Card written*, and it fades within the same 0.4 s outro. Being
-  a job class that only appears once a phase is under way, it follows the
-  rule every such class follows.
+  never as *Card written*, and it fades within the same 0.4 s outro; a
+  write that fails ends it saying so too, kept as any background line is.
+  Being a job class that only appears once a phase is under way, it
+  follows the rule every such class follows.
 - **In sight** (`crate::sight`): one rule says whether a visual is on
   screen, a rect touching its pane's room; the read-aloud player asks it
   too, of its pane above the page bar's band (`sight::reading_room`). A

@@ -49,6 +49,14 @@ impl Session {
         }
         let judge = self.study_mode.judge();
         let writer = self.study_mode.writer();
+        // Asking again for the card makes an earlier failure old news.
+        let word = self
+            .study_mode
+            .recalling(pane)
+            .map(|recalling| (recalling.word.page, recalling.word.chars.start));
+        if let Some((page, at)) = word {
+            self.study_mode.forget_write_failure(pane, page, at);
+        }
         let Some(recalling) = self.study_mode.recalling_mut(pane) else {
             return Ok(false);
         };
@@ -126,6 +134,12 @@ impl Session {
         if self.study_mode.hearts.spent_out(book, place) {
             return Ok(false);
         }
+        // A card still being written for this word comes back with its field.
+        if let Some(kept) = self.study_mode.take_write(pane, page, start) {
+            self.study_mode.open_recall(kept);
+            return Ok(true);
+        }
+        self.study_mode.forget_write_failure(pane, page, start);
         let mut recalling = Recalling::new(pane, word, writer.clone(), by);
         // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
@@ -389,6 +403,7 @@ impl Session {
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
         let Some(pane) = self.study_mode.recalling_pane() else {
+            self.study_mode.note_write_failures(now);
             return changed;
         };
         let Some(recalling) = self.study_mode.recalling_mut(pane) else {
@@ -406,6 +421,7 @@ impl Session {
         }
         let book = self.study_mode.run(pane).and_then(|run| run.book);
         self.study_mode.hearts.spend(book, place, spent, now);
+        self.study_mode.note_write_failures(now);
         moved || heard || changed
     }
 

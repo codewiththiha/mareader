@@ -130,10 +130,10 @@ pub struct Recalling {
     asked: bool,
     /// The back being written: whose cache it goes in, and the job.
     back_job: Option<(String, Box<CardJob>)>,
-    /// The cache missed: the back is asked for the moment the recall needs it,
-    /// not at the open, so a recall that never answers costs no request and
-    /// the judge the reader waits on never queues behind a card's write.
-    back_owed: bool,
+    /// The card's write failed: its line says so, and the next answer asks.
+    failed_back: bool,
+    /// The reader stopped the card's write: it is owed again at the answer.
+    stopped_back: bool,
     judging: Option<Box<JudgeJob>>,
     /// Whether the reader has read its result: a verdict that landed in front
     /// of them, or a field opened again on it.
@@ -161,7 +161,8 @@ impl Recalling {
             looked_up: false,
             asked: false,
             back_job: None,
-            back_owed: false,
+            failed_back: false,
+            stopped_back: false,
             judging: None,
             read: false,
             closing: None,
@@ -171,7 +172,6 @@ impl Recalling {
             let id = writer.cards.id();
             recalling.back = writer.backs.get(&id, &recalling.word.wanted());
             recalling.asked = recalling.back.is_some();
-            recalling.back_owed = !recalling.asked;
         }
         recalling
     }
@@ -182,15 +182,14 @@ impl Recalling {
         self.want_back(writer);
     }
 
-    /// Asks for the word's card at its first answer, so a word memorized on
-    /// the first try still reaches Space with a meaning. Asked once; a card
-    /// in the cache is taken with nothing asked.
+    /// Asks for the word's card: at the open, and again at the next answer or
+    /// reveal when a write failed or was stopped. A card in the cache is
+    /// taken with nothing asked.
     pub(crate) fn want_back(&mut self, writer: Option<&Writer>) {
         if self.asked || self.back_job.is_some() {
             return;
         }
         self.asked = true;
-        self.back_owed = false;
         self.ask(writer);
     }
 
@@ -201,6 +200,8 @@ impl Recalling {
         };
         let id = writer.cards.id();
         let wanted = self.word.wanted();
+        self.failed_back = false;
+        self.stopped_back = false;
         match writer.backs.get(&id, &wanted) {
             Some(back) => self.back = Some(back),
             None => self.back_job = Some((id, writer.cards.write(vec![wanted]))),
@@ -243,10 +244,16 @@ impl Recalling {
             };
             moved = true;
             let back = match answer {
-                Ok(backs) => backs.into_iter().next().flatten(),
+                Ok(backs) => {
+                    let back = backs.into_iter().next().flatten();
+                    // Nothing written says the line must not call it written.
+                    self.failed_back = back.is_none();
+                    back
+                }
                 // A write that failed is asked again at the next answer.
                 Err(_) => {
                     self.asked = false;
+                    self.failed_back = true;
                     None
                 }
             };
@@ -314,7 +321,7 @@ impl Recalling {
     /// Whether the dictionary is the one source left to ask: the tagger
     /// and the back are in and named no class, and it was not yet asked.
     pub(crate) fn wants_dictionary(&self) -> bool {
-        let others_done = self.asks.0.is_none() && !self.writing_back() && !self.back_owed;
+        let others_done = self.asks.0.is_none() && !self.writing_back();
         others_done && self.class().is_none() && !self.looked_up
     }
 
@@ -410,9 +417,19 @@ impl Recalling {
         let writing = self.back_job.take().is_some();
         if writing {
             self.asked = false;
-            self.back_owed = false;
+            self.stopped_back = true;
         }
         writing
+    }
+
+    /// Whether the reader stopped the card's write, rather than losing it.
+    pub fn card_stopped(&self) -> bool {
+        self.stopped_back
+    }
+
+    /// Whether the card failed to write: the corner takes this news once.
+    pub(crate) fn take_failed(&mut self) -> bool {
+        std::mem::take(&mut self.failed_back)
     }
 
     /// Whether the judge works on an answer: none when not judging, else
@@ -697,7 +714,7 @@ mod tests {
         r.asks.0 = Some(TagTicket(1));
         assert!(!r.wants_dictionary(), "the tagger is still out");
         r.asks.0 = None;
-        assert!(!r.wants_dictionary(), "the back is still owed");
+        assert!(r.wants_dictionary());
         assert!(r.send("a quick walk", Some(judge)));
         r.want_back(Some(&ready));
         r.step(true, Some(&ready));
@@ -751,6 +768,63 @@ mod tests {
             backs: Backs::default(),
         };
         (cards, writer)
+    }
+
+    /// A writer whose requests fail, as one with no provider reachable does.
+    struct Broken;
+
+    impl CardWriter for Broken {
+        fn by(&self) -> String {
+            "Broken answers".to_owned()
+        }
+
+        fn id(&self) -> String {
+            "broken".to_owned()
+        }
+
+        fn per_request(&self) -> usize {
+            usize::from(PER_REQUEST)
+        }
+
+        fn write(&self, _words: Vec<Wanted>) -> Box<CardJob> {
+            let why = mareader_study::Why::Offline;
+            let failure = mareader_study::Failure::detailed(why, "scripted failure");
+            Box::new(AtOnce(Some(Err(failure))))
+        }
+    }
+
+    fn broken() -> Writer {
+        Writer {
+            cards: Arc::new(Broken),
+            backs: Backs::default(),
+        }
+    }
+
+    #[test]
+    fn a_card_that_could_not_be_written_is_asked_for_again() {
+        let writer = broken();
+        let judge: Arc<dyn Judge> = Arc::new(Practice::Ready);
+        let mut r = Recalling::new(PaneId(1), word(), Some(writer.clone()), String::new());
+        r.want_back(Some(&writer));
+        r.step(true, Some(&writer));
+        assert!(r.failed_back, "the line must not call it written");
+        assert!(!r.writing_back(), "and nothing is left in flight");
+        assert!(r.send("a quick walk", Some(judge)));
+        r.want_back(Some(&writer));
+        assert!(r.writing_back(), "the next answer asks again");
+        assert!(!r.failed_back, "a new ask is not the old failure");
+    }
+
+    #[test]
+    fn a_card_the_reader_stopped_is_not_a_card_that_failed() {
+        let (asked, ready) = counting();
+        let mut r = Recalling::new(PaneId(1), word(), Some(ready.clone()), String::new());
+        r.want_back(Some(&ready));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert!(r.stop_card(), "the write was in flight");
+        assert!(r.card_stopped(), "the field says the reader stopped it");
+        assert!(!r.failed_back, "nothing failed");
+        assert!(!r.stop_card(), "and there is no second write to stop");
     }
 
     #[test]
