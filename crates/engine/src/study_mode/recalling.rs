@@ -135,9 +135,9 @@ pub struct Recalling {
     /// the judge the reader waits on never queues behind a card's write.
     back_owed: bool,
     judging: Option<Box<JudgeJob>>,
-    /// Whether the reader has seen its result: a verdict that landed in front
+    /// Whether the reader has read its result: a verdict that landed in front
     /// of them, or a field opened again on it.
-    pub seen: bool,
+    pub read: bool,
     /// When the dismissal began and how long it may take, if closing.
     closing: Option<(f64, f64)>,
     /// What still has to happen once the closing settles.
@@ -163,7 +163,7 @@ impl Recalling {
             back_job: None,
             back_owed: false,
             judging: None,
-            seen: false,
+            read: false,
             closing: None,
             pending: None,
         };
@@ -368,7 +368,7 @@ impl Recalling {
     pub(crate) fn resume(&mut self) {
         self.closing = None;
         self.pending = None;
-        self.seen = true;
+        self.read = true;
         self.recall.reopen();
     }
 
@@ -396,7 +396,12 @@ impl Recalling {
     /// answer the reader gave was read. A right answer asks whether to keep
     /// it, so its verdict is in on `Phase::Ask` as a miss's is on `Result`.
     pub fn checked(&self) -> bool {
-        self.recall.verdict.is_some()
+        self.verdict().is_some()
+    }
+
+    /// The verdict the judge gave this recall, once one has landed.
+    pub fn verdict(&self) -> Option<Verdict> {
+        self.recall.verdict
     }
 
     /// Stops the card being written behind the field, as *Cancel* on its

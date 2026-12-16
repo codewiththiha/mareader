@@ -490,11 +490,7 @@ fn recall_tint(
     recalling: &mareader_engine::study_mode::Recalling,
     tokens: &crate::theme::Tokens,
 ) -> Option<egui::Color32> {
-    let right = recalling.recall.verdict == Some(mareader_study::mode::Verdict::Correct);
-    match right {
-        true => Some(crate::focus_ring::right_green(tokens)),
-        false => None,
-    }
+    crate::focus_ring::verdict_tint(recalling.verdict(), tokens)
 }
 
 fn pane_bookmarks(session: &Session, study: &StudyUi, pane: PaneId) -> Vec<usize> {

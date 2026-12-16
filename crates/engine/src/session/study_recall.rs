@@ -397,7 +397,7 @@ impl Session {
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
         let (moved, done) = recalling.step(ask, writer.as_ref());
         // A result that lands with its field open is one the reader has read.
-        recalling.seen |= recalling.shows_result();
+        recalling.read |= recalling.shows_result();
         look_up(recalling, &mut self.dict);
         let spent = recalling.hearts_spent();
         let place = (recalling.word.page, recalling.word.chars.start);

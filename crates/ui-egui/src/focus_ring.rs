@@ -72,7 +72,7 @@ pub enum Ring {
     Checking,
     /// The open field owns the word: the focus ring draws instead.
     Focus,
-    /// A verdict landed and is not read: a still rainbow, opening on click.
+    /// A result waits to be read: a still rainbow, opening on click.
     Unread,
     /// Read, and right.
     Right,
@@ -96,25 +96,40 @@ impl Ring {
 /// How `recalling`'s ring stands, given where its word sits when open.
 pub fn ring_of(recalling: &Recalling, open: Option<(usize, usize)>) -> Ring {
     let word = (recalling.word.page, recalling.word.chars.start);
-    if recalling.failure.is_some() {
-        return Ring::Quiet;
+    // The field's own states come first: while they hold, they own the word.
+    match (
+        recalling.failure.is_some(),
+        recalling.judging().is_some(),
+        open == Some(word),
+    ) {
+        (true, ..) => return Ring::Quiet,
+        (_, true, _) => return Ring::Checking,
+        (.., true) => return Ring::Focus,
+        _ => {}
     }
-    if recalling.judging().is_some() {
-        return Ring::Checking;
-    }
-    if open == Some(word) {
-        return Ring::Focus;
-    }
-    if !recalling.seen {
-        return Ring::Unread;
-    }
-    match (recalling.recall.verdict, recalling.hearts_spent()) {
-        (Some(Verdict::Correct), _) => Ring::Right,
-        (_, spent) if spent > 0 => Ring::Miss {
+    // Then what the reader has of it: unread, right, missed, or nothing said.
+    match (
+        recalling.read,
+        recalling.verdict(),
+        recalling.hearts_spent() > 0,
+    ) {
+        (false, ..) => Ring::Unread,
+        (true, Some(Verdict::Correct), _) => Ring::Right,
+        // A miss spent hearts: a wrong answer, or a word revealed after them.
+        (true, _, true) => Ring::Miss {
             left: recalling.hearts_left(),
         },
-        // No path lands here; an unread word is what it reads as.
-        _ => Ring::Unread,
+        // Read with no heart spent: no verdict to wear, so the ring waits.
+        (true, _, false) => Ring::Unread,
+    }
+}
+
+/// The colour a word wears for what the judge said of it: green once right.
+pub(crate) fn verdict_tint(verdict: Option<Verdict>, t: &Tokens) -> Option<egui::Color32> {
+    match verdict {
+        Some(Verdict::Correct) => Some(right_green(t)),
+        // A near miss and a wrong answer wear the ring's own colours.
+        Some(Verdict::Close | Verdict::Wrong) | None => None,
     }
 }
 
@@ -560,19 +575,26 @@ pub fn paint(
     let clip = ui.clip_rect();
     let mut strongest = 0.0_f32;
     for track in tracks.iter_mut() {
-        let live: Vec<Rect> = match track.key {
-            TargetKey::Mark(id) => placed
-                .iter()
-                .filter(|m| m.id == id)
-                .flat_map(|m| m.rects.iter().copied())
-                .collect(),
+        let mut mark_live = Vec::new();
+        let live: &[Rect] = match track.key {
+            TargetKey::Mark(id) => {
+                let rects = placed
+                    .iter()
+                    .filter(|m| m.id == id)
+                    .flat_map(|m| m.rects.iter().copied());
+                mark_live.extend(rects);
+                &mark_live
+            }
             TargetKey::Vocab { page, start } => {
                 recall_fit(shaded, (page, start)).unwrap_or_default()
             }
         };
         if !live.is_empty() {
-            track.page_boxes = to_page_boxes(&live, sheets);
-            track.rects = live;
+            track.page_boxes = to_page_boxes(live, sheets);
+            // Its boxes change only when the page moves: copy them only then.
+            if track.rects.as_slice() != live {
+                track.rects = live.to_vec();
+            }
             if track.mode == FillMode::WipeOut {
                 workers::ensure_wipe_plan(ctx, buffers, track.id, &track.rects);
             }
@@ -718,7 +740,9 @@ fn paint_recalls(
             ring.rects.clear();
             continue;
         };
-        ring.rects = rects;
+        if ring.rects.as_slice() != rects {
+            ring.rects = rects.to_vec();
+        }
         painted.push((ring.mark, ring.look));
         for group in crate::skill_outline::shape::groups(&ring.rects) {
             for line in group {
@@ -735,15 +759,12 @@ fn paint_recalls(
 }
 
 /// Where a recall's ring sits: its word's boxes, if shaded now.
-pub fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<Vec<Rect>> {
+pub fn recall_fit(shaded: &Shading, key: (usize, usize)) -> Option<&[Rect]> {
     let word = shaded
         .iter()
         .find(|w| w.page == key.0 && w.chars.start == key.1)?;
     let rects = shaded.rects_of(word);
-    match rects.is_empty() {
-        true => None,
-        false => Some(rects.to_vec()),
-    }
+    (!rects.is_empty()).then_some(rects)
 }
 
 /// A travel value that never moves, so a finished word keeps its colours.
@@ -824,7 +845,7 @@ mod tests {
             egui::vec2(40.0, 16.0),
         )];
         shaded.push_for_test(2, 30..36, &boxes);
-        assert_eq!(recall_fit(&shaded, (2, 30)), Some(boxes.to_vec()));
+        assert_eq!(recall_fit(&shaded, (2, 30)), Some(&boxes[..]));
         // Another page, or the same place on one: nothing to sit on.
         assert_eq!(recall_fit(&shaded, (3, 30)), None);
         assert_eq!(recall_fit(&shaded, (2, 36)), None);
