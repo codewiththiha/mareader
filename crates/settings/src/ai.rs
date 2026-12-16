@@ -406,8 +406,8 @@ pub struct AiSettings {
     /// The corner stack keeps to work whose own visual is away; off lists
     /// every job, seen on the page or not.
     pub progress_out_of_view: bool,
-    /// The corner also lists the work done behind the field — a word's card
-    /// and its sense — which shows nothing of its own. Off, it runs quietly.
+    /// The corner also lists the work done behind the field — a word's card —
+    /// which shows nothing of its own. Off, it runs quietly.
     pub progress_helpers: bool,
     pub openai: Endpoint,
     pub gemini: Endpoint,

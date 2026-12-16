@@ -139,10 +139,6 @@ impl MareaderApp {
                 self.ui.study_mode.recall.refocus();
                 self.recall_ask(pane, RecallAsk::StopCard, out);
             }
-            (Button::Cancel, Key::Sense { pane, .. }) => {
-                self.ui.study_mode.recall.refocus();
-                self.recall_ask(pane, RecallAsk::StopSense, out);
-            }
             (Button::View, Key::Skill { ask, .. }) => {
                 self.ui.activity.view(key, now);
                 out.push(Sent::Engine(Command::Skill(Skill::Show(ask))));
@@ -160,7 +156,7 @@ impl MareaderApp {
             }
             (Button::Continue, _) => {}
             // A helper has nothing to open: it only ever offers *Cancel*.
-            (Button::View, Key::Warm { .. } | Key::Sense { .. }) => {}
+            (Button::View, Key::Warm { .. }) => {}
             (Button::Dismiss, _) => self.ui.activity.dismiss(key, now),
         }
     }

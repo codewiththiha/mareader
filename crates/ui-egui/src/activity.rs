@@ -23,10 +23,8 @@ pub struct ActivityUi {
 impl ActivityUi {
     /// Takes this frame's `jobs`; says what a toast should tell.
     ///
-    /// A landed line whose own visual comes into view goes at once: there is
-    /// nothing left to press *View* for. A recall's check is the field's own
-    /// work, so the engine lists it only once the field has gone, and no word
-    /// in sight is proof that its verdict was read.
+    /// A landed line whose visual comes into view goes at once; a check is the
+    /// field's own work, listed once the field is gone, word in sight or not.
     pub fn update(
         &mut self,
         ctx: &Context,

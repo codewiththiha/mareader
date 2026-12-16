@@ -95,7 +95,6 @@ impl Backs {
 fn spot(id: &str, wanted: &Wanted) -> Spot {
     let mut hasher = DefaultHasher::new();
     wanted.sentence.hash(&mut hasher);
-    wanted.sense.hash(&mut hasher);
     (wanted.key.clone(), hasher.finish(), id.to_owned())
 }
 
@@ -105,7 +104,6 @@ pub fn wanted(card: &Card) -> Wanted {
         key: card.key.clone(),
         form: card.form.clone(),
         sentence: card.sentence.clone(),
-        sense: None,
     }
 }
 
@@ -142,43 +140,12 @@ mod tests {
     }
 
     #[test]
-    fn a_sense_the_judge_named_keeps_its_own_card() {
-        let backs = Backs::default();
-        let said = |sense: Option<&str>| Wanted {
-            key: Key::new("rust", None),
-            form: "Rust".into(),
-            sentence: "A type in Rust is for recoverable failures.".into(),
-            sense: sense.map(str::to_owned),
-        };
-        let metal = Written {
-            meaning: "a state of oxidation in metal".into(),
-            ..Written::default()
-        };
-        let language = Written {
-            meaning: "the name of a programming language".into(),
-            ..Written::default()
-        };
-        backs.put("m|English", &said(None), metal.clone());
-        backs.put(
-            "m|English",
-            &said(Some("a programming language")),
-            language.clone(),
-        );
-        assert_eq!(backs.get("m|English", &said(None)), Some(metal));
-        let read = backs.get("m|English", &said(Some("a programming language")));
-        assert_eq!(read, Some(language), "the judge's sense has its own card");
-        assert_eq!(backs.get("m|English", &said(Some("corrosion"))), None);
-        assert_eq!(backs.count(), 2);
-    }
-
-    #[test]
     fn backs_are_kept_by_card_sentence_and_writer() {
         let backs = Backs::default();
         let brisk = Wanted {
             key: Key::new("brisk", None),
             form: "brisk".into(),
             sentence: "A brisk walk.".into(),
-            sense: None,
         };
         let back = Written {
             meaning: "lively".into(),

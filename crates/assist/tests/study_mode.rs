@@ -18,7 +18,6 @@ fn wanted(lemma: &str) -> Wanted {
         key: Key::new(lemma, None),
         form: lemma.to_owned(),
         sentence: format!("An {lemma} thing."),
-        sense: None,
     }
 }
 
@@ -142,7 +141,7 @@ fn a_dropped_deck_frees_its_model_and_no_model_says_so() {
 
 #[test]
 fn a_recall_is_judged_by_study_s_model_with_the_answer_quoted() {
-    let verdict = r#"{"sense":"walked about","check":"says walking about",
+    let verdict = r#"{"check":"says walking about",
         "verdict":"close","feedback":"Nearly."}"#;
     let (_rt, server) = server(vec![Answer::stream(&[verdict])]);
     let dir = tempfile::tempdir().unwrap();
@@ -167,7 +166,7 @@ fn a_recall_is_judged_by_study_s_model_with_the_answer_quoted() {
 
 #[test]
 fn a_deck_and_a_judge_wait_their_turn_and_the_judge_goes_first() {
-    let verdict = r#"{"sense":"walked on","check":"says walking on",
+    let verdict = r#"{"check":"says walking on",
         "verdict":"close","feedback":"Nearly."}"#;
     let answers = vec![Answer::stream(&[verdict]), Answer::stream(&[BACKS])];
     let (_rt, server) = server(answers);

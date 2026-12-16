@@ -295,8 +295,8 @@ slice 5.
   (`docs/study-mode.md`, The corner stack): *Explaining “quick”* with
   *Cancel*, which stops the request at once, with a toast, and takes a
   never-answered mark away. An answer landed meanwhile waits as *Explained “quick”*
-  for 5 s; *View* turns back to the mark and opens its card. A word kept
-  by no mark only says so for 3 s. A glow on a thumbnail doesn't count.
+  for 10 s; *View* turns back to the mark and opens its card. A glow on a
+  thumbnail doesn't count.
   The card open as the answer lands leaves no line: there is nothing to
   open.
 - **Rest to look up** (`dictionary.hover`, on by default): resting on a

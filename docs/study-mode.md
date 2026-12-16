@@ -108,11 +108,11 @@ adjective or adverb).
 - **A failed judge** costs no try and paints nothing: the word keeps the
   shade it had and wears no ring.
 - **Quiet work.** Only a check in flight turns the word's ring; the card the
-  AI writes behind the field, and the word's sense being named, show nothing
-  but their line in the corner, and that only when Settings › AI ›
-  Background work asks for it, where each can be stopped. A check's line
-  keeps its 5 s once the verdict lands, View opening the word's field
-  again on it.
+  AI writes behind the field shows nothing but its line in the corner, and
+  that only when Settings › AI › Background work asks for it. That line is a
+  status, not a job: it has no *View*, and clears itself 5 s after the work
+  ends. Every other line keeps 10 s once it ends, View opening its own
+  visual again.
   The open field says what it is doing on its own satellite bar. A card
   already being written when the field goes still lands and is kept: closing
   a field cancels nothing the app owes the word, and a place nobody answered
@@ -209,9 +209,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
   uses the word itself, and whether only this book uses it, as a name does)
   on study's model, else Explain's, in study's language. The sentence decides
   the sense: a word met in its rarer sense is not carded by its common one,
-  and the meaning never retells the story. When a recall's judge has named
-  the sense, the request carries it beside the word and the card is written
-  for it. Each request carries at most the model's **Cards per request**
+  and the meaning never retells the story. Each request carries at most the
+  model's **Cards per request**
   (in the Study cards model menu, default 10, range 1–20). A deck is cut
   evenly into enough requests to stay within that limit (`request_chunks`):
   at 10, 13 words go as 7 and 6, and 32 as four groups of 8. All are asked at
@@ -262,29 +261,23 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
 - **Reactive recall:** `recall` with `ask` works one recall at a time: `open`
   (`page`, `from`, `to`) on a word of a Reactive pane, `answer` (`text`),
   `again`, `reveal`, `memorized`, `learning`, `missed` or `close`. Opening
-  it keys and bands the word from the levels and asks the **sense pass**
-  (`StudySense`, `crates/assist/src/study_sense.rs`) for the sense the word
-  has in its sentence, from the word and the sentence alone, once the tagger
-  has named its class, so the pass reads what the judge is given; the hint
-  after a miss names the word's class, never a synonym.
-  That sense is settled for the whole recall: the card writer is asked for a
-  back for it (kept like a card's) at the first answer, which is the meaning
-  the reveal shows, and each answer goes to the `Judge` as `StudyJudge` on
-  study's model, a closed schema of check, verdict and feedback, with the
-  sense quoted, the sentence's part of speech and the tries already judged. A
+  it keys and bands the word from the levels and asks the card writer for the
+  word's back, which is the meaning the reveal shows; the hint after a miss
+  names the word's class, never a synonym.
+  Each answer goes to the `Judge` as `StudyJudge` on study's model, a closed
+  schema of check, verdict and feedback, with the sentence's part of speech
+  and the tries already judged: the judge reads the sense the word has in its
+  sentence itself, from the word and the sentence alone, and grades against
+  that reading and nothing else, so no call runs before the reader answers
+  and nothing of the grade leans toward what the reader wrote. A
   definition, a paraphrase, a translation, a plainer or rougher wording of the
   sense and a short form answered by what it shortens are all correct; a
   synonym is never required, and a category wide enough to fit other words of
-  the sentence is close, not correct. Because the sense is read before
-  any answer, neither the grade nor the card can lean toward what the reader
-  wrote. Naming it is the reader's choice and off by default
-  (`study.mode.sense`): with it off no sense call is made, and both the card
-  and the judge read the word in its sentence themselves, the judge naming
-  the sense it read in its own reply before it grades. A judge that fails
+  the sentence is close, not correct. A judge that fails
   costs no try and keeps the answer. A model that cannot write the study
   language writes the feedback in one it speaks, as
   Apple Intelligence does when the language is not among those it lists; the
-  sense and its check stay English whatever the reader studies. With
+  check stays English whatever the reader studies. With
   `study.mode.ask_memorize` off, a correct answer memorizes at once. The word
   is saved met by Reactive, with its tries and whether the first was right; a
   reveal saves it as missed, and closing a revealed recall does too. A recall's
@@ -294,8 +287,8 @@ Each pane runs its own mode; `study.mode` turns it on and works the deck
 - **Reading order.** Each file answers one question, and reading them in this
   order is reading the whole of Reactive mode:
   1. `crates/study/src/mode/recall.rs` — one word's rule: its phases, its
-     three tries, what a verdict does; `mode/sense.rs` — `About`, what the
-     sense pass is given, and `Judge::sense`, which names it.
+     three tries, what a verdict does; `mode/judge.rs` — what a judge is
+     given, and what it answers.
   2. `crates/engine/src/study_mode/recalling.rs` — one recall in the engine:
      its word, its judge, its card, and `shows_result` (the reader has the
      verdict in front of them).

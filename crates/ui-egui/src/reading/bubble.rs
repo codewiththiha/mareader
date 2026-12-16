@@ -95,7 +95,7 @@ impl Bubble {
         self.place(ctx, Some(t), gap, false, add)
     }
 
-    /// Anchors frameless content (no popup card, no caret) with the same smart flip.
+    /// Anchors frameless content (no card, no caret) with the same smart flip.
     pub fn show_bare_with_side<R>(
         self,
         ctx: &Context,

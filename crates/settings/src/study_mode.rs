@@ -35,10 +35,6 @@ pub struct StudyModeSettings {
     pub source: Source,
     /// Reactive asks before adding a recalled word to memorized.
     pub ask_memorize: bool,
-    /// Reactive names the word's sense in its sentence before any answer, on
-    /// a call of its own, and hands that sense to the card and the judge.
-    /// Off asks for nothing extra: both read the sentence themselves.
-    pub sense: bool,
 }
 
 impl StudyModeSettings {
@@ -77,7 +73,6 @@ impl Default for StudyModeSettings {
             max_cards: Self::MAX_CARDS,
             source: Source::Auto,
             ask_memorize: true,
-            sense: false,
         }
     }
 }
@@ -130,16 +125,6 @@ mod tests {
         };
         big.sanitize();
         assert_eq!((big.pages, big.max_cards), (10, 50));
-    }
-
-    #[test]
-    fn a_reader_is_asked_for_no_sense_pass_until_they_ask_for_one() {
-        let mut mode = StudyModeSettings::default();
-        assert!(!mode.sense, "the sense pass is off unless asked for");
-        mode.sanitize();
-        assert!(!mode.sense, "and sanitize leaves the reader's choice alone");
-        mode.sense = true;
-        assert!(mode.sense);
     }
 
     #[test]

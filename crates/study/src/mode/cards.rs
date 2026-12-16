@@ -63,10 +63,6 @@ pub struct Wanted {
     pub key: Key,
     pub form: String,
     pub sentence: String,
-    /// The sense the judge named for this sentence, when it named one: the
-    /// card is then written for that sense, and never mixes with the card a
-    /// writer made before the judge spoke.
-    pub sense: Option<String>,
 }
 
 /// One card's back as the AI wrote it.
@@ -134,9 +130,6 @@ pub enum Practice {
     Keyless,
     /// Answers a moment later, as a model does: for a check in flight.
     Slow,
-    /// Names the word's sense at once and never reads an answer: the sense
-    /// pass seen in flight, for a line in the corner to stop.
-    Naming,
 }
 
 impl Practice {
@@ -148,7 +141,6 @@ impl Practice {
             "failing" => Some(Self::Failing),
             "keyless" => Some(Self::Keyless),
             "slow" => Some(Self::Slow),
-            "naming" => Some(Self::Naming),
             _ => None,
         }
     }
@@ -196,7 +188,7 @@ impl CardWriter for Practice {
             Self::Silent => None,
             Self::Failing => Some(Err(Failure::detailed(Why::Offline, "scripted failure"))),
             Self::Keyless => Some(Err(Failure::detailed(Why::NoKey, "scripted failure"))),
-            Self::Slow | Self::Naming => Some(Ok(backs)),
+            Self::Slow => Some(Ok(backs)),
         };
         match self {
             Self::Slow => Box::new(After::of(answer)),
@@ -251,7 +243,6 @@ mod tests {
             key: Key::new(lemma, None),
             form: lemma.to_owned(),
             sentence: format!("A {lemma} day."),
-            sense: None,
         }
     }
 

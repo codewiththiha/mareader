@@ -1,9 +1,7 @@
 //! Every kind of AI job proves its place in the stack. At work,
-//! `Session::activities` lists it, and while its own visual is in view its
-//! line keeps out of the stack. A recall's check is the one exception: no word
-//! in view means its verdict was read, so it lists either way — its own test
-//! says so below. A new kind can't build until [`scene`] gives it one, so its
-//! test always exists.
+//! `Session::activities` lists it; while its own visual is in view its line
+//! keeps out. A recall's check lists either way — no word in view means its
+//! verdict was read. A new kind can't build until [`scene`] gives it a visual.
 
 use egui::Key;
 use egui_kittest::Harness;
@@ -40,7 +38,6 @@ fn scene(kind: Kind) -> fn() -> Scene {
         Kind::Judge => judge,
         // A helper shows nothing of its own; its own test says so below.
         Kind::Warm => || behind(true),
-        Kind::Sense => || naming(true),
     }
 }
 
@@ -65,25 +62,9 @@ fn behind(asked: bool) -> Scene {
     (h, Some(shelves))
 }
 
-/// A word recalled, its sense named and never answered: the work behind it.
-fn naming(asked: bool) -> Scene {
-    let (mut h, _pane, shelves) = crate::study_recall::recalling("silent");
-    h.state_mut().set_option("study_judge", "naming").unwrap();
-    field(&mut h, "study.mode.sense", "true");
-    if asked {
-        field(&mut h, "ai.progress_helpers", "true");
-    }
-    h.state_mut().set_option("recall", "quick").unwrap();
-    h.run_steps(8);
-    (h, Some(shelves))
-}
-
 /// The scene where `kind`'s work behind the field runs, listed or not.
-fn helper_scene(kind: Kind, asked: bool) -> Scene {
-    match kind {
-        Kind::Sense => naming(asked),
-        _ => behind(asked),
-    }
+fn helper_scene(_kind: Kind, asked: bool) -> Scene {
+    behind(asked)
 }
 
 /// The work behind the field is listed only when the reader asks, and has

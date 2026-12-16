@@ -134,7 +134,6 @@ mod tests {
             key: CardKey::new("brisk", pos),
             form: "brisker".into(),
             sentence: "The air was brisker.".into(),
-            sense: None,
         }
     }
 

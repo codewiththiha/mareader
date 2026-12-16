@@ -43,7 +43,6 @@ impl Session {
             Ask::Close { secs } => return Ok(self.study_recall_dismiss(pane, now, secs)),
             Ask::Cancel => return Ok(self.study_recall_cancel(pane)),
             Ask::StopCard => return Ok(self.study_recall_stop_card(pane)),
-            Ask::StopSense => return Ok(self.study_recall_stop_sense(pane)),
             Ask::Answer(_) | Ask::Again | Ask::Reveal => {}
         }
         let judge = self.study_mode.judge();
@@ -66,8 +65,7 @@ impl Session {
                 recalling.recall.reveal();
                 let moved = recalling.recall.phase != was;
                 if moved {
-                    // The card the reader reads, for the sense the judge named.
-                    recalling.want_readable_back(writer.as_ref());
+                    recalling.want_back(writer.as_ref());
                 }
                 moved
             }
@@ -76,8 +74,7 @@ impl Session {
             | Ask::Finish(_)
             | Ask::Close { .. }
             | Ask::Cancel
-            | Ask::StopCard
-            | Ask::StopSense => false,
+            | Ask::StopCard => false,
         };
         Ok(moved)
     }
@@ -131,11 +128,7 @@ impl Session {
         // The tries are this place's own: the same word elsewhere starts whole.
         recalling.asks.0 = tag;
         look_up(&mut recalling, &mut self.dict);
-        // Naming the word's sense is the reader's choice, and off by default.
-        if !self.settings.study.mode.sense {
-            recalling.without_sense();
-        }
-        recalling.warm_up(judge.as_deref(), writer.as_ref());
+        recalling.warm_up(writer.as_ref());
         self.study_mode.open_recall(recalling);
         Ok(true)
     }
@@ -175,18 +168,6 @@ impl Session {
         self.study_mode
             .writes_mut(pane)
             .map(|recalling| recalling.stop_card())
-            .unwrap_or(false)
-    }
-
-    /// Stops the sense being named, at *Cancel* on its line; the next answer
-    /// asks for it again.
-    fn study_recall_stop_sense(&mut self, pane: PaneId) -> bool {
-        if let Some(recalling) = self.study_mode.recalling_mut(pane) {
-            return recalling.stop_sense();
-        }
-        self.study_mode
-            .writes_mut(pane)
-            .map(|recalling| recalling.stop_sense())
             .unwrap_or(false)
     }
 
@@ -406,7 +387,6 @@ impl Session {
         changed |= self.tick_orphaned_writes();
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
-        let judge = self.study_mode.judge();
         let Some(pane) = self.study_mode.recalling_pane() else {
             return changed;
         };
@@ -414,7 +394,6 @@ impl Session {
             return changed;
         };
         let heard = hear(recalling, &mut self.vocab, &mut self.dict);
-        recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
         let (moved, done) = recalling.step(ask, writer.as_ref());
         // A result that lands with its field open is one the reader has read.
         recalling.seen |= recalling.shows_result();
@@ -436,14 +415,12 @@ impl Session {
         let mut moved = false;
         let ask = self.settings.study.mode.ask_memorize;
         let writer = self.study_mode.writer();
-        let judge = self.study_mode.judge();
         let mut at = 0;
         while at < self.study_mode.writes_len() {
             let Some(recalling) = self.study_mode.write_mut(at) else {
                 break;
             };
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
-            recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
             let (stepped, _) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
             let owing = recalling.owing();
@@ -466,7 +443,6 @@ impl Session {
         while at < self.study_mode.parked_len() {
             let ask = self.settings.study.mode.ask_memorize;
             let writer = self.study_mode.writer();
-            let judge = self.study_mode.judge();
             // No run: the word waits where it is, hearts and all.
             let Some(pane) = self.study_mode.parked_pane(at) else {
                 break;
@@ -479,7 +455,6 @@ impl Session {
                 break;
             };
             let heard = hear(recalling, &mut self.vocab, &mut self.dict);
-            recalling.ask_sense_when_classed(judge.as_deref(), recalling.asks.0.is_none());
             let (stepped, done) = recalling.step(ask, writer.as_ref());
             look_up(recalling, &mut self.dict);
             let spent = recalling.hearts_spent();

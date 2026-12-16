@@ -409,6 +409,8 @@ fn glide(ctx: &Context, id: Id, to: Rect) -> Rect {
 
 #[cfg(test)]
 mod tests {
+    use mareader_engine::activity::Activity;
+
     use super::*;
 
     #[test]
@@ -453,6 +455,40 @@ mod tests {
         assert_eq!(tally(&going), (Mood::Working, 3), "then the glow's colours");
         let ended = [done.clone(), done];
         assert_eq!(tally(&ended), (Mood::Done, 2), "green once all are done");
+    }
+
+    /// A background line says what became of the work and offers nothing to
+    /// press: there is no view of its own to open.
+    #[test]
+    fn a_background_line_offers_nothing_to_open() {
+        let row = |keeps| Row {
+            activity: Activity {
+                key: Key::Warm {
+                    pane: PaneId(1),
+                    page: 0,
+                    at: 2,
+                },
+                task: mareader_settings::TaskId::StudyCards,
+                said: String::new(),
+                range: "“quick”".to_owned(),
+                page: 0,
+                keeps,
+                told: false,
+                asks: false,
+                stage: Stage::Running(None),
+            },
+            end: End::Done,
+            since: 0.0,
+            leaving: None,
+        };
+        let helper = Line::of(&row(false), 1.0);
+        assert_eq!(helper.said, "Card written · “quick”", "its status, said");
+        assert!(
+            helper.buttons.is_empty(),
+            "no View: nothing of its own opens"
+        );
+        let kept = Line::of(&row(true), 1.0);
+        assert_eq!(kept.buttons, [Button::View, Button::Dismiss]);
     }
 
     #[test]

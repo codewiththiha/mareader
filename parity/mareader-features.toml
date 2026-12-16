@@ -1696,16 +1696,11 @@ milestone = "M8"
 status = "shipped"
 command = "study.mode"
 evidence = [
-    "crates/engine/src/study_mode/recalling.rs::a_revealed_card_is_written_for_the_sense_the_judge_named",
-    "crates/engine/src/study_mode/recalling.rs::answers_after_the_first_ask_for_no_more_cards",
+    "crates/engine/src/study_mode/recalling.rs::a_recall_asks_for_one_word_and_never_for_a_deck",
     "crates/assist/src/study_judge.rs::a_right_answer_is_never_marked_down_for_its_wording",
-    "crates/assist/src/study_judge.rs::a_settled_sense_is_quoted_and_never_asked_for_again",
-    "crates/assist/src/study_judge.rs::without_a_settled_sense_the_judge_names_one_first",
-    "crates/assist/src/study_sense.rs::the_prompt_quotes_the_word_and_its_sentence_and_nothing_else",
-    "crates/engine/src/study_mode/recalling.rs::the_sense_is_named_from_the_sentence_before_any_answer",
-    "crates/engine/src/study_mode/recalling.rs::the_first_answer_asks_for_the_card_of_the_sense_the_sentence_gave",
+    "crates/assist/src/study_judge.rs::the_judge_reads_the_sense_itself_from_word_and_sentence",
+    "crates/assist/src/study_judge.rs::the_schema_lists_the_check_before_the_verdict",
     "crates/assist/src/study_judge.rs::the_prompt_carries_the_class_and_the_tries_before",
-    "crates/assist/src/service/cards.rs::a_sense_is_asked_whatever_language_is_studied",
     "crates/assist/src/service/cards.rs::a_judge_writes_in_a_language_the_model_speaks",
     "crates/assist/tests/study_mode.rs::a_recall_is_judged_by_study_s_model_with_the_answer_quoted",
     "crates/engine/src/study_mode/recalling.rs::a_miss_hints_the_class_and_a_correct_answer_asks",
@@ -1724,7 +1719,7 @@ evidence = [
     "crates/ui-egui/tests/study_recall.rs::a_finished_check_stops_its_ring_where_it_turned",
     "crates/ui-egui/tests/study_recall.rs::a_ring_dims_away_instead_of_popping",
 ]
-notes = "A recall's tries are the place's own: keeping a word at one place leaves the same word at another whole, a place left without an answer records nothing and wears no ring, and giving up keeps no shade only at that place for the hour, every other occurrence opening whole. The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; a sense pass reads the word and its sentence alone when the recall opens, so neither the grade nor the card leans on the answer the reader wrote (crates/assist/src/study_sense.rs), and StudyJudge grades against that sense as settled, where a definition, a paraphrase, a translation or a short form answered by what it shortens all count (crates/assist/src/study_judge.rs, service/cards.rs); the sense and the check are English whatever the reader studies, and a model that cannot write the feedback in the study language writes it in one it speaks the engine opens one recall per Reactive pane, hints the word's class on a miss, writes the word's back for the sense the sentence gave it once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel). A recall's word ring is eased, never switched: one Follow over light, turning, colour blend and RGB, so a finished check stops where it turned and holds the colours it stopped on, a click blends the still rainbow towards the theme colour, a blur blends it into the miss red, and a ring hands over by dimming where it stood rather than popping"
+notes = "A recall's tries are the place's own: keeping a word at one place leaves the same word at another whole, a place left without an answer records nothing and wears no ring, and giving up keeps no shade only at that place for the hour, every other occurrence opening whole. The recall rules (three tries, a hint, I don't know) live in crates/study/src/mode/recall.rs and the Judge trait in judge.rs; StudyJudge reads the sense the word has in its sentence itself, from the word and the sentence alone and before the answer is weighed, so nothing of the grade leans on what the reader wrote, and a definition, a paraphrase, a translation or a short form answered by what it shortens all count (crates/assist/src/study_judge.rs, service/cards.rs); the check is English whatever the reader studies, and a model that cannot write the feedback in the study language writes it in one it speaks the engine opens one recall per Reactive pane, hints the word's class on a miss, writes the word's back for the sentence it was met in once the meaning is revealed, and saves the word met by Reactive with its tries; the reader's minimalist growing input sits flush beside the shaded word with CEFR/POS blocks, a subtle ? reveal pill, and three attempt hearts flipping above or below so the input stays anchored to the word. Clicking a shaded word wipes its highlight and Dim lifted white text out in reverse concurrently with the focus ring intro, fades the ring smoothly on close, and drops shading once settled (or sweeps it back on cancel). A recall's word ring is eased, never switched: one Follow over light, turning, colour blend and RGB, so a finished check stops where it turned and holds the colours it stopped on, a click blends the still rainbow towards the theme colour, a blur blends it into the miss red, and a ring hands over by dimming where it stood rather than popping"
 
 [[feature]]
 id = "study.tries-cap"
@@ -1791,8 +1786,8 @@ status = "shipped"
 command = "study.mode"
 evidence = [
     "crates/assist/src/study_mode.rs::a_card_means_what_the_word_means_in_its_sentence",
-    "crates/assist/src/study_mode.rs::the_judge_s_sense_goes_with_the_word_and_wins",
-    "crates/engine/src/study_mode/backs.rs::a_sense_the_judge_named_keeps_its_own_card",
+    "crates/assist/src/study_mode.rs::a_card_is_written_for_the_sentence_and_no_quoted_sense",
+    "crates/engine/src/study_mode/backs.rs::backs_are_kept_by_card_sentence_and_writer",
     "crates/assist/tests/study_mode.rs::a_deck_s_backs_come_in_one_request_by_number",
     "crates/assist/tests/study_mode.rs::a_dropped_deck_frees_its_model_and_no_model_says_so",
     "crates/engine/src/study_mode/run.rs::decks_ahead_follow_the_batches_still_coming",
@@ -1805,7 +1800,7 @@ evidence = [
     "crates/engine/src/study_mode/deck_job.rs::half_a_deck_is_shown_while_the_rest_is_written",
     "crates/engine/src/study_mode/run.rs::the_rest_lands_without_the_cards_the_deck_has",
 ]
-notes = "StudyCards writes a deck's backs in requests of the model's Cards per request, cut evenly by mode::chunks; each back means what the word means in the sentence it was met in, never another sense of the word, and the sense the recall judge named is passed along when there is one and asked at once (crates/assist/src/study_mode.rs, service/cards.rs, engine deck_job/writing.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language A deck opens once half its cards are written; the rest joins as it lands, and if it fails the deck offers Try again, Finish with the dictionary or Skip the rest (engine open.rs, session/study_rest.rs, ui study_mode/rest.rs)."
+notes = "StudyCards writes a deck's backs in requests of the model's Cards per request, cut evenly by mode::chunks; each back means what the word means in the sentence it was met in, never another sense of the word, and the sentence alone decides the card and no other sense of the word is written (crates/assist/src/study_mode.rs, service/cards.rs, engine deck_job/writing.rs) behind the CardWriter trait in crates/study/src/mode/cards.rs; the engine keeps backs per word, sentence and writer, makes look-ahead decks and falls back to the dictionary on request; the reader shows the waiting stages, the slow offer, the error card (led by the setup a failure lacks: a model, its key, a dictionary or word data) and the corner stack while the AI writes out of view (crates/ui-egui/src/activity; the library organizer's run joins it as a global line, one workspace stack until a pane's job needs its corner; AI Dictionary asks, skill cards and page rewrites join while their own visuals are away, and a continuous page run always has a line), the track and ring filled from real steps (words found, then each streamed card). Settings › Study mode picks where cards come from, study's model and its language A deck opens once half its cards are written; the rest joins as it lands, and if it fails the deck offers Try again, Finish with the dictionary or Skip the rest (engine open.rs, session/study_rest.rs, ui study_mode/rest.rs)."
 
 [[feature]]
 id = "settings.persist"

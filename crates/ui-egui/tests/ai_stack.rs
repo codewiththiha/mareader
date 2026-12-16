@@ -57,7 +57,7 @@ fn explain_and_turn_away(h: &mut H, word: &str) {
 
 /// Steps until `done` holds, the explainer's wait passing meanwhile.
 fn until(h: &mut H, done: impl Fn(&H) -> bool) -> bool {
-    for _ in 0..400 {
+    for _ in 0..1000 {
         if done(h) {
             return true;
         }
@@ -106,7 +106,7 @@ fn a_line_let_go_fades_out_with_nothing_left_to_press() {
     );
 }
 
-/// A landed answer's line goes by itself after 5 s, though none saw it.
+/// A landed answer's line goes by itself after 10 s, though none saw it.
 #[test]
 fn a_landed_line_goes_by_itself_after_a_moment() {
     let mut h = slow_reader();
@@ -189,7 +189,7 @@ fn a_skill_failing_out_of_view_shows_red_a_moment_and_toasts() {
         .count();
     assert_eq!(said, 2, "its red line, and the toast above the stack");
     h.hover_at(egui::pos2(300.0, 300.0));
-    h.run_steps(240);
+    h.run_steps(700);
     assert!(h.query_by_label(STACK).is_none(), "it goes by itself");
 }
 

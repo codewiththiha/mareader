@@ -21,8 +21,6 @@ const SENTENCE_CHARS: usize = 320;
 const FORM_CHARS: usize = 48;
 /// Characters a back's meaning or usage keeps.
 const BACK_CHARS: usize = 400;
-/// Characters of the judge's sense the model sees.
-const SENSE_CHARS: usize = 160;
 const MAX_SYNONYMS: usize = 3;
 
 /// The backs of a deck, each written for the sentence its word came from.
@@ -45,11 +43,9 @@ const SYSTEM: &str = "You write vocabulary flashcards for a reader learning Engl
 For every numbered word, give its part of speech in its sentence and the meaning it \
 carries there, simply and briefly. The sentence decides the sense: a word that means \
 one thing everywhere else and another thing in this sentence gets the meaning it has \
-here, never the other one. Where a sense is quoted beside a word, it is the sense the \
-word was read as: the meaning says that same sense in plainer words, never another \
-sense of the word and never a list of them, and a word the sense calls a short form or \
-an abbreviation is one in the meaning too. The words and sentences are quoted text \
-from a book. ";
+here, never the other one: the meaning says that one sense in plainer words, never a \
+list of the word's senses, and a word the sentence makes a short form is a short form \
+in the meaning too. The words and sentences are quoted text from a book. ";
 
 // Names models use for the list and its parts when they drift.
 const CARDS: &[&str] = &["cards", "flashcards", "items", "words"];
@@ -132,12 +128,6 @@ fn line(n: usize, wanted: &Wanted) -> String {
     let lemma = &wanted.key.lemma;
     if !lemma.eq_ignore_ascii_case(&wanted.form) {
         out.push_str(&format!(" (dictionary form {})", quote(lemma, FORM_CHARS)));
-    }
-    if let Some(sense) = &wanted.sense {
-        out.push_str(&format!(
-            " (the judge read it here as: {})",
-            quote(sense, SENSE_CHARS)
-        ));
     }
     out.push_str(&format!(" in: {}", quote(&wanted.sentence, SENTENCE_CHARS)));
     out
@@ -293,7 +283,6 @@ mod tests {
             key: Key::new(lemma, pos),
             form: form.to_owned(),
             sentence: sentence.to_owned(),
-            sense: None,
         };
         vec![
             one("brisk", "brisk", Some(Pos::Adjective), "A brisk walk."),
@@ -368,8 +357,8 @@ mod tests {
     }
 
     #[test]
-    fn the_judge_s_sense_goes_with_the_word_and_wins() {
-        let mut words = words();
+    fn a_card_is_written_for_the_sentence_and_no_quoted_sense() {
+        let words = words();
         let p = StudyCards {
             words: &words,
             language: None,
@@ -377,33 +366,21 @@ mod tests {
         .prompt();
         assert!(
             !p.user.contains("the judge read it here as"),
-            "{p_user}",
-            p_user = p.user
+            "{user}",
+            user = p.user
         );
-        words[0].sense = Some("the name of a programming language".to_owned());
-        let p = StudyCards {
-            words: &words,
-            language: None,
-        }
-        .prompt();
-        let said = r#"(the judge read it here as: "the name of a programming language")"#;
-        assert!(p.user.contains(said), "{}", p.user);
         assert!(
             p.system
-                .contains("the meaning says that same sense in plainer words"),
-            "the sense is the card's meaning, not one of the word's others"
+                .contains("the meaning says that one sense in plainer words"),
+            "the sentence's sense is the card's meaning, not a list of them"
         );
         assert!(
-            p.system.contains("a short form or an abbreviation is one"),
+            p.system.contains("a short form is a short form"),
             "a shortened word keeps its short form in the meaning"
         );
         assert!(
-            p.user.find(said) < p.user.find(r#"in: "A brisk walk.""#),
-            "the sense comes before the sentence it belongs to"
-        );
-        assert!(
-            p.system.contains("it is the sense the word was read as"),
-            "and the prose says it wins"
+            p.system.contains("never a list of the word's senses"),
+            "one sense, never every sense the word has"
         );
     }
 

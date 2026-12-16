@@ -343,11 +343,9 @@ impl State {
     pub fn busy(&self) -> bool {
         let recalling = self.recalling.as_ref().is_some_and(Recalling::busy);
         let parked = self.parked.iter().any(|p| p.recalling.busy());
-        // A sense being named needs frames, though nothing waits on it.
-        let naming = self.recalling.as_ref().is_some_and(Recalling::naming_sense);
-        // So does a card written for a field that has gone.
+        // A card written for a field that has gone needs frames too.
         let writing = !self.writes.is_empty();
-        naming || recalling || parked || writing || self.runs.values().any(|(_, run)| run.busy())
+        recalling || parked || writing || self.runs.values().any(|(_, run)| run.busy())
     }
 
     pub(crate) fn is_empty(&self) -> bool {

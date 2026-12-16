@@ -11,15 +11,12 @@ use mareader_dict::Ticket as ClassTicket;
 use mareader_library::RecallAnswer;
 use mareader_settings::{TaskId, no_model};
 use mareader_study::mode::{
-    About, Attempt, CardJob, Classes, Done, Judge, JudgeJob, Key, MAX_TRIES, Outcome, Phase, Pos,
-    PriorAttempt, Recall, SenseJob, Verdict, Wanted, Written,
+    Attempt, CardJob, Classes, Done, Judge, JudgeJob, Key, MAX_TRIES, Outcome, Phase, Pos,
+    PriorAttempt, Recall, Verdict, Wanted, Written,
 };
 use mareader_workspace::PaneId;
 
 use super::backs::Writer;
-
-/// Ticks a sense pass waits for the word's class before asking without it.
-const SENSE_WAIT: u8 = 2;
 
 /// What the recall popover asks.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,8 +35,6 @@ pub enum Ask {
     Resume { page: usize, start: usize },
     /// Stops the card written behind the field; owed again at the next answer.
     StopCard,
-    /// Stops the sense named before an answer; asked again at the next one.
-    StopSense,
     /// Ends it: memorized or learning once correct, missed once revealed.
     Finish(Outcome),
     /// Closes it; `secs` is how long it may fade out before it goes.
@@ -91,14 +86,12 @@ pub struct Word {
 }
 
 impl Word {
-    /// The card asked for this word: its sentence, and the sense the judge
-    /// named for it when it named one.
-    fn wanted(&self, sense: Option<String>) -> Wanted {
+    /// The card asked for this word: its key, its form, and its sentence.
+    fn wanted(&self) -> Wanted {
         Wanted {
             key: self.key.clone(),
             form: self.form.clone(),
             sentence: self.sentence.clone(),
-            sense,
         }
     }
 }
@@ -127,34 +120,10 @@ pub struct Recalling {
     pub(crate) asks: (Option<TagTicket>, Option<ClassTicket>),
     /// The dictionary was asked; it is asked once at most.
     pub(crate) looked_up: bool,
-    /// The sense the word has here, named from the word and its sentence
-    /// alone before any answer. The card the reveal shows and the grade both
-    /// come from it, so neither bends to what the reader wrote.
-    sense: Option<String>,
-    /// The reader asked for no sense pass: the card and the judge read the
-    /// sentence themselves, and no sense is named before an answer.
-    sense_off: bool,
-    /// The sense being named, and whether naming it was given up.
-    sense_job: Option<Box<SenseJob>>,
-    sense_failed: bool,
-    /// The sense is owed at the open, asked once the word's class is known.
-    sense_wanted: bool,
-    /// Ticks spent waiting for that class, so a slow one never holds it.
-    sense_wait: u8,
-    /// Whether the word's card was asked for, plain or taken from the cache.
+    /// Whether the word's card was asked for, or taken from the cache.
     asked: bool,
-    /// The sense a card was last asked for, if any: one at a time, and none
-    /// twice.
-    sense_asked: Option<String>,
-    /// A card for the judge's sense is owed: a plain one was still out when
-    /// the sense arrived.
-    sense_owed: bool,
-    /// The card set aside while one for the judge's sense is written: the
-    /// word keeps a meaning while the better one is on its way.
-    held: Option<Written>,
-    /// The back being written: whose cache it goes in, the sense it was asked
-    /// for, and the job.
-    back_job: Option<(String, Option<String>, Box<CardJob>)>,
+    /// The back being written: whose cache it goes in, and the job.
+    back_job: Option<(String, Box<CardJob>)>,
     /// The cache missed: the back is asked for the moment the recall needs it,
     /// not at the open, so a recall that never answers costs no request and
     /// the judge the reader waits on never queues behind a card's write.
@@ -184,16 +153,7 @@ impl Recalling {
             heard: Classes::default(),
             asks: (None, None),
             looked_up: false,
-            sense: None,
-            sense_off: false,
-            sense_job: None,
-            sense_failed: false,
-            sense_wanted: false,
-            sense_wait: 0,
             asked: false,
-            sense_asked: None,
-            sense_owed: false,
-            held: None,
             back_job: None,
             back_owed: false,
             judging: None,
@@ -203,138 +163,41 @@ impl Recalling {
         };
         if let Some(writer) = writer {
             let id = writer.cards.id();
-            recalling.back = writer.backs.get(&id, &recalling.word.wanted(None));
+            recalling.back = writer.backs.get(&id, &recalling.word.wanted());
             recalling.asked = recalling.back.is_some();
             recalling.back_owed = !recalling.asked;
         }
         recalling
     }
 
-    /// The reader asked for no sense pass: nothing is named before an answer,
-    /// and the card and the judge read the sentence themselves.
-    pub(crate) fn without_sense(&mut self) {
-        self.sense_off = true;
-    }
-
-    /// Asks at the open for what the recall will need. With a sense pass it
-    /// names the word's sense first and the card follows it; without one the
-    /// card is asked for now, so it is ready before the reader answers.
-    pub(crate) fn warm_up(&mut self, judge: Option<&dyn Judge>, writer: Option<&Writer>) {
-        if self.sense_off {
-            self.want_back(writer);
-            return;
-        }
-        self.want_sense();
-        if self.asks.0.is_none() {
-            self.ask_sense(judge);
-        }
+    /// Asks at the open for what the recall will need: the card, so it is
+    /// ready before the reader answers.
+    pub(crate) fn warm_up(&mut self, writer: Option<&Writer>) {
+        self.want_back(writer);
     }
 
     /// Asks for the word's card at its first answer, so a word memorized on
-    /// the first try still reaches Space with a meaning. The sense the word has
-    /// here is already known, so the card is asked for that sense at once.
-    /// Asked once; a card in the cache is taken with nothing asked.
+    /// the first try still reaches Space with a meaning. Asked once; a card
+    /// in the cache is taken with nothing asked.
     pub(crate) fn want_back(&mut self, writer: Option<&Writer>) {
         if self.asked || self.back_job.is_some() {
             return;
         }
-        // The sense is on its way: the card is asked for it, not asked twice.
-        if self.sense_job.is_some() || self.sense_wanted {
-            self.back_owed = true;
-            return;
-        }
         self.asked = true;
         self.back_owed = false;
-        let sense = self.sense.clone();
-        self.ask(writer, sense);
-    }
-
-    /// Wants the sense pass at the open, asked on the tick that knows the
-    /// word's class.
-    pub(crate) fn want_sense(&mut self) {
-        self.sense_wanted = true;
-    }
-
-    /// Asks the sense pass once the tagger has named the word's class, or
-    /// after [`SENSE_WAIT`] ticks without one, so a slow tagger never holds it.
-    pub(crate) fn ask_sense_when_classed(&mut self, judge: Option<&dyn Judge>, classed: bool) {
-        if !self.sense_wanted || self.sense_off {
-            return;
-        }
-        self.sense_wait = self.sense_wait.saturating_add(1);
-        if classed || self.sense_wait > SENSE_WAIT {
-            self.sense_wanted = false;
-            self.ask_sense(judge);
-        }
-    }
-
-    /// Whether a sense is named already, is on its way, or was given up on.
-    fn sense_settled(&self) -> bool {
-        self.sense.is_some() || self.sense_job.is_some() || self.sense_failed
-    }
-
-    /// Asks for the sense the word has here, from the word and its sentence
-    /// alone, before the reader answers. Called at the open, so the sense is
-    /// usually named by the time an answer is: the judge grades against it and
-    /// the card is written for it.
-    pub(crate) fn ask_sense(&mut self, judge: Option<&dyn Judge>) {
-        if self.sense_off || self.sense_settled() {
-            return;
-        }
-        let Some(judge) = judge else {
-            return;
-        };
-        let about = About {
-            form: self.word.form.clone(),
-            lemma: self.word.key.lemma.clone(),
-            sentence: self.word.sentence.clone(),
-            pos: self.class(),
-        };
-        self.sense_job = judge.sense(about);
-    }
-
-    /// Asks for the card the reader is about to read, for the sense the judge
-    /// named when it named one. Asked once for a sense, and the card the word
-    /// already has is set aside while this one is written, so the reader never
-    /// reads one sense and then another.
-    pub(crate) fn want_readable_back(&mut self, writer: Option<&Writer>) {
-        let sense = self
-            .sense
-            .clone()
-            .filter(|s| self.sense_asked.as_ref() != Some(s));
-        let Some(sense) = sense else {
-            self.want_back(writer);
-            return;
-        };
-        if self.back_job.is_some() {
-            // A card is already out: this one follows it.
-            self.sense_owed = true;
-            return;
-        }
-        self.sense_owed = false;
-        self.asked = true;
-        self.back_owed = false;
-        self.held = self.back.take();
-        self.ask(writer, Some(sense));
+        self.ask(writer);
     }
 
     /// Asks `writer` for the card, taking a cached one when there is one.
-    fn ask(&mut self, writer: Option<&Writer>, sense: Option<String>) {
+    fn ask(&mut self, writer: Option<&Writer>) {
         let Some(writer) = writer else {
             return;
         };
         let id = writer.cards.id();
-        let wanted = self.word.wanted(sense);
-        self.sense_asked = wanted.sense.clone();
+        let wanted = self.word.wanted();
         match writer.backs.get(&id, &wanted) {
-            Some(back) => {
-                self.back = Some(back);
-                self.held = None;
-            }
-            None => {
-                let said = wanted.sense.clone();
-                self.back_job = Some((id, said, writer.cards.write(vec![wanted])));
-            }
+            Some(back) => self.back = Some(back),
+            None => self.back_job = Some((id, writer.cards.write(vec![wanted]))),
         }
     }
 
@@ -350,15 +213,12 @@ impl Recalling {
             self.failure = Some(no_model(TaskId::StudyJudge));
             return true;
         };
-        self.sense_wanted = false;
-        self.ask_sense(Some(judge.as_ref()));
         let attempt = Attempt {
             form: self.word.form.clone(),
             lemma: self.word.key.lemma.clone(),
             sentence: self.word.sentence.clone(),
             answer: self.answer.clone(),
             pos: self.class(),
-            sense: self.sense.clone(),
             prior: self.prior_attempts(),
         };
         self.judging = Some(judge.judge(attempt));
@@ -369,52 +229,22 @@ impl Recalling {
     /// finished recall when a correct verdict ends it at once.
     pub(crate) fn step(&mut self, ask: bool, writer: Option<&Writer>) -> (bool, Option<Done>) {
         let mut moved = false;
-        let named = self.sense_job.as_mut().and_then(|job| job.take());
-        if let Some(named) = named {
-            self.sense_job = None;
-            moved = true;
-            match named {
-                Ok(sense) if !sense.trim().is_empty() => {
-                    self.sense = Some(sense);
-                    // A card asked before the sense asks again; a held one now.
-                    if self.asked || self.back_owed {
-                        self.want_readable_back(writer);
-                    }
-                }
-                _ => {
-                    self.sense_failed = true;
-                    // No sense is coming: the card the word is owed goes plain.
-                    if self.back_owed {
-                        self.want_back(writer);
-                    }
-                }
-            }
-        }
-        let landed = self.back_job.as_mut().and_then(|(_, _, job)| job.take());
+        let landed = self.back_job.as_mut().and_then(|(_, job)| job.take());
         if let Some(answer) = landed {
-            let (id, said) = match self.back_job.take() {
-                Some((id, said, _)) => (id, said),
-                None => (String::new(), None),
+            let id = match self.back_job.take() {
+                Some((id, _)) => id,
+                None => String::new(),
             };
             moved = true;
             let back = answer
                 .ok()
                 .and_then(|backs| backs.into_iter().next().flatten());
             if let (Some(back), Some(writer)) = (&back, writer) {
-                writer.backs.put(&id, &self.word.wanted(said), back.clone());
+                writer.backs.put(&id, &self.word.wanted(), back.clone());
             }
-            // Nothing written never takes the card the reader already has.
-            match back {
-                Some(back) => {
-                    self.back = Some(back);
-                    self.held = None;
-                }
-                None if self.back.is_none() => self.back = self.held.take(),
-                None => {}
-            }
-            // The sense's card follows the plain one it waited on.
-            if self.sense_owed {
-                self.want_readable_back(writer);
+            // Nothing written never takes a card the reader already has.
+            if let Some(back) = back {
+                self.back = Some(back);
             }
         }
         let Some(judged) = self.judging.as_mut().and_then(|job| job.take()) else {
@@ -434,7 +264,6 @@ impl Recalling {
                     feedback: j.feedback.clone(),
                 });
                 let done = self.recall.judged(j.verdict, j.feedback, ask);
-                self.hear_sense(j.sense, writer);
                 (true, done)
             }
             Err(failure) => {
@@ -452,34 +281,9 @@ impl Recalling {
         Classes { ai, ..self.heard }.class()
     }
 
-    /// The card the word keeps: the one shown, or the one set aside while a
-    /// card for the judge's sense is written.
+    /// The card the word keeps: the one written, once it is.
     pub fn card(&self) -> Option<&Written> {
-        self.back.as_ref().or(self.held.as_ref())
-    }
-
-    /// Keeps the sense the judge named, when no pass named one: a judge that
-    /// failed to be asked still leaves the word a sense, and a miss may be
-    /// given up for lost, so *I don't know* shows its card rather than wait.
-    fn hear_sense(&mut self, sense: Option<String>, writer: Option<&Writer>) {
-        // Nobody asked for a sense: the judge's own reading is not passed on,
-        // so it can neither hold a card back nor ask for a second one.
-        if self.sense_off || self.sense.is_some() {
-            return;
-        }
-        let Some(named) = sense.filter(|sense| !sense.trim().is_empty()) else {
-            return;
-        };
-        self.sense = Some(named);
-        let missed = matches!(self.recall.phase, Phase::Result | Phase::Revealed);
-        if missed {
-            self.want_readable_back(writer);
-        }
-    }
-
-    /// The sense the word has here, once one was named.
-    pub fn sense(&self) -> Option<&str> {
-        self.sense.as_deref()
+        self.back.as_ref()
     }
 
     /// The tries already judged here, oldest first, for the judge's next look.
@@ -533,11 +337,9 @@ impl Recalling {
         self.recall.attempts > 0 || self.recall.phase != Phase::Input
     }
 
-    /// Stops the check that is out, and nothing else, for the cross that says
-    /// so. The card and the sense are the app's own work on the word, owed to
-    /// the reader either way, so they go on unwatched.
-    ///
-    /// No try is spent; the answer stays for another go.
+    /// Stops the check that is out, and nothing else, for the cross's sake. The
+    /// card is the app's own work on the word, owed either way, so it goes on
+    /// unwatched. No try is spent; the answer stays for another go.
     pub(crate) fn cancel(&mut self) -> bool {
         let checking = self.judging.take().is_some();
         self.recall.cancel();
@@ -564,14 +366,14 @@ impl Recalling {
         self.back_job.is_some() || self.judging.is_some()
     }
 
-    /// Whether the app still owes the word a card: one being written, or the
-    /// sense it is written for being named. The reader waits on nothing.
+    /// Whether the app still owes the word a card: one being written. The
+    /// reader waits on nothing.
     pub fn owing(&self) -> bool {
-        self.back_job.is_some() || self.sense_job.is_some()
+        self.back_job.is_some()
     }
 
     /// Lets the field go and keeps the app's work: no check is left to stop,
-    /// and the card and the sense go on unwatched.
+    /// and the card goes on unwatched.
     pub(crate) fn orphan(&mut self) {
         self.judging = None;
         self.closing = None;
@@ -593,31 +395,14 @@ impl Recalling {
         if writing {
             self.asked = false;
             self.back_owed = false;
-            self.sense_owed = false;
         }
         writing
-    }
-
-    /// Stops the sense being named, as *Cancel* on its line asks. Nothing is
-    /// given up on: the next answer asks for it again.
-    pub(crate) fn stop_sense(&mut self) -> bool {
-        let naming = self.sense_job.take().is_some();
-        if naming {
-            self.sense_wanted = false;
-        }
-        naming
     }
 
     /// Whether the judge works on an answer: none when not judging, else
     /// whether it waits in line for its model.
     pub fn judging(&self) -> Option<bool> {
         self.judging.as_ref().map(|job| job.queued())
-    }
-
-    /// Whether the word's sense is being named: the recall needs frames, but
-    /// the reader waits on nothing.
-    pub fn naming_sense(&self) -> bool {
-        self.sense_job.is_some()
     }
 
     /// Whether the word's back is still being written.
@@ -718,7 +503,6 @@ mod tests {
 
     use mareader_study::mode::{
         CardWriter, Judged, PER_REQUEST, Practice, Verdict, practice_back, practice_verdict,
-        sense_ready,
     };
     use mareader_study::pending::{News, Pending as Job};
 
@@ -835,73 +619,6 @@ mod tests {
         assert!(!r.cancel(), "and there is no second cross to take");
     }
 
-    /// With the sense pass off, the card is asked for at the open and the
-    /// sense is never named: the card and the judge read the sentence.
-    #[test]
-    fn without_a_sense_pass_the_card_is_asked_at_the_open() {
-        let ready = writer(Practice::Ready);
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.without_sense();
-        r.warm_up(Some(judge.as_ref()), Some(&ready));
-        assert!(r.writing_back(), "the card is asked for at once");
-        assert!(!r.naming_sense(), "and no sense is named");
-        r.step(true, Some(&ready));
-        assert!(r.sense().is_none(), "no sense is ever set");
-        let seen = judge.abouts.lock().expect("the pass's log");
-        assert!(seen.is_empty(), "the sense pass is never asked");
-    }
-
-    /// With the sense pass on, the sense is asked at the open and the card
-    /// waits for it, as the reader's setting asked.
-    #[test]
-    fn with_a_sense_pass_the_card_waits_for_the_sense() {
-        let slow = writer(Practice::Slow);
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(slow.clone()), String::new());
-        r.warm_up(Some(judge.as_ref()), Some(&slow));
-        assert!(r.naming_sense(), "the sense is asked first");
-        assert!(!r.writing_back(), "and the card waits for it");
-        r.step(true, Some(&slow));
-        assert!(r.writing_back(), "the card follows the sense");
-    }
-
-    /// A judge names a sense of its own in its reply: nobody asked for one
-    /// when the pass is off, so it is dropped rather than kept, and no second
-    /// card is written for it.
-    #[test]
-    fn with_the_sense_pass_off_a_judge_s_naming_is_not_kept() {
-        let ready = writer(Practice::Ready);
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.without_sense();
-        r.warm_up(None, Some(&ready));
-        assert!(r.writing_back(), "the card is asked for at the open");
-        r.step(true, Some(&ready));
-        assert!(!r.writing_back(), "and it lands before any answer");
-        assert!(r.send("brown things on iron", Some(Arc::new(ReadsIt))));
-        r.step(true, Some(&ready));
-        assert!(r.sense().is_none(), "the judge's naming is let go");
-        assert!(!r.writing_back(), "so no card is asked for one");
-    }
-
-    /// A judge that names a sense in its own reply, unasked.
-    struct ReadsIt;
-
-    impl Judge for ReadsIt {
-        fn by(&self) -> String {
-            "A reading judge".to_owned()
-        }
-
-        fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
-            let verdict = practice_verdict(&attempt.answer);
-            Box::new(AtHand(Some(Judged {
-                verdict,
-                feedback: "Read it again.".to_owned(),
-                sense: Some("a meaning the judge named itself".to_owned()),
-            })))
-        }
-    }
-
     /// A judgment made at once, handed over on the first look.
     struct AtHand(Option<Judged>);
 
@@ -930,11 +647,7 @@ mod tests {
             if let Ok(mut seen) = self.0.lock() {
                 seen.push(attempt);
             }
-            Box::new(AtHand(Some(Judged {
-                verdict,
-                feedback,
-                sense: None,
-            })))
+            Box::new(AtHand(Some(Judged { verdict, feedback })))
         }
     }
 
@@ -958,413 +671,6 @@ mod tests {
         assert_eq!(seen[1].prior[0].answer, "slow");
         assert_eq!(seen[1].prior[0].verdict, Verdict::Wrong);
         assert!(!seen[1].prior[0].feedback.is_empty(), "its nudge too");
-    }
-
-    /// A writer that keeps the words it is asked for and means what it is
-    /// told the sense is.
-    #[derive(Default)]
-    struct Naming(Arc<Mutex<Vec<Wanted>>>);
-
-    impl CardWriter for Naming {
-        fn by(&self) -> String {
-            "Naming answers".to_owned()
-        }
-
-        fn id(&self) -> String {
-            "naming".to_owned()
-        }
-
-        fn per_request(&self) -> usize {
-            usize::from(PER_REQUEST)
-        }
-
-        fn write(&self, words: Vec<Wanted>) -> Box<CardJob> {
-            if let Ok(mut seen) = self.0.lock() {
-                seen.extend(words.iter().cloned());
-            }
-            let backs = words
-                .iter()
-                .map(|w| {
-                    let meaning = match &w.sense {
-                        Some(sense) => sense.clone(),
-                        None => "a state of oxidation in metal".to_owned(),
-                    };
-                    Some(Written {
-                        meaning,
-                        ..Written::default()
-                    })
-                })
-                .collect();
-            Box::new(AtOnce(Some(Ok(backs))))
-        }
-    }
-
-    /// A judge that names the sense before it grades.
-    struct NamingJudge;
-
-    impl Judge for NamingJudge {
-        fn by(&self) -> String {
-            "Naming answers".to_owned()
-        }
-
-        fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
-            let verdict = practice_verdict(&attempt.answer);
-            Box::new(AtHand(Some(Judged {
-                verdict,
-                feedback: "That is the other sense.".to_owned(),
-                sense: Some("the name of a programming language".to_owned()),
-            })))
-        }
-    }
-
-    /// A judge that names a word's sense from its sentence, and keeps both
-    /// what it was asked and what it graded, for a test to read.
-    struct Sensing {
-        abouts: Arc<Mutex<Vec<About>>>,
-        attempts: Arc<Mutex<Vec<Attempt>>>,
-        sense: &'static str,
-    }
-
-    impl Sensing {
-        fn new(sense: &'static str) -> Arc<Self> {
-            Arc::new(Self {
-                abouts: Arc::new(Mutex::new(Vec::new())),
-                attempts: Arc::new(Mutex::new(Vec::new())),
-                sense,
-            })
-        }
-    }
-
-    impl Judge for Sensing {
-        fn by(&self) -> String {
-            "A sensing judge".to_owned()
-        }
-
-        fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
-            let verdict = practice_verdict(&attempt.answer);
-            if let Ok(mut seen) = self.attempts.lock() {
-                seen.push(attempt);
-            }
-            Box::new(AtHand(Some(Judged {
-                verdict,
-                feedback: "That does not fit here.".to_owned(),
-                sense: None,
-            })))
-        }
-
-        fn sense(&self, about: About) -> Option<Box<SenseJob>> {
-            if let Ok(mut seen) = self.abouts.lock() {
-                seen.push(about);
-            }
-            Some(sense_ready(Some(self.sense.to_owned())))
-        }
-    }
-
-    #[test]
-    fn the_sense_is_named_from_the_sentence_before_any_answer() {
-        let ready = writer(Practice::Ready);
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.ask_sense(Some(judge.as_ref()));
-        r.ask_sense(Some(judge.as_ref()));
-        assert!(
-            r.sense().is_none(),
-            "the sense is asked for, not made up on the spot"
-        );
-        r.step(true, Some(&ready));
-        let seen = judge.abouts.lock().expect("the pass's log");
-        assert_eq!(seen.len(), 1, "asked once, not once per look");
-        assert_eq!(seen[0].form, "Rust");
-        assert_eq!(seen[0].lemma, "rust");
-        assert!(
-            seen[0].sentence.contains("A type in Rust"),
-            "the sentence is what the sense is read from"
-        );
-        drop(seen);
-        assert_eq!(r.sense(), Some("the name of a programming language"));
-    }
-
-    #[test]
-    fn the_first_answer_asks_for_the_card_of_the_sense_the_sentence_gave() {
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.ask_sense(Some(judge.as_ref()));
-        r.step(true, Some(&ready));
-        assert!(r.send("brown things on iron", Some(judge.clone())));
-        r.want_back(Some(&ready));
-        let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(
-            seen[0].sense.as_deref(),
-            Some("the name of a programming language"),
-            "the card is asked for the sense before any verdict"
-        );
-        drop(seen);
-        let heard = judge.attempts.lock().expect("the judge's log");
-        assert_eq!(
-            heard[0].sense.as_deref(),
-            Some("the name of a programming language"),
-            "the judge grades against the same sense"
-        );
-    }
-
-    #[test]
-    fn a_card_owed_while_the_sense_is_out_is_asked_for_it_once() {
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        // The answer comes before the sense does.
-        r.ask_sense(Some(judge.as_ref()));
-        assert!(r.send("brown things on iron", Some(judge.clone())));
-        r.want_back(Some(&ready));
-        assert!(
-            naming.0.lock().expect("the writer's log").is_empty(),
-            "no card is asked while the sense is out: it would be thrown away"
-        );
-        r.step(true, Some(&ready));
-        let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(seen.len(), 1, "one card, asked once the sense lands");
-        assert_eq!(
-            seen[0].sense.as_deref(),
-            Some("the name of a programming language"),
-            "and asked for the sense, not for the word's common meaning"
-        );
-    }
-
-    #[test]
-    fn a_card_owed_to_a_sense_that_fails_is_asked_plain() {
-        /// A judge whose sense pass cannot name one.
-        struct Mute;
-
-        impl Judge for Mute {
-            fn by(&self) -> String {
-                "A mute judge".to_owned()
-            }
-
-            fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
-                Box::new(AtHand(Some(Judged {
-                    verdict: practice_verdict(&attempt.answer),
-                    feedback: String::new(),
-                    sense: None,
-                })))
-            }
-
-            fn sense(&self, _about: About) -> Option<Box<SenseJob>> {
-                Some(sense_ready(None))
-            }
-        }
-
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let judge: Arc<dyn Judge> = Arc::new(Mute);
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.ask_sense(Some(judge.as_ref()));
-        assert!(r.send("brown things on iron", Some(judge)));
-        r.want_back(Some(&ready));
-        r.step(true, Some(&ready));
-        let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(seen.len(), 1, "the card the word was owed is not lost");
-        assert_eq!(seen[0].sense, None, "with no sense, it is asked plainly");
-    }
-
-    #[test]
-    fn the_sense_pass_waits_for_the_word_s_class() {
-        let ready = writer(Practice::Ready);
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.heard.tagger = Some(Pos::Noun);
-        r.want_sense();
-        r.ask_sense_when_classed(Some(judge.as_ref()), false);
-        assert!(
-            judge.abouts.lock().expect("the pass's log").is_empty(),
-            "a class still coming is waited for, not raced"
-        );
-        r.ask_sense_when_classed(Some(judge.as_ref()), true);
-        let seen = judge.abouts.lock().expect("the pass's log");
-        assert_eq!(seen.len(), 1, "asked once the class is in");
-        assert_eq!(
-            seen[0].pos,
-            Some(Pos::Noun),
-            "and the pass reads the class the judge is given"
-        );
-    }
-
-    #[test]
-    fn a_class_that_never_comes_does_not_hold_the_sense() {
-        let ready = writer(Practice::Ready);
-        let judge = Sensing::new("the name of a programming language");
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready), String::new());
-        r.want_sense();
-        for _ in 0..SENSE_WAIT {
-            r.ask_sense_when_classed(Some(judge.as_ref()), false);
-        }
-        assert!(
-            judge.abouts.lock().expect("the pass's log").is_empty(),
-            "a tick or two, no more"
-        );
-        r.ask_sense_when_classed(Some(judge.as_ref()), false);
-        assert_eq!(
-            judge.abouts.lock().expect("the pass's log").len(),
-            1,
-            "then the pass is asked without one"
-        );
-    }
-
-    fn rust() -> Word {
-        Word {
-            key: Key::new("rust", None),
-            form: "Rust".to_owned(),
-            sentence: "A type in Rust is for recoverable failures.".to_owned(),
-            band: 6,
-            page: 0,
-            chars: 9..13,
-            spot: None,
-        }
-    }
-
-    /// A judge whose wording of the sense drifts, as a model's does.
-    struct Varying(AtomicUsize);
-
-    impl Judge for Varying {
-        fn by(&self) -> String {
-            "Varying answers".to_owned()
-        }
-
-        fn judge(&self, attempt: Attempt) -> Box<JudgeJob> {
-            let nth = self.0.fetch_add(1, Ordering::SeqCst);
-            Box::new(AtHand(Some(Judged {
-                verdict: practice_verdict(&attempt.answer),
-                feedback: "Not that one.".to_owned(),
-                sense: Some(format!("sense {nth}")),
-            })))
-        }
-    }
-
-    #[test]
-    fn a_revealed_card_is_written_for_the_sense_the_judge_named() {
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let judge: Arc<dyn Judge> = Arc::new(NamingJudge);
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        assert!(r.send("brown things on iron", Some(judge)));
-        r.want_back(Some(&ready));
-        // The verdict names the sense, and its card is asked there and then.
-        r.step(true, Some(&ready));
-        let first = r.card().cloned().expect("the card already written");
-        assert_eq!(
-            first.meaning, "a state of oxidation in metal",
-            "asked before the verdict, the card is the word's common sense"
-        );
-        assert_eq!(
-            r.sense(),
-            Some("the name of a programming language"),
-            "the judge's sense is kept"
-        );
-        assert!(
-            r.writing_back(),
-            "a miss asks for its sense's card before the reveal"
-        );
-        assert!(
-            r.back.is_none() && r.card().is_some(),
-            "the other sense steps aside while this one is written"
-        );
-        r.step(true, Some(&ready));
-        assert_eq!(
-            r.back.as_ref().map(|b| b.meaning.as_str()),
-            Some("the name of a programming language"),
-            "the card the reader reads is the judge's sense"
-        );
-        // The reveal finds it ready, so it asks for nothing.
-        r.recall.reveal();
-        r.want_readable_back(Some(&ready));
-        assert!(!r.writing_back(), "the reveal waits for no card");
-        let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(
-            seen.len(),
-            2,
-            "one card before the verdict, one for its sense"
-        );
-        assert_eq!(seen[0].sense, None);
-        assert_eq!(
-            seen[1].sense.as_deref(),
-            Some("the name of a programming language")
-        );
-        assert_eq!(ready.backs.count(), 2, "each sense keeps its own card");
-    }
-
-    #[test]
-    fn answers_after_the_first_ask_for_no_more_cards() {
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let judge: Arc<dyn Judge> = Arc::new(Varying(AtomicUsize::new(1)));
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        assert!(r.send("brown things on iron", Some(judge.clone())));
-        r.want_back(Some(&ready));
-        // The first miss names the sense; the next look lands its card.
-        r.step(true, Some(&ready));
-        r.step(true, Some(&ready));
-        for answer in ["metal flaking", "the colour of iron"] {
-            assert!(r.recall.again());
-            assert!(r.send(answer, Some(judge.clone())));
-            r.want_back(Some(&ready));
-            assert!(
-                !r.writing_back(),
-                "a card is asked for once, not per answer"
-            );
-            r.step(true, Some(&ready));
-        }
-        let asked = naming.0.lock().expect("the writer's log").len();
-        assert_eq!(asked, 2, "one card, and one for the sense first named");
-        assert_eq!(
-            r.sense(),
-            Some("sense 1"),
-            "a sense named for the sentence is not renamed by the next answer"
-        );
-        r.recall.reveal();
-        r.want_readable_back(Some(&ready));
-        assert!(
-            !r.writing_back(),
-            "the reveal reads the card already written"
-        );
-        assert_eq!(naming.0.lock().expect("the writer's log").len(), 2);
-    }
-
-    #[test]
-    fn a_card_for_a_later_sense_follows_the_one_already_out() {
-        let naming = Arc::new(Naming::default());
-        let ready = Writer {
-            cards: naming.clone(),
-            backs: Backs::default(),
-        };
-        let mut r = Recalling::new(PaneId(1), rust(), Some(ready.clone()), String::new());
-        r.sense = Some("the first sense".to_owned());
-        r.want_readable_back(Some(&ready));
-        assert!(r.writing_back(), "one card at a time");
-        r.sense = Some("a second sense".to_owned());
-        r.want_readable_back(Some(&ready));
-        let asked = naming.0.lock().expect("the writer's log").len();
-        assert_eq!(asked, 1, "the second waits for the first");
-        r.step(true, Some(&ready));
-        let seen = naming.0.lock().expect("the writer's log");
-        assert_eq!(seen.len(), 2, "and is asked once the first has landed");
-        assert_eq!(seen[1].sense.as_deref(), Some("a second sense"));
     }
 
     #[test]

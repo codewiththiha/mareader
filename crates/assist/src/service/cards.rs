@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use mareader_settings::TaskId;
 use mareader_study::mode::{
-    About, Attempt, CardJob, CardWriter, Judge, JudgeJob, Judged, PER_REQUEST, PER_REQUEST_MAX,
-    SenseJob, Wanted, Written,
+    Attempt, CardJob, CardWriter, Judge, JudgeJob, Judged, PER_REQUEST, PER_REQUEST_MAX, Wanted,
+    Written,
 };
 
 use super::Assist;
@@ -18,7 +18,6 @@ use crate::retry;
 use crate::running::{Running, Say};
 use crate::study_judge::StudyJudge;
 use crate::study_mode::StudyCards;
-use crate::study_sense::StudySense;
 
 impl Assist {
     /// The writer of study mode's cards, on the cards' model.
@@ -26,8 +25,7 @@ impl Assist {
         Arc::new(AiCards(self.jobs_on.clone(), None))
     }
 
-    /// The judge of Reactive mode's recalls, on the judge's model; it names a
-    /// word's sense too, on that model and no other.
+    /// The judge of Reactive mode's recalls, on the judge's model.
     pub fn judge(&self) -> Arc<dyn Judge> {
         Arc::new(AiCards(self.jobs_on.clone(), None))
     }
@@ -127,24 +125,6 @@ impl Judge for AiCards {
         let job: Running<Judged> = self.0.dispatch().ask_in(who, route, tag, step);
         Box::new(job)
     }
-
-    fn sense(&self, about: About) -> Option<Box<SenseJob>> {
-        let now = self.now();
-        let about = Arc::new(about);
-        // A sense and a grade are written in English, whatever is studied.
-        let tag = None;
-        let step = move |backend: Arc<dyn Backend>, retry, _: Say<_, _>| {
-            let about = Arc::clone(&about);
-            async move {
-                let task = StudySense { about: &about };
-                retry::attempt(backend.as_ref(), &task, &|_| {}, retry).await
-            }
-        };
-        let id = TaskId::StudyJudge;
-        let (who, route) = (now.asker(id), now.route(id));
-        let job: Running<String> = self.0.dispatch().ask_in(who, route, tag, step);
-        Some(Box::new(job))
-    }
 }
 
 #[cfg(test)]
@@ -225,25 +205,6 @@ mod language_tests {
         (backend, AiCards(jobs, None))
     }
 
-    fn about() -> About {
-        About {
-            form: "string".to_owned(),
-            lemma: "string".to_owned(),
-            sentence: "Pass me the string.".to_owned(),
-            pos: None,
-        }
-    }
-
-    #[test]
-    fn a_sense_is_asked_whatever_language_is_studied() {
-        let (backend, cards) = burmese(json!({ "sense": "short for string" }));
-        let mut job = cards.sense(about()).expect("a job");
-        let said = done(job.as_mut()).expect("the sense is named");
-        assert_eq!(said, "short for string");
-        let seen = backend.seen.lock().expect("what was sent");
-        assert_eq!(seen.len(), 1, "Apple did not turn the English sense away");
-    }
-
     #[test]
     fn a_judge_writes_in_a_language_the_model_speaks() {
         let verdict = json!({
@@ -258,7 +219,6 @@ mod language_tests {
             sentence: "Pass me the string.".to_owned(),
             answer: "a short form of string".to_owned(),
             pos: None,
-            sense: Some("short for string".to_owned()),
             prior: Vec::new(),
         };
         let mut job = cards.judge(attempt);

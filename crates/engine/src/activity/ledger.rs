@@ -1,19 +1,19 @@
 //! Tracks completed jobs after their owners drop them.
 //!
-//! Each frame reconciles active and landed jobs and chooses toasts. A landed
-//! answer keeps its line five seconds, *View* beside it; a failure or a quick
-//! *ready* keeps three. However a line ends — its time up, seen, dismissed,
-//! stopped, quietly done, culled for the count — it fades out over `OUTRO`,
-//! so the corner's ring never blinks away.
+//! Every frame reconciles active and landed jobs, choosing toasts. A line that
+//! ends stays ten seconds — five behind the field — then fades over `OUTRO`.
 
 use std::collections::BTreeMap;
 
 use super::{Activity, Ending, Key, Stage};
 
-/// Seconds a failure, or a quick *ready*, stays in the stack.
-pub const LINGER: f64 = 3.0;
-/// Seconds a landed answer stays, long enough to press *View*.
-pub const LANDED: f64 = 5.0;
+/// Seconds every AI line stays once it ends, whatever it says.
+pub const LANDED: f64 = 10.0;
+/// Seconds a background line stays: long enough to read, then gone.
+///
+/// The work done behind the field has nothing to open, so its line carries no
+/// *View*: it says what became of the work, then clears itself.
+pub const BACKGROUND: f64 = 5.0;
 /// The most landed jobs kept waiting to be seen; the oldest goes first.
 const KEPT: usize = 3;
 /// Seconds a line takes to fade out once it is let go.
@@ -45,10 +45,14 @@ impl Row {
     pub fn life(&self) -> Option<f64> {
         match self.end {
             End::Going => None,
-            End::Failed => Some(LINGER),
-            End::Done if self.activity.keeps => Some(LANDED),
-            End::Done => Some(LINGER),
+            _ if self.background() => Some(BACKGROUND),
+            _ => Some(LANDED),
         }
+    }
+
+    /// Whether it is a status line of the work done behind the field.
+    pub fn background(&self) -> bool {
+        self.activity.key.kind().helper()
     }
 
     /// Whether it goes by itself once it has lingered, or is going now.
@@ -137,6 +141,8 @@ impl Ledger {
         (now, news): (f64, &mut Vec<News>),
     ) {
         let end = match ending {
+            // A background line says what became of the work, and goes.
+            Ending::Quiet if row.background() => End::Done,
             // Gone without a word of its own: it still fades out.
             Ending::Quiet => return self.leave(row, now),
             Ending::Stopped => {
@@ -279,6 +285,18 @@ mod tests {
         }
     }
 
+    /// The work done behind a recall's field: a background line.
+    fn warm(from: usize) -> Activity {
+        Activity {
+            key: Key::Warm {
+                pane: PaneId(1),
+                page: from,
+                at: 0,
+            },
+            ..job(from, Stage::Running(None), false)
+        }
+    }
+
     const YES: &dyn Fn(Key) -> Ending = &|_| Ending::Landed;
     const QUIET: &dyn Fn(Key) -> Ending = &|_| Ending::Quiet;
     const STOPPED: &dyn Fn(Key) -> Ending = &|_| Ending::Stopped;
@@ -298,14 +316,58 @@ mod tests {
     }
 
     #[test]
-    fn a_landed_answer_keeps_its_line_five_seconds() {
+    fn a_landed_answer_keeps_its_line_ten_seconds() {
         let mut ledger = Ledger::default();
         let going = job(4, Stage::Running(Some(0.5)), true);
         assert!(ledger.update(vec![going], (YES, SEEN), 0.0).is_empty());
         assert_eq!(ends(&ledger, 0.0), [End::Going]);
         assert!(ledger.update(Vec::new(), (YES, NO), 1.0).is_empty());
-        assert_eq!(ends(&ledger, 5.5), [End::Done], "long enough for View");
-        assert!(ledger.rows(6.5).is_empty(), "then it goes unseen");
+        assert_eq!(ends(&ledger, 10.5), [End::Done], "long enough for View");
+        assert!(ledger.rows(11.5).is_empty(), "then it goes unseen");
+    }
+
+    /// One rule for every indicator: ten seconds once it ends, whether it
+    /// landed, failed or had nothing to keep.
+    #[test]
+    fn every_line_that_ends_keeps_ten_seconds() {
+        let failed: &dyn Fn(Key) -> Ending = &|_| Ending::Failed;
+        for (keeps, ending) in [(true, YES), (false, YES), (true, failed), (false, failed)] {
+            let mut ledger = Ledger::default();
+            let going = job(4, Stage::Queued, keeps);
+            ledger.update(vec![going], (YES, NO), 0.0);
+            ledger.update(Vec::new(), (ending, NO), 1.0);
+            assert!(
+                !ledger.rows(10.5).is_empty(),
+                "keeps: {keeps} — gone before its ten seconds"
+            );
+            assert!(ledger.rows(11.5).is_empty(), "keeps: {keeps} — still there");
+        }
+    }
+
+    /// A background line is a status, not a job: five seconds, then gone.
+    #[test]
+    fn a_background_line_says_its_status_for_five_seconds() {
+        let mut ledger = Ledger::default();
+        let quiet = (QUIET, NO);
+        ledger.update(vec![warm(4)], quiet, 0.0);
+        assert!(ledger.update(Vec::new(), quiet, 1.0).is_empty());
+        assert_eq!(ends(&ledger, 1.1), [End::Done], "it says what became of it");
+        assert_eq!(
+            ledger.rows(1.1)[0].life(),
+            Some(BACKGROUND),
+            "five seconds of status, and no View"
+        );
+        assert!(
+            !ledger.rows(5.5).is_empty(),
+            "there four and a half seconds on"
+        );
+        assert!(ledger.rows(6.5).is_empty(), "then it clears itself");
+        // Stopped from the corner, it says so and goes without a line.
+        let mut ledger = Ledger::default();
+        ledger.update(vec![warm(4)], (STOPPED, NO), 0.0);
+        assert!(ledger.rows(0.1)[0].background(), "a helper, plainly so");
+        ledger.update(Vec::new(), (STOPPED, NO), 0.1);
+        assert!(ledger.rows(0.6).is_empty(), "and stopped, it simply goes");
     }
 
     #[test]
@@ -365,7 +427,7 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_ready_and_a_failure_linger_then_go() {
+    fn a_quick_ready_and_a_failure_keep_their_ten_then_go() {
         let mut ledger = Ledger::default();
         let jobs = vec![job(4, Stage::Queued, false), job(7, Stage::Queued, false)];
         ledger.update(jobs, (YES, NO), 0.0);
@@ -377,8 +439,8 @@ mod tests {
             ledger.update(failed.clone(), (YES, NO), 2.0).is_empty(),
             "said once"
         );
-        ledger.update(failed, (YES, NO), 4.5);
-        assert!(ledger.rows(4.5).is_empty(), "both went after a moment");
+        ledger.update(failed, (YES, NO), 10.5);
+        assert!(ledger.rows(11.6).is_empty(), "both went after their ten");
     }
 
     #[test]
@@ -423,6 +485,6 @@ mod tests {
         let failed: &dyn Fn(Key) -> Ending = &|_| Ending::Failed;
         assert!(ledger.update(Vec::new(), (failed, NO), 1.0).is_empty());
         assert_eq!(ends(&ledger, 1.0), [End::Failed], "its line still says so");
-        assert!(ledger.rows(4.5).is_empty());
+        assert!(ledger.rows(11.6).is_empty());
     }
 }

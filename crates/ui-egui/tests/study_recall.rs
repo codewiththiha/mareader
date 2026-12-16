@@ -317,7 +317,7 @@ fn the_study_mode_tab_shows_each_group() {
     let sense = h
         .query_all_by_label_contains("Name the word's sense")
         .count();
-    assert!(sense > 0, "the sense pass switch");
+    assert_eq!(sense, 0, "no pass runs before an answer, so no switch");
 }
 
 /// The AI tab keeps the work behind the field under its own switch.
@@ -689,19 +689,17 @@ fn a_card_the_app_writes_shows_no_cross() {
     );
 }
 
-/// The sense pass is off unless the reader asks: the card is asked for the
-/// moment the field opens, from the word and its sentence alone.
+/// The card is asked for the moment the field opens, from the word and its
+/// sentence alone: no pass runs before the reader answers.
 #[test]
-fn with_no_sense_pass_the_card_is_written_at_the_open() {
+fn the_card_is_written_at_the_open() {
     use mareader_ui_egui::focus_ring::painted_recalls;
 
     let (mut h, pane, _shelves) = recalling("silent");
-    assert!(!h.state().settings().study.mode.sense, "off unless asked");
     slow_cards(&mut h);
     open_field(&mut h, "quick");
     let open = recall(&h, pane).expect("the recall opens");
     assert!(open.writing_back(), "the card is asked for at once");
-    assert!(open.sense().is_none(), "and no sense is named");
     assert!(open.judging().is_none(), "no check is out");
     h.run_steps(2);
     assert!(painted_recalls(&h.ctx, pane).is_empty(), "nothing rings");
@@ -1594,7 +1592,7 @@ fn a_card_written_behind_the_field_turns_no_ring() {
     }
 }
 
-/// With the out-of-view filter off, a verdict's line keeps its five seconds
+/// With the out-of-view filter off, a verdict's line keeps its ten seconds
 /// with the word showing, and *View* opens its field again on it.
 #[test]
 fn a_verdict_found_in_view_keeps_its_line_and_view_opens_the_field() {
@@ -1792,35 +1790,4 @@ fn a_helper_line_outlives_the_field_it_was_opened_with() {
     h.get_by_label(STACK_CANCEL).click();
     h.run_steps(6);
     assert!(!writing(&h), "the cross still stops it");
-}
-
-/// The sense named before an answer is a line only when asked for, and
-/// *Cancel* on it stops it; the next answer asks for it again.
-#[test]
-fn a_sense_cancelled_from_the_corner_is_asked_again_at_the_answer() {
-    let (mut h, pane, _shelves) = recalling("silent");
-    h.state_mut().set_option("study_judge", "naming").unwrap();
-    field(&mut h, "study.mode.sense", "true");
-    field(&mut h, "ai.progress_helpers", "true");
-    h.state_mut().set_option("recall", "quick").unwrap();
-    h.run_steps(8);
-    assert!(
-        recall(&h, pane).is_some_and(Recalling::naming_sense),
-        "the sense is being named"
-    );
-    h.get_by_label(STACK).hover();
-    h.run_steps(20);
-    h.get_by_label_contains("Naming the sense · “quick”");
-    h.get_by_label(STACK_CANCEL).click();
-    h.run_steps(6);
-    assert!(
-        !recall(&h, pane).is_some_and(Recalling::naming_sense),
-        "it stops"
-    );
-    answer_again(&mut h, "slow");
-    h.run_steps(4);
-    assert!(
-        recall(&h, pane).is_some_and(Recalling::naming_sense),
-        "the answer asks for the sense again"
-    );
 }

@@ -454,12 +454,9 @@ fn pane_marks(
     study.marks_of(session.study(), session.library_model(), book, name, look)
 }
 
-/// Rings for the recalls `pane` keeps in the background or has just finished.
-///
-/// The open one keeps the focus ring, green while its answer stands right;
-/// only a check, a wait, or a spent place wears a recall ring of its own.
-/// A verdict not yet read waits as a still rainbow, right or wrong; read, the
-/// word takes its own colour — green for right, red for a miss.
+/// Rings for the recalls `pane` keeps or has just finished: the open one keeps
+/// the focus ring, green while right; a check, a wait, or a spent place wears a
+/// still rainbow until read, then green for right and red for a miss.
 fn recall_marks(session: &Session, pane: PaneId) -> Vec<crate::focus_ring::RecallMark> {
     use crate::focus_ring::{RecallMark, RecallRing};
     use mareader_study::mode::Verdict;
