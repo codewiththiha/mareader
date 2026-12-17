@@ -108,10 +108,7 @@ impl MareaderApp {
             Route::Library => {
                 let rect = self.ui.library_rect.unwrap_or_else(|| ctx.content_rect());
                 let state = self.session.library();
-                let here = add::Here {
-                    model: state.model(),
-                    at: state.at(),
-                };
+                let here = add::Here::library(state.model(), state.at());
                 let library = LibraryBar {
                     view: &library_view,
                     auto_columns: ui_library::view::page_columns(rect.width()),

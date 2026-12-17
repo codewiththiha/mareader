@@ -172,7 +172,8 @@ pub fn show(
     header(&mut ui, (at, scope), counts, view, model, &t);
     ui.add_space(12.0);
     // The plus card ends the page, unless it shows found or lost books.
-    let adding = (searched.is_none() && scope != Scope::Missing).then_some(Here { model, at });
+    let here = Here::library(model, at);
+    let adding = (searched.is_none() && scope != Scope::Missing).then_some(here);
     let typing = ui.ctx().egui_wants_keyboard_input();
     let all = KeyboardShortcut::new(Modifiers::COMMAND, Key::A);
     if !typing && ui.input_mut(|i| i.consume_shortcut(&all)) {
@@ -1070,7 +1071,7 @@ fn empty_state(ui: &mut Ui, rect: Rect, model: &Library, t: &Tokens, out: &mut C
                     Add files or a folder, or drop them on the window.";
         ui.label(egui::RichText::new(hint).size(13.0).color(t.muted));
         ui.add_space(14.0);
-        let here = Here { model, at: None };
+        let here = Here::library(model, None);
         add::button(ui, here, t, out);
     });
 }

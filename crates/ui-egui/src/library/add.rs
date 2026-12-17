@@ -23,11 +23,23 @@ pub const CHOOSE_FILES: &str = "Choose files…";
 pub const CHOOSE_FOLDER: &str = "Choose a folder…";
 pub const FOLDER_DETAIL: &str = "Copy it in, or read it where it is";
 
-/// Where the menu adds: the shelf open, if any.
+/// Where the menu adds: the shelf open, if any, in the library it is on.
+///
+/// A pane with no book has neither, and adds into the library at no shelf.
 #[derive(Clone, Copy)]
 pub struct Here<'a> {
-    pub model: &'a Library,
+    pub model: Option<&'a Library>,
     pub at: Option<ShelfId>,
+}
+
+impl<'a> Here<'a> {
+    /// The library page's menu, `at` the shelf open there.
+    pub fn library(model: &'a Library, at: Option<ShelfId>) -> Self {
+        Self {
+            model: Some(model),
+            at,
+        }
+    }
 }
 
 /// The plus card ending the grid: a book-sized slot, a menu behind it.
@@ -111,9 +123,15 @@ fn contents(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     ui.spacing_mut().item_spacing.y = 2.0;
     import_rows(ui, here, t, out);
     // A folder's shelf offers its own files, and what left it.
-    let shelf = here.at.and_then(|id| here.model.shelf(id));
+    let shelf = match (here.at, here.model) {
+        (Some(id), Some(model)) => model.shelf(id),
+        _ => None,
+    };
     let rung = shelf.and_then(|s| s.kind.value.rung());
-    let rung = rung.and_then(|(id, key)| Some((here.model.folder(id)?, key)));
+    let rung = match (rung, here.model) {
+        (Some((id, key)), Some(model)) => model.folder(id).map(|folder| (folder, key)),
+        _ => None,
+    };
     if let Some((folder, key)) = rung {
         let dir = dir_of_rung(&folder.root, key);
         let from = "Choose files from this folder";
@@ -131,8 +149,8 @@ fn contents(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
             ShelfAction::New,
         ))));
     }
-    if let Some((folder, _)) = rung {
-        restore(ui, here.model, folder.id, t, out);
+    if let (Some((folder, _)), Some(model)) = (rung, here.model) {
+        restore(ui, model, folder.id, t, out);
     }
 }
 

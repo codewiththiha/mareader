@@ -215,9 +215,8 @@ shown without an update check.
   a side resets it to the narrowest.
 - **View & tools menu.** The last button in the bar (`view_menu.rs`). It
   holds full screen, the keyboard shortcut list and the version; Open…
-  is left to Ctrl+O (⌘O) and the empty pane. When the
-  bar is narrow, Settings, Search and the splits fold into it, leftmost
-  first, so the title keeps 160 pt.
+  is left to Ctrl+O (⌘O) alone. When the bar is narrow, Settings, Search
+  and the splits fold into it, leftmost first, so the title keeps 160 pt.
 - **Shortcuts.** `keymap.rs` is the only table: the handler, tooltips and
   the list all read it, so they cannot disagree. macOS shows symbols (⌘,),
   other desktops words (Ctrl+,).

@@ -876,7 +876,7 @@ milestone = "M2"
 status = "shipped"
 command = "reader.open"
 evidence = [
-    "crates/ui-egui/tests/reading/reload.rs::an_empty_pane_offers_the_open_dialog",
+    "crates/ui-egui/tests/reading/reload.rs::an_empty_pane_offers_adding_books",
     "crates/ui-egui/tests/reading/reload.rs::open_beside_splits_and_opens_in_the_new_pane",
     "crates/ui-egui/tests/reading/reload.rs::a_dropped_file_opens_in_the_pane_under_the_pointer",
     "apps/mareader/src/single_instance.rs::a_second_launch_hands_its_files_to_the_first",

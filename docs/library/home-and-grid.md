@@ -184,6 +184,8 @@ going back finds it as it was. On macOS the bar's gutter hosts the lights.
 `workspace.recent_sessions` (`0..=8`, default `3`, set in Settings › Panes or
 View options) single-book covers and 2×2 multi-pane plates ahead of the
 arranged shelves and books (`crates/ui-egui/src/library/view/sessions.rs`).
+They sit in a rounded block washed with the look's accent and edged in a
+warmer hairline, so the pins read as one group before any cover is read.
 Opening a single book from a non-Reader route resets multi-pane workspaces to
 one pane while keeping the prior split in `RecentSessions` and `RouteHistory`;
 **Open in split** extends the existing split instead.
