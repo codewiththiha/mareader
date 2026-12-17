@@ -210,9 +210,11 @@ impl MareaderApp {
         });
         let lit = self.ui.find.pane().zip(lit);
         let cefr = &self.settings().study.cefr;
+        // Nothing explains, so the switch is off in effect: a shade is ink.
+        let click = cefr.click_explain && self.session.study().wired();
         let shading = cefr.enabled.then_some(crate::vocab::Look {
             level: cefr.level.band(),
-            click: cefr.click_explain,
+            click,
             hover: self.settings().dictionary.hover,
             delay: f64::from(self.settings().dictionary.hover_delay_ms) / 1000.0,
             ink: self.settings().study.highlights.cefr,

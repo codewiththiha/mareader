@@ -65,6 +65,7 @@ fn main() -> Result<(), String> {
     let mut ai_key = None;
     let mut scripted = false;
     let mut presses: Vec<(bool, String)> = Vec::new();
+    let mut word_clicks: Vec<(usize, String)> = Vec::new();
     let mut typed: Option<String> = None;
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
@@ -319,6 +320,15 @@ fn main() -> Result<(), String> {
             }
             // Pressed by its name, `_` for a space: `click=All_voices`.
             "click" => presses.push((false, v.replace('_', " "))),
+            // A click on a word of the page: `word_click=1:quick`.
+            "word_click" => {
+                let (page, word) = v.split_once(':').ok_or("word_click=page:word")?;
+                let page: usize = page.parse().map_err(|_| "word_click page")?;
+                if page == 0 || word.is_empty() {
+                    return Err("word_click needs a 1-based page and a word".into());
+                }
+                word_clicks.push((page - 1, word.replace('_', " ")));
+            }
             // `recall_wait=writing` shoots while the recall's card is written.
             "recall_wait" => recall_wait = Some(v.to_owned()),
             // Typed into whatever holds the keys: `type=bur`.
@@ -724,6 +734,21 @@ fn main() -> Result<(), String> {
             harness.run_steps(wait_per_click);
         }
     }
+    for (page, word) in &word_clicks {
+        let at = word_spot(harness.state(), *page, word)?;
+        harness.hover_at(at);
+        harness.run_steps(2);
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.run_steps(1);
+        }
+        harness.run_steps(wait_per_click.max(8));
+    }
     if let Some(text) = &typed {
         harness.event(egui::Event::Text(text.clone()));
         harness.run_steps(wait_per_click.max(20));
@@ -825,6 +850,32 @@ fn capture_film(
     }
     println!("{out} film={film}");
     Ok(())
+}
+
+/// The middle of `phrase` on `page`, on screen: where a click there lands.
+fn word_spot(app: &MareaderApp, page: usize, phrase: &str) -> Result<egui::Pos2, String> {
+    let at = read_from_text(app, page, phrase)?
+        .at
+        .ok_or("word_click: no spot on the page")?;
+    let pane = app.active_pane();
+    let docs = app.documents();
+    let layer = docs
+        .reading(pane)
+        .ok_or("word_click needs an open document")?
+        .document
+        .text_layer(page)
+        .map_err(|_| format!("word_click: no text on page {}", page + 1))?;
+    let glyph = layer
+        .text
+        .chars()
+        .get(at.char)
+        .ok_or("word_click: the word runs past the page")?;
+    let sheet = docs
+        .sheets(pane)
+        .iter()
+        .find(|s| s.page == page)
+        .ok_or("word_click: the page is not on screen")?;
+    Ok(sheet.to_screen(glyph.bounds).center())
 }
 
 fn read_from_text(

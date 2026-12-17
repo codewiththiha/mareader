@@ -9,7 +9,7 @@ use mareader_engine::page_ai::extract::Source;
 use mareader_engine::page_ai::state::Handle;
 use mareader_engine::page_ai::view::Models;
 use mareader_library::AiTask;
-use mareader_settings::{AiSettings, ModelPreset};
+use mareader_settings::{AiSettings, ModelPreset, TaskId};
 #[cfg(not(target_arch = "wasm32"))]
 use mareader_settings::{SummaryStyle, language_name};
 use mareader_study::pending::Answerers;
@@ -22,13 +22,19 @@ use mareader_engine::toast::Toast;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use mareader_assist::{Board, Job};
+#[cfg(not(target_arch = "wasm32"))]
+use mareader_assist::{KeyState, Load};
+
+/// What the answerers were made for: the settings, the dictionary's language,
+/// Apple's, and whether a model can answer at all.
+type MadeFor = (AiSettings, Option<String>, Option<Vec<String>>, bool);
 
 /// The service once attached, and the settings its answerer follows.
 #[derive(Default)]
 pub struct Ai {
     #[cfg(not(target_arch = "wasm32"))]
     assist: Option<mareader_assist::Assist>,
-    made_for: Option<(AiSettings, Option<String>, Option<Vec<String>>)>,
+    made_for: Option<MadeFor>,
     /// The library run under way; dropping it stops the run.
     #[cfg(not(target_arch = "wasm32"))]
     organizing: Option<mareader_assist::Organizing>,
@@ -61,7 +67,21 @@ impl Ai {
                 mareader_assist::AppleState::Ready(languages) => Some(languages.clone()),
                 _ => None,
             });
-            let key = (ai.clone(), dictionary.map(str::to_owned), apple.clone());
+            // Keys are listed at once, not on the tab's first visit.
+            let wanted = ai.model(TaskId::Explain).map(|m| m.provider);
+            if let Some(p) = wanted
+                && p.takes_keys()
+                && *assist.board().keys(p) == Load::Idle
+            {
+                assist.send(Job::Keys(p));
+            }
+            let answers = keyed(ai, TaskId::Explain, Some(assist.board()));
+            let key = (
+                ai.clone(),
+                dictionary.map(str::to_owned),
+                apple.clone(),
+                answers,
+            );
             if self.made_for.as_ref() != Some(&key) {
                 self.made_for = Some(key);
                 let resolved = resolved_settings(ai, dictionary, apple);
@@ -201,6 +221,18 @@ impl Ai {
         self.assist.as_ref().map(|a| a.rewrite(job))
     }
 
+    /// Whether `task`'s model can ask now: one is chosen, and its key is here.
+    pub fn can_ask(&self, ai: &AiSettings, task: TaskId) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            keyed(ai, task, self.board())
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            ai.model(task).is_some()
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub fn send(&mut self, job: Job) {
         if let Some(assist) = &mut self.assist {
@@ -270,6 +302,35 @@ fn request(ask: &Ask, batch: u16) -> mareader_assist::Request {
         shelves,
         batch: usize::from(batch),
         whole: ask.whole,
+    }
+}
+
+/// Whether a model is chosen for `task` and can ask with what it has.
+///
+/// A keyless server needs no key; a provider that asks for one does, and only
+/// a sign it can answer counts — a list not in yet leaves the click ink.
+#[cfg(not(target_arch = "wasm32"))]
+fn keyed(ai: &AiSettings, task: TaskId, board: Option<&Board>) -> bool {
+    let Some(provider) = ai.model(task).map(|m| m.provider) else {
+        return false;
+    };
+    // Apple asks no key, but answers only where its helper and model are ready.
+    if provider == mareader_settings::Provider::Apple {
+        return board
+            .and_then(|b| b.apple.ready())
+            .is_some_and(|s| matches!(s, mareader_assist::AppleState::Ready(_)));
+    }
+    if !provider.takes_keys() {
+        return true;
+    }
+    match board.map(|b| b.keys(provider)) {
+        Some(Load::Ready(rows)) => {
+            !provider.needs_key()
+                || rows
+                    .iter()
+                    .any(|r| !matches!(r.state, KeyState::Banned { .. }))
+        }
+        _ => false,
     }
 }
 
@@ -383,5 +444,111 @@ fn failed(f: &mareader_study::Failure) -> Toast {
     match f.why {
         Why::InUse | Why::NotHere | Why::NoKey | Why::Locked => Toast::warning(said),
         _ => Toast::error(said),
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod keyed_tests {
+    use super::*;
+    use mareader_assist::KeyRow;
+    use mareader_settings::Provider;
+    use mareader_study::Why;
+    use std::collections::HashMap;
+
+    fn ai(provider: Provider) -> AiSettings {
+        let mut ai = AiSettings::default();
+        ai.presets.clear();
+        let id = ai.add_preset(provider, "");
+        ai.tasks.choose(TaskId::Explain, Some(id));
+        ai
+    }
+
+    fn key(state: KeyState) -> KeyRow {
+        KeyRow {
+            id: "k".into(),
+            shown: "sk-…0000".into(),
+            state,
+        }
+    }
+
+    fn board(provider: Provider, keys: Load<Vec<KeyRow>>) -> Board {
+        Board {
+            keys: HashMap::from([(provider, keys)]),
+            ..Board::default()
+        }
+    }
+
+    #[test]
+    fn no_model_chosen_answers_nothing() {
+        let mut ai = AiSettings::default();
+        ai.presets.clear();
+        assert!(!keyed(&ai, TaskId::Explain, None), "no preset, no asker");
+    }
+
+    #[test]
+    fn a_model_with_no_key_answers_nothing() {
+        let ai = ai(Provider::OpenAi);
+        let empty = board(Provider::OpenAi, Load::Ready(Vec::new()));
+        assert!(!keyed(&ai, TaskId::Explain, Some(&empty)), "no key yet");
+        let banned = board(
+            Provider::OpenAi,
+            Load::Ready(vec![key(KeyState::Banned {
+                reason: "turned away".into(),
+            })]),
+        );
+        assert!(!keyed(&ai, TaskId::Explain, Some(&banned)), "set aside");
+        let ready = board(Provider::OpenAi, Load::Ready(vec![key(KeyState::Ready)]));
+        assert!(keyed(&ai, TaskId::Explain, Some(&ready)), "a key answers");
+    }
+
+    #[test]
+    fn nothing_says_it_can_answer_yet() {
+        let ai = ai(Provider::OpenAi);
+        assert!(!keyed(&ai, TaskId::Explain, None), "no service, no keys");
+        let idle = board(Provider::OpenAi, Load::Idle);
+        assert!(!keyed(&ai, TaskId::Explain, Some(&idle)), "not listed yet");
+        let failed = board(Provider::OpenAi, Load::Failed(Why::Locked.into()));
+        assert!(!keyed(&ai, TaskId::Explain, Some(&failed)), "no list, no");
+    }
+
+    #[test]
+    fn apple_answers_only_where_it_is_ready() {
+        let ai = ai(Provider::Apple);
+        let ready = Board {
+            apple: Load::Ready(mareader_assist::AppleState::Ready(vec!["en".into()])),
+            ..Board::default()
+        };
+        assert!(
+            keyed(&ai, TaskId::Explain, Some(&ready)),
+            "its model answers"
+        );
+        let missing = Board {
+            apple: Load::Ready(mareader_assist::AppleState::Missing("no helper".into())),
+            ..Board::default()
+        };
+        assert!(
+            !keyed(&ai, TaskId::Explain, Some(&missing)),
+            "nothing there"
+        );
+        let not_ready = Board {
+            apple: Load::Ready(mareader_assist::AppleState::NotReady("downloading".into())),
+            ..Board::default()
+        };
+        assert!(
+            !keyed(&ai, TaskId::Explain, Some(&not_ready)),
+            "still coming"
+        );
+        let idle = Board::default();
+        assert!(!keyed(&ai, TaskId::Explain, Some(&idle)), "not probed yet");
+    }
+
+    #[test]
+    fn a_server_of_your_own_needs_no_key() {
+        let ai = ai(Provider::Ollama);
+        let empty = board(Provider::Ollama, Load::Ready(Vec::new()));
+        assert!(
+            keyed(&ai, TaskId::Explain, Some(&empty)),
+            "local asks alone"
+        );
     }
 }

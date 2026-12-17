@@ -1,6 +1,7 @@
 //! Service polling and the effective dictionary language.
 
 use egui::Context;
+use mareader_settings::TaskId;
 
 use super::MareaderApp;
 
@@ -22,7 +23,11 @@ impl MareaderApp {
             .as_deref()
             .filter(|tag| available.iter().any(|lang| lang == tag))
             .map(str::to_owned);
-        if let Some(answerers) = self.ui.ai.follow(&ai_look, default.as_deref()) {
+        if let Some(mut answerers) = self.ui.ai.follow(&ai_look, default.as_deref()) {
+            // No model, or none with a key: the tools hear of no one.
+            if !self.ui.ai.can_ask(&ai_look, TaskId::Explain) {
+                answerers.explainer = std::sync::Arc::new(mareader_study::Unavailable);
+            }
             self.session.study_set_ai(answerers);
         }
         #[cfg(target_os = "macos")]

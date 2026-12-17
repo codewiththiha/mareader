@@ -262,8 +262,10 @@ slice 5.
   a hover or click on a word under a mark goes to the mark.
 - **Click to explain** (on by default): a click on a shaded word asks the
   AI as Explain does and marks the word, the AI mark drawn over the
-  shade. The card shows the word's class from the AI's answer (the
-  tagger's until it comes), then that sense's CEFR level beside it.
+  shade. With no model, or none that has a key, the switch reads off: a
+  click on a shade is a click on paper, and the shade keeps its pen. The
+  card shows the word's class from the AI's answer (the tagger's until it
+  comes), then that sense's CEFR level beside it.
 - **One word class everywhere.** Every card names a word's class by one
   rule: the AI's answer, else the tagger's reading in the sentence, else
   the word's dictionary rows. Explain and AI decks both ask the AI for

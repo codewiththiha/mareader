@@ -41,6 +41,28 @@ fn a_click_on_a_shaded_word_explains_it_and_marks_it() {
 }
 
 #[test]
+fn a_click_on_a_shaded_word_does_nothing_with_no_ai() {
+    let (words, _) = shelves();
+    let mut h = reader(words.path(), None);
+    h.state_mut().set_option("explain", "none").unwrap();
+    h.run();
+    assert!(
+        h.state().settings().study.cefr.click_explain,
+        "the switch is stored on"
+    );
+    let wired = h.state().session().study().wired();
+    assert!(!wired, "and nothing answers");
+    click(&mut h, "quick");
+    let pane = h.state().active_pane();
+    assert_eq!(h.state().study().card_word(), None, "no card opens");
+    assert_eq!(h.state().marks(pane).len(), 0, "and no mark is made");
+    assert!(
+        h.query_by_label_contains("Couldn’t explain").is_none(),
+        "and nothing is said about explaining it"
+    );
+}
+
+#[test]
 fn a_memorized_word_is_not_shaded_until_it_is_un_memorized() {
     use mareader_engine::space::Action as Space;
     use mareader_library::{NewWord, WordId, WordStatus};
