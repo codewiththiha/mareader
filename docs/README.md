@@ -66,4 +66,4 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 | [`memory.md`](memory.md) | Active RSS/cache budgets, teardown rules, and measured milestone baselines (`examples/memory.rs`) |
 | [`verification.md`](verification.md) | `local`/`cache`/`ci` modes, quick/full profiles, cache budget & CI timing, linked to [`verification/remote-and-tts-parity.md`](verification/remote-and-tts-parity.md) and [`verification/sandbox-cache.md`](verification/sandbox-cache.md) |
 | [`packaging.md`](packaging.md) | `cargo-packager` installers, OS file associations, single-instance handoff, and macOS `FMBridge` |
-| [`release-notes.md`](release-notes.md) | `docs/releases/v<version>.md` `## Summary` markers and in-app updater behavior (`releases/v0.0.1..v0.0.7.md`) |
+| [`release-notes.md`](release-notes.md) | `docs/releases/v<version>.md` `## Summary` markers and in-app updater behavior (`releases/v0.0.1..v0.0.8.md`) |
