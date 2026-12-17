@@ -9,6 +9,7 @@ impl MareaderApp {
     /// Space fills the window; no pane is drawn behind it.
     pub(super) fn space_page(&mut self, ui: &mut egui::Ui, ctx: &Context, out: &mut Commands) {
         self.ui.pane_rects.clear();
+        self.ui.panes_area = None;
         self.ui.library_rect = None;
         let bar = Route::Space.bar();
         let pinned = self.settings().chrome.pinned(bar);

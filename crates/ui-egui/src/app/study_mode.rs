@@ -48,6 +48,7 @@ impl MareaderApp {
                 current: reading.current,
                 dict: self.session.study_have(id).dict,
                 bar: !self.ui.chromeless && self.ui.page_bars.get(&id).is_some_and(|b| b.shown()),
+                wide: self.ui.panes_area == Some(rect),
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);

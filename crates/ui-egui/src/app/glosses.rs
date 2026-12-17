@@ -192,7 +192,12 @@ impl MareaderApp {
                     .study
                     .open_mark(ctx, &mut self.session, pane, mark, at);
                 self.ask_role();
-                self.probe_dict_for_study();
+                // With no model behind it, a card opens on the dictionary.
+                let dictionary = !self.session.study().wired() && self.session.dict().attached();
+                match dictionary {
+                    true => self.word_card_mode(crate::word_card::Mode::Dictionary),
+                    false => self.probe_dict_for_study(),
+                }
             }
             Gloss::Shaded { page, chars, at } => self.shaded(pane, page, chars, at),
             Gloss::Rest {

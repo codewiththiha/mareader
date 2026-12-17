@@ -69,6 +69,13 @@ impl Service {
             .collect()
     }
 
+    /// Whether a downloaded pack is there to write cards on. The AI
+    /// dictionary's own rows extend a pack's coverage and are no floor of
+    /// their own: a card matched against only those reads as no match.
+    pub fn has_pack(&self) -> bool {
+        !self.pack_languages().is_empty()
+    }
+
     /// Every language English words can be looked up in: the packs',
     /// then those only the AI dictionary keeps.
     pub fn languages(&self) -> Vec<String> {

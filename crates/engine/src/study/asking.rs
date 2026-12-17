@@ -262,6 +262,33 @@ mod tests {
         assert_eq!(gloss.usages, said.info.usages, "and the usages");
     }
 
+    #[test]
+    fn with_no_model_nothing_is_asked_and_the_card_says_why() {
+        use super::super::state::{Key, State};
+        use mareader_library::{DeviceId, Library};
+
+        let (wake, _) = asked();
+        let mut main = Library::new(DeviceId(1));
+        let mut state = State::default();
+        state.set_inline(true);
+        let key = Key::Loose(1);
+        let card = ("ruby", "the ruby code above");
+        state.prepare_card(&mut main, Arc::clone(&wake), key, card.0, card.1);
+        assert_eq!(state.askers().count(), 0, "no model, so no ask");
+        let why = state.failure(key).map(|f| f.why);
+        assert_eq!(why, Some(Why::NotHere), "the card says what is missing");
+    }
+
+    #[test]
+    fn a_state_says_whether_anything_answers() {
+        use super::super::state::State;
+
+        let mut state = State::default();
+        assert!(!state.wired(), "nothing is set up");
+        state.set_explainer(Arc::new(mareader_study::Canned));
+        assert!(state.wired(), "a scripted answerer is one");
+    }
+
     struct GateExplainer {
         by: &'static str,
         meaning: &'static str,

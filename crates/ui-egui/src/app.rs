@@ -244,6 +244,7 @@ impl MareaderApp {
                 shelf_tree: PanelState::default(),
                 page_bars: std::collections::BTreeMap::new(),
                 pane_rects: Vec::new(),
+                panes_area: None,
                 lifting: None,
                 library_rect: None,
                 reopen: (u64::MAX, Vec::new()),

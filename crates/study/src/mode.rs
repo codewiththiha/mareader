@@ -187,6 +187,24 @@ mod tests {
     };
 
     #[test]
+    fn a_pack_grounds_the_dictionary_and_the_ai_stands_alone() {
+        let ai_only = Have {
+            ai: true,
+            dict: false,
+            ..ALL
+        };
+        assert_eq!(check(Mode::Proactive, ai_only), Ok(()), "the AI writes");
+        assert_eq!(via(Source::Auto, ai_only), Some(Via::Ai), "so it reads");
+        let bare = Have {
+            ai: false,
+            dict: false,
+            ..ALL
+        };
+        assert_eq!(check(Mode::Proactive, bare), Err(Missing::Cards));
+        assert_eq!(via(Source::Dictionary, bare), None, "nothing to look up in");
+    }
+
+    #[test]
     fn each_mode_says_what_it_lacks_levels_first() {
         assert_eq!(check(Mode::Proactive, ALL), Ok(()));
         let bare = Have {

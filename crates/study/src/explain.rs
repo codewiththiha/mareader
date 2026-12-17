@@ -31,6 +31,11 @@ pub trait Explainer: Send + Sync {
         String::new()
     }
 
+    /// Whether a model is set up to answer at all: with none, no ask starts.
+    fn wired(&self) -> bool {
+        true
+    }
+
     /// The answer and who gave it, which may differ from `by` beforehand;
     /// the tagger's class goes with the word as a guess, where one heeds it.
     fn explain_by(
@@ -203,6 +208,10 @@ impl Explainer for Unavailable {
     ) -> Result<WordInfo, Failure> {
         Err(Why::NotHere.into())
     }
+
+    fn wired(&self) -> bool {
+        false
+    }
 }
 
 /// Answers from a script, for tests and shots; "fail" fails retryably.
@@ -299,6 +308,8 @@ mod tests {
     fn the_stand_ins_answer_as_promised() {
         let none = Unavailable.explain("fox", "the fox", &|_| {});
         assert_eq!(none, Err(Why::NotHere.into()));
+        assert!(!Unavailable.wired(), "no model, so no ask to start");
+        assert!(Canned.wired(), "a scripted answerer does answer");
         assert!(!Why::NotHere.retry());
         let seen = Mutex::new(Vec::new());
         let quick = Canned.explain("Quick", "The quick fox", &|p| {

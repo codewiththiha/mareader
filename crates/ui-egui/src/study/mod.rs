@@ -13,7 +13,7 @@ pub mod marks;
 mod note;
 mod picking;
 pub use picking::STYLE_ID as PICK_STYLE;
-mod restyle;
+pub(crate) mod restyle;
 
 use std::cell::RefCell;
 use std::sync::Arc;

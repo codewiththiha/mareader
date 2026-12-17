@@ -71,6 +71,9 @@ pub struct UiState {
     pub(super) page_bars: std::collections::BTreeMap<PaneId, PageBar>,
     /// Last frame's pane rects, to aim a file drop.
     pub(super) pane_rects: Vec<(PaneId, egui::Rect)>,
+    /// The reading area those rects sit in: their gutter included, the
+    /// sidebar's not.
+    pub(super) panes_area: Option<egui::Rect>,
     /// A pane held up to be moved, till the press ends.
     pub(super) lifting: Option<crate::lift::Lift>,
     /// The library page's rect while it is up, for the glass behind bars.

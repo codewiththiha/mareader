@@ -68,6 +68,15 @@ pub fn kept_for(pen: Pen, c: Rgb, look: &HighlightSettings) -> Option<&'static s
     }
 }
 
+/// The tip for a swatch `pen` can't take: the look that keeps it, or the
+/// pen whose own colour it already is.
+pub fn kept_tip(pen: Pen, c: Rgb, look: &HighlightSettings) -> String {
+    match kept_for(pen, c, look) {
+        Some(why) => why.to_owned(),
+        None => format!("Kept for {}", pen.label()),
+    }
+}
+
 /// What a section shows as current: one mark's look, or a group's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Current {
@@ -402,6 +411,10 @@ mod tests {
         assert_eq!(mixed.kept(VIOLET, &look), None, "the underline may");
         let both = Current::of(&[full, full], &look).unwrap();
         assert_eq!(both.kept(VIOLET, &look), Some("Kept for AI marks"));
+        let tip = kept_tip(Pen::Full, VIOLET, &look);
+        assert_eq!(tip, "Kept for AI marks", "the look that keeps it");
+        let notes = (look.note.pen, look.note.color);
+        assert_eq!(kept_tip(notes.0, notes.1, &look), "Kept for notes");
         assert!(on_offer(&mixed, &look).contains(&look.underline));
     }
 

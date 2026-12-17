@@ -324,6 +324,7 @@ impl MareaderApp {
         self.ui.library_rect = None;
         if route == Route::Dictionary {
             self.ui.pane_rects.clear();
+            self.ui.panes_area = None;
             self.ui
                 .dict
                 .page(ui, session, &dictionary_look, page_top, commands);
@@ -394,6 +395,7 @@ impl MareaderApp {
             })
         });
         self.ui.pane_rects = rects.inner;
+        self.ui.panes_area = Some(rects.response.rect);
         self.ui.library_rect = library_rect;
     }
 

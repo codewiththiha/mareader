@@ -35,10 +35,12 @@ pub use run::{Ahead, DeckState, Open, Prior, Run, Setup};
 pub use stand::{Stand, Stands};
 
 /// Who could write study's cards: a model chosen for study (the desktop
-/// app's AI), then a dictionary, a pack's or the AI dictionary's.
+/// app's AI), and a downloaded pack. The AI dictionary's rows extend a
+/// pack's coverage and are no floor of their own, so they never write a
+/// deck alone: a card matched against only those comes back with nothing.
 pub fn writers(settings: &Settings, dict: &crate::dict::Service) -> (bool, bool) {
     let ai = cfg!(not(target_arch = "wasm32")) && settings.ai.model(TaskId::StudyCards).is_some();
-    (ai, !dict.languages().is_empty())
+    (ai, dict.has_pack())
 }
 
 /// What the study menu and the deck ask of the app.

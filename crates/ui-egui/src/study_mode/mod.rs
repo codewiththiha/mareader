@@ -32,6 +32,7 @@ use crate::selection::Sheet;
 use crate::thumbnails::StudyMarks;
 use crate::ui_command::Commands;
 use crate::vocab::{Settled, Skips};
+use crate::z_order::Tier;
 
 /// The page's shading while `pane` studies: kept only with hints on.
 ///
@@ -180,8 +181,21 @@ pub struct Pane<'a> {
     pub dict: bool,
     /// The pane's page bar is up; corner marks rise over it.
     pub bar: bool,
+    /// The pane is the whole reading area: its ground may take the bars too.
+    pub wide: bool,
     /// How the deck's words sound, and which one is saying.
     pub heard: Heard<'a>,
+}
+
+/// The tier a study ground stands at: one over a whole reading area takes the
+/// bars with it, while one over a single pane of a split stops under them so
+/// that pane's bar keeps its words. The deck's frost and the chooser's paper
+/// both stand here.
+pub(super) fn ground_tier(wide: bool) -> Tier {
+    match wide {
+        true => Tier::PageCard,
+        false => Tier::PaneMark,
+    }
 }
 
 /// The window's half of study mode: each deck's cursor and the keys' pane.
@@ -226,17 +240,18 @@ impl StudyModeUi {
 
     /// The chooser, while it is open: drawn each frame until answered.
     ///
-    /// `panes` is where each pane reads: the question's ground stops at the
-    /// edge of its own, as a deck's does.
+    /// `panes` is where each pane reads, `area` the ground they sit in: the
+    /// question keeps to its own pane, as a deck does, unless it cannot fit.
     pub fn choosing(
         &mut self,
         ctx: &Context,
         session: &Session,
         panes: &[(PaneId, Rect)],
+        area: Option<Rect>,
         out: &mut Commands,
     ) {
         if let Some(choice) = self.choosing {
-            self.choosing = choosing::show(ctx, choice, session, panes, out);
+            self.choosing = choosing::show(ctx, choice, session, panes, area, out);
         }
     }
 
@@ -288,7 +303,7 @@ impl StudyModeUi {
         let floor = pane.run.floor(pane.lock);
         let frost = gate::frost(pane.sheets, pane.rect, floor, pane.mode);
         if let Some(rect) = frost.filter(|_| !shown) {
-            gate::before(ctx, pane.id, rect);
+            gate::before(ctx, pane.id, rect, pane.wide);
         }
         if self.showing.contains(&pane.id) != shown {
             match shown {
@@ -324,7 +339,7 @@ impl StudyModeUi {
         if away || veil.is_none_or(|v| !v.reached) {
             if let Some(veil) = veil {
                 let range = batch.label();
-                gate::cover(ctx, pane.id, veil.rect, |ui| {
+                gate::cover(ctx, pane.id, veil.rect, pane.wide, |ui| {
                     gate::prompt(ui, pane.id, (&range, away), out);
                 });
             }
@@ -354,7 +369,7 @@ impl StudyModeUi {
             flip_card::scroll(ctx, card, y);
         }
         let mut ask = None;
-        gate::cover(ctx, pane.id, pane.rect, |ui| {
+        gate::cover(ctx, pane.id, pane.rect, pane.wide, |ui| {
             deck::show(ui, pane, cursor, &mut ask, out);
         });
         if let Some(ask) = ask {
@@ -392,7 +407,8 @@ impl StudyModeUi {
 
 #[cfg(test)]
 mod tests {
-    use super::Cursor;
+    use super::{Cursor, ground_tier};
+    use crate::z_order::Tier;
 
     #[test]
     fn a_cursor_stays_on_the_deck_and_shows_each_new_card_face_up() {
@@ -425,5 +441,11 @@ mod tests {
         if first != Some(2) {
             assert_eq!(cursor.card(), first.map(|c| if c > 2 { c - 1 } else { c }));
         }
+    }
+
+    #[test]
+    fn a_ground_takes_the_bars_only_over_every_pane() {
+        assert_eq!(ground_tier(true), Tier::PageCard, "over all of them");
+        assert_eq!(ground_tier(false), Tier::PaneMark, "over one of them");
     }
 }

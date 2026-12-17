@@ -9,6 +9,7 @@ use super::{
 };
 use crate::shared;
 use crate::study::marks::pen_area;
+use crate::study::restyle;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
@@ -195,15 +196,13 @@ pub(super) fn reserved_rows(
     let others = kind.others(h);
     let hint = "A pen's own colour and other reserved looks can't be used";
     row(ui, "Colour", hint, |ui| {
-        let kept = "Kept for a pen or another tool's mark";
+        let pen = current.pen;
+        let kept = |color: Rgb| restyle::kept_tip(pen, color, h);
         let free = |color| {
-            let wanted = Reserved {
-                pen: current.pen,
-                color,
-            };
+            let wanted = Reserved { pen, color };
             color != taken && !others.contains(&wanted)
         };
-        palette(ui, (kind.swatch_name(), kept), &mut current.color, free);
+        palette(ui, kind.swatch_name(), kept, &mut current.color, free);
     });
     kind.set(h, current);
 }
@@ -224,12 +223,8 @@ fn pen_row(ui: &mut Ui, h: &mut HighlightSettings, pen: Pen) {
     let mut color = h.color(pen);
     row(ui, pen.label(), hint, |ui| {
         let free = |c: Rgb| !reserved.contains(&Reserved { pen, color: c });
-        palette(
-            ui,
-            (pen.label(), "Kept for AI, shading or notes"),
-            &mut color,
-            free,
-        );
+        let kept = |c: Rgb| restyle::kept_tip(pen, c, h);
+        palette(ui, pen.label(), kept, &mut color, free);
         preview(ui, pen, color, opacity);
     });
     *h.color_mut(pen) = color;
@@ -257,7 +252,13 @@ pub(super) fn preview(ui: &mut Ui, pen: Pen, color: Rgb, opacity: f32) {
 }
 
 /// The palette as dots, laid right to left; kept ones can't be picked.
-fn palette(ui: &mut Ui, (name, kept): (&str, &str), value: &mut Rgb, free: impl Fn(Rgb) -> bool) {
+fn palette(
+    ui: &mut Ui,
+    name: &str,
+    kept: impl Fn(Rgb) -> String,
+    value: &mut Rgb,
+    free: impl Fn(Rgb) -> bool,
+) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut custom = *value;
     if shared::custom_color_button(ui, &mut custom) && custom != *value && free(custom) {
@@ -266,7 +267,7 @@ fn palette(ui: &mut Ui, (name, kept): (&str, &str), value: &mut Rgb, free: impl 
     for c in HighlightSettings::PALETTE.into_iter().rev() {
         let open = free(c);
         let label = format!("{name} {}", c.to_hex());
-        let tip = if open { c.to_hex() } else { kept.to_owned() };
+        let tip = if open { c.to_hex() } else { kept(c) };
         if shared::swatch_dot(ui, theme::color(c), *value == c, open, &label, &tip) {
             *value = c;
         }

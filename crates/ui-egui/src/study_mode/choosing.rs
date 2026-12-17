@@ -12,9 +12,10 @@ use mareader_engine::command::Command;
 use mareader_engine::session::Session;
 use mareader_engine::settings::Tab;
 use mareader_engine::study_mode::{Action, writers};
-use mareader_study::mode::{Mode, Source, check};
+use mareader_study::mode::{Have, Missing, Mode, Source, check};
 use mareader_workspace::PaneId;
 
+use super::ground_tier;
 use crate::shared::choreo::{self, DriftSpec, IntroSpec};
 use crate::shared::engine;
 use crate::shared::wash;
@@ -35,6 +36,8 @@ pub const SET_UP_AI: &str = "Set up AI…";
 const CHOICE: (f32, f32) = (216.0, 96.0);
 /// Between the two choices.
 const GAP: f32 = 18.0;
+/// The paper the pair keeps off its pane's edge before it asks wider.
+const FIT: f32 = 12.0;
 
 /// How far the chooser has come.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +98,7 @@ pub fn show(
     choosing: Choosing,
     session: &Session,
     panes: &[(PaneId, Rect)],
+    area: Option<Rect>,
     out: &mut Commands,
 ) -> Option<Choosing> {
     let t = Tokens::get(ctx);
@@ -108,9 +112,21 @@ pub fn show(
     let (ground, moving) = engine::frame(ctx, card(choosing, 0));
     engine::wake_moving(ctx, card(choosing, 0), moving);
     let fading = ground.opacity.clamp(0.0, 1.0);
-    // The wash stops at the pane; a click off the choices is caught anywhere.
+    // The ground keeps to the panes; a click off them is caught anywhere.
     let whole = ctx.content_rect();
     let room = room_of(pane, panes, whole);
+    let wide = area.unwrap_or(whole);
+    let space = match fits(room) {
+        true => band(pane, room, panes, wide),
+        false => wide,
+    };
+    let ground = Id::new(("study-choose-ground", pane));
+    let tier = ground_tier(space == wide);
+    z_order::keep_under(ctx, tier, ground);
+    z_order::area(ctx, tier, ground)
+        .fixed_pos(whole.min)
+        .constrain(false)
+        .show(ctx, |ui| veil(ui, space, fading));
     let mut act = None;
     let id = Id::new("study-choose").with(pane);
     z_order::area(ctx, Tier::Modal, id)
@@ -120,10 +136,9 @@ pub fn show(
             ui.set_min_size(whole.size());
             let (catch, _) = ui.allocate_exact_size(whole.size(), Sense::hover());
             let leave = ui.interact(catch, ui.id().with("leave"), Sense::click());
-            veil(ui, room, fading);
             let (asked, over) = match choosing {
-                Choosing::Mode(_) => modes(ui, choosing, session, room, &t),
-                Choosing::Source(_) => sources(ui, choosing, session, room, &t),
+                Choosing::Mode(_) => modes(ui, choosing, session, space, &t),
+                Choosing::Source(_) => sources(ui, choosing, session, space, &t),
             };
             act = asked;
             // A click anywhere else lets the chooser go.
@@ -199,9 +214,8 @@ fn forget(ctx: &Context, left: Choosing, kept: Option<Choosing>) -> Option<Choos
 /// Lays the paper ground under the choices, arriving with their entrance.
 /// The ground is the theme's own paper, as the deck's cards are read on, so
 /// the two choices stand out by being lit rather than by the page going dark.
-/// It covers `room` — the pane's — so nothing else of the window is washed.
-fn veil(ui: &Ui, room: Rect, fade: f32) {
-    wash::paint(ui, room, wash::DEEP * fade);
+fn veil(ui: &Ui, space: Rect, fade: f32) {
+    wash::paint(ui, space, wash::DEEP * fade);
 }
 
 /// The room `pane` reads in, else the whole window when it is not drawn.
@@ -212,30 +226,107 @@ fn room_of(pane: PaneId, panes: &[(PaneId, Rect)], whole: Rect) -> Rect {
         .map_or(whole, |(_, room)| *room)
 }
 
+/// The part of the reading ground a pane calls its own: out to the window's
+/// edge where nothing stands between, else halfway to the pane beside it.
+/// A pane's rect is drawn a gutter inside its cell, so a ground that stopped
+/// at the rect fell short of the bar above it.
+fn band(pane: PaneId, room: Rect, panes: &[(PaneId, Rect)], area: Rect) -> Rect {
+    if panes.len() <= 1 {
+        return area;
+    }
+    let (mut top, mut bottom) = (area.top(), area.bottom());
+    let (mut left, mut right) = (area.left(), area.right());
+    for &(id, other) in panes {
+        if id == pane {
+            continue;
+        }
+        let shares_y = other.bottom() > room.top() && other.top() < room.bottom();
+        let shares_x = other.right() > room.left() && other.left() < room.right();
+        if shares_y && other.right() <= room.left() {
+            left = left.max((room.left() + other.right()) / 2.0);
+        }
+        if shares_y && other.left() >= room.right() {
+            right = right.min((room.right() + other.left()) / 2.0);
+        }
+        if shares_x && other.bottom() <= room.top() {
+            top = top.max((room.top() + other.bottom()) / 2.0);
+        }
+        if shares_x && other.top() >= room.bottom() {
+            bottom = bottom.min((room.bottom() + other.top()) / 2.0);
+        }
+    }
+    Rect::from_min_max(pos2(left, top), pos2(right, bottom))
+}
+
+/// Whether the pair, with `FIT` of paper round it, sits inside `room`.
+fn fits(room: Rect) -> bool {
+    let wide = across() + FIT * 2.0;
+    room.width() >= wide && room.height() >= CHOICE.1 + FIT * 2.0
+}
+
+/// The pair's width: both boxes and the gap between them.
+fn across() -> f32 {
+    CHOICE.0 * 2.0 + GAP
+}
+
 /// The mode's two buttons, both floating, each only its own name.
 fn modes(
     ui: &mut Ui,
     choosing: Choosing,
     session: &Session,
-    room: Rect,
+    space: Rect,
     t: &Tokens,
 ) -> (Option<Act>, bool) {
     let have = session.study_have(choosing.pane());
     let source = session.settings().study.mode.source;
-    let boxes = pair(room);
+    let boxes = pair(space);
     let (mut act, mut over) = (None, false);
     for (slot, mode) in [Mode::Proactive, Mode::Reactive].into_iter().enumerate() {
-        let ready = check(mode, have).is_ok();
-        let resp = floating(ui, choosing, (slot, boxes[slot]), name(mode), ready, t);
+        let (label, live, asked) = choice(mode, source, have);
+        let resp = floating(ui, choosing, (slot, boxes[slot]), label, live, t);
         over |= resp.hovered();
-        if resp.clicked() && ready {
-            act = Some(match after_mode(mode, source) {
-                Step::Ask => Act::Ask,
-                Step::Start => Act::Start(mode, None),
-            });
+        if resp.clicked() && live {
+            act = asked;
         }
     }
     (act, over)
+}
+
+/// What a mode's button says, whether it answers a press, and what that press
+/// does. The mode's name comes first: a reader must see the modes there are
+/// before what one of them lacks. Only a mode with one writer to its name,
+/// that writer missing, takes the fix's words and its tab in its place.
+fn choice(mode: Mode, source: Source, have: Have) -> (&'static str, bool, Option<Act>) {
+    match check(mode, have) {
+        Ok(()) => (name(mode), true, Some(start(mode, source))),
+        // Nothing writes at all: with no writer named, the ask names both.
+        Err(Missing::Cards) => match writer_need(source, have) {
+            Some((fix, tab)) => (fix, true, Some(Act::Link(tab))),
+            None => (name(mode), true, Some(Act::Ask)),
+        },
+        // Reactive is the AI's alone: a dictionary cannot judge.
+        Err(Missing::Judge) => (SET_UP_AI, true, Some(Act::Link(Tab::Ai))),
+        Err(Missing::Levels | Missing::English) => (name(mode), false, None),
+    }
+}
+
+/// The writer a mode is pinned to, and the fix's words and tab, while it is
+/// not there. None while the reader has not picked who writes: the ask has
+/// both to offer, and one of them may be there already.
+fn writer_need(source: Source, have: Have) -> Option<(&'static str, Tab)> {
+    match source {
+        Source::Dictionary if !have.dict => Some((GET_DICTIONARY, Tab::Dictionary)),
+        Source::Ai if !have.ai => Some((SET_UP_AI, Tab::Ai)),
+        _ => None,
+    }
+}
+
+/// Starting `mode`, or asking who writes before it can start.
+fn start(mode: Mode, source: Source) -> Act {
+    match after_mode(mode, source) {
+        Step::Ask => Act::Ask,
+        Step::Start => Act::Start(mode, None),
+    }
 }
 
 /// Who writes, and a button that leads to its tab where one is not set up.
@@ -243,11 +334,11 @@ fn sources(
     ui: &mut Ui,
     choosing: Choosing,
     session: &Session,
-    room: Rect,
+    space: Rect,
     t: &Tokens,
 ) -> (Option<Act>, bool) {
     let (ai, dict) = writers(session.settings(), session.dict());
-    let boxes = pair(room);
+    let boxes = pair(space);
     let slots = [
         (
             Source::Dictionary,
@@ -260,30 +351,26 @@ fn sources(
     ];
     let (mut act, mut over) = (None, false);
     for (slot, (source, label, fix, ready, tab)) in slots.into_iter().enumerate() {
-        let label = match ready {
-            true => label,
-            false => fix,
+        let (label, asked) = match ready {
+            true => (label, Act::Start(Mode::Proactive, Some(source))),
+            false => (fix, Act::Link(tab)),
         };
-        let resp = floating(ui, choosing, (slot, boxes[slot]), label, ready, t);
+        let resp = floating(ui, choosing, (slot, boxes[slot]), label, true, t);
         over |= resp.hovered();
         if resp.clicked() {
-            act = Some(match ready {
-                true => Act::Start(Mode::Proactive, Some(source)),
-                false => Act::Link(tab),
-            });
+            act = Some(asked);
         }
     }
     (act, over)
 }
 
-/// The two choices' boxes, side by side in the middle of `room`.
-fn pair(room: Rect) -> [Rect; 2] {
+/// The two choices' boxes, side by side in the middle of `space`.
+fn pair(space: Rect) -> [Rect; 2] {
     let size = vec2(CHOICE.0, CHOICE.1);
-    let across = size.x * 2.0 + GAP;
     let first = Rect::from_min_size(
         pos2(
-            room.center().x - across / 2.0,
-            room.center().y - size.y / 2.0,
+            space.center().x - across() / 2.0,
+            space.center().y - size.y / 2.0,
         ),
         size,
     );
@@ -398,6 +485,65 @@ mod tests {
         assert_eq!(after_mode(Mode::Proactive, Source::Dictionary), Step::Start);
     }
 
+    fn have(ai: bool, dict: bool) -> Have {
+        Have {
+            cefr: true,
+            english: true,
+            ai,
+            dict,
+        }
+    }
+
+    #[test]
+    fn a_mode_says_its_own_name_before_what_it_lacks() {
+        let bare = have(false, false);
+        let (label, live, asked) = choice(Mode::Proactive, Source::Ask, bare);
+        assert_eq!((label, live), (PROACTIVE, true), "the mode comes first");
+        assert_eq!(asked, Some(Act::Ask), "and the ask names both writers");
+    }
+
+    #[test]
+    fn one_writer_is_named_where_the_mode_was_pinned_to_it() {
+        let bare = have(false, false);
+        assert_eq!(
+            choice(Mode::Proactive, Source::Dictionary, bare),
+            (GET_DICTIONARY, true, Some(Act::Link(Tab::Dictionary)))
+        );
+        assert_eq!(
+            choice(Mode::Proactive, Source::Ai, bare),
+            (SET_UP_AI, true, Some(Act::Link(Tab::Ai)))
+        );
+        assert_eq!(
+            choice(Mode::Reactive, Source::Ask, bare),
+            (SET_UP_AI, true, Some(Act::Link(Tab::Ai))),
+            "Reactive is the AI's alone"
+        );
+    }
+
+    #[test]
+    fn a_mode_that_can_run_starts_or_asks_and_never_dies() {
+        let all = have(true, true);
+        let (label, live, asked) = choice(Mode::Reactive, Source::Ask, all);
+        assert_eq!((label, live), (REACTIVE, true));
+        assert_eq!(asked, Some(Act::Start(Mode::Reactive, None)));
+        assert_eq!(choice(Mode::Proactive, Source::Ask, all).2, Some(Act::Ask));
+        let auto = choice(Mode::Proactive, Source::Auto, all);
+        assert_eq!(auto.2, Some(Act::Start(Mode::Proactive, None)));
+    }
+
+    #[test]
+    fn a_book_that_cannot_be_studied_offers_nothing_to_press() {
+        let french = Have {
+            english: false,
+            ..have(true, true)
+        };
+        assert_eq!(
+            choice(Mode::Proactive, Source::Ask, french),
+            (PROACTIVE, false, None),
+            "no tab fixes a book's language"
+        );
+    }
+
     #[test]
     fn the_two_choices_stand_side_by_side_in_the_middle() {
         let room = Rect::from_min_max(pos2(0.0, 0.0), pos2(1000.0, 700.0));
@@ -421,6 +567,37 @@ mod tests {
             whole,
             "a pane not drawn, the whole window"
         );
+    }
+
+    #[test]
+    fn a_pane_holds_the_pair_until_it_is_a_finger_short() {
+        let wide = Rect::from_min_max(pos2(0.0, 0.0), pos2(1200.0, 800.0));
+        assert!(fits(wide), "a whole pane holds the pair");
+        let tight = Rect::from_min_max(pos2(6.0, 8.0), pos2(across() / 2.0, 792.0));
+        assert!(!fits(tight), "two cards cannot sit in it");
+        // Room for the pair and no paper over is still too tight for it.
+        let snug = Rect::from_min_max(pos2(6.0, 8.0), pos2(across() + FIT, 792.0));
+        assert!(!fits(snug), "no paper to spare");
+    }
+
+    #[test]
+    fn a_cell_reaches_the_bar_and_stops_at_the_seam() {
+        let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1200.0, 800.0));
+        let left = Rect::from_min_max(pos2(6.0, 8.0), pos2(594.0, 792.0));
+        let right = Rect::from_min_max(pos2(606.0, 8.0), pos2(1194.0, 792.0));
+        let panes = [(PaneId(1), left), (PaneId(2), right)];
+        let mine = band(PaneId(1), left, &panes, area);
+        assert_eq!(mine, Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 800.0)));
+        assert_eq!(band(PaneId(2), right, &panes, area).left(), 600.0);
+    }
+
+    #[test]
+    fn a_pane_on_the_diagonal_bounds_nothing() {
+        let area = Rect::from_min_max(pos2(0.0, 0.0), pos2(1200.0, 800.0));
+        let at = Rect::from_min_max(pos2(6.0, 408.0), pos2(594.0, 792.0));
+        let over = Rect::from_min_max(pos2(606.0, 8.0), pos2(1194.0, 392.0));
+        let panes = [(PaneId(1), at), (PaneId(2), over)];
+        assert_eq!(band(PaneId(1), at, &panes, area), area, "no neighbour");
     }
 
     #[test]

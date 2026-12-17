@@ -244,9 +244,10 @@ impl MareaderApp {
             crate::update_modal::show(ctx, self.session.updates(), commands);
         }
         let panes = &self.ui.pane_rects;
+        let area = self.ui.panes_area;
         self.ui
             .study_mode
-            .choosing(ctx, &self.session, panes, commands);
+            .choosing(ctx, &self.session, panes, area, commands);
         crate::shortcuts::show(ctx, self.ui.platform);
         crate::palette::show(ctx, &self.session, self.ui.platform, commands);
         crate::focus::paint(ctx);

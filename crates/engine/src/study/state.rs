@@ -100,6 +100,11 @@ impl State {
         !self.explainer.by().is_empty()
     }
 
+    /// Whether a model is set up to answer at all: `Unavailable` says no.
+    pub fn wired(&self) -> bool {
+        self.explainer.wired()
+    }
+
     /// The language the explainer writes in for the AI dictionary, if any.
     pub fn language(&self) -> Option<&'static str> {
         self.explainer.language()
@@ -310,6 +315,13 @@ impl State {
             .explainer
             .snapshot()
             .unwrap_or_else(|| Arc::clone(&self.explainer));
+        // Nothing is set to answer: the card says why, and no ask starts.
+        if !explainer.wired() {
+            self.partial.remove(&key);
+            self.failed.insert(key, mareader_study::Why::NotHere.into());
+            self.lapsed.push(key);
+            return;
+        }
         let hint = self.hints.get(&key).copied();
         self.partial.remove(&key);
         if (self.inline && !explainer.waits()) || cfg!(target_arch = "wasm32") {

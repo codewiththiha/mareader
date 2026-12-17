@@ -122,8 +122,13 @@ adjective or adverb).
 
 | Mode | Needs |
 |---|---|
-| Proactive | word levels, an English book, and an AI model **or** an English dictionary pack |
+| Proactive | word levels, an English book, and an AI model **or** a downloaded pack |
 | Reactive | word levels, an English book, and an AI model |
+
+A deck's dictionary cards need a downloaded pack: the AI dictionary's own rows
+extend a pack's coverage and never stand for one, since a card matched against
+only those comes back with nothing. A machine with the AI's rows and no pack is
+therefore asked for a pack, not handed a deck.
 
 *Cards from* picks Auto (AI first), AI, Dictionary or Ask, and the choice
 counts only while both are there: with just one, that one writes every deck.
@@ -140,10 +145,26 @@ from turning its mode on: two floating buttons ask Proactive or Reactive
 instead (`ui-egui/src/study_mode/choosing.rs`). They drift like the satellite
 blocks over the theme's own paper (`shared::wash`), the ground the deck's cards
 are read on: the page is a ghost of itself while the question stands, so the
-two buttons stand out by being lit rather than by the page going dark. Each
-button is only its name — no hint over it, no label beside it; a click is how
-its words are found. A mode that cannot run is muted, and a writer that is not
-set up is a link to its tab in its button's place. There is no Back and no
+two buttons stand out by being lit rather than by the page going dark. That
+ground is the asking pane's own cell: out to the bar above it and to the
+window's edge where nothing stands between, and halfway to the pane beside it
+where something does — a pane's page is drawn a gutter inside its cell, and a
+ground that stopped at the page fell short of the bar. A pane too narrow to
+hold the pair, both buttons and a finger of paper round them, hands the
+question to the whole reading ground instead, centred over the seam, so no
+button lands on the page being read beside it. The deck's frost and this paper
+take one rule for where they stand: over one pane of a split they are under the
+bars, so that pane's bar keeps its words while the page beneath it is a ghost,
+and over every pane they take the bars with them. The pick still starts in the
+pane that asked.
+Each button is only its name — no hint over it, no label beside it; a click is
+how its words are found. A press always answers, so no button is ever a dead
+one: it starts the run, or asks who writes, or — a mode pinned to one writer
+that is not there — names that writer's fix and leaves for its tab, the fix's
+words in the mode's place. Reactive is the AI's alone, so with no model it says
+*Set up AI…* until one is chosen; a book that cannot be studied at all says its
+mode muted and answers nothing, since no tab fixes what it lacks. There is no
+Back and no
 Cancel: a click on the ground off the two buttons (or Escape) lets the chooser
 go, and on *Cards from: Ask* picking Proactive asks who writes in the same two
 buttons, with the ground still under them. The switch waits on neither mode

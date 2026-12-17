@@ -9,13 +9,14 @@ use mareader_engine::pane::ViewMode;
 use mareader_engine::study_mode::Action;
 use mareader_workspace::PaneId;
 
+use super::ground_tier;
 use crate::icons::Icon;
 use crate::selection::Sheet;
 use crate::shared;
 use crate::shared::wash;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent};
-use crate::z_order::{self, Tier};
+use crate::z_order;
 
 /// The share of a strip the locked pages fill once the gate is reached.
 const REACHED: f32 = 0.3;
@@ -85,9 +86,9 @@ pub fn frost(sheets: &[Sheet], pane: Rect, floor: usize, mode: ViewMode) -> Opti
 }
 
 /// The frost over the locked pages before the start, which says why.
-pub fn before(ctx: &Context, pane: PaneId, rect: Rect) {
+pub fn before(ctx: &Context, pane: PaneId, rect: Rect, wide: bool) {
     let id = Id::new(("study-before", pane));
-    frosted(ctx, id, (rect, rect.bottom() - 0.5), |ui| {
+    frosted(ctx, id, (rect, rect.bottom() - 0.5), wide, |ui| {
         let t = Tokens::get(ui.ctx());
         ui.add_space((ui.max_rect().height() * 0.5 - 10.0).max(0.0));
         ui.label(RichText::new(BEFORE).size(t.text_small).color(t.muted));
@@ -95,16 +96,23 @@ pub fn before(ctx: &Context, pane: PaneId, rect: Rect) {
 }
 
 /// Frosted paper over `rect`, taking every press on it, with `content` on top.
-pub fn cover(ctx: &Context, pane: PaneId, rect: Rect, content: impl FnOnce(&mut Ui)) {
+pub fn cover(ctx: &Context, pane: PaneId, rect: Rect, wide: bool, content: impl FnOnce(&mut Ui)) {
     let id = Id::new(("study-veil", pane));
-    frosted(ctx, id, (rect, rect.top() + 0.5), content);
+    frosted(ctx, id, (rect, rect.top() + 0.5), wide, content);
 }
 
 /// Frost over `rect` with a rule along `edge`, and `content` on top.
-fn frosted(ctx: &Context, id: Id, (rect, edge): (Rect, f32), content: impl FnOnce(&mut Ui)) {
+fn frosted(
+    ctx: &Context,
+    id: Id,
+    (rect, edge): (Rect, f32),
+    wide: bool,
+    content: impl FnOnce(&mut Ui),
+) {
     let t = Tokens::get(ctx);
-    z_order::keep_under(ctx, Tier::PageCard, id);
-    z_order::area(ctx, Tier::PageCard, id)
+    let tier = ground_tier(wide);
+    z_order::keep_under(ctx, tier, id);
+    z_order::area(ctx, tier, id)
         .fixed_pos(rect.min)
         .constrain(false)
         .show(ctx, |ui| {

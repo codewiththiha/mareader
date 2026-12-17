@@ -106,6 +106,12 @@ fn an_explain_answer_is_kept_and_a_different_one_waits_for_replace() {
     let key = explain(&mut session, None);
     let first = wait_until(|| kept(&mut session).is_some());
     assert!(first, "the first answer is kept");
+    let pane = session.active();
+    let writes_cards = session.study_have(pane).dict;
+    assert!(
+        !writes_cards,
+        "rows in the AI dictionary are no pack of theirs"
+    );
     *writes.0.lock().expect("meaning") = "land a river drains".into();
     explain(&mut session, Some(key));
     let offered = wait_until(|| {
