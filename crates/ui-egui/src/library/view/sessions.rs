@@ -240,16 +240,23 @@ pub(super) fn card(ui: &mut Ui, rect: Rect, pinned: &Pinned<'_>, cx: &mut Cx<'_>
     );
 }
 
-/// Fill of the Recent block behind pinned sessions.
+/// Fill of the Recent block behind pinned sessions: a wash of the look's
+/// accent over the paper, so the group reads as a group, not a grey smudge.
 fn block_fill(t: &Tokens) -> Color32 {
-    t.hover.gamma_multiply(0.5)
+    let wash = if t.dark { 0.30 } else { 0.18 };
+    t.paper.lerp_to_gamma(t.accent, wash)
+}
+
+/// The block's hairline: the look's line, warmed towards its accent.
+fn edge(t: &Tokens) -> Color32 {
+    t.line.lerp_to_gamma(t.accent, 0.45)
 }
 
 /// The Recent block's shape: a rounded fill with a hairline edge.
 pub(super) fn block_shape(rect: Rect, radius: f32, t: &Tokens) -> Shape {
     Shape::Vec(vec![
         Shape::rect_filled(rect, radius, block_fill(t)),
-        Shape::rect_stroke(rect, radius, Stroke::new(1.0, t.line), StrokeKind::Inside),
+        Shape::rect_stroke(rect, radius, Stroke::new(1.0, edge(t)), StrokeKind::Inside),
     ])
 }
 

@@ -11,9 +11,10 @@ use mareader_workspace::{Bounds, PaneId, PaneTree, SplitAxis};
 
 use crate::crossfade::PaneFade;
 use crate::icons::Icon;
+use crate::library::add;
 use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::ui_command::{Commands, Sent, UiCommand};
+use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::documents::Placement;
 
@@ -224,7 +225,7 @@ fn dividers(ui: &mut Ui, tree: &PaneTree, area: Rect, out: &mut Commands) {
     }
 }
 
-/// What opens here: every format named, Open…, and recent books.
+/// What opens here: every format named, the ways to add books, and recent ones.
 fn empty_state(
     ui: &mut Ui,
     rect: Rect,
@@ -253,15 +254,17 @@ fn empty_state(
         egui::FontId::proportional(12.0),
         t.muted,
     );
-    let button = egui::Button::image_and_text(Icon::Open.image(ui, 16.0), "Open…")
-        .image_tint_follows_text_color(true)
-        .fill(t.surface)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(t.radius);
-    let at = Rect::from_center_size(c + vec2(0.0, 68.0), vec2(96.0, 32.0));
-    if ui.put(at, button).clicked() {
-        out.push(Sent::Ui(UiCommand::ShowOpenDialog(Placement::Into)));
-    }
+    let button = shared::primary_button(ui, Some(Icon::Plus), "Add books", t.accent, t);
+    let size = vec2(132.0, 34.0);
+    let at = Rect::from_center_size(c + vec2(0.0, 68.0), size);
+    let button = ui.put(at, button.min_size(size));
+    // One menu per pane: two empty panes must not share a popover.
+    let id = egui::Id::new((add::ADD_MENU, pane));
+    let here = add::Here {
+        model: None,
+        at: None,
+    };
+    add::menu(&button, id, here, t, out);
     if recent.is_empty() {
         return;
     }

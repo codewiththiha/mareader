@@ -88,9 +88,13 @@ fn a_dropped_file_opens_in_the_pane_under_the_pointer() -> Result<(), String> {
 }
 
 #[test]
-fn an_empty_pane_offers_the_open_dialog() {
-    let h = reader(&[]);
-    let _ = h.get_by_label("Open…");
+fn an_empty_pane_offers_adding_books() {
+    let mut h = reader(&[]);
+    h.get_by_label("Add books").click();
+    h.run();
+    for entry in ["Choose files…", "Choose a folder…", "New shelf"] {
+        assert!(h.query_by_label(entry).is_some(), "{entry}");
+    }
 }
 
 #[test]
