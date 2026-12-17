@@ -199,3 +199,8 @@ Vulkan or EGL. The pacman package's `PKGBUILD` names the Arch packages
 for the same (with `libglvnd` for EGL). The AppImage expects them from the
 system. It is built
 on Ubuntu 22.04, so it needs glibc 2.35 or newer.
+
+`cargo-packager` writes its cached `AppRun` as `0764`, and current
+`appimagetool` refuses anything but `0755`; the workflow stages an
+executable `AppRun` in the packager's cache before packaging
+([`cargo-packager#533`](https://github.com/crabnebula-dev/cargo-packager/issues/533)).
