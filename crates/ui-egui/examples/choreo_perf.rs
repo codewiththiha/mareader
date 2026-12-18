@@ -98,7 +98,7 @@ fn frame_once(ctx: &Context, id: Id, settings: &MotionSettings, now: f64, in_fra
 /// The first number is the whole frame; the second is the engine's part.
 fn front_ns() -> (u128, u128) {
     let ctx = Context::default();
-    let id = Id::new("choreo-perf");
+    let id = Id::unique("choreo-perf");
     let settings = MotionSettings::default();
     let mut warm = 0u128;
     for step in 0..FRAMES {
@@ -123,7 +123,10 @@ fn front_ns() -> (u128, u128) {
 fn ghost_ns(shapes: usize) -> (u128, u128) {
     const ROUNDS: u128 = 200;
     let ctx = Context::default();
-    let layer = z_order::layer(Tier::FloatingTool, Id::new(("choreo-perf-ghost", shapes)));
+    let layer = z_order::layer(
+        Tier::FloatingTool,
+        Id::unique(("choreo-perf-ghost", shapes)),
+    );
     let input = egui::RawInput {
         time: Some(1.0),
         ..Default::default()

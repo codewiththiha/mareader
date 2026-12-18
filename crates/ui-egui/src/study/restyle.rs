@@ -1,6 +1,6 @@
 //! A highlight's look, changed from its menu: its pen and colour.
 
-use egui::{CornerRadius, Rect, Sense, Stroke, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{CornerRadius, Rect, Sense, Stroke, Ui, WidgetInfo, vec2};
 use mareader_appearance::Rgb;
 use mareader_library::{MarkId, Pen, Style};
 use mareader_settings::{HighlightSettings, Reserved};
@@ -222,7 +222,7 @@ fn pens(ui: &mut Ui, now: &Current, look: &HighlightSettings, t: &Tokens) -> Opt
     for (i, pen) in Pen::ALL.into_iter().enumerate() {
         let min = inner.min + vec2(w * i as f32, 0.0);
         let cell = Rect::from_min_size(min, vec2(w, inner.height()));
-        let resp = ui.interact(cell, ui.id().with(("restyle-pen", i)), Sense::click());
+        let resp = ui.interact(cell, ui.scope_id().with(("restyle-pen", i)), Sense::click());
         let on = now.pen() == Some(pen);
         if on {
             painter.rect_filled(cell, t.radius - 2.0, t.surface);
@@ -244,7 +244,7 @@ fn pens(ui: &mut Ui, now: &Current, look: &HighlightSettings, t: &Tokens) -> Opt
         let font = egui::FontId::proportional(t.text_small);
         let name = cell.center_bottom() - vec2(0.0, 10.0);
         painter.text(name, egui::Align2::CENTER_CENTER, short(pen), font, ink);
-        resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, pen.label()));
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::RadioButton, true, on, pen.label()));
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.clicked() {
             picked = Some(pen);
@@ -299,7 +299,7 @@ fn swatches(ui: &mut Ui, now: &Current, look: &HighlightSettings, t: &Tokens) ->
                 hex
             };
             let enabled = kept.is_none();
-            resp.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, enabled, on, &name));
+            resp.widget_info(|| WidgetInfo::selected(egui::Role::RadioButton, enabled, on, &name));
             shared::tip(&resp, kept.unwrap_or(&name), None);
             if kept.is_none() {
                 let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);

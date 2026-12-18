@@ -339,7 +339,7 @@ fn sentence(ui: &mut Ui, row: &Row, t: &Tokens, out: &mut Commands) {
             let title = at_book.and_then(|i| row.books.get(i));
             let tip = title.map_or_else(|| BOOK_HERE.to_owned(), |t| format!("Open {t} here"));
             let link = ui.add(Label::new(said).wrap().sense(Sense::click()));
-            link.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, &label));
+            link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &label));
             if link.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }

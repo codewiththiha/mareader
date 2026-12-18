@@ -165,10 +165,10 @@ fn describe(model: &Library, books: &[&Book], panes: usize) -> (String, String, 
 }
 
 fn hit(ui: &mut Ui, rect: Rect, pinned: &Pinned<'_>, out: &mut Commands) -> egui::Response {
-    let key = ui.id().with(("recent-session", pinned.index));
+    let key = ui.scope_id().with(("recent-session", pinned.index));
     let resp = ui.interact(rect, key, Sense::click());
     let label = format!("Recent session: {}", pinned.title);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if resp.clicked() {
         out.push(Sent::Engine(Command::OpenRecentSession(pinned.index)));
     }
@@ -199,7 +199,7 @@ pub(super) fn card(ui: &mut Ui, rect: Rect, pinned: &Pinned<'_>, cx: &mut Cx<'_>
     card_ring(&resp, t);
     let bounds = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * A4));
     if let Some(book) = solo(pinned) {
-        let lift_id = Id::new(("recent-lift", pinned.index));
+        let lift_id = Id::unique(("recent-lift", pinned.index));
         let lift = engine::follow_bool(ui.ctx(), lift_id, hovered, 0.12);
         let look = face::Look {
             fit: Some(cx.fit),

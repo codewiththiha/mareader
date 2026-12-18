@@ -32,10 +32,10 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
             pos2(x - GRAB, rect.top() + 12.0),
             pos2(x + GRAB, rect.bottom() - 12.0),
         );
-        let id = ui.id().with(("read-aloud-edge", name));
+        let id = ui.scope_id().with(("read-aloud-edge", name));
         let r = ui.interact(band, id, Sense::click_and_drag());
         let label = format!("Resize player at its {name}");
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, &label));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, &label));
         let held = r.dragged_primary() || r.drag_stopped_primary();
         if r.hovered() || held {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
@@ -63,7 +63,7 @@ pub(super) fn show(ui: &Ui, rect: Rect, (now, least, most): (f32, f32, f32)) -> 
 
 /// A short bar just inside the edge, shown while it can be dragged.
 fn grip(ui: &Ui, (rect, x, side): (Rect, f32, f32), hot: bool, colour: egui::Color32) {
-    let id = ui.id().with(("read-aloud-grip", side as i32));
+    let id = ui.scope_id().with(("read-aloud-grip", side as i32));
     let k = engine::follow_bool(ui.ctx(), id, hot, motion::secs(ui.ctx(), 0.15));
     if k <= 0.01 {
         return;

@@ -17,7 +17,7 @@ fn toggle(ui: &mut Ui, task: PageTask, on: &mut bool, out: &mut Commands) -> Res
     };
     let response = shared::menu_switch(ui, Icon::Repeat, "Continuous", on);
     response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, label)
+        egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, label)
     });
     if response.changed() {
         out.push(Sent::Ui(UiCommand::PageContinuous(task, *on)));

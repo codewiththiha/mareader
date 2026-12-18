@@ -125,7 +125,11 @@ pub(super) fn show(
     let title_rect = Rect::from_min_size(column.min, vec2(galley.size().x, title_h));
     ui.painter().galley(title_rect.min, galley, faded(t.ink));
     if live {
-        let r = ui.interact(title_rect, ui.id().with("read-aloud-title"), Sense::click());
+        let r = ui.interact(
+            title_rect,
+            ui.scope_id().with("read-aloud-title"),
+            Sense::click(),
+        );
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
@@ -166,8 +170,8 @@ pub(super) fn show(
 
 /// Where a click goes back to the words, named for screen readers.
 fn reveal(ui: &Ui, rect: Rect, id: &str) -> egui::Response {
-    let r = ui.interact(rect, ui.id().with(id), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, LABEL));
+    let r = ui.interact(rect, ui.scope_id().with(id), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LABEL));
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
@@ -374,7 +378,7 @@ fn drawn_cover(ui: &Ui, rect: Rect, title: &str) {
 /// Three bars rising and falling while it plays, resting low when not.
 fn dance(ui: &Ui, rect: Rect, playing: bool, colour: Color32) {
     let time = ui.input(|i| i.time) as f32;
-    let calm = engine::follow_bool(ui.ctx(), ui.id().with("bars"), playing, 0.25);
+    let calm = engine::follow_bool(ui.ctx(), ui.scope_id().with("bars"), playing, 0.25);
     for (i, speed) in [7.3f32, 9.1, 5.7].into_iter().enumerate() {
         let wave = 0.5 + 0.5 * (time * speed + i as f32 * 1.7).sin();
         let h = rect.height() * (0.25 + 0.75 * wave * calm);
@@ -383,8 +387,7 @@ fn dance(ui: &Ui, rect: Rect, playing: bool, colour: Color32) {
         ui.painter().rect_filled(bar, CornerRadius::same(2), colour);
     }
     if playing {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(33));
+        crate::motion::frame_within(ui.ctx(), 0.033);
     }
 }
 
@@ -428,9 +431,9 @@ fn stream(ui: &mut Ui, area: Rect, show: f32, lyrics: &Lyrics, scroll: &mut Scro
     fade_edge(ui, area.with_max_y(area.top() + 14.0), fill, true);
     fade_edge(ui, area.with_min_y(area.bottom() - 22.0), fill, false);
     // Read out by screen readers as the sentence said.
-    let r = ui.interact(area, ui.id().with("read-aloud-words"), Sense::hover());
+    let r = ui.interact(area, ui.scope_id().with("read-aloud-words"), Sense::hover());
     let said = lyrics.now.clone();
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
 }
 
 /// The lines as one job; where the sentence and its lit words start.

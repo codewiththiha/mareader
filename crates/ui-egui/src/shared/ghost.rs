@@ -55,7 +55,7 @@ struct Store {
 }
 
 fn store_id() -> Id {
-    Id::new(STORE)
+    Id::unique(STORE)
 }
 
 /// The layer a replayed capture is painted on: no widgets, so no input.
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn a_layer_that_stops_painting_fades_where_it_stood() {
         let ctx = Context::default();
-        let layer = z_order::layer(Tier::FloatingTool, Id::new("ad-hoc-card"));
+        let layer = z_order::layer(Tier::FloatingTool, Id::unique("ad-hoc-card"));
         let mut at = 1.0;
         let mut here = 0;
         for _ in 0..3 {
@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn a_surface_that_plays_its_own_exit_is_left_alone() {
         let ctx = Context::default();
-        let layer = z_order::layer(Tier::FloatingTool, Id::new("self-hosted"));
+        let layer = z_order::layer(Tier::FloatingTool, Id::unique("self-hosted"));
         let mut at = 1.0;
         pass(&ctx, at, |ctx| {
             paint(ctx, layer);

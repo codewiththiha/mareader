@@ -35,7 +35,7 @@ pub fn edit(ctx: &Context, paged: &mut Paged, sheets: &[Sheet], room: Rect, t: &
         paged.editing = None;
         return;
     };
-    let id = Id::new(("script field", editing.chapter, editing.node));
+    let id = Id::unique(("script field", editing.chapter, editing.node));
     let bubble = Bubble {
         id,
         at,

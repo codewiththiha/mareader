@@ -46,7 +46,7 @@ fn used_servers(ai: &AiSettings) -> Vec<Provider> {
 /// Local servers list their models afresh each time the tab opens.
 fn fetch_models(ui: &Ui, ai: &AiSettings, board: &Board, out: &mut Commands) {
     // The tab was hidden if it wasn't drawn the frame before.
-    let seen = egui::Id::new("ai-tab-frame");
+    let seen = egui::Id::unique("ai-tab-frame");
     let frame = ui.ctx().cumulative_frame_nr();
     let last: Option<u64> = ui.data(|d| d.get_temp(seen));
     ui.data_mut(|d| d.insert_temp(seen, frame));
@@ -61,12 +61,12 @@ fn fetch_models(ui: &Ui, ai: &AiSettings, board: &Board, out: &mut Commands) {
 
 /// The open model's id, kept while the window lives.
 fn open_id() -> egui::Id {
-    egui::Id::new("ai-open-model")
+    egui::Id::unique("ai-open-model")
 }
 
 /// Whether a provider's section is open; unset follows its standing.
 fn provider_open_id(p: Provider) -> egui::Id {
-    egui::Id::new(("ai-provider-open", p.scope()))
+    egui::Id::unique(("ai-provider-open", p.scope()))
 }
 
 /// What an open model's buttons ask for.
@@ -287,8 +287,7 @@ fn head(ui: &mut Ui, h: &Head<'_>) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let size = vec2(ui.available_width(), 56.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let info =
-        |label: &str| egui::WidgetInfo::selected(egui::WidgetType::Button, true, h.open, label);
+    let info = |label: &str| egui::WidgetInfo::selected(egui::Role::Button, true, h.open, label);
     r.widget_info(|| info(h.title));
     let mid = rect.center().y;
     let mark = Rect::from_center_size(pos2(rect.left() + 15.0, mid), Vec2::splat(30.0));
@@ -369,7 +368,7 @@ fn actions(
     out: &mut Commands,
 ) -> Option<Act> {
     let t = Tokens::get(ui.ctx());
-    let confirm = egui::Id::new(("ai-delete", p.id.0));
+    let confirm = egui::Id::unique(("ai-delete", p.id.0));
     let mut asked: bool = ui.data(|d| d.get_temp(confirm)).unwrap_or(false);
     let mut act = None;
     ui.add_space(8.0);
@@ -436,7 +435,7 @@ fn duplicate(ai: &mut AiSettings, id: PresetId) -> Option<PresetId> {
 /// The last row: providers as tiles; picking one saves a model.
 fn add_model(ui: &mut Ui, ai: &mut AiSettings) -> Option<PresetId> {
     let t = Tokens::get(ui.ctx());
-    let id = egui::Id::new("ai-adding");
+    let id = egui::Id::unique("ai-adding");
     let first = ai.presets.is_empty();
     let full = ai.presets.len() >= AiSettings::PRESETS_MAX;
     let mut adding = first || ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
@@ -482,7 +481,7 @@ fn tiles(ui: &mut Ui) -> Option<Provider> {
             for p in chunk {
                 let (rect, r) = ui.allocate_exact_size(vec2(w, 58.0), Sense::click());
                 let label = p.label();
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
                 shared::tip(&r, p.detail(), None);
                 let edge = if r.hovered() { t.accent } else { t.line };
                 let fill = if r.hovered() { t.accent_soft } else { t.card };
@@ -790,6 +789,7 @@ mod tests {
         };
         // Tall enough for every section without scrolling.
         Harness::builder()
+            .allow_missing_glyphs()
             .with_size(egui::vec2(800.0, 2400.0))
             .build_ui_state(
                 |ui, s: &mut State| {

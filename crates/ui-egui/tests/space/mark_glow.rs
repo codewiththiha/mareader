@@ -12,6 +12,7 @@ fn notes_highlight_gets_a_traveling_accent_glow() -> Out {
     app.set_option("workers", "0")?;
     app.set_option("epub", raven.to_str().ok_or("UTF-8 path")?)?;
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -115,6 +116,7 @@ fn pdf_highlight_from_notes_glows_without_search() -> Out {
     std::fs::write(&path, mareader_pdf::sample::pdf(5, "Sample"))?;
     app.set_option("pdf", path.to_str().ok_or("PDF path")?)?;
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use egui::{
     Align, CursorIcon, Frame, Id, Key, Label, Layout, Margin, Response, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType,
+    Sense, Stroke, StrokeKind, Ui, WidgetInfo,
 };
 use mareader_library::{Format, Library, MIN_SIZE_MAX, Options};
 
@@ -27,7 +27,7 @@ pub(super) fn show(ui: &mut Ui, library: &LibraryState, root: &Path, t: &Tokens)
     let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0);
     ui.set_width(width.max(280.0));
     title(ui, "Import a folder", t);
-    let key = Id::new(("import-folder", root));
+    let key = Id::unique(("import-folder", root));
     // The last answers start it; a tree already read here seeds its own.
     let mut opts = ui.data_mut(|d| {
         d.get_temp_mut_or_insert_with(key, || seed(model, root, library.last_options()))
@@ -159,11 +159,15 @@ fn folder_row(ui: &mut Ui, root: &Path, t: &Tokens) -> Response {
             });
         });
     let rect = shown.response.rect;
-    let resp = ui.interact(rect, ui.id().with("import-folder-row"), Sense::click());
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with("import-folder-row"),
+        Sense::click(),
+    );
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let resp = resp.on_hover_text(full);
     let label = "Choose another folder";
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.hovered() || resp.has_focus() {
         let ring = Stroke::new(1.0, t.muted);
         (ui.painter()).rect_stroke(rect, t.radius, ring, StrokeKind::Inside);

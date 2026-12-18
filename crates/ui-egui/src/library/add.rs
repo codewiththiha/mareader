@@ -1,6 +1,7 @@
 //! Adding books: the plus card, its one menu, and what a folder gives back.
 
 use egui::epaint::CornerRadiusF32;
+use egui::epaint::RoundedRect;
 use egui::epaint::tessellator::path::rounded_rectangle;
 use egui::{
     Align2, Color32, CornerRadius, FontId, Id, Popup, PopupCloseBehavior, Rect, Response, RichText,
@@ -44,9 +45,9 @@ impl<'a> Here<'a> {
 
 /// The plus card ending the grid: a book-sized slot, a menu behind it.
 pub fn card(ui: &mut Ui, cover: Rect, here: Here<'_>, t: &Tokens, out: &mut Commands) {
-    let resp = ui.interact(cover, Id::new("library-add-card"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Add books"));
-    let open = Popup::is_id_open(ui.ctx(), Id::new(ADD_MENU));
+    let resp = ui.interact(cover, Id::unique("library-add-card"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add books"));
+    let open = Popup::is_id_open(ui.ctx(), Id::unique(ADD_MENU));
     let lit = resp.hovered() || open;
     let p = ui.painter();
     // An empty slot on the shelf: dashed, filling in only when pointed at.
@@ -54,7 +55,10 @@ pub fn card(ui: &mut Ui, cover: Rect, here: Here<'_>, t: &Tokens, out: &mut Comm
         p.rect_filled(cover, CornerRadius::same(6), t.hover.gamma_multiply(0.7));
     }
     let mut edge = Vec::new();
-    rounded_rectangle(&mut edge, cover.shrink(0.5), CornerRadiusF32::same(6.0));
+    rounded_rectangle(
+        &mut edge,
+        RoundedRect::new(cover.shrink(0.5), CornerRadiusF32::same(6.0)),
+    );
     if let Some(&start) = edge.first() {
         edge.push(start);
     }
@@ -74,14 +78,14 @@ pub fn card(ui: &mut Ui, cover: Rect, here: Here<'_>, t: &Tokens, out: &mut Comm
     let at = pos2(middle.x, middle.y + d / 2.0 + 10.0);
     let font = theme::medium(13.0);
     p.text(at, Align2::CENTER_TOP, "Add books", font, ink);
-    menu(&resp, Id::new(ADD_MENU), here, t, out);
+    menu(&resp, Id::unique(ADD_MENU), here, t, out);
 }
 
 /// The list's last row: the same menu, in a row's shape.
 pub fn row(ui: &mut Ui, rect: Rect, inset: f32, here: Here<'_>, t: &Tokens, out: &mut Commands) {
-    let resp = ui.interact(rect, Id::new("library-add-row"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Add books"));
-    if resp.hovered() || Popup::is_id_open(ui.ctx(), Id::new(ADD_MENU)) {
+    let resp = ui.interact(rect, Id::unique("library-add-row"), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add books"));
+    if resp.hovered() || Popup::is_id_open(ui.ctx(), Id::unique(ADD_MENU)) {
         ui.painter().rect_filled(rect, t.radius, t.hover);
     }
     let icon = Rect::from_center_size(
@@ -93,7 +97,7 @@ pub fn row(ui: &mut Ui, rect: Rect, inset: f32, here: Here<'_>, t: &Tokens, out:
     let font = FontId::proportional(14.0);
     ui.painter()
         .text(at, Align2::LEFT_CENTER, "Add books", font, t.muted);
-    menu(&resp, Id::new(ADD_MENU), here, t, out);
+    menu(&resp, Id::unique(ADD_MENU), here, t, out);
 }
 
 /// The empty library's one button.
@@ -101,7 +105,7 @@ pub fn button(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     let button = crate::shared::primary_button(ui, Some(Icon::Plus), "Add books", t.accent, t)
         .min_size(vec2(132.0, 34.0));
     let resp = ui.add(button);
-    menu(&resp, Id::new(ADD_MENU), here, t, out);
+    menu(&resp, Id::unique(ADD_MENU), here, t, out);
 }
 
 /// One menu for every way books arrive, anchored under `anchor`.
@@ -225,7 +229,7 @@ fn restore(ui: &mut Ui, model: &Library, folder: FolderId, t: &Tokens, out: &mut
 /// A menu row: an icon, a title and what it does underneath.
 fn entry(ui: &mut Ui, icon: Icon, title: &str, detail: &str, t: &Tokens) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     if resp.hovered() {
         ui.painter().rect_filled(rect, t.radius, t.hover);
     }

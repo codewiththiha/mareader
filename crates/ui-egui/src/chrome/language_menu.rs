@@ -61,7 +61,7 @@ pub fn choices(
 }
 
 fn offered_id() -> Id {
-    Id::new("translation-languages")
+    Id::unique("translation-languages")
 }
 
 pub fn offer(ctx: &Context, choices: Choices) {

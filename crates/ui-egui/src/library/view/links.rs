@@ -45,12 +45,12 @@ fn hit(ui: &mut Ui, rect: Rect, link: &Link, cx: &mut Cx<'_>) -> egui::Response 
     let pick = Pick::Link(link.id);
     let resp = ui.interact(
         rect,
-        ui.id().with(("link", link.id)),
+        ui.scope_id().with(("link", link.id)),
         Sense::click_and_drag(),
     );
     let picked = cx.picks.contains(pick);
     let name = link.name.value.as_str();
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, name));
     let held = long_press(ui, &resp, pick, cx);
     if resp.clicked() && !held && !picking(ui, pick, cx) {
         cx.out

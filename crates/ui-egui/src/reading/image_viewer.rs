@@ -6,8 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::{
     Align, Color32, ColorImage, Context, CursorIcon, FontId, Id, Key, Layout, Modifiers, Pos2,
-    Rect, Sense, Spinner, TextureHandle, TextureOptions, UiBuilder, Vec2, WidgetInfo, WidgetType,
-    pos2, vec2,
+    Rect, Sense, Spinner, TextureHandle, TextureOptions, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_pdf::Bounds;
 use mareader_reflow::Picture;
@@ -156,7 +155,7 @@ fn side(ctx: &Context) -> u32 {
 }
 
 fn shown_id() -> Id {
-    Id::new("picture viewer shown")
+    Id::unique("picture viewer shown")
 }
 
 /// Whether a viewer showed last pass: the app's keys stand down then.
@@ -172,12 +171,12 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
     ctx.data_mut(|d| d.insert_temp(shown_id(), pass));
     let screen = ctx.content_rect();
     let mut open = true;
-    let area = z_order::area(ctx, Tier::Modal, Id::new("picture viewer")).fixed_pos(screen.min);
+    let area = z_order::area(ctx, Tier::Modal, Id::unique("picture viewer")).fixed_pos(screen.min);
     ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
     area.show(ctx, |ui| {
         let sense = Sense::click_and_drag();
         let (rect, back) = ui.allocate_exact_size(screen.size(), sense);
-        back.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, &viewer.label));
+        back.widget_info(|| WidgetInfo::labeled(egui::Role::Image, true, &viewer.label));
         ui.painter()
             .rect_filled(rect, 0.0, Color32::from_black_alpha(225));
         let mut room = rect.shrink(GAP);

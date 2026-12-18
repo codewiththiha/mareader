@@ -63,7 +63,7 @@ fn set(ctx: &Context, id: Id, open: bool) {
 
 /// Asks the fold `id` to open, come into view, and glow once.
 pub fn reveal(ctx: &Context, id: Id) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(REVEAL), id));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(REVEAL), id));
 }
 
 /// Paints a `12pt` right chevron rotated toward `90°` by `how`.
@@ -85,7 +85,7 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
     let t = Tokens::get(ui.ctx());
     let mut open = is_open(ui.ctx(), id, start_open);
     let now = ui.input(|i| i.time);
-    let asked = Id::new(REVEAL);
+    let asked = Id::unique(REVEAL);
     let revealed = ui.data(|d| d.get_temp::<Id>(asked)) == Some(id);
     if revealed {
         open = true;
@@ -115,8 +115,8 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
         set(ui.ctx(), id, open);
     }
     let kind = match head {
-        Head::Title { .. } => egui::WidgetType::CollapsingHeader,
-        Head::Row { .. } => egui::WidgetType::Button,
+        Head::Title { .. } => egui::Role::DisclosureTriangle,
+        Head::Row { .. } => egui::Role::Button,
     };
     r.widget_info(|| egui::WidgetInfo::selected(kind, true, open, name));
     let hot = r.hovered();
@@ -201,7 +201,7 @@ pub fn body(ui: &mut Ui, id: Id, fold: Fold, shut: Option<Shut>, whole: impl FnO
 fn summary(ui: &mut Ui, rect: Rect, id: Id, shut: Shut) -> bool {
     let t = Tokens::get(ui.ctx());
     let r = ui.interact(rect, id.with("summary"), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, shut.label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, shut.label));
     let ink = if r.hovered() { t.ink } else { t.muted };
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

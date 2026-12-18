@@ -48,7 +48,7 @@ impl MareaderApp {
                 ui_library::search::focus(ctx);
             }
             A::Search(S::Choose(_) | S::ChooseLit) => ui_library::search::blur(ctx),
-            A::ShowAdd => egui::Popup::open_id(ctx, egui::Id::new(ui_library::ADD_MENU)),
+            A::ShowAdd => egui::Popup::open_id(ctx, egui::Id::unique(ui_library::ADD_MENU)),
             A::Organize(picked) => self.organize(picked, false),
             A::OrganizeAnew(picked) => self.organize(picked, true),
             A::ResumeOrganizing => self.resume_organizing(),

@@ -40,7 +40,7 @@ pub fn edge_fade_shapes(
 pub fn scroll_fades<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, fill: Color32) {
     const FADE: f32 = 24.0;
     let rect = out.inner_rect;
-    let above = out.state.offset.y;
+    let above = out.state.clamped_offset().y;
     let below = out.content_size.y - rect.height() - above;
     let painter = ui.painter_at(rect);
     if above > 1.0 {

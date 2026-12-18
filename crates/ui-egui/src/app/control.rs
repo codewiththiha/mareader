@@ -2,17 +2,26 @@
 
 use std::sync::Arc;
 
-use egui::{ColorImage, Context, Event, UserData, ViewportCommand};
+use egui::{ColorImage, Context, ViewportCommand};
 use mareader_engine::command_spec::SPECS;
 use mareader_engine::inspect;
 use serde_json::{Value, json};
 
 use crate::app::MareaderApp;
 use crate::control::{
-    CapturePhase, ControlReply, ControlRequest, ControlSnap, PendingScreenshot, encode_base64,
-    encode_png, encode_png_rgba, translate_actions,
+    CapturePhase, ControlReply, ControlRequest, PendingScreenshot, encode_base64, encode_png,
+    encode_png_rgba, translate_actions,
 };
 use crate::ui_command::{Sent, UI_COMMANDS, parse_ui_command};
+
+/// Asks the integration for a screenshot, into `snap` for the next frame.
+fn request_screenshot(ctx: &Context, snap: Arc<egui::mutex::Mutex<Option<Arc<ColorImage>>>>) {
+    let wake = ctx.clone();
+    ctx.request_screenshot(move |image| {
+        *snap.lock() = Some(image);
+        wake.request_repaint();
+    });
+}
 
 impl MareaderApp {
     /// Processes incoming control requests and resolves completed screenshots.
@@ -185,27 +194,14 @@ impl MareaderApp {
             let _ = reply.send(ControlReply::err("another screenshot is already in flight"));
             return;
         }
+        let snap = Arc::clone(&host.snap);
         host.pending_screenshot = Some(PendingScreenshot { path, reply });
-        ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(ControlSnap)));
-        ctx.request_repaint();
+        request_screenshot(ctx, snap);
     }
 
     fn finish_control_screenshot(&mut self, ctx: &Context) {
-        let image: Option<Arc<ColorImage>> = ctx.input(|i| {
-            i.events.iter().find_map(|event| match event {
-                Event::Screenshot {
-                    user_data, image, ..
-                } if user_data
-                    .data
-                    .as_ref()
-                    .and_then(|d| d.downcast_ref::<ControlSnap>())
-                    .is_some() =>
-                {
-                    Some(Arc::clone(image))
-                }
-                _ => None,
-            })
-        });
+        let image: Option<Arc<ColorImage>> =
+            self.ui.control.as_mut().and_then(|h| h.snap.lock().take());
         let Some(image) = image else {
             return;
         };
@@ -265,15 +261,14 @@ impl MareaderApp {
                 ctx.request_repaint();
             }
             CapturePhase::WaitFrames(left) => {
-                if !opening && let Some(cap) = self.oneshot_mut() {
-                    if left == 0 {
+                if left == 0 {
+                    let snap = self.ui.control.as_ref().map(|h| Arc::clone(&h.snap));
+                    if let (Some(snap), Some(cap)) = (snap, self.oneshot_mut()) {
                         cap.phase = CapturePhase::Capturing;
-                        ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(
-                            ControlSnap,
-                        )));
-                    } else {
-                        cap.phase = CapturePhase::WaitFrames(left - 1);
+                        request_screenshot(ctx, snap);
                     }
+                } else if !opening && let Some(cap) = self.oneshot_mut() {
+                    cap.phase = CapturePhase::WaitFrames(left - 1);
                 }
                 ctx.request_repaint();
             }
@@ -354,8 +349,8 @@ fn build_screenshot_reply(image: &ColorImage, path: Option<&str>) -> ControlRepl
         Ok(bytes) => bytes,
         Err(why) => return ControlReply::err(why),
     };
-    let width = image.size[0];
-    let height = image.size[1];
+    let width = image.resolution()[0];
+    let height = image.resolution()[1];
     if let Some(target) = path {
         #[cfg(not(target_arch = "wasm32"))]
         {

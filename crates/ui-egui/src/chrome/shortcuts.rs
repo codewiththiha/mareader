@@ -32,7 +32,7 @@ struct Typed {
 }
 
 pub fn is_open(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(Id::new(OPEN)))
+    ctx.data(|d| d.get_temp::<bool>(Id::unique(OPEN)))
         .unwrap_or(false)
 }
 
@@ -40,19 +40,19 @@ pub fn is_open(ctx: &Context) -> bool {
 pub fn toggle(ctx: &Context) {
     let open = !is_open(ctx);
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(OPEN), open);
+        d.insert_temp(Id::unique(OPEN), open);
         let typed = Typed {
             text: String::new(),
             focus: open,
         };
-        d.insert_temp(Id::new(FILTER), typed);
+        d.insert_temp(Id::unique(FILTER), typed);
     });
 }
 
 fn close(ctx: &Context) {
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(OPEN), false);
-        d.remove::<Typed>(Id::new(FILTER));
+        d.insert_temp(Id::unique(OPEN), false);
+        d.remove::<Typed>(Id::unique(FILTER));
     });
 }
 
@@ -65,7 +65,7 @@ pub fn show(ctx: &Context, platform: Platform) {
     let screen = ctx.content_rect();
     let width = WIDTH.min(screen.width() - 48.0).max(280.0);
     let body_height = (screen.height() - 2.0 * EDGE - CHROME).max(160.0);
-    let id = Id::new(FILTER);
+    let id = Id::unique(FILTER);
     let mut typed = ctx.data(|d| d.get_temp::<Typed>(id)).unwrap_or_default();
     let mut shut = false;
     let modal = Dialog::new(MODAL).margin(20).show(ctx, |ui| {
@@ -73,7 +73,7 @@ pub fn show(ctx: &Context, platform: Platform) {
         ui.spacing_mut().item_spacing.y = 12.0;
         shut = header(ui, platform);
         let field = shared::input(&mut typed.text)
-            .id(Id::new((MODAL, "filter")))
+            .id(Id::unique((MODAL, "filter")))
             .icon(Icon::Search)
             .hint("Filter shortcuts")
             .label("Filter shortcuts")

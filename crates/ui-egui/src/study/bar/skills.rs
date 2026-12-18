@@ -58,7 +58,7 @@ fn row(ui: &mut Ui, label: &str, arrow: bool) -> Response {
     let t = Tokens::get(ui.ctx());
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if response.pointer_down_primary() {
         ui.painter().rect_filled(rect, 6.0, t.pressed);
     } else if response.hovered() || response.has_focus() {

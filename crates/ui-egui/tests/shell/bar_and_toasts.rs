@@ -102,7 +102,7 @@ fn open_appearance_from_settings_swaps_the_window_for_the_popover() {
     assert!(!h.state().settings_window().is_open());
     assert!(egui::Popup::is_id_open(
         &h.ctx,
-        egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER)
+        egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER)
     ));
 }
 
@@ -189,14 +189,14 @@ fn the_menu_opens_the_shortcut_sheet_in_the_middle() {
     h.get_by_label("Keyboard shortcuts").click();
     h.run_steps(3);
     assert!(mareader_ui_egui::shortcuts::is_open(&h.ctx));
-    let menu = egui::Id::new(mareader_ui_egui::view_menu::VIEW_MENU);
+    let menu = egui::Id::unique(mareader_ui_egui::view_menu::VIEW_MENU);
     assert!(!egui::Popup::is_id_open(&h.ctx, menu), "the menu made way");
     assert!(h.query_by_label("Esc").is_some());
     let f11 = h.get_by_label("F11").rect();
     let middle = h.ctx.content_rect().center();
     let sheet = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("shortcut-sheet")))
+        .memory(|m| m.area_rect(egui::Id::unique("shortcut-sheet")))
         .expect("shortcut sheet rect");
     assert!(
         (sheet.center().x - middle.x).abs() < 4.0,
@@ -321,7 +321,7 @@ fn the_newest_undo_toast_has_a_working_shortcut() {
 #[test]
 fn a_stack_never_takes_more_than_its_corner() {
     let h = with(&[("toast", "Saved notes"), ("toast", "Copied link")]);
-    let layer = h.ctx.memory(|m| m.area_rect(egui::Id::new("toasts")));
+    let layer = h.ctx.memory(|m| m.area_rect(egui::Id::unique("toasts")));
     let corner = egui::Rect::from_min_max(egui::pos2(800.0, 600.0), egui::pos2(1200.0, 800.0));
     assert!(layer.is_some_and(|r| corner.contains_rect(r)), "{layer:?}");
 }

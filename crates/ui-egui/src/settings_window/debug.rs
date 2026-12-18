@@ -81,7 +81,7 @@ fn family_controls(ui: &mut Ui, family: Group) {
 
 /// Where a page keeps when its play started.
 fn play_key(page: &str) -> Id {
-    Id::new(("debug-play", page))
+    Id::unique(("debug-play", page))
 }
 
 /// How long an exit takes; instant and reverse are known only at a run.
@@ -280,7 +280,7 @@ fn curve_editor(ui: &mut Ui, label: &str, ease: &mut Ease) {
             .collect();
         row(ui, label, "", |ui| {
             let mut at = kind;
-            let id = ui.id().with("combo");
+            let id = ui.scope_id().with("combo");
             if shared::select(ui, id, KINDS[kind].0, 150.0, &mut at, &names).changed() {
                 *ease = KINDS[at].1;
             }
@@ -369,12 +369,12 @@ fn curve_bar(ui: &mut Ui, ease: &mut Ease) {
     };
     let r1 = ui.interact(
         Rect::from_center_size(h1, vec2(20.0, 20.0)),
-        ui.id().with("h1"),
+        ui.scope_id().with("h1"),
         Sense::drag(),
     );
     let r2 = ui.interact(
         Rect::from_center_size(h2, vec2(20.0, 20.0)),
-        ui.id().with("h2"),
+        ui.scope_id().with("h2"),
         Sense::drag(),
     );
     drag(&r1, x1, y1);
@@ -399,14 +399,14 @@ fn path_editor(ui: &mut Ui, rect: Rect, path: &mut Path) {
         );
         pos2(rect.left() + x * side, rect.bottom() - y * side)
     };
-    let ground = ui.interact(rect, ui.id().with("path-ground"), Sense::click());
+    let ground = ui.interact(rect, ui.scope_id().with("path-ground"), Sense::click());
     let points = path.points().to_vec();
     let mut removed = false;
     for (i, p) in points.iter().enumerate() {
         let centre = to_screen(*p);
         let grip = ui.interact(
             Rect::from_center_size(centre, vec2(22.0, 22.0)),
-            ui.id().with(("path-point", i)),
+            ui.scope_id().with(("path-point", i)),
             Sense::click_and_drag(),
         );
         let interior = i > 0 && i + 1 < points.len();

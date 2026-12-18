@@ -176,7 +176,7 @@ pub(super) fn card_language(
                 .iter()
                 .map(|tag| (Some(tag.clone()), mareader_dict::language(tag)));
             items.extend(names);
-            let id = egui::Id::new("dict-default-lang");
+            let id = egui::Id::unique("dict-default-lang");
             crate::dropdown::select(ui, id, shown, 180.0, &mut selected, &items);
             if selected != before {
                 s.default_lang = selected;

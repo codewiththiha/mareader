@@ -30,7 +30,7 @@ pub struct View<'a> {
 pub fn show(ctx: &Context, view: View<'_>, t: &Tokens, out: &mut Commands) -> Rect {
     let writing = view.draft.is_some();
     let bubble = Bubble {
-        id: Id::new(("study-note", view.mark, writing)),
+        id: Id::unique(("study-note", view.mark, writing)),
         at: crate::focus_ring::ring_rect(view.at),
         room: view.room,
         width: WIDTH.min(view.room.width() - 32.0).max(180.0),
@@ -65,7 +65,7 @@ fn write(
     out: &mut Commands,
 ) {
     let can_save = !draft.trim().is_empty() || had_saved;
-    let shown = shared::growing_input(draft, Id::new(("study-note-field", mark)))
+    let shown = shared::growing_input(draft, Id::unique(("study-note-field", mark)))
         .hint("Write a note…")
         .send_label("Save")
         .send_shortcut(Some(save_hint()))
@@ -83,7 +83,7 @@ fn write(
 
 /// Frameless thin-outlined read card with Edit and Delete actions.
 fn read(ui: &mut Ui, mark: MarkId, note: &str, cap: f32, t: &Tokens, out: &mut Commands) {
-    let id = Id::new(("study-note-read", mark));
+    let id = Id::unique(("study-note-read", mark));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
         ScrollArea::vertical()

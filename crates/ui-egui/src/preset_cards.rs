@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{
     Button, Color32, CornerRadius, CursorIcon, FontId, Galley, Key, Rect, Response, RichText,
-    Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
+    Sense, Stroke, Ui, Vec2, WidgetInfo,
 };
 use mareader_appearance::{Appearance, Preset, section_names};
 use mareader_engine::command::Command;
@@ -59,7 +59,7 @@ pub(crate) fn delete_badge(
 ) -> Response {
     let center = page.right_top() + style.offset;
     let rect = Rect::from_center_size(center, Vec2::splat(style.size));
-    let id = ui.id().with((style.id_salt, &preset.id));
+    let id = ui.scope_id().with((style.id_salt, &preset.id));
     let resp = ui.interact(rect, id, Sense::click());
     if style.hover_cursor && resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -80,7 +80,7 @@ pub(crate) fn delete_badge(
             .paint_at(ui, icon_rect);
     }
     let label = format!("Delete {}", preset.name);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &label));
     if style.tooltip {
         shared::tip(&resp, &label, None);
     }

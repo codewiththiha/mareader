@@ -105,7 +105,7 @@ struct Scope {
 
 /// The pass-local announcement stack key.
 fn scope() -> Id {
-    Id::new("mareader-icon-anim")
+    Id::unique("mareader-icon-anim")
 }
 
 /// Holds an announcement while its region is built.
@@ -264,7 +264,7 @@ pub(super) fn ink_of(ui: &Ui, resp: &Response, selected: bool) -> Color32 {
 
 /// Transparent layout placeholder for an overlaid active glyph.
 fn blank(ctx: &Context) -> egui::TextureId {
-    let key = Id::new("mareader-icon-blank");
+    let key = Id::unique("mareader-icon-blank");
     if let Some(tex) = ctx.data(|d| d.get_temp::<TextureHandle>(key)) {
         return tex.id();
     }
@@ -294,7 +294,7 @@ fn advance(ui: &Ui, resp: &Response, icon: Icon, tag: &str, size: f32) -> Curren
     let act = current(ctx);
     let icon_dur = motion::icon_secs(ctx, pack.duration());
     if icon_dur <= 0.0 {
-        ctx.data_mut(|data| data.remove::<AtlasStore>(Id::new(ATLAS_STORE_ID)));
+        ctx.data_mut(|data| data.remove::<AtlasStore>(Id::unique(ATLAS_STORE_ID)));
     }
     let dur = if act == Act::Still { 0.0 } else { icon_dur };
     let id = key(ui, icon, tag);
@@ -387,7 +387,7 @@ fn is_live(ui: &Ui, icon: Icon, tag: &str) -> bool {
 
 /// One glyph's, in one widget's, run.
 fn key(ui: &Ui, icon: Icon, tag: &str) -> Id {
-    ui.id().with(("icon-anim", icon.slot(), tag))
+    ui.scope_id().with(("icon-anim", icon.slot(), tag))
 }
 
 #[cfg(test)]
@@ -563,7 +563,7 @@ impl AtlasStore {
 
 /// The cached atlas and whether its work is still pending.
 fn atlas(ctx: &Context, pack: &'static Pack, side: u16) -> (Option<CachedAtlas>, bool) {
-    let store_id = Id::new(ATLAS_STORE_ID);
+    let store_id = Id::unique(ATLAS_STORE_ID);
     let mailbox = ctx.data_mut(|data| {
         data.get_temp_mut_or_default::<AtlasStore>(store_id)
             .mailbox
@@ -721,7 +721,7 @@ mod tests {
             layers: 1,
         };
         ctx.data_mut(|data| {
-            data.get_temp_mut_or_default::<AtlasStore>(Id::new(ATLAS_STORE_ID))
+            data.get_temp_mut_or_default::<AtlasStore>(Id::unique(ATLAS_STORE_ID))
                 .cache
                 .insert(key, cached, 64);
         });
@@ -873,7 +873,7 @@ mod tests {
         };
         let mut out = ctx.run_ui(raw, |ui| {
             let cell = Rect::from_min_size(pos2(8.0, 8.0), Vec2::splat(24.0));
-            let resp = ui.interact(cell, ui.id().with("btn"), egui::Sense::click());
+            let resp = ui.interact(cell, ui.scope_id().with("btn"), egui::Sense::click());
             assert_eq!(ink_of(ui, &resp, true), tokens.accent);
             assert_eq!(ink_of(ui, &resp, false), tokens.ink);
             ui.scope(|ui| {
@@ -1035,7 +1035,7 @@ mod tests {
         let ctx = Context::default();
         let key = PackKey::new(pack, 41);
         ctx.data_mut(|data| {
-            data.get_temp_mut_or_default::<AtlasStore>(Id::new(ATLAS_STORE_ID))
+            data.get_temp_mut_or_default::<AtlasStore>(Id::unique(ATLAS_STORE_ID))
                 .pending
                 .insert(key);
         });
@@ -1048,7 +1048,7 @@ mod tests {
         assert_eq!(run.start, 20.0);
 
         ctx.data_mut(|data| {
-            let store = data.get_temp_mut_or_default::<AtlasStore>(Id::new(ATLAS_STORE_ID));
+            let store = data.get_temp_mut_or_default::<AtlasStore>(Id::unique(ATLAS_STORE_ID));
             store.pending.remove(&key);
             store.failed.insert(key);
         });
@@ -1071,11 +1071,11 @@ mod tests {
         let cell = Rect::from_min_size(pos2(4.0, 4.0), Vec2::splat(18.0));
         let atlas_key = PackKey::new(pack, side(cell.width() * BOX, 1.0) as u16);
         ctx.data_mut(|data| {
-            data.get_temp_mut_or_default::<AtlasStore>(Id::new(ATLAS_STORE_ID))
+            data.get_temp_mut_or_default::<AtlasStore>(Id::unique(ATLAS_STORE_ID))
                 .failed
                 .insert(atlas_key);
         });
-        let mut run_of = Id::new("never");
+        let mut run_of = Id::unique("never");
         let mut live = [false; 4];
         let steps = [
             0.0f64,
@@ -1096,7 +1096,7 @@ mod tests {
                 ..Default::default()
             };
             let mut out = ctx.run_ui(raw, |ui| {
-                let response = ui.interact(cell, ui.id().with("cell"), Sense::click());
+                let response = ui.interact(cell, ui.scope_id().with("cell"), Sense::click());
                 let _act = announce(ui, Act::Click);
                 if index == 1 {
                     run_of = key(ui, Icon::Light, "cell");
@@ -1125,7 +1125,7 @@ mod tests {
     fn switching_icons_off_releases_the_atlas_store() {
         let ctx = Context::default();
         ctx.data_mut(|data| {
-            data.insert_temp(Id::new(ATLAS_STORE_ID), AtlasStore::default());
+            data.insert_temp(Id::unique(ATLAS_STORE_ID), AtlasStore::default());
         });
         let settings = mareader_settings::MotionSettings {
             icon_animations: false,
@@ -1138,13 +1138,13 @@ mod tests {
             ..Default::default()
         };
         let mut out = ctx.run_ui(raw, |ui| {
-            let response = ui.interact(cell, ui.id().with("cell"), Sense::click());
+            let response = ui.interact(cell, ui.scope_id().with("cell"), Sense::click());
             let _act = announce(ui, Act::Click);
             let _ = advance(ui, &response, Icon::Light, "cell", cell.width());
         });
         out.textures_delta.clear();
         assert!(
-            ctx.data(|data| data.get_temp::<AtlasStore>(Id::new(ATLAS_STORE_ID)))
+            ctx.data(|data| data.get_temp::<AtlasStore>(Id::unique(ATLAS_STORE_ID)))
                 .is_none()
         );
     }

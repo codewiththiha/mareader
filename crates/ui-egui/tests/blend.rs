@@ -16,6 +16,7 @@ const CREAM: Rgb = Rgb(250, 242, 224);
 const PLATE: Rgb = Rgb(120, 135, 153);
 const BLUE: Rgb = Rgb(219, 230, 242);
 
+/// A reader settled within egui 0.38's longer wheel glide (~370 frames).
 fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     let mut app = MareaderApp::default();
     app.set_option("workers", "0").ok();
@@ -23,9 +24,10 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(SIZE)
         .with_step_dt(1.0 / 60.0)
-        .with_max_steps(300)
+        .with_max_steps(600)
         .wgpu()
         .build_eframe(|_| app);
     h.run_steps(3);

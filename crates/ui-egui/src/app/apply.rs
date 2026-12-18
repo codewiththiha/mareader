@@ -21,7 +21,7 @@ impl MareaderApp {
                 self.session.set_area(Self::area(ctx));
                 self.session.set_edge_tab(EdgeTab {
                     shown: self.ui.dict.edge_tab_active(),
-                    focused: ctx.memory(|m| m.has_focus(egui::Id::new(EDGE_TAB))),
+                    focused: ctx.memory(|m| m.has_focus(egui::Id::unique(EDGE_TAB))),
                 });
                 let live_anchors = self.live_pane_anchors();
                 self.session.refresh_live_places(|p, _| {
@@ -85,7 +85,7 @@ impl MareaderApp {
                 }
             }
             Event::FocusEdgeTab => {
-                ctx.memory_mut(|m| m.request_focus(egui::Id::new(EDGE_TAB)));
+                ctx.memory_mut(|m| m.request_focus(egui::Id::unique(EDGE_TAB)));
                 crate::focus::by_key(ctx);
             }
             Event::ReleaseFocus => {
@@ -351,7 +351,7 @@ impl MareaderApp {
             UiCommand::ShowAppearance => {
                 self.ui.find.close();
                 self.ui.titlebar.reveal();
-                egui::Popup::open_id(ctx, egui::Id::new(crate::titlebar::APPEARANCE_POPOVER));
+                egui::Popup::open_id(ctx, egui::Id::unique(crate::titlebar::APPEARANCE_POPOVER));
             }
             UiCommand::ShowViewMenu => {
                 self.ui.find.close();
@@ -480,7 +480,7 @@ impl MareaderApp {
             Route::Library => crate::library::menu::LIBRARY_VIEW_MENU,
             Route::Dictionary | Route::Space => crate::titlebar::DICTIONARY_MENU,
         };
-        egui::Popup::open_id(ctx, egui::Id::new(menu));
+        egui::Popup::open_id(ctx, egui::Id::unique(menu));
     }
 
     /// F3 and Cmd+G: the next match, opening the bar if it is shut.

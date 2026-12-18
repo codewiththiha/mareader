@@ -31,17 +31,17 @@ const HALO: f32 = 16.0;
 
 /// Focuses the field when it's next drawn, all of it selected.
 pub fn focus(ctx: &Context) {
-    ctx.data_mut(|d| d.insert_temp(Id::new(FOCUS_ASK), true));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(FOCUS_ASK), true));
 }
 
 /// Lets go of the keys: a choice was made.
 pub fn blur(ctx: &Context) {
-    ctx.memory_mut(|m| m.surrender_focus(Id::new(FIELD)));
+    ctx.memory_mut(|m| m.surrender_focus(Id::unique(FIELD)));
 }
 
 /// Whether the field holds the keys, as of last frame.
 pub fn focused(ctx: &Context) -> bool {
-    ctx.memory(|m| m.has_focus(Id::new(FIELD)))
+    ctx.memory(|m| m.has_focus(Id::unique(FIELD)))
 }
 
 fn act(out: &mut Commands, action: SearchAction) {
@@ -50,7 +50,7 @@ fn act(out: &mut Commands, action: SearchAction) {
 
 /// The bar's pill in `rect`; arrows, Enter and Escape act before typing.
 pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
-    let id = Id::new(FIELD);
+    let id = Id::unique(FIELD);
     let focused = ui.memory(|m| m.has_focus(id));
     if focused {
         keys(ui, field, out);
@@ -79,7 +79,7 @@ pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
                 .show(ui)
         })
         .inner;
-    if ui.data_mut(|d| d.remove_temp::<bool>(Id::new(FOCUS_ASK))) == Some(true) {
+    if ui.data_mut(|d| d.remove_temp::<bool>(Id::unique(FOCUS_ASK))) == Some(true) {
         super::crumbs::select_all(&res.response, id, &text);
         act(out, SearchAction::Suggest);
     } else if res.cleared {
@@ -90,7 +90,7 @@ pub fn field(ui: &mut Ui, rect: Rect, field: &Field, out: &mut Commands) {
         act(out, SearchAction::Suggest);
     }
     let pass = ui.ctx().cumulative_pass_nr();
-    ui.data_mut(|d| d.insert_temp(Id::new(PANEL).with("anchor"), (rect, pass)));
+    ui.data_mut(|d| d.insert_temp(Id::unique(PANEL).with("anchor"), (rect, pass)));
 }
 
 /// Taken before the field sees them, so they move through suggestions.
@@ -118,7 +118,7 @@ fn keys(ui: &mut Ui, field: &Field, out: &mut Commands) {
         }
     });
     if leave {
-        ui.memory_mut(|m| m.surrender_focus(Id::new(FIELD)));
+        ui.memory_mut(|m| m.surrender_focus(Id::unique(FIELD)));
     }
     for a in asked {
         act(out, a);
@@ -127,9 +127,9 @@ fn keys(ui: &mut Ui, field: &Field, out: &mut Commands) {
 
 /// The list under the field, while it's focused or the pointer is on it.
 pub fn suggestions(ctx: &Context, session: &mut Session, covers: &mut Covers, out: &mut Commands) {
-    let rect_id = Id::new(PANEL).with("rect");
+    let rect_id = Id::unique(PANEL).with("rect");
     let pass = ctx.cumulative_pass_nr();
-    let anchor = ctx.data(|d| d.get_temp::<(Rect, u64)>(Id::new(PANEL).with("anchor")));
+    let anchor = ctx.data(|d| d.get_temp::<(Rect, u64)>(Id::unique(PANEL).with("anchor")));
     let anchor = anchor.filter(|(_, at)| *at == pass).map(|(r, _)| r);
     let hovered = ctx
         .data(|d| d.get_temp::<Rect>(rect_id))
@@ -150,7 +150,7 @@ pub fn suggestions(ctx: &Context, session: &mut Session, covers: &mut Covers, ou
     let (model, t) = (session.library_model(), Tokens::get(ctx));
     let width = anchor.width().max(340.0);
     let left = (anchor.center().x - width / 2.0).max(ctx.content_rect().left() + 8.0);
-    let area = z_order::area(ctx, Tier::Popover, Id::new(PANEL))
+    let area = z_order::area(ctx, Tier::Popover, Id::unique(PANEL))
         .fixed_pos(pos2(left, anchor.bottom() + 6.0))
         .constrain(true);
     let shown = area.show(ctx, |ui| {
@@ -192,9 +192,7 @@ impl Row<'_> {
             ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
         let hit = &self.suggestion.hit;
         let (name, sub, sub_lit) = self.texts();
-        resp.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Button, true, self.lit, &name)
-        });
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.lit, &name));
         if self.lit || resp.hovered() {
             let fill = if self.lit { t.selected } else { t.hover };
             ui.painter().rect_filled(rect, t.radius, fill);

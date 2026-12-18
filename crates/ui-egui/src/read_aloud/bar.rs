@@ -121,10 +121,10 @@ fn advance_motion(
     }
     shape.card = wanted && fits;
     let morph = motion::secs(ctx, MORPH);
-    let card_k = engine::follow_bool(ctx, Id::new("read-aloud-card"), shape.card, morph);
+    let card_k = engine::follow_bool(ctx, Id::unique("read-aloud-card"), shape.card, morph);
     let k = crate::motion::smoothstep(card_k);
     let full = style == Look::Full && roomy;
-    let full_k = engine::follow_bool(ctx, Id::new("read-aloud-full"), full, morph);
+    let full_k = engine::follow_bool(ctx, Id::unique("read-aloud-full"), full, morph);
     let f = crate::motion::smoothstep(full_k);
     let shown = advance_appear(ctx, shape, now);
     // Whatever its size, it rests at the foot; only the bar takes it back.
@@ -299,7 +299,7 @@ fn paint_bar_area(
     let fit = Fit::new(place.width, escape).fill(place.width, escape);
     let mut resize = None;
     let mut act = None;
-    z_order::area(ctx, Tier::FloatingTool, Id::new("read-aloud-bar"))
+    z_order::area(ctx, Tier::FloatingTool, Id::unique("read-aloud-bar"))
         .fade_in(false)
         .fixed_pos(place.rect.min)
         .constrain(false)
@@ -349,7 +349,7 @@ fn handle_park_reveal(ctx: &Context, shape: &mut Shape, place: &Placement, room:
     if place.tucked_rest
         && crate::park::reveal(
             ctx,
-            Id::new("read-aloud-edge-reveal"),
+            Id::unique("read-aloud-edge-reveal"),
             place.rect,
             room,
             "Show the read-aloud player",
@@ -378,7 +378,12 @@ fn show_ask_prompt(
         shape.asked = view.ask;
     }
     let ease = motion::secs(ctx, 0.18);
-    let asking = engine::follow_bool(ctx, Id::new("read-aloud-asking"), view.ask.is_some(), ease);
+    let asking = engine::follow_bool(
+        ctx,
+        Id::unique("read-aloud-asking"),
+        view.ask.is_some(),
+        ease,
+    );
     if !place.parked
         && let (Some(part), true) = (shape.asked, asking > 0.0)
     {

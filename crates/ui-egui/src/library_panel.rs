@@ -378,7 +378,7 @@ pub fn show(
     let width = ui.available_width();
     let area = ui.available_rect_before_wrap();
     // Under the rows: the library's menu, and the top level for drops.
-    let back = ui.interact(area, Id::new("library-panel-back"), Sense::click());
+    let back = ui.interact(area, Id::unique("library-panel-back"), Sense::click());
     shared::context_menu(&back, |ui| library_menu(ui, cx.organizer, out));
     let mut toggles = Vec::new();
     let mut spots: Vec<Spot> = Vec::new();
@@ -480,7 +480,7 @@ fn tree_drop(
     let keep = ui.input(|i| i.modifiers.alt);
     let action = drop_action(cx.model, carried, target, keep);
     let t = Tokens::get(ctx);
-    let painter = z_order::painter(ctx, Tier::Tooltip, Id::new("library-panel-tree-drop"))
+    let painter = z_order::painter(ctx, Tier::Tooltip, Id::unique("library-panel-tree-drop"))
         .with_clip_rect(ui.clip_rect());
     let name = match target {
         Some(id) => cx.model.shelf(id).map_or("", |s| s.name.value.as_str()),
@@ -723,10 +723,10 @@ fn library_heading(ui: &mut Ui, cx: &PanelContext<'_>, t: &Tokens, out: &mut Com
     let small = FontId::proportional(11.0);
     let count = cx.model.len().to_string();
     painter.text(right, Align2::RIGHT_CENTER, count, small, t.muted);
-    let resp = ui.interact(button, Id::new("library-panel-add"), Sense::click());
+    let resp = ui.interact(button, Id::unique("library-panel-add"), Sense::click());
     let label = "Library actions";
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    let id = Id::new("library-panel-menu");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let id = Id::unique("library-panel-menu");
     let open = Popup::is_id_open(ui.ctx(), id);
     if resp.hovered() || open {
         ui.painter()
@@ -756,7 +756,7 @@ fn rename_row(ui: &mut Ui, rect: Rect, line: &Line, r: &mut Renaming) -> Option<
         pos2(left, row.top() + 2.0),
         pos2(row.right() - 4.0, row.bottom() - 2.0),
     );
-    let id = Id::new("library-panel-rename");
+    let id = Id::unique("library-panel-rename");
     let edit = egui::TextEdit::singleline(&mut r.text)
         .id(id)
         .font(FontId::proportional(13.0))
@@ -767,7 +767,7 @@ fn rename_row(ui: &mut Ui, rect: Rect, line: &Line, r: &mut Renaming) -> Option<
     let mut output = ui.scope_builder(builder, |ui| edit.show(ui)).inner;
     output
         .response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Name"));
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Name"));
     if r.fresh {
         r.fresh = false;
         output.response.request_focus();
@@ -824,10 +824,10 @@ fn heading(ui: &mut Ui, title: &str, count: usize, t: &Tokens) {
 fn tab_row(ui: &mut Ui, tab: &PaneTab, active: bool, t: &Tokens, out: &mut Commands) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
     let row = rect.shrink2(vec2(6.0, 1.0));
-    let id = Id::new(("library-panel-tab", tab.pane));
+    let id = Id::unique(("library-panel-tab", tab.pane));
     let resp = ui.interact(row, id, Sense::click());
     let name = &tab.name;
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, active, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, name));
     let painter = ui.painter();
     if active {
         painter.rect_filled(row, CornerRadius::same(6), t.hover);
@@ -846,7 +846,7 @@ fn tab_row(ui: &mut Ui, tab: &PaneTab, active: bool, t: &Tokens, out: &mut Comma
     text(ui, at, name, font, colour, room);
     let x = ui.interact(close, id.with("close"), Sense::click());
     let label = format!("Close {name}");
-    x.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if x.hovered() {
         ui.painter()
             .rect_filled(close, CornerRadius::same(5), t.pressed);
@@ -878,19 +878,19 @@ fn shelf_row(
     } = line
     else {
         return (
-            ui.interact(rect, Id::new("library-panel-none"), Sense::hover()),
+            ui.interact(rect, Id::unique("library-panel-none"), Sense::hover()),
             None,
         );
     };
     let row = rect.shrink2(vec2(6.0, 1.0));
-    let key = Id::new(("library-panel-shelf", id));
+    let key = Id::unique(("library-panel-shelf", id));
     let resp = ui.interact(row, key, Sense::click_and_drag());
     let ink = match dragged == Some(Item::Shelf(*id)) {
         true => t.ink.gamma_multiply(0.4),
         false => t.ink,
     };
     resp.widget_info(|| {
-        let mut info = egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name);
+        let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, name);
         info.selected = Some(*open);
         info
     });
@@ -978,7 +978,7 @@ fn book_row(
         link,
     } = line
     else {
-        return ui.interact(rect, Id::new("library-panel-none"), Sense::hover());
+        return ui.interact(rect, Id::unique("library-panel-none"), Sense::hover());
     };
     let row = rect.shrink2(vec2(6.0, 1.0));
     // A missing book is shown, never opened or carried.
@@ -986,10 +986,10 @@ fn book_row(
         true => Sense::hover(),
         false => Sense::click_and_drag(),
     };
-    let key = Id::new(("library-panel-book", id, level, link));
+    let key = Id::unique(("library-panel-book", id, level, link));
     let resp = ui.interact(row, key, sense);
     resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, !missing, look.active, title)
+        egui::WidgetInfo::selected(egui::Role::Button, !missing, look.active, title)
     });
     let fade = if *missing || look.dragged { 0.4 } else { 1.0 };
     let painter = ui.painter();
@@ -1148,7 +1148,7 @@ pub fn drop_overlay(
         _ => None,
     };
     let target = found.filter(|_| refused.is_none());
-    let painter = z_order::painter(ctx, Tier::Tooltip, Id::new("library-panel-drop"));
+    let painter = z_order::painter(ctx, Tier::Tooltip, Id::unique("library-panel-drop"));
     if let Some(pane) = refused
         && let Some((_, rect)) = panes.iter().find(|(id, _)| *id == pane)
     {

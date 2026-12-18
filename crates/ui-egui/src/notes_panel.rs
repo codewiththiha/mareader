@@ -106,7 +106,7 @@ fn cached_places(
     reading: &Reading,
     rows: &Arc<[Row]>,
 ) -> Arc<[(Option<usize>, Option<String>)]> {
-    let key = Id::new(("notes-places", reading.doc));
+    let key = Id::unique(("notes-places", reading.doc));
     if let Some(hit) = ui.data(|d| d.get_temp::<CachedPlaces>(key))
         && hit
             .doc
@@ -148,7 +148,7 @@ pub fn show(
     out: &mut Commands,
 ) {
     let t = Tokens::get(ui.ctx());
-    let id = Id::new(("notes-filter", reading.doc));
+    let id = Id::unique(("notes-filter", reading.doc));
     let mut filter: Filter = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let noted = rows.iter().filter(|r| r.note.is_some()).count();
     let kept = rows.iter().filter(|r| r.bookmark).count();
@@ -163,7 +163,7 @@ pub fn show(
     {
         filter = Filter::All;
     }
-    let query_id = Id::new(("notes-query", reading.doc));
+    let query_id = Id::unique(("notes-query", reading.doc));
     let mut typed: String = ui.data(|d| d.get_temp(query_id)).unwrap_or_default();
     let words = query::terms(&typed);
     let places = cached_places(ui, reading, rows);
@@ -290,7 +290,7 @@ fn search(ui: &mut Ui, typed: &mut String) {
     let pad = egui::Margin::symmetric(PAD_X as i8, 0);
     egui::Frame::NONE.inner_margin(pad).show(ui, |ui| {
         let res = shared::input(typed)
-            .id(Id::new("notes-search"))
+            .id(Id::unique("notes-search"))
             .icon(Icon::Search)
             .hint("Search highlights and notes")
             .label("Search notes")
@@ -331,7 +331,7 @@ fn heading(ui: &mut Ui, title: &str, n: usize, find: Find<'_>, t: &Tokens) {
                     ui.add(egui::Label::new(job).truncate())
                 };
                 let label = format!("{title}, {n}");
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &label));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
             });
         });
     });
@@ -365,7 +365,7 @@ fn entry(
         Some(n) => format!("{}. Note: {n}", row.quote),
         None => row.quote.clone(),
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let p = ui.painter();
     let card = rect.shrink2(vec2(6.0, 2.0));
     if resp.hovered() || resp.has_focus() {
@@ -474,7 +474,7 @@ fn bookmark(
         Some(n) => format!("{place}. Note: {n}"),
         None => place,
     };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let p = ui.painter();
     if resp.hovered() || resp.has_focus() {
         p.rect_filled(rect.shrink2(vec2(6.0, 2.0)), t.radius, t.hover);
@@ -655,7 +655,7 @@ fn is_open(ui: &Ui, id: MarkId) -> bool {
 }
 
 fn open_id(id: MarkId) -> Id {
-    Id::new(("notes-open", id))
+    Id::unique(("notes-open", id))
 }
 
 /// The room a Show more line takes under a row.
@@ -672,7 +672,7 @@ fn more_toggle(ui: &Ui, id: MarkId, at: egui::Pos2, open: bool, t: &Tokens) {
         Rect::from_min_size(at, vec2(galley.size().x + 8.0, MORE_H)).translate(vec2(-4.0, 0.0));
     // Laid after the row, so its own clicks don't reach the row.
     let resp = ui.interact(rect, open_id(id).with("toggle"), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(rect, t.radius, t.hover);

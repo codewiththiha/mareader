@@ -59,7 +59,7 @@ pub(super) fn image(ui: &Ui, pack: &'static Pack, size: f32) -> Image<'static> {
     let ctx = ui.ctx();
     let side = side(size, ctx.pixels_per_point());
     let key = PackKey::new(pack, side as u16);
-    let store_id = Id::new("resting-icon-glyphs");
+    let store_id = Id::unique("resting-icon-glyphs");
     if let Some(glyph) = ctx.data_mut(|data| {
         data.get_temp_mut_or_default::<RestingStore>(store_id)
             .cache
@@ -103,7 +103,7 @@ fn upload(ctx: &Context, pack_id: &str, glyph: RestingGlyph) -> CachedGlyph {
 }
 
 pub(super) fn blank(ctx: &Context, size: f32) -> Image<'static> {
-    let key = Id::new("mareader-resting-icon-blank");
+    let key = Id::unique("mareader-resting-icon-blank");
     let texture = if let Some(texture) = ctx.data(|data| data.get_temp::<TextureHandle>(key)) {
         texture
     } else {
@@ -152,7 +152,7 @@ mod tests {
             let _second = image(ui, pack, 16.0);
         });
         output.textures_delta.clear();
-        let store_id = Id::new("resting-icon-glyphs");
+        let store_id = Id::unique("resting-icon-glyphs");
         let store = ctx.data(|data| data.get_temp::<RestingStore>(store_id));
         assert_eq!(
             store.as_ref().map(|store| store.cache.entries.len()),

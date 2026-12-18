@@ -62,7 +62,7 @@ fn hold_at_gate(cx: &mut ShowContext<'_>) {
         ViewMode::Horizontal => vec2(v.x.clamp(least.x, most.x), v.y),
         _ => vec2(v.x, v.y.clamp(least.y, most.y)),
     };
-    let offset = out.state.offset;
+    let offset = out.state.clamped_offset();
     let held = fit(offset);
     if held != offset {
         let to = cx.view.scroll_to.map_or(held, |(to, _)| fit(to));
@@ -92,7 +92,7 @@ fn finish_jump(cx: &mut ShowContext<'_>) {
     if let Some(j) = &mut view.jump {
         j.started |= jump_started;
         // Its glide ended, or a wheel or a key took over.
-        let arrived = (out.state.offset - j.to).length() < 1.0;
+        let arrived = (out.state.clamped_offset() - j.to).length() < 1.0;
         if arrived || view.aim.is_none() || now > j.until {
             view.jump = None;
             // Taken over midway: the page under the centre is read.
@@ -106,10 +106,10 @@ fn finish_jump(cx: &mut ShowContext<'_>) {
     }
     // A jump keeps its page as the one read until it lands.
     if !cx.place.mode.paged() && view.scroll_to.is_none() && view.jump.is_none() {
-        let centre = Pos2::ZERO + out.state.offset + viewport / 2.0;
+        let centre = Pos2::ZERO + out.state.clamped_offset() + viewport / 2.0;
         cx.place.current = layout.locate(centre).map_or(0, |(page, _)| page);
         // A short page jumped to stays the one read until the strip moves.
-        let offset = out.state.offset;
+        let offset = out.state.clamped_offset();
         let still = match view.landed_at {
             None => {
                 view.landed_at = Some(offset);
@@ -152,21 +152,37 @@ fn finish_scroll(cx: &mut ShowContext<'_>) {
     view.sheets = std::mem::take(&mut cx.paint.sheets);
     // Nothing shown, as mid-jump: the backdrop holds its colour.
     view.paper_at = cx.paint.paper_at.or(view.paper_at);
-    if view.offset != out.state.offset || view.viewport != viewport {
+    // Subpixel drift is not a move: a resting view must stop asking for frames.
+    let nudged = (view.offset - out.state.clamped_offset()).length() > 0.5
+        || (view.viewport - viewport).length() > 0.5;
+    if nudged {
         view.moved_at = now;
     }
     if now - view.moved_at < TILE_REST {
         ctx.request_repaint_after_secs((TILE_REST - (now - view.moved_at)) as f32 + 0.01);
     }
-    view.offset = out.state.offset;
+    view.offset = out.state.clamped_offset();
     view.viewport = viewport;
     view.zoom.end_frame(cx.gliding, now);
-    // A new area clamps offsets to last frame's size, so retry once.
+    let length = layout.size;
+    let aimed = view.aimed;
+    let anew = aimed.and_then(|(page, _)| Some((page, layout.reveal(page)?)));
     if let Some((to, tries)) = view.scroll_to {
-        let reached = (out.state.offset - to).length() < 0.5;
-        view.scroll_to = (!reached && tries > 1).then_some((to, tries - 1));
-        if view.scroll_to.is_some() {
+        let reached = (out.state.clamped_offset() - to).length() < 0.5;
+        let reshaped = aimed.is_some_and(|(_, size)| size != length);
+        if reached {
+            (view.scroll_to, view.aimed) = (None, None);
+        } else if reshaped && let Some((page, to)) = anew {
+            view.scroll_to = Some((to, 2));
+            view.aimed = Some((page, length));
             ctx.request_repaint();
+        } else {
+            view.scroll_to = (!reached && tries > 1).then_some((to, tries - 1));
+            if view.scroll_to.is_some() {
+                ctx.request_repaint();
+            } else {
+                view.aimed = None;
+            }
         }
     }
 }

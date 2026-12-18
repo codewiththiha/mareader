@@ -36,6 +36,7 @@ fn reader(dir: &Path) -> H {
         app.set_option(k, v).expect("a known option");
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -140,6 +141,7 @@ fn reader_with(extra: &[(&str, &str)]) -> H {
         app.set_option(k, v).expect("a known option");
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

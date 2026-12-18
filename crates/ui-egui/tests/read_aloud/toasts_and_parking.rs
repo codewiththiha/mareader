@@ -19,7 +19,7 @@ fn a_long_player_confirmation_uses_the_regular_toast() {
     assert!(h.query_by_label(message).is_some());
     assert!(
         h.ctx
-            .memory(|m| m.area_rect(egui::Id::new("toasts")))
+            .memory(|m| m.area_rect(egui::Id::unique("toasts")))
             .is_some()
     );
 }
@@ -38,7 +38,7 @@ fn changing_speed_sends_a_player_confirmation() {
     assert!(h.query_by_label("Speed 1.25×").is_some());
     assert!(
         h.ctx
-            .memory(|m| m.area_rect(egui::Id::new("toast-island")))
+            .memory(|m| m.area_rect(egui::Id::unique("toast-island")))
             .is_some()
     );
 }
@@ -51,14 +51,14 @@ fn player_at_wide_width_minimizes_for_toast_and_restores() {
     h.run_steps(10);
     let bar = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .unwrap();
     assert!(bar.width() > 500.0, "wide player: {bar:?}");
     h.state_mut().set_option("toast", "Saved").unwrap();
     h.run_steps(20);
     let shrunk = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .unwrap();
     assert!(
         shrunk.width() < 400.0,
@@ -68,7 +68,7 @@ fn player_at_wide_width_minimizes_for_toast_and_restores() {
     h.run_steps(30);
     let back = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .unwrap();
     assert!(
         (back.width() - bar.width()).abs() < 2.0,
@@ -88,6 +88,7 @@ fn player_tucks_below_the_selection_bar_and_comes_back_up() {
     app.set_option("pdf", "sample:3").ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -100,7 +101,7 @@ fn player_tucks_below_the_selection_bar_and_comes_back_up() {
     h.run_steps(40);
     let bar_rect = |h: &Harness<MareaderApp>| {
         h.ctx
-            .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+            .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
     };
     let low = bar_rect(&h).expect("the player's bar");
     h.state_mut()
@@ -133,7 +134,7 @@ fn the_players_first_conflict_uses_an_animated_tuck() {
     start(&mut h, ReadFrom::default());
     h.get_by_label("Pause").click();
     h.run_steps(300);
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let home = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
     h.dial(|s| {
         s.dictionary.window = window_at([home.left() - 100.0, home.top() - 120.0, 500.0, 240.0]);
@@ -166,7 +167,7 @@ fn a_covered_player_in_tab_mode_keeps_a_play_button() {
     h.run_steps(360);
     let orb = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-orb")));
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-orb")));
     assert!(orb.is_some(), "covered player has an orb");
     assert!(h.query_by_label("Play").is_some());
     h.get_by_label("Play").click();
@@ -183,7 +184,7 @@ fn the_edge_orb_animates_back_when_the_dictionary_closes() {
     start(&mut h, ReadFrom::default());
     h.get_by_label("Pause").click();
     h.run_steps(360);
-    let orb_id = egui::Id::new("read-aloud-orb");
+    let orb_id = egui::Id::unique("read-aloud-orb");
     let from = h.ctx.memory(|m| m.area_rect(orb_id)).expect("edge orb");
     h.dial(|s| s.dictionary.window.open = false);
     h.run_steps(2);
@@ -200,7 +201,7 @@ fn the_edge_orb_animates_back_when_the_dictionary_closes() {
     assert!(h.query_by_label("Play").is_some());
     let bar = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .expect("restored bar");
     assert!(bar.width() > 160.0);
 }
@@ -215,7 +216,7 @@ fn the_player_peeks_as_its_shell_and_restores_on_click() {
     start(&mut h, ReadFrom::default());
     h.get_by_label("Pause").click();
     h.run_steps(60);
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let home = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
     let bottom = h.ctx.content_rect().bottom();
     let aside = h.state().dict().window_rect().expect("dictionary steps up");
@@ -324,7 +325,7 @@ fn the_last_used_float_keeps_priority_and_shrinks_the_dictionary() {
     h.get_by_label("Pause").click();
     h.run_steps(300);
     assert!(h.query_by_label("Expand player").is_some());
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let compact = h.ctx.memory(|m| m.area_rect(id)).expect("compact player");
     let room_top = h.ctx.content_rect().top() + mareader_ui_egui::theme::TITLE_BAR_H + 12.0;
     let height = 420.0_f32.min(compact.top() - room_top - 16.0);

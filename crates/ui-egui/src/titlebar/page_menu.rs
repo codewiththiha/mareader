@@ -28,7 +28,7 @@ pub(super) fn space(ui: &mut egui::Ui, label: &str, on: bool, to: Route) -> Opti
 
 /// The page's menu: the pin and the shortcuts; its choices sit on the page.
 pub(super) fn show(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
-    let id = Id::new(DICTIONARY_MENU);
+    let id = Id::unique(DICTIONARY_MENU);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let label = match bar.page {
         BarPage::Space => "Space options",

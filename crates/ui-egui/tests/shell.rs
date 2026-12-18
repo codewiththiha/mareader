@@ -18,6 +18,7 @@ fn harness(app: MareaderApp) -> Harness<'static, MareaderApp> {
 
 fn sized(app: MareaderApp, size: egui::Vec2) -> Harness<'static, MareaderApp> {
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(64)
@@ -236,7 +237,7 @@ fn the_appearance_popover_switches_mode_and_keeps_the_bar() {
 fn the_appearance_popover_hangs_off_the_bar_near_the_edge() {
     let mut h = with(&[]);
     open_appearance(&mut h);
-    let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+    let id = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let area = h
         .ctx
         .memory(|m| m.area_rect(id))

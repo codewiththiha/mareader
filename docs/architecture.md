@@ -176,7 +176,7 @@ and primitives by domain instead of piling standalone files at crate root:
   features never import another feature's `shared/`; promote to `crate::shared`
   on the second feature caller.
 - `chrome/` owns top-level window chrome (menu bar, command palette, shortcuts,
-  keymap, titlebar, machine fonts, macOS menu/platform wiring), `reading/` owns
+  keymap, titlebar, macOS menu/platform wiring), `reading/` owns
   in-book overlays and cards (selection bubble, footnotes, image viewer,
   outline, reach, sight, vocab, word card), and larger surfaces live in their
   feature directory (`library/`, `space/`, `dict/`, `study/`, `study_mode/`,

@@ -27,7 +27,7 @@ pub fn button(
     out: &mut Commands,
 ) {
     let (view, auto) = (library.view, library.auto_columns);
-    let id = Id::new(LIBRARY_VIEW_MENU);
+    let id = Id::unique(LIBRARY_VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::ViewOptions, "View options", open);
     // Rests at the window's edge beside Appearance, opening from its icon.
@@ -94,7 +94,7 @@ fn contents(ui: &mut Ui, view: &mut View, auto: u8, recent: &mut u8) {
         count: None,
         help: &[],
     };
-    let fold = crate::fold::head(ui, egui::Id::new(SORT_FOLD), SORT_FOLD, head, false);
+    let fold = crate::fold::head(ui, egui::Id::unique(SORT_FOLD), SORT_FOLD, head, false);
     let rows = SortKey::ALL.map(|key| (key, view.sort == key));
     let mut picked = None;
     crate::fold::rows(ui, fold, (ROW_H, 0.0), rows, |ui, key, live| {

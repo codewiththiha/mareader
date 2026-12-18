@@ -10,14 +10,13 @@ impl Sidebar {
         let mut line = Stroke::new(1.0, t.line);
         if self.open {
             let hit = Rect::from_min_max(pos2(rail.right() - HIT_WIDTH, rail.top()), rail.max);
-            let response = ui.interact(hit, Id::new("sidebar-toggle-edge"), Sense::click());
+            let response = ui.interact(hit, Id::unique("sidebar-toggle-edge"), Sense::click());
             let (label, hint) = if self.docked {
                 ("Close sidebar at edge", "Click to close sidebar")
             } else {
                 ("Keep sidebar open at edge", "Click to keep sidebar open")
             };
-            response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
             if response.hovered() {
                 ui.painter()
                     .rect_filled(hit, 0.0, t.accent.gamma_multiply(0.10));

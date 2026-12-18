@@ -30,7 +30,7 @@ pub(super) fn show(
     missing: bool,
     t: &Tokens,
 ) -> Option<Action> {
-    let key = Id::new(KEY);
+    let key = Id::unique(KEY);
     let mut on = ctx
         .data(|d| d.get_temp::<Switches>(key))
         .unwrap_or_default();

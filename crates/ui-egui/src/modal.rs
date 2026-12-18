@@ -19,9 +19,9 @@ pub struct Dialog {
 }
 
 impl Dialog {
-    pub fn new(id: impl egui::AsId) -> Self {
+    pub fn new(id: impl egui::AsIdSalt) -> Self {
         Self {
-            id: Id::new(id),
+            id: Id::unique(id),
             margin: 16,
         }
     }
@@ -68,9 +68,9 @@ pub struct ConfirmAlert<'a> {
 }
 
 impl<'a> ConfirmAlert<'a> {
-    pub fn new(id: impl egui::AsId, title: &'a str, confirm_label: &'a str) -> Self {
+    pub fn new(id: impl egui::AsIdSalt, title: &'a str, confirm_label: &'a str) -> Self {
         Self {
-            id: Id::new(id),
+            id: Id::unique(id),
             width: 390.0,
             mark: None,
             title,

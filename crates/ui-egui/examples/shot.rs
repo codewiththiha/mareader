@@ -423,6 +423,7 @@ fn main() -> Result<(), String> {
         }
     }
     let mut harness = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(size)
         .with_pixels_per_point(edit::SCALE)
         .with_step_dt(1.0 / 60.0)
@@ -568,6 +569,7 @@ fn main() -> Result<(), String> {
             delta: egui::vec2(0.0, -scroll),
             phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
         });
         harness.run_steps(40);
     }
@@ -761,6 +763,7 @@ fn main() -> Result<(), String> {
             delta: egui::vec2(0.0, -scroll_after),
             phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
         });
         harness.run_steps(40);
     }

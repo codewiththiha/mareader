@@ -3,7 +3,7 @@
 use egui::text::LayoutJob;
 use egui::{
     Align, CornerRadius, CursorIcon, FontId, Frame, Id, Label, Layout, Margin, Rect, RichText,
-    Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Sense, Stroke, TextFormat, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_cefr::Role;
 use mareader_engine::command::Command;
@@ -82,7 +82,7 @@ pub struct Header<'a> {
 
 /// Shared bubble identity so switching tabs keeps position and caret.
 pub fn bubble_id(word: &str) -> Id {
-    Id::new(("word-card", word))
+    Id::unique(("word-card", word))
 }
 
 use crate::shared::feedback::cefr_chip_width;
@@ -104,7 +104,7 @@ pub fn header(ui: &mut Ui, info: &Header<'_>, t: &Tokens, out: &mut Commands) {
         }
         if info.show_tabs {
             let mut mode = info.mode;
-            let tab_id = Id::new(("word-card-tab", info.word));
+            let tab_id = Id::unique(("word-card-tab", info.word));
             let all = [Mode::Dictionary, Mode::Ai];
             let changed = shared::tab_bar(ui, tab_id, &mut mode, &all, |m| match m {
                 Mode::Dictionary => (Some(Icon::Dictionary), "Dictionary"),
@@ -317,7 +317,7 @@ pub fn footer_action(
     }
     let text_pos = pos2(x, rect.center().y - galley.size().y * 0.5);
     ui.painter().galley(text_pos, galley, ink);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 
@@ -363,7 +363,7 @@ pub fn action_pill(
     }
     let text_pos = pos2(x, rect.center().y - galley.size().y * 0.5);
     ui.painter().galley(text_pos, galley, ink);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 

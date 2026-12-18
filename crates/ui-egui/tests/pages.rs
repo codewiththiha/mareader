@@ -237,6 +237,7 @@ fn a_deep_zoom_draws_tiles_once_the_view_rests() {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -150.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.step();
@@ -352,6 +353,7 @@ fn progressive_epub_preview(chapters: usize) -> H {
     app.set_option("workers", "0").ok();
     app.set_option("animations", "false").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

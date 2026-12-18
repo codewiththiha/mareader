@@ -73,7 +73,7 @@ pub fn head(fit: Fit) -> f32 {
 }
 
 fn chrome_id(pane: PaneId) -> Id {
-    Id::new(("study-deck-chrome", pane))
+    Id::unique(("study-deck-chrome", pane))
 }
 
 /// `pane`'s deck as last measured.

@@ -100,10 +100,10 @@ flate2 = "1"
 brotli-decompressor = "5"
 sha1 = "0.10"
 
-egui = "0.36"
-egui_extras = { version = "0.36", default-features = false, features = ["svg"] }
-eframe = { version = "0.36", default-features = false }
-egui_kittest = "0.36"
+egui = "0.38"
+egui_extras = { version = "0.38", default-features = false, features = ["svg"] }
+eframe = { version = "0.38", default-features = false }
+egui_kittest = "0.38"
 rfd = "0.17"
 # Narration: pure-Rust decoders for the core audio types, and the device.
 symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm", "adpcm"] }

@@ -60,7 +60,7 @@ fn engine(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Comm
     let runs = mareader_speech::engines(shelf);
     let system = mareader_speech::SYSTEM;
     let booth = v.booth;
-    let count_id = Id::new("system-voice-count");
+    let count_id = Id::unique("system-voice-count");
     let heard = booth.engine() == system && booth.ready() && booth.caps().voices;
     if heard {
         ui.data_mut(|d| d.insert_temp(count_id, booth.voices().len()));
@@ -149,7 +149,7 @@ fn model_row(
                 .image_tint_follows_text_color(true);
             let r = ui.add(open);
             let label = format!("Manage {}", model.name);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
             let hint = format!("{}'s voices, builds and sound", model.name);
             if r.on_hover_text(hint).clicked() {
                 out.push(Sent::Engine(Command::OpenSettings(Tab::Model(model))));
@@ -255,7 +255,7 @@ fn speech_rate(ui: &Ui, engine: &str, s: &ReadAloudSettings, shelf: &Shelf) -> O
     // A download can tell the rate; the count keys it afresh.
     let here = shelf.ready().len();
     let voice = s.voices.get(engine).map(String::as_str);
-    let id = Id::new(("speech rate", engine, voice, here));
+    let id = Id::unique(("speech rate", engine, voice, here));
     if let Some(rate) = ui.data(|d| d.get_temp::<Option<u32>>(id)) {
         return rate;
     }
@@ -334,7 +334,7 @@ fn voice(ui: &mut Ui, s: &mut ReadAloudSettings, shown: &str, booth: &Booth, out
 
 /// The language picker over the voices; returns the primary tag picked.
 fn language_filter(ui: &mut Ui, engine: &str, voices: &[Voice], picked: Option<&str>) -> String {
-    let id = Id::new(("read-aloud-language", engine));
+    let id = Id::unique(("read-aloud-language", engine));
     let mut languages: Vec<String> = voices.iter().map(|v| primary(&v.language)).collect();
     languages.sort_by_key(|l| language_name(l));
     languages.dedup();
@@ -379,7 +379,7 @@ fn voice_list(
         .and_then(|p| voices.iter().find(|v| v.id == p))
         .map_or("System default", |v| v.name.as_str());
     let detail = format!("{name} · {}", count(shown.len()));
-    let id = Id::new("read-aloud-voices");
+    let id = Id::unique("read-aloud-voices");
     let fold = fold::head(ui, id, "Voices", Head::Row { detail: &detail }, false);
     let mut pick = None;
     fold::body(ui, id, fold, None, |ui| {
@@ -411,7 +411,7 @@ fn voice_row(
 ) -> bool {
     let t = Tokens::get(ui.ctx());
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), VOICE_H), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
     // Its button sits on top; the row stays lit under it.
     let hot = ui.rect_contains_pointer(rect);
     let fill = match (on, hot) {
@@ -575,7 +575,7 @@ fn reading(ui: &mut Ui, s: &mut ReadAloudSettings, tip: &str) {
 /// A part's skip switch; on, how it skips slides open beneath.
 fn skip_row(ui: &mut Ui, label: &str, hint: &str, skip: &mut Skip) {
     switch_row(ui, label, hint, &mut skip.on);
-    let id = ui.id().with(("skip how", label));
+    let id = ui.scope_id().with(("skip how", label));
     let open = engine::follow_bool_with(
         ui.ctx(),
         id,

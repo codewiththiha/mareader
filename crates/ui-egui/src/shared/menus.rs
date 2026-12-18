@@ -108,8 +108,8 @@ fn menu_row_shell(
     let (rect, resp) =
         ui.allocate_exact_size(vec2(ui.available_width(), MENU_ROW_H), Sense::click());
     resp.widget_info(|| match selected {
-        Some(sel) => egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, sel, label),
-        None => egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label),
+        Some(sel) => egui::WidgetInfo::selected(egui::Role::Button, enabled, sel, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
     });
     paint_menu_row_bg(ui, rect, &resp, on, &t);
     let right_limit = trailing(ui, rect, &t);
@@ -237,7 +237,7 @@ pub fn menu_section(ui: &mut Ui, icon: Option<Icon>, title: &str) {
         ui.add_space(4.0);
     }
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
     let y = rect.center().y;
     let mut x = rect.left() + MENU_PAD_X;
     if let Some(icon) = icon {
@@ -302,9 +302,7 @@ pub fn menu_switch_keyed(
         resp.mark_changed();
     }
     let value = *on;
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, value, label)
-    });
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
     paint_menu_row_bg(ui, rect, &resp, false, &t);
     let y = rect.center().y;
     let knob = Rect::from_min_size(

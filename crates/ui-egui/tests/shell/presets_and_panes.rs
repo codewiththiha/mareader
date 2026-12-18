@@ -184,7 +184,7 @@ fn the_appearance_popover_grows_to_its_cap_then_scrolls() {
     let mut h = with(&looks);
     open_appearance(&mut h);
     h.run_steps(4);
-    let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+    let id = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let rect = h
         .ctx
         .memory(|m| m.area_rect(id))
@@ -198,7 +198,7 @@ fn the_appearance_popover_grows_to_its_cap_then_scrolls() {
 fn slider_values_never_widen_the_appearance_popover() {
     let mut h = with(&[]);
     open_appearance(&mut h);
-    let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+    let id = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let width = |h: &Harness<'static, MareaderApp>| {
         h.ctx.memory(|m| m.area_rect(id)).map_or(0.0, |r| r.width())
     };

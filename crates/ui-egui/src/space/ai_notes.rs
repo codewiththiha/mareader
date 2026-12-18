@@ -77,7 +77,7 @@ fn list_row(
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let response = ui.interact(
         rect,
-        ui.id().with(("space-ai-list", row.id.0)),
+        ui.scope_id().with(("space-ai-list", row.id.0)),
         Sense::click(),
     );
     if selection.selected(Item::Ai(row.id)) || response.hovered() {
@@ -221,10 +221,14 @@ fn interact(
     out: &mut Commands,
 ) {
     let item = Item::Ai(id);
-    let hit = ui.interact(rect, ui.id().with(("space-ai-row", id.0)), Sense::click());
+    let hit = ui.interact(
+        rect,
+        ui.scope_id().with(("space-ai-row", id.0)),
+        Sense::click(),
+    );
     hit.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             true,
             format!("Open saved AI answer: {}", id.0),
         )

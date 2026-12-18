@@ -67,7 +67,7 @@ pub fn captions(ui: &mut Ui, style: CaptionStyle, maximized: bool) -> Option<Win
         };
         let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
         let (icon, label) = caption_face(which, maximized);
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
         let close = which == WindowCommand::Close;
         let (fill, ink) = caption_colours(style, close, &resp, &t);
         if style == CaptionStyle::Windows {

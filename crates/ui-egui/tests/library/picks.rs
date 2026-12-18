@@ -341,6 +341,7 @@ fn covers_scrolled_past_never_pile_up_waiting() {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -300.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.step();

@@ -115,7 +115,7 @@ pub fn show(
 ) {
     let room = ui.max_rect();
     let width = WIDTH.min(room.width());
-    let tall_id = Id::new(("study-deck-tall", pane.id));
+    let tall_id = Id::unique(("study-deck-tall", pane.id));
     let kept = ui.ctx().data(|d| d.get_temp(tall_id));
     let tall: f32 = kept.unwrap_or(room.height());
     let open = pane.run.shown_deck();
@@ -282,7 +282,7 @@ fn say(word: &str, saying: bool, out: &mut Commands) {
 
 /// The flip card's id in `pane`, for the batch from page to page.
 pub fn card_id(pane: PaneId, batch: (usize, usize)) -> Id {
-    Id::new(("study-card", pane, batch))
+    Id::unique(("study-card", pane, batch))
 }
 
 /// A card's faces: the word and band, then what it means and how it sounds.
@@ -337,9 +337,9 @@ fn header(ui: &mut Ui, (open, left): (&Open, Option<f64>), cursor: &mut Cursor) 
     let mark = |icon| marks.then_some(icon);
     let at = row.left_top();
     let block = controls::block(ui, at, Align2::LEFT_TOP, mark(Icon::Book), &pages, &t);
-    let resp = ui.interact(block, ui.id().with("deck-pages"), Sense::hover());
+    let resp = ui.interact(block, ui.scope_id().with("deck-pages"), Sense::hover());
     let said = format!("The words before {}", open.batch.label());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     shared::tip(&resp, &said, None);
     let mut right = row.right();
     let side = controls::BLOCK;
@@ -354,9 +354,9 @@ fn header(ui: &mut Ui, (open, left): (&Open, Option<f64>), cursor: &mut Cursor) 
     if let Some(said) = time {
         let at = egui::pos2(right, top);
         let block = controls::block(ui, at, Align2::RIGHT_TOP, mark(Icon::Clock), &said, &t);
-        let resp = ui.interact(block, ui.id().with("deck-clock"), Sense::hover());
+        let resp = ui.interact(block, ui.scope_id().with("deck-clock"), Sense::hover());
         let name = format!("{said} left");
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &name));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &name));
         shared::tip(&resp, LEFT_TIP, None);
     }
 }
@@ -383,7 +383,7 @@ fn crowd(ui: &Ui, width: f32, (pages, said): (&str, Option<&str>), open: &Open) 
 
 /// A round block with two crossing arrows: the order shuffled.
 fn shuffle(ui: &mut Ui, rect: Rect, t: &Tokens) -> egui::Response {
-    let resp = ui.interact(rect, ui.id().with("deck-shuffle"), Sense::click());
+    let resp = ui.interact(rect, ui.scope_id().with("deck-shuffle"), Sense::click());
     controls::plate(ui, rect, t);
     if resp.hovered() {
         let r = rect.height() / 2.0 - 1.0;
@@ -401,7 +401,7 @@ fn shuffle(ui: &mut Ui, rect: Rect, t: &Tokens) -> egui::Response {
         painter.line_segment([p(8.0, to), p(5.0, to - 3.0)], stroke);
         painter.line_segment([p(8.0, to), p(5.0, to + 3.0)], stroke);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, SHUFFLE));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, SHUFFLE));
     shared::tip(&resp, SHUFFLE, None);
     resp
 }

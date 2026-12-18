@@ -33,6 +33,7 @@ fn reader_sized(pages: usize, size: egui::Vec2) -> Harness<'static, MareaderApp>
     app.set_option("pdf", &format!("sample:{pages}")).ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -43,11 +44,19 @@ fn reader_sized(pages: usize, size: egui::Vec2) -> Harness<'static, MareaderApp>
 }
 
 /// Starts reading, waiting for the pages' thread to light a sentence.
-fn start(h: &mut Harness<'static, MareaderApp>, from: ReadFrom) {
+fn start(h: &mut Harness<'static, MareaderApp>, from: ReadFrom) -> Option<(Spot, Spot)> {
     let pane = h.state().active_pane();
     h.state_mut()
         .queue(Sent::Engine(Command::ReadAloud { pane, from }));
     step_until(h, |h| lit(h).is_some());
+    let began = lit(h);
+    settle(h);
+    began
+}
+
+/// Runs two frames: a widget's node reaches the tree a frame after it draws.
+fn settle(h: &mut Harness<'static, MareaderApp>) {
+    h.run_steps(2);
 }
 
 /// Where the sentence lit now starts and ends.
@@ -279,8 +288,8 @@ fn reading_starts_at_the_character_asked_for() {
         at: Some(at),
         until: None,
     };
-    start(&mut h, from);
-    assert_eq!(lit(&h).map(|(s, _)| s), Some(at));
+    let began = start(&mut h, from);
+    assert_eq!(began.map(|(s, _)| s), Some(at));
 }
 
 #[test]
@@ -292,8 +301,7 @@ fn a_selection_is_read_alone_and_again_from_its_start() {
         at: Some(at),
         until: Some(until),
     };
-    start(&mut h, from);
-    let first = lit(&h);
+    let first = start(&mut h, from);
     assert_eq!(first.map(|(s, _)| s), Some(at));
     // Each sentence lit ends by the selection's end, then reading stops.
     for _ in 0..600 {

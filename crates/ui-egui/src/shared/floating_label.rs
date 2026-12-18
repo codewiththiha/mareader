@@ -1,6 +1,6 @@
 //! A pane's document name or chapter, in its top-left corner.
 
-use egui::{Context, Id, Label, Rect, RichText, WidgetInfo, WidgetType, pos2};
+use egui::{Context, Id, Label, Rect, RichText, WidgetInfo, pos2};
 use mareader_pdf::{OutlineEntry, active_entry};
 use mareader_settings::{FloatingLabelStyle, LayoutSettings};
 
@@ -55,7 +55,7 @@ pub fn show(
     layout: &LayoutSettings,
     chrome: LabelChrome,
 ) {
-    let id = Id::new(("floating-label", reading.pane));
+    let id = Id::unique(("floating-label", reading.pane));
     let text = text(reading, layout.floating_label_style);
     let t = Tokens::get(ctx);
     let font = egui::FontId::proportional(t.text_small);
@@ -87,7 +87,7 @@ pub fn show(
             let shown = ui.add(Label::new(rich).truncate());
             // Named apart from the outline entry that reads the same.
             let name = format!("Pane label: {text}");
-            shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
+            shown.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &name));
         });
 }
 

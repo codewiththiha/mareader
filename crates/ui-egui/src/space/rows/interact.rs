@@ -15,7 +15,7 @@ pub(super) fn row_hit(ui: &mut Ui, row: &Row, size: egui::Vec2) -> egui::Respons
     );
     hit.widget_info(|| {
         egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
+            egui::Role::Button,
             true,
             format!("Details for {}", row.lemma),
         )

@@ -5,7 +5,7 @@
 
 use egui::{
     Align2, Context, CursorIcon, Id, Key, Rect, Response, Sense, Shadow, Stroke, StrokeKind, Ui,
-    WidgetInfo, WidgetType, pos2, vec2,
+    WidgetInfo, pos2, vec2,
 };
 use mareader_choreo::Reverse;
 use mareader_engine::command::Command;
@@ -120,7 +120,7 @@ pub fn show(
         true => band(pane, room, panes, wide),
         false => wide,
     };
-    let ground = Id::new(("study-choose-ground", pane));
+    let ground = Id::unique(("study-choose-ground", pane));
     let tier = ground_tier(space == wide);
     z_order::keep_under(ctx, tier, ground);
     z_order::area(ctx, tier, ground)
@@ -128,14 +128,14 @@ pub fn show(
         .constrain(false)
         .show(ctx, |ui| veil(ui, space, fading));
     let mut act = None;
-    let id = Id::new("study-choose").with(pane);
+    let id = Id::unique("study-choose").with(pane);
     z_order::area(ctx, Tier::Modal, id)
         .fixed_pos(whole.min)
         .constrain(false)
         .show(ctx, |ui| {
             ui.set_min_size(whole.size());
             let (catch, _) = ui.allocate_exact_size(whole.size(), Sense::hover());
-            let leave = ui.interact(catch, ui.id().with("leave"), Sense::click());
+            let leave = ui.interact(catch, ui.scope_id().with("leave"), Sense::click());
             let (asked, over) = match choosing {
                 Choosing::Mode(_) => modes(ui, choosing, session, space, &t),
                 Choosing::Source(_) => sources(ui, choosing, session, space, &t),
@@ -390,7 +390,7 @@ fn floating(
     let (drift, moving) = engine::frame(ui.ctx(), id);
     engine::wake_moving(ui.ctx(), id, moving);
     let mut at = choreo::pose_rect(rect, drift);
-    let resp = ui.interact(at, ui.id().with(label), Sense::click());
+    let resp = ui.interact(at, ui.scope_id().with(label), Sense::click());
     // A press answers where the finger already is: the card gives under it.
     let down = ready && resp.is_pointer_button_down_on();
     if down {
@@ -441,13 +441,13 @@ fn floating(
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ready, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, ready, label));
     resp
 }
 
 /// One card's life in the engine: per pane, per question, per slot.
 fn card(choosing: Choosing, slot: usize) -> Id {
-    Id::new(("study-choose", choosing.pane(), choosing.on_source(), slot))
+    Id::unique(("study-choose", choosing.pane(), choosing.on_source(), slot))
 }
 
 /// Whether either card is on its way out.

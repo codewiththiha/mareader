@@ -115,7 +115,7 @@ pub fn show(
     let (offline, held) = (lib.offline(), lib.held());
     let plan = lib.organizer().review();
     // One last pass of light over the held covers as the plan lands.
-    let landed = Id::new("library-plan-landed");
+    let landed = Id::unique("library-plan-landed");
     let settle = engine::follow_bool(ui.ctx(), landed, plan.is_some(), 0.55);
     let paused = lib.organizer().paused().map(Paused::short);
     let (picks, unfolded) = (lib.picks(), lib.unfolded());
@@ -158,7 +158,7 @@ pub fn show(
     };
     // Right-clicks land anywhere on the page, edges included.
     let page = Rect::from_min_max(pos2(full.left(), top.max(full.top())), full.max);
-    let back = ui.interact(page, Id::new("library-page"), Sense::CLICK);
+    let back = ui.interact(page, Id::unique("library-page"), Sense::CLICK);
     if back.clicked() && picks.active() {
         out.push(Sent::Engine(Command::Library(Action::Pick(
             PickAction::Clear,
@@ -424,11 +424,11 @@ fn prefetch(covers: &mut Covers, items: &[Item<'_>], rows: std::ops::Range<usize
 /// A card or row that opens its book, and carries it when dragged.
 fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response {
     // A book may show on two unfolded rows; each is its own widget.
-    let key = ui.id().with((book.id, cx.level));
+    let key = ui.scope_id().with((book.id, cx.level));
     let resp = ui.interact(rect, key, Sense::click_and_drag());
     let title = book.title.value.as_str();
     let picked = cx.picks.contains(Pick::Book(book.id));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, title));
     let held = long_press(ui, &resp, Pick::Book(book.id), cx);
     if resp.clicked() && !held && !picking(ui, Pick::Book(book.id), cx) {
         cx.out.push(Sent::Engine(Command::OpenBook(book.id)));
@@ -449,7 +449,7 @@ fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response 
 
 /// A still press held on a card picks it; true on its release, no click.
 fn long_press(ui: &Ui, resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) -> bool {
-    let key = Id::new("library-long-press");
+    let key = Id::unique("library-long-press");
     let (now, start, pressed, released) = ui.input(|i| {
         let p = &i.pointer;
         (
@@ -538,7 +538,7 @@ fn carried(ui: &Ui, model: &Library, t: &Tokens) {
     if ctx.input(|i| i.modifiers.alt) && carry.off_shelf() {
         label = format!("+ {label}");
     }
-    let p = z_order::painter(ctx, Tier::Tooltip, Id::new("library-carried"));
+    let p = z_order::painter(ctx, Tier::Tooltip, Id::unique("library-carried"));
     let mut job = LayoutJob::single_section(label, TextFormat::simple(theme::medium(13.0), t.ink));
     job.wrap = TextWrapping::truncate_at_width(240.0);
     let g = p.layout_job(job);
@@ -569,10 +569,14 @@ fn shelf_hit(
     cx: &mut Cx<'_>,
 ) -> (egui::Response, bool) {
     let id = shelf.id;
-    let resp = ui.interact(rect, ui.id().with(("shelf", id)), Sense::click_and_drag());
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with(("shelf", id)),
+        Sense::click_and_drag(),
+    );
     let name = shelf.name.value.clone();
     let picked = cx.picks.contains(Pick::Shelf(id));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, &name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, &name));
     let held = long_press(ui, &resp, Pick::Shelf(id), cx);
     if resp.clicked() && !held && !picking(ui, Pick::Shelf(id), cx) {
         cx.out
@@ -807,7 +811,12 @@ fn grid_card(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) {
     let bounds = Rect::from_min_size(rect.min, vec2(rect.width(), rect.width() * A4));
     let stack = stacked(ui, bounds, book.id, cx);
     let hovered = resp.hovered() && !resp.dragged_primary();
-    let lift = engine::follow_bool(ui.ctx(), ui.id().with(("lift", book.id)), hovered, 0.12);
+    let lift = engine::follow_bool(
+        ui.ctx(),
+        ui.scope_id().with(("lift", book.id)),
+        hovered,
+        0.12,
+    );
     let look = face::Look {
         fit: Some(cx.fit),
         fade,
@@ -871,7 +880,7 @@ fn stacked(ui: &Ui, bounds: Rect, id: BookId, cx: &Cx<'_>) -> f32 {
         return 0.0;
     }
     let on = cx.stacking == Some(id);
-    let k = engine::follow_bool(ui.ctx(), ui.id().with(("stack", id)), on, 0.12);
+    let k = engine::follow_bool(ui.ctx(), ui.scope_id().with(("stack", id)), on, 0.12);
     if k > 0.0 {
         let t = cx.t;
         let plate = bounds.expand(bounds.width() * 0.04 * k);

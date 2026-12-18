@@ -94,11 +94,8 @@ pub fn show(ui: &mut Ui, blocks: &[Block]) {
                 ui.add_space(4.0);
             }
             Block::Item(s, depth) => {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add_space(8.0 + f32::from(*depth) * 16.0);
-                    ui.label(RichText::new("•").color(t.muted));
-                    ui.label(inline(s, size, &t));
-                });
+                let job = item(ui, s, *depth, size, &t);
+                ui.label(job);
             }
             Block::Table(head, rows) => {
                 Grid::new(("word-table", i))
@@ -126,6 +123,38 @@ pub fn show(ui: &mut Ui, blocks: &[Block]) {
 /// A line with **bold** and *italic* runs, wrapping in the space given.
 fn inline(s: &str, size: f32, t: &Tokens) -> LayoutJob {
     let mut job = LayoutJob::default();
+    inline_into(&mut job, s, size, t);
+    job.wrap.max_width = f32::INFINITY;
+    job
+}
+
+/// The bullet and its line as one paragraph, so a wrapped row keeps the margin.
+fn item(ui: &Ui, s: &str, depth: u8, size: f32, t: &Tokens) -> LayoutJob {
+    let lead = 8.0 + f32::from(depth) * 16.0;
+    let font = FontId::proportional(size);
+    let mark = ui
+        .ctx()
+        .fonts_mut(|f| f.layout_no_wrap("• ".to_owned(), font.clone(), t.muted))
+        .size()
+        .x;
+    let mut job = LayoutJob::default();
+    job.append(
+        "• ",
+        lead,
+        TextFormat {
+            font_id: font,
+            color: t.muted,
+            ..Default::default()
+        },
+    );
+    job.sections[0].wrap_indent = lead + mark;
+    inline_into(&mut job, s, size, t);
+    job.wrap.max_width = f32::INFINITY;
+    job
+}
+
+/// The line's runs, appended to `job` where it ends.
+fn inline_into(job: &mut LayoutJob, s: &str, size: f32, t: &Tokens) {
     let (mut bold, mut italic) = (false, false);
     let mut rest = s;
     let push = |job: &mut LayoutJob, text: &str, bold: bool, italic: bool| {
@@ -150,7 +179,7 @@ fn inline(s: &str, size: f32, t: &Tokens) -> LayoutJob {
     while !rest.is_empty() {
         let next = rest.find('*').unwrap_or(rest.len());
         let (text, tail) = rest.split_at(next);
-        push(&mut job, text, bold, italic);
+        push(job, text, bold, italic);
         if let Some(after) = tail.strip_prefix("**") {
             bold = !bold;
             rest = after;
@@ -161,14 +190,58 @@ fn inline(s: &str, size: f32, t: &Tokens) -> LayoutJob {
             rest = tail;
         }
     }
-    job.wrap.max_width = f32::INFINITY;
-    job
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use egui_kittest::Harness;
+
     use super::*;
+
+    /// A bullet's wrapped rows line up under its text.
+    #[test]
+    fn a_bullet_wraps_under_its_text() {
+        let long = "one long usage line, written to wrap more than once inside a narrow card";
+        let mut h = Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(220.0, 400.0))
+            .build_ui(|ui| show(ui, &[Block::Item(long.into(), 0)]));
+        crate::theme::install_fonts(&h.ctx);
+        h.run();
+        let (rows, bullet) = bullet_rows(&h);
+        assert!(rows.len() >= 3, "the line wraps: {rows:?}");
+        assert!(
+            (bullet - 8.0).abs() < 0.5,
+            "the bullet is indented: {bullet}"
+        );
+        assert!(
+            rows[1..].iter().all(|x| *x > bullet),
+            "the wrapped rows clear the bullet: {bullet} then {rows:?}"
+        );
+    }
+
+    /// The row offsets of the one bulleted galley, and where its bullet sits.
+    fn bullet_rows(h: &Harness<'_>) -> (Vec<f32>, f32) {
+        fn walk(shape: &egui::Shape, found: &mut Option<(Vec<f32>, f32)>) {
+            if found.is_some() {
+                return;
+            }
+            match shape {
+                egui::Shape::Vec(all) => all.iter().for_each(|s| walk(s, found)),
+                egui::Shape::Text(t) if t.galley.job.text.starts_with('•') => {
+                    let rows: Vec<f32> = t.galley.rows.iter().map(|r| r.pos.x).collect();
+                    *found = Some((rows, t.galley.rows[0].glyphs[0].pos.x));
+                }
+                _ => {}
+            }
+        }
+        let mut found = None;
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, &mut found);
+        }
+        found.expect("a galley that starts with the bullet")
+    }
 
     #[test]
     fn the_lists_markdown_parses_into_blocks() {

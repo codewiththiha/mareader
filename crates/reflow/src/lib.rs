@@ -38,8 +38,8 @@ pub use flow::{
     PageLink, Typography,
 };
 pub use fonts::{
-    BOOK_FACE, BookFace, FACES, Face, Faces, Family, Fonts, Kind, MONO, SANS, SERIF, has_family,
-    inter, literata,
+    BOOK_FACE, BookFace, FACES, Face, Faces, Family, Fonts, Kind, MONO, SANS, SERIF, families,
+    has_family, inter, literata,
 };
 pub use label::{Fallback, Lines, fallbacks, label, label_lines, measure_lines};
 pub use meter::{Held, held};

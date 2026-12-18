@@ -105,7 +105,7 @@ fn a_dictionary_edge_tab_names_the_word_and_restores_the_window() {
     h.run_steps(2);
     assert!(
         h.ctx
-            .memory(|m| m.has_focus(egui::Id::new("dict-edge-tab-button")))
+            .memory(|m| m.has_focus(egui::Id::unique("dict-edge-tab-button")))
     );
     h.key_press(egui::Key::Enter);
     h.run_steps(30);

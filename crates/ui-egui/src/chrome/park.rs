@@ -168,7 +168,7 @@ pub fn reveal(ctx: &Context, id: Id, rect: Rect, stage: Rect, label: &str) -> bo
             ui.set_min_size(peek.size());
             ui.set_max_size(peek.size());
             let hit = ui.interact(peek, id.with("hit"), Sense::click());
-            hit.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+            hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
             if hit.hovered() {
                 ctx.set_cursor_icon(CursorIcon::PointingHand);
             }
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn reversing_motion_keeps_its_current_position() {
         let ctx = Context::default();
-        let id = Id::new("park-reverse");
+        let id = Id::unique("park-reverse");
         let input = egui::RawInput {
             time: Some(0.0),
             ..Default::default()

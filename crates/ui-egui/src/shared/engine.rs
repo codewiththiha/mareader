@@ -474,7 +474,7 @@ mod tests {
     #[test]
     fn a_subject_with_no_entrance_is_simply_there() {
         let ctx = Context::default();
-        let id = Id::new("engine-none");
+        let id = Id::unique("engine-none");
         let (state, moving) = frame_at(&ctx, 0.0, id);
         assert_eq!(state, Frame::IDENTITY);
         assert!(!moving);
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn an_entrance_moves_and_then_settles() {
         let ctx = Context::default();
-        let id = Id::new("engine-enter");
+        let id = Id::unique("engine-enter");
         enter(&ctx, id, Effect::FadeIn { secs: 0.2 });
         let (state, moving) = frame_at(&ctx, 0.0, id);
         assert_eq!(state.opacity, 0.0);
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn a_spring_entrance_rises_and_settles() {
         let ctx = Context::default();
-        let id = Id::new("engine-spring");
+        let id = Id::unique("engine-spring");
         enter_spring(&ctx, id, IntroSpec::SATELLITE, 0);
         let (state, moving) = frame_at(&ctx, 0.0, id);
         assert_eq!(state.opacity, 0.0, "it starts hidden");
@@ -512,7 +512,7 @@ mod tests {
     #[test]
     fn a_spring_entrance_waits_for_its_slot() {
         let ctx = Context::default();
-        let id = Id::new("engine-spring-slot");
+        let id = Id::unique("engine-spring-slot");
         enter_spring(&ctx, id, IntroSpec::SATELLITE, 2);
         let (state, moving) = frame_at(&ctx, 0.0, id);
         assert_eq!(state.opacity, 0.0, "it waits its turn");
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn an_entrance_starts_when_the_subject_is_first_seen() {
         let ctx = Context::default();
-        let id = Id::new("engine-late");
+        let id = Id::unique("engine-late");
         let input = egui::RawInput {
             time: Some(5.0),
             ..Default::default()
@@ -539,7 +539,7 @@ mod tests {
     #[test]
     fn an_exit_runs_and_then_finishes() {
         let ctx = Context::default();
-        let id = Id::new("engine-leave");
+        let id = Id::unique("engine-leave");
         enter(&ctx, id, Effect::FadeIn { secs: 0.1 });
         leave(&ctx, id, Effect::FadeOut { secs: 0.2 });
         let (state, moving) = frame_at(&ctx, 0.05, id);
@@ -553,7 +553,7 @@ mod tests {
     #[test]
     fn a_reversed_exit_plays_the_entrance_backwards() {
         let ctx = Context::default();
-        let id = Id::new("engine-reverse");
+        let id = Id::unique("engine-reverse");
         enter_spring(&ctx, id, IntroSpec::MENU, 0);
         let _ = frame_at(&ctx, 0.0, id);
         let _ = frame_at(&ctx, 0.5, id);
@@ -574,7 +574,7 @@ mod tests {
             ..Default::default()
         };
         motion::set(&ctx, &settings, false);
-        let id = Id::new("engine-off");
+        let id = Id::unique("engine-off");
         enter(&ctx, id, Effect::FadeIn { secs: 0.2 });
         let (state, moving) = frame_at(&ctx, 0.0, id);
         assert_eq!(state.opacity, 1.0, "no in-between frames");
@@ -589,7 +589,7 @@ mod tests {
             ..Default::default()
         };
         motion::set(&ctx, &settings, false);
-        let id = Id::new("engine-off-leave");
+        let id = Id::unique("engine-off-leave");
         leave(&ctx, id, Effect::FadeOut { secs: 0.2 });
         assert!(finished(&ctx, id), "the subject may go at once");
     }
@@ -621,7 +621,7 @@ mod tests {
     #[test]
     fn a_follower_glides_and_settles() {
         let ctx = Context::default();
-        let id = Id::new("engine-follow");
+        let id = Id::unique("engine-follow");
         assert_eq!(follow(&ctx, id, 0.0, 0.2), 0.0);
         assert_eq!(
             follow(&ctx, id, 10.0, 0.2),
@@ -647,7 +647,7 @@ mod tests {
     #[test]
     fn a_follower_can_be_aimed_somewhere_else_mid_flight() {
         let ctx = Context::default();
-        let id = Id::new("engine-retarget");
+        let id = Id::unique("engine-retarget");
         assert_eq!(chase(&ctx, id, 0.0, 0.0), 0.0);
         assert_eq!(chase(&ctx, id, 0.2, 10.0), 0.0, "the move begins now");
         let moving = chase(&ctx, id, 0.3, 10.0);
@@ -657,7 +657,7 @@ mod tests {
     #[test]
     fn a_new_aim_never_jumps_the_value() {
         let ctx = Context::default();
-        let id = Id::new("engine-aim");
+        let id = Id::unique("engine-aim");
         let _ = chase(&ctx, id, 0.0, 0.0);
         let _ = chase(&ctx, id, 0.2, 10.0);
         let before = chase(&ctx, id, 0.3, 10.0);
@@ -685,7 +685,7 @@ mod tests {
     #[test]
     fn a_bool_follower_moves_on_the_frame_it_is_toggled() {
         let ctx = Context::default();
-        let id = Id::new("engine-bool-toggle");
+        let id = Id::unique("engine-bool-toggle");
         assert_eq!(bool_chase(&ctx, id, 0.0, false), 0.0, "first sight settles");
         let toggled = bool_chase(&ctx, id, 0.1, true);
         assert!(toggled > 0.0, "the toggle frame already moves: {toggled}");
@@ -704,7 +704,7 @@ mod tests {
             ..Default::default()
         };
         motion::set(&ctx, &settings, false);
-        let id = Id::new("engine-bool-off");
+        let id = Id::unique("engine-bool-off");
         assert_eq!(bool_chase(&ctx, id, 0.0, true), 1.0, "no in-between frames");
     }
 

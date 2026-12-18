@@ -34,7 +34,7 @@ impl Default for Allowed {
 }
 
 fn allowed(ctx: &Context) -> Allowed {
-    ctx.data(|d| d.get_temp::<Allowed>(egui::Id::new(ID)))
+    ctx.data(|d| d.get_temp::<Allowed>(egui::Id::unique(ID)))
         .unwrap_or_default()
 }
 
@@ -48,7 +48,7 @@ pub fn set(ctx: &Context, m: &MotionSettings, reduced: bool) {
         follow: m.canvas_resize() && !reduced,
         reduced,
     };
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(ID), a));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ID), a));
     ctx.global_style_mut(|s| {
         s.animation_time = if a.all { 1.0 / 12.0 } else { 0.0 };
         s.scroll_animation = if a.all {
@@ -61,6 +61,31 @@ pub fn set(ctx: &Context, m: &MotionSettings, reduced: bool) {
 
 pub fn enabled(ctx: &Context) -> bool {
     allowed(ctx).all
+}
+
+/// How long one frame lasts at the display's rate, or at 60 when it is unknown.
+fn frame_secs(hz: Option<f32>) -> f32 {
+    1.0 / hz.filter(|h| *h > 1.0).unwrap_or(60.0)
+}
+
+/// The same, held to `slowest`: an animation may spend fewer frames.
+fn paced(hz: Option<f32>, slowest: f32) -> f32 {
+    frame_secs(hz).max(slowest)
+}
+
+/// The display's refresh in Hz, as the window reports it; `None` on the web.
+pub fn rate(ctx: &Context) -> Option<f32> {
+    ctx.input(|i| i.viewport().monitor_refresh_rate)
+}
+
+/// Asks for the next frame one refresh away, so a glide runs as its screen can.
+pub fn frame_after(ctx: &Context) {
+    ctx.request_repaint_after_secs(frame_secs(rate(ctx)));
+}
+
+/// The same, but no sooner than `slowest` seconds away.
+pub fn frame_within(ctx: &Context, slowest: f32) {
+    ctx.request_repaint_after_secs(paced(rate(ctx), slowest));
 }
 
 /// Smoothly accelerates then decelerates a value clamped to `0..=1`.
@@ -154,7 +179,7 @@ mod tests {
     #[test]
     fn slide_settles_on_first_frame_and_eases_cubic_out() {
         let ctx = Context::default();
-        let id = egui::Id::new("slide-test");
+        let id = egui::Id::unique("slide-test");
         assert_eq!(step(&ctx, 0.0, id, 0.0), 0.0);
         // Changing target begins smoothly from the settled value.
         assert_eq!(step(&ctx, 0.1, id, 2.0), 0.0);
@@ -171,6 +196,19 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_is_one_refresh_unless_the_window_cannot_say() {
+        assert_eq!(frame_secs(None), 1.0 / 60.0);
+        assert_eq!(frame_secs(Some(120.0)), 1.0 / 120.0);
+        assert_eq!(frame_secs(Some(0.0)), 1.0 / 60.0);
+    }
+
+    #[test]
+    fn a_budgeted_animation_keeps_its_slowest() {
+        assert_eq!(paced(Some(120.0), 0.033), 0.033);
+        assert!(paced(Some(20.0), 0.033) > 0.033, "a slow screen wins");
+    }
+
+    #[test]
     fn slide_snaps_when_motion_is_off() {
         let ctx = Context::default();
         let m = MotionSettings {
@@ -178,7 +216,7 @@ mod tests {
             ..MotionSettings::default()
         };
         set(&ctx, &m, false);
-        let id = egui::Id::new("slide-off");
+        let id = egui::Id::unique("slide-off");
         assert_eq!(step(&ctx, 0.0, id, 0.0), 0.0);
         assert_eq!(step(&ctx, 0.1, id, 3.0), 3.0);
     }

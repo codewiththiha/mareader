@@ -163,7 +163,7 @@ pub(in crate::settings_window) fn provider_picker(
         .filter(|q| cfg!(target_os = "macos") || *q != Provider::Apple || *q == before)
         .map(|q| (q, q.label().to_owned()))
         .collect();
-    let id = Id::new(("ai-provider", p.id.0));
+    let id = Id::unique(("ai-provider", p.id.0));
     let spec = ComboSpec::new(&items, "Find a provider", "No providers match", PICK_W);
     let (picked, _) = shared::select_with(ui, id, before.label(), spec, &|_| true, |ui, q, l| {
         let t = Tokens::get(ui.ctx());
@@ -199,7 +199,7 @@ pub(in crate::settings_window) fn build_picker(
         let name = format!("{} · {}", speaks(tune), size_of(tune, build));
         items.push(((tune, build), name));
     }
-    let id = Id::new(("first build", model.id));
+    let id = Id::unique(("first build", model.id));
     let spec = ComboSpec::new(&items, "Find a build", "No build matches", 72.0)
         .list_width(200.0)
         .max_height(320.0);
@@ -210,7 +210,7 @@ pub(in crate::settings_window) fn build_picker(
     };
     let (picked, row) = shared::select_with(ui, id, on.name, spec, &|_| true, cell);
     let label = format!("{} build", model.name);
-    row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, &label));
+    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &label));
     row.on_hover_text(on.about);
     picked.filter(|(m, b)| m.id != model.id || b.id != on.id)
 }
@@ -222,7 +222,7 @@ pub(in crate::settings_window) fn idle_picker(ui: &mut Ui, selected: &mut u32) {
         .collect();
     shared::select(
         ui,
-        Id::new("model-idle"),
+        Id::unique("model-idle"),
         idle_label(*selected),
         150.0,
         selected,
@@ -248,7 +248,7 @@ pub(in crate::settings_window) fn read_aloud_language_picker(
     );
     shared::select(
         ui,
-        Id::new(("read-aloud-language", engine)),
+        Id::unique(("read-aloud-language", engine)),
         shown,
         180.0,
         selected,
@@ -266,12 +266,15 @@ mod tests {
     fn typing_and_enter_picks_a_bundled_font() {
         let face = &mareader_session::FACES[0];
         let mut h = Harness::builder()
+            .allow_missing_glyphs()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(
                 |ui, choice| {
                     // A picker needs the room the settings page gives it.
                     ui.add_space(160.0);
-                    super::font_picker(ui, "Body font", "", choice, None)
+                    ui.name_inputs("Body font picker", |ui| {
+                        super::font_picker(ui, "Body font", "", choice, None);
+                    });
                 },
                 FontChoice::Default,
             );
@@ -293,11 +296,59 @@ mod tests {
         assert_eq!(*h.state(), FontChoice::Bundled(face.id.to_owned()));
     }
 
+    /// The machine's faces are not in the list itself: they hide under a
+    /// row titled "On this computer" that opens them on hover.
+    #[test]
+    fn the_machines_fonts_fold_under_a_row_that_opens_on_hover() {
+        let families = mareader_session::families();
+        let Some(first) = families.first().cloned() else {
+            return; // A machine with no fonts of its own has nothing to fold.
+        };
+        let mut h = Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(600.0, 500.0))
+            .build_ui_state(
+                |ui, choice| {
+                    ui.add_space(160.0);
+                    ui.name_inputs("Body font picker", |ui| {
+                        super::font_picker(ui, "Body font", "", choice, None);
+                    });
+                },
+                FontChoice::Default,
+            );
+        crate::theme::install_fonts(&h.ctx);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::ComboBox).click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Find an installed font").is_none());
+        h.get_by_label("On this computer").hover();
+        h.run_steps(20);
+        // The submenu has the keys, so this searches the machine's fonts.
+        h.event(egui::Event::Text(first.clone()));
+        h.run_steps(2);
+        let field = egui::accesskit::Role::TextInput;
+        let found = h
+            .get_by_role_and_label(field, "Find an installed font")
+            .rect();
+        assert!(h.query_by_label(&first).is_some(), "{first} is on the list");
+        // A press in the submenu is a press in the picker, not outside it.
+        h.event(egui::Event::PointerMoved(found.center()));
+        h.run_steps(1);
+        h.get_by_role_and_label(field, "Find an installed font")
+            .click();
+        h.run_steps(2);
+        h.get_by_role_and_label(field, "Find an installed font");
+        h.key_press(egui::Key::Enter);
+        h.run_steps(4);
+        assert_eq!(*h.state(), FontChoice::Installed(first));
+    }
+
     /// A row at the very top has no room above it, so the list drops and
     /// the field stays on screen.
     #[test]
     fn a_row_at_the_top_keeps_the_field_on_screen() {
         let mut h = Harness::builder()
+            .allow_missing_glyphs()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(
                 |ui, choice| super::font_picker(ui, "Body font", "", choice, None),
@@ -323,12 +374,23 @@ mod tests {
     /// A long list, to watch its height across a search.
     fn long_list() -> Harness<'static, usize> {
         let mut h = Harness::builder()
+            .allow_missing_glyphs()
             .with_size(egui::vec2(600.0, 700.0))
             .build_ui_state(
                 |ui, chosen: &mut usize| {
                     ui.add_space(120.0);
                     let items: Vec<_> = (0..20).map(|i| (i, format!("Item {i}"))).collect();
-                    crate::shared::select(ui, egui::Id::new("dbg"), "Pick", 180.0, chosen, &items);
+                    let label = ui.label("A number");
+                    ui.label_inputs_by(label.id, |ui| {
+                        crate::shared::select(
+                            ui,
+                            egui::Id::unique("dbg"),
+                            "Pick",
+                            180.0,
+                            chosen,
+                            &items,
+                        );
+                    });
                 },
                 0usize,
             );
@@ -385,12 +447,15 @@ mod tests {
         let id = ai.add_preset(mareader_settings::Provider::Ollama, "old-model");
         let preset = ai.preset(id).unwrap().clone();
         let mut h = Harness::builder()
+            .allow_missing_glyphs()
             .with_size(egui::vec2(600.0, 500.0))
             .build_ui_state(
                 |ui, preset| {
                     // A picker needs the room the settings page gives it.
                     ui.add_space(160.0);
-                    super::provider_picker(ui, preset)
+                    ui.name_inputs("Provider picker", |ui| {
+                        super::provider_picker(ui, preset);
+                    });
                 },
                 preset,
             );

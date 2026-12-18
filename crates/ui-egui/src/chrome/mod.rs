@@ -4,7 +4,6 @@ pub mod appearance_menu;
 pub mod chrome_clearance;
 pub mod keymap;
 pub mod language_menu;
-pub mod machine_fonts;
 pub mod palette;
 pub mod park;
 pub mod platform;

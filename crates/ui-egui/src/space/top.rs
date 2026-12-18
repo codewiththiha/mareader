@@ -26,7 +26,7 @@ pub(super) fn compact_header(ui: &mut Ui, filter: &mut Filter, narrow: bool, t: 
     let reserve = if narrow { 48.0 } else { 140.0 };
     let width = (ui.available_width() - reserve).clamp(120.0, 420.0);
     shared::input(&mut filter.text)
-        .id(Id::new("space-search"))
+        .id(Id::unique("space-search"))
         .icon(Icon::Search)
         .hint("Search words, meanings, sentences")
         .label("Search your words")
@@ -145,12 +145,13 @@ fn pick<T: Copy + PartialEq>(
     let items: Vec<_> = all.iter().map(|&v| (v, label(v).to_owned())).collect();
     shared::select(
         ui,
-        egui::Id::new(("space", name)),
+        egui::Id::unique(("space", name)),
         label(shown),
         74.0,
         value,
         &items,
-    );
+    )
+    .accessible_name(name);
 }
 
 fn view_face(cards: bool) -> (Option<Icon>, &'static str) {

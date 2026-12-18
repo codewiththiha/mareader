@@ -47,7 +47,7 @@ pub fn show(
             continue;
         }
         let pos = pos2(stage.left() + INSET, bottom);
-        let area = z_order::area(ctx, Tier::WindowChrome, Id::new(("import-run", run.id)))
+        let area = z_order::area(ctx, Tier::WindowChrome, Id::unique(("import-run", run.id)))
             .pivot(Align2::LEFT_BOTTOM)
             .fixed_pos(pos)
             .interactable(run.stoppable() || run.paused());

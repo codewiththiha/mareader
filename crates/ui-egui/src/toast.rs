@@ -39,7 +39,7 @@ pub struct IslandNote {
 /// The confirmation the player should grow this frame, if one is up.
 pub fn island_note(ctx: &Context) -> Option<IslandNote> {
     let now = ctx.cumulative_frame_nr();
-    let note: Option<IslandNote> = ctx.data(|d| d.get_temp(Id::new("toast-island-note")));
+    let note: Option<IslandNote> = ctx.data(|d| d.get_temp(Id::unique("toast-island-note")));
     note.filter(|n| now.saturating_sub(n.frame) <= 1)
 }
 
@@ -105,7 +105,7 @@ struct Keep {
 }
 
 fn keep_id() -> Id {
-    Id::new("toast-keep")
+    Id::unique("toast-keep")
 }
 
 /// A summoned menu or card at `rect`: toasts there leave, newcomers wait.
@@ -443,7 +443,7 @@ impl Toasts {
                 out.push(Sent::Ui(UiCommand::CloseToast(id)));
             }
         }
-        let opened = engine::follow_bool(ctx, egui::Id::new("toasts-open"), self.open, FADE);
+        let opened = engine::follow_bool(ctx, egui::Id::unique("toasts-open"), self.open, FADE);
         if self.live.is_empty() {
             self.hovered = false;
             self.seen = None;
@@ -493,14 +493,14 @@ impl Toasts {
             shown,
             frame: ctx.cumulative_frame_nr(),
         };
-        ctx.data_mut(|d| d.insert_temp(Id::new("toast-island-note"), note));
-        let response = z_order::area(ctx, Tier::AttachedPill, Id::new("toast-island"))
+        ctx.data_mut(|d| d.insert_temp(Id::unique("toast-island-note"), note));
+        let response = z_order::area(ctx, Tier::AttachedPill, Id::unique("toast-island"))
             .fixed_pos(rect.min)
             .constrain(false)
             .show(ctx, |ui| {
                 let (_, resp) = ui.allocate_exact_size(rect.size(), egui::Sense::hover());
                 resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &live.toast.message)
+                    egui::WidgetInfo::labeled(egui::Role::Label, true, &live.toast.message)
                 });
                 ui.ctx().accesskit_node_builder(resp.id, |node| {
                     node.set_live(egui::accesskit::Live::Polite)

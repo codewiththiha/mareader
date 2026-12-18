@@ -38,7 +38,7 @@ pub(super) fn paint_window_area(
     out: &mut Commands,
 ) -> (egui::LayerId, bool) {
     let mut released = false;
-    let area = z_order::area(ctx, Tier::FloatingTool, Id::new("dict-window"))
+    let area = z_order::area(ctx, Tier::FloatingTool, Id::unique("dict-window"))
         .fixed_pos(state.shown.min)
         .constrain(false)
         .movable(false)
@@ -119,7 +119,11 @@ fn paint_header_bar(
     t: &Tokens,
     out: &mut Commands,
 ) -> (bool, bool) {
-    let grab = ui.interact(head, Id::new("dict-window-head"), Sense::click_and_drag());
+    let grab = ui.interact(
+        head,
+        Id::unique("dict-window-head"),
+        Sense::click_and_drag(),
+    );
     if grab.dragged_primary() {
         *rect = rect.translate(grab.drag_delta());
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);

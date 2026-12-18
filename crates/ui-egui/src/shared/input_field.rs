@@ -3,7 +3,7 @@
 use egui::{
     Align, Color32, CornerRadius, CursorIcon, EventFilter, FontId, Frame, Id, KeyboardShortcut,
     Layout, Margin, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui,
-    UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -321,7 +321,7 @@ fn run_singleline(
         .password(cfg.password)
         .frame(Frame::NONE)
         .margin(Margin::ZERO)
-        .vertical_align(Align::Center)
+        .align(egui::Align2::LEFT_CENTER)
         .min_size(room.size())
         .desired_width(room.width());
     if let Some(limit) = cfg.char_limit {
@@ -467,6 +467,6 @@ fn paint_clear(
     if hovered {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, CLEAR_LABEL));
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, CLEAR_LABEL));
     r.clicked()
 }

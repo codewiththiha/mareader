@@ -161,7 +161,7 @@ pub fn submenu_row(
 }
 
 pub(super) fn submenu_chosen(ctx: &egui::Context) {
-    let scope_id = egui::Id::new("active-submenu-click");
+    let scope_id = egui::Id::unique("active-submenu-click");
     let active = ctx
         .data(|d| d.get_temp::<Option<egui::Id>>(scope_id))
         .flatten();
@@ -172,7 +172,7 @@ pub(super) fn submenu_chosen(ctx: &egui::Context) {
 
 fn submenu_side(ui: &mut Ui, sub_id: egui::Id, width: f32, add: impl FnOnce(&mut Ui)) -> bool {
     let click_id = sub_id.with("child-clicked");
-    let scope_id = egui::Id::new("active-submenu-click");
+    let scope_id = egui::Id::unique("active-submenu-click");
     ui.data_mut(|d| {
         d.insert_temp(click_id, false);
         d.insert_temp(scope_id, Some(click_id));
@@ -192,7 +192,7 @@ fn submenu_with(
     paint: impl FnOnce(&mut Ui, &Response, bool, bool),
 ) -> Response {
     let (_rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let sub_id = resp.id.with("submenu-popup");
     // Beside the menu's card: the frame is wider than the row inside it.
     let card = ui

@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn grow_snaps_on_mount_then_glides_on_change() {
         let ctx = Context::default();
-        let id = Id::new("grow-test");
+        let id = Id::unique("grow-test");
         let mut t = 1.0;
         let frame = |time: f64, target: f32| {
             let raw = egui::RawInput {

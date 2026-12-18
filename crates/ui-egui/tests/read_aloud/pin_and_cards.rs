@@ -62,6 +62,7 @@ fn a_book_set_in_new_type_reads_on_from_the_same_sentence() {
     app.set_option("epub", "sample:3").ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -246,6 +247,7 @@ fn the_menu_keeps_off_its_word_and_rides_along_with_it() {
         delta: egui::vec2(0.0, -30.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(20);
     let (_, moved) = word(&h, "quick");
@@ -328,7 +330,7 @@ fn a_scroll_hidden_highlight_makes_the_dictionary_yield_to_the_player() {
     h.run_steps(300);
     assert!(!carded(&h), "the highlight starts in view");
 
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let compact = h.ctx.memory(|m| m.area_rect(id)).expect("compact player");
     let room_top = h.ctx.content_rect().top() + mareader_ui_egui::theme::TITLE_BAR_H + 12.0;
     let height = 420.0_f32.min(compact.top() - room_top - 16.0);
@@ -358,6 +360,7 @@ fn a_scroll_hidden_highlight_makes_the_dictionary_yield_to_the_player() {
             delta: egui::vec2(0.0, -500.0),
             phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
         });
         h.run_steps(3);
     }

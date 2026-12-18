@@ -198,7 +198,7 @@ impl TitleBar {
     pub fn page_top(&self, ctx: &Context, page: mareader_settings::Bar, pinned: bool) -> f32 {
         let top = ctx.content_rect().top();
         let under = pinned && !self.chromeless;
-        let id = Id::new(("titlebar-page-top", page));
+        let id = Id::unique(("titlebar-page-top", page));
         top + engine::follow_bool(ctx, id, under, motion::secs(ctx, FADE)) * TITLE_BAR_H
     }
 
@@ -214,7 +214,7 @@ impl TitleBar {
 
     fn update_hover(&mut self, ctx: &Context, band: Rect) {
         let now = ctx.input(|i| i.time);
-        let own = z_order::layer(Tier::WindowChrome, Id::new("titlebar"));
+        let own = z_order::layer(Tier::WindowChrome, Id::unique("titlebar"));
         let at = crate::shared::bare_pointer(ctx, own);
         let calm = at.is_some_and(|p| self.quiet.is_some_and(|q| q.contains(p)));
         let inside = !calm && at.is_some_and(|p| band.contains(p));
@@ -251,13 +251,18 @@ impl TitleBar {
         );
         self.update_hover(ctx, band);
         let visible = self.visible(bar.pinned);
-        let fade = engine::follow_bool(ctx, Id::new("titlebar"), visible, motion::secs(ctx, FADE));
+        let fade = engine::follow_bool(
+            ctx,
+            Id::unique("titlebar"),
+            visible,
+            motion::secs(ctx, FADE),
+        );
         self.opacity = fade;
         if fade <= 0.0 {
             return;
         }
         // Our own fade below; egui's would stack on it.
-        z_order::area(ctx, Tier::WindowChrome, Id::new("titlebar"))
+        z_order::area(ctx, Tier::WindowChrome, Id::unique("titlebar"))
             .fade_in(false)
             .fixed_pos(band.min)
             .constrain(false)
@@ -272,7 +277,11 @@ impl TitleBar {
                 };
                 bar.backdrop.paint(ui, band, look);
                 // Registered before the buttons so they win the pointer.
-                let drag = ui.interact(band, Id::new("titlebar-drag"), Sense::CLICK | Sense::DRAG);
+                let drag = ui.interact(
+                    band,
+                    Id::unique("titlebar-drag"),
+                    Sense::CLICK | Sense::DRAG,
+                );
                 if visible && drag.double_clicked() {
                     out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
                 } else if visible && drag.drag_started_primary() {
@@ -309,7 +318,7 @@ impl TitleBar {
         let _act = crate::icons::anim::announce(ui, crate::icons::anim::Act::Hover);
         let pinned = bar.pinned;
         let width = ui.max_rect().width();
-        let ends = Id::new("titlebar-trail-start");
+        let ends = Id::unique("titlebar-trail-start");
         let end = ui.data(|d| d.get_temp::<f32>(ends));
         let ((lead_end, lead), (trail_start, trail)) =
             egui::Sides::new().height(TITLE_BAR_H).spacing(8.0).show(
@@ -501,7 +510,7 @@ pub fn edge_menu<'a>(ui: &egui::Ui, r: &egui::Response, id: Id) -> egui::Popup<'
 
 /// Toggles the Appearance popover, which edits the look live.
 fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
-    let id = Id::new(APPEARANCE_POPOVER);
+    let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
     // Opens animating from the icon, rests at the side.
@@ -581,7 +590,7 @@ fn add_button(
         .max_rect(rect)
         .layout(Layout::left_to_right(Align::Center));
     let mut child = ui.new_child(builder);
-    let id = Id::new(add::ADD_MENU).with("search-bar");
+    let id = Id::unique(add::ADD_MENU).with("search-bar");
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let resp = shared::icon_button(&mut child, Icon::Plus, "Add books…", open);
     add::menu(&resp, id, here, &t, out);
@@ -608,6 +617,6 @@ fn title(ui: &egui::Ui, text: &str, lead_end: f32, trail_start: f32, mid: f32) {
     ui.painter().galley(pos2(x, y), galley, t.ink);
     // Named in full for screen readers; hover only, so drags pass through.
     let at = Rect::from_min_size(pos2(x, y), size);
-    let node = ui.interact(at, Id::new("titlebar-title"), Sense::hover());
-    node.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    let node = ui.interact(at, Id::unique("titlebar-title"), Sense::hover());
+    node.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }

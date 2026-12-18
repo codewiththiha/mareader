@@ -198,7 +198,7 @@ impl MareaderApp {
             Route::Reader => self.toast_lift(ctx, stage),
             Route::Library | Route::Dictionary | Route::Space => 0.0,
         };
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("toast-platform"), self.ui.platform));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique("toast-platform"), self.ui.platform));
         let active = self.session.read_aloud().active();
         // Toasts also rise over the AI stack, which they never cover.
         let over = lift.max(crate::activity::stack::toast_lift(ctx, stage));
@@ -304,6 +304,5 @@ impl MareaderApp {
         if self.restyle(ctx) {
             ctx.request_repaint();
         }
-        self.ui.machine_fonts.after_frame(ctx);
     }
 }

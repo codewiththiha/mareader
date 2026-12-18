@@ -171,6 +171,8 @@ fn main() -> eframe::Result {
         viewport: viewport(),
         renderer: eframe::Renderer::Wgpu,
         persist_window: true,
+        // The reader registers the provider itself, in `theme::install_fonts`.
+        system_font_fallback: false,
         ..Default::default()
     };
     eframe::run_native(

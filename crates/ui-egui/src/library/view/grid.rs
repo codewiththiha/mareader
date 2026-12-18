@@ -369,7 +369,7 @@ pub(super) fn ghost(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     let rect = Rect::from_min_size(pointer - grab.offset, size);
     cx.motion.ghost = Some(rect.min - cx.motion.origin);
     ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
-    let layer = z_order::layer(Tier::Tooltip, Id::new("library-ghost"));
+    let layer = z_order::layer(Tier::Tooltip, Id::unique("library-ghost"));
     let ui = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(rect));
     let t = cx.t;
     // Lifted: a touch larger, on a deeper shadow.

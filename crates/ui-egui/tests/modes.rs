@@ -10,10 +10,20 @@ use mareader_ui_egui::ui_command::{Sent, UiCommand};
 type H = Harness<'static, MareaderApp>;
 
 fn reader(pdf: &str) -> H {
+    opened("pdf", pdf)
+}
+
+/// A book reflowed to the pane, whose pages a setting lays out anew.
+fn epub(book: &str) -> H {
+    opened("epub", book)
+}
+
+fn opened(kind: &str, file: &str) -> H {
     let mut app = MareaderApp::default();
     app.set_option("workers", "0").ok();
-    app.set_option("pdf", pdf).ok();
+    app.set_option(kind, file).ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -30,6 +40,7 @@ fn wheel(h: &mut H, delta: egui::Vec2, ticks: usize) {
             unit: egui::MouseWheelUnit::Point,
             delta,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.step();
@@ -59,6 +70,14 @@ fn current(h: &H) -> usize {
 fn visible(h: &H) -> std::ops::Range<usize> {
     let pane = h.state().active_pane();
     h.state().documents().visible(pane).unwrap_or(0..0)
+}
+
+fn offset(h: &H) -> egui::Vec2 {
+    let pane = h.state().active_pane();
+    h.state()
+        .documents()
+        .offset(pane)
+        .unwrap_or(egui::Vec2::ZERO)
 }
 
 #[test]
@@ -146,4 +165,66 @@ fn the_menu_row_switches_modes_and_marks_the_current_one() {
     egui_kittest::kittest::Queryable::get_by_label(&h, "Horizontal scroll").click();
     h.run();
     assert_eq!(mode(&h), Some(ViewMode::Horizontal));
+}
+
+#[test]
+fn a_reflowed_book_rests_where_the_mode_switch_put_it() {
+    // The new mode's pages arrive in stages: the read page, then the rest.
+    let mut h = epub("sample:40");
+    set(&mut h, ViewMode::Spread);
+    for _ in 0..4 {
+        press(&mut h, Key::ArrowRight);
+    }
+    let read = current(&h);
+    assert!(read > 4, "reading page {read}");
+    set(&mut h, ViewMode::Vertical);
+    let landed = (current(&h), visible(&h), offset(&h));
+    assert!(landed.2.y > 0.0, "the strip starts below the top");
+    // A second of frames with nothing else asked of it: it stays put.
+    for _ in 0..60 {
+        h.step();
+    }
+    assert_eq!(offset(&h), landed.2, "the strip drifted from {landed:?}");
+    assert_eq!((current(&h), visible(&h)), (landed.0, landed.1));
+}
+
+#[test]
+fn a_scroll_during_the_reset_stands() {
+    // A wheel lands while the new pages arrive; the reset must not undo it.
+    let mut h = epub("sample:40");
+    set(&mut h, ViewMode::Spread);
+    for _ in 0..4 {
+        press(&mut h, Key::ArrowRight);
+    }
+    h.state_mut()
+        .queue(Sent::Engine(Command::View(ViewMode::Vertical)));
+    for _ in 0..3 {
+        h.step();
+    }
+    // One turn of the wheel, its own smoothing still to come.
+    h.hover_at(egui::pos2(450.0, 400.0));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -600.0),
+        modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
+        phase: egui::TouchPhase::Move,
+    });
+    for _ in 0..6 {
+        h.step();
+    }
+    let scrolled = (visible(&h), offset(&h));
+    h.run();
+    assert!(
+        visible(&h).start >= scrolled.0.start,
+        "the reset took the scroll back: {:?} -> {:?}",
+        scrolled.0,
+        visible(&h)
+    );
+    assert!(
+        offset(&h).y >= scrolled.1.y - 1.0,
+        "the strip went back: {:?} -> {:?}",
+        scrolled.1,
+        offset(&h)
+    );
 }

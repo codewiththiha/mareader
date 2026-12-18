@@ -116,7 +116,7 @@ fn card(ui: &mut Ui, ai: &mut AiSettings, id: SkillId) -> bool {
     ui.label(label);
     ui.add_space(4.0);
     input_multiline(&mut skill.prompt)
-        .id(ui.id().with(("skill-prompt", id.0)))
+        .id(ui.scope_id().with(("skill-prompt", id.0)))
         .hint(PROMPT_HINT)
         .rows(3)
         .char_limit(CustomSkill::PROMPT_MAX)
@@ -146,7 +146,7 @@ fn name_row(ui: &mut Ui, skill: &mut CustomSkill) -> bool {
             ui.add_space(6.0);
             let limit = CustomSkill::NEW_NAME_MAX.max(skill.name.chars().count());
             input(&mut skill.name)
-                .id(ui.id().with(("skill-name", skill.id.0)))
+                .id(ui.scope_id().with(("skill-name", skill.id.0)))
                 .hint("Name, up to 24 characters")
                 .label("Skill name")
                 .compact()

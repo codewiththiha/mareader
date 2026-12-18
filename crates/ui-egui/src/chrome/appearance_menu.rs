@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontId, Id, Layout, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, TextureMode, group_presets};
 use mareader_settings::TextSettings;
@@ -82,7 +82,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     // The pane switches stay pinned below, so the scroll gives up their room.
     let footer = match split {
         Some(_) => ui
-            .data(|d| d.get_temp::<f32>(Id::new(FOOTER)))
+            .data(|d| d.get_temp::<f32>(Id::unique(FOOTER)))
             .unwrap_or(96.0),
         None => 0.0,
     };
@@ -119,7 +119,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
         let top = ui.cursor().top();
         panes(ui, i, cx.texture);
         let height = ui.cursor().top() - top;
-        ui.data_mut(|d| d.insert_temp(Id::new(FOOTER), height));
+        ui.data_mut(|d| d.insert_temp(Id::unique(FOOTER), height));
     }
     if split != cx.independence
         && let Some(i) = split
@@ -310,7 +310,7 @@ fn fold(
         ui.data_mut(|d| d.insert_persisted(id, open));
     }
     let hot = resp.hovered();
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, title));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::DisclosureTriangle, true, open, title));
     if hot {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         ui.painter()
@@ -357,12 +357,12 @@ fn fold(
 }
 
 fn fold_id(key: &str) -> Id {
-    Id::new(FOLDS).with(key)
+    Id::unique(FOLDS).with(key)
 }
 
 /// Drops a half-typed preset once the popover has closed.
 pub fn forget_draft(ctx: &Context) {
-    ctx.data_mut(|d| d.remove::<Draft>(Id::new(DRAFT)));
+    ctx.data_mut(|d| d.remove::<Draft>(Id::unique(DRAFT)));
 }
 
 /// A row's muted name in its fixed box; returns its id to label by.
@@ -555,7 +555,7 @@ fn hue_swatch(ui: &mut Ui, h: u16, name: &str, on: bool) -> Response {
         painter.circle_stroke(c, r, Stroke::new(2.0, t.line));
     }
     let label = format!("{name} hue");
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &label));
     resp.on_hover_text(name)
 }
 
@@ -615,7 +615,7 @@ const DRAFT_STYLE: DraftStyle = DraftStyle {
 /// Opens the naming form; the header's + calls it.
 fn start_draft(ctx: &Context) {
     ctx.data_mut(|m| {
-        let d = m.get_temp_mut_or_default::<Draft>(Id::new(DRAFT));
+        let d = m.get_temp_mut_or_default::<Draft>(Id::unique(DRAFT));
         d.open = true;
         d.focus = true;
     });
@@ -623,7 +623,7 @@ fn start_draft(ctx: &Context) {
 
 /// A preset being named: a name, an optional section, Enter or Save.
 fn save_form(ui: &mut Ui, user: &[Preset], look: &Appearance, out: &mut Commands) {
-    let id = Id::new(DRAFT);
+    let id = Id::unique(DRAFT);
     let mut d = ui.data(|m| m.get_temp::<Draft>(id)).unwrap_or_default();
     if !d.open {
         return;

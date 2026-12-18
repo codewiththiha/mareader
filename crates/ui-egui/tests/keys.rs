@@ -18,6 +18,7 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, HEIGHT))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -170,6 +171,7 @@ fn a_wheel_during_a_jump_takes_the_strip_back() {
         delta: egui::vec2(0.0, 100.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run();
     let stopped = offset(&h).y;
@@ -315,6 +317,6 @@ fn opening_a_menu_closes_the_find_bar() {
     h.get_by_label("Search").click();
     h.run_steps(4);
     assert!(h.state().find().is_open());
-    let menu = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+    let menu = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     assert!(!egui::Popup::is_id_open(&h.ctx, menu));
 }

@@ -154,7 +154,7 @@ pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
         .constrain(false)
         .show(ctx, |ui| {
             let (_, resp) = ui.allocate_exact_size(bounds.size(), Sense::hover());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, STACK));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STACK));
             let pressed = paint(ui, id, (lines, &laid, &rects), open);
             Out {
                 pressed,
@@ -172,7 +172,7 @@ pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
 }
 
 fn standing_id() -> Id {
-    Id::new("activity-stack-standing")
+    Id::unique("activity-stack-standing")
 }
 
 /// Says a stack stands at `rect` this pass, so toasts rise above it.
@@ -199,7 +199,7 @@ pub fn toast_lift(ctx: &Context, stage: Rect) -> f32 {
         .map(|(_, r)| r);
     let target = now.filter(under).map(rise).fold(0.0, f32::max);
     let time = crate::motion::secs(ctx, FADE);
-    engine::follow_linear(ctx, Id::new("toast-over-stack"), target, time)
+    engine::follow_linear(ctx, Id::unique("toast-over-stack"), target, time)
 }
 
 /// Whether `pos` lies on a stack standing this pass or the last. A press
@@ -321,7 +321,7 @@ fn words(
     painter.galley_with_override_text_color(top, l.galley.clone(), t.ink.gamma_multiply(alpha));
     let row = ui.interact(rect, id, Sense::hover());
     let said = line.said.clone();
-    row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &said));
+    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     pressed
 }
 
@@ -330,7 +330,7 @@ fn press(ui: &mut Ui, (at, id): (Rect, Id), (button, line): (Button, &Line), alp
     let t = Tokens::get(ui.ctx());
     let resp = ui.interact(at, id, Sense::click());
     let label = button.label(line);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let painter = ui.painter();
     if resp.hovered() {
         painter.rect_filled(at, at.height() / 2.0, t.hover.gamma_multiply(alpha));
@@ -384,7 +384,7 @@ fn lay(ctx: &Context, line: &Line, room: f32) -> Laid {
 
 /// The stack's name in `pane`'s corner, which the workspace's borrows.
 pub fn id(pane: PaneId) -> Id {
-    Id::new(("activity-stack", pane))
+    Id::unique(("activity-stack", pane))
 }
 
 /// The folded stack shares the counter's bottom, rising above the page bar

@@ -1,7 +1,7 @@
 //! The rail down Space's left side: the books, levels, learner, who wrote
 //! the meaning and word class that narrow the rows.
 
-use egui::{Align2, Color32, CursorIcon, FontId, Rect, Sense, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, Color32, CursorIcon, FontId, Rect, Sense, Ui, WidgetInfo, vec2};
 use mareader_engine::space::{BANDS, Filter, Shelf as Book, View};
 use mareader_library::{BookId, LearnedBy, MeaningBy};
 
@@ -128,7 +128,7 @@ fn shelf(ui: &mut Ui, on: bool, row: Shelf<'_>, t: &Tokens) -> bool {
     let top = egui::pos2(x, left.y - galley.size().y / 2.0);
     painter.galley(top, galley, t.ink);
     let title = row.title;
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, title));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, title));
     r.clicked()
 }
 
@@ -175,7 +175,7 @@ fn chip(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> bool {
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, text));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, text));
     r.clicked()
 }
 
@@ -203,10 +203,11 @@ fn class(ui: &mut Ui, poses: &[String], pos: &mut Option<String>) {
     let width = ui.available_width();
     crate::dropdown::select(
         ui,
-        egui::Id::new("space-class"),
+        egui::Id::unique("space-class"),
         shown.to_owned(),
         width,
         pos,
         &items,
-    );
+    )
+    .accessible_name("Word class");
 }

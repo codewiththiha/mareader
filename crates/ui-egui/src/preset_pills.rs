@@ -2,7 +2,7 @@
 
 use egui::{
     Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
-    WidgetType, pos2, vec2,
+    pos2, vec2,
 };
 use mareader_appearance::{Appearance, Preset};
 use mareader_engine::command::Command;
@@ -135,7 +135,7 @@ fn pill(
     );
     ui.painter().galley(at, name, colour);
     let label = p.name.clone();
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, &label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, &label));
     let own = user.iter().any(|u| u.id == p.id);
     if own && (style.delete_always || hot) {
         let del = preset_cards::delete_badge(ui, rect, p, hot, &style.delete, t);

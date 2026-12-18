@@ -12,7 +12,7 @@ use crate::ui_command::{Commands, Sent};
 pub use dials::{HUES, KnobSpec, WHEEL_SIZE, color_wheel, rotary_knob};
 use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
-    RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, TextureMode};
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
@@ -116,7 +116,7 @@ fn tab_bar(ui: &mut Ui, has_text: bool, has_texture: bool, t: &Tokens) -> DeckTa
     tabs.push(DeckTab::Surface);
     tabs.push(DeckTab::Presets);
 
-    let mem_id = Id::new(TAB_MEM_ID);
+    let mem_id = Id::unique(TAB_MEM_ID);
     let mut active = ui
         .data(|d| d.get_temp::<DeckTab>(mem_id))
         .unwrap_or_default();
@@ -132,7 +132,7 @@ fn tab_bar(ui: &mut Ui, has_text: bool, has_texture: bool, t: &Tokens) -> DeckTa
     for (idx, &candidate) in tabs.iter().enumerate() {
         let x = bar_rect.left() + idx as f32 * (pill_w + gap);
         let rect = Rect::from_min_size(pos2(x, bar_rect.top()), vec2(pill_w, 30.0));
-        let id = ui.id().with(("dial-deck-tab", idx));
+        let id = ui.scope_id().with(("dial-deck-tab", idx));
         let resp = ui.interact(rect, id, Sense::click());
         let selected = candidate == active;
         let hot = resp.hovered();
@@ -163,7 +163,7 @@ fn tab_bar(ui: &mut Ui, has_text: bool, has_texture: bool, t: &Tokens) -> DeckTa
         let fg = if selected || hot { t.ink } else { t.muted };
         ui.painter()
             .text(rect.center(), Align2::CENTER_CENTER, label, font, fg);
-        resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, label));
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, label));
     }
 
     ui.data_mut(|d| d.insert_temp(mem_id, active));
@@ -231,7 +231,7 @@ fn mode_tiles(ui: &mut Ui, base: &mut BaseMode, t: &Tokens) {
     for (idx, mode) in BaseMode::ALL.into_iter().enumerate() {
         let x = row_rect.left() + idx as f32 * (tile_w + gap);
         let rect = Rect::from_min_size(pos2(x, row_rect.top()), vec2(tile_w, tile_h));
-        let id = ui.id().with(("dial-deck-base", idx));
+        let id = ui.scope_id().with(("dial-deck-base", idx));
         let resp = ui.interact(rect, id, Sense::click());
         let selected = *base == mode;
         let hot = resp.hovered();
@@ -285,7 +285,7 @@ fn mode_tiles(ui: &mut Ui, base: &mut BaseMode, t: &Tokens) {
             font,
             fg,
         );
-        resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, mode.label()));
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, selected, mode.label()));
     }
 }
 
@@ -433,7 +433,7 @@ fn look_side_readout(ui: &mut Ui, width: f32, presets: &[Preset], a: &mut Appear
 }
 
 fn clear_tint_icon(ui: &mut Ui, rect: Rect, t: &Tokens) -> Response {
-    let id = ui.id().with("dial-deck-clear-tint");
+    let id = ui.scope_id().with("dial-deck-clear-tint");
     let resp = ui.interact(rect, id, Sense::click());
     let hot = resp.hovered();
     if hot {
@@ -444,7 +444,7 @@ fn clear_tint_icon(ui: &mut Ui, rect: Rect, t: &Tokens) -> Response {
     let fg = if hot { t.ink } else { t.muted };
     let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(10.0));
     Icon::Close.image(ui, 10.0).tint(fg).paint_at(ui, icon_rect);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset tint"));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Reset tint"));
     shared::tip(&resp, "Reset tint", None);
     resp
 }
@@ -481,7 +481,7 @@ fn reset_tint_pill(ui: &mut Ui, width: f32, t: &Tokens) -> Response {
         theme::medium(11.5),
         fg,
     );
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Reset tint"));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Reset tint"));
     resp
 }
 

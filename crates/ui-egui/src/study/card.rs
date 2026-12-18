@@ -260,7 +260,7 @@ pub fn menu(
     t: &Tokens,
     out: &mut Commands,
 ) -> Rect {
-    let id = Id::new("study-mark-menu");
+    let id = Id::unique("study-mark-menu");
     let now = ctx.input(|i| i.time);
     let (pos, pivot) = menu_place(ctx, id, at, words);
     let shown = z_order::area(ctx, Tier::Popover, id)
@@ -328,7 +328,7 @@ pub fn menu(
 ///
 /// Call each frame the menu is absent: it also plays its exit.
 pub fn menu_closed(ctx: &Context) {
-    let id = Id::new("study-mark-menu");
+    let id = Id::unique("study-mark-menu");
     ctx.data_mut(|d| d.remove_temp::<f64>(id.with(BORN)));
     crate::shared::popup::fade_hand(ctx, id, crate::shared::popup_tuning::Group::Context);
 }

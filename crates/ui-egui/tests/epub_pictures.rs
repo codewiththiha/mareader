@@ -22,6 +22,7 @@ fn epub_harness(options: &[(&str, &str)], fixed: bool) -> Harness<'static, Marea
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(CANVAS)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

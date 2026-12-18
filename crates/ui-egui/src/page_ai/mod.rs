@@ -34,7 +34,7 @@ const WASH_FADE: f32 = 0.22;
 
 /// Where the menu's Read aloud row says it is hovered, for its word.
 fn aloud_hot(pane: PaneId) -> Id {
-    Id::new(("page-ai-aloud-hot", pane))
+    Id::unique(("page-ai-aloud-hot", pane))
 }
 
 /// What pdf_view draws of the page AI in one pane.
@@ -561,7 +561,7 @@ impl PageAiUi {
     /// The menu's pages in `pane`, fading in with it and out after.
     fn wash(&mut self, ctx: &Context, pane: PaneId) -> Option<paint::Wash> {
         let open = self.menu.as_ref().is_some_and(|m| m.pane == pane);
-        let id = Id::new(("page-ai-wash", pane));
+        let id = Id::unique(("page-ai-wash", pane));
         let alpha = engine::follow_bool(ctx, id, open, WASH_FADE);
         let (at, pages) = self.washed.as_ref()?;
         if *at != pane {

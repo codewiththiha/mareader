@@ -3,7 +3,7 @@
 use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Shadow, Shape, Stroke,
-    StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -223,7 +223,7 @@ fn underline_tab_button(
     let painter = ui.painter();
     painter.galley(name_at, name_galley, ink);
     painter.galley(count_at, count_galley, t.muted);
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &label));
     (rect, resp.clicked())
 }
 
@@ -335,7 +335,7 @@ fn choice(
     }
     let top = y - galley.size().y * 0.5;
     ui.painter().galley(pos2(x, top), galley, ink);
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, label));
     resp
 }
 
@@ -402,6 +402,6 @@ fn paint_tab_cells<T: Copy + PartialEq>(
             ui.painter()
                 .galley(pos2(x + label_w + 5.0, y - bg.size().y * 0.5), bg, t.muted);
         }
-        resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, on, label));
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, enabled, on, label));
     }
 }

@@ -151,7 +151,7 @@ pub fn show(
         send(out, recall(pane, close(ctx)));
     }
 
-    let id = Id::new(("study-recall", pane));
+    let id = Id::unique(("study-recall", pane));
     let t = Tokens::get(ctx);
     let bubble = Bubble {
         id,
@@ -171,13 +171,13 @@ pub fn show(
         crate::motion::secs(ctx, INPUT_ENTER),
     );
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(("study-recall-alpha", pane)), motion.input);
+        d.insert_temp(Id::unique(("study-recall-alpha", pane)), motion.input);
         d.insert_temp(
-            Id::new(("study-recall-satellites", pane)),
+            Id::unique(("study-recall-satellites", pane)),
             motion.satellites,
         );
-        d.insert_temp(Id::new(("study-recall-lift", pane)), motion.lift);
-        d.insert_temp(Id::new(("study-recall-text", pane)), draft.text.clone());
+        d.insert_temp(Id::unique(("study-recall-lift", pane)), motion.lift);
+        d.insert_temp(Id::unique(("study-recall-text", pane)), draft.text.clone());
     });
     // Keep the bounce rising until it settles (the satellites drive the exit).
     if motion.lift != 0.0 {
@@ -203,7 +203,7 @@ pub fn show(
         }
     });
     draft.last_rect = Some(rect);
-    ctx.data_mut(|d| d.insert_temp(Id::new(("study-recall-rect", pane)), rect));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(("study-recall-rect", pane)), rect));
 
     if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         send(out, recall(pane, close(ctx)));
@@ -233,27 +233,27 @@ fn recall(pane: PaneId, ask: Ask) -> Action {
 }
 
 pub fn surface(ctx: &Context, pane: PaneId) -> Option<Rect> {
-    ctx.data(|d| d.get_temp::<Rect>(Id::new(("study-recall-rect", pane))))
+    ctx.data(|d| d.get_temp::<Rect>(Id::unique(("study-recall-rect", pane))))
 }
 
 /// How solid the recall painted its input in the latest pass, for tests.
 pub fn painted_alpha(ctx: &Context, pane: PaneId) -> Option<f32> {
-    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-alpha", pane))))
+    ctx.data(|d| d.get_temp::<f32>(Id::unique(("study-recall-alpha", pane))))
 }
 
 /// How solid the recall painted its satellites in the latest pass.
 pub fn painted_satellites(ctx: &Context, pane: PaneId) -> Option<f32> {
-    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-satellites", pane))))
+    ctx.data(|d| d.get_temp::<f32>(Id::unique(("study-recall-satellites", pane))))
 }
 
 /// The text the recall's input held in the latest pass, for tests.
 pub fn painted_text(ctx: &Context, pane: PaneId) -> Option<String> {
-    ctx.data(|d| d.get_temp::<String>(Id::new(("study-recall-text", pane))))
+    ctx.data(|d| d.get_temp::<String>(Id::unique(("study-recall-text", pane))))
 }
 
 /// How far below its resting place the recall input painted in the latest pass.
 pub fn painted_lift(ctx: &Context, pane: PaneId) -> Option<f32> {
-    ctx.data(|d| d.get_temp::<f32>(Id::new(("study-recall-lift", pane))))
+    ctx.data(|d| d.get_temp::<f32>(Id::unique(("study-recall-lift", pane))))
 }
 
 /// The ask that closes the recall, with the closing the motion allows.
@@ -396,7 +396,7 @@ fn paint_miss_slot(
     }
     let (slot, slot_resp) =
         ui.allocate_exact_size(vec2(avail_w, full_h * presence), Sense::hover());
-    slot_resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+    slot_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
     if !above_input {
         ui.add_space(SATELLITE_GAP * presence);
     }
@@ -428,9 +428,7 @@ fn paint_miss_slot(
         let hint_rect = Rect::from_min_size(hint_pos, g2.size());
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(slot));
         sub.allocate_rect(hint_rect, Sense::hover())
-            .widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Label, true, hint_text.clone())
-            });
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, hint_text.clone()));
         clip.galley(hint_pos, g2, Color32::WHITE);
     }
     let x_rect = Rect::from_min_size(pos2(card.max.x - 24.0, card.min.y + 6.0), Vec2::splat(18.0));
@@ -439,9 +437,7 @@ fn paint_miss_slot(
         let resp = ui
             .interact(x_rect, id.with("dismiss-miss"), Sense::click())
             .on_hover_text("Hide feedback");
-        resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Hide feedback")
-        });
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Hide feedback"));
         if resp.hovered() {
             x_ink = t.ink;
         }
@@ -493,7 +489,7 @@ fn input_box(
     let judging = recalling.recall.phase == Phase::Judging;
     let ready = !draft.text.trim().is_empty();
     let max_h = (cap - 72.0).clamp(58.0, 180.0);
-    let shown = shared::growing_input(&mut draft.text, Id::new(("study-recall-field", pane)))
+    let shown = shared::growing_input(&mut draft.text, Id::unique(("study-recall-field", pane)))
         .hint(HINT)
         .send_label(CHECK)
         .send_enabled(ready)
@@ -534,7 +530,7 @@ fn input_box(
 
 fn ask(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
     let pane = recalling.pane;
-    let id = Id::new(("study-recall-ask", pane));
+    let id = Id::unique(("study-recall-ask", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         let title = if recalling.recall.attempts == 1 {
@@ -569,7 +565,7 @@ fn ask(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
 
 fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
     let pane = recalling.pane;
-    let id = Id::new(("study-recall-revealed", pane));
+    let id = Id::unique(("study-recall-revealed", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         if recalling.recall.attempts >= MAX_TRIES && recalling.recall.verdict.is_some() {
@@ -620,7 +616,7 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) 
 
 fn failed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) {
     let pane = recalling.pane;
-    let id = Id::new(("study-recall-failed", pane));
+    let id = Id::unique(("study-recall-failed", pane));
     shared::minimal_surface(ui, id, t, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         let why = recalling.failure.as_deref().unwrap_or_default();

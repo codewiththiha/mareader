@@ -62,5 +62,5 @@ fn chip(ui: &mut Ui, text: &str, t: &Tokens) {
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
     ui.painter().rect_filled(rect, t.radius, t.accent_soft);
     ui.painter().galley(rect.min + pad, galley, t.ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
 }

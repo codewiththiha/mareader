@@ -89,6 +89,7 @@ impl Finish {
                 delta: egui::vec2(0.0, -dy),
                 phase: egui::TouchPhase::Move,
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
             });
             harness.run_steps(30);
         }

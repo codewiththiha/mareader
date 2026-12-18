@@ -75,7 +75,7 @@ pub(super) fn text_button(
     icon.paint(ui, mark, ink);
     let at = egui::pos2(mark.right() + 6.0, rect.center().y - galley.size().y / 2.0);
     ui.painter().galley(at, galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     resp
 }
 
@@ -105,6 +105,6 @@ pub(super) fn link(ui: &mut Ui, words: egui::RichText, wrap: bool, label: &str) 
     }
     ui.painter()
         .galley_with_override_text_color(rect.min, galley, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Link, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, label));
     resp
 }

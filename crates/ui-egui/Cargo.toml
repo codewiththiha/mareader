@@ -45,6 +45,8 @@ serde_json = { workspace = true }
 mareader-assist = { workspace = true }
 # A book's scripts; the browser build shows their pages as written.
 mareader-script = { workspace = true }
+# A host face for any letter the bundled ones lack, asked per family.
+egui_system_font_provider = "0.38"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = "0.4"

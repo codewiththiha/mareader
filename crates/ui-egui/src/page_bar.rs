@@ -119,10 +119,10 @@ pub fn show(
     out: &mut Commands,
 ) {
     let layout = look.layout;
-    let entry_id = Id::new(("page-entry", reading.pane));
+    let entry_id = Id::unique(("page-entry", reading.pane));
     let typing = ctx.memory(|m| m.has_focus(entry_id));
     let home = Rect::from_min_max(pos2(pane.left(), pane.bottom() - BAR_H), pane.max);
-    let id = Id::new(("page-bar", reading.pane));
+    let id = Id::unique(("page-bar", reading.pane));
     let own = z_order::layer(Tier::PaneBar, id);
     let (down, origin) = ctx.input(|i| (i.pointer.any_down(), i.pointer.press_origin()));
     let dragging = bar.shown
@@ -227,7 +227,7 @@ fn contents(
     let entry = TextEdit::singleline(&mut text)
         .id(entry_id)
         .desired_width(44.0)
-        .horizontal_align(Align::Center)
+        .align(egui::Align2::CENTER_CENTER)
         .font(FontId::proportional(t.text))
         .frame(egui::Frame::NONE);
     let r = ui.add(entry);

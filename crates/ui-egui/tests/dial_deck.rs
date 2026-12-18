@@ -18,6 +18,7 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
         app.set_option(k, v).expect("valid test option");
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 760.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -142,7 +143,7 @@ fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
     ]);
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run_steps(3);
-    let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+    let id = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     let width = |h: &Harness<'static, MareaderApp>| {
         h.ctx.memory(|m| m.area_rect(id)).map_or(0.0, |r| r.width())
     };

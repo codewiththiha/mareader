@@ -432,7 +432,7 @@ mod tests {
         let mut out = ctx.run_ui(input, |ui| {
             let t = Tokens::get(ui.ctx());
             let bubble = Bubble {
-                id: Id::new("grows"),
+                id: Id::unique("grows"),
                 at: Rect::from_min_size(pos2(300.0, 100.0), egui::vec2(40.0, 16.0)),
                 room: screen,
                 width: 200.0,

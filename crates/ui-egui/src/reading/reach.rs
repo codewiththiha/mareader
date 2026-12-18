@@ -48,7 +48,7 @@ struct Entry {
 /// Lays the stops out and returns the key pressed at the focused one.
 pub fn show(ui: &Ui, on: &On<'_>) -> Option<Press> {
     // One book can show in two panes: the pane's id keeps their stops apart.
-    let mut stops = gather(on, ui.id());
+    let mut stops = gather(on, ui.scope_id());
     let room = room(ui);
     // Only what shows whole: Tab never scrolls the page under the reader.
     stops.retain(|s| room.contains_rect(s.rect));
@@ -158,7 +158,7 @@ mod tests {
         Entry {
             sheet,
             rect: Rect::from_min_size(pos2(x, y), vec2(20.0, 10.0)),
-            id: Id::new((sheet, x as i32, y as i32)),
+            id: Id::unique((sheet, x as i32, y as i32)),
             stop: Stop::Word(0),
         }
     }

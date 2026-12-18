@@ -311,7 +311,7 @@ fn paint_inner(
     if accent.is_none() {
         wake(ctx, length);
     } else if motion::enabled(ctx) && glow.whole < 1.0 {
-        ctx.request_repaint_after_secs(1.0 / 60.0);
+        motion::frame_after(ctx);
     }
     true
 }
@@ -412,7 +412,7 @@ struct Count {
 }
 
 fn count_id() -> Id {
-    Id::new("ai-glow-count")
+    Id::unique("ai-glow-count")
 }
 
 fn count(ctx: &Context) {
@@ -684,7 +684,7 @@ mod tests {
         let ctx = Context::default();
         crate::motion::set(&ctx, &mareader_settings::MotionSettings::default(), true);
         let tokens = Tokens::new(&Appearance::default());
-        let id = Id::new("reduced-glow-test");
+        let id = Id::unique("reduced-glow-test");
         let mut looks = Vec::new();
         for time in [0.0, 0.5] {
             let mut out = ctx.run_ui(

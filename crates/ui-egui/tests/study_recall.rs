@@ -107,6 +107,7 @@ fn stuck_cards(h: &mut H) {
 /// Types `text` in the answer box again, after a press took the keyboard
 /// away from it, and checks it.
 fn answer_again(h: &mut H, text: &str) {
+    crate::common::shown_role(h, Role::MultilineTextInput);
     h.get_by_role(Role::MultilineTextInput).click();
     h.run_steps(2);
     answer(h, text);
@@ -124,6 +125,7 @@ fn field(h: &mut H, path: &str, value: &str) {
 
 /// Types `text` in the answer box and checks it.
 fn answer(h: &mut H, text: &str) {
+    crate::common::shown_role(h, Role::MultilineTextInput);
     h.get_by_role(Role::MultilineTextInput).type_text(text);
     h.run_steps(2);
     h.get_by_label(CHECK).click();
@@ -169,7 +171,7 @@ fn a_click_on_a_shade_leaves_the_answer_box_ready_to_type() {
     let (mut h, pane, _shelves) = recalling("ready");
     click(&mut h, "quick");
     assert!(recall(&h, pane).is_some(), "the recall opens");
-    let field = egui::Id::new(("study-recall-field", pane));
+    let field = egui::Id::unique(("study-recall-field", pane));
     h.run_steps(4);
     assert!(h.ctx.memory(|m| m.has_focus(field)), "focused on opening");
     answer(&mut h, "slow");
@@ -184,7 +186,7 @@ fn a_click_on_a_shade_leaves_the_answer_box_ready_to_type() {
 #[test]
 fn a_shade_clicked_again_takes_the_keyboard_back() {
     let (mut h, pane, _shelves) = recalling("ready");
-    let field = egui::Id::new(("study-recall-field", pane));
+    let field = egui::Id::unique(("study-recall-field", pane));
     click(&mut h, "quick");
     h.run_steps(4);
     assert!(h.ctx.memory(|m| m.has_focus(field)), "focused on opening");
@@ -1582,6 +1584,7 @@ fn a_card_written_behind_the_field_turns_no_ring() {
     let open = recall(&h, pane).expect("the recall opens");
     assert!(open.writing_back(), "the card is written behind the field");
     assert!(open.judging().is_none(), "and no check is out");
+    crate::common::shown(&mut h, UNSURE);
     h.get_by_label(UNSURE).click();
     for _ in 0..6 {
         h.run_steps(1);

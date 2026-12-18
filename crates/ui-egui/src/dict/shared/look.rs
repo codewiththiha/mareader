@@ -9,7 +9,7 @@ use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{CursorIcon, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{CursorIcon, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo, vec2};
 use mareader_engine::{command::Command, read_aloud::state::Offer};
 
 pub use super::sense::{Said, sense};
@@ -76,7 +76,7 @@ pub fn say(
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
     let label = if saying { STOP_SAYING } else { SAY };
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     let r = r.on_hover_text(if saying { "Stop" } else { "Say it aloud" });
     if !r.clicked() {
         return;
@@ -127,7 +127,7 @@ pub fn offer(ui: &mut Ui, offer: Offer, out: &mut Commands) {
     if r.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &text));
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &text));
     let tip = format!(
         "{} has {name} voices. Opens Settings at them.",
         offer.model.name
@@ -153,7 +153,7 @@ pub fn icon(ui: &mut Ui, icon: Icon, label: &str, size: Vec2) -> Response {
     let ink = t.muted.lerp_to_gamma(t.ink, lit);
     let spot = Rect::from_center_size(rect.center(), Vec2::splat(15.0));
     icon.image(ui, 15.0).tint(ink).paint_at(ui, spot);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     r.on_hover_text(label)
 }
 

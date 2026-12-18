@@ -52,6 +52,8 @@ fn kind_of(choice: &FontChoice) -> Option<Kind> {
             FontFamily::Sans => Kind::Sans,
             FontFamily::Mono => Kind::Mono,
         }),
+        // Any other installed family keeps the slot's own kind as its fallback.
+        FontChoice::Installed(_) => None,
         FontChoice::Bundled(id) => bundled(id).map(|f| f.kind),
     }
 }
@@ -61,6 +63,7 @@ fn stack(choice: &FontChoice, slot: Kind) -> Vec<Family> {
     let mut stack: Vec<Family> = match choice {
         FontChoice::Default => Vec::new(),
         FontChoice::System(f) => f.names().iter().map(|n| family(n)).collect(),
+        FontChoice::Installed(name) => vec![Family::Named(name.clone())],
         FontChoice::Bundled(id) => bundled(id)
             .map(|f| Family::Named(f.name.to_owned()))
             .into_iter()
@@ -159,5 +162,20 @@ mod tests {
             ..TextSettings::default()
         };
         assert_eq!(typography(&s).faces.body, [named("Literata")]);
+    }
+
+    #[test]
+    fn any_installed_family_leads_its_slot_and_the_bundled_face_backs_it() {
+        let s = TextSettings {
+            default_font: FontChoice::Installed("Avenir Next".into()),
+            mono_font: FontChoice::Installed("ヒラギノ角ゴシック".into()),
+            ..TextSettings::default()
+        };
+        let f = typography(&s).faces;
+        assert_eq!(f.body, [named("Avenir Next"), named("Literata")]);
+        assert_eq!(
+            f.mono,
+            [named("ヒラギノ角ゴシック"), named("JetBrains Mono")]
+        );
     }
 }

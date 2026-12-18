@@ -206,7 +206,7 @@ fn dividers(ui: &mut Ui, tree: &PaneTree, area: Rect, out: &mut Commands) {
         };
         let resp = ui.interact(
             strip,
-            ui.id().with(("divider", d.path.clone())),
+            ui.scope_id().with(("divider", d.path.clone())),
             Sense::DRAG,
         );
         if resp.hovered() || resp.dragged_primary() {
@@ -259,7 +259,7 @@ fn empty_state(
     let at = Rect::from_center_size(c + vec2(0.0, 68.0), size);
     let button = ui.put(at, button.min_size(size));
     // One menu per pane: two empty panes must not share a popover.
-    let id = egui::Id::new((add::ADD_MENU, pane));
+    let id = egui::Id::unique((add::ADD_MENU, pane));
     let here = add::Here {
         model: None,
         at: None,
@@ -291,10 +291,10 @@ fn empty_state(
 
 /// A recent book's row: its title, cut to fit; true when clicked.
 fn recent_row(ui: &mut Ui, row: Rect, (book, title): (BookId, &str), t: &Tokens) -> bool {
-    let r = ui.interact(row, ui.id().with(("recent", book)), Sense::click());
+    let r = ui.interact(row, ui.scope_id().with(("recent", book)), Sense::click());
     // Named as a reopen, so it never collides with the library's row.
     let name = format!("Reopen {title}");
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let painter = ui.painter();
     if r.hovered() {
         painter.rect_filled(row, t.radius, t.hover);

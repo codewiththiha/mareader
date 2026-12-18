@@ -37,9 +37,9 @@ impl Group {
     #[cfg(debug_assertions)]
     fn key(self) -> Id {
         match self {
-            Group::TitleBar => Id::new("popup-tuning-title-bar"),
-            Group::Context => Id::new("popup-tuning-context"),
-            Group::Other => Id::new("popup-tuning-other"),
+            Group::TitleBar => Id::unique("popup-tuning-title-bar"),
+            Group::Context => Id::unique("popup-tuning-context"),
+            Group::Other => Id::unique("popup-tuning-other"),
         }
     }
 

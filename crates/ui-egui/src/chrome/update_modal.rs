@@ -78,7 +78,7 @@ fn release_link(ui: &mut Ui, t: &Tokens) -> bool {
     let mark = Rect::from_center_size(rect.center(), Vec2::splat(15.0));
     let tint = if resp.hovered() { t.ink } else { t.muted };
     Icon::GitHub.paint(ui, mark, tint);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, RELEASE_LABEL));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, RELEASE_LABEL));
     resp.on_hover_text(RELEASE_LABEL).clicked()
 }
 

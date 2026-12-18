@@ -188,7 +188,7 @@ impl Sidebar {
         } else {
             0.0
         };
-        let t = engine::follow_bool_with(ctx, Id::new(id), self.open, secs, Ease::InOut);
+        let t = engine::follow_bool_with(ctx, Id::unique(id), self.open, secs, Ease::InOut);
         (WIDTH * t).round()
     }
 
@@ -247,7 +247,7 @@ impl Sidebar {
         }
         let rail = home.translate(vec2(width - WIDTH, 0.0));
         // egui fades new areas in by default; this rail only slides.
-        z_order::area(ctx, Tier::Sidebar, Id::new("sidebar-float"))
+        z_order::area(ctx, Tier::Sidebar, Id::unique("sidebar-float"))
             .fade_in(false)
             .fixed_pos(rail.min)
             .constrain(false)
@@ -307,7 +307,7 @@ impl Sidebar {
 
     fn header(&self, ui: &mut Ui, rect: Rect, cx: &RailContext, out: &mut Commands) {
         // Registered before the buttons so they win the pointer.
-        let drag = ui.interact(rect, Id::new("sidebar-drag"), Sense::CLICK | Sense::DRAG);
+        let drag = ui.interact(rect, Id::unique("sidebar-drag"), Sense::CLICK | Sense::DRAG);
         if drag.double_clicked() {
             out.push(Sent::Ui(UiCommand::Window(WindowCommand::ToggleMaximize)));
         } else if drag.drag_started_primary() {
@@ -365,8 +365,8 @@ impl Sidebar {
             let at = Rect::from_center_size(centre, vec2(slot - 8.0, SWITCHER_H - 10.0));
             let on = panel == self.panel;
             let label = panel.label();
-            let r = ui.interact(at, Id::new(("sidebar-switch", label)), Sense::click());
-            r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
+            let r = ui.interact(at, Id::unique(("sidebar-switch", label)), Sense::click());
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
             if r.hovered() && !on {
                 ui.painter().rect_filled(at, t.radius, t.hover);
             }

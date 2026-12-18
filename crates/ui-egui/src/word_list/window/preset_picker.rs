@@ -24,12 +24,13 @@ pub(super) fn pick(
         .collect();
     let response = crate::shared::select(
         ui,
-        egui::Id::new("word-list-preset"),
+        egui::Id::unique("word-list-preset"),
         shown,
         ui.available_width(),
         &mut selected,
         &items,
-    );
+    )
+    .accessible_name("Word list preset");
     if !response.changed() {
         return None;
     }

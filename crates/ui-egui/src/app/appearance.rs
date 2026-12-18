@@ -76,7 +76,7 @@ impl MareaderApp {
         let up = !self.ui.chromeless && self.ui.pane_rects.iter().any(under);
         let target = if up { page_bar::BAR_H } else { 0.0 };
         let time = crate::motion::secs(ctx, crate::toast::FADE);
-        engine::follow_linear(ctx, egui::Id::new("toast-lift"), target, time)
+        engine::follow_linear(ctx, egui::Id::unique("toast-lift"), target, time)
     }
 
     /// What the bars show behind them: pane fills, then this frame's pages.
@@ -237,7 +237,7 @@ impl MareaderApp {
         let painter = crate::z_order::painter(
             ctx,
             crate::z_order::Tier::PostEffect,
-            egui::Id::new("film-grain"),
+            egui::Id::unique("film-grain"),
         );
         let rect = ctx.content_rect();
         for grain in [old, new].into_iter().flatten() {
@@ -278,7 +278,7 @@ impl MareaderApp {
         let bar_hosts = rail.is_none();
         // Handing over from a rail, they fade in rather than pop.
         let secs = motion::secs(ctx, titlebar::FADE);
-        let handoff = engine::follow_bool(ctx, egui::Id::new("lights-bar"), bar_hosts, secs);
+        let handoff = engine::follow_bool(ctx, egui::Id::unique("lights-bar"), bar_hosts, secs);
         match rail {
             Some(shift) => NativeLights {
                 shift,
@@ -302,7 +302,7 @@ fn lights_layer(ctx: &Context) -> egui::Painter {
     crate::z_order::painter(
         ctx,
         crate::z_order::Tier::WindowLights,
-        egui::Id::new("lights"),
+        egui::Id::unique("lights"),
     )
 }
 

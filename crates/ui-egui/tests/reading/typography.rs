@@ -239,6 +239,7 @@ fn a_book_set_anew_keeps_the_line_read_on_top() {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -170.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.run();

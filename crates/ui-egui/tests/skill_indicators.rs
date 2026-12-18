@@ -109,6 +109,7 @@ fn selection_answer_button_stays_below_the_titlebar_after_scrolling() {
         delta: egui::vec2(0.0, -delta),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(60);
     let scrolled = match &h.state().skills().get(ask).unwrap().anchor {
@@ -207,6 +208,7 @@ fn crowded_answers_offer_a_reachable_overflow_list() {
         delta: egui::vec2(0.0, -(anchor.top() - 100.0)),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     h.get_by_label_contains("More selection AI answers").click();
@@ -378,6 +380,7 @@ fn separate_selections_align_to_their_own_middle_and_follow_scroll() {
         delta: egui::vec2(0.0, -100.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(40);
     let ask = &h.state().skills().asks()[0];

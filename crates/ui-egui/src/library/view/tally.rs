@@ -3,9 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use egui::{
-    CursorIcon, FontId, Galley, Id, Pos2, Rect, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2,
-};
+use egui::{CursorIcon, FontId, Galley, Id, Pos2, Rect, Sense, Stroke, Ui, WidgetInfo, pos2};
 use mareader_engine::library::counted;
 use mareader_engine::space::{Room, Tally, tally};
 use mareader_library::{BookId, Library};
@@ -18,7 +16,7 @@ const DOT: &str = " · ";
 
 /// Every book's counts, read once a frame however many cards ask.
 fn counts(ui: &Ui, lib: &Library) -> Arc<BTreeMap<BookId, Tally>> {
-    let id = Id::new("library-tally");
+    let id = Id::unique("library-tally");
     let pass = ui.ctx().cumulative_pass_nr();
     let kept: Option<(u64, Arc<BTreeMap<BookId, Tally>>)> = ui.data(|d| d.get_temp(id));
     if let Some((_, counts)) = kept.filter(|(at, _)| *at == pass) {
@@ -76,10 +74,10 @@ pub(super) fn line(ui: &Ui, (at, width, right): (Pos2, f32, bool), book: BookId,
         }
         let rect = Rect::from_min_size(pos2(x, at.y), galley.size());
         x = rect.right();
-        let id = Id::new(("library-tally", book, room.name()));
+        let id = Id::unique(("library-tally", book, room.name()));
         let sense = if live { Sense::click() } else { Sense::hover() };
         let resp = ui.interact(rect, id, sense);
-        resp.widget_info(|| WidgetInfo::labeled(WidgetType::Link, live, &said));
+        resp.widget_info(|| WidgetInfo::labeled(egui::Role::Link, live, &said));
         let lit = live && resp.hovered();
         let ink = if lit { t.accent } else { t.muted };
         p.galley_with_override_text_color(rect.min, galley, ink);

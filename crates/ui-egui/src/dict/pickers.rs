@@ -1,6 +1,6 @@
 //! The Dictionary page's pickers: which dictionary, or which two languages.
 
-use egui::{Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Ui, WidgetInfo, vec2};
 use mareader_dict::{AI_PACK, HUB, Pack, ai_language, ai_only, language, languages_with};
 use mareader_settings::DictionarySettings;
 
@@ -89,7 +89,7 @@ pub fn pack_box(
         look::option(ui, current == *pick, name, &t)
     };
     let (picked, row) = shared::select_with(ui, box_id, shown, spec, &|_| true, cell);
-    let name = || WidgetInfo::labeled(WidgetType::ComboBox, true, "Dictionary to search");
+    let name = || WidgetInfo::labeled(egui::Role::ComboBox, true, "Dictionary to search");
     row.widget_info(name);
     let Some(id) = picked else {
         return;
@@ -138,7 +138,7 @@ fn language_box(
     };
     let box_id = ui.make_persistent_id((salt, name));
     let (picked, row) = shared::select_with(ui, box_id, shown, spec, &|_| true, cell);
-    row.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name));
+    row.widget_info(|| WidgetInfo::labeled(egui::Role::ComboBox, true, name));
     if let Some(id) = picked {
         *value = id;
     }

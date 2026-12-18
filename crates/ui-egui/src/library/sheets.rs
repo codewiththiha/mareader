@@ -213,7 +213,7 @@ fn rename(ui: &mut Ui, library: &LibraryState, named: Named, t: &Tokens) -> Opti
         ),
     };
     title(ui, heading, t);
-    let key = Id::new(("library-rename", named));
+    let key = Id::unique(("library-rename", named));
     let first = ui.data(|d| d.get_temp::<String>(key).is_none());
     let mut draft = ui.data_mut(|d| d.get_temp_mut_or_insert_with(key, || name.clone()).clone());
     let resp = crate::shared::input(&mut draft)

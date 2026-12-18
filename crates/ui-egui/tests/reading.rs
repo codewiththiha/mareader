@@ -65,6 +65,7 @@ fn reading_page_twenty() -> Harness<'static, MareaderApp> {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -1000.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.step();
@@ -138,6 +139,7 @@ fn settle(
 fn launched(mut app: MareaderApp) -> Harness<'static, MareaderApp> {
     app.set_option("workers", "0").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -202,6 +204,7 @@ fn the_wheel_scrolls_and_only_nearby_pages_are_kept_drawn() {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -2000.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.step();

@@ -65,9 +65,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
         resp.mark_changed();
     }
     let (enabled, value) = (ui.is_enabled(), *on);
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, value, label)
-    });
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
     paint_switch(ui, rect, &resp, value);
     resp
 }
@@ -110,9 +108,11 @@ pub fn select_button(
     let height = (text.size().y.max(icon) + 2.0 * ui.spacing().button_padding.y).max(least);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let resp = ui.interact(rect, id, Sense::click());
-    // Named by the row, not by its value: it reads as a combo, unlabelled.
-    ui.ctx()
-        .accesskit_node_builder(resp.id, |n| n.set_role(egui::accesskit::Role::ComboBox));
+    // A combo reads as its role and its value; its row names it.
+    ui.ctx().accesskit_node_builder(resp.id, |n| {
+        n.set_role(egui::accesskit::Role::ComboBox);
+        n.set_value(shown.text().to_owned());
+    });
     let visuals = match open {
         true => ui.visuals().widgets.open,
         false => *ui.style().interact(&resp),

@@ -5,7 +5,7 @@ use std::f32::consts::TAU;
 
 use egui::{
     Color32, CornerRadius, CursorIcon, Id, Pos2, Rect, Sense, Shadow, Shape, Stroke, StrokeKind,
-    Ui, Vec2, WidgetInfo, WidgetType, epaint::PathShape, pos2, vec2,
+    Ui, Vec2, WidgetInfo, epaint::PathShape, pos2, vec2,
 };
 use mareader_study::mode::MAX_TRIES;
 
@@ -231,7 +231,7 @@ fn paint_give_up(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) ->
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
     }
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, sat.give_up_label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, sat.give_up_label));
     shared::tip(&resp, sat.give_up_label, None);
     resp.clicked()
 }
@@ -284,7 +284,7 @@ fn paint_stop(ui: &mut Ui, centre: Pos2, sat: &Satellites<'_>, t: &Tokens) -> bo
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
     }
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, sat.cancel_label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, sat.cancel_label));
     shared::tip(&resp, sat.cancel_label, None);
     resp.clicked()
 }

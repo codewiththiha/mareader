@@ -13,6 +13,7 @@ type H = Harness<'static, MareaderApp>;
 fn reader() -> H {
     // Built in the harness's context, so a copy lands where the suite looks.
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

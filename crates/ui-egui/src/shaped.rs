@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 
 use egui::{
     Color32, ColorImage, Context, Id, Painter, Pos2, Rect, Response, RichText, Sense,
-    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, WidgetType, pos2,
+    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, pos2,
 };
 
 /// Past this many drawn labels the cache starts over.
@@ -69,7 +69,7 @@ pub fn label(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
     };
     let (rect, response) = ui.allocate_exact_size(drawn.size, Sense::hover());
     drawn.paint(ui.painter(), rect.min, color);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, text));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, text));
     response
 }
 
@@ -86,7 +86,7 @@ pub fn line(ui: &mut Ui, text: impl Into<RichText>, size: f32, color: Color32) -
     let w = if fill { width } else { drawn.size.x };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(w, drawn.size.y), Sense::hover());
     drawn.paint(ui.painter(), rect.min, color);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, rich.text()));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, rich.text()));
     if drawn.cut {
         return response.on_hover_text(rich.text());
     }
@@ -133,7 +133,7 @@ pub fn measure(
     let ppp = ctx.pixels_per_point();
     let width = width.max(1.0);
     let key = key_of(text, size, width, ppp, lines);
-    let id = Id::new(SIZES);
+    let id = Id::unique(SIZES);
     type Sizes = HashMap<u64, Option<(Vec2, bool)>>;
     let hit = ctx.data_mut(|d| d.get_temp_mut_or_default::<Sizes>(id).get(&key).copied());
     if let Some(hit) = hit {
@@ -172,7 +172,7 @@ pub fn block(ctx: &Context, text: &str, size: f32, width: f32, lines: usize) -> 
     let ppp = ctx.pixels_per_point();
     let width = width.max(1.0);
     let key = key_of(text, size, width, ppp, lines);
-    let id = Id::new(CACHE);
+    let id = Id::unique(CACHE);
     let hit = ctx.data_mut(|d| {
         let cache = d.get_temp_mut_or_default::<Cache>(id);
         cache.labels.get(&key).cloned()

@@ -87,7 +87,7 @@ pub fn frost(sheets: &[Sheet], pane: Rect, floor: usize, mode: ViewMode) -> Opti
 
 /// The frost over the locked pages before the start, which says why.
 pub fn before(ctx: &Context, pane: PaneId, rect: Rect, wide: bool) {
-    let id = Id::new(("study-before", pane));
+    let id = Id::unique(("study-before", pane));
     frosted(ctx, id, (rect, rect.bottom() - 0.5), wide, |ui| {
         let t = Tokens::get(ui.ctx());
         ui.add_space((ui.max_rect().height() * 0.5 - 10.0).max(0.0));
@@ -97,7 +97,7 @@ pub fn before(ctx: &Context, pane: PaneId, rect: Rect, wide: bool) {
 
 /// Frosted paper over `rect`, taking every press on it, with `content` on top.
 pub fn cover(ctx: &Context, pane: PaneId, rect: Rect, wide: bool, content: impl FnOnce(&mut Ui)) {
-    let id = Id::new(("study-veil", pane));
+    let id = Id::unique(("study-veil", pane));
     frosted(ctx, id, (rect, rect.top() + 0.5), wide, content);
 }
 

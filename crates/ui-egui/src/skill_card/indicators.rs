@@ -162,7 +162,7 @@ fn button(ctx: &Context, ask: &Ask, rect: Rect, t: &Tokens, out: &mut Commands) 
     crate::z_order::area(
         ctx,
         crate::z_order::Tier::PageCard,
-        Id::new(("skill-indicator", ask.id.0)),
+        Id::unique(("skill-indicator", ask.id.0)),
     )
     .fixed_pos(rect.min)
     .constrain(false)
@@ -181,7 +181,7 @@ fn button(ctx: &Context, ask: &Ask, rect: Rect, t: &Tokens, out: &mut Commands) 
 
 fn draw(ui: &mut Ui, size: egui::Vec2, text: &str, label: &str, t: &Tokens) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let fill = if r.hovered() || r.has_focus() {
         t.hover.blend(t.surface)
     } else {
@@ -215,7 +215,7 @@ fn more_button(
     out: &mut Commands,
     hovered: &mut Vec<AskId>,
 ) {
-    let id = Id::new(("skill-indicator-more", key.0.0, key.1));
+    let id = Id::unique(("skill-indicator-more", key.0.0, key.1));
     crate::z_order::area(ctx, crate::z_order::Tier::PageCard, id)
         .fixed_pos(rect.min)
         .constrain(false)
@@ -235,7 +235,7 @@ fn more_button(
                             let title = format!("Open {} answer", item.ask.name);
                             let r = ui.add(egui::Button::new(&item.ask.name));
                             r.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title)
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, &title)
                             });
                             if r.hovered() || r.has_focus() {
                                 hovered.push(item.ask.id);

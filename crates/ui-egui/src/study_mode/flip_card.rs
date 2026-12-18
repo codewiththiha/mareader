@@ -204,7 +204,7 @@ pub fn show(
         ctx.set_cursor_icon(CursorIcon::PointingHand);
     }
     let label = face(at).map(|f| f.label(turned)).unwrap_or_default();
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let spoken = matches!(gesture, Some(Gesture::Say));
     let used = (gesture.is_some() && !spoken) || turned || s.shown.is_some_and(|was| was != at);
     if !taught(&ctx, used) {
@@ -218,7 +218,7 @@ pub fn show(
 /// Whether the reader has turned or moved a card, in any run; `used`
 /// says this frame they did.
 pub(super) fn taught(ctx: &egui::Context, used: bool) -> bool {
-    let id = Id::new("study-card-taught");
+    let id = Id::unique("study-card-taught");
     let was = ctx.data_mut(|d| d.get_persisted::<bool>(id));
     if used && was != Some(true) {
         ctx.data_mut(|d| d.insert_persisted(id, true));
@@ -377,7 +377,7 @@ fn peek_drop(height: f32, level: f32) -> f32 {
 
 pub(super) fn tessellator(ctx: &egui::Context) -> Tessellator {
     let options = ctx.tessellation_options(|o| *o);
-    let atlas = ctx.fonts(|f| f.font_image_size());
+    let atlas = ctx.fonts(|f| f.font_image_resolution());
     Tessellator::new(ctx.pixels_per_point(), options, atlas, Vec::new())
 }
 

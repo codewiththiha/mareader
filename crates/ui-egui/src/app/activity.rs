@@ -189,7 +189,7 @@ fn workspace_at(ctx: &Context) -> At {
     let mut rect = ctx.content_rect();
     rect.min.y += theme::TITLE_BAR_H;
     At {
-        id: Id::new("activity-stack-workspace"),
+        id: Id::unique("activity-stack-workspace"),
         rect,
         bar: false,
         taken: None,

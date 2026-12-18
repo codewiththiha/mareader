@@ -18,7 +18,7 @@ where
     T: Copy + Eq + Hash + Send + Sync + 'static,
 {
     const HOLD: f64 = 0.45;
-    let key = egui::Id::new("space-row-long-press");
+    let key = egui::Id::unique("space-row-long-press");
     let (now, start, pressed, released, moved) = ui.input(|input| {
         let pointer = &input.pointer;
         (

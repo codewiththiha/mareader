@@ -27,6 +27,7 @@ fn reader(options: &[(&str, &str)]) -> H {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -112,6 +113,21 @@ fn tab_brings_up_the_title_bar_rings_its_buttons_and_a_press_hides_the_ring() {
     assert!(focus::rect(&h.ctx).is_none());
 }
 
+/// A key put the ring up; a dialog then hands focus over with no direction.
+#[test]
+fn a_dialog_handing_focus_over_gets_no_ring() {
+    let mut h = reader(&[("pdf", "sample:12")]);
+    h.hover_at(egui::pos2(500.0, 400.0));
+    h.run_steps(120);
+    key(&mut h, Modifiers::NONE, Key::Tab);
+    assert!(focus::keyboard(&h.ctx), "Tab rings");
+    // What a dialog does: focus is handed over with no direction.
+    let held = h.ctx.memory(|m| m.focused()).expect("a widget holds it");
+    h.ctx.memory_mut(|m| m.request_focus(held));
+    h.run_steps(2);
+    assert!(!focus::keyboard(&h.ctx), "no direction, no ring");
+}
+
 #[test]
 fn enter_on_a_focused_link_follows_it() {
     let mut h = reader(&[("pdf", "sample:12")]);
@@ -123,6 +139,7 @@ fn enter_on_a_focused_link_follows_it() {
         delta: egui::vec2(0.0, 350.0 - link.center().y),
         phase: egui::TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(40);
     let (link, _, _) = spots(&h, 0);
@@ -208,7 +225,7 @@ fn tab_stays_in_the_settings_window_and_comes_round() {
         h.ctx
             .viewport(|v| v.this_pass.widgets.get(id).map(|w| w.layer_id.id))
     };
-    let window = egui::Id::new("settings-window");
+    let window = egui::Id::unique("settings-window");
     let mut seen = Vec::new();
     for _ in 0..60 {
         key(&mut h, Modifiers::NONE, Key::Tab);

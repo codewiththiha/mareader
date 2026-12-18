@@ -142,7 +142,7 @@ impl Tokens {
 
     /// The tokens [`apply`] last stored, or the default look's.
     pub fn get(ctx: &egui::Context) -> Self {
-        ctx.data(|d| d.get_temp::<Tokens>(egui::Id::new(TOKENS_ID)))
+        ctx.data(|d| d.get_temp::<Tokens>(egui::Id::unique(TOKENS_ID)))
             .unwrap_or_else(|| Self::new(&Appearance::default()))
     }
 
@@ -153,10 +153,10 @@ impl Tokens {
             return f();
         }
         let kept = ctx.global_style().visuals.clone();
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new(TOKENS_ID), self));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TOKENS_ID), self));
         ctx.set_visuals(visuals(&self));
         let out = f();
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new(TOKENS_ID), window));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TOKENS_ID), window));
         ctx.set_visuals(kept);
         out
     }
@@ -222,6 +222,28 @@ pub fn install_fonts(ctx: &egui::Context) {
         fonts.families.insert(FontFamily::Name(name.into()), chain);
     }
     ctx.set_fonts(fonts);
+    #[cfg(not(target_arch = "wasm32"))]
+    host_fonts(ctx);
+}
+
+/// Adds egui's own provider: the machine's faces for letters no bundled face
+/// has, found at layout time and kept per family.
+#[cfg(not(target_arch = "wasm32"))]
+fn host_fonts(ctx: &egui::Context) {
+    use std::sync::{Arc, OnceLock};
+
+    use egui_system_font_provider::SystemFontProvider;
+
+    let mark = egui::Id::unique("mareader-host-fonts");
+    if ctx.data(|d| d.get_temp::<()>(mark)).is_some() {
+        return;
+    }
+    ctx.data_mut(|d| d.insert_temp(mark, ()));
+    // One enumeration of the machine's fonts serves every context made.
+    static HOST: OnceLock<Arc<dyn egui::FontProvider>> = OnceLock::new();
+    ctx.add_font_provider(Arc::clone(
+        HOST.get_or_init(|| Arc::new(SystemFontProvider::new())),
+    ));
 }
 
 /// Black on the light accents, white on the deep ones: 4.58:1 at worst.
@@ -252,7 +274,7 @@ fn radius(r: f32) -> CornerRadius {
 
 /// Restyles every stock widget from `t` and stores it for [`Tokens::get`].
 pub fn apply(ctx: &egui::Context, t: &Tokens) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::new(TOKENS_ID), *t));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(TOKENS_ID), *t));
     ctx.set_visuals(visuals(t));
     ctx.global_style_mut(|s| {
         s.spacing.item_spacing = egui::vec2(t.gap, t.gap * 0.75);
@@ -285,7 +307,8 @@ pub fn visuals(t: &Tokens) -> egui::Visuals {
     v.window_stroke = Stroke::new(1.0, t.line);
     v.extreme_bg_color = t.surface;
     v.faint_bg_color = t.surface;
-    v.code_bg_color = t.surface;
+    v.grid.stripe_fill = Some(t.surface);
+    v.code.bg_color = t.surface;
     v.selection.bg_fill = t.selected;
     v.selection.stroke = Stroke::new(1.0, t.accent);
     v.hyperlink_color = t.accent;
@@ -427,6 +450,13 @@ pub mod live {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A grid's stripe is the surface, whatever the widgets' faint floor is.
+    #[test]
+    fn a_grids_stripe_is_the_surface() {
+        let t = Tokens::new(&Appearance::default());
+        assert_eq!(visuals(&t).grid.stripe_fill, Some(t.surface));
+    }
 
     #[test]
     fn filled_buttons_read_in_every_preset() {

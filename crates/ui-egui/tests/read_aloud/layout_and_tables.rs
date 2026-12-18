@@ -139,6 +139,7 @@ fn the_player_wears_its_own_panes_look_and_the_windows_when_away() {
         app.set_option(key, value).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1100.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -192,6 +193,7 @@ fn a_voice_not_downloaded_links_to_its_settings() {
         app.set_option(k, v).expect("a known option");
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -250,6 +252,7 @@ fn a_table_read_aloud_can_be_skipped_and_stepped_back_into() {
     app.set_option("epub", "sample:3").ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -290,6 +293,7 @@ fn a_table_can_be_asked_about_or_passed_over() {
     app.set_option("epub", "sample:3").ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -348,6 +352,7 @@ fn a_list_can_be_asked_about_or_passed_over() {
     app.set_option("epub", "sample:3").ok();
     app.set_option("set", "read_aloud.engine:\"silent\"").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -423,7 +428,7 @@ fn the_options_menu_sets_the_player_and_stays_over_it() {
     let play = h.get_by_label("Play").rect();
     pointer(&mut h, play.center(), Some(true));
     h.run_steps(1);
-    let bar = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("read-aloud-bar"));
+    let bar = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("read-aloud-bar"));
     let order: Vec<_> = h.ctx.memory(|m| m.layer_ids().collect());
     let at = |l: egui::LayerId| order.iter().position(|o| *o == l);
     assert!(at(menu) > at(bar), "{order:?}");
@@ -435,7 +440,7 @@ fn player_confirmations_ride_the_player_without_shrinking_it() {
     start(&mut h, ReadFrom::default());
     h.get_by_label("Pause").click();
     h.run_steps(30);
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let before = h.ctx.memory(|m| m.area_rect(id)).expect("player");
     h.state_mut()
         .set_option("toast", "player:Speed_saved")
@@ -444,7 +449,7 @@ fn player_confirmations_ride_the_player_without_shrinking_it() {
     assert!(h.query_by_label("Speed saved").is_some());
     assert!(
         h.ctx
-            .memory(|m| m.area_rect(egui::Id::new("toast-island")))
+            .memory(|m| m.area_rect(egui::Id::unique("toast-island")))
             .is_some()
     );
     let after = h.ctx.memory(|m| m.area_rect(id)).expect("player");

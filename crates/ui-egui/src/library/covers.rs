@@ -277,7 +277,7 @@ impl Covers {
                 .min();
             let Some((_, content)) = oldest else { return };
             if let Some(Slot::Shown { texture, .. }) = self.slots.remove(&content) {
-                let [w, h] = texture.size();
+                let [w, h] = texture.resolution();
                 self.bytes = self.bytes.saturating_sub(w * h * 4);
             }
         }

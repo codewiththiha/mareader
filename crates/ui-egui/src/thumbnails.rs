@@ -175,11 +175,13 @@ pub fn show(
                     &mut quads,
                 );
                 let on = active.contains(&page);
-                let r = ui.interact(cell, Id::new(("thumb", reading.pane, page)), Sense::click());
+                let r = ui.interact(
+                    cell,
+                    Id::unique(("thumb", reading.pane, page)),
+                    Sense::click(),
+                );
                 let label = format!("Page {}", page + 1);
-                r.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &label)
-                });
+                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
                 let held = picks::long_press(ui, &r, page, &mut state.picks);
                 if r.clicked() && !held && !picks::click(ui, page, &mut state.picks) {
                     out.push(Sent::Engine(Command::GoTo {
@@ -221,7 +223,7 @@ pub fn show(
                 let marks = &state.study;
                 study::over(ui, rect, (marks.stand(page), marks.faces(page)), &t);
                 let own = reading.document.to_base(page);
-                let id = Id::new(("thumb-glow", reading.pane, page));
+                let id = Id::unique(("thumb-glow", reading.pane, page));
                 glow(ui, (rect, id), state.ai_writes(page, own), &t);
                 if chosen {
                     tick(ui, rect, &t);

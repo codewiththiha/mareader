@@ -52,6 +52,7 @@ fn built(
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(max_steps)
@@ -118,6 +119,17 @@ pub(crate) fn until(
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
     panic!("still waiting after 600 frames for the state this line asks for");
+}
+
+/// Waits for a widget drawn this frame to reach the accessibility tree,
+/// which in egui 0.38 happens one frame later.
+pub(crate) fn shown(h: &mut Harness<'static, MareaderApp>, label: &str) {
+    until(h, |h| h.query_by_label(label).is_some());
+}
+
+/// Waits for the only widget of a role to reach the tree.
+pub(crate) fn shown_role(h: &mut Harness<'static, MareaderApp>, role: egui::accesskit::Role) {
+    until(h, |h| h.query_by_role(role).is_some());
 }
 
 pub(crate) fn select_text(h: &mut Harness<'static, MareaderApp>, text: &str) {
@@ -224,6 +236,7 @@ pub(crate) fn scroll(h: &mut Harness<'static, MareaderApp>, points: f32) {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -points),
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
         phase: egui::TouchPhase::Move,
     });
     h.run();

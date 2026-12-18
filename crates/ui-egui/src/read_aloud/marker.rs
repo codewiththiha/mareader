@@ -192,8 +192,8 @@ fn handle_pointer(
     // Hit where it was drawn last frame, as egui's widgets are.
     let hit = m.last.map(|(_, bar)| reach(bar));
     let r = hit.map(|hit| {
-        let r = ui.interact(hit, ui.id().with("read-pin"), Sense::click_and_drag());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, LABEL));
+        let r = ui.interact(hit, ui.scope_id().with("read-pin"), Sense::click_and_drag());
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, LABEL));
         r
     });
     let pointer = r.as_ref().and_then(egui::Response::interact_pointer_pos);

@@ -8,8 +8,7 @@ use crate::shared::engine;
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
 use egui::{
-    Align, CursorIcon, Frame, Margin, Rect, Response, RichText, Sense, Shape, Ui, WidgetInfo,
-    WidgetType, vec2,
+    Align, CursorIcon, Frame, Margin, Rect, Response, RichText, Sense, Shape, Ui, WidgetInfo, vec2,
 };
 use mareader_dict::Entry;
 
@@ -117,13 +116,13 @@ pub fn sense(ui: &mut Ui, e: &Entry, s: &Said<'_>, t: &Tokens, out: &mut Command
     } else {
         Sense::hover()
     };
-    let r = ui.interact(rect, ui.id().with(("dict-sense", s.at)), sense);
+    let r = ui.interact(rect, ui.scope_id().with(("dict-sense", s.at)), sense);
     let lift = engine::follow_bool(ui.ctx(), r.id, r.hovered(), 0.12);
     if s.click {
         if r.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, e.answer()));
+        r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, e.answer()));
     }
     if let (Some(slot), Some(said)) = (slot, e.ai.as_deref()) {
         ai_edit::pin(ui, slot, (said, s.at), out);

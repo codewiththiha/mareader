@@ -47,7 +47,7 @@ pub(super) fn share(
         };
         export::render(&sheet, format)
     };
-    let menu = Id::new(("notes-export", reading.doc));
+    let menu = Id::unique(("notes-export", reading.doc));
     let open = egui::Popup::is_id_open(ui.ctx(), menu);
     let r = shared::icon_button(ui, Icon::Download, "Export…", open);
     let popup = egui::Popup::from_toggle_button_response(&r)

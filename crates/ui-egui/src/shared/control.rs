@@ -5,8 +5,10 @@
 
 use std::collections::VecDeque;
 use std::io::Cursor;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 
+use egui::mutex::Mutex;
 use egui::{ColorImage, Event, Key, Modifiers, PointerButton, Pos2, RawInput, TouchPhase, vec2};
 use image::{ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -17,10 +19,6 @@ pub const MAX_INPUT_ACTIONS: usize = 64;
 
 /// Maximum queued raw egui events awaiting `raw_input_hook`.
 pub const MAX_QUEUED_EVENTS: usize = 256;
-
-/// Marker type stored in [`egui::UserData`] to isolate control screenshots.
-#[derive(Clone, Copy, Debug)]
-pub struct ControlSnap;
 
 /// A control request sent from the loopback server to the UI thread.
 #[derive(Clone, Debug, Deserialize)]
@@ -151,7 +149,7 @@ impl ControlBridge {
     }
 }
 
-/// Pending screenshot capture awaiting an [`Event::Screenshot`] match.
+/// Pending screenshot capture awaiting its pixels from the integration.
 pub struct PendingScreenshot {
     pub path: Option<String>,
     pub reply: SyncSender<ControlReply>,
@@ -194,6 +192,8 @@ pub struct ControlHost {
     pending_events: VecDeque<Event>,
     pub(crate) pending_screenshot: Option<PendingScreenshot>,
     pub(crate) oneshot: Option<OneShotCapture>,
+    /// Pixels the integration sent back, taken by the next frame.
+    pub(crate) snap: Arc<Mutex<Option<Arc<ColorImage>>>>,
 }
 
 /// Creates a connected `(`[`ControlBridge`]`, `[`ControlHost`]`)` pair.
@@ -206,6 +206,7 @@ pub fn channel() -> (ControlBridge, ControlHost) {
             pending_events: VecDeque::new(),
             pending_screenshot: None,
             oneshot: None,
+            snap: Arc::default(),
         },
     )
 }
@@ -219,6 +220,7 @@ impl ControlHost {
             pending_events: VecDeque::new(),
             pending_screenshot: None,
             oneshot: Some(capture),
+            snap: Arc::default(),
         }
     }
 
@@ -291,6 +293,7 @@ pub fn translate_actions(actions: &[InputAction]) -> Result<Vec<Event>, String> 
                 delta: vec2(*dx, *dy),
                 phase: TouchPhase::Move,
                 modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Wheel,
             }),
             InputAction::Key {
                 key,
@@ -370,10 +373,12 @@ pub fn encode_png_rgba(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>
 
 /// Encodes an egui [`ColorImage`] into PNG bytes.
 pub fn encode_png(image: &ColorImage) -> Result<Vec<u8>, String> {
-    let width = u32::try_from(image.size[0]).map_err(|_| "image width overflow".to_owned())?;
-    let height = u32::try_from(image.size[1]).map_err(|_| "image height overflow".to_owned())?;
-    let mut rgba = Vec::with_capacity(image.pixels.len().saturating_mul(4));
-    for px in &image.pixels {
+    let width =
+        u32::try_from(image.resolution()[0]).map_err(|_| "image width overflow".to_owned())?;
+    let height =
+        u32::try_from(image.resolution()[1]).map_err(|_| "image height overflow".to_owned())?;
+    let mut rgba = Vec::with_capacity(image.pixels().len().saturating_mul(4));
+    for px in image.pixels() {
         rgba.extend_from_slice(&px.to_array());
     }
     encode_png_rgba(width, height, rgba)

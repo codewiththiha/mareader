@@ -116,7 +116,7 @@ fn count(n: usize, noun: &str) -> String {
 
 /// One card at `rect`: it lifts under the pointer; true when clicked.
 fn card(ui: &mut Ui, rect: Rect, tool: &Tool, t: &Tokens) -> bool {
-    let id = ui.id().with(("space-tool", tool.name));
+    let id = ui.scope_id().with(("space-tool", tool.name));
     let sense = match tool.room {
         Some(_) => Sense::click(),
         None => Sense::hover(),
@@ -172,7 +172,7 @@ fn card(ui: &mut Ui, rect: Rect, tool: &Tool, t: &Tokens) -> bool {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         }
     }
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, open, tool.name));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, open, tool.name));
     r.clicked()
 }
 

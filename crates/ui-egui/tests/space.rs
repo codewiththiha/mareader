@@ -252,6 +252,7 @@ fn word_detail_footer_stays_put_when_long_recall_scrolls() -> Out {
         delta: egui::vec2(0.0, -180.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     assert_ne!(h.get_by_label("haggard").rect(), before);
@@ -297,6 +298,7 @@ fn narrow_word_details_scroll_without_moving_the_header() {
         delta: egui::vec2(0.0, -250.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     assert!(h.get_by_label("Correct").rect().top() < before - 20.0);
@@ -323,6 +325,7 @@ fn recall_scrolls_independently_of_the_word_and_header() {
         delta: egui::vec2(0.0, -180.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     let moved = h
@@ -353,6 +356,7 @@ fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
         delta: egui::vec2(0.0, -350.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     let second = h
@@ -372,6 +376,7 @@ fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
         delta: egui::vec2(0.0, -160.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     let after = h
@@ -407,6 +412,7 @@ fn long_context_scrolls_without_moving_recall() -> Out {
         delta: egui::vec2(0.0, -180.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     assert!(h.get_by_label_contains(text).rect().top() < before.top() - 10.0);
@@ -438,6 +444,7 @@ fn long_book_title_line_scrolls_without_moving_close() {
         delta: egui::vec2(-220.0, 0.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     h.run_steps(30);
     assert!(h.get_by_label(title).rect().left() < before.left() - 10.0);

@@ -104,7 +104,7 @@ impl PageAiUi {
         // Once it stops showing, the context menu fades away in place.
         if self.menu_rect.is_none() {
             let group = crate::shared::popup_tuning::Group::Context;
-            shared::popup::fade_hand(ctx, Id::new("page-ai-menu"), group);
+            shared::popup::fade_hand(ctx, Id::unique("page-ai-menu"), group);
         }
         self.bubble_rect = bubble.map(|m| self.bubble_menu(ctx, (ledger, main), m, &t, out));
     }
@@ -125,7 +125,7 @@ impl PageAiUi {
             .menu_rect
             .map_or(vec2(WIDTH + 12.0, 200.0), |r| r.size());
         // Once placed over its word, it stays over while it fits there.
-        let side_id = Id::new("page-ai-menu-side");
+        let side_id = Id::unique("page-ai-menu-side");
         let was: Option<(f64, bool)> = ctx.data(|d| d.get_temp(side_id));
         let was = was
             .filter(|(b, _)| Some(*b) == m.born)
@@ -137,7 +137,7 @@ impl PageAiUi {
         let now = ctx.input(|i| i.time);
         let elapsed = (now - m.born.unwrap_or(now)).max(0.0) as f32;
         let look = (pos, elapsed, at);
-        let rect = page_popup(ctx, Id::new("page-ai-menu"), look, t, |ui| {
+        let rect = page_popup(ctx, Id::unique("page-ai-menu"), look, t, |ui| {
             close = match step.clone() {
                 Step::Tasks => self.tasks(ui, ledger, &m, ai, &mut step, out),
                 Step::Languages => self.languages(ui, &m, ai, &mut step, out),
@@ -344,7 +344,7 @@ impl PageAiUi {
             return false;
         }
         let input = shared::input(&mut self.filter)
-            .id(Id::new("page-ai-language-filter"))
+            .id(Id::unique("page-ai-language-filter"))
             .icon(Icon::Search)
             .hint("Find a language")
             .label(FIND);
@@ -432,7 +432,7 @@ impl PageAiUi {
             },
         };
         let mut close = false;
-        let rect = popup(ctx, Id::new("page-ai-bubble-menu"), m.at, t, |ui| {
+        let rect = popup(ctx, Id::unique("page-ai-bubble-menu"), m.at, t, |ui| {
             let mut act = |ui: &mut Ui, icon, text: &str, action| {
                 if shared::menu_row(ui, icon, text, None, false).clicked() {
                     out.push(Sent::Engine(Command::PageAi(action)));

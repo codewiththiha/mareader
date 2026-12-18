@@ -162,7 +162,7 @@ fn tunes_fold(
         [(one, _)] => one.name.to_owned(),
         many => format!("{} tuned models", many.len()),
     };
-    let id = egui::Id::new(("fine-tunes", model.id));
+    let id = egui::Id::unique(("fine-tunes", model.id));
     let head = Head::Row { detail: &detail };
     let fold = fold::head(ui, id, "Fine-tunes", head, false);
     fold::body(ui, id, fold, None, |ui| {
@@ -302,7 +302,7 @@ fn languages(
 
 /// The fold of a model's voices in `language`, as `fr-FR`.
 pub fn fold_id(model: &Model, language: &str) -> egui::Id {
-    egui::Id::new(("voice language", model.id, language))
+    egui::Id::unique(("voice language", model.id, language))
 }
 
 /// Downloads every voice shown still missing at once.

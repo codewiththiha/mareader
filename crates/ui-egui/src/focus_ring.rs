@@ -278,7 +278,7 @@ struct PaneState {
 }
 
 fn store_id(pane: PaneId) -> Id {
-    Id::new(("pane-target-focus", pane))
+    Id::unique(("pane-target-focus", pane))
 }
 
 fn pane_state(ctx: &Context, pane: PaneId) -> Arc<Mutex<PaneState>> {
@@ -492,7 +492,7 @@ pub fn step_pane(
         moving |= step_recalls(&mut guard.rings, recalls, ctx, now);
     }
     if moving {
-        ctx.request_repaint_after_secs(1.0 / 60.0);
+        motion::frame_after(ctx);
     }
     PaneFocus {
         pane: Some(pane),

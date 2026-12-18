@@ -20,7 +20,7 @@ const LETTER: (f32, f32) = (612.0, 792.0);
 
 /// Shows the peek for the page link under the pointer, once it has rested.
 pub(super) fn show(cx: &mut ShowContext<'_>) {
-    let id = Id::new(("link-peek", cx.place.doc));
+    let id = Id::unique(("link-peek", cx.place.doc));
     let hovered = match &cx.paint.did.hover {
         Some((LinkTarget::Page(page), at)) => Some((*page, *at)),
         _ => None,

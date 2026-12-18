@@ -39,7 +39,7 @@ pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
         ink,
     );
     let name = format!("About {title}");
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     let frame = card(&t);
     // A pinned card already shows; a tooltip over it would repeat it.
     if !open {

@@ -54,7 +54,7 @@ fn action_job(ctx: &Context, live: &Live, mark: Color32) -> LayoutJob {
     job.append(live.toast.label, 0.0, TextFormat::simple(label_font, mark));
     if live.toast.label == "Undo" {
         let platform = ctx
-            .data(|d| d.get_temp::<crate::platform::Platform>(egui::Id::new("toast-platform")))
+            .data(|d| d.get_temp::<crate::platform::Platform>(egui::Id::unique("toast-platform")))
             .unwrap_or_else(crate::platform::Platform::current);
         let key = if platform == crate::platform::Platform::Mac {
             "  ⌘Z"
@@ -268,9 +268,7 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
     };
     let at = action_at(rect, card);
     let pressed = action_button(ui, at, live, swatch.mark);
-    pressed.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, live.toast.label)
-    });
+    pressed.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, live.toast.label));
     let pressed = pressed.on_hover_text(live.toast.label);
     if pressed.clicked() {
         out.push(Sent::Engine((**command).clone()));

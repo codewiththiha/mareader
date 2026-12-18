@@ -17,6 +17,7 @@ fn with(options: &[(&str, &str)], size: egui::Vec2) -> Harness<'static, Mareader
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -240,7 +241,7 @@ fn dragging_a_divider_resizes_panes_within_limits() {
 #[test]
 fn a_popover_closes_on_escape_and_on_a_press_outside() {
     let open = |h: &Harness<'static, MareaderApp>| {
-        let id = egui::Id::new(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
+        let id = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
         egui::Popup::is_id_open(&h.ctx, id)
     };
     let mut h = with(&[("pdf", "sample:3")], SIZE);
@@ -276,7 +277,7 @@ fn the_title_bar_s_menus_rest_at_the_window_s_edge() {
         let icon = h.get_by_label(label).rect();
         h.get_by_label(label).click();
         h.run_steps(6);
-        let id = egui::Id::new(name);
+        let id = egui::Id::unique(name);
         assert!(egui::Popup::is_id_open(&h.ctx, id), "{label} opens");
         let menu = h
             .ctx
@@ -404,6 +405,7 @@ fn an_interface_zoom_saved_before_is_put_back_to_full_size() {
     let mut app = MareaderApp::default();
     app.set_option("workers", "0").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 600.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

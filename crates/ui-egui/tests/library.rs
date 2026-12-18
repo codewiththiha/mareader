@@ -40,6 +40,7 @@ fn raven() -> PathBuf {
 
 fn harness(app: MareaderApp) -> Harness<'static, MareaderApp> {
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

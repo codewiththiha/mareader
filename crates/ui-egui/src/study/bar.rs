@@ -35,7 +35,7 @@ pub enum BarPress {
 
 type Offered = Arc<[(Skill, String)]>;
 fn offered_id() -> Id {
-    Id::new("study-bar-skills")
+    Id::unique("study-bar-skills")
 }
 
 pub fn offer(ctx: &Context, custom: &[CustomSkill]) {
@@ -412,6 +412,6 @@ fn swatch(ui: &mut Ui, c: Rgb, t: &Tokens) -> egui::Response {
     ui.painter()
         .circle_stroke(rect.center(), SWATCH * 0.5 - 1.0, Stroke::new(1.0, ring));
     let name = c.to_hex();
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

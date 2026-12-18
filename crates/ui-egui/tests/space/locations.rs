@@ -15,6 +15,7 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
     app.set_option("workers", "0")?;
     app.set_option("epub", raven.to_str().ok_or("UTF-8 path")?)?;
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

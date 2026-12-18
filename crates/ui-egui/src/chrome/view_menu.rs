@@ -42,7 +42,7 @@ pub struct MenuContext<'a> {
 
 /// The menu button and its popup.
 pub fn button(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
-    let id = Id::new(VIEW_MENU);
+    let id = Id::unique(VIEW_MENU);
     let open = Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Menu, "View & tools", open);
     // Rests at the window's edge beside Appearance, opening from its icon.
@@ -180,8 +180,7 @@ fn footer_actions(ui: &mut Ui, platform: Platform, out: &mut Commands) {
                     response
                 })
                 .inner;
-            response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             if response.clicked() {
                 out.push(command);
                 ui.close();
@@ -246,9 +245,13 @@ fn view_row(ui: &mut Ui, current: ViewMode, platform: Platform, out: &mut Comman
         .shrink(1.0);
         let on = mode == current;
         let label = mode.label();
-        let r = ui.interact(cell, ui.id().with(("view-mode", label)), Sense::click());
+        let r = ui.interact(
+            cell,
+            ui.scope_id().with(("view-mode", label)),
+            Sense::click(),
+        );
         let mark = Rect::from_center_size(cell.center() - vec2(0.0, 8.0), egui::Vec2::splat(16.0));
-        r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
         let command = Sent::Engine(Command::View(mode));
         let keys = keymap::hint(platform, &command);
         shared::tip(&r, label, keys.as_deref());

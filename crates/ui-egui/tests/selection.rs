@@ -26,6 +26,7 @@ fn reader() -> H {
     app.set_option("workers", "0").ok();
     app.set_option("pdf", "sample:40").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -41,6 +42,7 @@ fn comic() -> H {
     app.set_option("workers", "0").ok();
     app.set_option("cbz", "sample:5").ok();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -275,6 +277,7 @@ fn a_book_s_links_turn_its_pages_and_open_the_browser() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -389,6 +392,7 @@ fn the_wheel_scrolls_during_a_drag_and_the_selection_follows() -> Out {
             delta: egui::vec2(0.0, -600.0),
             phase: egui::TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
         });
         h.run_steps(30);
     }
@@ -434,6 +438,7 @@ fn a_book_s_text_selects_and_copies_with_wrapped_lines_joined() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

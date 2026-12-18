@@ -46,13 +46,13 @@ pub(in crate::settings_window) fn disclosure_with(
     trailing: impl FnOnce(&mut Ui),
 ) -> bool {
     let t = Tokens::get(ui.ctx());
-    let id = ui.id().with(("disclosure", label));
+    let id = ui.scope_id().with(("disclosure", label));
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     let size = vec2(ui.available_width(), ROW_H);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     search::touch(ui, label, &r, false);
     search::cue(ui, label, rect);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, label));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
     if !hint.is_empty() {
         shared::tip(&r, hint, None);
     }

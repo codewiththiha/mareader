@@ -47,8 +47,8 @@ fn split_pane_page_bar_stays_behind_floating_dictionary_window() {
         "dict spans the top pane's bottom seam: dict={dict:?}, top={top_rect:?}"
     );
 
-    let dict_layer = z_order::layer(Tier::FloatingTool, Id::new("dict-window"));
-    let bar_id = Id::new(("page-bar", top_id));
+    let dict_layer = z_order::layer(Tier::FloatingTool, Id::unique("dict-window"));
+    let bar_id = Id::unique(("page-bar", top_id));
     let bar_layer = z_order::layer(Tier::PaneBar, bar_id);
 
     // Hovering inside dict-window over the seam must not reveal the page bar.
@@ -114,16 +114,16 @@ fn floating_sidebar_covers_page_bar_and_dictionary_and_stays_under_modals() {
     h.hover_at(pos2(2.0, 400.0));
     h.run_steps(6);
 
-    let bar = z_order::layer(Tier::PaneBar, Id::new(("page-bar", pane_id)));
-    let sidebar = z_order::layer(Tier::Sidebar, Id::new("sidebar-float"));
-    let dict = z_order::layer(Tier::FloatingTool, Id::new("dict-window"));
+    let bar = z_order::layer(Tier::PaneBar, Id::unique(("page-bar", pane_id)));
+    let sidebar = z_order::layer(Tier::Sidebar, Id::unique("sidebar-float"));
+    let dict = z_order::layer(Tier::FloatingTool, Id::unique("dict-window"));
 
     assert!(z_order::is_above(&h.ctx, sidebar, bar));
     assert!(z_order::is_above(&h.ctx, sidebar, dict));
 
     let sidebar_rect = h
         .ctx
-        .memory(|m| m.area_rect(Id::new("sidebar-float")))
+        .memory(|m| m.area_rect(Id::unique("sidebar-float")))
         .expect("sidebar rect");
     let overlap = dict_rect.intersect(sidebar_rect);
     assert!(
@@ -147,7 +147,7 @@ fn floating_sidebar_covers_page_bar_and_dictionary_and_stays_under_modals() {
     h.state_mut().queue(Sent::Ui(UiCommand::ShowSettings));
     h.run_steps(6);
 
-    let settings = z_order::layer(Tier::Modal, Id::new("settings-window"));
+    let settings = z_order::layer(Tier::Modal, Id::unique("settings-window"));
     assert!(z_order::is_above(&h.ctx, settings, dict));
     assert!(z_order::is_above(&h.ctx, settings, sidebar));
 }
@@ -161,16 +161,16 @@ fn titlebar_popovers_and_settings_modal_with_combobox_stack_in_tier_order() {
     h.state_mut().queue(Sent::Ui(UiCommand::ShowFind));
     h.run_steps(6);
 
-    let titlebar = z_order::layer(Tier::WindowChrome, Id::new("titlebar"));
-    let dict = z_order::layer(Tier::FloatingTool, Id::new("dict-window"));
-    let find = z_order::layer(Tier::FloatingTool, Id::new("find-bar"));
+    let titlebar = z_order::layer(Tier::WindowChrome, Id::unique("titlebar"));
+    let dict = z_order::layer(Tier::FloatingTool, Id::unique("dict-window"));
+    let find = z_order::layer(Tier::FloatingTool, Id::unique("find-bar"));
 
     assert!(z_order::is_above(&h.ctx, dict, titlebar));
     assert!(z_order::is_above(&h.ctx, find, titlebar));
 
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run_steps(6);
-    let appearance = z_order::layer(Tier::Popover, Id::new(APPEARANCE_POPOVER));
+    let appearance = z_order::layer(Tier::Popover, Id::unique(APPEARANCE_POPOVER));
     assert!(z_order::is_above(&h.ctx, appearance, titlebar));
     assert!(z_order::is_above(&h.ctx, appearance, dict));
 
@@ -179,7 +179,7 @@ fn titlebar_popovers_and_settings_modal_with_combobox_stack_in_tier_order() {
         .queue(Sent::Engine(Command::OpenSettings(Tab::Ai)));
     h.run_steps(6);
 
-    let settings = z_order::layer(Tier::Modal, Id::new("settings-window"));
+    let settings = z_order::layer(Tier::Modal, Id::unique("settings-window"));
     assert!(z_order::is_above(&h.ctx, settings, dict));
     assert!(z_order::is_above(&h.ctx, settings, find));
     assert!(z_order::is_above(&h.ctx, settings, titlebar));
@@ -212,8 +212,8 @@ fn toasts_stay_above_floating_tools_and_toast_island_tucks_behind_player() {
         .expect("toast shows");
     h.run_steps(6);
 
-    let dict = z_order::layer(Tier::FloatingTool, Id::new("dict-window"));
-    let toasts = z_order::layer(Tier::Notification, Id::new("toasts"));
+    let dict = z_order::layer(Tier::FloatingTool, Id::unique("dict-window"));
+    let toasts = z_order::layer(Tier::Notification, Id::unique("toasts"));
     assert!(z_order::is_above(&h.ctx, toasts, dict));
 
     h.state_mut()
@@ -239,7 +239,7 @@ fn toasts_stay_above_floating_tools_and_toast_island_tucks_behind_player() {
     h.run_steps(10);
     assert!(
         h.ctx
-            .memory(|m| m.area_rect(Id::new("toast-island")))
+            .memory(|m| m.area_rect(Id::unique("toast-island")))
             .is_some(),
         "compact player toast-island is drawn"
     );
@@ -248,9 +248,9 @@ fn toasts_stay_above_floating_tools_and_toast_island_tucks_behind_player() {
     h.hover_at(pos2(pane_rect.left() + 40.0, pane_rect.bottom() - 4.0));
     h.run_steps(6);
 
-    let page_bar = z_order::layer(Tier::PaneBar, Id::new(("page-bar", pane_id)));
-    let island = z_order::layer(Tier::AttachedPill, Id::new("toast-island"));
-    let player = z_order::layer(Tier::FloatingTool, Id::new("read-aloud-bar"));
+    let page_bar = z_order::layer(Tier::PaneBar, Id::unique(("page-bar", pane_id)));
+    let island = z_order::layer(Tier::AttachedPill, Id::unique("toast-island"));
+    let player = z_order::layer(Tier::FloatingTool, Id::unique("read-aloud-bar"));
 
     assert!(z_order::is_above(&h.ctx, island, page_bar));
     assert!(z_order::is_above(&h.ctx, player, island));
@@ -282,8 +282,8 @@ fn parked_dictionary_reveal_stays_below_open_modal() {
     h.state_mut().queue(Sent::Ui(UiCommand::ShowSettings));
     h.run_steps(6);
 
-    let reveal = z_order::layer(Tier::FloatingTool, Id::new("dict-window-edge-reveal"));
-    let settings = z_order::layer(Tier::Modal, Id::new("settings-window"));
+    let reveal = z_order::layer(Tier::FloatingTool, Id::unique("dict-window-edge-reveal"));
+    let settings = z_order::layer(Tier::Modal, Id::unique("settings-window"));
 
     assert!(
         z_order::is_above(&h.ctx, settings, reveal),

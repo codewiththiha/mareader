@@ -130,7 +130,7 @@ impl<'a> Chip<'a> {
             true => Sense::click(),
             false => Sense::hover(),
         };
-        let resp = ui.interact(rect, ui.id().with(("chip", self.label)), sense);
+        let resp = ui.interact(rect, ui.scope_id().with(("chip", self.label)), sense);
         let hot = self.enabled && resp.hovered();
         let (fill, edge, ink) = colors(self.look, hot, &t);
         let fade = if self.enabled { 1.0 } else { 0.4 };
@@ -144,7 +144,7 @@ impl<'a> Chip<'a> {
         }
         self.paint_parts(ui, rect, ink, &t);
         let (label, enabled) = (self.label, self.enabled);
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
         if self.icon_only {
             shared::tip(&resp, label, self.key);
         }
@@ -242,7 +242,11 @@ pub fn spaced(ui: &mut Ui, chips: Vec<Chip<'_>>, gaps: &[f32]) -> Vec<Response> 
 
 /// A round block holding `icon`, named and tipped `label`.
 pub fn round(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, t: &Tokens) -> Response {
-    let resp = ui.interact(rect, ui.id().with(("deck-round", label)), Sense::click());
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with(("deck-round", label)),
+        Sense::click(),
+    );
     plate(ui, rect, t);
     if resp.hovered() {
         let r = rect.height() / 2.0 - 1.0;
@@ -252,7 +256,7 @@ pub fn round(ui: &mut Ui, rect: Rect, icon: Icon, label: &str, t: &Tokens) -> Re
     let ink = if resp.hovered() { t.ink } else { t.muted };
     let mark = Rect::from_center_size(rect.center(), vec2(ICON, ICON));
     icon.paint(ui, mark, ink);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     shared::tip(&resp, label, None);
     resp
 }

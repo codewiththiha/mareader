@@ -71,7 +71,7 @@ fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
         .partition(|pack| matches!(dict.state(pack), State::Ready));
     group(ui, |ui| {
         if !ready.is_empty() {
-            let id = egui::Id::new("dict-downloaded-languages");
+            let id = egui::Id::unique("dict-downloaded-languages");
             let detail = format!("{} downloaded", ready.len());
             let head = Head::Row { detail: &detail };
             let fold = fold::head(ui, id, DOWNLOADED_LANGUAGES, head, true);
@@ -96,7 +96,7 @@ fn packs(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
         if !here.is_empty() {
             divider(ui);
         }
-        let id = egui::Id::new("dict-more-languages");
+        let id = egui::Id::unique("dict-more-languages");
         // With nothing here yet, the choice is the point of the tab.
         let start = here.is_empty();
         let title = match here.is_empty() {
@@ -134,7 +134,7 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
     let names: Vec<String> = langs.iter().map(|l| language(l).to_string()).collect();
     let why = "Meanings AI wrote on this computer, by language. Clearing one deletes \
                them; cards and decks then ask the AI again.";
-    let id = egui::Id::new("dict-ai-languages");
+    let id = egui::Id::unique("dict-ai-languages");
     let help = [("", why)];
     let head = Head::Title {
         count: Some(langs.len()),
@@ -161,7 +161,7 @@ fn ai_dictionary(ui: &mut Ui, dict: &DictService, out: &mut Commands) {
 fn ai_row(ui: &mut Ui, lang: &str, out: &mut Commands) {
     let t = Tokens::get(ui.ctx());
     let name = language(lang);
-    let id = egui::Id::new(("ai-dict-clear", lang));
+    let id = egui::Id::unique(("ai-dict-clear", lang));
     let mut asked: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
     row(ui, &name, "Kept on this computer", |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;

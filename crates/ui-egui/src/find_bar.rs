@@ -225,7 +225,7 @@ impl FindBar {
         let y = top.max(rect.top()) + 12.0 - (1.0 - risen) * RISE;
         let at = pos2(rect.right() - INSET - width, y);
         let mut close = false;
-        let area = z_order::area(ctx, Tier::FloatingTool, Id::new("find-bar"))
+        let area = z_order::area(ctx, Tier::FloatingTool, Id::unique("find-bar"))
             .fade_in(false)
             .fixed_pos(at)
             .constrain_to(rect)
@@ -253,7 +253,7 @@ impl FindBar {
 
     /// The capsule: the mark, the borderless field, the tally and buttons.
     fn capsule(&mut self, ui: &mut Ui, t: &Tokens, found: Option<&Found>, now: f64) -> bool {
-        let field_id = Id::new("find-field");
+        let field_id = Id::unique("find-field");
         let focused = ui.memory(|m| m.has_focus(field_id));
         let edge = if focused {
             t.accent.gamma_multiply(0.6)
@@ -479,16 +479,14 @@ fn case_button(ui: &mut Ui, t: &Tokens, on: bool) -> bool {
         .selected(on)
         .min_size(vec2(KNOB, KNOB));
     let response = ui.add(button);
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, "Match case")
-    });
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Match case"));
     response.on_hover_text("Match case").clicked()
 }
 
 /// A round, borderless button: washed on hover, accented while `on`.
 fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response {
     let (rect, r) = ui.allocate_exact_size(vec2(KNOB, KNOB), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
     let fill = match (on, r.pointer_down_primary(), r.hovered()) {
         (true, ..) => Some(t.selected),
         (false, true, _) => Some(t.pressed),
@@ -547,7 +545,7 @@ fn chip(ui: &mut Ui, t: &Tokens, text: &str) {
         .layout_no_wrap(text.to_owned(), theme::medium(t.text_small), ink);
     let size = words.size() + vec2(20.0, 8.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     ui.painter()
         .rect_filled(rect, CornerRadius::same(255), fill);
     ui.painter()
@@ -595,14 +593,12 @@ fn map(ui: &mut Ui, t: &Tokens, f: &Found, active: Option<usize>) -> Option<usiz
         last = Some(hit.page);
         let x = x_of(hit.page);
         let tick = Rect::from_center_size(pos2(x, mid), vec2(2.0, 8.0));
-        let id = ui.id().with(("find-tick", hit.page));
+        let id = ui.scope_id().with(("find-tick", hit.page));
         let r = ui.interact(tick.expand2(vec2(3.0, 4.0)), id, Sense::click());
         let ink = if r.hovered() { t.ink } else { t.muted };
         ui.painter().rect_filled(tick, CornerRadius::same(1), ink);
         let page = hit.page + 1;
-        r.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tick_name(page))
-        });
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tick_name(page)));
         let r = r.on_hover_text(format!("Page {page}"));
         if r.clicked() {
             went = Some(i);
@@ -634,7 +630,7 @@ fn result_row(
     let size = vec2(ui.available_width(), ROW_H);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let label = format!("Page {}: {}", hit.page + 1, hit.snippet);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &label));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
     let painter = ui.painter_at(rect);
     if on || r.hovered() {
         let fill = if on { t.selected } else { t.hover };

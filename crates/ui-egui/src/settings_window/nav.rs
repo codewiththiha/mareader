@@ -27,7 +27,7 @@ pub(super) fn nav_row(ui: &mut Ui, tab: Tab, on: bool) -> egui::Response {
     let size = vec2(ui.available_width(), super::NAV_ROW_H);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     let label = tab.label();
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
     let fill = if on {
         t.selected
     } else if r.hovered() {

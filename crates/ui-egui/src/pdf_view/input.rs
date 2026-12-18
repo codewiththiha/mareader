@@ -193,6 +193,7 @@ fn reveal(cx: &mut ShowContext<'_>) {
             view.scroll_to = Some((to, 2));
             view.jump = None;
         }
+        view.aimed = view.layout.as_ref().map(|l| (page, l.size));
     }
 }
 

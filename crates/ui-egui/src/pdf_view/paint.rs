@@ -138,7 +138,7 @@ fn under(cx: &mut ShowContext<'_>, ui: &mut Ui) {
             crate::focus_ring::prewarm_vocab(ui.ctx(), pane, shaded.rects_of(w));
         }
         vocab::add(shaded, look, lit, &view_cx.focus, &mut under);
-        let id = ui.id().with(("shade-rest", doc_id));
+        let id = ui.scope_id().with(("shade-rest", doc_id));
         if let Some(i) = vocab::dwell(ui, id, shaded, lit, look)
             && let Some(w) = shaded.get(i)
             && let Some(layer) = texts.get(doc_id, w.page)

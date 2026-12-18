@@ -3,7 +3,7 @@
 use crate::shared::drag_gate::DragGate;
 use egui::{
     Color32, CornerRadius, CursorIcon, Rect, Response, Sense, Stroke, StrokeKind, TextStyle,
-    TextWrapMode, Ui, WidgetInfo, WidgetText, WidgetType, pos2, vec2,
+    TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -31,7 +31,7 @@ pub fn checkbox_labeled(ui: &mut Ui, checked: &mut bool, label: &str) -> Respons
         resp.mark_changed();
     }
     let value = *checked;
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, value, label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
     let box_rect = Rect::from_center_size(rect.center(), vec2(BOX, BOX));
     paint_box(ui, box_rect, &resp, value);
     resp
@@ -54,7 +54,7 @@ pub fn checkbox(ui: &mut Ui, checked: &mut bool, text: impl Into<WidgetText>) ->
         resp.mark_changed();
     }
     let value = *checked;
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, value, &label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, enabled, value, &label));
     let center = pos2(rect.left() + BOX * 0.5, rect.center().y);
     let box_rect = Rect::from_center_size(center, vec2(BOX, BOX));
     paint_box(ui, box_rect, &resp, value);

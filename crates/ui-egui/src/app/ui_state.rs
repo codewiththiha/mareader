@@ -88,8 +88,6 @@ pub struct UiState {
     /// Whether [`MareaderApp::resume`] has already queued the saved document.
     pub(super) resumed: bool,
     pub(super) fonts: FontState,
-    /// Fills in letters no bundled face has from the machine's fonts.
-    pub(super) machine_fonts: MachineFonts,
     /// Commands from outside a view: tests, OS drops, later the keymap.
     pub(super) queued: Commands,
     /// Session events requiring an egui context, deferred from `drain_local`.

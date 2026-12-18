@@ -1,6 +1,6 @@
 //! The keyboard focus ring egui lacks: shown after Tab, hidden by a press.
 
-use egui::{Context, Id, Key, Rect, Stroke, StrokeKind};
+use egui::{Context, FocusDirection, Id, Key, Rect, Stroke, StrokeKind};
 
 use crate::theme::Tokens;
 
@@ -18,7 +18,12 @@ pub struct Ring {
 }
 
 fn mode() -> Id {
-    Id::new("focus-keyboard")
+    Id::unique("focus-keyboard")
+}
+
+/// The widget one of our own keys last handed the focus to.
+fn keyed() -> Id {
+    Id::unique("focus-keyed")
 }
 
 /// Call before keys are read. True on Tab, so hidden chrome comes up.
@@ -27,17 +32,33 @@ pub fn begin(ctx: &Context) -> bool {
     if tab || press {
         ctx.data_mut(|d| d.insert_temp(mode(), tab && !press));
     }
+    if press {
+        ctx.data_mut(|d| d.insert_temp(keyed(), None::<Id>));
+    }
     tab && !press
 }
 
-/// Whether focus came from the keyboard and should be seen.
+/// Whether the focused widget's ring shows: a key moved the focus to it.
 pub fn keyboard(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp(mode())).unwrap_or(false)
+    if !ctx.data(|d| d.get_temp(mode())).unwrap_or(false) {
+        return false;
+    }
+    let Some(id) = ctx.memory(|m| m.focused()) else {
+        return false;
+    };
+    // A dialog handing focus over has no direction: no ring.
+    let arrowed = ctx
+        .memory(|m| m.focused_via())
+        .is_some_and(|via| via != FocusDirection::None);
+    arrowed || ctx.data(|d| d.get_temp::<Option<Id>>(keyed()).flatten()) == Some(id)
 }
 
 /// Turns the ring on, for keys other than Tab that hand out focus.
 pub fn by_key(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(mode(), true));
+    if let Some(id) = ctx.memory(|m| m.focused()) {
+        ctx.data_mut(|d| d.insert_temp(keyed(), Some(id)));
+    }
 }
 
 /// The focused widget, if its ring shows; `late` allows last pass's place.

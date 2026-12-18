@@ -67,14 +67,14 @@ pub(super) fn controls(
             let width = (ui.available_width() - 178.0).clamp(112.0, 250.0);
             let response = shared::select(
                 ui,
-                egui::Id::new("space-notes-filter"),
+                egui::Id::unique("space-notes-filter"),
                 selected.clone(),
                 width,
                 &mut filter.kept,
                 &options,
             );
             response.widget_info(|| {
-                egui::WidgetInfo::selected(egui::WidgetType::Button, true, false, &selected)
+                egui::WidgetInfo::selected(egui::Role::Button, true, false, &selected)
             });
             view_toggle(ui, cards_mode);
         });
@@ -179,7 +179,7 @@ fn view_toggle(ui: &mut Ui, cards: &mut bool) {
 fn search(ui: &mut Ui, filter: &mut NotesFilter) {
     let width = SEARCH_W.min(ui.available_width());
     shared::input(&mut filter.text)
-        .id(egui::Id::new("space-notes-search"))
+        .id(egui::Id::unique("space-notes-search"))
         .icon(Icon::Search)
         .hint("Search quotes, notes and AI answers")
         .label("Search your notes")
@@ -197,12 +197,13 @@ fn books(ui: &mut Ui, view: &NotesView, filter: &mut NotesFilter) {
     let width = ui.available_width().min(320.0);
     crate::dropdown::select(
         ui,
-        egui::Id::new("space-notes-book"),
+        egui::Id::unique("space-notes-book"),
         shown,
         width,
         &mut filter.book,
         &items,
-    );
+    )
+    .accessible_name("Notes book");
 }
 
 /// A book's title and its count in a soft pill.
@@ -314,7 +315,7 @@ fn line(
     }
     meta(ui, rect, row, t);
     let label = format!("Open {}", row.quote);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if rect.intersect(ui.clip_rect()).is_positive() {
         selection.visible(Item::Mark(row.id));
     }

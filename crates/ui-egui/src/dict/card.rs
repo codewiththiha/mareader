@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Context, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, RichText,
-    ScrollArea, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_cefr::Role;
 use mareader_dict::{Entry, HUB, Reply, WordMatch, language};
@@ -195,7 +195,7 @@ fn body(
     t: &Tokens,
     out: &mut Commands,
 ) {
-    let scrolls_id = Id::new((CARD, asked, p.at, "scrolls"));
+    let scrolls_id = Id::unique((CARD, asked, p.at, "scrolls"));
     let scrolls = ui.data(|d| d.get_temp::<bool>(scrolls_id).unwrap_or(false));
     let shown = ScrollArea::vertical()
         .id_salt((CARD, asked, p.at))
@@ -214,7 +214,7 @@ fn body(
         });
     let room = (shown.content_size.y - shown.inner_rect.height()).max(0.0);
     ui.data_mut(|d| d.insert_temp(scrolls_id, room > 0.5));
-    let off = shown.state.offset.y;
+    let off = shown.state.clamped_offset().y;
     p.edges = (off <= 0.5, off >= room - 0.5);
 }
 
@@ -273,7 +273,7 @@ fn lang_swap_pill(ui: &mut Ui, from: &str, to: &str, t: &Tokens, out: &mut Comma
     ui.painter()
         .galley(pos2(x, cy - right.size().y * 0.5), right, ink);
     let way = format!("{} → {}", language(from), language(to));
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &way));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &way));
     let tip = format!("{way} — swap languages");
     shared::tip(&resp, &tip, None);
     if resp.clicked() {
@@ -328,7 +328,7 @@ fn pager(ui: &mut Ui, p: &mut Pager, n: usize, t: &Tokens) {
         egui::Label::new(RichText::new(&text).size(t.text_small).color(t.muted)).selectable(false),
     );
     let accessible = format!("Entry {} of {n}", p.at + 1);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &accessible));
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &accessible));
     shared::tip(&r, "Use ← / → or scroll to switch entries", None);
     let next = ui.add_enabled_ui(p.at + 1 < n, |ui| {
         shared::small_icon_button(ui, Icon::ChevronRight, "Next entry").clicked()

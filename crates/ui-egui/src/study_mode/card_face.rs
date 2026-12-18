@@ -484,7 +484,6 @@ fn laid_as(
         italics,
         ..TextFormat::default()
     };
-    crate::machine_fonts::note(painter.ctx(), text);
     let mut job = LayoutJob::single_section(text.to_owned(), format);
     job.wrap.max_width = width;
     job.halign = halign;

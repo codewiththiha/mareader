@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Align2, Context, CornerRadius, CursorIcon, Id, Layout, Rect, Response, RichText, Sense,
-    Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, group_presets};
 
@@ -40,7 +40,7 @@ const DELETE: DeleteStyle = DeleteStyle {
 
 /// Drops any half-typed preset draft once the popover closes.
 pub fn forget_draft(ctx: &Context) {
-    ctx.data_mut(|d| d.remove::<Draft>(Id::new(DRAFT_ID)));
+    ctx.data_mut(|d| d.remove::<Draft>(Id::unique(DRAFT_ID)));
 }
 
 pub(super) fn presets_tab(
@@ -50,7 +50,7 @@ pub(super) fn presets_tab(
     out: &mut Commands,
 ) {
     let t = Tokens::get(ui.ctx());
-    let id = Id::new(DRAFT_ID);
+    let id = Id::unique(DRAFT_ID);
     let mut draft = ui.data(|d| d.get_temp::<Draft>(id)).unwrap_or_default();
 
     header_row(ui, cx.presets, a, &mut draft, &t);
@@ -158,7 +158,7 @@ fn save_trigger(ui: &mut Ui, open: bool, t: &Tokens) -> Response {
     );
     resp.widget_info(|| {
         WidgetInfo::selected(
-            WidgetType::Button,
+            egui::Role::Button,
             true,
             open,
             "Save current look as preset",

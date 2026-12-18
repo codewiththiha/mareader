@@ -55,7 +55,7 @@ const DODGE: f32 = 0.24;
 /// How far it has come in: 0 closed, 1 open; it keeps drawing until 0.
 pub fn appearing(ctx: &Context, open: bool) -> f32 {
     let secs = crate::motion::secs(ctx, APPEAR);
-    engine::follow_bool(ctx, Id::new("dict-window-appear"), open, secs)
+    engine::follow_bool(ctx, Id::unique("dict-window-appear"), open, secs)
 }
 
 /// Draws the window; returns its rect and whether the user interacted.
@@ -132,7 +132,7 @@ fn resolve_parking(
 ) -> (Morph, Rect, bool) {
     let tucked = crate::park::factor(
         ctx,
-        Id::new("dict-window-park"),
+        Id::unique("dict-window-park"),
         parked.is_some_and(|tuck| !tuck.revealing),
         parked.is_some(),
     );
@@ -157,7 +157,7 @@ fn resolve_parking(
     let active = !closing && tucked >= 1.0 && parked.is_some_and(|tuck| !tuck.revealing);
     let pull = crate::park::magnetic_offset(
         ctx,
-        Id::new("dict-window-park-magnet"),
+        Id::unique("dict-window-park-magnet"),
         *parked,
         shown,
         f.stage,
@@ -240,7 +240,7 @@ fn dodge_obstacles(
     }
     let dodging = (*f.evacuated).is_some_and(|(home, _)| covering(home, obstacles).is_some());
     let secs = crate::motion::secs(ctx, DODGE);
-    let k = engine::follow_bool(ctx, Id::new("dict-window-dodge"), dodging, secs);
+    let k = engine::follow_bool(ctx, Id::unique("dict-window-dodge"), dodging, secs);
     if let Some((home, aside)) = *f.evacuated {
         if k > 0.0 {
             let e = crate::motion::smoothstep(k);
@@ -276,7 +276,7 @@ fn handle_park_reveal(
         tucked_rest
             && crate::park::reveal(
                 ctx,
-                Id::new("dict-window-edge-reveal"),
+                Id::unique("dict-window-edge-reveal"),
                 shown,
                 f.stage,
                 "Show the dictionary",

@@ -135,6 +135,9 @@ pub struct PdfView {
     reveal: Option<usize>,
     /// An offset to reach, and the frames left to reach it.
     scroll_to: Option<(Vec2, u8)>,
+    /// The page that offset was asked for, and the pages' length it was
+    /// measured on: a book set again moves them, so the aim is measured anew.
+    aimed: Option<(usize, Vec2)>,
     offset: Vec2,
     viewport: Vec2,
     /// Where reading aloud will start, until it does.
@@ -205,6 +208,7 @@ impl PdfView {
             layout: None,
             reveal: None,
             scroll_to: None,
+            aimed: None,
             offset: Vec2::ZERO,
             viewport: Vec2::ZERO,
             marker: None,
@@ -436,6 +440,12 @@ pub(super) struct PaintState {
     did: selection::Outcome,
 }
 
+/// Keeps egui's spring off the view, which runs every move of its own: the
+/// spring measures the room by last frame's pages, and drifts a re-aimed strip.
+fn own_motion(ui: &mut Ui) {
+    ui.spacing_mut().scroll.kinetic.rubber_band = false;
+}
+
 pub fn show(
     ui: &mut Ui,
     view: &mut PdfView,
@@ -457,6 +467,7 @@ pub fn show(
     let now = ctx.input(|i| i.time);
     let frame = ui.max_rect();
     let bands = doc.bands().filter(|_| place.mode == ViewMode::Vertical);
+    own_motion(ui);
     view.study_span = cx.study_span;
     let mut context = ShowContext {
         ui: Some(ui),

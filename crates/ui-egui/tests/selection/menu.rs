@@ -288,7 +288,7 @@ fn skill_submenus_stay_beside_the_menu_when_possible() {
             h.run_steps(30);
             h.get_by_label(row).hover();
             h.run_steps(10);
-            let parent_id = egui::Id::new(("study-bar", doc));
+            let parent_id = egui::Id::unique(("study-bar", doc));
             let parent = h.ctx.memory(|m| m.area_rect(parent_id)).unwrap();
             let child_point = h.get_by_label(item).rect().center();
             let layer = h.ctx.layer_id_at(child_point).unwrap();
@@ -395,7 +395,7 @@ fn common_actions_remain_nearest_the_selection_on_either_side() {
             text: text.into(),
         }));
         h.run_steps(40);
-        let id = egui::Id::new(("study-bar", doc));
+        let id = egui::Id::unique(("study-bar", doc));
         let side = mareader_ui_egui::bubble::Bubble::side_of(&h.ctx, id).unwrap();
         assert_eq!(
             side == mareader_ui_egui::bubble::Side::Below,

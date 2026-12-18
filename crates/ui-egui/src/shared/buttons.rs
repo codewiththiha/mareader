@@ -39,7 +39,7 @@ pub fn icon_button_enabled(
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(t.control), egui::Sense::hover());
     let mark = egui::Rect::from_center_size(rect.center(), Vec2::splat(t.icon));
     icon.paint(ui, mark, t.muted.gamma_multiply(0.42));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, false, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, false, label));
     resp
 }
 
@@ -81,9 +81,7 @@ pub fn icon_button_tagged(
             resp
         })
         .inner;
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label)
-    });
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     tip(&resp, label, keys);
     resp
 }
@@ -102,7 +100,7 @@ pub fn small_icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
             resp
         })
         .inner;
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     tip(&resp, label, None);
     resp
 }

@@ -4,7 +4,7 @@ use crate::shared::drag_gate::DragGate;
 use egui::{
     Align, Align2, Button, Context, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin,
     Modifiers, Pos2, Rect, Response, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2,
-    WidgetInfo, WidgetType, pos2, vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use super::card::{self, Body, Card};
@@ -111,7 +111,7 @@ fn swipe(ctx: &Context, live: &mut Live, (resp, held): (&Response, bool), now: f
         false => live.drag,
     };
     let time = if live.dragging { 0.0 } else { 0.16 };
-    let shown = engine::follow_linear(ctx, Id::new(("toast-drag", live.id)), pulled, time);
+    let shown = engine::follow_linear(ctx, Id::unique(("toast-drag", live.id)), pulled, time);
     live.offset = shown;
     if resp.drag_stopped_primary() {
         let flick = ctx.input(|i| i.pointer.velocity().x);
@@ -137,9 +137,9 @@ struct Grabbed {
 fn grab(ui: &Ui, live: &mut Live, (rect, card): (Rect, &Card), now: f64) -> Grabbed {
     let offset = vec2(live.offset, 0.0);
     let at = rect.translate(offset);
-    let resp = ui.interact(at, Id::new(("toast", live.id)), Sense::click_and_drag());
+    let resp = ui.interact(at, Id::unique(("toast", live.id)), Sense::click_and_drag());
     let words = live.toast.message.clone();
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &words));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &words));
     ui.ctx().accesskit_node_builder(resp.id, |node| {
         node.set_live(match live.toast.tone {
             mareader_engine::toast::Tone::Error => egui::accesskit::Live::Assertive,
@@ -208,7 +208,8 @@ pub(super) fn closed(
         .into_iter()
         .filter_map(|(at, deep)| {
             let live = toasts.live.get(at)?;
-            let shown = engine::follow_linear(ctx, Id::new(("toast-depth", live.id)), deep, SETTLE);
+            let shown =
+                engine::follow_linear(ctx, Id::unique(("toast-depth", live.id)), deep, SETTLE);
             Some((at, shown, card::measure(ctx, live, place.width, &t)))
         })
         .collect();
@@ -224,7 +225,7 @@ pub(super) fn closed(
     let fan = toasts.hovered && up > 1 && !over_badge;
     let fan_k = engine::follow_bool(
         ctx,
-        Id::new("toast-fan"),
+        Id::unique("toast-fan"),
         fan,
         crate::motion::secs(ctx, SETTLE),
     );
@@ -242,13 +243,13 @@ pub(super) fn closed(
     toasts.seen = Some(seen);
     let aside = place.aside(Some(seen));
     // Placed exactly: kept on screen, it would creep up and grow.
-    let area = z_order::area(ctx, Tier::Notification, Id::new("toasts"))
+    let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts"))
         .constrain(false)
         .interactable(takes_pointer(ctx, toasts, aside, Some(seen)))
         .fixed_pos(bounds.min)
         .show(ctx, |ui| {
             ui.set_clip_rect(ctx.content_rect());
-            ui.set_opacity(faint(ctx, Id::new("toasts"), aside));
+            ui.set_opacity(faint(ctx, Id::unique("toasts"), aside));
             let mut hover = ui.allocate_rect(bounds, Sense::hover()).contains_pointer()
                 || ctx.pointer_hover_pos().is_some_and(|p| seen.contains(p));
             // The deepest is drawn first; a leaving card above its heir.
@@ -349,7 +350,7 @@ fn count_badge(ui: &mut Ui, strip: Rect, up: usize, toasts: &mut Toasts, t: &Tok
     .stroke(Stroke::NONE)
     .corner_radius(CornerRadius::same(11));
     let all = ui.put(rect, badge);
-    all.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Show all notifications"));
+    all.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Show all notifications"));
     if all.clicked() {
         toasts.open = true;
     }
@@ -380,14 +381,14 @@ pub(super) fn open(
     let up = toasts.live.iter().filter(|l| !l.going()).count();
     let tall = (place.room * LIST_SHARE).clamp(120.0, LIST_MAX);
     let rise = (1.0 - shown) * 10.0;
-    let last = ctx.memory(|m| m.area_rect(Id::new("toasts-open")));
+    let last = ctx.memory(|m| m.area_rect(Id::unique("toasts-open")));
     let aside = place.aside(last);
-    let area = z_order::area(ctx, Tier::Notification, Id::new("toasts-open"))
+    let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts-open"))
         .interactable(takes_pointer(ctx, toasts, aside, last))
         .pivot(Align2::RIGHT_BOTTOM)
         .fixed_pos(place.corner + vec2(0.0, rise))
         .show(ctx, |ui| {
-            ui.set_opacity(shown * faint(ctx, Id::new("toasts-open"), aside));
+            ui.set_opacity(shown * faint(ctx, Id::unique("toasts-open"), aside));
             Frame::new()
                 .fill(t.surface)
                 .stroke(Stroke::new(1.0, t.line))

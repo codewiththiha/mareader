@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Button, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Rect, Response, RichText,
-    ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2,
+    ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use mareader_dict::{Entry, HUB, Pair, Query, Reply, Ticket, WordMatch, fold, language};
 use mareader_engine::session::Session;
@@ -707,7 +707,7 @@ fn row(ui: &mut Ui, e: &Entry, i: usize, on: bool, t: &Tokens) -> Response {
             shaped::line(ui, e.answer(), size, t.muted);
         });
     let rect = inner.response.rect;
-    let resp = ui.interact(rect, ui.id().with(("dict-row", i)), Sense::click());
+    let resp = ui.interact(rect, ui.scope_id().with(("dict-row", i)), Sense::click());
     let lift = engine::follow_bool(ui.ctx(), resp.id, resp.hovered(), 0.1);
     let fill = match on {
         true => t.selected,
@@ -719,7 +719,7 @@ fn row(ui: &mut Ui, e: &Entry, i: usize, on: bool, t: &Tokens) -> Response {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     let label = format!("{} — {}", e.asked(), e.answer());
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, on, &label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &label));
     resp
 }
 

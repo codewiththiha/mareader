@@ -427,6 +427,27 @@ impl Fonts {
     }
 }
 
+/// Every family the machine has, by name: what a font picker may offer.
+///
+/// This is the list CoreText, DirectWrite or fontconfig hands back for
+/// `CollectionOptions::system_fonts`, so a face installed a minute ago is
+/// here. Our own three are left out — a picker lists them as bundled — and
+/// so are the book faces, which belong to their book.
+pub fn families() -> Vec<String> {
+    let mut collection = system().lock().unwrap_or_else(PoisonError::into_inner);
+    let ours = [SERIF, SANS, MONO];
+    let mut names: Vec<String> = collection
+        .family_names()
+        // A dot names the system's own private faces, never a reader's pick.
+        .filter(|name| !name.starts_with(BOOK_FACE) && !name.starts_with('.'))
+        .filter(|name| !ours.iter().any(|ours| ours.eq_ignore_ascii_case(name)))
+        .map(str::to_owned)
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
 /// Whether a face of this family name exists, bundled or installed.
 pub fn has_family(name: &str) -> bool {
     let mut collection = system().lock().unwrap_or_else(PoisonError::into_inner);
@@ -449,6 +470,22 @@ mod tests {
         for face in FACES {
             assert!(names.iter().any(|n| n == face.name), "{names:?}");
         }
+    }
+
+    #[test]
+    fn the_machines_families_are_named_once_and_by_name() {
+        let names = families();
+        assert!(
+            names
+                .windows(2)
+                .all(|pair| pair[0].to_lowercase() <= pair[1].to_lowercase()),
+            "sorted: {names:?}"
+        );
+        for ours in [SERIF, SANS, MONO] {
+            assert!(!names.iter().any(|name| name.eq_ignore_ascii_case(ours)));
+        }
+        // Whatever is listed can be set: the collection knows every one.
+        assert!(names.iter().all(|name| has_family(name)));
     }
 
     #[test]

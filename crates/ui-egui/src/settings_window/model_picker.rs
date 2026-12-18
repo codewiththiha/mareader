@@ -3,7 +3,7 @@
 use egui::text::{CCursor, CCursorRange};
 use egui::{
     CornerRadius, CursorIcon, Frame, Id, Key, Margin, Modifiers, Rect, Response, RichText,
-    ScrollArea, Sense, Shadow, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    ScrollArea, Sense, Shadow, Stroke, Ui, WidgetInfo, pos2, vec2,
 };
 use mareader_assist::{Board, Job, Load};
 use mareader_engine::command::Command;
@@ -53,8 +53,8 @@ pub(super) fn model_row(
 ) {
     let t = Tokens::get(ui.ctx());
     let server = p.provider;
-    let input_id = Id::new(("ai-model-field", p.id.0));
-    let picker_id = Id::new(("ai-model-suggest", p.id.0));
+    let input_id = Id::unique(("ai-model-field", p.id.0));
+    let picker_id = Id::unique(("ai-model-suggest", p.id.0));
     let mut state: PickerState = ui.data(|d| d.get_temp(picker_id)).unwrap_or_default();
     state.moved = false;
     let had_focus = ui.memory(|m| m.has_focus(input_id));
@@ -468,6 +468,6 @@ fn suggestion_row(ui: &mut Ui, id: &str, active: bool, current: bool, t: &Tokens
         let mark = Rect::from_center_size(at, vec2(12.0, 12.0));
         Icon::Check.paint(ui, mark, t.accent);
     }
-    resp.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, id));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, active, id));
     resp
 }

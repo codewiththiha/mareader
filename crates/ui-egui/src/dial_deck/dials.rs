@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 use egui::{
     Align2, Color32, CursorIcon, FontId, Id, Key, Mesh, Painter, Pos2, Rect, Response, Sense,
-    Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{Appearance, FULL_TINT};
 use mareader_engine::appearance_menu::{STRENGTH_ON_HUE, strength_percent};
@@ -129,7 +129,7 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
     let t = Tokens::get(ui.ctx());
     let (box_rect, _) = ui.allocate_exact_size(Vec2::splat(WHEEL_SIZE), Sense::hover());
     let c = box_rect.center();
-    let wheel_id = ui.id().with("dial-deck-color-wheel");
+    let wheel_id = ui.scope_id().with("dial-deck-color-wheel");
     let wheel_rect = Rect::from_center_size(c, Vec2::splat(R_RING_OUT * 2.0 + 2.0));
     let mut resp = ui.interact(wheel_rect, wheel_id, Sense::click_and_drag());
     let mut changed = false;
@@ -202,7 +202,7 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
         paint_landmark(painter, dot_c, deg, active, hot, &t);
         let a11y_label = format!("{name} hue");
         dot_resp
-            .widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, &a11y_label));
+            .widget_info(|| WidgetInfo::selected(egui::Role::Button, true, active, &a11y_label));
         let tip = format!("{name} ({deg}°)");
         shared::tip(&dot_resp, &tip, None);
     }
@@ -462,8 +462,8 @@ fn interact_and_paint_dial(
     let lo = *spec.range.start();
     let hi = *spec.range.end();
     let span = (hi - lo).max(f32::EPSILON);
-    let id = ui.id().with(("dial-deck-knob", spec.id));
-    let drag_mem = Id::new("dial-deck-knob-drag").with(id);
+    let id = ui.scope_id().with(("dial-deck-knob", spec.id));
+    let drag_mem = Id::unique("dial-deck-knob-drag").with(id);
     let sense = if spec.enabled {
         Sense::click_and_drag()
     } else {

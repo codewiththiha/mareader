@@ -141,7 +141,7 @@ pub(in crate::settings_window) fn choice_row(
     let t = Tokens::get(ui.ctx());
     let size = vec2(ui.available_width(), 52.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, title));
     let painter = ui.painter();
     let left = rect.left();
     let font = egui::FontId::proportional(t.text);
@@ -180,7 +180,7 @@ pub(in crate::settings_window) fn choices<T: Copy + PartialEq>(
 pub(in crate::settings_window) fn radio(ui: &mut Ui, on: bool, name: &str) -> bool {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, on, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, name));
     mark(ui.painter(), &t, rect.center(), on, resp.hovered());
     resp.clicked() && !on
 }
@@ -193,7 +193,7 @@ pub(in crate::settings_window) fn pick_row(
     control: impl FnOnce(&mut Ui),
 ) -> bool {
     let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), 52.0));
-    let id = ui.id().with(("pick_row", lines.0));
+    let id = ui.scope_id().with(("pick_row", lines.0));
     let whole = on.map(|_| ui.interact(rect, id, Sense::click()));
     let mut picked = whole.is_some_and(|w| w.clicked());
     flagged_row(ui, lines, tip, None, |ui| {
@@ -235,7 +235,7 @@ pub(in crate::settings_window) fn flagged_row(
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     search::touch(ui, title, &response, false);
     search::cue(ui, title, rect);
-    let name = ui.id().with(("detail_row", title));
+    let name = ui.scope_id().with(("detail_row", title));
     let builder = UiBuilder::new()
         .max_rect(rect)
         .layout(Layout::right_to_left(Align::Center));
@@ -267,7 +267,7 @@ pub(in crate::settings_window) fn flagged_row(
     painter.galley(at, top, t.ink);
     painter.galley(low_at, low, tone);
     let named = ui.interact(top_rect, name, Sense::hover());
-    named.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, title));
+    named.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
     let told = match (cut, tip.is_empty()) {
         (_, false) => tip.to_owned(),
         (true, true) => format!("{title}\n{detail}"),

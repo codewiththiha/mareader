@@ -25,7 +25,7 @@ pub(super) fn entry(ui: &mut Ui, answer: &SelectionRow, reading: &Reading, out: 
         (true, SaveStatus::Failed) => "Save failed",
         (true, SaveStatus::Saved) => "Pinned",
     };
-    let id = Id::new(("notes-selection-expanded", answer.id));
+    let id = Id::unique(("notes-selection-expanded", answer.id));
     let expanded = ui.data(|d| d.get_temp(id)).unwrap_or(false);
     let short = preview(&answer.source);
     let source = match (&short, expanded) {
@@ -77,7 +77,7 @@ fn draw(ui: &mut Ui, id: Id, label: &str, more: Option<&str>, enabled: bool) -> 
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     if response.hovered() || response.has_focus() {
         ui.painter()
             .rect_filled(rect.shrink2(vec2(6.0, 2.0)), t.radius, t.hover);
@@ -96,7 +96,7 @@ fn draw(ui: &mut Ui, id: Id, label: &str, more: Option<&str>, enabled: bool) -> 
             .translate(origin.to_vec2());
         let at = Rect::from_min_max(pos2(end.left() - link_width, end.top()), end.right_bottom());
         let link = ui.interact(at, id.with("more"), Sense::click());
-        link.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+        link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         clicked = link
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked();

@@ -486,6 +486,7 @@ fn one_book_in_two_panes_keeps_its_words_apart() {
         app.set_option(k, v).expect("a known option");
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1400.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -526,6 +527,7 @@ fn resting_card_dismisses_on_scroll() {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -45.0),
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
         phase: egui::TouchPhase::Move,
     });
     h.run_steps(2);

@@ -23,6 +23,7 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(SIZE)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -141,6 +142,7 @@ fn the_window_opens_on_the_remembered_paper_without_a_dark_flash() -> Out {
     let paper = clear.map(|c| (c * 255.0).round() as i32);
     assert_eq!(paper[3], 255, "opaque, so nothing shows through");
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(SIZE)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

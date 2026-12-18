@@ -45,9 +45,9 @@
   turns, swipes or steps a card, and never again (a flag kept with the
   window's memory).
   The card (`study_mode/flip_card.rs`) is painted as shapes, tessellated
-  and turned in perspective about its upright axis. Its texts are noted to
-  `machine_fonts::note`, as the scan of drawn text never sees a mesh, so a
-  word in any script gets the machine's fallback faces. A click, Space or
+  and turned in perspective about its upright axis. Its texts are laid out
+  by egui, so a word in any script gets a host face from egui's own font
+  provider (`theme::install_fonts`). A click, Space or
   Enter turns it over; a drag past 28 % of its width or a flick moves on,
   rubber-banded at either end, and the arrows step too. Two cards peek out
   beneath. With motion off it changes at once. Under the card, round step

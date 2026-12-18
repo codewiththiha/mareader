@@ -20,11 +20,11 @@ use crate::selection::Sheet;
 type Stamps<K> = HashMap<K, u64>;
 
 fn stamps_id() -> Id {
-    Id::new("activity-in-view")
+    Id::unique("activity-in-view")
 }
 
 fn glows_id() -> Id {
-    Id::new("activity-glowing")
+    Id::unique("activity-glowing")
 }
 
 fn stamp<K: std::hash::Hash + Eq + Send + Sync + Clone + 'static>(ctx: &Context, id: Id, key: K) {
@@ -103,7 +103,7 @@ pub fn taken(ctx: &Context, pane: PaneId) -> Option<Rect> {
 }
 
 fn taken_id(pane: PaneId) -> Id {
-    Id::new(("activity-taken", pane))
+    Id::unique(("activity-taken", pane))
 }
 
 /// The first page of the batch whose deck shows: open, waiting or failed.

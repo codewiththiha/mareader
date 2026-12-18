@@ -45,7 +45,7 @@ pub(super) fn footnote(
         view.footnote = None;
         return;
     };
-    let id = egui::Id::new(("footnote", place.doc, note.page, note.text.as_str()));
+    let id = egui::Id::unique(("footnote", place.doc, note.page, note.text.as_str()));
     let (card, press) = footnote::show(ctx, id, (note, at, room), t);
     // The press that opened it lands on its mark, maybe this very frame.
     let outside = ctx.input(|i| {
@@ -193,7 +193,7 @@ pub(super) fn selection_bar(
 ) -> Option<BarPress> {
     let sel = place.selection.filter(|s| !s.is_empty())?;
     let id = place.doc;
-    let bar_id = egui::Id::new(("study-bar", id));
+    let bar_id = egui::Id::unique(("study-bar", id));
     // Hidden while a press elsewhere may be selecting; a press on it stays.
     let bar = crate::z_order::layer(crate::z_order::Tier::PageCard, bar_id);
     let (down, from) = ctx.input(|i| (i.pointer.any_down(), i.pointer.press_origin()));

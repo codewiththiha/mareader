@@ -94,7 +94,7 @@ impl PdfView {
         self.sheets.clear();
         at.visible = page..page + 1;
         (self.jump, self.aim, self.hold, self.nudge) = (None, None, None, None);
-        self.scroll_to = None;
+        (self.scroll_to, self.aimed) = (None, None);
         self.resize = None;
         self.zoom.fit_page = page;
         self.place = place.map(|a| (a, page));
@@ -423,6 +423,7 @@ pub(super) fn land(view: &mut PdfView) {
     let top = rect.top() + y * layout.zoom() - layout.inputs.inset - air;
     let to = vec2(x, top).max(Vec2::ZERO);
     view.scroll_to = Some((to, 2));
+    view.aimed = view.layout.as_ref().map(|l| (page, l.size));
     view.placed_at = Some(to);
     (view.jump, view.aim) = (None, None);
 }
@@ -463,8 +464,8 @@ pub(super) fn sheet_for(
 pub(super) fn progress(at: &Place, layout: &Layout, out: &ScrollOutput<()>, count: usize) -> f32 {
     let room = (out.content_size - out.inner_rect.size()).max(Vec2::ZERO);
     let (done, total) = match at.mode {
-        ViewMode::Vertical => (out.state.offset.y, room.y),
-        ViewMode::Horizontal => (out.state.offset.x, room.x),
+        ViewMode::Vertical => (out.state.clamped_offset().y, room.y),
+        ViewMode::Horizontal => (out.state.clamped_offset().x, room.x),
         ViewMode::Single | ViewMode::Spread => {
             let last = layout.pages().end.max(1);
             return last as f32 / count.max(1) as f32;

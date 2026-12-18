@@ -13,7 +13,7 @@ pub enum Edge {
 }
 
 fn key() -> Id {
-    Id::new("edge-hover-guards")
+    Id::unique("edge-hover-guards")
 }
 
 /// Keep a control's bounds for this and the next pass, before edge tracking.

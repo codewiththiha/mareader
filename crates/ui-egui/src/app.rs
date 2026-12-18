@@ -41,7 +41,6 @@ use crate::floating_label::{self, LabelChrome};
 use crate::gpu::{Glass, Gpu, GrainCallback, Quad, crawl_offset};
 use crate::library::{self as ui_library, LibraryUi, LibraryView};
 use crate::library_panel::{self, PaneTab, PanelContext, PanelState};
-use crate::machine_fonts::MachineFonts;
 use crate::notes_panel;
 use crate::outline_panel::{self, OutlineState};
 use crate::page_bar::{self, BarLook, PageBar};
@@ -253,7 +252,6 @@ impl MareaderApp {
                 reduced_motion: Arc::new(AtomicBool::new(false)),
                 resumed: false,
                 fonts: FontState::Missing,
-                machine_fonts: MachineFonts::default(),
                 queued: Commands::new(),
                 deferred_events: Vec::new(),
                 control: None,

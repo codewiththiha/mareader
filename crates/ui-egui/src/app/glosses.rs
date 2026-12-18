@@ -73,7 +73,7 @@ impl MareaderApp {
                     mareader_engine::study::Action::PickAll,
                 )));
                 if staged.pick {
-                    egui::Popup::open_id(ctx, egui::Id::new(crate::study::PICK_STYLE));
+                    egui::Popup::open_id(ctx, egui::Id::unique(crate::study::PICK_STYLE));
                 }
             }
             _ => out.push(Sent::Engine(Command::SelectText {

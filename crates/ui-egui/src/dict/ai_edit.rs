@@ -1,7 +1,7 @@
 //! The AI dictionary's entry editor: every field, a delete, and a question
 //! before an edit takes the place of another entry.
 
-use egui::{Align, Context, Layout, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Context, Layout, Rect, RichText, Sense, Ui, Vec2, WidgetInfo, vec2};
 use mareader_dict::{LANGUAGES, Saved, language};
 use mareader_engine::command::Command;
 use mareader_engine::dict::{Action, Edited};
@@ -236,13 +236,13 @@ fn pick(
     let width = ui.available_width();
     let response = crate::dropdown::select(
         ui,
-        egui::Id::new(("ai-entry", name)),
+        egui::Id::unique(("ai-entry", name)),
         shown(value),
         width,
         value,
         &items,
     );
-    let info = || WidgetInfo::labeled(WidgetType::ComboBox, true, name);
+    let info = || WidgetInfo::labeled(egui::Role::ComboBox, true, name);
     response.widget_info(info);
     ui.add_space(4.0);
 }

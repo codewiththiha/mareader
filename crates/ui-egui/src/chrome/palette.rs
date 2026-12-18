@@ -48,7 +48,7 @@ struct Entry {
 
 /// Whether the command palette modal is currently open.
 pub fn is_open(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(Id::new(OPEN)))
+    ctx.data(|d| d.get_temp::<bool>(Id::unique(OPEN)))
         .unwrap_or(false)
 }
 
@@ -64,9 +64,9 @@ pub fn toggle(ctx: &Context) {
 /// Opens the command palette and resets the filter query.
 pub fn open(ctx: &Context) {
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(OPEN), true);
+        d.insert_temp(Id::unique(OPEN), true);
         d.insert_temp(
-            Id::new(STATE),
+            Id::unique(STATE),
             State {
                 query: String::new(),
                 selected: 0,
@@ -80,8 +80,8 @@ pub fn open(ctx: &Context) {
 /// Closes the command palette.
 pub fn close(ctx: &Context) {
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(OPEN), false);
-        d.remove::<State>(Id::new(STATE));
+        d.insert_temp(Id::unique(OPEN), false);
+        d.remove::<State>(Id::unique(STATE));
     });
 }
 
@@ -90,7 +90,7 @@ pub fn show(ctx: &Context, session: &Session, platform: Platform, out: &mut Comm
     if !is_open(ctx) {
         return;
     }
-    let state_id = Id::new(STATE);
+    let state_id = Id::unique(STATE);
     let mut state: State = ctx
         .data(|d| d.get_temp::<State>(state_id))
         .unwrap_or_default();
@@ -180,7 +180,7 @@ fn header(ui: &mut Ui, platform: Platform) -> bool {
 
 fn filter_box(ui: &mut Ui, state: &mut State) -> bool {
     let field = shared::input(&mut state.query)
-        .id(Id::new((MODAL, "filter")))
+        .id(Id::unique((MODAL, "filter")))
         .icon(Icon::Search)
         .hint("Type a command or category...")
         .label("Command palette filter")
@@ -225,7 +225,7 @@ fn draw_list(ui: &mut Ui, entries: &[Entry], selected: usize, scroll_to: bool) -
         } else {
             Sense::hover()
         };
-        let resp = ui.interact(rect, Id::new((MODAL, entry.id)), sense);
+        let resp = ui.interact(rect, Id::unique((MODAL, entry.id)), sense);
         let fill = if active {
             t.accent.gamma_multiply(0.14)
         } else if resp.hovered() && entry.disabled.is_none() {

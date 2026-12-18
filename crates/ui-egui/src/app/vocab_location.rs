@@ -166,12 +166,12 @@ impl MareaderApp {
             return;
         }
         self.ui.vocab_location = Some(location);
-        let delay = if crate::motion::enabled(ctx) {
-            1.0 / 60.0
+        let slowest = if crate::motion::enabled(ctx) {
+            0.0
         } else {
             0.2
         };
-        ctx.request_repaint_after_secs(delay);
+        crate::motion::frame_within(ctx, slowest);
     }
 }
 
@@ -218,7 +218,7 @@ fn draw(
     now: f64,
 ) {
     let tokens = theme::Tokens::get(ctx);
-    let painter = z_order::painter(ctx, Tier::PaneMark, Id::new("vocab-location"));
+    let painter = z_order::painter(ctx, Tier::PaneMark, Id::unique("vocab-location"));
     z_order::register(ctx, Tier::PaneMark, painter.layer_id());
     for sheet in docs.sheets(pane) {
         let clip = room.intersect(sheet.shown);

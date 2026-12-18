@@ -21,6 +21,7 @@ fn reader(options: &[(&str, &str)]) -> H {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -67,6 +68,7 @@ fn book(options: &[(&str, &str)]) -> H {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -185,6 +187,7 @@ fn a_short_page_jumped_to_in_a_stream_stays_the_page_read() {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -3000.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
         phase: egui::TouchPhase::Move,
     });
     h.run();

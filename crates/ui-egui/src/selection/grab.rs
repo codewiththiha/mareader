@@ -43,7 +43,7 @@ pub struct Grabbed {
 
 /// Pans while a drag begun on empty space lasts; `can_lift` allows holds.
 pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Grabbed {
-    let id = ui.id().with("grab");
+    let id = ui.scope_id().with("grab");
     let mut g: Grab = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     let (pressed, dt, speed, still, origin) = ui.input(|i| {
         let p = &i.pointer;
@@ -131,7 +131,7 @@ pub fn pan(ui: &Ui, response: &Response, from_empty: bool, can_lift: bool) -> Gr
 /// The hold's countdown: a ring filling clockwise round the press.
 fn ring(ui: &Ui, at: Pos2, share: f32) {
     let t = Tokens::get(ui.ctx());
-    let painter = z_order::painter(ui.ctx(), Tier::ChromeOverlay, Id::new("lift-ring"));
+    let painter = z_order::painter(ui.ctx(), Tier::ChromeOverlay, Id::unique("lift-ring"));
     painter.circle_filled(at, RING + 4.0, t.surface.gamma_multiply(0.85));
     painter.circle_stroke(at, RING, Stroke::new(3.0, t.line));
     let steps = 40;

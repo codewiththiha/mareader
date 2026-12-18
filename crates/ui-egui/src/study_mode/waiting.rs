@@ -86,7 +86,7 @@ pub fn waiting(
     centred(ui, RichText::new(said).size(t.text).color(t.muted));
     ui.add_space(t.gap * 1.25);
     let made = job.map_or(0.0, DeckJob::made);
-    bar(ui, Id::new(("study-made", pane.id)), made, &t);
+    bar(ui, Id::unique(("study-made", pane.id)), made, &t);
     ui.add_space(t.gap * 1.25);
     let slow = job.is_some_and(|j| slow(j, pane.now));
     let note = if slow { SLOW } else { USUAL };

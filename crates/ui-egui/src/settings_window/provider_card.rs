@@ -23,7 +23,7 @@ pub(super) fn provider_address(ui: &mut Ui, p: Provider, e: &mut Endpoint) {
         address_row(ui, p, e);
         return;
     }
-    let custom_id = Id::new(("ai-custom-url", p.scope()));
+    let custom_id = Id::unique(("ai-custom-url", p.scope()));
     let custom_open: bool = ui
         .data(|d| d.get_temp(custom_id))
         .unwrap_or_else(|| !e.url.trim().is_empty());
@@ -66,7 +66,7 @@ fn address_row(ui: &mut Ui, p: Provider, e: &mut Endpoint) {
 /// A field for a new key with a cleanly aligned Add button.
 pub(super) fn add_key(ui: &mut Ui, p: Provider, out: &mut Commands) {
     let t = Tokens::get(ui.ctx());
-    let id = Id::new(("ai-new-key", p.scope()));
+    let id = Id::unique(("ai-new-key", p.scope()));
     let mut text: String = ui.data_mut(|d| d.get_temp(id)).unwrap_or_default();
     let row_w = ui.available_width();
     let field_w = (row_w - KEY_BTN_W - KEY_GAP).max(160.0);
@@ -147,6 +147,7 @@ mod tests {
                             .width(field_w)
                             .compact()
                             .show(ui);
+                        shared::name(&shown.response, "API key");
                         let size = vec2(KEY_BTN_W, KEY_BTN_H);
                         let btn = egui::Button::new("Add").min_size(size);
                         let add = ui.add(btn);

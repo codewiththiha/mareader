@@ -439,7 +439,7 @@ pub fn selection_bar(ui: &mut Ui, page: Rect, bar: &Bar<'_>, t: &Tokens, out: &m
     crate::toast::keep_clear(ui.ctx(), rect);
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     // Clicks on the bar's own background stay off the page.
-    ui.interact(rect, Id::new("library-selection-bar"), Sense::CLICK);
+    ui.interact(rect, Id::unique("library-selection-bar"), Sense::CLICK);
     let shadow = egui::epaint::Shadow {
         offset: [0, 4],
         blur: 16,
@@ -514,7 +514,7 @@ fn add_to_shelf(ui: &mut Ui, bar: &Bar<'_>, out: &mut Commands) {
     let mut choices: Vec<&Shelf> = bar.model.shelves().filter(|s| fits(s.id)).collect();
     choices.sort_by(|a, b| natural(&a.name.value, &b.name.value));
     let popup = Popup::from_toggle_button_response(&r)
-        .id(Id::new(ADD_TO_SHELF))
+        .id(Id::unique(ADD_TO_SHELF))
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(PopupCloseBehavior::CloseOnClick)
         .align(RectAlign::TOP_START)

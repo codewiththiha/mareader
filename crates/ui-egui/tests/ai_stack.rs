@@ -239,7 +239,7 @@ fn the_page_bar_waits_for_a_rest_under_the_stack() {
     let rects = h.state().pane_rects().to_vec();
     let rect = rects.iter().find(|(p, _)| *p == pane).map(|(_, r)| *r);
     let rect = rect.expect("the pane is drawn");
-    let bar = z_order::layer(Tier::PaneBar, egui::Id::new(("page-bar", pane)));
+    let bar = z_order::layer(Tier::PaneBar, egui::Id::unique(("page-bar", pane)));
     let up = |h: &H| h.ctx.memory(|m| m.areas().is_visible(&bar));
     let stack = h.get_by_label(STACK).rect();
     h.hover_at(egui::pos2(stack.center().x, rect.bottom() - 2.0));

@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, model: &Library, asks: &[&Question], t: &Tokens) -> Opt
     ui.add_space(4.0);
     ui.label(RichText::new(&words.question).color(t.ink));
     ui.add_space(6.0);
-    let key = egui::Id::new("library-ask-all");
+    let key = egui::Id::unique("library-ask-all");
     let mut all = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let mut act = None;
     for (answer, label, note) in &words.choices {

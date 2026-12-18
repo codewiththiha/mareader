@@ -46,7 +46,7 @@ pub fn offer_accent(ctx: &egui::Context, pane: PaneId, accent: Color32) {
 }
 
 fn accent_id(pane: PaneId) -> egui::Id {
-    egui::Id::new(("page-menu-accent", pane))
+    egui::Id::unique(("page-menu-accent", pane))
 }
 
 /// Read aloud's row on the `30pt` menu grid, icon in its pane's accent.
@@ -87,7 +87,7 @@ pub(super) fn aloud_row(
         }
     };
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     if resp.pointer_down_primary() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(8), t.pressed);

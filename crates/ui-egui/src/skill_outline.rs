@@ -31,7 +31,11 @@ fn paint(
         return;
     };
     let tokens = Tokens::get(ctx);
-    let painter = z_order::painter(ctx, Tier::PaneMark, Id::new(("skill-outline", place.id.0)));
+    let painter = z_order::painter(
+        ctx,
+        Tier::PaneMark,
+        Id::unique(("skill-outline", place.id.0)),
+    );
     z_order::register(ctx, Tier::PaneMark, painter.layer_id());
     let mut visible = false;
     for sheet in docs.sheets(place.pane) {

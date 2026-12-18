@@ -188,8 +188,8 @@ fn icon_button(ui: &mut Ui, slot: Rect, icon: Icon, label: &str, enabled: bool) 
     } else {
         Sense::hover()
     };
-    let r = ui.interact(rect, ui.id().with(("read-aloud", label)), sense);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let r = ui.interact(rect, ui.scope_id().with(("read-aloud", label)), sense);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let time = motion::secs(ui.ctx(), 0.12);
     let hot = engine::follow_bool(ui.ctx(), r.id, enabled && r.hovered(), time);
     let fill = if r.pointer_down_primary() {
@@ -223,8 +223,8 @@ fn card_button(ui: &mut Ui, slot: Rect, card: f32) -> Option<bool> {
         "Expand player"
     };
     let rect = Rect::from_center_size(slot.center(), egui::Vec2::splat(BUTTON));
-    let r = ui.interact(rect, ui.id().with("read-aloud-card"), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let r = ui.interact(rect, ui.scope_id().with("read-aloud-card"), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let hot = engine::follow_bool(ui.ctx(), r.id, r.hovered(), motion::secs(ui.ctx(), 0.12));
     (ui.painter()).circle_filled(rect.center(), BUTTON / 2.0, t.hover.gamma_multiply(hot));
     let mark = Rect::from_center_size(rect.center(), egui::Vec2::splat(ICON));
@@ -247,8 +247,8 @@ pub(super) fn play_button(ui: &mut Ui, slot: Rect, view: &View<'_>) -> bool {
     } else {
         Sense::hover()
     };
-    let r = ui.interact(rect, ui.id().with("read-aloud-play"), sense);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, view.ready, label));
+    let r = ui.interact(rect, ui.scope_id().with("read-aloud-play"), sense);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, view.ready, label));
     let ctx = ui.ctx().clone();
     let quick = motion::secs(&ctx, 0.1);
     let hot = engine::follow_bool(&ctx, r.id.with("hot"), r.hovered(), quick);
@@ -339,7 +339,7 @@ fn spinner(ui: &Ui, c: Pos2, radius: f32, colour: Color32) {
 fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     let t = Tokens::get(ui.ctx());
     let ctx = ui.ctx().clone();
-    let id = ui.id().with("read-aloud-seek");
+    let id = ui.scope_id().with("read-aloud-seek");
     let sense = if view.seek {
         Sense::click_and_drag()
     } else {
@@ -360,8 +360,7 @@ fn seek_track(ui: &mut Ui, rect: Rect, view: &View<'_>) -> Option<f32> {
     };
     let value = f64::from(shown) * 100.0;
     r.widget_info(|| {
-        let mut info =
-            egui::WidgetInfo::labeled(egui::WidgetType::Slider, view.seek, "Reading position");
+        let mut info = egui::WidgetInfo::labeled(egui::Role::Slider, view.seek, "Reading position");
         info.value = Some(value);
         info
     });
@@ -409,7 +408,7 @@ fn bubble(ui: &Ui, track: Rect, share: f32, view: &View<'_>) {
     if text.is_empty() {
         return;
     }
-    let painter = z_order::painter(ui.ctx(), Tier::Tooltip, Id::new("read-aloud-bubble"));
+    let painter = z_order::painter(ui.ctx(), Tier::Tooltip, Id::unique("read-aloud-bubble"));
     let galley = painter.layout_no_wrap(text, theme::medium(t.text_small), t.ink);
     let size = galley.size() + vec2(16.0, 8.0);
     let x = track.left() + 6.0 + (track.width() - 12.0) * share;
@@ -433,7 +432,7 @@ fn bubble(ui: &Ui, track: Rect, share: f32, view: &View<'_>) {
 /// The time left, or the share read, on one short line; a click swaps.
 fn time_label(ui: &mut Ui, rect: Rect, view: &View<'_>) {
     let t = Tokens::get(ui.ctx());
-    let id = Id::new("read-aloud-time-shows-share");
+    let id = Id::unique("read-aloud-time-shows-share");
     let share = ui
         .data_mut(|d| d.get_persisted::<bool>(id))
         .unwrap_or(false);
@@ -450,8 +449,8 @@ fn time_label(ui: &mut Ui, rect: Rect, view: &View<'_>) {
     } else {
         said
     };
-    let r = ui.interact(rect, ui.id().with("read-aloud-time"), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &said));
+    let r = ui.interact(rect, ui.scope_id().with("read-aloud-time"), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
     let quick = motion::secs(ui.ctx(), 0.12);
     let hot = engine::follow_bool(ui.ctx(), r.id, r.hovered(), quick);
     let ink = t.muted.lerp_to_gamma(t.ink, hot);
@@ -524,8 +523,8 @@ fn note(ui: &mut Ui, rect: Rect, text: &str, bad: bool, fixable: bool) -> bool {
     } else {
         Sense::hover()
     };
-    let r = ui.interact(rect, ui.id().with("read-aloud-note"), sense);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, fixable, &name));
+    let r = ui.interact(rect, ui.scope_id().with("read-aloud-note"), sense);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, fixable, &name));
     let painter = ui.painter().with_clip_rect(rect);
     // The way to fix it stays whole; the fault gives way.
     let link = fixable.then(|| painter.layout_no_wrap(link.to_owned(), font.clone(), t.accent));
@@ -672,7 +671,7 @@ fn options(
             choices(ui, s, narrated, book, out)
         });
         let name = "Read-aloud options";
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         shared::tip(&r, name, None);
     });
 }

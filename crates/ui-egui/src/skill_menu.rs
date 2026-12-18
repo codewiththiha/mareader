@@ -3,9 +3,7 @@
 //! Custom skills use [`crate::side_list`].
 
 use crate::shared::drag_gate::DragGate;
-use egui::{
-    CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
-};
+use egui::{CornerRadius, FontId, Rect, Response, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 use mareader_settings::{PageTask, Skill};
 
 use crate::icons::Icon;
@@ -52,7 +50,7 @@ pub fn icon(task: PageTask) -> Icon {
 fn cell_button(ui: &mut Ui, task: PageTask, size: Vec2, t: &Tokens) -> Response {
     let label = task.label();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
     let fill = match (
         resp.pointer_down_primary(),
         resp.hovered() || resp.has_focus(),

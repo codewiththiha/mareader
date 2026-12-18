@@ -3,7 +3,7 @@
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Response, Sense, Ui, Vec2, WidgetInfo,
-    WidgetType, pos2, vec2,
+    pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -123,7 +123,28 @@ pub fn picker_option_row(ui: &mut Ui, on: bool, text: &str, t: &Tokens) -> Respo
         reserve: 0.0,
     };
     paint_picker_row(ui, &r, text, row, t);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, text));
+    r
+}
+
+/// A choice that opens a list of its own: a chevron at the row's right.
+pub fn picker_option_submenu(ui: &mut Ui, text: &str, t: &Tokens) -> Response {
+    let size = vec2(ui.available_width(), OPTION_H);
+    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let row = Row {
+        on: false,
+        lit: r.hovered(),
+        dim: false,
+        mark: None,
+        reserve: 20.0,
+    };
+    paint_picker_row(ui, &r, text, row, t);
+    let chevron = Rect::from_center_size(
+        pos2(rect.right() - 18.0, rect.center().y),
+        Vec2::splat(12.0),
+    );
+    Icon::ChevronRight.paint(ui, chevron, t.muted);
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, false, text));
     r
 }
 
@@ -154,7 +175,7 @@ pub fn picker_option_with(
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(kept).layout(layout));
     child.spacing_mut().item_spacing.x = 2.0;
     extra(&mut child);
-    r.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, on, text));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, text));
     r.clicked()
 }
 

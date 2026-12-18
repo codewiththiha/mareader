@@ -72,7 +72,7 @@ fn card_height(ui: &Ui, row: &Row, width: f32, t: &Tokens) -> f32 {
 }
 
 fn height_id(row: &Row, width: f32, t: &Tokens) -> egui::Id {
-    egui::Id::new((
+    egui::Id::unique((
         "space-card-height",
         row.key,
         width.to_bits(),

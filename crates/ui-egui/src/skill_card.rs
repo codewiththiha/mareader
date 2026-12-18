@@ -86,7 +86,7 @@ pub fn show(
         }
         let chars = ask.asked_chars().max(ask.answer.text().chars().count());
         let bubble = Bubble {
-            id: Id::new(("skill-card", ask.id.0)),
+            id: Id::unique(("skill-card", ask.id.0)),
             at,
             room,
             width: width_for(chars),

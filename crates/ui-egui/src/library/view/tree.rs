@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use egui::{FontId, Id, Rect, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{FontId, Id, Rect, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
 use mareader_library::{Library, Shelf, ShelfId, View};
 
 use super::sessions::{self, Pinned};
@@ -169,9 +169,9 @@ fn shelf_row(ui: &mut Ui, shelf: &Shelf, indent: f32, cx: &mut Cx<'_>) {
     }
     let name = shelf.name.value.as_str();
     let go = Rect::from_center_size(pos2(rect.right() - ROW_INSET - 14.0, mid), vec2(28.0, 28.0));
-    let button = ui.interact(go, ui.id().with(("open-shelf", id)), Sense::click());
+    let button = ui.interact(go, ui.scope_id().with(("open-shelf", id)), Sense::click());
     let said = format!("Open the {name} shelf");
-    button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &said));
+    button.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &said));
     if button.hovered() {
         ui.painter().rect_filled(go, t.radius, t.hover);
     }
@@ -196,7 +196,7 @@ fn shelf_row(ui: &mut Ui, shelf: &Shelf, indent: f32, cx: &mut Cx<'_>) {
 
 /// What's carried, resting on a folded row, unfolds it.
 fn dwell(ui: &Ui, resp: &egui::Response, id: ShelfId, open: bool, cx: &mut Cx<'_>) {
-    let key = Id::new(("library-unfold", id));
+    let key = Id::unique(("library-unfold", id));
     if open || resp.dnd_hover_payload::<Carry>().is_none() {
         ui.data_mut(|d| d.remove::<f64>(key));
         return;

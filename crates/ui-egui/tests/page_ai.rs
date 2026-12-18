@@ -155,6 +155,7 @@ fn the_wheel_over_a_result_scrolls_the_book_not_the_result() -> Out {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -300.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
         phase: egui::TouchPhase::Move,
     });
     h.run();

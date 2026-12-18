@@ -69,13 +69,17 @@ impl SystemFont {
     }
 }
 
-/// One font slot's pick; stored as `default`, `system:<id>` or `bundled:<id>`.
+/// One font slot's pick; stored as `default`, `system:<id>`, `installed:<name>`
+/// or `bundled:<id>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum FontChoice {
     /// The book's own CSS decides.
     #[default]
     Default,
+    /// One of the faces nearly every machine has, by its stable id.
     System(SystemFont),
+    /// Any other family the machine has, by the name it calls itself.
+    Installed(String),
     /// A face shipped with the app; unknown ids render as `Default`.
     Bundled(String),
 }
@@ -85,6 +89,12 @@ impl FontChoice {
     pub fn parse(s: &str) -> Self {
         if let Some(id) = s.strip_prefix("system:") {
             return SystemFont::from_id(id).map_or(Self::Default, Self::System);
+        }
+        if let Some(name) = s.strip_prefix("installed:") {
+            return match name.trim().is_empty() {
+                true => Self::Default,
+                false => Self::Installed(name.to_owned()),
+            };
         }
         // mareader wrote `builtin:`; both mean a bundled face.
         let bundled = s.strip_prefix("bundled:").or(s.strip_prefix("builtin:"));
@@ -98,6 +108,7 @@ impl FontChoice {
         match self {
             Self::Default => "default".to_owned(),
             Self::System(f) => format!("system:{}", f.id()),
+            Self::Installed(name) => format!("installed:{name}"),
             Self::Bundled(id) => format!("bundled:{id}"),
         }
     }
@@ -291,5 +302,14 @@ mod tests {
         assert_eq!(FontChoice::parse("builtin:lora").store(), "bundled:lora");
         assert_eq!(FontChoice::parse("bundled:"), FontChoice::Default);
         assert_eq!(FontChoice::parse("whatever"), FontChoice::Default);
+    }
+
+    #[test]
+    fn any_installed_family_round_trips_by_its_own_name() {
+        for name in ["Avenir Next", "Noto Sans Myanmar", "ヒラギノ角ゴシック"] {
+            let picked = FontChoice::Installed(name.to_owned());
+            assert_eq!(FontChoice::parse(&picked.store()), picked, "{name}");
+        }
+        assert_eq!(FontChoice::parse("installed:  "), FontChoice::Default);
     }
 }

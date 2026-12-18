@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 mareader-engine = { workspace = true }
 mareader-ui-egui = { workspace = true }
+# The reader adds egui's own host-font provider, so eframe adds none.
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "persistence", "wayland", "x11", "links"] }
 egui = { workspace = true }
 # System dialogs run on a helper thread so the front end stays pure.

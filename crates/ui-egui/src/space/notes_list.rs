@@ -51,11 +51,7 @@ pub(super) fn list_line(
         t.ink,
     );
     response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::WidgetType::Button,
-            true,
-            format!("Open {}", row.quote),
-        )
+        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Open {}", row.quote))
     });
     if rect.intersect(ui.clip_rect()).is_positive() {
         selection.visible(Item::Mark(row.id));

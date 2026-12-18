@@ -22,7 +22,7 @@ struct BubbleRects {
 }
 
 fn remember_bubble(ctx: &egui::Context, rect: Rect) {
-    let id = egui::Id::new("page-ai-bubble-rects");
+    let id = egui::Id::unique("page-ai-bubble-rects");
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| {
         let mut all = d.get_temp::<BubbleRects>(id).unwrap_or_default();
@@ -39,7 +39,7 @@ fn remember_bubble(ctx: &egui::Context, rect: Rect) {
 
 /// Visible page AI buttons painted in this pass.
 pub(crate) fn bubble_rects(ctx: &egui::Context) -> Vec<Rect> {
-    ctx.data(|d| d.get_temp::<BubbleRects>(egui::Id::new("page-ai-bubble-rects")))
+    ctx.data(|d| d.get_temp::<BubbleRects>(egui::Id::unique("page-ai-bubble-rects")))
         .filter(|all| all.pass == ctx.cumulative_pass_nr())
         .map_or_else(Vec::new, |all| all.rects)
 }
@@ -171,10 +171,12 @@ pub fn bubbles(
             break;
         }
         remember_bubble(ui.ctx(), r);
-        let resp = ui.interact(r, ui.id().with(("page-ai-bubble", page, i)), Sense::click());
-        resp.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Button, true, b.active, &b.tip)
-        });
+        let resp = ui.interact(
+            r,
+            ui.scope_id().with(("page-ai-bubble", page, i)),
+            Sense::click(),
+        );
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, b.active, &b.tip));
         paint_bubble(ui, r, b, resp.hovered() || resp.has_focus(), t);
         if resp.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

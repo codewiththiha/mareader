@@ -21,7 +21,7 @@ pub(super) struct Place {
 }
 
 fn memory() -> Id {
-    Id::new("skill-outline-places")
+    Id::unique("skill-outline-places")
 }
 
 /// Draws running places and lets finished or closed ones flare out.
@@ -69,7 +69,7 @@ pub(crate) fn show(
         let focused = ask.is_some_and(|a| a.open && a.answer.landed());
         let active = working || focused;
         place.clock.advance(now, working);
-        let id = Id::new(("skill-glow", place.id.0));
+        let id = Id::unique(("skill-glow", place.id.0));
         let normal = crate::glow::retained_state(ctx, id, working, focused);
         let soft = engine::follow_bool(
             ctx,
@@ -91,7 +91,7 @@ pub(crate) fn show(
         if let Some(glow) = glow {
             super::paint(ctx, place, panes, docs, (working, glow, reach));
             if !active {
-                ctx.request_repaint_after_secs(1.0 / 60.0);
+                crate::motion::frame_after(ctx);
             }
         }
         active || hovered.contains(&place.id) || glow.is_some()

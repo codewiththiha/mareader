@@ -39,7 +39,7 @@ fn command_palette_expands_to_show_comfortable_list_height() {
     h.run_steps(6);
     let palette_rect = h
         .ctx
-        .memory(|m| m.area_rect(Id::new("command-palette")))
+        .memory(|m| m.area_rect(Id::unique("command-palette")))
         .expect("command palette modal rect");
     assert!(palette_rect.height() >= 360.0, "{palette_rect:?}");
     assert!(h.query_by_label("Command palette filter").is_some());

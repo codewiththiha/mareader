@@ -65,7 +65,7 @@ pub fn bar(
     out: &mut Commands,
 ) {
     let n = picking.ids.len();
-    let shown = z_order::area(ctx, Tier::FloatingTool, Id::new("study-picking"))
+    let shown = z_order::area(ctx, Tier::FloatingTool, Id::unique("study-picking"))
         .pivot(Align2::CENTER_TOP)
         .fixed_pos(room.center_top() + vec2(0.0, DOWN))
         .constrain_to(room)
@@ -115,7 +115,7 @@ fn style(
         _ => button,
     };
     let popup = egui::Popup::from_toggle_button_response(&button)
-        .id(Id::new(STYLE_ID))
+        .id(Id::unique(STYLE_ID))
         .sense(crate::shared::POPUP_SENSE)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .align(egui::RectAlign::BOTTOM_START)

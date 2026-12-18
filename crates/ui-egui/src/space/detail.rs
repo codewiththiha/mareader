@@ -74,7 +74,7 @@ impl Detail {
         let size = vec2(limit.x, self.content_height.unwrap_or(limit.y).min(limit.y));
         let rect = Rect::from_center_size(screen.center(), size);
         let area =
-            z_order::area(ctx, Tier::Modal, Id::new("space-word-detail")).fixed_pos(screen.min);
+            z_order::area(ctx, Tier::Modal, Id::unique("space-word-detail")).fixed_pos(screen.min);
         ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
         let mut close = false;
         area.show(ctx, |ui| {

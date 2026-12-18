@@ -61,6 +61,7 @@ fn a_book_s_footnote_opens_in_place_and_can_be_followed() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -122,6 +123,7 @@ fn a_double_click_opens_a_book_s_picture_large() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 1400.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -187,6 +189,7 @@ fn a_double_click_opens_a_pdf_s_figure_large() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1000.0, 1400.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)
@@ -249,6 +252,7 @@ fn a_held_pane_lifts_and_moves_where_it_is_let_go() -> Out {
         app.set_option(k, v).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1400.0, 800.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(200)

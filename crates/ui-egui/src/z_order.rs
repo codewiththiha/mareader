@@ -117,7 +117,7 @@ struct Registry {
 }
 
 fn registry_id() -> Id {
-    Id::new("mareader-z-order-registry")
+    Id::unique("mareader-z-order-registry")
 }
 
 /// Every layer registered in the pass being drawn, with its declared tier.
@@ -184,7 +184,7 @@ pub fn area(ctx: &Context, tier: Tier, id: impl Into<Id>) -> Area {
 /// Lets area `id` come up under its tier's open layers; call before showing it.
 pub fn keep_under(ctx: &Context, tier: Tier, id: Id) {
     let below = layer(tier, id);
-    let key = Id::new(("z-order-keep-under", id));
+    let key = Id::unique(("z-order-keep-under", id));
     let fresh = !ctx.memory(|m| m.areas().is_visible(&below));
     // egui raises a new area as its pass ends; the rest rise next pass.
     let due = ctx.data_mut(|d| {
@@ -443,7 +443,7 @@ mod tests {
     }
 
     fn box_area(ctx: &Context, tier: Tier, id: &str, rect: Rect) -> LayerId {
-        area(ctx, tier, Id::new(id))
+        area(ctx, tier, Id::unique(id))
             .fixed_pos(rect.min)
             .constrain(false)
             .show(ctx, |ui| {
@@ -481,8 +481,8 @@ mod tests {
         let ctx = Context::default();
         let tool_rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(300.0, 200.0));
         let pop_rect = Rect::from_min_size(pos2(200.0, 150.0), vec2(150.0, 120.0));
-        let tool_layer = layer(Tier::FloatingTool, Id::new("tool"));
-        let pop_layer = layer(Tier::Popover, Id::new("pop"));
+        let tool_layer = layer(Tier::FloatingTool, Id::unique("tool"));
+        let pop_layer = layer(Tier::Popover, Id::unique("pop"));
 
         for _ in 0..3 {
             run_pass(&ctx, plain_input(), |ctx| {
@@ -510,9 +510,9 @@ mod tests {
     fn repairs_inverted_three_tier_stack_in_same_bucket() {
         let ctx = Context::default();
         let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 150.0));
-        let tool = layer(Tier::FloatingTool, Id::new("tool"));
-        let pop = layer(Tier::Popover, Id::new("pop"));
-        let modal = layer(Tier::Modal, Id::new("modal"));
+        let tool = layer(Tier::FloatingTool, Id::unique("tool"));
+        let pop = layer(Tier::Popover, Id::unique("pop"));
+        let modal = layer(Tier::Modal, Id::unique("modal"));
 
         // Show Modal, then Popover, then FloatingTool (fully inverted).
         for _ in 0..2 {
@@ -545,9 +545,9 @@ mod tests {
         let a_rect = Rect::from_min_size(pos2(40.0, 40.0), vec2(200.0, 160.0));
         let b_rect = Rect::from_min_size(pos2(120.0, 80.0), vec2(200.0, 160.0));
         let m_rect = Rect::from_min_size(pos2(400.0, 40.0), vec2(200.0, 160.0));
-        let a_layer = layer(Tier::FloatingTool, Id::new("tool-a"));
-        let b_layer = layer(Tier::FloatingTool, Id::new("tool-b"));
-        let m_layer = layer(Tier::Modal, Id::new("modal"));
+        let a_layer = layer(Tier::FloatingTool, Id::unique("tool-a"));
+        let b_layer = layer(Tier::FloatingTool, Id::unique("tool-b"));
+        let m_layer = layer(Tier::Modal, Id::unique("modal"));
 
         for _ in 0..4 {
             run_pass(&ctx, plain_input(), |ctx| {
@@ -573,8 +573,8 @@ mod tests {
     fn closing_higher_tier_layer_does_not_leave_ghost_blocker() {
         let ctx = Context::default();
         let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 150.0));
-        let tool = layer(Tier::FloatingTool, Id::new("tool"));
-        let modal = layer(Tier::Modal, Id::new("modal"));
+        let tool = layer(Tier::FloatingTool, Id::unique("tool"));
+        let modal = layer(Tier::Modal, Id::unique("modal"));
 
         for _ in 0..3 {
             run_pass(&ctx, plain_input(), |ctx| {
@@ -599,13 +599,13 @@ mod tests {
         let mark_rect = Rect::from_min_size(pos2(50.0, 50.0), vec2(300.0, 80.0));
         let bar_rect = Rect::from_min_size(pos2(50.0, 50.0), vec2(300.0, 80.0));
         let rail_rect = Rect::from_min_size(pos2(50.0, 50.0), vec2(150.0, 200.0));
-        let mark = layer(Tier::PaneMark, Id::new("mark"));
-        let bar = layer(Tier::PaneBar, Id::new("bar"));
-        let rail = layer(Tier::WindowChrome, Id::new("rail"));
+        let mark = layer(Tier::PaneMark, Id::unique("mark"));
+        let bar = layer(Tier::PaneBar, Id::unique("bar"));
+        let rail = layer(Tier::WindowChrome, Id::unique("rail"));
 
         for _ in 0..4 {
             run_pass(&ctx, plain_input(), |ctx| {
-                area(ctx, Tier::PaneMark, Id::new("mark"))
+                area(ctx, Tier::PaneMark, Id::unique("mark"))
                     .interactable(false)
                     .fixed_pos(mark_rect.min)
                     .show(ctx, |ui| {
@@ -620,7 +620,7 @@ mod tests {
 
         // Clicking bar outside rail cannot push bar above rail.
         run_pass(&ctx, click_input(pos2(250.0, 80.0), true), |ctx| {
-            area(ctx, Tier::PaneMark, Id::new("mark"))
+            area(ctx, Tier::PaneMark, Id::unique("mark"))
                 .interactable(false)
                 .fixed_pos(mark_rect.min)
                 .show(ctx, |ui| {
@@ -637,9 +637,9 @@ mod tests {
     fn modal_popup_stays_above_modal_while_pre_modal_popup_stays_below() {
         let ctx = Context::default();
         let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(260.0, 200.0));
-        let pre_id = Id::new("pre-modal-popup");
-        let in_id = Id::new("in-modal-popup");
-        let modal_layer = layer(Tier::Modal, Id::new("modal"));
+        let pre_id = Id::unique("pre-modal-popup");
+        let in_id = Id::unique("in-modal-popup");
+        let modal_layer = layer(Tier::Modal, Id::unique("modal"));
         let pre_layer = layer(Tier::Popover, pre_id);
         let in_layer = layer(Tier::ModalPopover, in_id);
 
@@ -721,10 +721,10 @@ mod tests {
         let side_rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(180.0, 400.0));
         let pop_rect = Rect::from_min_size(pos2(150.0, 140.0), vec2(140.0, 100.0));
 
-        let card = layer(Tier::PageCard, Id::new("hover-card"));
-        let tool = layer(Tier::FloatingTool, Id::new("dict-window"));
-        let side = layer(Tier::Sidebar, Id::new("sidebar-float"));
-        let pop = layer(Tier::Popover, Id::new("dropdown"));
+        let card = layer(Tier::PageCard, Id::unique("hover-card"));
+        let tool = layer(Tier::FloatingTool, Id::unique("dict-window"));
+        let side = layer(Tier::Sidebar, Id::unique("sidebar-float"));
+        let pop = layer(Tier::Popover, Id::unique("dropdown"));
 
         let draw = |ctx: &Context| {
             box_area(ctx, Tier::Popover, "dropdown", pop_rect);
@@ -765,9 +765,9 @@ mod tests {
 
     #[test]
     fn plan_bucket_shields_higher_tiers_and_repairs_inversions() {
-        let tool = layer(Tier::FloatingTool, Id::new("tool"));
-        let pop = layer(Tier::Popover, Id::new("pop"));
-        let modal = layer(Tier::Modal, Id::new("modal"));
+        let tool = layer(Tier::FloatingTool, Id::unique("tool"));
+        let pop = layer(Tier::Popover, Id::unique("pop"));
+        let modal = layer(Tier::Modal, Id::unique("modal"));
 
         let settled = [
             (tool, Tier::FloatingTool.rank()),
@@ -790,7 +790,7 @@ mod tests {
         let same = [
             (tool, Tier::FloatingTool.rank()),
             (
-                layer(Tier::FloatingTool, Id::new("other")),
+                layer(Tier::FloatingTool, Id::unique("other")),
                 Tier::FloatingTool.rank(),
             ),
         ];

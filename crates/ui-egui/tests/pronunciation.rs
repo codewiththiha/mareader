@@ -33,6 +33,7 @@ fn settings(dir: &Path) -> H {
 fn reading_with(dir: &Path, voice: &'static str) -> H {
     let dir = dir.to_owned();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 1200.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

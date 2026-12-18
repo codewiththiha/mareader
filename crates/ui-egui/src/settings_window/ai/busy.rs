@@ -92,7 +92,7 @@ enum Move {
 /// The ordered list every task falls back on, with a way to add more.
 fn backups(ui: &mut Ui, ai: &mut AiSettings) {
     let mut ids = ai.tasks.backups.ids(&ai.presets);
-    let id = egui::Id::new(BACKUPS_FOLD);
+    let id = egui::Id::unique(BACKUPS_FOLD);
     let names: Vec<String> = ids
         .iter()
         .filter_map(|id| ai.preset(*id))
@@ -167,7 +167,7 @@ fn list(ui: &mut Ui, ai: &AiSettings, ids: &mut Vec<PresetId>) -> bool {
 /// The backup being carried, if any. A press alone carries nothing, so a
 /// button on a row still clicks; the drop's own frame still carries.
 fn carried(ui: &Ui, shown: &[&ModelPreset]) -> Option<usize> {
-    let key = ui.id().with("ai-backup-carrying");
+    let key = ui.scope_id().with("ai-backup-carrying");
     let was = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
     let moving = ui.input(|i| i.pointer.is_decidedly_dragging());
     let stopped = was.then(|| ui.ctx().drag_stopped_id()).flatten();
@@ -202,7 +202,7 @@ impl Carry {
 
 /// A backup's row id, the same each frame wherever it sits.
 fn row_id(ui: &Ui, id: PresetId) -> egui::Id {
-    ui.id().with(("ai-backup", id))
+    ui.scope_id().with(("ai-backup", id))
 }
 
 /// The row a backup carried from `from` lands in when dropped at height
@@ -248,7 +248,7 @@ fn item(
     let r = ui.interact(rect, id, Sense::drag());
     let title = p.title();
     let spoken = format!("Backup {}: {title}", i + 1);
-    let kind = egui::WidgetType::Other;
+    let kind = egui::Role::Unknown;
     r.widget_info(|| egui::WidgetInfo::labeled(kind, true, &spoken));
     let place = carry.map_or(i, |c| c.place(i));
     let slot = engine::follow_linear(ui.ctx(), id.with("slot"), place as f32, 0.12);
@@ -331,7 +331,7 @@ fn ghost(ui: &Ui, (p, line): (&ModelPreset, &str), to: usize, y: f32) {
     let t = Tokens::get(ui.ctx());
     let width = ui.min_rect().width();
     let at = pos2(ui.min_rect().left(), y);
-    let id = egui::Id::new("ai-backup-carried");
+    let id = egui::Id::unique("ai-backup-carried");
     let area = z_order::area(ui.ctx(), Tier::Tooltip, id);
     let area = area.fixed_pos(at).interactable(false);
     area.show(ui.ctx(), |ui| {
@@ -405,7 +405,7 @@ fn add(ui: &mut Ui, presets: &[ModelPreset], ids: &mut Vec<PresetId>) -> bool {
             let items: Vec<_> = left.iter().map(|p| (Some(p.id), p.title())).collect();
             crate::dropdown::select(
                 ui,
-                egui::Id::new("ai-backup-add"),
+                egui::Id::unique("ai-backup-add"),
                 shown,
                 PICK_W,
                 &mut picked,

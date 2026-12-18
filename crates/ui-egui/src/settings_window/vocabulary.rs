@@ -266,8 +266,7 @@ fn level_row(ui: &mut Ui, level: &mut CefrLevel) {
         let slider = Slider::new(&mut at, 0..=max).show_value(false);
         let r = ui.add_sized([150.0, 20.0], slider);
         r.widget_info(|| {
-            let mut info =
-                egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Reading level");
+            let mut info = egui::WidgetInfo::labeled(egui::Role::Slider, true, "Reading level");
             info.value = Some(at as f64);
             info
         });

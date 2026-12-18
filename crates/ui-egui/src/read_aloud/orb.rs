@@ -70,7 +70,7 @@ pub(super) fn show_orb(
     view: &View<'_>,
     lyrics: Option<&Lyrics>,
 ) -> bool {
-    z_order::area(ctx, Tier::FloatingTool, Id::new("read-aloud-orb"))
+    z_order::area(ctx, Tier::FloatingTool, Id::unique("read-aloud-orb"))
         .fixed_pos(rect.min)
         .constrain(false)
         .movable(false)
@@ -124,10 +124,10 @@ pub(super) fn show_orb(
             );
             let label = ui.interact(
                 text_area.intersect(rect),
-                Id::new("read-aloud-orb-words"),
+                Id::unique("read-aloud-orb-words"),
                 egui::Sense::hover(),
             );
-            label.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+            label.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
             control::play_button(ui, slot, view)
         })
         .inner

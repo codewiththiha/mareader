@@ -6,7 +6,7 @@
 use egui::{
     Align, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Key, KeyboardShortcut, Layout,
     Margin, Modifiers, Pos2, Rect, Response, RichText, ScrollArea, Sense, Shadow, Shape, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::shared::engine;
@@ -363,7 +363,7 @@ fn paint_send_overlay(
     if hot {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, label));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, enabled, label));
     if enabled {
         shared::tip(&resp, label, shortcut);
     }

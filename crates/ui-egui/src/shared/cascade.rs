@@ -1,7 +1,8 @@
 //! Shared hover-grace, click-pin, Escape-fold, and edge-flip cascade popup.
 
 use egui::{
-    Id, Key, LayerId, Modifiers, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Ui, pos2,
+    Context, Id, Key, LayerId, Modifiers, Popup, PopupCloseBehavior, Rect, RectAlign, Response, Ui,
+    pos2,
 };
 
 use super::popovers::POPUP_SENSE;
@@ -84,11 +85,21 @@ pub fn show<R>(
         let out = body(ui);
         (ui.layer_id(), out)
     });
+    if let Some(rect) = shown.as_ref().map(|s| s.response.rect) {
+        // A submenu opened from inside this popup is part of it, for a press.
+        keep_under(ui.ctx(), ui.layer_id(), rect);
+    }
     let (pos, pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
     let kept = spec
         .keep
         .is_some_and(|keep| pos.is_some_and(|p| keep.contains(p)));
+    let under = shown.as_ref().is_some_and(|s| {
+        deeper(ui.ctx(), s.inner.0)
+            .iter()
+            .any(|under| pos.is_some_and(|p| under.contains(p)))
+    });
     let inside = kept
+        || under
         || shown.as_ref().is_some_and(|s| {
             s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
         });
@@ -165,6 +176,41 @@ fn advance_trigger(
         reset = true;
     }
     (state, open, reset)
+}
+
+/// Whether a popup opened from inside `layer` is up: that layer's submenu.
+pub fn submenu_open(ctx: &Context, layer: LayerId) -> bool {
+    !deeper(ctx, layer).is_empty()
+}
+
+/// Notes a surface of `layer`'s own — its field, say — that a press keeps.
+pub fn keep_open(ctx: &Context, layer: LayerId, rect: Rect) {
+    keep_under(ctx, layer, rect);
+}
+
+fn under_id(layer: LayerId) -> Id {
+    Id::unique(("cascade-under", layer))
+}
+
+/// Notes that `rect`, opened from inside `layer`, is that surface's own.
+fn keep_under(ctx: &Context, layer: LayerId, rect: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    let mut all: Vec<Rect> = ctx
+        .data(|d| d.get_temp::<(u64, Vec<Rect>)>(under_id(layer)))
+        .filter(|(at, _)| *at == pass)
+        .map(|(_, rects)| rects)
+        .unwrap_or_default();
+    all.push(rect);
+    ctx.data_mut(|d| d.insert_temp(under_id(layer), (pass, all)));
+}
+
+/// Popups opened from inside `layer` this frame, if any are up.
+fn deeper(ctx: &Context, layer: LayerId) -> Vec<Rect> {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(u64, Vec<Rect>)>(under_id(layer)))
+        .filter(|(at, _)| at + 1 >= pass)
+        .map(|(_, rects)| rects)
+        .unwrap_or_default()
 }
 
 fn schedule_linger(ui: &Ui, state: &State, hold_open: bool, now: f64) {
@@ -252,8 +298,8 @@ mod tests {
                     assert!(trigger.contains_pointer(), "the pointer rests on it");
                 }
                 let spec = Spec {
-                    id: Id::new("row"),
-                    popup_id: Id::new("list"),
+                    id: Id::unique("row"),
+                    popup_id: Id::unique("list"),
                     width: 120.0,
                     parent: None,
                     keep: None,

@@ -104,7 +104,7 @@ pub fn show_title_menu_from<R>(
 ) -> Option<InnerResponse<R>> {
     show_with(
         popup,
-        Some(Id::new(STACK)),
+        Some(Id::unique(STACK)),
         Look::Bloom,
         Group::TitleBar,
         Some(from),
@@ -354,11 +354,11 @@ fn clear_layer(ctx: &Context, layer: LayerId) {
 /// fades never share one paint list.
 fn detached_layer(ctx: &Context) -> LayerId {
     let serial = ctx.data_mut(|d| {
-        let next = d.get_temp::<u64>(Id::new(DETACHED_NEXT)).unwrap_or(0);
-        d.insert_temp(Id::new(DETACHED_NEXT), next + 1);
+        let next = d.get_temp::<u64>(Id::unique(DETACHED_NEXT)).unwrap_or(0);
+        d.insert_temp(Id::unique(DETACHED_NEXT), next + 1);
         next
     });
-    z_order::layer(Tier::Popover, Id::new(DETACHED).with(serial))
+    z_order::layer(Tier::Popover, Id::unique(DETACHED).with(serial))
 }
 
 /// A re-open at a new spot: leave the old menu fading where it stood and
@@ -383,7 +383,7 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
     }
     let layer = detached_layer(ctx);
     let mut pool = ctx
-        .data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED)))
+        .data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::unique(DETACHED)))
         .unwrap_or_default();
     while pool.len() >= MAX_DETACHED {
         let evicted = pool.remove(0);
@@ -396,7 +396,7 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
     });
     clear_ghost_layer(ctx, id);
     ctx.data_mut(|d| {
-        d.insert_temp(Id::new(DETACHED), pool);
+        d.insert_temp(Id::unique(DETACHED), pool);
         d.remove_temp::<f64>(id.with(OPENED));
     });
 }
@@ -406,11 +406,12 @@ fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group
 fn tick_detached(ctx: &Context) {
     // show_with runs per row; advance the shared pool only once a frame.
     let frame = ctx.cumulative_frame_nr();
-    let ticked = Id::new(DETACHED).with("ticked");
+    let ticked = Id::unique(DETACHED).with("ticked");
     if ctx.data(|d| d.get_temp::<u64>(ticked)) == Some(frame) {
         return;
     }
-    let Some(mut pool) = ctx.data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::new(DETACHED))) else {
+    let Some(mut pool) = ctx.data_mut(|d| d.remove_temp::<Vec<Detached>>(Id::unique(DETACHED)))
+    else {
         return;
     };
     if pool.is_empty() {
@@ -446,7 +447,7 @@ fn tick_detached(ctx: &Context) {
         );
         true
     });
-    ctx.data_mut(|d| d.insert_temp(Id::new(DETACHED), pool));
+    ctx.data_mut(|d| d.insert_temp(Id::unique(DETACHED), pool));
     ctx.request_repaint();
 }
 
@@ -640,7 +641,7 @@ mod tests {
     #[test]
     fn the_bloom_opens_the_card_and_reveals_the_rows_inside_it() {
         let ctx = Context::default();
-        let id = Id::new("opening-menu");
+        let id = Id::unique("opening-menu");
         let layer = LayerId::new(Order::Foreground, id.with("live"));
         let row = Rect::from_min_size(menu().min + vec2(8.0, 8.0), vec2(120.0, 24.0));
         at(&ctx, 0.0, || entrance(&ctx, id, Look::Title, Group::Other));
@@ -685,10 +686,10 @@ mod tests {
     #[test]
     fn a_named_stack_cuts_a_sibling_but_never_the_menu_holding_it() {
         let ctx = Context::default();
-        let holder = Id::new("appearance");
+        let holder = Id::unique("appearance");
         let stack = holder.with("submenu-stack");
-        let first = Id::new("translate");
-        let second = Id::new("simplify");
+        let first = Id::unique("translate");
+        let second = Id::unique("simplify");
         at(&ctx, 0.0, || {
             let layer = painted(&ctx, holder);
             remember(
@@ -700,7 +701,7 @@ mod tests {
                 Look::Title,
                 Group::Other,
             );
-            claim_stack(&ctx, holder, Id::new(STACK));
+            claim_stack(&ctx, holder, Id::unique(STACK));
             let layer = painted(&ctx, first);
             remember(
                 &ctx,
@@ -722,14 +723,14 @@ mod tests {
         assert!(!Popup::is_id_open(&ctx, first), "and shut");
         assert!(ghost(&ctx, holder).is_some(), "the holder was not cut");
         assert!(
-            !taken_over(&ctx, holder, Id::new(STACK)),
+            !taken_over(&ctx, holder, Id::unique(STACK)),
             "the menu holding them keeps the floor"
         );
         at(&ctx, 0.2, || {
             closed(
                 &ctx,
                 holder,
-                Some(Id::new(STACK)),
+                Some(Id::unique(STACK)),
                 Look::Title,
                 Group::Other,
             )
@@ -740,7 +741,7 @@ mod tests {
     #[test]
     fn a_submenu_never_paints_an_entrance_or_an_exit() {
         let ctx = Context::default();
-        let id = Id::new("language-list");
+        let id = Id::unique("language-list");
         let layer = LayerId::new(Order::Foreground, id.with("live"));
         let shown = at(&ctx, 0.0, || {
             ctx.layer_painter(layer)
@@ -772,7 +773,7 @@ mod tests {
     #[test]
     fn an_ordinary_popup_scales_up_whole_instead_of_opening_a_box() {
         let ctx = Context::default();
-        let id = Id::new("context-menu");
+        let id = Id::unique("context-menu");
         let layer = LayerId::new(Order::Foreground, id.with("live"));
         let row = Rect::from_min_size(menu().min + vec2(8.0, 8.0), vec2(120.0, 24.0));
         at(&ctx, 0.0, || entrance(&ctx, id, Look::Bloom, Group::Other));
@@ -808,7 +809,7 @@ mod tests {
     #[test]
     fn a_quick_second_click_fades_from_the_pose_it_reached() {
         let ctx = Context::default();
-        let id = Id::new("spam-click");
+        let id = Id::unique("spam-click");
         // Pin a known spec so timing here is fixed, not the shipped preset.
         popup_tuning::unlock();
         popup_tuning::set(
@@ -855,7 +856,7 @@ mod tests {
     #[test]
     fn re_opening_mid_exit_continues_from_the_size_it_reached() {
         let ctx = Context::default();
-        let id = Id::new("reopen");
+        let id = Id::unique("reopen");
         let cut = f64::from(IntroSpec::MENU.duration) * 0.5;
         at(&ctx, 0.0, || {
             entrance(&ctx, id, Look::Title, Group::Other);
@@ -895,7 +896,7 @@ mod tests {
     #[test]
     fn a_closing_menu_fades_in_place_instead_of_shrinking_back() {
         let ctx = Context::default();
-        let id = Id::new("fade-out");
+        let id = Id::unique("fade-out");
         // Pin a known spec so timing here is fixed, not the shipped preset.
         popup_tuning::unlock();
         popup_tuning::set(
@@ -951,7 +952,7 @@ mod tests {
     #[test]
     fn a_debug_reverse_exit_shrinks_the_card_back() {
         let ctx = Context::default();
-        let id = Id::new("reverse-out");
+        let id = Id::unique("reverse-out");
         popup_tuning::unlock();
         let tuning = popup_tuning::Tuning {
             intro: IntroSpec::POPUP,
@@ -1002,8 +1003,8 @@ mod tests {
     #[test]
     fn a_stack_mate_cuts_the_previous_menu_short_with_no_exit() {
         let ctx = Context::default();
-        let first = Id::new("appearance");
-        let second = Id::new("view-menu");
+        let first = Id::unique("appearance");
+        let second = Id::unique("view-menu");
         at(&ctx, 0.0, || {
             let layer = painted(&ctx, first);
             remember(
@@ -1016,26 +1017,38 @@ mod tests {
                 Group::Other,
             );
             Popup::open_id(&ctx, first);
-            claim_stack(&ctx, first, Id::new(STACK));
+            claim_stack(&ctx, first, Id::unique(STACK));
         });
         // The first menu closes on the same frame the second one opens.
         at(&ctx, 0.3, || {
-            closed(&ctx, first, Some(Id::new(STACK)), Look::Title, Group::Other);
+            closed(
+                &ctx,
+                first,
+                Some(Id::unique(STACK)),
+                Look::Title,
+                Group::Other,
+            );
             assert!(ghost(&ctx, first).is_some(), "it would play an exit");
-            claim_stack(&ctx, second, Id::new(STACK));
+            claim_stack(&ctx, second, Id::unique(STACK));
         });
         assert!(ghost(&ctx, first).is_none(), "the exit was cut");
         assert!(!Popup::is_id_open(&ctx, first), "the first menu shut");
         assert!(
-            taken_over(&ctx, first, Id::new(STACK)),
+            taken_over(&ctx, first, Id::unique(STACK)),
             "the second holds the floor"
         );
         assert!(
-            !taken_over(&ctx, second, Id::new(STACK)),
+            !taken_over(&ctx, second, Id::unique(STACK)),
             "the holder is not cut short"
         );
         at(&ctx, 0.4, || {
-            closed(&ctx, first, Some(Id::new(STACK)), Look::Title, Group::Other)
+            closed(
+                &ctx,
+                first,
+                Some(Id::unique(STACK)),
+                Look::Title,
+                Group::Other,
+            )
         });
         assert!(ghost(&ctx, first).is_none(), "no ghost ever comes back");
     }
@@ -1043,8 +1056,8 @@ mod tests {
     #[test]
     fn a_menu_that_declares_nothing_keeps_its_full_exit() {
         let ctx = Context::default();
-        let plain = Id::new("plain-menu");
-        let stacked = Id::new("stacked-menu");
+        let plain = Id::unique("plain-menu");
+        let stacked = Id::unique("stacked-menu");
         at(&ctx, 0.0, || {
             let layer = painted(&ctx, plain);
             remember(
@@ -1056,7 +1069,7 @@ mod tests {
                 Look::Title,
                 Group::Other,
             );
-            claim_stack(&ctx, stacked, Id::new(STACK));
+            claim_stack(&ctx, stacked, Id::unique(STACK));
         });
         at(&ctx, 0.3, || {
             closed(&ctx, plain, None, Look::Title, Group::Other)
@@ -1137,7 +1150,7 @@ mod tests {
         };
         let mut out = ctx.run_ui(input, |ui| {
             let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 900.0));
-            let resp = ui.interact(rect, Id::new("surface"), egui::Sense::click());
+            let resp = ui.interact(rect, Id::unique("surface"), egui::Sense::click());
             crate::shared::context_menu(&resp, |ui| {
                 ui.allocate_exact_size(vec2(140.0, 90.0), egui::Sense::hover());
             });
@@ -1181,7 +1194,7 @@ mod tests {
 
     fn detached_pool(ctx: &Context) -> Vec<Detached> {
         ctx.data(|d| {
-            d.get_temp::<Vec<Detached>>(Id::new(DETACHED))
+            d.get_temp::<Vec<Detached>>(Id::unique(DETACHED))
                 .unwrap_or_default()
         })
     }
@@ -1189,7 +1202,7 @@ mod tests {
     #[test]
     fn a_slow_second_right_click_elsewhere_moves_the_menu_not_closes_it() {
         let ctx = Context::default();
-        let popup_id = Id::new("surface").with("popup");
+        let popup_id = Id::unique("surface").with("popup");
         let a = pos2(120.0, 120.0);
         let b = pos2(700.0, 520.0);
         right_click(&ctx, 0.0, a);
@@ -1226,7 +1239,7 @@ mod tests {
     #[test]
     fn a_second_right_click_up_left_leaves_no_mini_ghost() {
         let ctx = Context::default();
-        let popup_id = Id::new("surface").with("popup");
+        let popup_id = Id::unique("surface").with("popup");
         right_click(&ctx, 0.0, pos2(700.0, 520.0));
         for step in 1..=8 {
             surface(&ctx, f64::from(step) * 0.1, vec![]);
@@ -1245,7 +1258,7 @@ mod tests {
     #[test]
     fn re_opening_at_the_same_pivot_keeps_the_clock_and_detaches_nothing() {
         let ctx = Context::default();
-        let id = Id::new("same-spot-menu");
+        let id = Id::unique("same-spot-menu");
         let p = pos2(100.0, 60.0);
         at(&ctx, 0.5, || {
             let layer = painted(&ctx, id);
@@ -1279,7 +1292,7 @@ mod tests {
     #[test]
     fn rapid_right_clicks_each_leave_their_own_fade_on_its_own_layer() {
         let ctx = Context::default();
-        let popup_id = Id::new("surface").with("popup");
+        let popup_id = Id::unique("surface").with("popup");
         right_click(&ctx, 0.0, pos2(100.0, 100.0));
         right_click(&ctx, 0.05, pos2(400.0, 300.0));
         right_click(&ctx, 0.10, pos2(700.0, 500.0));
@@ -1292,7 +1305,7 @@ mod tests {
     #[test]
     fn a_left_click_outside_still_dismisses_the_menu() {
         let ctx = Context::default();
-        let popup_id = Id::new("surface").with("popup");
+        let popup_id = Id::unique("surface").with("popup");
         right_click(&ctx, 0.0, pos2(120.0, 120.0));
         for step in 1..=4 {
             surface(&ctx, f64::from(step) * 0.1, vec![]);
@@ -1309,7 +1322,7 @@ mod tests {
     #[test]
     fn a_detached_fade_plays_out_and_then_lets_go() {
         let ctx = Context::default();
-        let popup_id = Id::new("surface").with("popup");
+        let popup_id = Id::unique("surface").with("popup");
         right_click(&ctx, 0.0, pos2(120.0, 120.0));
         for step in 1..=8 {
             surface(&ctx, f64::from(step) * 0.1, vec![]);

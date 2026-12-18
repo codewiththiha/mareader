@@ -16,7 +16,7 @@ pub(super) fn find(query: &str, allowed: impl Fn(Tab) -> bool) -> Vec<Entry> {
 
 pub(super) fn field(ui: &mut Ui, query: &mut String) -> egui::Response {
     shared::input(query)
-        .id(Id::new("settings-search-field"))
+        .id(Id::unique("settings-search-field"))
         .icon(Icon::Search)
         .hint("Search settings")
         .label("Search settings")
@@ -66,7 +66,7 @@ pub(super) fn results(ui: &mut Ui, hits: &[Entry]) -> Option<Entry> {
         let height = (main.size().y + sub.size().y + 19.0).max(48.0);
         let (rect, r) =
             ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::click());
-        r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &title));
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &title));
         let fill = if r.hovered() || r.has_focus() {
             t.hover
         } else {
@@ -106,7 +106,7 @@ const JUMP: &str = "settings-search-jump";
 pub(super) fn begin(ctx: &egui::Context, entry: Entry) {
     ctx.data_mut(|d| {
         d.insert_temp(
-            Id::new(JUMP),
+            Id::unique(JUMP),
             Jump {
                 entry,
                 row: None,
@@ -118,8 +118,8 @@ pub(super) fn begin(ctx: &egui::Context, entry: Entry) {
 
 pub(super) fn finish(ui: &Ui) -> bool {
     let jump = ui.data_mut(|d| {
-        let jump = d.get_temp::<Jump>(Id::new(JUMP));
-        d.remove::<Jump>(Id::new(JUMP));
+        let jump = d.get_temp::<Jump>(Id::unique(JUMP));
+        d.remove::<Jump>(Id::unique(JUMP));
         jump
     });
     let Some(jump) = jump else { return false };
@@ -132,7 +132,7 @@ pub(super) fn finish(ui: &Ui) -> bool {
         } else {
             jump.entry.section
         };
-        let id = Id::new(("settings-search-result", name));
+        let id = Id::unique(("settings-search-result", name));
         let now = ui.input(|i| i.time);
         ui.data_mut(|d| d.insert_temp(id.with("glow"), now));
         ui.ctx().request_repaint();
@@ -142,7 +142,7 @@ pub(super) fn finish(ui: &Ui) -> bool {
 
 /// Record a row or fallback section without affecting the control itself.
 pub(super) fn touch(ui: &Ui, name: &str, response: &egui::Response, section: bool) {
-    let id = Id::new(JUMP);
+    let id = Id::unique(JUMP);
     let Some(mut jump) = ui.data(|d| d.get_temp::<Jump>(id)) else {
         return;
     };
@@ -158,7 +158,7 @@ pub(super) fn touch(ui: &Ui, name: &str, response: &egui::Response, section: boo
 
 /// Maintain a short cue after the jump without scrolling again.
 pub(super) fn cue(ui: &Ui, name: &str, rect: egui::Rect) {
-    let id = Id::new(("settings-search-result", name));
+    let id = Id::unique(("settings-search-result", name));
     super::glow(ui, id, rect, ui.input(|i| i.time));
 }
 
@@ -194,7 +194,7 @@ impl super::SettingsWindow {
 
     pub(super) fn search_enter(&self, ctx: &egui::Context) -> bool {
         !self.query.is_empty()
-            && ctx.memory(|m| m.has_focus(Id::new("settings-search-field")))
+            && ctx.memory(|m| m.has_focus(Id::unique("settings-search-field")))
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
     }
 

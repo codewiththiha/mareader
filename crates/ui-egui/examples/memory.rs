@@ -188,6 +188,7 @@ impl Audit {
 
 fn harness(app: MareaderApp) -> App {
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1200.0, 800.0))
         .with_pixels_per_point(2.0)
         .with_step_dt(1.0 / 60.0)
@@ -418,6 +419,7 @@ fn scroll_to(h: &mut App, last: Option<&str>, bound: usize) -> usize {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, -400.0),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.run_steps(2);
@@ -567,6 +569,7 @@ fn wheel(h: &mut App, turns: usize, down: bool) {
             unit: egui::MouseWheelUnit::Point,
             delta: egui::vec2(0.0, dy),
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
             phase: egui::TouchPhase::Move,
         });
         h.run_steps(3);

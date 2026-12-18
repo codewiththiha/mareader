@@ -65,8 +65,8 @@ mod skill_outline;
 
 pub use app::MareaderApp;
 pub use chrome::{
-    appearance_menu, chrome_clearance, keymap, language_menu, machine_fonts, palette, park,
-    platform, shortcuts, update_modal, view_menu,
+    appearance_menu, chrome_clearance, keymap, language_menu, palette, park, platform, shortcuts,
+    update_modal, view_menu,
 };
 pub use reading::{
     bookmarks, bubble, footnote, image_viewer, outline_panel, reach, sight, vocab, word_card,
@@ -115,6 +115,7 @@ mod testing {
     ) -> egui_kittest::Harness<'static, S> {
         let mut ready = false;
         let mut h = egui_kittest::Harness::builder()
+            .allow_missing_glyphs()
             .with_size(size)
             .build_ui_state(
                 move |ui, s: &mut S| {

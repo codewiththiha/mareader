@@ -190,7 +190,7 @@ pub fn badges(ui: &Ui, placed: &[Placed]) {
         let again = seen.iter().filter(|id| **id == mark.id).count();
         seen.push(mark.id);
         let Some(b) = mark.badge else { continue };
-        let stop = ui.id().with(("stop-mark", mark.id, again));
+        let stop = ui.scope_id().with(("stop-mark", mark.id, again));
         let kb = crate::focus::keyboard(ui.ctx());
         let focused = kb && ui.ctx().memory(|m| m.has_focus(stop));
         let hovering = ui
@@ -356,7 +356,7 @@ const ARMED: &str = "mark-long-press";
 
 /// The mark a still press has held long enough on, once per press.
 pub fn long_press(ui: &Ui, placed: &[Placed]) -> Option<MarkId> {
-    let id = Id::new(ARMED);
+    let id = Id::unique(ARMED);
     let (origin, start, down, latest, now) = ui.input(|i| {
         let p = &i.pointer;
         let down = p.primary_down();
@@ -388,7 +388,7 @@ pub fn long_press(ui: &Ui, placed: &[Placed]) -> Option<MarkId> {
 
 /// True when this frame's click ends a long press.
 pub fn swallowed(ui: &Ui, clicked: bool) -> bool {
-    let id = Id::new(ARMED);
+    let id = Id::unique(ARMED);
     if ui.input(|i| i.pointer.any_pressed()) {
         ui.data_mut(|d| d.remove::<bool>(id));
     }
@@ -408,7 +408,7 @@ pub fn glow(ui: &Ui, tokens: &crate::theme::Tokens, placed: &[Placed], asking: &
         if working {
             crate::activity::seen::watch_glow(ctx, m.id, (ui.clip_rect(), &m.rects));
         }
-        let Some(glow) = crate::glow::state(ctx, Id::new(("mark-glow", m.id)), working) else {
+        let Some(glow) = crate::glow::state(ctx, Id::unique(("mark-glow", m.id)), working) else {
             continue;
         };
         for r in &m.rects {

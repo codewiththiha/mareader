@@ -79,7 +79,7 @@ pub fn rect_edges(
     let mut dragging = false;
     for (i, (dx, dy)) in SIDES.into_iter().enumerate() {
         let zone = band(bounds, grip, dx, dy);
-        let resp = ui.interact(zone, Id::new((salt, i)), Sense::drag());
+        let resp = ui.interact(zone, Id::unique((salt, i)), Sense::drag());
         if resp.hovered() || resp.dragged_primary() {
             ui.ctx().set_cursor_icon(cursor_for(dx, dy));
         }

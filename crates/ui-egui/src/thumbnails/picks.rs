@@ -180,7 +180,7 @@ impl Picks {
 
 /// A still press held on page `page` picks it; true on its release.
 pub fn long_press(ui: &Ui, resp: &Response, page: usize, picks: &mut Picks) -> bool {
-    let key = Id::new("thumb-long-press");
+    let key = Id::unique("thumb-long-press");
     let (now, start, pressed, released, moved) = ui.input(|i| {
         let p = &i.pointer;
         (
@@ -352,10 +352,8 @@ fn header(ui: &mut Ui, picks: &mut Picks, t: &Tokens) {
         + 10.0;
     let btn_w = 6.0 + clear_text.size().x + 5.0 + esc_w + 6.0;
     let btn = Rect::from_min_size(pos2(row.right() - btn_w, y - 12.0), vec2(btn_w, 24.0));
-    let clear = ui.interact(btn, ui.id().with("picks-clear"), Sense::click());
-    clear.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Clear selection")
-    });
+    let clear = ui.interact(btn, ui.scope_id().with("picks-clear"), Sense::click());
+    clear.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Clear selection"));
     if clear.hovered() || clear.has_focus() {
         let fill = if clear.pointer_down_primary() {
             t.pressed
@@ -389,7 +387,7 @@ fn tile(ui: &mut Ui, icon: Icon, label: &str, width: f32, t: &Tokens) -> Respons
     // Keep hover motion when this tile is used outside its context menu.
     let _act = anim::announce(ui, Act::Hover);
     let (rect, r) = ui.allocate_exact_size(vec2(width, 54.0), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let rest = t
         .paper
         .lerp_to_gamma(t.ink, if t.dark { 0.055 } else { 0.04 });

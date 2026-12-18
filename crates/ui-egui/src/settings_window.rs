@@ -292,7 +292,7 @@ impl SettingsWindow {
             .filter(|m| m.family() == m.id)
             .collect();
         let (shown_root, in_use) = families(models, shown, engine);
-        let id = egui::Id::new(ENGINES);
+        let id = egui::Id::unique(ENGINES);
         let head = crate::fold::Head::Title {
             count: Some(roots.len()),
             help: &[],

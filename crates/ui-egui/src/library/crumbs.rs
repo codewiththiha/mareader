@@ -183,7 +183,7 @@ fn take_drops(ui: &Ui, r: &Response, id: Option<ShelfId>, out: &mut Commands) {
 
 /// A carry resting on a crumb goes there, to be dropped in place.
 fn rest_to_go(ui: &Ui, id: Option<ShelfId>, out: &mut Commands) {
-    let key = Id::new("library-crumb-rest");
+    let key = Id::unique("library-crumb-rest");
     let (now, pass) = (ui.input(|i| i.time), ui.ctx().cumulative_pass_nr());
     let since = ui.data_mut(|d| {
         let rest = d.get_temp_mut_or_insert_with(key, || (id, now, pass));
@@ -213,7 +213,7 @@ struct Fold {
 
 /// The folded levels: open on hover, a carry, a click or Down.
 fn folded(ui: &mut Ui, elided: &[Crumb], out: &mut Commands) {
-    let id = Id::new(ELIDED_MENU);
+    let id = Id::unique(ELIDED_MENU);
     let now = ui.input(|i| i.time);
     let mut fold = ui.data(|d| d.get_temp::<Fold>(id)).unwrap_or_default();
     let t = Tokens::get(ui.ctx());
@@ -284,7 +284,7 @@ fn folded(ui: &mut Ui, elided: &[Crumb], out: &mut Commands) {
 
 /// The open shelf's crumb: a menu to rename it or take it apart.
 fn current_menu(ui: &mut Ui, current: &Crumb, out: &mut Commands) {
-    let menu = Id::new(CRUMB_MENU);
+    let menu = Id::unique(CRUMB_MENU);
     let t = Tokens::get(ui.ctx());
     let open = Popup::is_id_open(ui.ctx(), menu);
     let name = RichText::new(&current.name)
@@ -349,7 +349,7 @@ pub(super) fn select_all(field: &egui::Response, id: Id, text: &str) {
 
 /// The name in place: Enter keeps it, Escape doesn't.
 fn rename(ui: &mut Ui, id: ShelfId, name: &str, out: &mut Commands) {
-    let field = Id::new("library-shelf-name").with(id);
+    let field = Id::unique("library-shelf-name").with(id);
     let draft = ui.data(|d| d.get_temp::<String>(field));
     let fresh = draft.is_none();
     let mut text = draft.unwrap_or_else(|| name.to_owned());

@@ -63,32 +63,38 @@ struct State {
 /// An open list last frame, its layer, and its field's.
 #[derive(Clone, Copy)]
 struct Held {
+    /// The list itself: its popup's area id, which names it among the rest.
+    list: Id,
     pass: u64,
     layer: LayerId,
     field: Option<LayerId>,
 }
 
 fn held_id() -> Id {
-    Id::new("side-list-held")
+    Id::unique("side-list-held")
 }
 
-fn held(ctx: &Context) -> Option<Held> {
+/// Every list up this frame; a submenu's beside the one it opened from.
+fn held(ctx: &Context) -> Vec<Held> {
     let pass = ctx.cumulative_pass_nr();
-    let held: Option<Held> = ctx.data(|d| d.get_temp(held_id()));
-    held.filter(|h| h.pass + 1 >= pass)
+    let mut all: Vec<Held> = ctx.data(|d| d.get_temp(held_id())).unwrap_or_default();
+    all.retain(|h| h.pass + 1 >= pass);
+    all
 }
 
 /// Whether a side list is open: Escape folds it first.
 pub fn holds_escape(ctx: &Context) -> bool {
-    held(ctx).is_some()
+    !held(ctx).is_empty()
 }
 
-/// Whether `layer` is the open list's or its field's, so a press keeps it.
+/// Whether `layer` is an open list's or its field's, so a press keeps it.
 pub fn owns(ctx: &Context, layer: Option<LayerId>) -> bool {
     let Some(layer) = layer else {
         return false;
     };
-    held(ctx).is_some_and(|h| h.layer == layer || h.field == Some(layer))
+    held(ctx)
+        .iter()
+        .any(|h| h.layer == layer || h.field == Some(layer))
 }
 
 /// `spec`'s row, drawn by `row`, and its list beside it, each item drawn
@@ -181,7 +187,11 @@ fn run<T: Clone>(
     // No field until something is typed: the list takes the first keys.
     let find = id.with("find");
     let up = !spec.find.is_empty() && list_rect(ui.ctx(), list_id).is_some();
-    if up && keys_free(ui, find, row_id) {
+    // A list's own submenu takes the keys: it is the one being read.
+    let under_menu = ui
+        .data(|d| d.get_temp::<LayerId>(id.with("layer")))
+        .is_some_and(|layer| cascade::submenu_open(ui.ctx(), layer));
+    if up && !under_menu && keys_free(ui, find, row_id) {
         take_typed(ui, find, &mut state.query);
     }
     let search = match spec.find.is_empty() {
@@ -200,7 +210,7 @@ fn run<T: Clone>(
     // Enter picks with no field up too: the list holds the keys.
     let keys_enter = match search {
         Some(ref search) => search.enter,
-        None if up => ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)),
+        None if up && !under_menu => ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)),
         None => false,
     };
     let cascade_spec = cascade::Spec {
@@ -255,6 +265,7 @@ fn run<T: Clone>(
     }
     if let Some(layer) = outcome.layer.filter(|_| outcome.open) {
         let held = Held {
+            list: list_id,
             pass,
             layer,
             field: search.as_ref().map(|s| s.layer),
@@ -262,6 +273,14 @@ fn run<T: Clone>(
         mark_open(ui, &resp, spec.corners, under, held);
     }
     ui.data_mut(|d| d.insert_temp(id, state));
+    if let Some(layer) = outcome.layer {
+        // Kept for the next frame: a submenu of this list's holds the keys.
+        ui.data_mut(|d| d.insert_temp(id.with("layer"), layer));
+    }
+    if let Some(search) = &search {
+        // The field floats beside the list, and a press there keeps it.
+        cascade::keep_open(ui.ctx(), ui.layer_id(), search.rect);
+    }
     // The row reads this next frame, when it draws its chevron.
     ui.data_mut(|d| d.insert_temp(row_id.with("open"), outcome.open));
     Shown { row: resp, picked }
@@ -339,9 +358,12 @@ fn mark_open(
     resp: &Response,
     corners: CornerRadius,
     under: egui::layers::ShapeIdx,
-    held: Held,
+    up: Held,
 ) {
-    ui.ctx().data_mut(|d| d.insert_temp(held_id(), held));
+    let mut all = held(ui.ctx());
+    all.retain(|list| list.list != up.list);
+    all.push(up);
+    ui.ctx().data_mut(|d| d.insert_temp(held_id(), all));
     if !resp.hovered() {
         let t = Tokens::get(ui.ctx());
         let lit = Shape::rect_filled(resp.rect, corners, t.selected);
@@ -361,7 +383,11 @@ fn contents<T: Clone>(
 ) -> Option<T> {
     crate::z_order::register_popup(ui.ctx(), ui.layer_id());
     shared::menu_style(ui, spec.width);
-    let step = arrows(ui);
+    // A submenu beside this list takes the arrows, as it takes the keys.
+    let step = match cascade::submenu_open(ui.ctx(), ui.layer_id()) {
+        true => 0,
+        false => arrows(ui),
+    };
     state.keyboard |= step != 0;
     if state.query != state.typed {
         state.lit = 0;
@@ -384,7 +410,8 @@ fn arrows(ui: &Ui) -> i8 {
 /// Where the popup named `id` rested last frame, if it was up then.
 fn list_rect(ctx: &Context, id: Id) -> Option<Rect> {
     held(ctx)
-        .filter(|h| h.layer.id == id)
+        .iter()
+        .find(|h| h.list == id)
         .and_then(|_| ctx.memory(|m| m.area_rect(id)))
         .filter(Rect::is_positive)
 }

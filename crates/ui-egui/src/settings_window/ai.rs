@@ -182,7 +182,7 @@ fn dictionary(
         .is_some_and(|p| p.provider == Provider::Apple);
     let state = board.and_then(|b| b.apple.ready()).filter(|_| apple);
     let speaks = |tag: &str| state.and_then(|s| s.speaks(tag));
-    let id = egui::Id::new("ai-dictionary-look");
+    let id = egui::Id::unique("ai-dictionary-look");
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     group(ui, |ui| {
         let look = (h.ai.pen, h.ai.color, h.opacity);
@@ -231,9 +231,7 @@ fn dictionary_row(
             .layout_no_wrap(DICTIONARY.into(), font.clone(), t.ink);
         let wide = text.size().x + 6.0 + 16.0 + 8.0 + 34.0;
         let (rect, r) = ui.allocate_exact_size(vec2(wide, ROW_H), Sense::click());
-        r.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Button, true, *open, DICTIONARY)
-        });
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *open, DICTIONARY));
         let tip = if *open {
             "Hide its look"
         } else {
@@ -341,7 +339,7 @@ fn pages(ui: &mut Ui, ai: &mut AiSettings) {
                 [SummaryStyle::Paragraphs, SummaryStyle::Points].map(|s| (s, label(s).to_owned()));
             crate::dropdown::select(
                 ui,
-                egui::Id::new("ai-summary-style"),
+                egui::Id::unique("ai-summary-style"),
                 label(*style),
                 PICK_W,
                 style,

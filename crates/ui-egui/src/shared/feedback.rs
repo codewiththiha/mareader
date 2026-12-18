@@ -2,7 +2,7 @@
 
 use egui::{
     Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, WidgetType, pos2, vec2,
+    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::Rgb;
 
@@ -120,8 +120,8 @@ pub fn keycap_legend(ui: &mut Ui, all: &[(&[&str], &str)], t: &Tokens) {
         .map(|(caps, what)| format!("{} {what}", caps.join(" ")))
         .collect();
     let label = text.join(" · ");
-    let r = ui.interact(rect, ui.id().with("keys"), Sense::hover());
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &label));
+    let r = ui.interact(rect, ui.scope_id().with("keys"), Sense::hover());
+    r.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, &label));
 }
 
 /// Medium-weight rounded status or level badge (`ink` over `fill`).
@@ -206,7 +206,7 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
         rect.center().y - galley.size().y * 0.5,
     );
     ui.painter().galley(at, galley, ink);
-    resp.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, level));
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, level));
     tip(&resp, "This sense's CEFR level", None);
 }
 
@@ -252,7 +252,7 @@ pub fn swatch_dot(
         let slash = [rect.center() - d, rect.center() + d];
         painter.line_segment(slash, Stroke::new(1.5, t.muted));
     }
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Button, enabled, selected, label));
+    r.widget_info(|| WidgetInfo::selected(egui::Role::Button, enabled, selected, label));
     tip(&r, tip_text, None);
     enabled && r.clicked()
 }

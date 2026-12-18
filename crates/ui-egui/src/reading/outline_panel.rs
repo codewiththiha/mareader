@@ -104,9 +104,9 @@ fn entry_row(
     key: (PaneId, usize),
     t: &Tokens,
 ) -> bool {
-    let id = Id::new(("outline-row", key));
+    let id = Id::unique(("outline-row", key));
     let r = ui.interact(rect, id, Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &entry.title));
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &entry.title));
     let painter = ui.painter();
     let bg = rect.shrink2(vec2(6.0, 1.0));
     if on {

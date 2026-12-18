@@ -204,6 +204,7 @@ fn a_mark_s_menu_rides_along_with_its_words_as_the_page_scrolls() -> Out {
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -60.0),
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
         phase: egui::TouchPhase::Move,
     });
     h.run();

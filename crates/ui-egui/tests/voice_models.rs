@@ -143,6 +143,7 @@ const DUO: Model = Model {
 fn settings(dir: &std::path::Path) -> Harness<'static, MareaderApp> {
     let dir = dir.to_owned();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 760.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -439,6 +440,7 @@ fn its_tune_alone(dir: &std::path::Path) {
 fn real_settings(dir: &std::path::Path) -> Harness<'static, MareaderApp> {
     let dir = dir.to_owned();
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(900.0, 760.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)

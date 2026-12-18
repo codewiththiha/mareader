@@ -1,7 +1,7 @@
 //! Drag-to-tuck rail hint and parked edge tab for the Dictionary window.
 
 use egui::{
-    Align2, Context, FontId, Id, Rect, RichText, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetType,
+    Align2, Context, FontId, Id, Rect, RichText, Sense, Stroke, Ui, Vec2, WidgetInfo,
     epaint::TextShape, pos2, vec2,
 };
 
@@ -23,7 +23,7 @@ pub(super) fn drag_hint(ctx: &Context, stage: Rect, left: bool, ready: bool) {
         pos2(x, stage.top() + 12.0),
         pos2(x + 6.0, (stage.bottom() - 12.0).max(stage.top() + 12.0)),
     );
-    let painter = z_order::painter(ctx, Tier::ChromeOverlay, Id::new("dict-edge-hint"));
+    let painter = z_order::painter(ctx, Tier::ChromeOverlay, Id::unique("dict-edge-hint"));
     painter.rect_filled(
         rail,
         3.0,
@@ -77,7 +77,7 @@ pub(super) fn edge_tab(
     if size.x <= 0.0 || size.y <= 0.0 {
         return (rect, false);
     }
-    let response = z_order::area(ctx, Tier::FloatingTool, Id::new("dict-edge-tab"))
+    let response = z_order::area(ctx, Tier::FloatingTool, Id::unique("dict-edge-tab"))
         .fixed_pos(rect.min)
         .constrain(false)
         .movable(false)
@@ -107,10 +107,10 @@ fn paint_edge_tab(
     t: &Tokens,
 ) -> egui::Response {
     ui.set_clip_rect(rect.intersect(stage));
-    let hit = ui.interact(rect, Id::new("dict-edge-tab-button"), Sense::click());
+    let hit = ui.interact(rect, Id::unique("dict-edge-tab-button"), Sense::click());
     hit.widget_info(|| {
         WidgetInfo::labeled(
-            WidgetType::Button,
+            egui::Role::Button,
             true,
             format!("Restore dictionary: {label}"),
         )
@@ -174,7 +174,7 @@ fn edge_tab_peek(
     hovered: bool,
     t: &Tokens,
 ) {
-    let id = Id::new("dict-edge-peek-start");
+    let id = Id::unique("dict-edge-peek-start");
     let now = ctx.input(|i| i.time);
     let since = ctx.data_mut(|data| {
         if hovered {
@@ -199,7 +199,7 @@ fn edge_tab_peek(
     } else {
         rect.left() - 216.0
     };
-    z_order::area(ctx, Tier::Tooltip, Id::new("dict-edge-peek"))
+    z_order::area(ctx, Tier::Tooltip, Id::unique("dict-edge-peek"))
         .fixed_pos(pos2(
             x.clamp(stage.left(), (stage.right() - 210.0).max(stage.left())),
             rect.top(),

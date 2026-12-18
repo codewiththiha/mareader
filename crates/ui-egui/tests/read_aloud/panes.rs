@@ -33,7 +33,7 @@ fn with_its_book_closed_the_player_centres_on_the_pane_in_front() {
         (pane.center().x - window.center().x).abs() > 20.0,
         "{pane:?}"
     );
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let bar = h.ctx.memory(|m| m.area_rect(id)).expect("player");
     let off = (bar.center().x - pane.center().x).abs();
     assert!(off < 2.0, "player {bar:?} off its pane {pane:?} by {off}");
@@ -49,11 +49,11 @@ fn a_confirmation_grows_out_of_the_players_top_as_one_shape() {
     h.run_steps(30);
     let bar = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("read-aloud-bar")))
+        .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .expect("player");
     let tab = h
         .ctx
-        .memory(|m| m.area_rect(egui::Id::new("toast-island")))
+        .memory(|m| m.area_rect(egui::Id::unique("toast-island")))
         .expect("the tab");
     assert!((tab.bottom() - bar.top()).abs() < 0.5, "{tab:?} on {bar:?}");
     assert!((tab.center().x - bar.center().x).abs() < 1.0);
@@ -76,6 +76,7 @@ fn with_its_book_closed_the_player_adopts_its_resting_panes_look() {
         app.set_option(key, value).ok();
     }
     let mut h = Harness::builder()
+        .allow_missing_glyphs()
         .with_size(egui::vec2(1200.0, 700.0))
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
@@ -111,7 +112,7 @@ fn the_player_rests_until_the_page_bar_shows() {
     start(&mut h, ReadFrom::default());
     h.get_by_label("Pause").click();
     h.run_steps(60);
-    let id = egui::Id::new("read-aloud-bar");
+    let id = egui::Id::unique("read-aloud-bar");
     let rest = h.ctx.memory(|m| m.area_rect(id)).expect("the player");
     let pane = h
         .state()
