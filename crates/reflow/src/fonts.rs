@@ -427,12 +427,7 @@ impl Fonts {
     }
 }
 
-/// Every family the machine has, by name: what a font picker may offer.
-///
-/// This is the list CoreText, DirectWrite or fontconfig hands back for
-/// `CollectionOptions::system_fonts`, so a face installed a minute ago is
-/// here. Our own three are left out — a picker lists them as bundled — and
-/// so are the book faces, which belong to their book.
+/// Every installed system family a font picker may offer, except bundled and book faces.
 pub fn families() -> Vec<String> {
     let mut collection = system().lock().unwrap_or_else(PoisonError::into_inner);
     let ours = [SERIF, SANS, MONO];
