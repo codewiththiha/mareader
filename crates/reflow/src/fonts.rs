@@ -427,7 +427,7 @@ impl Fonts {
     }
 }
 
-/// Every installed system family a font picker may offer, except bundled and book faces.
+/// System font families available to a picker, excluding bundled and book faces.
 pub fn families() -> Vec<String> {
     let mut collection = system().lock().unwrap_or_else(PoisonError::into_inner);
     let ours = [SERIF, SANS, MONO];
