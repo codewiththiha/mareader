@@ -274,9 +274,13 @@ impl Painter {
             if sigma * self.scale < 0.3 && !inset {
                 let path = RoundedRect::from_rect(rect, f64::from(corner)).to_path(0.1);
                 self.ctx.fill_path(&path);
+            } else if inset {
+                let path = round_rect(deco.rect, radius, 0.0);
+                self.ctx
+                    .fill_blurred_rounded_rect_in(&path, &rect, corner, sigma.max(0.01), true);
             } else {
                 self.ctx
-                    .fill_blurred_rounded_rect(&rect, corner, sigma.max(0.01), inset);
+                    .fill_blurred_rounded_rect(&rect, corner, sigma.max(0.01));
             }
         }
         if clipped {
