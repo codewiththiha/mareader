@@ -4,7 +4,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use hayro::hayro_interpret::{
-    Context, InterpreterCache, InterpreterSettings, TransformExt as _, interpret_page,
+    Context, InterpreterCache, InterpreterSettings, RenderContent, TransformExt as _,
+    interpret_page,
 };
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::{Affine, Rect};
@@ -232,7 +233,7 @@ impl Document {
         let (w, h) = page.render_dimensions();
         // Form fields draw their values, but pdf.js doesn't select them.
         let settings = InterpreterSettings {
-            render_annotations: false,
+            render_content: RenderContent::PAGE,
             ..InterpreterSettings::default()
         };
         let start = page.initial_transform(true).to_kurbo();

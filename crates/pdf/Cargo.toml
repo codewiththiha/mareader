@@ -10,6 +10,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-hayro = "0.8"
+hayro = "0.10"
 mareader-appearance = { workspace = true }
 thiserror = { workspace = true }
