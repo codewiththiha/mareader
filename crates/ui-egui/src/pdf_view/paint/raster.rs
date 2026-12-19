@@ -55,33 +55,6 @@ fn backdrop_quad(
     Some(Quad::backdrop(frame, corner, tone, anchor))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mareader_appearance::Appearance;
-
-    #[test]
-    fn a_standalone_book_paints_its_paper_across_the_sheet() {
-        let mut appearance = Appearance::default();
-        appearance.texture = mareader_appearance::TextureMode::Paper;
-        let tokens = Tokens::new(&appearance);
-        let mut book = tokens;
-        book.page = book.book;
-        let frame = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
-        let anchor = Anchor {
-            origin: Pos2::ZERO,
-            zoom: 1.0,
-        };
-        let quad = backdrop_quad((frame, 0.0), anchor, (true, false), None, &book);
-        assert!(quad.is_some(), "book paper fills the sheet without PDF or bands");
-        assert_eq!(
-            quad.map(|q| q.tone),
-            Some(book.book.backdrop([1.0; 3])),
-            "the full-sheet backdrop uses the same book paper and pattern"
-        );
-    }
-}
-
 fn blend_backdrop(from: Option<Quad>, to: Option<Quad>, progress: f32) -> Vec<Quad> {
     match (from, to) {
         (Some(old), Some(mut new)) if old.tone != new.tone => {
@@ -354,5 +327,37 @@ fn blend_quads(
             q.tint = tint;
         }
         quads.push(q);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mareader_appearance::{Appearance, TextureMode};
+
+    #[test]
+    fn a_standalone_book_paints_its_paper_across_the_sheet() {
+        let appearance = Appearance {
+            texture: TextureMode::Paper,
+            ..Appearance::default()
+        };
+        let tokens = Tokens::new(&appearance);
+        let mut book = tokens;
+        book.page = book.book;
+        let frame = Rect::from_min_size(Pos2::ZERO, Vec2::splat(400.0));
+        let anchor = Anchor {
+            origin: Pos2::ZERO,
+            zoom: 1.0,
+        };
+        let quad = backdrop_quad((frame, 0.0), anchor, (true, false), None, &book);
+        assert!(
+            quad.is_some(),
+            "book paper fills the sheet without PDF or bands"
+        );
+        assert_eq!(
+            quad.map(|q| q.tone),
+            Some(book.book.backdrop([1.0; 3])),
+            "the full-sheet backdrop uses the same book paper and pattern"
+        );
     }
 }
