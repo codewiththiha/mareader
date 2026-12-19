@@ -71,11 +71,11 @@ parley = { version = "0.13", default-features = false, features = ["std", "syste
 fontique = { version = "0.13", default-features = false, features = ["fontconfig-dlopen"] }
 skrifa = { version = "0.49", default-features = false, features = ["std"] }
 # MathML: the math font's MATH table, glyph outlines and metrics.
-ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std", "opentype-layout"] }
 hypher = "0.1.8"
-# SVG pictures; the version egui_extras already builds.
-resvg = { version = "0.45", default-features = false, features = ["text", "raster-images"] }
-tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+# SVG pictures; keep aligned with egui_extras' renderer generation.
+resvg = { version = "0.50", default-features = false, features = ["text", "raster-images"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 roxmltree = "0.20"
 vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "u8_pipeline"] }
 rbook = { version = "0.7.13", default-features = false, features = ["threadsafe", "write"] }
