@@ -1,27 +1,26 @@
-<p align="center"><img src="apps/mareader/icons/128x128@2x.png" width="104" alt="Mareader app icon"></p>
+<p align="center"><img src="apps/mareader/icons/128x128@2x.png" width="88" alt="Mareader app icon"></p>
 <h1 align="center">Mareader</h1>
-<p align="center"><strong>A reader for PDFs and EPUBs, shaped around the way you read.</strong></p>
-<p align="center">Open a quiet page or build a four-pane reading desk. Study the words you meet, listen as you read, and bring in AI when it helps.</p>
+<p align="center"><strong>Read what you love. Grow your English.</strong></p>
+<p align="center">A beautiful, focused PDF and EPUB reader, with vocabulary and study tools that help new words stick.</p>
 
 <p align="center">
-  <a href="https://github.com/codewiththiha/mareader/releases/latest">Latest release</a>
-  · <a href="https://github.com/codewiththiha/mareader/releases">All releases</a>
+  <a href="https://github.com/codewiththiha/mareader/releases/latest">Download</a>
   · <a href="docs/README.md">Documentation</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/readme/reader-default.jpg" alt="Pride and Prejudice open in a two-page spread, with the Thumbnails sidebar open" width="100%"><br><sub>Pride and Prejudice in a fit-page spread, with the thumbnails a keystroke away.</sub></p>
+<p align="center"><img src="docs/screenshots/readme/reader-parchment-highlighted.jpg" alt="A text-rich two-page reading spread in parchment, with vocabulary words highlighted and page thumbnails beside it" width="100%"><br><sub>A quiet, paper-like reading view, with useful tools close at hand.</sub></p>
 
 <table><tr>
-<td width="33%" valign="top"><b>Quiet.</b> One page in the middle of the window, and a hairline of chrome that waits until you reach for it.</td>
-<td width="33%" valign="top"><b>Studied.</b> The words above your level are shaded, gathered into a deck, and asked again until you know them.</td>
-<td width="33%" valign="top"><b>Yours.</b> Books, meanings, notes and voices stay on the machine. No account, and no service to reach for.</td>
+<td width="33%" valign="top"><b>Read your way.</b><br>PDF, EPUB and more, in single pages, spreads or a continuous scroll. Keep up to four books open side by side.</td>
+<td width="33%" valign="top"><b>Learn as you read.</b><br>Words can be highlighted by level. Look them up, save notes, or revisit them with built-in study tools.</td>
+<td width="33%" valign="top"><b>Keep it yours.</b><br>Your books, notes and reading history stay on your machine. No account required.</td>
 </tr></table>
 
 ## Reading
 
 PDF, EPUB, plain text, Markdown and comic archives open in the same window. A book can be read as a single page, as a spread, or as one long scroll, and every pane keeps its own choice.
 
-<p align="center"><img src="docs/screenshots/readme/chinese-vertical-epub.jpg" alt="Dream of the Red Chamber in a vertical, right-to-left spread" width="100%"><br><sub>Dream of the Red Chamber, vertical and right to left, laid out the way the book asks for it.</sub></p>
+<p align="center"><img src="docs/screenshots/readme/chinese-vertical-epub.jpg" alt="An EPUB in a vertical, right-to-left spread" width="100%"><br><sub>Vertical writing and right-to-left reading, laid out as the book intends.</sub></p>
 
 - **Search and links** run over the whole book, and the sidebar carries thumbnails, the outline and your notes.
 - **History** moves between books with Back and Forward, and keeps the route you took across panes and documents.
@@ -56,7 +55,7 @@ Two ways to learn the words you meet, named for when the work happens.
 <p align="center"><img src="docs/screenshots/readme/study-gate.jpg" alt="A prepared deck holding the next pages behind a frosted pane, with a card asking for the word rapture" width="100%"><br><sub>Proactive: the batch prepared ahead, and the pages it holds back.</sub></p>
 
 <table><tr>
-<td width="50%"><img src="docs/screenshots/readme/proactive-try.jpg" alt="Four shaded words in Pride and Prejudice, each with an answer being typed into the recall card"></td>
+<td width="50%"><img src="docs/screenshots/readme/proactive-try.jpg" alt="Four shaded words, each with an answer being typed into the recall card"></td>
 <td width="50%"><img src="docs/screenshots/readme/proactive-judge.jpg" alt="The judge's four replies to those attempts: correct, almost, not quite, correct"></td>
 </tr><tr>
 <td align="center"><sub>Four words, tried in place while the pages stay open</sub></td>
@@ -88,7 +87,7 @@ Local neural voices, or the system's own. The player sits at the foot of the pag
 
 Up to four panes, each with its own book, its own layout and its own paper.
 
-<p align="center"><img src="docs/screenshots/readme/four-panes.jpg" alt="Four panes: Pride and Prejudice and The Raven in single pages, Alice and Dream of the Red Chamber in spreads" width="100%"><br><sub>Two single pages and two spreads, side by side.</sub></p>
+<p align="center"><img src="docs/screenshots/readme/four-panes.jpg" alt="Four panes showing two single pages and two spreads" width="100%"><br><sub>Two single pages and two spreads, side by side.</sub></p>
 
 ## Themes
 
