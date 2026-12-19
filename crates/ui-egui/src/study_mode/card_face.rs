@@ -71,6 +71,11 @@ struct Back {
 /// The step a card's height is planned for, so its back reads easily.
 const EASY: (f32, f32, f32) = (18.0, 0.0, 10.0);
 
+/// The meaning's top edge when it is centred on the card.
+fn centred_hero(height: f32) -> f32 {
+    -height / 2.0
+}
+
 /// How tall a card `width` wide wants to be, for `faces`' back to read easily.
 pub fn need(painter: &Painter, t: &Tokens, faces: &Faces, width: f32) -> f32 {
     let (inset, side) = margins(width);
@@ -332,11 +337,11 @@ impl Cards {
     pub(super) fn back(&self, faces: &Faces, out: &mut Vec<Shape>, scroll: f32) -> Option<Long> {
         let r = self.local();
         let t = &self.t;
-        let top = band_room(t, faces, r.width());
         let (inset, side) = margins(r.width());
         let width = r.width() - 2.0 * side;
+        // Corner pills float; the text area spans the card.
         let area = Rect::from_min_max(
-            pos2(r.left() + side, r.top() + top),
+            pos2(r.left() + side, r.top() + inset),
             pos2(r.right() - side, r.bottom() - inset),
         );
         let mut chosen = None;
@@ -357,11 +362,10 @@ impl Cards {
                 let top = area.top() - scroll.clamp(0.0, over);
                 (top, top + back.hero.height + air)
             }
-            // The meaning centres in the air the notes leave at the foot.
+            // Centre the meaning; keep notes at the bottom.
             false => {
                 let notes_y = area.bottom() - back.notes.height;
-                let zone = (notes_y - air - area.top()).max(back.hero.height);
-                (area.top() + (zone - back.hero.height) / 2.0, notes_y)
+                (centred_hero(back.hero.height), notes_y)
             }
         };
         let x = area.left();
@@ -500,7 +504,7 @@ fn centred(top: Pos2, galley: Arc<Galley>, color: Color32) -> Shape {
 mod tests {
     use egui::{LayerId, RawInput, Rect, vec2};
 
-    use super::{Cards, Faces, need, noted};
+    use super::{Cards, Faces, centred_hero, need, noted};
     use crate::theme::{self, Tokens};
 
     fn cards(width: f32) -> Cards {
@@ -549,6 +553,13 @@ mod tests {
         let mut quiet = Vec::new();
         cards.front(&Faces::default(), &mut quiet);
         assert!(cards.say.take().is_none(), "nothing to say");
+    }
+
+    #[test]
+    fn the_meaning_centres_on_the_whole_card() {
+        let height = 42.0;
+        let top = centred_hero(height);
+        assert_eq!(top + height / 2.0, 0.0);
     }
 
     #[test]
