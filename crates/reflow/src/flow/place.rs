@@ -10,32 +10,30 @@ fn with_inline_placeholders(text: &Text) -> Text {
     let mut positions: Vec<usize> = text
         .inlines
         .iter()
+        .take(MAX_INLINES)
         .map(|inline| inline.at)
         .chain(
             text.spacers
                 .iter()
+                .take(MAX_SPACERS)
                 .filter(|space| space.width > 0.01)
                 .map(|space| space.at),
         )
         .collect();
+    positions.retain(|&at| at <= text.text.len() && text.text.is_char_boundary(at));
     positions.sort_unstable();
-    positions.dedup();
 
-    // One marker serves boxes at the same source position.
     let shifted = |offset: usize, inclusive: bool| {
-        offset
-            + 3 * positions
-                .iter()
-                .take_while(|&&at| at < offset || (inclusive && at == offset))
-                .count()
+        let count = if inclusive {
+            positions.partition_point(|&at| at <= offset)
+        } else {
+            positions.partition_point(|&at| at < offset)
+        };
+        offset + 3 * count
     };
     let mut shown = String::with_capacity(text.text.len() + positions.len() * 3);
     let mut previous = 0;
     for &at in &positions {
-        let at = at.min(text.text.len());
-        if !text.text.is_char_boundary(at) || at < previous {
-            continue;
-        }
         shown.push_str(&text.text[previous..at]);
         shown.push('\u{fffc}');
         previous = at;
@@ -54,11 +52,19 @@ fn with_inline_placeholders(text: &Text) -> Text {
     for range in &mut out.combine {
         *range = shifted(range.start, true)..shifted(range.end, false);
     }
-    for inline in &mut out.inlines {
-        inline.at = shifted(inline.at, false);
+    for (n, inline) in out.inlines.iter_mut().enumerate() {
+        let at = inline.at;
+        let rank = text.inlines[..n].iter().filter(|prior| prior.at == at).count();
+        inline.at = shifted(at, false) + 3 * rank;
     }
-    for space in &mut out.spacers {
-        space.at = shifted(space.at, false);
+    for (n, space) in out.spacers.iter_mut().enumerate() {
+        let at = space.at;
+        let inline_rank = text.inlines.iter().take(MAX_INLINES).filter(|i| i.at == at).count();
+        let spacer_rank = text.spacers[..n]
+            .iter()
+            .filter(|s| s.width > 0.01 && s.at == at)
+            .count();
+        space.at = shifted(at, false) + 3 * (inline_rank + spacer_rank);
     }
     out.initial = shifted(out.initial, false);
     out

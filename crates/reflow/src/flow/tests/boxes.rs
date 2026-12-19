@@ -270,6 +270,38 @@ fn small_pictures_sit_in_their_line() {
 }
 
 #[test]
+fn colocated_inline_boxes_have_distinct_replacement_markers() {
+    let mut block = Block::text(Role::Paragraph, "abcdefghijklmnopqrstuvwxyz and more");
+    if let Content::Text(text) = &mut block.content {
+        let picture = picture(8, 8);
+        for _ in 0..2 {
+            text.inlines.push(Inline {
+                at: 26,
+                picture: Arc::clone(&picture),
+                width: 1.0,
+                height: 1.0,
+                rise: Rise::Baseline,
+                link: None,
+                hidden: false,
+            });
+        }
+        text.spacers.push(crate::anim::InlineSpace { at: 26, width: 0.5 });
+    }
+    let f = flow(&[block]);
+    let Laid::Text { para, .. } = &*f.laid(0) else {
+        return assert!(f.blocks.len() == 1, "text");
+    };
+    let boxes = para
+        .layout
+        .lines()
+        .flat_map(|line| line.items().collect::<Vec<_>>())
+        .filter(|item| matches!(item, PositionedLayoutItem::InlineBox(_)))
+        .count();
+    assert_eq!(para.pictures.len(), 2);
+    assert_eq!(boxes, 3);
+}
+
+#[test]
 fn round_corners_and_turns_reach_the_page() {
     let b = Arc::new(Boxed {
         border: [0.1; 4],
