@@ -285,7 +285,8 @@ fn colocated_inline_boxes_have_distinct_replacement_markers() {
                 hidden: false,
             });
         }
-        text.spacers.push(crate::anim::InlineSpace { at: 26, width: 0.5 });
+        text.spacers
+            .push(crate::anim::InlineSpace { at: 26, width: 0.5 });
     }
     let f = flow(&[block]);
     let Laid::Text { para, .. } = &*f.laid(0) else {

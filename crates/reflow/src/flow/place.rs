@@ -54,14 +54,26 @@ fn with_inline_placeholders(text: &Text) -> Text {
     }
     for (n, inline) in out.inlines.iter_mut().enumerate() {
         let at = inline.at;
-        let rank = text.inlines[..n].iter().filter(|prior| prior.at == at).count();
+        let rank = text
+            .inlines
+            .iter()
+            .take(n)
+            .filter(|prior| prior.at == at)
+            .count();
         inline.at = shifted(at, false) + 3 * rank;
     }
     for (n, space) in out.spacers.iter_mut().enumerate() {
         let at = space.at;
-        let inline_rank = text.inlines.iter().take(MAX_INLINES).filter(|i| i.at == at).count();
-        let spacer_rank = text.spacers[..n]
+        let inline_rank = text
+            .inlines
             .iter()
+            .take(MAX_INLINES)
+            .filter(|i| i.at == at)
+            .count();
+        let spacer_rank = text
+            .spacers
+            .iter()
+            .take(n)
             .filter(|s| s.width > 0.01 && s.at == at)
             .count();
         space.at = shifted(at, false) + 3 * (inline_rank + spacer_rank);
