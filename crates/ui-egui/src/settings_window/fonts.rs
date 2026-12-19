@@ -94,6 +94,13 @@ pub(super) fn tab(
         divider(ui);
         switch_row(
             ui,
+            "Adaptive ink on standalone EPUB",
+            "Keep theme ink when readable; adjust only when contrast is too low",
+            &mut t.adaptive_ink_standalone,
+        );
+        divider(ui);
+        switch_row(
+            ui,
             "Theme pictures",
             "Tint a book's pictures with the page; off, they keep their colours",
             &mut t.theme_pictures,

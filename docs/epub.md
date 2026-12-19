@@ -43,6 +43,20 @@ formats can do, an EPUB page must do too. The choice of stack is in
   entity expansion, image dimensions and the total text size are capped. No
   network, ever: remote images and fonts are refused. Scripts are ignored.
 
+## Adaptive ink over PDF blend paper
+
+When a PDF is the shared paper source, its detected paper colour is themed and
+used as the EPUB page paper. The EPUB ink is compared against that resulting
+paper with the appearance crate’s existing WCAG contrast helper. Theme ink is
+kept when it meets 4.5:1; otherwise the helper adjusts it only as far as needed
+to meet the threshold. This is evaluated from the normal theme ink each frame,
+so it restores automatically when the shared PDF paper no longer applies.
+Standalone EPUB uses the same behavior only when **Adaptive ink on standalone
+EPUB** is enabled in Settings › Fonts › Colour (off by default).
+
+The check uses the PDF paper detector’s representative colour, not a per-pixel
+map of scan content behind individual glyphs.
+
 ## Typography knobs
 
 `TextSettings` from `reader-core/src/settings/typography.rs` ports as-is,

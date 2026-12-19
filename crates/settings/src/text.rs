@@ -187,6 +187,8 @@ pub struct TextSettings {
     pub max_line_width: f32,
     /// Percent of full ink contrast; lower softens text toward the paper.
     pub ink_contrast: f32,
+    /// Correct EPUB ink against its own paper when no PDF backdrop is shared.
+    pub adaptive_ink_standalone: bool,
     /// A book's pictures take the page's theme; off, their own colours.
     pub theme_pictures: bool,
     /// Emoji take the page's theme too; off, their own colours.
@@ -270,6 +272,7 @@ impl Default for TextSettings {
             page_margin_x: 32.0,
             max_line_width: 720.0,
             ink_contrast: 100.0,
+            adaptive_ink_standalone: false,
             theme_pictures: false,
             theme_emojis: false,
             book_design: BookDesign::Auto,
@@ -292,6 +295,11 @@ mod tests {
         assert_eq!(t.size_pct(), 124.0);
         t.set_size_pct(900.0);
         assert_eq!(t.size_pct(), 200.0);
+    }
+
+    #[test]
+    fn standalone_adaptive_ink_defaults_off() {
+        assert!(!TextSettings::default().adaptive_ink_standalone);
     }
 
     #[test]

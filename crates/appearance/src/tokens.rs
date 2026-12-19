@@ -315,8 +315,8 @@ pub fn legible(ink: Rgb, grounds: &[Rgb]) -> Rgb {
     let step = if light > 0.18 { -0.005 } else { 0.005 };
     let mut lch = ink.to_oklch();
     let mut out = ink;
-    // At most 0.4 of lightness: black or white reads on any ground here.
-    for _ in 0..80 {
+    // A full sweep lets near-black or near-white ink meet AA if needed.
+    for _ in 0..200 {
         if worst(out) >= MIN_CONTRAST {
             break;
         }
@@ -362,6 +362,14 @@ mod tests {
             dark.muted,
             "dark muted already reads"
         );
+    }
+
+    #[test]
+    fn legible_reaches_aa_for_dark_ink_on_a_dim_ground() {
+        let ink = Rgb(18, 18, 18);
+        let ground = Rgb(40, 40, 40);
+        let corrected = legible(ink, &[ground]);
+        assert!(corrected.contrast(ground) >= MIN_CONTRAST);
     }
 
     #[test]

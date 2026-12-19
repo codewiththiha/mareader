@@ -1,5 +1,37 @@
 use super::*;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct AdaptiveInkCache {
+    first: Option<(Rgb, Rgb, Rgb)>,
+    second: Option<(Rgb, Rgb, Rgb)>,
+    replace_first: bool,
+    #[cfg(test)]
+    computations: u32,
+}
+
+impl AdaptiveInkCache {
+    fn corrected(&mut self, ink: Rgb, paper: Rgb) -> Rgb {
+        for (from, ground, result) in [self.first, self.second].into_iter().flatten() {
+            if (from, ground) == (ink, paper) {
+                return result;
+            }
+        }
+        let result = mareader_appearance::legible(ink, &[paper]);
+        #[cfg(test)]
+        {
+            self.computations += 1;
+        }
+        let entry = Some((ink, paper, result));
+        if self.replace_first {
+            self.first = entry;
+        } else {
+            self.second = entry;
+        }
+        self.replace_first = !self.replace_first;
+        result
+    }
+}
+
 pub(super) fn run(cx: &mut ShowContext<'_>) {
     prepare(cx);
     refit(cx);
@@ -237,11 +269,12 @@ fn finish(cx: &mut ShowContext<'_>) {
         Urgency::OtherPane
     };
     let reflow = doc.is_reflowable();
+    let cache = &mut view.ink_cache;
     let (t, picture_tone, emoji_tone, fixed_tone) =
-        resolve_tones(view_cx.tokens, view_cx.paper, &view_cx.page, reflow);
+        resolve_tones(view_cx.tokens, view_cx.paper, &view_cx.page, reflow, cache);
     let fade = view_cx.fade.map(|f| {
         let (t, picture_tone, emoji_tone, fixed_tone) =
-            resolve_tones(f.tokens, f.paper, &view_cx.page, reflow);
+            resolve_tones(f.tokens, f.paper, &view_cx.page, reflow, cache);
         FadeTones {
             t,
             fixed_tone,
@@ -279,6 +312,7 @@ fn resolve_tones(
     paper: Option<Rgb>,
     page: &PageLook,
     reflow: bool,
+    cache: &mut AdaptiveInkCache,
 ) -> (Tokens, PageTone, PageTone, PageTone) {
     // Pictures, emoji and fixed artwork keep their colours unless themed.
     if !reflow {
@@ -289,9 +323,109 @@ fn resolve_tones(
     if let Some(raw) = paper {
         text.paper = t.page.apply(raw.to_unit());
     }
+    // `paper` is the focused PDF's detected, themed colour in shared mode.
+    if let Some(ink) = text
+        .ink
+        .filter(|_| paper.is_some() || page.adaptive_ink_standalone)
+    {
+        let ink = Rgb::from_unit(ink);
+        let ground = Rgb::from_unit(text.paper);
+        text.ink = Some(cache.corrected(ink, ground).to_unit());
+    }
     let themed = t.page.for_pictures(&text);
     let pick = |on: bool| if on { themed } else { PageTone::NONE };
     let (picture, emoji) = (pick(page.theme_pictures), pick(page.theme_emojis));
     t.page = text;
     (t, picture, emoji, picture)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_epub_ink_adapts_only_below_contrast_threshold_and_resets() {
+        let look = mareader_appearance::Appearance {
+            base: mareader_appearance::BaseMode::Dim,
+            ..Default::default()
+        };
+        let tokens = Tokens::new(&look);
+        let page = PageLook::default();
+        let baseline = tokens.book.ink;
+        let mut cache = AdaptiveInkCache::default();
+        let (normal, _, _, _) = resolve_tones(tokens, None, &page, true, &mut cache);
+        assert_eq!(normal.page.ink, baseline, "no shared PDF keeps theme ink");
+
+        let (shared, _, _, _) =
+            resolve_tones(tokens, Some(Rgb(255, 255, 255)), &page, true, &mut cache);
+        let ink = shared.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
+        let paper = Rgb::from_unit(shared.page.paper);
+        assert!(ink.contrast(paper) >= 4.5);
+        if let Some(ink) = baseline.filter(|ink| Rgb::from_unit(*ink).contrast(paper) >= 4.5) {
+            assert_eq!(
+                shared.page.ink,
+                Some(ink),
+                "readable Dim ink stays unchanged"
+            );
+        }
+
+        let (adapted, _, _, _) = resolve_tones(tokens, Some(Rgb(0, 0, 0)), &page, true, &mut cache);
+        let adapted_ink = adapted.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
+        let adapted_paper = Rgb::from_unit(adapted.page.paper);
+        assert!(adapted_ink.contrast(adapted_paper) >= 4.5);
+
+        let (restored, _, _, _) = resolve_tones(tokens, None, &page, true, &mut cache);
+        assert_eq!(
+            restored.page.ink, baseline,
+            "theme ink returns when PDF paper ends"
+        );
+    }
+
+    #[test]
+    fn adaptive_ink_cache_reuses_both_current_and_fade_pairs() {
+        let ink = Rgb(18, 18, 18);
+        let first_paper = Rgb(40, 40, 40);
+        let second_paper = Rgb(220, 220, 220);
+        let mut cache = AdaptiveInkCache::default();
+        let first = cache.corrected(ink, first_paper);
+        assert_eq!(cache.computations, 1);
+        let second = cache.corrected(ink, second_paper);
+        assert_eq!(cache.computations, 2);
+        assert_eq!(cache.corrected(ink, first_paper), first);
+        assert_eq!(cache.corrected(ink, second_paper), second);
+        assert_eq!(cache.computations, 2);
+    }
+
+    #[test]
+    fn readable_theme_ink_is_unchanged_on_shared_light_paper() {
+        let tokens = Tokens::new(&mareader_appearance::Appearance::default());
+        let page = PageLook::default();
+        let mut cache = AdaptiveInkCache::default();
+        let baseline = tokens.book.ink;
+        let (shared, _, _, _) =
+            resolve_tones(tokens, Some(Rgb(255, 255, 255)), &page, true, &mut cache);
+        let ground = Rgb::from_unit(shared.page.paper);
+        let baseline = baseline.map(Rgb::from_unit);
+        assert!(baseline.is_some_and(|ink| ink.contrast(ground) >= 4.5));
+        assert_eq!(shared.page.ink.map(Rgb::from_unit), baseline);
+    }
+
+    #[test]
+    fn standalone_adaptation_is_opt_in() {
+        let look = mareader_appearance::Appearance {
+            base: mareader_appearance::BaseMode::Dim,
+            ..Default::default()
+        };
+        let tokens = Tokens::new(&look);
+        let mut page = PageLook::default();
+        let baseline = tokens.book.ink;
+        let mut cache = AdaptiveInkCache::default();
+        let (off, _, _, _) = resolve_tones(tokens, None, &page, true, &mut cache);
+        assert_eq!(off.page.ink, baseline);
+        page.adaptive_ink_standalone = true;
+        let (on, _, _, _) = resolve_tones(tokens, None, &page, true, &mut cache);
+        let ink = on.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
+        let paper = Rgb::from_unit(on.page.paper);
+        assert!(ink.contrast(paper) >= 4.5);
+    }
 }

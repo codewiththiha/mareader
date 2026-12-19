@@ -135,6 +135,8 @@ pub struct PdfView {
     reveal: Option<usize>,
     /// An offset to reach, and the frames left to reach it.
     scroll_to: Option<(Vec2, u8)>,
+    /// Cached contrast corrections for this pane's current and faded tones.
+    ink_cache: input::AdaptiveInkCache,
     /// The page that offset was asked for, and the pages' length it was
     /// measured on: a book set again moves them, so the aim is measured anew.
     aimed: Option<(usize, Vec2)>,
@@ -206,6 +208,7 @@ impl PdfView {
             zoom: PaneZoom::default(),
             focus: 0,
             layout: None,
+            ink_cache: input::AdaptiveInkCache::default(),
             reveal: None,
             scroll_to: None,
             aimed: None,
@@ -309,6 +312,8 @@ pub struct PageLook {
     pub column: egui::Align,
     /// How much of a book's ink stays, 0 to 1: the ink dial.
     pub ink: f32,
+    /// Standalone opt-in; shared PDF paper enables ink correction by default.
+    pub adaptive_ink_standalone: bool,
     /// A book's pictures take the page's theme, not their own colours.
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
@@ -332,6 +337,7 @@ impl PageLook {
                 ColumnAlign::Right => egui::Align::Max,
             },
             ink: (text.ink_contrast / 100.0).clamp(0.0, 1.0),
+            adaptive_ink_standalone: text.adaptive_ink_standalone,
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
         }

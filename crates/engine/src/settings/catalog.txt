@@ -26,6 +26,7 @@ Appearance|Page|Top and bottom margins|page margin vertical|conditional
 Appearance|Page|Side margins|page margin horizontal|conditional
 Appearance|Page|Longest line|text width|conditional
 Appearance|Colour|Text ink|text contrast color|conditional
+Appearance|Colour|Adaptive ink on standalone EPUB|ink contrast readability|conditional
 Appearance|Colour|Theme pictures|images tint|conditional
 Appearance|Colour|Theme emoji|emojis tint|conditional
 Appearance|Paper|Blend mode|pdf paper color|conditional
