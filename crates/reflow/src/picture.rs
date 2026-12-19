@@ -172,8 +172,14 @@ impl Picture {
         limits.max_alloc = Some(DECODE_BYTES);
         reader.limits(limits);
         let mut img = reader.decode().ok()?;
-        if img.width().max(img.height()) > side {
-            img = img.resize(side, side, image::imageops::FilterType::Triangle);
+        let long = img.width().max(img.height());
+        if long > side {
+            img = if u64::from(long) * 2 >= u64::from(side) * 3 {
+                // Large reductions skip the float resample buffer.
+                img.thumbnail(side, side)
+            } else {
+                img.resize(side, side, image::imageops::FilterType::Triangle)
+            };
         }
         Some(DynamicImage::into_rgba8(img))
     }
@@ -332,6 +338,15 @@ pub(crate) mod tests {
     fn zero_sized_thumbnail_is_rejected() {
         let p = Picture::probe(png(30, 20)).expect("valid PNG");
         assert!(p.thumbnail(0).is_none());
+    }
+
+    #[test]
+    fn large_picture_thumbnails_keep_aspect_and_limit_the_long_edge() {
+        let picture = Picture::probe(png(200, 100)).ok();
+        assert_eq!(
+            picture.and_then(|p| p.thumbnail(64).map(|(w, h, _)| (w, h))),
+            Some((64, 32))
+        );
     }
 
     #[test]

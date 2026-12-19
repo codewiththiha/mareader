@@ -12,6 +12,7 @@ mod layout_memory;
 mod math;
 mod media;
 mod narration;
+mod performance;
 mod scripts;
 mod subtitles;
 mod triggers;
