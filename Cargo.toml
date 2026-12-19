@@ -66,10 +66,10 @@ parquet = { version = "59", default-features = false, features = ["snap", "zstd"
 cefr = { git = "https://github.com/codewiththiha/cefr-rs.git", rev = "bb2dd66c2354944f3352154d3d2b15352df0e1af", default-features = false }
 
 # complex-scripts: dictionaries that break Thai, Lao, Khmer and Burmese lines.
-parley = { version = "0.12", default-features = false, features = ["std", "system", "complex-scripts"] }
+parley = { version = "0.13", default-features = false, features = ["std", "system", "complex-scripts"] }
 # Fontconfig loads at run time, so Linux builds need no headers.
-fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
+fontique = { version = "0.13", default-features = false, features = ["fontconfig-dlopen"] }
+skrifa = { version = "0.49", default-features = false, features = ["std"] }
 # MathML: the math font's MATH table, glyph outlines and metrics.
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 hypher = "0.1.8"
@@ -78,7 +78,7 @@ resvg = { version = "0.45", default-features = false, features = ["text", "raste
 tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
 roxmltree = "0.20"
 vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "u8_pipeline"] }
-rbook = { version = "0.7.12", default-features = false, features = ["threadsafe", "write"] }
+rbook = { version = "0.7.13", default-features = false, features = ["threadsafe", "write"] }
 html5ever = "0.40"
 # Book scripts: a pure-Rust engine, sandboxed, without Intl data.
 boa_engine = { version = "0.22", default-features = false }

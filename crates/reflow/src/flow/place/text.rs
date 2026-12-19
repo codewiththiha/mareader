@@ -193,10 +193,6 @@ pub(super) fn finish(
     if style.indent > 0.0 {
         layout.set_text_indent(style.indent, IndentOptions::default());
     }
-    match (width, beside) {
-        (Some(width), Some(beside)) => break_beside(&mut layout, width, beside),
-        _ => layout.break_all_lines(width),
-    }
     let last = style.last.map(|last| match last {
         LastLine::Start => Alignment::Start,
         LastLine::Center => Alignment::Center,
@@ -207,7 +203,11 @@ pub(super) fn finish(
         last_line_alignment: last,
         ..AlignmentOptions::default()
     };
-    layout.align(alignment(&style), options);
+    layout.set_alignment(alignment(&style), options);
+    match (width, beside) {
+        (Some(width), Some(beside)) => break_beside(&mut layout, width, beside),
+        _ => layout.break_all_lines(width),
+    }
     let ends_soft = |end: usize| text.text.get(..end).is_some_and(|s| s.ends_with(SHY));
     let hyphens = layout
         .lines()

@@ -186,8 +186,8 @@ fn lay_out(fonts: &mut Fonts, text: &str, size: f32, width: Option<f32>) -> Layo
     b.push_default(StyleProperty::FontSize(size));
     b.push_default(StyleProperty::Brush(Ink::default()));
     let mut laid = b.build(text);
+    laid.set_alignment(Alignment::Start, AlignmentOptions::default());
     laid.break_all_lines(width);
-    laid.align(Alignment::Start, AlignmentOptions::default());
     laid
 }
 

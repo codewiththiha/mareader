@@ -3,6 +3,67 @@ use super::*;
 mod row;
 mod text;
 
+/// Clone text for Parley, inserting replacement characters at every in-flow
+/// inline box and moving all byte-based metadata to match the resulting string.
+fn with_inline_placeholders(text: &Text) -> Text {
+    let mut out = text.clone();
+    let mut positions: Vec<usize> = text
+        .inlines
+        .iter()
+        .map(|inline| inline.at)
+        .chain(
+            text.spacers
+                .iter()
+                .filter(|space| space.width > 0.01)
+                .map(|space| space.at),
+        )
+        .collect();
+    positions.sort_unstable();
+    positions.dedup();
+
+    // One marker serves boxes at the same source position.
+    let shifted = |offset: usize, inclusive: bool| {
+        offset
+            + 3 * positions
+                .iter()
+                .take_while(|&&at| at < offset || (inclusive && at == offset))
+                .count()
+    };
+    let mut shown = String::with_capacity(text.text.len() + positions.len() * 3);
+    let mut previous = 0;
+    for &at in &positions {
+        let at = at.min(text.text.len());
+        if !text.text.is_char_boundary(at) || at < previous {
+            continue;
+        }
+        shown.push_str(&text.text[previous..at]);
+        shown.push('\u{fffc}');
+        previous = at;
+    }
+    shown.push_str(&text.text[previous..]);
+    out.text = shown;
+    for span in &mut out.spans {
+        span.range = shifted(span.range.start, true)..shifted(span.range.end, false);
+    }
+    for link in &mut out.links {
+        link.range = shifted(link.range.start, true)..shifted(link.range.end, false);
+    }
+    for note in &mut out.ruby {
+        note.range = shifted(note.range.start, true)..shifted(note.range.end, false);
+    }
+    for range in &mut out.combine {
+        *range = shifted(range.start, true)..shifted(range.end, false);
+    }
+    for inline in &mut out.inlines {
+        inline.at = shifted(inline.at, false);
+    }
+    for space in &mut out.spacers {
+        space.at = shifted(space.at, false);
+    }
+    out.initial = shifted(out.initial, false);
+    out
+}
+
 pub(super) fn layout_text(
     fonts: &mut Fonts,
     text: &Text,
@@ -11,6 +72,9 @@ pub(super) fn layout_text(
 ) -> Para {
     let hyphenated = style.hyphens.map(|lang| hyphen::hyphenate(text, lang));
     let text = hyphenated.as_ref().map_or(text, |h| &h.text);
+    // Parley 0.13 uses U+FFFC; remap byte offsets without mutating source.
+    let text = with_inline_placeholders(text);
+    let text = &text;
     let Fonts { fonts, layout } = fonts;
     let ink = Ink {
         tone: style.tone,
