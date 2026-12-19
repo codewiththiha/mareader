@@ -320,8 +320,9 @@ Post-implementation refinements to EPUB layout, pictures and per-pane typography
   filtered like a PDF: its page is drawn clear and the page pass paints the
   theme's text palette under it and recolours the black text to its ink
   (light .98/.15, dark .24/.92, dim .22/.12 OKLCH lightness, chroma growing
-  with the tint). The pane around it takes the same paper. With a blend
-  colour or bands on, the paper is the PDF's dominant colour as before.
+  with the tint). The whole sheet, including gaps around paged spreads, carries
+  the same paper and texture as the page. With a blend colour, a PDF's dominant
+  paper is shared across panes as before.
   Colour emoji (COLR, CBDT, sbix or SVG glyphs) are drawn again untoned like
   pictures; Settings › Fonts › Theme emoji tints them instead (off by
   default).
