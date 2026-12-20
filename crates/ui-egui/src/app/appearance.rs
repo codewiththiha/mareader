@@ -252,8 +252,8 @@ impl MareaderApp {
         let routing = self.routing();
         let docs = self.documents();
         ReaderBar {
-            sidebar_toggle: !self.ui.sidebar.is_open(),
-            rail_docked: !overlay && self.ui.sidebar.is_open(),
+            sidebar_toggle: !self.ui.sidebar.is_open() && !self.ui.sidebar.is_docked(),
+            rail_docked: !overlay && self.ui.sidebar.is_docked(),
             independence: routing.split.then_some(Independence {
                 themes: routing.themes,
                 textures: routing.textures,

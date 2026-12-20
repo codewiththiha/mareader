@@ -7,6 +7,7 @@ mod hover;
 use egui::{
     Align, Context, CornerRadius, Id, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
+use mareader_engine::command::Command;
 use serde::{Deserialize, Serialize};
 
 use crate::icons::Icon;
@@ -100,6 +101,8 @@ pub struct RailContext {
     /// Settings → Animations → Sidebar slide; off shows end frames only.
     pub slide: bool,
     pub platform: Platform,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
     /// The title bar's hover band ends here; the edge waits above it.
     pub bar_bottom: f32,
 }
@@ -323,33 +326,54 @@ impl Sidebar {
             // The docked rail belongs to title-bar hover motion.
             let _act = anim::announce(ui, Act::Hover);
             ui.spacing_mut().item_spacing.x = 4.0;
-            let sidebar_button = if self.docked {
-                (
-                    Icon::SidebarClose,
-                    "Close sidebar",
-                    Sent::Ui(UiCommand::CloseSidebar),
-                )
+            let docked = self.is_docked();
+            if docked {
+                for (icon, label, enabled, command) in [
+                    (
+                        Icon::ChevronLeft,
+                        "Back",
+                        cx.can_go_back,
+                        Sent::Engine(Command::NavigateBack),
+                    ),
+                    (
+                        Icon::ChevronRight,
+                        "Forward",
+                        cx.can_go_forward,
+                        Sent::Engine(Command::NavigateForward),
+                    ),
+                    (
+                        Icon::SidebarClose,
+                        "Collapse sidebar",
+                        true,
+                        Sent::Ui(UiCommand::CloseSidebar),
+                    ),
+                ] {
+                    let keys = crate::keymap::hint(cx.platform, &command);
+                    let r = shared::icon_button_on_press(ui, icon, label, enabled, keys.as_deref());
+                    if r.clicked() {
+                        out.push(command);
+                    }
+                }
             } else {
-                (
+                let sidebar_button = (
                     Icon::Sidebar,
                     "Keep sidebar open",
                     Sent::Ui(UiCommand::ToggleSidebar),
-                )
-            };
-            let buttons = [
-                sidebar_button,
-                (Icon::Search, "Search", Sent::Ui(UiCommand::ShowSearch)),
-                (
-                    Icon::Settings,
-                    "Settings",
-                    Sent::Ui(UiCommand::ShowSettings),
-                ),
-            ];
-            for (icon, label, command) in buttons {
-                let keys = crate::keymap::hint(cx.platform, &command);
-                let r = shared::icon_button_keyed(ui, icon, label, false, keys.as_deref());
-                if r.clicked() {
-                    out.push(command);
+                );
+                for (icon, label, command) in [
+                    sidebar_button,
+                    (Icon::Search, "Search", Sent::Ui(UiCommand::ShowSearch)),
+                    (
+                        Icon::Settings,
+                        "Settings",
+                        Sent::Ui(UiCommand::ShowSettings),
+                    ),
+                ] {
+                    let keys = crate::keymap::hint(cx.platform, &command);
+                    let r = shared::icon_button_keyed(ui, icon, label, false, keys.as_deref());
+                    if r.clicked() {
+                        out.push(command);
+                    }
                 }
             }
         });

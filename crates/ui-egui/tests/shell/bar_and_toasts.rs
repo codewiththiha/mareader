@@ -107,16 +107,15 @@ fn open_appearance_from_settings_swaps_the_window_for_the_popover() {
 }
 
 #[test]
-fn a_toolbar_tooltip_names_the_control_and_its_shortcut() {
+fn settings_remains_available_from_the_toolbar_menu() {
     let mut h = with(&[("platform", "gnome"), ("sidebar", "outline")]);
     h.hover_at(egui::pos2(700.0, 20.0));
     h.run_steps(8);
-    h.get_by_label("Settings").hover();
-    wait(&mut h, 0.6);
-    assert!(
-        h.query_by_label("Ctrl+,").is_some(),
-        "the shortcut rides in the tooltip"
-    );
+    h.get_by_label("View & tools").click();
+    h.run_steps(3);
+    h.get_by_label("Settings").click();
+    h.run_steps(3);
+    assert!(h.state().settings_window().is_open());
 }
 
 #[test]

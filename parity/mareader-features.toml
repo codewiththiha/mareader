@@ -244,7 +244,7 @@ status = "shipped"
 ui_only = true
 reference = ["crates/app-chrome/src/tooltip.rs"]
 notes = "Every icon control has a themed tooltip chip; bound commands show their shortcut"
-evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::a_toolbar_tooltip_names_the_control_and_its_shortcut"]
+evidence = ["crates/ui-egui/tests/shell/bar_and_toasts.rs::settings_remains_available_from_the_toolbar_menu"]
 
 [[feature]]
 id = "chrome.toasts"

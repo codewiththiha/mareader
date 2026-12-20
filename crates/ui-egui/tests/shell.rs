@@ -66,7 +66,7 @@ fn with_tall(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
 fn open_settings(h: &mut Harness<'static, MareaderApp>) {
     h.hover_at(egui::pos2(700.0, 20.0));
     h.run_steps(8);
-    // A docked sidebar's header has a gear; else it's in the menu.
+    // Settings stays in the reader menu, not the docked rail header.
     if h.query_by_label("Settings").is_none() {
         h.get_by_label("View & tools").click();
         h.run_steps(3);
@@ -394,7 +394,7 @@ fn the_bar_toggle_docks_the_sidebar_and_hands_closing_to_it() {
     h.run_steps(30);
     assert!(h.state().sidebar().is_open());
     assert!(h.query_by_label("Toggle sidebar").is_none());
-    h.get_by_label("Close sidebar").click();
+    h.get_by_label("Collapse sidebar").click();
     h.run_steps(30);
     assert!(!h.state().sidebar().is_open());
 }
@@ -480,7 +480,7 @@ fn a_command_schedules_the_frame_that_shows_it() {
     ));
     // `run` steps only while the app asks for frames, like a real window.
     h.run();
-    assert!(h.query_by_label("Close sidebar").is_none(), "faded out");
+    assert!(h.query_by_label("Collapse sidebar").is_none(), "faded out");
 }
 
 #[test]

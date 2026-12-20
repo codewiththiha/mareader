@@ -87,7 +87,7 @@ pub enum BarPage<'a> {
 pub struct ReaderBar {
     /// The bar's sidebar toggle; the rail's own header closes it.
     pub sidebar_toggle: bool,
-    /// A docked, open sidebar, whose header has Search and Settings.
+    /// A docked, open sidebar, whose header owns Back, Forward and Collapse.
     pub rail_docked: bool,
     /// The per-pane modes; offered only while the workspace is split.
     pub independence: Option<Independence>,
@@ -137,7 +137,13 @@ fn tools() -> [Tool; 1] {
 
 /// Whether Dictionary keeps its button, then how many tools fit.
 fn fitting(bar: &BarContext<'_>, reader: &ReaderBar, row_width: f32) -> (bool, usize) {
-    let lead = if reader.sidebar_toggle { 4.0 } else { 3.0 } * TOOL_W;
+    let lead = if reader.rail_docked {
+        TOOL_W
+    } else if reader.sidebar_toggle {
+        4.0 * TOOL_W
+    } else {
+        3.0 * TOOL_W
+    };
     let captions = match captions(bar) {
         Some(CaptionStyle::Windows) => 3.0 * 46.0 + 4.0,
         Some(CaptionStyle::Gnome) => 3.0 * 24.0 + 2.0 * 8.0 + 4.0,
@@ -355,25 +361,27 @@ fn leading(
 ) -> (f32, Commands) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut out = Commands::new();
-    // A step is pressed, not passed over: these chevrons wait for the click.
-    let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
-    let r = shared::icon_button_on_press(
-        ui,
-        Icon::ChevronLeft,
-        "Back",
-        bar.can_go_back,
-        back_keys.as_deref(),
-    );
-    out.extend(clicked(r, Sent::Engine(Command::NavigateBack)));
-    let fwd_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateForward));
-    let r = shared::icon_button_on_press(
-        ui,
-        Icon::ChevronRight,
-        "Forward",
-        bar.can_go_forward,
-        fwd_keys.as_deref(),
-    );
-    out.extend(clicked(r, Sent::Engine(Command::NavigateForward)));
+    if !matches!(&bar.page, BarPage::Reader(reader) if reader.rail_docked) {
+        // Chevrons act on press, not hover.
+        let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
+        let r = shared::icon_button_on_press(
+            ui,
+            Icon::ChevronLeft,
+            "Back",
+            bar.can_go_back,
+            back_keys.as_deref(),
+        );
+        out.extend(clicked(r, Sent::Engine(Command::NavigateBack)));
+        let fwd_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateForward));
+        let r = shared::icon_button_on_press(
+            ui,
+            Icon::ChevronRight,
+            "Forward",
+            bar.can_go_forward,
+            fwd_keys.as_deref(),
+        );
+        out.extend(clicked(r, Sent::Engine(Command::NavigateForward)));
+    }
     let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowDictionary));
     let dictionary = |ui: &mut egui::Ui, label: &str, on: bool| {
         let r = shared::icon_button_keyed(ui, Icon::Dictionary, label, on, keys.as_deref());
@@ -436,9 +444,9 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
         ui.add_space(4.0);
     }
     let tools = tools();
-    // A docked sidebar's header already holds the tools.
+    // Search stays in the title bar with a docked rail.
     let tools: &[Tool] = match &bar.page {
-        BarPage::Reader(reader) if !reader.rail_docked => &tools,
+        BarPage::Reader(_) => &tools,
         _ => &[],
     };
     let (dictionary, fit) = match &bar.page {

@@ -47,10 +47,15 @@ fn the_library_keeps_its_own_title_bar_pin() {
 #[test]
 fn the_library_shows_no_rail_and_only_its_own_bar_tools() {
     let mut h = reader(&[("pdf", "sample:5"), ("sidebar", "outline")]);
-    assert!(h.query_by_label("Close sidebar").is_some());
+    assert!(h.query_by_label("Collapse sidebar").is_some());
     h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
     h.run();
-    let reader_only = ["Close sidebar", "Toggle sidebar", "Search", "View & tools"];
+    let reader_only = [
+        "Collapse sidebar",
+        "Toggle sidebar",
+        "Search",
+        "View & tools",
+    ];
     for gone in reader_only {
         assert!(h.query_by_label(gone).is_none(), "{gone} in the library");
     }
@@ -63,7 +68,7 @@ fn the_library_shows_no_rail_and_only_its_own_bar_tools() {
     h.get_by_label("Back").click();
     h.run();
     assert!(!h.state().library_showing());
-    assert!(h.query_by_label("Close sidebar").is_some());
+    assert!(h.query_by_label("Collapse sidebar").is_some());
 }
 
 #[test]

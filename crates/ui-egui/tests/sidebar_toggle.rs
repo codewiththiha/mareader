@@ -2,7 +2,7 @@
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable as _;
-use mareader_ui_egui::ui_command::UiCommand;
+use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
 use super::shell::with;
 
@@ -30,7 +30,7 @@ fn toggling_a_hovered_sidebar_docks_it_and_keeps_it_open() {
         h.state().sidebar().is_open(),
         "toggle stays open after leaving"
     );
-    h.get_by_label("Close sidebar").click();
+    h.get_by_label("Collapse sidebar").click();
     h.run_steps(45);
     assert!(!h.state().sidebar().is_open());
     assert!(!h.state().sidebar().is_docked());
@@ -41,6 +41,38 @@ fn toggling_a_hovered_sidebar_docks_it_and_keeps_it_open() {
         "hover still works after close"
     );
     assert!(!h.state().sidebar().is_docked());
+}
+
+#[test]
+fn docked_sidebar_hosts_history_controls_and_collapses_from_its_header() {
+    use mareader_ui_egui::sidebar::Panel;
+
+    let mut h = with(&[]);
+    h.state_mut()
+        .queue(Sent::Ui(UiCommand::OpenSidebar(Some(Panel::Outline))));
+    h.run_steps(30);
+    assert!(h.state().sidebar().is_docked());
+    h.hover_at(egui::pos2(600.0, 20.0));
+    h.run_steps(5);
+
+    assert_eq!(h.query_all_by_label("Back").count(), 1);
+    assert_eq!(h.query_all_by_label("Forward").count(), 1);
+    assert!(h.query_by_label("Collapse sidebar").is_some());
+    assert!(h.query_by_label("Toggle sidebar").is_none());
+    assert!(h.query_by_label("Search").is_some());
+    assert!(h.query_by_label("Settings").is_none());
+    assert!(h.query_all_by_label("Library").count() >= 2);
+    assert!(h.query_by_label("Dictionary").is_some());
+
+    h.get_by_label("Collapse sidebar").click();
+    h.run_steps(40);
+    assert!(!h.state().sidebar().is_open());
+    assert!(!h.state().sidebar().is_docked());
+    h.hover_at(egui::pos2(600.0, 20.0));
+    h.run_steps(5);
+    assert_eq!(h.query_all_by_label("Back").count(), 1);
+    assert_eq!(h.query_all_by_label("Forward").count(), 1);
+    assert!(h.query_by_label("Toggle sidebar").is_some());
 }
 
 #[test]
@@ -95,7 +127,7 @@ fn legacy_overlay_setting_no_longer_changes_the_behavior() {
         h.run_steps(30);
         assert!(h.state().sidebar().is_docked());
         assert!(h.state().pane_rects()[0].1.left() > before.left());
-        h.get_by_label("Close sidebar").click();
+        h.get_by_label("Collapse sidebar").click();
         h.run_steps(30);
         h.hover_at(egui::pos2(2.0, 400.0));
         h.run_steps(30);

@@ -31,6 +31,19 @@ fn search_jumps_to_a_setting_and_can_edit_it() {
 }
 
 #[test]
+fn modal_blur_setting_is_exposed_under_reader_chrome() {
+    let mut h = reader(&[("pdf", "sample:5"), ("animations", "false")]);
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Layout)));
+    h.run_steps(4);
+    assert!(!h.state().settings().chrome.modal_blur);
+    let toggle = h.get_by_role_and_label(Role::CheckBox, "Blur modal background");
+    toggle.click();
+    h.run_steps(4);
+    assert!(h.state().settings().chrome.modal_blur);
+}
+
+#[test]
 fn no_results_can_be_cleared_with_escape() {
     let mut h = reader(&[("pdf", "sample:5"), ("animations", "false")]);
     h.state_mut()
