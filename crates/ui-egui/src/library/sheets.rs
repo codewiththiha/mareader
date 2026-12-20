@@ -13,7 +13,9 @@ use mareader_engine::library::Question;
 use mareader_engine::library::{Action, Finding, Named, Sheet, State as LibraryState, Step};
 use mareader_library::picks::Pick;
 
-const WIDTH: f32 = 420.0;
+const WIDTH: f32 = 580.0;
+const MARGIN: i8 = 20;
+const INNER_WIDTH: f32 = 540.0;
 
 /// The open sheet, else the next question, drawn over everything.
 pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mut Commands) {
@@ -45,64 +47,70 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
     }
     let mut act: Option<Sent> = None;
     let lib = |a: Action| Sent::Engine(Command::Library(a));
-    let modal = Dialog::new("library-sheet").show(ctx, |ui| {
-        ui.set_width(WIDTH);
-        ui.spacing_mut().item_spacing.y = 8.0;
-        let Some(sheet) = sheet else {
-            act = match review {
-                Some(plan) => super::review::show(ui, model, plan, &t),
-                None => asks::show(ui, model, &asks, &t),
-            }
-            .map(lib);
-            return;
-        };
-        act = match sheet {
-            Sheet::Find(finding) => match model.book(finding.book) {
-                Some(book) => find(ui, library, book, finding, &t),
-                None => Some(lib(Action::CloseSheet)),
-            },
-            // Drawn by its own alert, above.
-            Sheet::Removal { .. } | Sheet::MissingRemoval { .. } => None,
-            Sheet::Rename(named) => rename(ui, library, *named, &t).map(lib),
-            Sheet::Copy(work) => super::copying::show(ui, model, work, &t).map(lib),
-            Sheet::Import(root) => super::import_sheet::show(ui, library, root, &t),
-            Sheet::BookDetails { book } => {
-                super::details_sheet::show(ui, library, covers, *book, &t, out)
-            }
-            Sheet::MetaEdit {
-                book,
-                title,
-                author,
-                fields,
-                metadata,
-                lookup,
-            } => super::meta_edit_sheet::show(
-                ui,
-                library,
-                covers,
-                *book,
-                title,
-                author.as_deref(),
-                fields,
-                metadata,
-                lookup,
-                &t,
-                out,
-            ),
-            Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
-            Sheet::Moved { folder, book } => match model.book(*book) {
-                Some(book) => moved(ui, model, *folder, book, &t).map(lib),
-                None => Some(lib(Action::CloseSheet)),
-            },
-            Sheet::Note { shelf, returned } => {
-                import_note(ui, model, *shelf, *returned, &t).map(lib)
-            }
-            Sheet::Replace(picked) => match library.organizer().paused() {
-                Some(paused) => replace(ui, paused, picked, &t).map(lib),
-                None => Some(lib(Action::OrganizeAnew(picked.clone()))),
-            },
-        };
-    });
+    let modal = Dialog::new("library-sheet")
+        .width(WIDTH)
+        .margin(MARGIN)
+        .show(ctx, |ui| {
+            ui.set_width(INNER_WIDTH);
+            ui.set_max_width(INNER_WIDTH);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            let Some(sheet) = sheet else {
+                act = match review {
+                    Some(plan) => super::review::show(ui, model, plan, &t),
+                    None => asks::show(ui, model, &asks, &t),
+                }
+                .map(lib);
+                return;
+            };
+            act = match sheet {
+                Sheet::Find(finding) => match model.book(finding.book) {
+                    Some(book) => find(ui, library, book, finding, &t),
+                    None => Some(lib(Action::CloseSheet)),
+                },
+                // Drawn by its own alert, above.
+                Sheet::Removal { .. } | Sheet::MissingRemoval { .. } => None,
+                Sheet::Rename(named) => rename(ui, library, *named, &t).map(lib),
+                Sheet::Copy(work) => super::copying::show(ui, model, work, &t).map(lib),
+                Sheet::Import(root) => super::import_sheet::show(ui, library, root, &t),
+                Sheet::BookDetails { book } => {
+                    super::details_sheet::show(ui, library, covers, *book, &t, out)
+                }
+                Sheet::MetaEdit {
+                    book,
+                    title,
+                    author,
+                    fields,
+                    metadata,
+                    lookup,
+                } => super::meta_edit_sheet::show(
+                    ui,
+                    library,
+                    covers,
+                    *book,
+                    title,
+                    author.as_deref(),
+                    fields,
+                    metadata,
+                    lookup,
+                    &t,
+                    out,
+                ),
+                Sheet::Backup { books, to } => {
+                    super::backup_sheet::show(ui, library, books, to, &t)
+                }
+                Sheet::Moved { folder, book } => match model.book(*book) {
+                    Some(book) => moved(ui, model, *folder, book, &t).map(lib),
+                    None => Some(lib(Action::CloseSheet)),
+                },
+                Sheet::Note { shelf, returned } => {
+                    import_note(ui, model, *shelf, *returned, &t).map(lib)
+                }
+                Sheet::Replace(picked) => match library.organizer().paused() {
+                    Some(paused) => replace(ui, paused, picked, &t).map(lib),
+                    None => Some(lib(Action::OrganizeAnew(picked.clone()))),
+                },
+            };
+        });
     let working = matches!(sheet, Some(Sheet::Find(f)) if matches!(f.step, Step::Working(_)));
     // The plan is only let go by its button, never a stray click.
     if modal.should_close() && !working && review.is_none() {

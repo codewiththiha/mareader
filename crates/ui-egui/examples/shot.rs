@@ -5,8 +5,10 @@ use std::time::{Duration, Instant};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use mareader_cefr::{Part, State};
+use mareader_engine::backup::Fields;
 use mareader_engine::command::Command;
 use mareader_engine::dict::Download;
+use mareader_engine::library::BookAction;
 use mareader_engine::pane::{Arrow, ViewMode};
 use mareader_engine::pane::{Fit, Step, ZoomCommand};
 use mareader_engine::settings::Tab;
@@ -67,6 +69,7 @@ fn main() -> Result<(), String> {
     let mut book_details = false;
     let mut book_edit = false;
     let mut book_locks: Vec<String> = Vec::new();
+    let mut meta_edge = String::new();
     let mut presses: Vec<(bool, String)> = Vec::new();
     let mut word_clicks: Vec<(usize, String)> = Vec::new();
     let mut typed: Option<String> = None;
@@ -406,6 +409,8 @@ fn main() -> Result<(), String> {
             // The metadata sheets over the first seeded book.
             "book_details" => book_details = v == "true",
             "book_edit" => book_edit = v == "true",
+            // Edge metadata seeded first: `meta_edge=long` or `meta_edge=empty`.
+            "meta_edge" => meta_edge = v.to_string(),
             // Locks clicked before the shot: `book_locks=Title,ISBN`.
             "book_locks" => {
                 book_locks = v
@@ -523,6 +528,56 @@ fn main() -> Result<(), String> {
     if library_after_read_aloud && !library_shown {
         harness.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
         harness.run_steps(library_route_frames);
+    }
+    if !meta_edge.is_empty() {
+        harness.run_steps(4);
+        let book = harness
+            .state()
+            .library()
+            .books()
+            .next()
+            .map(|found| found.id)
+            .ok_or("meta_edge: seed books first (books=N)")?;
+        let (title, author, metadata) = match meta_edge.as_str() {
+            "long" => {
+                let long = "Extraordinary Curious Adventures".repeat(4);
+                let metadata = mareader_library::CatalogMetadata {
+                    subjects: (0..8)
+                        .map(|n| format!("Subject of considerable length number {n}"))
+                        .collect(),
+                    tags: (0..6)
+                        .map(|n| format!("a-very-long-tag-name-{n}"))
+                        .collect(),
+                    series: Some(long.clone()),
+                    series_index: Some("12".into()),
+                    description: Some(format!("{long} {long}")),
+                    publisher: Some("A Publishing House With an Exceedingly Long Name".into()),
+                    identifier: Some("code.google.com.epub-samples.really-long-identifier".into()),
+                    ..mareader_library::CatalogMetadata::default()
+                };
+                (
+                    long,
+                    Some("An Author With an Exceptionally Long Name for Truncation".into()),
+                    metadata,
+                )
+            }
+            _ => (
+                "Empty".into(),
+                None,
+                mareader_library::CatalogMetadata::default(),
+            ),
+        };
+        let action = mareader_engine::library::Action::Book(BookAction::SaveMetaEdit {
+            book,
+            title,
+            author,
+            fields: Fields::default(),
+            metadata: Box::new(metadata),
+        });
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Library(action)));
+        harness.run_steps(12);
     }
     if book_details || book_edit {
         harness.run_steps(4);

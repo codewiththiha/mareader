@@ -17,9 +17,6 @@ use crate::shared::{self, input, input_multiline};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, LibraryDialog, Sent, UiCommand};
 
-/// The sheet's width; every form and grid is laid out within it.
-const WIDTH: f32 = 620.0;
-
 /// The cover column's 2:3 slot.
 const COVER: egui::Vec2 = egui::vec2(156.0, 234.0);
 
@@ -90,8 +87,9 @@ pub(super) fn show(
     let Some(found) = model.book(book) else {
         return Some(Sent::Engine(Command::Library(Action::CloseSheet)));
     };
-    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0).max(320.0);
+    let width = ui.available_width();
     ui.set_width(width);
+    ui.set_max_width(width);
     let mut close_draft = false;
     let mut action = None;
     if modal::title_bar(ui, "Edit Metadata", t).clicked() {
@@ -104,13 +102,18 @@ pub(super) fn show(
             .clone()
     });
     let errors = validate(&draft);
-    let scroll = (ui.ctx().content_rect().height() - 260.0).max(240.0);
+    let scroll = (ui.ctx().content_rect().height() - 330.0).max(360.0);
     egui::ScrollArea::vertical()
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .max_height(scroll)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             // The cover column: picture, its tools, then the cover search.
+            let wide = ui.available_width();
+            let gap = 16.0;
+            let right_w = wide - COVER.x - gap;
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 let (col, _) =
                     ui.allocate_exact_size(egui::vec2(COVER.x, 350.0), egui::Sense::hover());
                 let mut left = ui.new_child(
@@ -119,80 +122,121 @@ pub(super) fn show(
                         .layout(Layout::top_down(Align::Min)),
                 );
                 left.spacing_mut().item_spacing.y = 8.0;
-                let (cover, _) = left.allocate_exact_size(COVER, egui::Sense::hover());
+                let (cover, cover_resp) =
+                    left.allocate_exact_size(COVER, egui::Sense::click());
                 super::view::thumb(&left, cover, found, covers, t);
-                egui::Frame::new()
-                    .stroke(egui::Stroke::new(1.0, t.line))
-                    .corner_radius(t.radius)
-                    .inner_margin(egui::Margin::same(3))
-                    .show(&mut left, |ui| {
-                        ui.set_width(COVER.x - 6.0);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            let replace =
-                                tool(ui, Icon::ChooseFile, "Replace", t).on_hover_text(
-                                    "Choose another picture from this machine",
-                                );
-                            if replace.clicked() {
-                                action = Some(Sent::Ui(UiCommand::LibraryDialog(
-                                    LibraryDialog::Cover(book),
-                                )));
-                            }
-                            let gone = shared::buttons::icon_tinted(
-                                ui,
-                                Icon::Remove,
-                                "Remove cover",
-                                t.danger,
-                                t,
-                            )
-                            .on_hover_text("Set this book back to no cover at all");
-                            if gone.clicked() {
-                                action = Some(Sent::Engine(Command::Library(Action::Book(
-                                    BookAction::RemoveCover { book },
-                                ))));
-                            }
-                            let cover_locked = draft.locked.contains("cover_image_url");
-                            let (glyph, tint) = match cover_locked {
-                                true => (Icon::Lock, t.ink),
-                                false => (Icon::LockOpen, t.muted),
-                            };
-                            let hold = shared::buttons::icon_tinted(
-                                ui,
-                                glyph,
-                                &format!("{} Cover", word(cover_locked)),
-                                tint,
-                                t,
-                            )
-                            .on_hover_text("Keep or open the cover slot");
-                            if hold.clicked() {
-                                toggler(&mut draft.locked, "cover_image_url");
-                            }
-                        });
-                    });
-                left.with_layout(Layout::top_down(Align::Center), |ui| {
-                    let search = tool(ui, Icon::Search, "Search", t)
-                        .on_hover_text("Look for a cover in the catalog");
-                    if search.clicked() {
-                        action = Some(Sent::Engine(Command::Library(Action::Book(
-                            BookAction::CoverSearch {
-                                book,
-                                query: Box::new(draft_query(&draft)),
-                            },
-                        ))));
-                    }
-                });
-                ui.add_space(16.0);
+                if cover_resp.hovered() {
+                    left.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    left.painter().rect_stroke(
+                        cover,
+                        t.radius_lg,
+                        egui::Stroke::new(2.0, t.accent),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                if cover_resp.clicked() {
+                    action = Some(Sent::Ui(UiCommand::LibraryDialog(
+                        LibraryDialog::Cover(book),
+                    )));
+                }
+                // Cover toolbar: exactly COVER.x (156.0 pt) wide.
+                let bar_h = 30.0;
+                let (bar_rect, _) =
+                    left.allocate_exact_size(egui::vec2(COVER.x, bar_h), egui::Sense::hover());
+                let mut bar = left.new_child(
+                    UiBuilder::new()
+                        .max_rect(bar_rect)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                bar.spacing_mut().item_spacing.x = 6.0;
+                let rep_w = COVER.x - 60.0 - 12.0;
+                let rep_btn = egui::Button::image_and_text(
+                    Icon::Swap.image(&bar, 14.0).tint(t.ink),
+                    RichText::new("Replace").size(t.text_small).color(t.ink),
+                )
+                .min_size(egui::vec2(rep_w, bar_h))
+                .corner_radius(t.radius);
+                let rep_resp = bar.add(rep_btn).on_hover_text("Choose another picture");
+                if rep_resp.hovered() {
+                    bar.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if rep_resp.clicked() {
+                    action = Some(Sent::Ui(UiCommand::LibraryDialog(
+                        LibraryDialog::Cover(book),
+                    )));
+                }
+                let del_btn = egui::Button::image(
+                    Icon::Remove.image(&bar, 14.0).tint(t.danger),
+                )
+                .min_size(egui::vec2(30.0, bar_h))
+                .corner_radius(t.radius);
+                let del_resp = bar.add(del_btn).on_hover_text("Remove this cover");
+                if del_resp.hovered() {
+                    bar.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if del_resp.clicked() {
+                    action = Some(Sent::Engine(Command::Library(Action::Book(
+                        BookAction::RemoveCover { book },
+                    ))));
+                }
+                let cover_locked = draft.locked.contains("cover_image_url");
+                let lock_icon = if cover_locked { Icon::Lock } else { Icon::LockOpen };
+                let lock_tint = if cover_locked { t.ink } else { t.muted };
+                let lock_btn = egui::Button::image(
+                    lock_icon.image(&bar, 14.0).tint(lock_tint),
+                )
+                .min_size(egui::vec2(30.0, bar_h))
+                .corner_radius(t.radius);
+                let lock_resp = bar.add(lock_btn).on_hover_text("Lock or unlock cover slot");
+                if lock_resp.hovered() {
+                    bar.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if lock_resp.clicked() {
+                    toggler(&mut draft.locked, "cover_image_url");
+                }
+                left.add_space(6.0);
+                // Center Search under the cover:
+                let (search_box, _) =
+                    left.allocate_exact_size(egui::vec2(COVER.x, 28.0), egui::Sense::hover());
+                let search_w = 96.0;
+                let search_slot = egui::Rect::from_center_size(
+                    search_box.center(),
+                    egui::vec2(search_w, 28.0),
+                );
+                let mut search_ui = left.new_child(
+                    UiBuilder::new()
+                        .max_rect(search_slot)
+                        .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+                );
+                let search_btn = egui::Button::image_and_text(
+                    Icon::Search.image(&search_ui, 14.0).tint(t.ink),
+                    RichText::new("Search").size(t.text_small).color(t.ink),
+                )
+                .min_size(egui::vec2(search_w, 28.0))
+                .corner_radius(t.radius);
+                let search_resp = search_ui.add(search_btn).on_hover_text("Search catalog for cover");
+                if search_resp.hovered() {
+                    search_ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if search_resp.clicked() {
+                    action = Some(Sent::Engine(Command::Library(Action::Book(
+                        BookAction::CoverSearch {
+                            book,
+                            query: Box::new(draft_query(&draft)),
+                        },
+                    ))));
+                }
+                ui.add_space(gap);
                 // The name stack: title, subtitle, author.
                 let mut right = ui.new_child(
                     UiBuilder::new()
                         .max_rect(egui::Rect::from_min_size(
-                            ui.cursor().min,
-                            egui::vec2(ui.available_width(), 350.0),
+                            egui::pos2(col.right() + gap, col.top()),
+                            egui::vec2(right_w, 350.0),
                         ))
                         .layout(Layout::top_down(Align::Min)),
                 );
                 right.spacing_mut().item_spacing.y = 10.0;
-                let wide = right.available_width();
                 entry(
                     &mut right,
                     "Title",
@@ -200,7 +244,7 @@ pub(super) fn show(
                     &mut draft.title,
                     "",
                     true,
-                    wide,
+                    right_w,
                     &mut draft.locked,
                     t,
                 );
@@ -212,7 +256,7 @@ pub(super) fn show(
                     &mut subtitle,
                     SUBTITLE,
                     false,
-                    wide,
+                    right_w,
                     &mut draft.locked,
                     t,
                 );
@@ -224,18 +268,18 @@ pub(super) fn show(
                     &mut draft.author,
                     "",
                     true,
-                    wide,
+                    right_w,
                     &mut draft.locked,
                     t,
                 );
             });
-            ui.add_space(4.0);
-            ui.separator();
-            ui.add_space(6.0);
+            // Stray divider removed; clean balanced spacing:
+            ui.add_space(14.0);
             let wide = ui.available_width();
             let half = (wide - 12.0) / 2.0;
             // The grid proper: pairs across, then the two wide lists.
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 let mut series = draft.metadata.series.clone().unwrap_or_default();
                 entry(
                     ui,
@@ -264,6 +308,7 @@ pub(super) fn show(
             });
             ui.add_space(10.0);
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 entry(
                     ui,
                     "Total in Series",
@@ -292,6 +337,7 @@ pub(super) fn show(
             });
             ui.add_space(10.0);
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 entry(
                     ui,
                     "Publisher",
@@ -320,6 +366,7 @@ pub(super) fn show(
             });
             ui.add_space(10.0);
             ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
                 entry(
                     ui,
                     "Language",
@@ -375,17 +422,39 @@ pub(super) fn show(
             );
             draft.metadata.tags = split_loose(&tags);
             let id = egui::Id::unique(("meta-edit-fold", book));
-            let fold = shared::fold::head(
-                ui,
-                id,
-                "Description",
-                shared::fold::Head::Title {
-                    count: None,
-                    help: &[],
-                },
-                false,
+            let mut desc_open = shared::fold::is_open(ui.ctx(), id, false);
+            ui.add_space(14.0);
+            let (fold_rect, fold_resp) =
+                ui.allocate_exact_size(egui::vec2(wide, 24.0), egui::Sense::click());
+            if fold_resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if fold_resp.clicked() {
+                desc_open = !desc_open;
+                ui.ctx().data_mut(|d| d.insert_persisted(id, desc_open));
+            }
+            let fold_ink = if fold_resp.hovered() { t.accent } else { t.ink };
+            let galley = ui.painter().layout_no_wrap(
+                "Description".to_owned(),
+                theme::semibold(t.text + 1.0),
+                fold_ink,
             );
-            shared::fold::body(ui, id, fold, None, |ui| {
+            ui.painter().galley(
+                egui::pos2(fold_rect.left(), fold_rect.center().y - galley.size().y * 0.5),
+                galley,
+                fold_ink,
+            );
+            let chevron_icon = if desc_open { Icon::ChevronDown } else { Icon::ChevronRight };
+            let chevron_slot = egui::Rect::from_center_size(
+                egui::pos2(fold_rect.right() - 8.0, fold_rect.center().y),
+                egui::Vec2::splat(14.0),
+            );
+            chevron_icon
+                .image(ui, 14.0)
+                .tint(fold_ink)
+                .paint_at(ui, chevron_slot);
+            ui.add_space(8.0);
+            if desc_open {
                 ui.label(
                     RichText::new("Description")
                         .font(theme::medium(t.text))
@@ -402,7 +471,7 @@ pub(super) fn show(
                 if out.lock_clicked {
                     toggler(&mut draft.locked, "description");
                 }
-            });
+            }
             for error in errors.values() {
                 ui.colored_label(t.danger, error);
             }
@@ -448,7 +517,7 @@ pub(super) fn show(
                     candidates,
                 } if active == &query => {
                     for candidate in candidates {
-                        if candidate_card(ui, candidate) {
+                        if candidate_card(ui, candidate, t) {
                             merge_candidate(&mut draft, candidate);
                         }
                     }
@@ -479,13 +548,7 @@ pub(super) fn show(
     let all_locked = draft.locked.len() == FIELDS.len();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let retrieve = ui.add(shared::buttons::primary_button(
-            ui,
-            Some(Icon::Search),
-            "Auto-Retrieve",
-            t.accent,
-            t,
-        ));
+        let retrieve = colored_button(ui, Some(Icon::Search), "Auto-Retrieve", t.accent, true, t);
         if retrieve
             .on_hover_text("Look this book up in the catalog")
             .clicked()
@@ -498,9 +561,13 @@ pub(super) fn show(
             )));
         }
         ui.add(egui::Separator::default().vertical());
-        let unlock = ui.add_enabled(
+        let unlock = colored_button(
+            ui,
+            Some(Icon::LockOpen),
+            "Unlock All",
+            t.warn,
             has_locked,
-            shared::buttons::primary_button(ui, Some(Icon::LockOpen), "Unlock All", t.warn, t),
+            t,
         );
         if unlock
             .on_hover_text("Let every field take what a search finds")
@@ -508,18 +575,12 @@ pub(super) fn show(
         {
             draft.locked.clear();
         }
-        let lock = ui.add_enabled(
-            !all_locked,
-            shared::buttons::primary_button(ui, Some(Icon::Lock), "Lock All", t.success, t),
-        );
+        let lock = colored_button(ui, Some(Icon::Lock), "Lock All", t.success, !all_locked, t);
         if lock.on_hover_text("Keep every field as it is").clicked() {
             draft.locked = FIELDS.iter().map(|field| (*field).to_owned()).collect();
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let save = ui.add_enabled(
-                errors.is_empty(),
-                shared::buttons::primary_button(ui, None, "Save", t.success, t),
-            );
+            let save = colored_button(ui, None, "Save", t.success, errors.is_empty(), t);
             if save
                 .on_hover_text("Keep what this book says about itself")
                 .clicked()
@@ -529,10 +590,16 @@ pub(super) fn show(
             }
             let reset = modal::quiet(ui, "Reset", t)
                 .on_hover_text("Put the fields back as they stand in the library");
+            if reset.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
             if reset.clicked() {
                 draft = draft_from(name, author, fields, metadata);
             }
             let cancel = modal::quiet(ui, "Cancel", t);
+            if cancel.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
             if cancel.clicked() {
                 close_draft = true;
                 action = Some(Sent::Engine(Command::Library(Action::CloseSheet)));
@@ -562,18 +629,24 @@ fn entry(
     locked: &mut BTreeSet<String>,
     t: &Tokens,
 ) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 74.0), egui::Sense::hover());
+    let mut col = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    col.spacing_mut().item_spacing.y = 3.0;
     let suffix = match required {
         true => " *",
         false => "",
     };
-    ui.label(
+    col.label(
         RichText::new(format!("{label}{suffix}"))
             .font(theme::medium(t.text))
             .color(t.ink),
     );
-    ui.add_space(3.0);
     let is_locked = locked.contains(key);
-    let out = ui
+    let out = col
         .add_enabled_ui(!is_locked, |ui| {
             input(value)
                 .width(width)
@@ -593,20 +666,6 @@ fn toggler(set: &mut BTreeSet<String>, key: &str) {
     if !set.remove(key) {
         set.insert(key.to_owned());
     }
-}
-
-/// "Lock" is what the control will do; "Unlock", what it will undo.
-fn word(locked: bool) -> &'static str {
-    match locked {
-        true => "Unlock",
-        false => "Lock",
-    }
-}
-
-/// A labelled tool button: one glyph beside its words.
-fn tool(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> egui::Response {
-    let glyph = icon.image(ui, t.icon).tint(t.ink);
-    ui.add(egui::Button::image_and_text(glyph, label))
 }
 
 /// The editor's seeds: file fields where they say something, else the record.
@@ -679,21 +738,91 @@ fn save_draft(book: BookId, draft: &Draft) -> Sent {
     })))
 }
 
-fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate) -> bool {
+/// A styled colored button with explicit hover and pressed visual shifts.
+fn colored_button(
+    ui: &mut Ui,
+    icon: Option<Icon>,
+    label: &str,
+    fill: egui::Color32,
+    enabled: bool,
+    t: &Tokens,
+) -> egui::Response {
+    if !enabled {
+        let ink = t.muted;
+        let surface = t.line.gamma_multiply(0.40);
+        let text = RichText::new(label).color(ink);
+        let button = match icon {
+            Some(icon) => egui::Button::image_and_text(icon.image(ui, 16.0).tint(ink), text),
+            None => egui::Button::new(text),
+        };
+        return ui.add_enabled(false, button.fill(surface).corner_radius(t.radius));
+    }
+    let id = ui.next_auto_id().with(("colored-btn", label));
+    let hot = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let down = ui
+        .ctx()
+        .data(|d| d.get_temp::<bool>(id.with("down")))
+        .unwrap_or(false);
+    let cur_fill = if down {
+        fill.gamma_multiply(0.78)
+    } else if hot {
+        fill.gamma_multiply(1.15)
+    } else {
+        fill
+    };
+    let ink = crate::theme::ink_on(cur_fill);
+    let text = RichText::new(label).color(ink);
+    let button = match icon {
+        Some(icon) => egui::Button::image_and_text(icon.image(ui, 16.0).tint(ink), text),
+        None => egui::Button::new(text),
+    };
+    let resp = ui.add(button.fill(cur_fill).corner_radius(t.radius));
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let is_hot = resp.hovered();
+    let is_down = resp.is_pointer_button_down_on();
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(id, is_hot);
+        d.insert_temp(id.with("down"), is_down);
+    });
+    resp
+}
+
+fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate, t: &Tokens) -> bool {
     let mut merge = false;
-    ui.group(|ui| {
+    let card_id = ui.next_auto_id().with(("candidate", &candidate.title));
+    let frame = egui::Frame::new()
+        .fill(t.accent.gamma_multiply(0.06))
+        .stroke(egui::Stroke::new(2.0, t.accent))
+        .corner_radius(t.radius)
+        .inner_margin(egui::Margin::same(12));
+    let resp = frame.show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(format!(
-                "{} · {}%",
-                candidate.provider, candidate.confidence
-            ));
-            if ui.button("Merge into draft").clicked() {
-                merge = true;
-            }
+            ui.label(
+                RichText::new(format!(
+                    "{} · {}% match",
+                    candidate.provider, candidate.confidence
+                ))
+                .size(t.text_small)
+                .color(t.accent),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let btn =
+                    colored_button(ui, Some(Icon::Done), "Merge into draft", t.accent, true, t);
+                if btn.clicked() {
+                    merge = true;
+                }
+            });
         });
-        ui.strong(&candidate.title);
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(&candidate.title)
+                .font(theme::semibold(t.text))
+                .color(t.ink),
+        );
         if let Some(author) = &candidate.author {
-            ui.label(format!("Author: {author}"));
+            ui.label(RichText::new(format!("Author: {author}")).color(t.muted));
         }
         let preview = [
             candidate.metadata.publisher.as_deref(),
@@ -705,9 +834,14 @@ fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate) -> bool {
         .collect::<Vec<_>>()
         .join(" · ");
         if !preview.is_empty() {
-            ui.label(preview);
+            ui.label(RichText::new(preview).size(t.text_small).color(t.muted));
         }
     });
+    let first = ui.ctx().data_mut(|d| d.get_temp::<bool>(card_id).is_none());
+    if first {
+        resp.response.scroll_to_me(Some(Align::Center));
+        ui.ctx().data_mut(|d| d.insert_temp(card_id, true));
+    }
     merge
 }
 

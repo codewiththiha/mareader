@@ -35,10 +35,9 @@ pub(super) fn show(
     let known = stats.as_ref().filter(|p| p.pages > 0);
     let pages = known.map(|p| p.pages.to_string());
     let read = known.map(|p| p.page.saturating_add(1).to_string());
-    let width = 620.0f32
-        .min(ui.ctx().content_rect().width() - 80.0)
-        .max(340.0);
+    let width = ui.available_width();
     ui.set_width(width);
+    ui.set_max_width(width);
     let mut act = None;
     if modal::title_bar(ui, "Book Details", t).clicked() {
         act = Some(Sent::Engine(Command::Library(Action::CloseSheet)));
@@ -57,13 +56,18 @@ pub(super) fn show(
                 .layout(Layout::top_down(Align::Min)),
         );
         top.spacing_mut().item_spacing.y = 4.0;
-        top.label(
-            RichText::new(found.title.value.as_str())
-                .font(theme::medium(t.text + 6.0))
-                .color(t.ink),
+        top.add(
+            egui::Label::new(
+                RichText::new(found.title.value.as_str())
+                    .font(theme::medium(t.text + 5.0))
+                    .color(t.ink),
+            )
+            .wrap(),
         );
         if let Some(author) = found.author.value.as_deref().filter(|a| !a.is_empty()) {
-            top.label(RichText::new(author).size(t.text + 1.0).color(t.muted));
+            top.add(
+                egui::Label::new(RichText::new(author).size(t.text + 1.0).color(t.muted)).wrap(),
+            );
         }
         // …and the action row to its bottom edge.
         let bar_w = 4.0 * 36.0 + 3.0 * 12.0;
@@ -107,8 +111,9 @@ pub(super) fn show(
         });
     });
     ui.add_space(10.0);
-    let scroll = (ui.ctx().content_rect().height() - 300.0).max(180.0);
+    let scroll = (ui.ctx().content_rect().height() - 300.0).clamp(220.0, 430.0);
     egui::ScrollArea::vertical()
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .max_height(scroll)
         .show(ui, |ui| {
             section(ui, book, "Metadata", |ui| {
@@ -154,6 +159,7 @@ pub(super) fn show(
             });
             section(ui, book, "Series", |ui| {
                 ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
                     let w = (ui.available_width() - 12.0) / 2.0;
                     cell(ui, w, "Series", meta.series.as_deref(), t);
                     ui.add_space(12.0);
@@ -172,10 +178,28 @@ pub(super) fn show(
                     t,
                 );
                 ui.add_space(8.0);
-                let clear = ui.add(
-                    egui::Label::new(RichText::new("Delete Statistics").color(t.danger))
-                        .sense(egui::Sense::click()),
+                let (rect, clear) =
+                    ui.allocate_exact_size(egui::vec2(130.0, 24.0), egui::Sense::click());
+                if clear.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    ui.painter()
+                        .rect_filled(rect, t.radius, t.danger.gamma_multiply(0.10));
+                }
+                let danger_ink = if clear.is_pointer_button_down_on() {
+                    t.danger.gamma_multiply(0.7)
+                } else if clear.hovered() {
+                    t.danger
+                } else {
+                    t.danger.gamma_multiply(0.88)
+                };
+                let galley = ui.painter().layout_no_wrap(
+                    "Delete Statistics".to_owned(),
+                    theme::medium(t.text),
+                    danger_ink,
                 );
+                let label_pos =
+                    egui::pos2(rect.left() + 4.0, rect.center().y - galley.size().y * 0.5);
+                ui.painter().galley(label_pos, galley, danger_ink);
                 if clear.clicked() {
                     act = Some(Sent::Engine(Command::Library(Action::Book(
                         mareader_engine::library::BookAction::ForgetProgress { book },
@@ -203,6 +227,7 @@ pub(super) fn show(
 fn hero_icon(ui: &mut Ui, icon: Icon, label: &str, tint: Color32, t: &Tokens) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), egui::Sense::click());
     if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter()
             .circle_filled(rect.center(), 17.0, t.ink.gamma_multiply(0.08));
     }
@@ -215,41 +240,71 @@ fn hero_icon(ui: &mut Ui, icon: Icon, label: &str, tint: Color32, t: &Tokens) ->
 /// A foldable section of facts.
 fn section(ui: &mut Ui, book: BookId, name: &str, body: impl FnOnce(&mut Ui)) {
     let id = egui::Id::unique(("details", book, name));
-    let fold = shared::fold::head(
-        ui,
-        id,
-        name,
-        shared::fold::Head::Title {
-            count: None,
-            help: &[],
-        },
-        true,
-    );
-    shared::fold::body(ui, id, fold, None, body);
+    let mut open = shared::fold::is_open(ui.ctx(), id, true);
+    let t = Tokens::get(ui.ctx());
+    ui.add_space(14.0);
+    let (rect, resp) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if resp.clicked() {
+        open = !open;
+        ui.ctx().data_mut(|d| d.insert_persisted(id, open));
+    }
+    let hot = resp.hovered();
+    let header_ink = if hot { t.accent } else { t.ink };
+    let font = theme::semibold(t.text + 1.0);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(name.to_owned(), font, header_ink);
+    let text_pos = egui::pos2(rect.left(), rect.center().y - galley.size().y * 0.5);
+    ui.painter().galley(text_pos, galley, header_ink);
+    let chevron_pos = egui::pos2(rect.right() - 8.0, rect.center().y);
+    let chevron_icon = if open {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    let chevron_rect = egui::Rect::from_center_size(chevron_pos, egui::Vec2::splat(14.0));
+    chevron_icon
+        .image(ui, 14.0)
+        .tint(header_ink)
+        .paint_at(ui, chevron_rect);
+    ui.add_space(8.0);
+    if open {
+        body(ui);
+    }
 }
 
 /// Three short facts across the row: a strong name over its muted value.
 fn grid3(ui: &mut Ui, cells: [(&str, Option<String>); 3], t: &Tokens) {
     ui.horizontal_top(|ui| {
-        let w = (ui.available_width() - 24.0) / 3.0;
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let avail = ui.available_width();
+        let gap = 12.0;
+        let w = ((avail - 2.0 * gap) / 3.0).floor();
         let mut cells = cells.into_iter();
         for (index, (label, value)) in cells.by_ref().enumerate() {
             if index > 0 {
-                ui.add_space(12.0);
+                ui.add_space(gap);
             }
-            cell(ui, w, label, value.as_deref(), t);
+            let cur_w = if index == 2 {
+                avail - 2.0 * w - 2.0 * gap
+            } else {
+                w
+            };
+            cell(ui, cur_w, label, value.as_deref(), t);
         }
     });
 }
 
 /// One fact cell: the name over what is known, else "Unknown".
 fn cell(ui: &mut Ui, w: f32, label: &str, value: Option<&str>, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 44.0), egui::Sense::hover());
     let mut child = ui.new_child(
         UiBuilder::new()
-            .max_rect(egui::Rect::from_min_size(
-                ui.cursor().min,
-                egui::vec2(w, 40.0),
-            ))
+            .max_rect(rect)
             .layout(Layout::top_down(Align::Min)),
     );
     child.spacing_mut().item_spacing.y = 2.0;
@@ -259,12 +314,10 @@ fn cell(ui: &mut Ui, w: f32, label: &str, value: Option<&str>, t: &Tokens) {
 
 /// One fact cell whose value hugs the row's right edge.
 fn cell_right(ui: &mut Ui, w: f32, label: &str, value: Option<&str>, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 44.0), egui::Sense::hover());
     let mut child = ui.new_child(
         UiBuilder::new()
-            .max_rect(egui::Rect::from_min_size(
-                ui.cursor().min,
-                egui::vec2(w, 40.0),
-            ))
+            .max_rect(rect)
             .layout(Layout::top_down(Align::Max)),
     );
     child.spacing_mut().item_spacing.y = 2.0;

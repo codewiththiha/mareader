@@ -519,7 +519,7 @@ fn paint_lock(
     let spot = Rect::from_center_size(centre, Vec2::splat(button + 6.0));
     let response = ui.interact(spot, id.with("lock-button"), Sense::click());
     let hovered = response.hovered();
-    let glyph = Rect::from_center_size(centre, Vec2::splat(15.0));
+    let glyph = Rect::from_center_size(centre, Vec2::splat(17.0));
     let tint = match locked {
         true => t.ink,
         false => t.muted.gamma_multiply(if hovered { 1.0 } else { 0.75 }),
@@ -528,7 +528,7 @@ fn paint_lock(
         true => Icon::Lock,
         false => Icon::LockOpen,
     };
-    icon.image(ui, 15.0).tint(tint).paint_at(ui, glyph);
+    icon.image(ui, 17.0).tint(tint).paint_at(ui, glyph);
     if hovered {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }

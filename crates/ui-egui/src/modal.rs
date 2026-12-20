@@ -51,6 +51,7 @@ impl egui_wgpu::CallbackTrait for ModalBackdrop {
 pub struct Dialog {
     id: Id,
     margin: i8,
+    width: Option<f32>,
 }
 
 impl Dialog {
@@ -58,12 +59,19 @@ impl Dialog {
         Self {
             id: Id::unique(id),
             margin: 16,
+            width: None,
         }
     }
 
     /// The card's inner margin; panels that draw to their edges pass 0.
     pub fn margin(mut self, margin: i8) -> Self {
         self.margin = margin;
+        self
+    }
+
+    /// The card's width; unconstrained cards take window room.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
         self
     }
 
@@ -87,7 +95,16 @@ impl Dialog {
             let callback = egui_wgpu::Callback::new_paint_callback(screen, ModalBackdrop);
             crate::z_order::painter_on(ctx, layer).add(egui::Shape::Callback(callback));
         }
+        // Sizing passes by `default_size`; small defaults clip what cards hold.
+        let room = ctx.content_rect().size() - vec2(80.0, 64.0);
+        let card_w = self.width.unwrap_or(room.x).min(room.x);
+        let default_size = vec2(card_w, room.y);
         Modal::new(self.id)
+            .area(
+                Modal::default_area(self.id)
+                    .default_size(default_size)
+                    .constrain(true),
+            )
             .frame(frame)
             .backdrop_color(backdrop(&t))
             .show(ctx, add)
@@ -224,7 +241,7 @@ pub fn title(ui: &mut Ui, text: &str, t: &Tokens) {
     heading(ui, None, text, None, t);
 }
 
-/// The modal's header: the title optically centered, a circular close at its corner.
+/// The modal header: title centered, circular close at corner.
 pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
     let room = vec2(ui.available_width(), 34.0);
     let (rect, _) = ui.allocate_exact_size(room, egui::Sense::hover());
@@ -239,6 +256,7 @@ pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
         egui::Sense::click(),
     );
     if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter()
             .circle_filled(close.center(), 15.0, t.ink.gamma_multiply(0.08));
     }

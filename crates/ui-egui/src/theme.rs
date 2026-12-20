@@ -136,10 +136,7 @@ impl Tokens {
             },
             warn: match dark {
                 true => Color32::from_rgb(0xfb, 0xbf, 0x24),
-                false => color(mareader_appearance::legible(
-                    Rgb(0xb4, 0x53, 0x09),
-                    &[t.paper, t.surface, marks.card, marks.selected],
-                )),
+                false => Color32::from_rgb(0xb4, 0x53, 0x09),
             },
             toast: a.toast_palette(),
             glass: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 245),
