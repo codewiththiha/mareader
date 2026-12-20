@@ -86,8 +86,14 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Twin(id));
         ui.close();
     }
-    let meta = shared::menu_row(ui, Icon::Rename, "Edit metadata…", None, false)
-        .on_hover_text("What the book says about itself, written into its own file");
+    let catalog = shared::menu_row(ui, Icon::Rename, "Edit book details…", None, false)
+        .on_hover_text("Edit app-owned details without changing the book file");
+    if catalog.clicked() {
+        act(out, Action::AskCatalogMetadata(id));
+        ui.close();
+    }
+    let meta = shared::menu_row(ui, Icon::Rename, "Write metadata to file…", None, false)
+        .on_hover_text("Change metadata embedded in the book's own file");
     if meta.clicked() {
         act(out, Action::AskMeta(id));
         ui.close();

@@ -16,6 +16,7 @@ use crate::id::{
 };
 use crate::link::Link;
 use crate::marks::Mark;
+use crate::metadata::{CatalogMetadata, stamped_value};
 use crate::shelves::{Membership, Shelf};
 use crate::study_words::{WordSighting, WordState};
 use crate::tracked::Tracked;
@@ -188,6 +189,45 @@ impl Library {
 
     pub fn book(&self, id: BookId) -> Option<&Book> {
         self.books.get(&id).filter(|b| b.alive())
+    }
+
+    /// Sets the app-owned catalog fields without touching the book file.
+    pub fn set_catalog_metadata(
+        &mut self,
+        id: BookId,
+        title: &str,
+        author: Option<String>,
+        metadata: CatalogMetadata,
+        wall_ms: u64,
+    ) -> bool {
+        let title = title.trim();
+        if title.is_empty() {
+            return false;
+        }
+        let author = author
+            .map(|name| name.trim().to_owned())
+            .filter(|name| !name.is_empty());
+        let Some(book) = self.book(id) else {
+            return false;
+        };
+        if book.title.value == title
+            && book.author.value == author
+            && book.catalog_metadata() == metadata
+        {
+            return false;
+        }
+        let at = self.clock.tick(wall_ms);
+        let Ok(value) = stamped_value(&metadata, at) else {
+            return false;
+        };
+        if let Some(book) = self.books.get_mut(&id) {
+            book.title = Field::new(title.to_owned(), at);
+            book.author = Field::new(author, at);
+            book.extra
+                .insert(crate::metadata::CATALOG_METADATA_KEY, value);
+        }
+        self.bump();
+        true
     }
 
     /// The book with a location at `path`, if any.

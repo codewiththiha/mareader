@@ -97,6 +97,8 @@ pub(crate) fn of(icon: Icon) -> Option<&'static Pack> {
         Icon::HalfHighlight => "baseline",
         Icon::Underline => "underline",
         Icon::Rename => "pencil",
+        Icon::Lock => "lock",
+        Icon::LockOpen => "lock-open",
         Icon::Note => "sticky-note",
         Icon::Ai => "ai-mark",
         Icon::Chip => "cpu",

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::clock::{Field, Stamp, stamped_or_bare};
 use crate::extra::Extra;
 use crate::id::{BookId, ContentId, FolderId};
+use crate::metadata::{CATALOG_METADATA_KEY, CatalogMetadata};
 
 /// The file's own format; text and Markdown open converted to EPUB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -223,6 +224,16 @@ pub(crate) fn alive(removed: Option<Stamp>, restored: Option<Stamp>) -> bool {
 }
 
 impl Book {
+    /// App-owned metadata, or an empty value for a book not edited yet.
+    pub fn catalog_metadata(&self) -> CatalogMetadata {
+        self.extra
+            .get(CATALOG_METADATA_KEY)
+            .and_then(|value| value.get("v"))
+            .cloned()
+            .and_then(|value| serde_json::from_value(value).ok())
+            .unwrap_or_default()
+    }
+
     /// Not removed, or restored since; removal is a tombstone.
     pub fn alive(&self) -> bool {
         alive(self.removed, self.restored)

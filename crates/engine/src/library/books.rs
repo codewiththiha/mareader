@@ -83,6 +83,12 @@ impl State {
             BookAction::Duplicate(picks) => self.duplicate(picks, out),
             BookAction::ConvertToEpub { books } => self.convert_to_epub(books, out),
             BookAction::WriteMeta { book, fields } => self.write_meta(book, fields, out),
+            BookAction::SaveCatalogMetadata {
+                book,
+                title,
+                author,
+                metadata,
+            } => self.save_catalog_metadata(book, title, author, *metadata, out),
             BookAction::Backup {
                 books,
                 wanted,

@@ -140,7 +140,7 @@ pub(crate) const LIBRARY: &str = concat!(
     "resume_organizing|discard_paused|",
     "restore_paused|apply_organized|",
     "discard_organized|seed_shelves|",
-    "runs_demo|import_folder|backup|ask_backup|ask_meta|seed_copies|seed|seed_files",
+    "runs_demo|import_folder|backup|ask_backup|ask_meta|ask_catalog_metadata|seed_copies|seed|seed_files",
 );
 
 /// `library.act`: folders, scopes, the sheets and the fixtures.
@@ -164,6 +164,7 @@ pub(crate) fn library(_at: &Session, params: &Value) -> Result<Command, String> 
         "import_folder" => import_folder(params)?,
         "backup" => backup(params)?,
         "ask_meta" => LibraryAction::AskMeta(json::book(params, "book")?),
+        "ask_catalog_metadata" => LibraryAction::AskCatalogMetadata(json::book(params, "book")?),
         "seed_copies" => LibraryAction::SeedCopies(json::count(params, "count")?),
         "seed" => LibraryAction::Seed(json::count(params, "count")?),
         "seed_files" => {

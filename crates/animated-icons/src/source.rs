@@ -8349,7 +8349,129 @@ static SPROUT: Pack = Pack {
 };
 
 /// Every declaration, in generator order.
-pub(crate) const ALL: [&Pack; 107] = [
+/// The shackle settles onto the plate as it lands.
+static LOCK: Pack = Pack {
+    id: "lock",
+    dur: 0.4667,
+    parts: &[
+        Part {
+            name: "plate",
+            ox: 12.0,
+            oy: 16.5,
+            len: 54.5664,
+            w: 2.0,
+        },
+        Part {
+            name: "shackle",
+            ox: 12.0,
+            oy: 8.0,
+            len: 23.708,
+            w: 2.0,
+        },
+    ],
+    segs: &[
+        Seg {
+            part: 1,
+            prop: Prop::Y,
+            t0: 0.0,
+            dur: 0.42,
+            keys: &[-1.5, 0.0],
+            times: &[0.0, 1.0],
+            eases: &[6],
+        },
+        Seg {
+            part: 0,
+            prop: Prop::Scale,
+            t0: 0.0,
+            dur: 0.465,
+            keys: &[1.0, 1.0224, 0.86, 1.0],
+            times: &[0.0, 0.0968, 0.3548, 1.0],
+            eases: &[2, 1, 4],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 0,
+            width: true,
+        },
+        Hole {
+            part: 1,
+            width: false,
+        },
+        Hole {
+            part: 1,
+            width: true,
+        },
+    ],
+    svg: "<g\u{1}><g\u{2}><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/></g></g><g\u{1}><g\u{2}><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/></g></g>",
+};
+
+/// The shackle lifts clear of the plate as it springs open.
+static LOCK_OPEN: Pack = Pack {
+    id: "lock-open",
+    dur: 0.4667,
+    parts: &[
+        Part {
+            name: "plate",
+            ox: 12.0,
+            oy: 16.5,
+            len: 54.5664,
+            w: 2.0,
+        },
+        Part {
+            name: "shackle",
+            ox: 12.0,
+            oy: 8.0,
+            len: 18.708,
+            w: 2.0,
+        },
+    ],
+    segs: &[
+        Seg {
+            part: 1,
+            prop: Prop::Y,
+            t0: 0.0,
+            dur: 0.42,
+            keys: &[0.0, -1.5],
+            times: &[0.0, 1.0],
+            eases: &[6],
+        },
+        Seg {
+            part: 0,
+            prop: Prop::Scale,
+            t0: 0.0,
+            dur: 0.465,
+            keys: &[1.0, 1.0224, 0.86, 1.0],
+            times: &[0.0, 0.0968, 0.3548, 1.0],
+            eases: &[2, 1, 4],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 0,
+            width: true,
+        },
+        Hole {
+            part: 1,
+            width: false,
+        },
+        Hole {
+            part: 1,
+            width: true,
+        },
+    ],
+    svg: "<g\u{1}><g\u{2}><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/></g></g><g\u{1}><g\u{2}><path d=\"M7 11V7a5 5 0 0 1 9.9-1\"/></g></g>",
+};
+
+pub(crate) const ALL: [&Pack; 109] = [
     &PANEL_LEFT,
     &PANEL_LEFT_CLOSE,
     &PANEL_RIGHT,
@@ -8457,4 +8579,6 @@ pub(crate) const ALL: [&Pack; 107] = [
     &TAG,
     &FLASHCARD,
     &SPROUT,
+    &LOCK,
+    &LOCK_OPEN,
 ];

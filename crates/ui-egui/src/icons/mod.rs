@@ -77,6 +77,9 @@ pub enum Icon {
     Remove,
     Shelf,
     Rename,
+    /// Per-field metadata locks on the details editor.
+    Lock,
+    LockOpen,
     Check,
     Import,
     Link,

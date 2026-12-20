@@ -13,7 +13,7 @@ use mareader_library::{
     BookId, Changes, ContentId, Copied, DeviceId, Format, Found, Measure, Options,
 };
 
-use super::{Beat, Phase, Relink, RunId, wall_ms};
+use super::{Beat, CatalogCandidate, CatalogQuery, Phase, Relink, RunId, wall_ms};
 use crate::backup::Fields;
 use crate::session::Waker;
 
@@ -45,6 +45,8 @@ pub enum Job {
     Meta(Box<MetaRun>),
     /// Reads what the book's file says about itself, for the sheet.
     MetaRead(Box<MetaRead>),
+    /// Searches a public catalog without blocking a UI frame.
+    CatalogLookup(CatalogQuery),
     /// Packs a text book into a real EPUB beside it.
     Convert(Box<ConvertRun>),
     /// Deletes store copies of removed books.
@@ -246,6 +248,8 @@ pub enum News {
     Meta(Box<MetaDone>),
     /// What a file said when the sheet asked.
     BookMeta(Box<BookMeta>),
+    /// What a public catalog found for the current editor query.
+    CatalogLookup(CatalogQuery, Result<Vec<CatalogCandidate>, String>),
     /// A text book turned into an EPUB.
     Converted(Box<Converted>),
     Beat(Beat),
@@ -273,6 +277,11 @@ impl Default for Io {
 }
 
 impl Io {
+    /// Whether asynchronous jobs have a background worker to run on.
+    pub fn has_worker(&self) -> bool {
+        matches!(self, Self::Thread { jobs: Some(_), .. })
+    }
+
     /// A worker thread, waking `wake` when news lands; inline without one.
     pub fn thread(wake: Waker) -> Self {
         let (jobs, inbox) = mpsc::channel::<Job>();
@@ -628,6 +637,10 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
         Job::Unpack(job) => Some(News::Unpacked(Box::new(unpack(*job)))),
         Job::Meta(job) => Some(News::Meta(Box::new(meta(*job)))),
         Job::MetaRead(job) => Some(News::BookMeta(Box::new(meta_read(*job)))),
+        Job::CatalogLookup(query) => Some(News::CatalogLookup(
+            query.clone(),
+            super::catalog_lookup::search(&query),
+        )),
         Job::Convert(job) => Some(News::Converted(Box::new(convert(*job)))),
         Job::Copy(job) => Some(News::Copied(Box::new(copy(*job, post)))),
         Job::Check(paths) => {

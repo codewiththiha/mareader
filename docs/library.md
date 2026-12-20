@@ -60,11 +60,11 @@ tested against an in-memory disk.
   tree with inline `F2` rename, drag-to-move/split-pane (up to 4 panes), `+`
   menu, and AI organizer controls without leaving the open book.
 
-## Book metadata, written into the file
+## Metadata embedded in book files
 
-A book's title, author, language, publisher and description live **in the book's
-own file**, never in a sidecar the reader cannot open. The editor is the book
-menu's **Edit metadata…**, which reads the file first and opens on what it says.
+The book menu's **Write metadata to file…** reads the source file and edits the
+fields that format can store. **Edit book details…** opens a separate app-owned
+catalog editor and does not rewrite the source file.
 
 What a format can carry is stated once, in `library::Embedded`
 (`crates/library/src/meta.rs`), and the sheet obeys it:
@@ -95,6 +95,29 @@ The worker packs the text into a real EPUB 3 (`epub::convert`), writes it beside
 the file, and repoints the book at it. A file under the library's store is the
 library's own copy and is replaced; a file read in place is never touched, and
 its EPUB sits next to it.
+
+## App-owned catalog metadata
+
+The library may also keep metadata that is not in the source file. This is a
+separate record under the book's forward-compatible stamped `Extra` data
+(`crates/library/src/metadata.rs`); it participates in ordinary library row
+persistence and per-record merge. Old rows without it read as empty. The app-
+owned fields include subtitle, series details, publisher, publication date,
+language, ISBN/identifier, subjects, tags, description, and a cover URL, in
+addition to the library title and author. The catalog is for app-owned fields
+and must not be confused with the embedded-file editor above. Saving details
+never rewrites the source file; users choose **Write metadata to file…** when
+they explicitly want supported fields written into the book.
+
+The catalog editor can search Open Library asynchronously on the library's
+background worker. Search terms are title, author, ISBN, and language; the
+bounded search returns up to five preview cards with deterministic confidence
+scores. Selecting a card merges its non-empty fields into the draft. Temporary
+per-field locks, plus **Lock All** / **Unlock All**, disable manual typing and
+protect those fields from lookup merges; lock state and provider provenance
+last only for the editing session and are not saved. Lookup errors leave the
+draft intact. The desktop lookup sends these query terms to Open Library; it is
+not available on the web build.
 
 Packs ([`pack.md`](library/pack.md)) carry books with their marks, notes and AI answers.
 

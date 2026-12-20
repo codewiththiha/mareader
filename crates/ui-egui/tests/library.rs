@@ -1,5 +1,6 @@
 //! The library: opens are recorded, positions kept, books reopened.
 
+mod catalog_metadata;
 mod folders;
 mod imports;
 mod picks;

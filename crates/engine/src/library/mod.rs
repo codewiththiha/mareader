@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 
 use mareader_library::{
-    BookId, ContentId, Departure, Design, FolderId, Format, Item, Library, LinkId, Measure, Move,
-    Options, Placement, ShelfId, Target,
+    BookId, CatalogMetadata, ContentId, Departure, Design, FolderId, Format, Item, Library, LinkId,
+    Measure, Move, Options, Placement, ShelfId, Target,
 };
 
 mod acting;
 mod books;
+mod catalog_lookup;
 mod duplicating;
 mod editing;
 mod filing;
@@ -314,6 +315,13 @@ pub enum BookAction {
         book: BookId,
         fields: crate::backup::Fields,
     },
+    /// Saves app-owned catalog metadata without changing the source file.
+    SaveCatalogMetadata {
+        book: BookId,
+        title: String,
+        author: Option<String>,
+        metadata: Box<CatalogMetadata>,
+    },
     /// Packs these books, and what the reader added, into `to`.
     Backup {
         books: Vec<BookId>,
@@ -353,6 +361,40 @@ pub struct Applied {
     pub skipped: usize,
 }
 
+/// What Open Library should search for in the catalog editor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CatalogQuery {
+    pub title: String,
+    pub author: String,
+    pub isbn: String,
+    pub language: String,
+}
+
+/// One provider result; provenance is transient and never stored with a book.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CatalogCandidate {
+    pub provider: String,
+    pub confidence: u8,
+    pub title: String,
+    pub author: Option<String>,
+    pub metadata: CatalogMetadata,
+}
+
+/// The editor's transient metadata lookup state.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CatalogLookup {
+    Idle,
+    Searching(CatalogQuery),
+    Results {
+        query: CatalogQuery,
+        candidates: Vec<CatalogCandidate>,
+    },
+    Failed {
+        query: CatalogQuery,
+        message: String,
+    },
+}
+
 /// The sheet over the page, if any; questions wait behind it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Sheet {
@@ -389,6 +431,14 @@ pub enum Sheet {
         book: BookId,
         fields: crate::backup::Fields,
     },
+    /// App-owned catalog details, independent of the source file's fields.
+    CatalogMetadata {
+        book: BookId,
+        title: String,
+        author: Option<String>,
+        metadata: Box<CatalogMetadata>,
+        lookup: Box<CatalogLookup>,
+    },
     /// What to carry into a pack of these books, and where it goes.
     Backup {
         books: Vec<BookId>,
@@ -405,6 +455,13 @@ pub enum Action {
     AskFolder(PathBuf),
     /// Reads the book's file for what it says, then asks what it should say.
     AskMeta(BookId),
+    /// Opens app-owned catalog metadata for a book.
+    AskCatalogMetadata(BookId),
+    /// Searches Open Library asynchronously with the current editor draft.
+    LookupCatalogMetadata {
+        book: BookId,
+        query: Box<CatalogQuery>,
+    },
     /// Asks what a pack carries, once the folder to write into is chosen.
     AskBackupAt {
         books: Vec<BookId>,

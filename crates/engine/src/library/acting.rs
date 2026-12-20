@@ -12,6 +12,10 @@ impl State {
             Action::AskFolder(root) => self.ask_folder(root),
             Action::AskBackupAt { books, to } => self.ask_backup_at(books, to),
             Action::AskMeta(book) => self.ask_meta(book, out),
+            Action::AskCatalogMetadata(book) => self.ask_catalog_metadata(book),
+            Action::LookupCatalogMetadata { book, query } => {
+                self.lookup_catalog_metadata(book, *query)
+            }
             Action::ImportFolder { root, opts } => self.import_folder(root, opts, now, out),
             Action::Rescan => self.rescan(now),
             Action::Answer(answer, all) => self.answer(answer, all, now, out),
