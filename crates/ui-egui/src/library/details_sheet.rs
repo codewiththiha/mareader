@@ -1,6 +1,6 @@
 //! The book details sheet: what a book is, read-only, with its cover.
 
-use egui::{Color32, Layout, RichText, Ui, UiBuilder, Vec2};
+use egui::{Align, Color32, Layout, RichText, Ui, UiBuilder, Vec2};
 use mareader_library::BookId;
 
 use crate::icons::Icon;
@@ -30,8 +30,11 @@ pub(super) fn show(
     };
     let format = found.format;
     let path = found.path().map(|p| p.display().to_string());
-    let meta = found.catalog_metadata().unwrap_or_default();
-    let stats = library.position(book);
+    let meta = found.catalog_metadata();
+    let stats = model.position(book);
+    let known = stats.as_ref().filter(|p| p.pages > 0);
+    let pages = known.map(|p| p.pages.to_string());
+    let read = known.map(|p| p.page.saturating_add(1).to_string());
     let width = 620.0f32
         .min(ui.ctx().content_rect().width() - 80.0)
         .max(340.0);
@@ -50,11 +53,8 @@ pub(super) fn show(
         // The stack pins the title to the cover's top edge…
         let mut top = ui.new_child(
             UiBuilder::new()
-                .max_rect(egui::Rect::from_min_size(
-                    col.min,
-                    egui::vec2(col_w, 90.0),
-                ))
-                .layout(Layout::top_down(Layout::Align::Min)),
+                .max_rect(egui::Rect::from_min_size(col.min, egui::vec2(col_w, 90.0)))
+                .layout(Layout::top_down(Align::Min)),
         );
         top.spacing_mut().item_spacing.y = 4.0;
         top.label(
@@ -73,7 +73,7 @@ pub(super) fn show(
                     egui::pos2(col.left(), col.bottom() - 36.0),
                     egui::vec2(bar_w, 36.0),
                 ))
-                .layout(Layout::left_to_right(Layout::Align::Center)),
+                .layout(Layout::left_to_right(Align::Center)),
         );
         bar.spacing_mut().item_spacing.x = 12.0;
         let edit = hero_icon(&mut bar, Icon::Rename, "Edit details", t.ink, t)
@@ -81,9 +81,8 @@ pub(super) fn show(
         if edit.clicked() {
             act = Some(Sent::Engine(Command::Library(Action::AskMetaEdit(book))));
         }
-        let backup =
-            hero_icon(&mut bar, Icon::Download, "Back up", t.ink, t)
-                .on_hover_text("Write this book and its additions into an archive");
+        let backup = hero_icon(&mut bar, Icon::Download, "Back up", t.ink, t)
+            .on_hover_text("Write this book and its additions into an archive");
         if backup.clicked() {
             act = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
                 vec![book],
@@ -96,9 +95,15 @@ pub(super) fn show(
         }
         let menu = hero_icon(&mut bar, Icon::Menu, "Book menu", t.ink, t)
             .on_hover_text("More for this book");
-        let menu_id = bar.id().with(("book-menu", book));
-        egui::popup::popup_below_widget(&bar, menu_id, &menu, |ui| {
+        let popup = egui::Popup::from_toggle_button_response(&menu)
+            .id(bar.scope_id().with(("book-menu", book)))
+            .sense(crate::shared::POPUP_SENSE)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .gap(6.0)
+            .width(240.0);
+        crate::shared::popup::show(popup, |ui| {
             super::menus::book_menu(ui, found, t, out);
+            crate::shared::close_on_key(ui);
         });
     });
     ui.add_space(10.0);
@@ -107,9 +112,6 @@ pub(super) fn show(
         .max_height(scroll)
         .show(ui, |ui| {
             section(ui, book, "Metadata", |ui| {
-                let pages = stats
-                    .filter(|p| p.pages > 0)
-                    .map(|p| p.pages.to_string());
                 grid3(
                     ui,
                     [
@@ -159,8 +161,6 @@ pub(super) fn show(
                 });
             });
             section(ui, book, "Reading Statistics", |ui| {
-                let known = stats.filter(|p| p.pages > 0);
-                let read = known.map(|p| p.page.saturating_add(1).to_string());
                 let last = (found.opened.value > 0).then(|| date(found.opened.value));
                 grid3(
                     ui,
@@ -229,7 +229,7 @@ fn section(ui: &mut Ui, book: BookId, name: &str, body: impl FnOnce(&mut Ui)) {
 }
 
 /// Three short facts across the row: a strong name over its muted value.
-fn grid3(ui: &mut Ui, cells: [( &str, Option<String>); 3], t: &Tokens) {
+fn grid3(ui: &mut Ui, cells: [(&str, Option<String>); 3], t: &Tokens) {
     ui.horizontal_top(|ui| {
         let w = (ui.available_width() - 24.0) / 3.0;
         let mut cells = cells.into_iter();
@@ -250,7 +250,7 @@ fn cell(ui: &mut Ui, w: f32, label: &str, value: Option<&str>, t: &Tokens) {
                 ui.cursor().min,
                 egui::vec2(w, 40.0),
             ))
-            .layout(Layout::top_down(Layout::Align::Min)),
+            .layout(Layout::top_down(Align::Min)),
     );
     child.spacing_mut().item_spacing.y = 2.0;
     named(&mut child, label, t);
@@ -265,7 +265,7 @@ fn cell_right(ui: &mut Ui, w: f32, label: &str, value: Option<&str>, t: &Tokens)
                 ui.cursor().min,
                 egui::vec2(w, 40.0),
             ))
-            .layout(Layout::top_down(Layout::Align::Max)),
+            .layout(Layout::top_down(Align::Max)),
     );
     child.spacing_mut().item_spacing.y = 2.0;
     named(&mut child, label, t);
@@ -282,7 +282,11 @@ fn full(ui: &mut Ui, label: &str, value: Option<&str>, t: &Tokens) {
 
 /// The fact's name: strong, leading.
 fn named(ui: &mut Ui, label: &str, t: &Tokens) {
-    ui.label(RichText::new(label).font(theme::medium(t.text)).color(t.ink));
+    ui.label(
+        RichText::new(label)
+            .font(theme::medium(t.text))
+            .color(t.ink),
+    );
 }
 
 /// The fact itself, or a muted "Unknown".

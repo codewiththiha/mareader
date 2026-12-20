@@ -2,13 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::{Id, Layout, RichText, Ui, UiBuilder};
+use egui::{Align, Id, Layout, RichText, Ui, UiBuilder};
+use mareader_engine::backup::Fields;
 use mareader_engine::command::Command;
 use mareader_engine::library::{
-    Action, BookAction, CatalogCandidate, CatalogLookup, State as LibraryState,
+    Action, BookAction, CatalogCandidate, CatalogLookup, CatalogQuery, State as LibraryState,
 };
-use mareader_library::io::Fields;
-use mareader_library::{BookId, CatalogMetadata, CatalogQuery, Format};
+use mareader_library::{BookId, CatalogMetadata, Format};
 
 use crate::icons::Icon;
 use crate::library::covers::Covers;
@@ -84,15 +84,13 @@ pub(super) fn show(
     metadata: &CatalogMetadata,
     lookup: &CatalogLookup,
     t: &Tokens,
-    out: &mut Commands,
+    _out: &mut Commands,
 ) -> Option<Sent> {
     let model = library.model();
     let Some(found) = model.book(book) else {
         return Some(Sent::Engine(Command::Library(Action::CloseSheet)));
     };
-    let width = WIDTH
-        .min(ui.ctx().content_rect().width() - 80.0)
-        .max(320.0);
+    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0).max(320.0);
     ui.set_width(width);
     let mut close_draft = false;
     let mut action = None;
@@ -118,11 +116,11 @@ pub(super) fn show(
                 let mut left = ui.new_child(
                     UiBuilder::new()
                         .max_rect(col)
-                        .layout(Layout::top_down(Layout::Align::Min)),
+                        .layout(Layout::top_down(Align::Min)),
                 );
                 left.spacing_mut().item_spacing.y = 8.0;
                 let (cover, _) = left.allocate_exact_size(COVER, egui::Sense::hover());
-                super::view::thumb(left, cover, found, covers, t);
+                super::view::thumb(&left, cover, found, covers, t);
                 egui::Frame::new()
                     .stroke(egui::Stroke::new(1.0, t.line))
                     .corner_radius(t.radius)
@@ -131,18 +129,13 @@ pub(super) fn show(
                         ui.set_width(COVER.x - 6.0);
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
-                            let replace = ui.add(
-                                shared::buttons::quiet_button(
-                                    ui,
-                                    Some(Icon::ChooseFile),
-                                    "Replace",
-                                    t,
-                                )
-                                .on_hover_text("Choose another picture from this machine"),
-                            );
+                            let replace =
+                                tool(ui, Icon::ChooseFile, "Replace", t).on_hover_text(
+                                    "Choose another picture from this machine",
+                                );
                             if replace.clicked() {
                                 action = Some(Sent::Ui(UiCommand::LibraryDialog(
-                                    LibraryDialog::Cover(vec![book]),
+                                    LibraryDialog::Cover(book),
                                 )));
                             }
                             let gone = shared::buttons::icon_tinted(
@@ -154,9 +147,9 @@ pub(super) fn show(
                             )
                             .on_hover_text("Set this book back to no cover at all");
                             if gone.clicked() {
-                                action = Some(Sent::Engine(Command::Library(
+                                action = Some(Sent::Engine(Command::Library(Action::Book(
                                     BookAction::RemoveCover { book },
-                                )));
+                                ))));
                             }
                             let cover_locked = draft.locked.contains("cover_image_url");
                             let (glyph, tint) = match cover_locked {
@@ -176,11 +169,9 @@ pub(super) fn show(
                             }
                         });
                     });
-                left.with_layout(Layout::top_down(Layout::Align::Center), |ui| {
-                    let search = ui.add(
-                        shared::buttons::quiet_button(ui, Some(Icon::Search), "Search", t)
-                            .on_hover_text("Look for a cover in the catalog"),
-                    );
+                left.with_layout(Layout::top_down(Align::Center), |ui| {
+                    let search = tool(ui, Icon::Search, "Search", t)
+                        .on_hover_text("Look for a cover in the catalog");
                     if search.clicked() {
                         action = Some(Sent::Engine(Command::Library(Action::Book(
                             BookAction::CoverSearch {
@@ -198,7 +189,7 @@ pub(super) fn show(
                             ui.cursor().min,
                             egui::vec2(ui.available_width(), 350.0),
                         ))
-                        .layout(Layout::top_down(Layout::Align::Min)),
+                        .layout(Layout::top_down(Align::Min)),
                 );
                 right.spacing_mut().item_spacing.y = 10.0;
                 let wide = right.available_width();
@@ -383,7 +374,7 @@ pub(super) fn show(
                 t,
             );
             draft.metadata.tags = split_loose(&tags);
-            let id = egui::Id::new(("meta-edit-fold", book));
+            let id = egui::Id::unique(("meta-edit-fold", book));
             let fold = shared::fold::head(
                 ui,
                 id,
@@ -394,7 +385,7 @@ pub(super) fn show(
                 },
                 false,
             );
-            shared::fold::body(ui, id, fold, Some(wide), |ui| {
+            shared::fold::body(ui, id, fold, None, |ui| {
                 ui.label(
                     RichText::new("Description")
                         .font(theme::medium(t.text))
@@ -488,51 +479,61 @@ pub(super) fn show(
     let all_locked = draft.locked.len() == FIELDS.len();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let retrieve = shared::buttons::primary_button(
+        let retrieve = ui.add(shared::buttons::primary_button(
             ui,
             Some(Icon::Search),
             "Auto-Retrieve",
             t.accent,
             t,
-        )
-        .on_hover_text("Look this book up in the catalog");
-        if ui.add(retrieve).clicked() {
-            action = Some(Sent::Engine(Command::Library(Action::LookupCatalogMetadata {
-                book,
-                query: Box::new(draft_query(&draft)),
-            })));
+        ));
+        if retrieve
+            .on_hover_text("Look this book up in the catalog")
+            .clicked()
+        {
+            action = Some(Sent::Engine(Command::Library(
+                Action::LookupCatalogMetadata {
+                    book,
+                    query: Box::new(draft_query(&draft)),
+                },
+            )));
         }
         ui.add(egui::Separator::default().vertical());
-        let unlock = shared::buttons::primary_button(
-            ui,
-            Some(Icon::LockOpen),
-            "Unlock All",
-            t.warn,
-            t,
-        )
-        .on_hover_text("Let every field take what a search finds");
-        if ui.add_enabled(has_locked, unlock).clicked() {
+        let unlock = ui.add_enabled(
+            has_locked,
+            shared::buttons::primary_button(ui, Some(Icon::LockOpen), "Unlock All", t.warn, t),
+        );
+        if unlock
+            .on_hover_text("Let every field take what a search finds")
+            .clicked()
+        {
             draft.locked.clear();
         }
-        let lock = shared::buttons::primary_button(ui, Some(Icon::Lock), "Lock All", t.success, t)
-            .on_hover_text("Keep every field as it is");
-        if ui.add_enabled(!all_locked, lock).clicked() {
+        let lock = ui.add_enabled(
+            !all_locked,
+            shared::buttons::primary_button(ui, Some(Icon::Lock), "Lock All", t.success, t),
+        );
+        if lock.on_hover_text("Keep every field as it is").clicked() {
             draft.locked = FIELDS.iter().map(|field| (*field).to_owned()).collect();
         }
-        ui.with_layout(Layout::right_to_left(Layout::Align::Center), |ui| {
-            let save = shared::buttons::primary_button(ui, None, "Save", t.success, t)
-                .on_hover_text("Keep what this book says about itself");
-            if ui.add_enabled(errors.is_empty(), save).clicked() {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let save = ui.add_enabled(
+                errors.is_empty(),
+                shared::buttons::primary_button(ui, None, "Save", t.success, t),
+            );
+            if save
+                .on_hover_text("Keep what this book says about itself")
+                .clicked()
+            {
                 close_draft = true;
                 action = Some(save_draft(book, &draft));
             }
             let reset = modal::quiet(ui, "Reset", t)
                 .on_hover_text("Put the fields back as they stand in the library");
-            if ui.add(reset).clicked() {
+            if reset.clicked() {
                 draft = draft_from(name, author, fields, metadata);
             }
             let cancel = modal::quiet(ui, "Cancel", t);
-            if ui.add(cancel).clicked() {
+            if cancel.clicked() {
                 close_draft = true;
                 action = Some(Sent::Engine(Command::Library(Action::CloseSheet)));
             }
@@ -549,6 +550,7 @@ pub(super) fn show(
 }
 
 /// One label over its input; the lock lives inside the box.
+#[allow(clippy::too_many_arguments)]
 fn entry(
     ui: &mut Ui,
     label: &str,
@@ -570,12 +572,17 @@ fn entry(
             .color(t.ink),
     );
     ui.add_space(3.0);
-    let out = input(value)
-        .width(width)
-        .hint(hint)
-        .label(format!("{label} value"))
-        .lock(label, locked.contains(key))
-        .show(ui);
+    let is_locked = locked.contains(key);
+    let out = ui
+        .add_enabled_ui(!is_locked, |ui| {
+            input(value)
+                .width(width)
+                .hint(hint)
+                .label(format!("{label} value"))
+                .lock(label, is_locked)
+                .show(ui)
+        })
+        .inner;
     if out.lock_clicked {
         toggler(locked, key);
     }
@@ -594,6 +601,12 @@ fn word(locked: bool) -> &'static str {
         true => "Unlock",
         false => "Lock",
     }
+}
+
+/// A labelled tool button: one glyph beside its words.
+fn tool(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> egui::Response {
+    let glyph = icon.image(ui, t.icon).tint(t.ink);
+    ui.add(egui::Button::image_and_text(glyph, label))
 }
 
 /// The editor's seeds: file fields where they say something, else the record.
@@ -644,8 +657,8 @@ fn save_draft(book: BookId, draft: &Draft) -> Sent {
     metadata.description = non_empty(draft.description.clone());
     metadata.series_index = non_empty(draft.series_index.clone());
     metadata.series_total = draft.series_total.trim().parse::<u32>().ok();
-    metadata.subjects = unique_values(&metadata.subjects);
-    metadata.tags = unique_values(&metadata.tags);
+    metadata.subjects = unique_values(&split_values(&metadata.subjects.join(", ")));
+    metadata.tags = unique_values(&split_values(&metadata.tags.join(", ")));
     let delta = |now: &str, seed: &Option<String>| {
         let was = seed.clone().unwrap_or_default();
         (now.trim() != was.trim()).then(|| now.to_owned())
@@ -985,8 +998,8 @@ fn small(ui: &mut Ui, text: &str, t: &Tokens) {
 #[cfg(test)]
 mod tests {
     use super::{
-        merge_candidate, split_values, unique_values, valid_date, valid_isbn, valid_language,
-        validate, CatalogMetadata, Draft,
+        CatalogMetadata, Draft, merge_candidate, split_values, unique_values, valid_date,
+        valid_isbn, valid_language, validate,
     };
     use mareader_engine::backup::Fields;
     use std::collections::BTreeSet;

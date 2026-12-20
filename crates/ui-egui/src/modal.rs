@@ -231,17 +231,22 @@ pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
     let strong = RichText::new(text).font(theme::medium(17.0)).color(t.ink);
     let slot = egui::Rect::from_center_size(rect.center(), room);
     ui.put(slot, Label::new(strong));
-    let close = egui::Rect::from_center_size(
-        pos2(rect.right() - 16.0, rect.center().y),
-        vec2(30.0, 30.0),
+    let close =
+        egui::Rect::from_center_size(pos2(rect.right() - 16.0, rect.center().y), vec2(30.0, 30.0));
+    let response = ui.interact(
+        close,
+        ui.scope_id().with(("sheet-close", text)),
+        egui::Sense::click(),
     );
-    let response = ui.interact(close, ui.id().with(("sheet-close", text)), egui::Sense::click());
     if response.hovered() {
         ui.painter()
             .circle_filled(close.center(), 15.0, t.ink.gamma_multiply(0.08));
     }
     let glyph = egui::Rect::from_center_size(close.center(), vec2(16.0, 16.0));
-    Icon::Close.image(ui, 16.0).tint(t.muted).paint_at(ui, glyph);
+    Icon::Close
+        .image(ui, 16.0)
+        .tint(t.muted)
+        .paint_at(ui, glyph);
     shared::name(&response, "Close sheet");
     response
 }

@@ -433,12 +433,12 @@ impl Library {
             spine: None,
         };
         let mut changed = self.record_position(id, cleared, wall_ms);
-        if let Some(book) = self.books.get_mut(&id) {
-            if book.opened.value != 0 {
-                let at = self.clock.tick(wall_ms);
-                book.opened = Field::new(0, at);
-                changed = true;
-            }
+        if let Some(book) = self.books.get_mut(&id)
+            && book.opened.value != 0
+        {
+            let at = self.clock.tick(wall_ms);
+            book.opened = Field::new(0, at);
+            changed = true;
         }
         changed
     }

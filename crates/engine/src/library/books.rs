@@ -75,7 +75,7 @@ impl State {
             }
             BookAction::ForgetProgress { book } => {
                 if self.model.forget_progress(book, now) {
-                    out.push(Out::Toast(Toast::info("Statistics deleted.".into())));
+                    out.push(Out::Toast(Toast::info("Statistics deleted.")));
                 }
             }
             BookAction::CoverSearch { book, query } => self.lookup_cover(book, *query),

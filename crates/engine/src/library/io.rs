@@ -50,7 +50,7 @@ pub enum Job {
     /// Fetches the catalog's first cover art for this book.
     CoverSearch {
         book: BookId,
-        query: CatalogQuery,
+        query: Box<CatalogQuery>,
     },
     /// Packs a text book into a real EPUB beside it.
     Convert(Box<ConvertRun>),

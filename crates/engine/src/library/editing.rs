@@ -69,14 +69,17 @@ impl State {
         if self.inline || !self.io.has_worker() {
             return;
         }
-        self.io.send(Job::CoverSearch { book, query });
+        self.io.send(Job::CoverSearch {
+            book,
+            query: Box::new(query),
+        });
     }
 
     /// A fetched cover has landed: keep it like any chosen cover.
     pub(crate) fn cover_found(&mut self, book: BookId, path: Option<PathBuf>, out: &mut Vec<Out>) {
         match path {
             Some(path) => self.set_cover(book, path, out),
-            None => out.push(Out::Toast(Toast::info("No cover found.".into()))),
+            None => out.push(Out::Toast(Toast::info("No cover found."))),
         }
     }
 
