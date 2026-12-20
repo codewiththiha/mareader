@@ -3,6 +3,8 @@
 //! Scripts select an action by name and provide its parameters; these parsers
 //! validate the supported names and build the corresponding command.
 
+use std::path::PathBuf;
+
 use serde_json::Value;
 
 use crate::backup::{Shape, Wanted};
@@ -31,7 +33,8 @@ fn backup(params: &Value) -> Result<LibraryAction, String> {
         ai: json::maybe_flag(params, "ai")?.unwrap_or(false),
         place: json::maybe_flag(params, "place")?.unwrap_or(false),
     };
-    let shape = json::one_of(params, "shape", SHAPES)?;
+    // A script that says nothing about shape gets one pack of everything.
+    let shape = json::maybe_one_of(params, "shape", SHAPES)?.unwrap_or(Shape::Single);
     let to = json::path(params, "to")?;
     let act = BookAction::Backup {
         books,
@@ -137,7 +140,7 @@ pub(crate) const LIBRARY: &str = concat!(
     "resume_organizing|discard_paused|",
     "restore_paused|apply_organized|",
     "discard_organized|seed_shelves|",
-    "runs_demo|import_folder|backup",
+    "runs_demo|import_folder|backup|ask_backup|ask_meta|seed_copies|seed|seed_files",
 );
 
 /// `library.act`: folders, scopes, the sheets and the fixtures.
@@ -160,6 +163,23 @@ pub(crate) fn library(_at: &Session, params: &Value) -> Result<Command, String> 
         "runs_demo" => LibraryAction::RunsDemo,
         "import_folder" => import_folder(params)?,
         "backup" => backup(params)?,
+        "ask_meta" => LibraryAction::AskMeta(json::book(params, "book")?),
+        "seed_copies" => LibraryAction::SeedCopies(json::count(params, "count")?),
+        "seed" => LibraryAction::Seed(json::count(params, "count")?),
+        "seed_files" => {
+            let dir = match json::maybe_text(params, "dir")? {
+                Some(dir) => PathBuf::from(dir),
+                None => std::env::temp_dir().join("mareader-shot-books"),
+            };
+            LibraryAction::SeedFiles {
+                count: json::count(params, "count")?,
+                dir,
+            }
+        }
+        "ask_backup" => LibraryAction::AskBackupAt {
+            books: json::books_or_none(params, "books")?,
+            to: json::path(params, "to")?,
+        },
         other => return Err(refused("library.act", other, LIBRARY)),
     };
     Ok(Command::Library(act))

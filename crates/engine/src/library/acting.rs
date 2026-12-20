@@ -11,6 +11,7 @@ impl State {
         match action {
             Action::AskFolder(root) => self.ask_folder(root),
             Action::AskBackupAt { books, to } => self.ask_backup_at(books, to),
+            Action::AskMeta(book) => self.ask_meta(book, out),
             Action::ImportFolder { root, opts } => self.import_folder(root, opts, now, out),
             Action::Rescan => self.rescan(now),
             Action::Answer(answer, all) => self.answer(answer, all, now, out),
@@ -65,6 +66,7 @@ impl State {
             Action::Seed(_)
             | Action::SeedShelves
             | Action::SeedCopies(_)
+            | Action::SeedFiles { .. }
             | Action::SeedWords
             | Action::SeedWordMasonry
             | Action::SeedMarks
@@ -124,6 +126,7 @@ impl State {
             Action::Seed(count) => self.seed(count),
             Action::SeedShelves => self.seed_shelves(),
             Action::SeedCopies(count) => self.seed_copies(count),
+            Action::SeedFiles { count, dir } => self.seed_files(count, &dir),
             Action::SeedWords => {
                 crate::space::seed(&mut self.model, wall_ms());
             }

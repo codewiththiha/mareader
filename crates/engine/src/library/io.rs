@@ -14,6 +14,7 @@ use mareader_library::{
 };
 
 use super::{Beat, Phase, Relink, RunId, wall_ms};
+use crate::backup::Fields;
 use crate::session::Waker;
 
 pub enum Job {
@@ -40,6 +41,12 @@ pub enum Job {
     Pack(Box<PackRun>),
     /// Reads packs back into loose files the library can take in.
     Unpack(Box<UnpackRun>),
+    /// Writes what a book says it is into the book's own file.
+    Meta(Box<MetaRun>),
+    /// Reads what the book's file says about itself, for the sheet.
+    MetaRead(Box<MetaRead>),
+    /// Packs a text book into a real EPUB beside it.
+    Convert(Box<ConvertRun>),
     /// Deletes store copies of removed books.
     Delete {
         store: PathBuf,
@@ -126,6 +133,59 @@ pub struct Packed {
     pub skipped: Vec<PathBuf>,
 }
 
+/// A book's file, and what the sheet wants it to say about itself.
+pub struct MetaRun {
+    pub book: BookId,
+    pub path: PathBuf,
+    pub format: Format,
+    pub fields: Fields,
+}
+
+/// A book's file, to be read for what it says about itself.
+pub struct MetaRead {
+    pub book: BookId,
+    pub path: PathBuf,
+    pub format: Format,
+    /// What the library already knows, for a format nothing is read back from.
+    pub seed: Fields,
+}
+
+/// A text book, and where the EPUB made of it should go.
+pub struct ConvertRun {
+    pub book: BookId,
+    pub path: PathBuf,
+    pub format: Format,
+    /// The name the EPUB takes, before the folder says what's free.
+    pub stem: String,
+    /// Whether the text file stays: it does when it is the reader's own.
+    pub keep: bool,
+}
+
+/// The EPUB that was written, or why none was.
+pub struct Converted {
+    pub book: BookId,
+    pub to: Option<PathBuf>,
+    /// Measured here, so the frame only takes the news.
+    pub measure: Option<Measure>,
+    pub error: Option<String>,
+}
+
+/// What the file says, as the sheet opens with it.
+pub struct BookMeta {
+    pub book: BookId,
+    pub fields: Fields,
+    pub error: Option<String>,
+}
+
+/// Whether the file took it.
+pub struct MetaDone {
+    pub book: BookId,
+    /// The title it now carries, when one was written.
+    pub title: Option<String>,
+    /// Why it could not be written, if it could not.
+    pub error: Option<String>,
+}
+
 /// Packs to read back, each one's books written out as loose files.
 pub struct UnpackRun {
     pub packs: Vec<PathBuf>,
@@ -182,6 +242,12 @@ pub enum News {
     Packed(Box<Packed>),
     /// Packs read back into files.
     Unpacked(Box<UnpackedRun>),
+    /// What a file now says about itself.
+    Meta(Box<MetaDone>),
+    /// What a file said when the sheet asked.
+    BookMeta(Box<BookMeta>),
+    /// A text book turned into an EPUB.
+    Converted(Box<Converted>),
     Beat(Beat),
 }
 
@@ -279,6 +345,155 @@ pub fn set_load_detail(on: bool) {
 }
 
 /// Does `job`, telling `post` how it goes and how it ended.
+/// Makes a real EPUB of a text file, beside it; the text stays if it is theirs.
+fn convert(job: ConvertRun) -> Converted {
+    let mut done = Converted {
+        book: job.book,
+        to: None,
+        measure: None,
+        error: None,
+    };
+    let Ok(bytes) = std::fs::read(&job.path) else {
+        done.error = Some("the text file could not be read".to_owned());
+        return done;
+    };
+    let text = match job.format {
+        Format::Markdown => mareader_epub::Format::Markdown,
+        _ => mareader_epub::Format::Plain,
+    };
+    let folder = job.path.parent().unwrap_or(&job.path).to_path_buf();
+    let read = |name: &str| {
+        let file = folder.join(name);
+        let fits = std::fs::metadata(&file)
+            .ok()
+            .and_then(|it| usize::try_from(it.len()).ok())
+            .is_some_and(|len| len <= mareader_epub::MAX_PICTURE_FILE);
+        fits.then(|| std::fs::read(&file).ok()).flatten()
+    };
+    let epub = match mareader_epub::convert(&bytes, text, Some(&job.stem), &read) {
+        Ok(epub) => epub,
+        Err(why) => {
+            done.error = Some(why.to_string());
+            return done;
+        }
+    };
+    let to = free_beside(&folder, &job.stem);
+    if let Err(why) = replace(&to, &epub) {
+        done.error = Some(why);
+        return done;
+    }
+    // The library's own copy is replaced; the reader's own file is left alone.
+    if !job.keep {
+        std::fs::remove_file(&job.path).ok();
+    }
+    done.measure = disk::measure(&to, Format::Epub).ok();
+    done.to = Some(to);
+    done
+}
+
+/// `name.epub` in `folder`, counted the way a level counts copies.
+fn free_beside(folder: &Path, stem: &str) -> PathBuf {
+    let taken: Vec<String> = std::fs::read_dir(folder)
+        .map(|read| {
+            read.filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let named = mareader_library::free_name(stem, taken.iter().map(String::as_str));
+    folder.join(format!("{named}.epub"))
+}
+
+/// Reads what the file says; a format nothing is read back from keeps the seed.
+fn meta_read(job: MetaRead) -> BookMeta {
+    let mut done = BookMeta {
+        book: job.book,
+        fields: job.seed,
+        error: None,
+    };
+    if job.format != Format::Epub {
+        return done;
+    }
+    let Ok(bytes) = std::fs::read(&job.path) else {
+        done.error = Some("the file could not be read".to_owned());
+        return done;
+    };
+    match mareader_epub::read_metadata(&std::sync::Arc::new(bytes)) {
+        Some(meta) => {
+            done.fields = Fields {
+                title: meta.title,
+                author: meta.author,
+                language: meta.language,
+                publisher: meta.publisher,
+                description: meta.description,
+            };
+            done
+        }
+        None => {
+            done.error = Some("its metadata could not be read".to_owned());
+            done
+        }
+    }
+}
+
+/// Reads the file, writes the new fields into it, and puts it back in place.
+fn meta(job: MetaRun) -> MetaDone {
+    let mut done = MetaDone {
+        book: job.book,
+        title: job.fields.title.clone(),
+        error: None,
+    };
+    let Ok(bytes) = std::fs::read(&job.path) else {
+        done.error = Some("the file could not be read".to_owned());
+        return done;
+    };
+    let written = match job.format {
+        Format::Epub => {
+            let epub = mareader_epub::Meta {
+                title: job.fields.title.clone(),
+                author: job.fields.author.clone(),
+                language: job.fields.language.clone(),
+                publisher: job.fields.publisher.clone(),
+                description: job.fields.description.clone(),
+            };
+            mareader_epub::rewrite_metadata(&bytes, &epub).map_err(|e| e.to_string())
+        }
+        Format::Cbz => {
+            let comic = mareader_comic::Meta {
+                title: job.fields.title.clone(),
+                author: job.fields.author.clone(),
+            };
+            mareader_comic::rewrite(&bytes, &comic).map_err(|e| e.to_string())
+        }
+        other => {
+            done.error = Some(format!("{} has no metadata to write", other.label()));
+            return done;
+        }
+    };
+    match written {
+        Ok(bytes) => match replace(&job.path, &bytes) {
+            Ok(()) => done,
+            Err(why) => {
+                done.error = Some(why);
+                done
+            }
+        },
+        Err(why) => {
+            done.error = Some(why);
+            done
+        }
+    }
+}
+
+/// Writes beside the file, then swaps it in: a failed write leaves it whole.
+fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let beside = path.with_extension("mareader-new");
+    std::fs::write(&beside, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&beside, path).map_err(|e| {
+        std::fs::remove_file(&beside).ok();
+        e.to_string()
+    })
+}
+
 /// Reads each pack back, writing its books out under a scratch folder.
 fn unpack(job: UnpackRun) -> UnpackedRun {
     let mut run = UnpackedRun::default();
@@ -388,6 +603,9 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
         Job::Files(job) => Some(News::Files(Box::new(files(*job, post)))),
         Job::Pack(job) => Some(News::Packed(Box::new(pack(*job)))),
         Job::Unpack(job) => Some(News::Unpacked(Box::new(unpack(*job)))),
+        Job::Meta(job) => Some(News::Meta(Box::new(meta(*job)))),
+        Job::MetaRead(job) => Some(News::BookMeta(Box::new(meta_read(*job)))),
+        Job::Convert(job) => Some(News::Converted(Box::new(convert(*job)))),
         Job::Copy(job) => Some(News::Copied(Box::new(copy(*job, post)))),
         Job::Check(paths) => {
             let gone = paths.into_iter().filter(|p| !p.is_file());

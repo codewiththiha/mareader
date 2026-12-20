@@ -53,6 +53,30 @@ impl Shape {
     }
 }
 
+/// What a book says it is, as a sheet writes it into the file itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Fields {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub language: Option<String>,
+    pub publisher: Option<String>,
+    pub description: Option<String>,
+}
+
+impl Fields {
+    /// Whether the sheet asked for anything at all.
+    pub fn empty(&self) -> bool {
+        let parts = [
+            &self.title,
+            &self.author,
+            &self.language,
+            &self.publisher,
+            &self.description,
+        ];
+        parts.iter().all(|part| part.is_none())
+    }
+}
+
 /// How long a pack's row waits for its book to land, in milliseconds.
 pub const LAND_WAIT_MS: u64 = 30_000;
 

@@ -10,6 +10,7 @@ use mareader_library::{
 mod acting;
 mod books;
 mod duplicating;
+mod editing;
 mod filing;
 mod find;
 mod folders;
@@ -31,8 +32,9 @@ mod state;
 pub use find::{file_name, folder_name};
 pub use folders::{Folders, Going, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
 pub use io::{
-    Copies, CopyIn, Files, Io, Job, Measured, News, PackOut, PackRun, Packed, Probe, Tag,
-    UnpackRun, UnpackedPack, UnpackedRun, Walk, Walked, set_load_detail,
+    BookMeta, ConvertRun, Converted, Copies, CopyIn, Files, Io, Job, Measured, MetaDone, MetaRead,
+    MetaRun, News, PackOut, PackRun, Packed, Probe, Tag, UnpackRun, UnpackedPack, UnpackedRun,
+    Walk, Walked, set_load_detail,
 };
 pub use moving::listed;
 pub use organizing::{
@@ -305,6 +307,13 @@ pub enum BookAction {
     ShelveTogether(Vec<Pick>),
     /// The library's own copies of these, filed beside them.
     Duplicate(Vec<Pick>),
+    /// Packs a text book into a real EPUB, so it can carry metadata at all.
+    ConvertToEpub { books: Vec<BookId> },
+    /// Writes what the book says about itself into the book's own file.
+    WriteMeta {
+        book: BookId,
+        fields: crate::backup::Fields,
+    },
     /// Packs these books, and what the reader added, into `to`.
     Backup {
         books: Vec<BookId>,
@@ -375,6 +384,11 @@ pub enum Sheet {
     },
     /// A new run would replace the paused one; these books were picked.
     Replace(Option<Vec<BookId>>),
+    /// What this book says about itself, as its file has it.
+    Meta {
+        book: BookId,
+        fields: crate::backup::Fields,
+    },
     /// What to carry into a pack of these books, and where it goes.
     Backup {
         books: Vec<BookId>,
@@ -389,6 +403,8 @@ pub enum Action {
     ShowAdd,
     /// Asks how a folder's books are taken in.
     AskFolder(PathBuf),
+    /// Reads the book's file for what it says, then asks what it should say.
+    AskMeta(BookId),
     /// Asks what a pack carries, once the folder to write into is chosen.
     AskBackupAt {
         books: Vec<BookId>,
@@ -475,6 +491,11 @@ pub enum Action {
     SeedShelves,
     /// A fixture's twins: `count` copies of one book.
     SeedCopies(usize),
+    /// Books with real files behind them, for the sheets a shot must reach.
+    SeedFiles {
+        count: usize,
+        dir: PathBuf,
+    },
     /// A fixture's studied words, in the first books, for Space.
     SeedWords,
     /// Dense varied word cards across every book, for masonry shots.

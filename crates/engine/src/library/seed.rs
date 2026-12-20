@@ -1,8 +1,8 @@
 //! Made-up books and copies, so shots and tests start from a filled shelf.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use mareader_library::{Copied, Format, Found, Opened, Position};
+use mareader_library::{ContentId, Copied, Format, Found, Measure, Opened, Position, disk};
 
 use super::{State, wall_ms};
 
@@ -46,6 +46,61 @@ impl State {
             })
             .collect();
         self.model.land_copies(&pairs, None, wall_ms());
+    }
+
+    /// Books with real files behind them: a text one a sheet must refuse, and
+    /// next to it an EPUB made of the same text, which it can write into.
+    ///
+    /// Each book's content id is its own number, so a shot can name it.
+    pub fn seed_files(&mut self, count: usize, dir: &Path) {
+        if std::fs::create_dir_all(dir).is_err() {
+            return;
+        }
+        let now = wall_ms();
+        for i in 0..count {
+            let (title, author) = SEEDS
+                .get(i % SEEDS.len())
+                .copied()
+                .unwrap_or(("Book", None));
+            let text = format!("# {title}\n\nA page of text, for the sheets to write about.\n");
+            let plain = dir.join(format!("{i:02}-{title}.txt"));
+            if std::fs::write(&plain, text.as_bytes()).is_err() {
+                continue;
+            }
+            let (wanted, format) = match i % 2 {
+                0 => (plain, Format::Text),
+                _ => {
+                    let Ok(epub) = mareader_epub::convert(
+                        text.as_bytes(),
+                        mareader_epub::Format::Markdown,
+                        Some(title),
+                        &|_| None,
+                    ) else {
+                        continue;
+                    };
+                    let path = dir.join(format!("{i:02}-{title}.epub"));
+                    if std::fs::write(&path, epub).is_err() {
+                        continue;
+                    }
+                    (path, Format::Epub)
+                }
+            };
+            let Ok(measured) = disk::measure(&wanted, format) else {
+                continue;
+            };
+            let content = ContentId(u128::try_from(i).unwrap_or(0).saturating_add(1));
+            let opened = Opened {
+                path: wanted,
+                measure: Measure {
+                    content,
+                    stamp: measured.stamp,
+                },
+                format,
+                title: title.to_owned(),
+                author: author.map(str::to_owned),
+            };
+            self.model.record_open(opened, now);
+        }
     }
 
     /// Adds made-up books for shots: some started, one missing.

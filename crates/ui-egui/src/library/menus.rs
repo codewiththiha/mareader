@@ -86,6 +86,12 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Twin(id));
         ui.close();
     }
+    let meta = shared::menu_row(ui, Icon::Rename, "Edit metadata…", None, false)
+        .on_hover_text("What the book says about itself, written into its own file");
+    if meta.clicked() {
+        act(out, Action::AskMeta(id));
+        ui.close();
+    }
     let back = ui
         .add_enabled_ui(!missing, |ui| {
             shared::menu_row(ui, Icon::Download, "Back up…", None, false)
