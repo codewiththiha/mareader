@@ -539,6 +539,42 @@ reference = ["crates/library-core/src/store.rs", "crates/library-runtime/src/fea
 notes = "Imports, dropped files and folders imported as copies go into the library's files folder, known content kept once"
 
 [[feature]]
+id = "library.book-metadata"
+title = "Edit a book's title, author, language, publisher and description, written into the book's own file"
+area = "C"
+tier = "P1"
+milestone = "M7"
+status = "shipped"
+command = "library.act"
+evidence = [
+  "crates/epub/src/metadata.rs::a_rewritten_book_reads_back_with_its_new_metadata",
+  "crates/epub/src/metadata.rs::a_blank_author_clears_it_and_a_blank_title_does_not",
+  "crates/comic/src/meta.rs::a_rewritten_comic_keeps_its_pages_and_reads_back",
+  "crates/pdf/src/meta.rs::a_rewritten_pdf_reads_back_with_its_new_metadata",
+  "crates/pdf/src/meta.rs::a_locked_pdf_is_refused_not_written",
+  "crates/pdf/src/meta.rs::a_trailer_written_as_a_stream_is_read_too",
+  "crates/library/src/meta.rs::each_format_keeps_only_what_its_writer_can_put_there",
+]
+reference = ["crates/library-runtime/src/features/library/metadata_modal.rs"]
+notes = "The book menu's Edit metadata… reads the file first. EPUB writes five dc: fields, CBZ a title and author in ComicInfo.xml, and a PDF a title and author by appending an incremental update to its Info dictionary, so no page byte is rewritten. The sheet gates on a writer that exists and offers only the fields that writer carries. TXT and MD convert to a real EPUB (epub::convert) — the store's copy is replaced, a file read in place is never touched. Documented in docs/library.md"
+
+[[feature]]
+id = "library.pack-backup"
+title = "Back up books as one .mrbk pack carrying marks, notes, AI answers and the reading place; drop the pack to bring them back"
+area = "C"
+tier = "P1"
+milestone = "M7"
+status = "shipped"
+command = "library.act"
+evidence = [
+  "crates/backup/src/tests.rs::a_pack_reads_back_what_was_packed",
+  "crates/backup/src/tests.rs::a_truncated_pack_never_passes_for_a_whole_one",
+  "crates/backup/src/tests.rs::a_pack_from_the_future_is_refused_rather_than_half_read",
+]
+reference = ["crates/library-runtime/src/features/library/export_modal.rs"]
+notes = "Back up… asks which of highlights, AI answers and place to carry, and whether that is one pack or one each. Import has no button: a dropped .mrbk goes through the same import_files road as a dropped book, so replace/merge/keep-both are the existing answers, and the extras attach by content id once the book lands. Format in docs/pack.md, ADR 0009"
+
+[[feature]]
 id = "library.follow-moves"
 title = "A moved or renamed file is still the same book: position, shelves and marks kept"
 area = "C"

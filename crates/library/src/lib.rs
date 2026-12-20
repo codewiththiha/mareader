@@ -74,7 +74,7 @@ pub use library::{Dirty, Library, Measure, Opened};
 pub use link::{Link, LinkTo};
 pub use marks::{Gloss, Mark, MarkKind, NewMark, Pen, Spot, Style};
 pub use merge::Merge;
-pub use meta::{Embedded, convertible, embedded};
+pub use meta::{Embedded, MetaField, carries, convertible, embedded, left_out, writable};
 pub use moves::{Departure, Move, MoveAsk, Moved};
 pub use picks::{Pick, PickAction, Picks};
 pub use query::{Hit, Query, SUGGEST_LIMIT, Suggestion, Target};

@@ -25,7 +25,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 | [`reuse.md`](reuse.md) | Shared-code & widget catalog (`crates/ui-egui/src/shared/`, `<feature>/shared/`, engine helpers, test harnesses) |
 | [`development.md`](development.md) | Workspace crate map, CLI/xtask commands, adding a `Command` / `UiCommand`, and the headless `shot` look-loop |
 | [`porting.md`](porting.md) | Rebuilding features from `../mareader` user outcomes, what not to port, and crate/concept mapping |
-| [`adr/`](adr/0007-engine-first.md) | ADRs: [`0001` egui/wgpu](adr/0001-egui-wgpu-native.md), [`0002` parley](adr/0002-epub-via-parley.md), [`0003` page textures](adr/0003-pages-are-textures.md), [`0004` Lucide](adr/0004-lucide-icons.md), [`0005` parity](adr/0005-functional-parity.md), [`0006` shared doc](adr/0006-one-document-many-views.md), [`0007` engine-first](adr/0007-engine-first.md), [`0008` corner follow-ups](adr/0008-corner-follow-ups.md) |
+| [`adr/`](adr/0007-engine-first.md) | ADRs: [`0001` egui/wgpu](adr/0001-egui-wgpu-native.md), [`0002` parley](adr/0002-epub-via-parley.md), [`0003` page textures](adr/0003-pages-are-textures.md), [`0004` Lucide](adr/0004-lucide-icons.md), [`0005` parity](adr/0005-functional-parity.md), [`0006` shared doc](adr/0006-one-document-many-views.md), [`0007` engine-first](adr/0007-engine-first.md), [`0008` corner follow-ups](adr/0008-corner-follow-ups.md), [`0009` pack format](adr/0009-pack-format.md) |
 
 ## 3. UI, design system, z-order & animation
 
@@ -51,6 +51,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 
 | Document | Scope |
 |---|---|
+| [`pack.md`](library/pack.md) | The `.mrbk` pack: zip layout, `mareader.json`, version policy, and what import reuses from the drop flow |
 | [`library.md`](library.md) | `crates/library` SQLite model & overview, linked to [`library/ingestion-and-covers.md`](library/ingestion-and-covers.md), [`library/shelves-and-search.md`](library/shelves-and-search.md), [`library/home-and-grid.md`](library/home-and-grid.md), and [`library/ai-organizer.md`](library/ai-organizer.md) |
 | [`sync.md`](sync.md) | Hybrid logical clocks, deterministic content IDs, SQLite tombstones, and multi-device merge design |
 | [`study.md`](study.md) | Marks, highlighters, offline/AI dictionary, CEFR vocabulary, linked to [`study/marks-and-notes.md`](study/marks-and-notes.md), [`study/dictionary-and-vocab.md`](study/dictionary-and-vocab.md), and [`study/reader-and-space.md`](study/reader-and-space.md) |

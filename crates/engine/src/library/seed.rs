@@ -67,8 +67,16 @@ impl State {
             if std::fs::write(&plain, text.as_bytes()).is_err() {
                 continue;
             }
-            let (wanted, format) = match i % 2 {
+            let (wanted, format) = match i % 3 {
                 0 => (plain, Format::Text),
+                2 => {
+                    // A PDF the reader itself writes, so the sheet has a real one.
+                    let path = dir.join(format!("{i:02}-{title}.pdf"));
+                    if std::fs::write(&path, mareader_pdf::sample::pdf(2, title)).is_err() {
+                        continue;
+                    }
+                    (path, Format::Pdf)
+                }
                 _ => {
                     let Ok(epub) = mareader_epub::convert(
                         text.as_bytes(),

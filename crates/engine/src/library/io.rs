@@ -410,13 +410,29 @@ fn meta_read(job: MetaRead) -> BookMeta {
         fields: job.seed,
         error: None,
     };
-    if job.format != Format::Epub {
+    if !matches!(job.format, Format::Epub | Format::Pdf) {
         return done;
     }
     let Ok(bytes) = std::fs::read(&job.path) else {
         done.error = Some("the file could not be read".to_owned());
         return done;
     };
+    if job.format == Format::Pdf {
+        return match mareader_pdf::read_meta(&bytes) {
+            Some(meta) => {
+                done.fields = Fields {
+                    title: meta.title,
+                    author: meta.author,
+                    ..Fields::default()
+                };
+                done
+            }
+            None => {
+                done.error = Some("its metadata could not be read".to_owned());
+                done
+            }
+        };
+    }
     match mareader_epub::read_metadata(&std::sync::Arc::new(bytes)) {
         Some(meta) => {
             done.fields = Fields {
@@ -463,6 +479,13 @@ fn meta(job: MetaRun) -> MetaDone {
                 author: job.fields.author.clone(),
             };
             mareader_comic::rewrite(&bytes, &comic).map_err(|e| e.to_string())
+        }
+        Format::Pdf => {
+            let pdf = mareader_pdf::Meta {
+                title: job.fields.title.clone(),
+                author: job.fields.author.clone(),
+            };
+            mareader_pdf::rewrite(&bytes, &pdf).map_err(|e| e.to_string())
         }
         other => {
             done.error = Some(format!("{} has no metadata to write", other.label()));

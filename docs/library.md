@@ -60,6 +60,44 @@ tested against an in-memory disk.
   tree with inline `F2` rename, drag-to-move/split-pane (up to 4 panes), `+`
   menu, and AI organizer controls without leaving the open book.
 
+## Book metadata, written into the file
+
+A book's title, author, language, publisher and description live **in the book's
+own file**, never in a sidecar the reader cannot open. The editor is the book
+menu's **Edit metadata…**, which reads the file first and opens on what it says.
+
+What a format can carry is stated once, in `library::Embedded`
+(`crates/library/src/meta.rs`), and the sheet obeys it:
+
+| Format | Embedded | Writer |
+|---|---|---|
+| EPUB | `Full` — five `dc:` fields in the OPF | `epub::rewrite_metadata` |
+| CBZ | `Partial` — title and author in `ComicInfo.xml` | `comic::rewrite` |
+| PDF | `Partial` — `/Title` and `/Author` in the Info dictionary | `pdf::rewrite` |
+| CB7, CBR | `None` — RAR refuses rather than pretend | none — muted |
+| TXT, MD | `None` — the text *is* the file | **Convert to EPUB** |
+
+The sheet gates on a **writer that exists**, not on the matrix alone
+(`library::writable`), and it offers only the fields that writer can put in the
+file (`library::carries`): a PDF or a comic shows Language, Publisher and
+Description greyed, with one line saying where they have nowhere to go.
+
+A PDF's edit is an **incremental update** (`crates/pdf/src/meta.rs`): the new
+`/Info` object and a new cross-reference section are appended, `/Prev` points at
+the old section, and every original byte stays where it was. So the pages cannot
+be damaged by a write, the keys we do not own (`/Producer`, `/CreationDate`)
+are copied across, the `/ID` is carried forward, and an encrypted document is
+refused rather than half-written. A file whose newest section is a
+cross-reference stream is read the same way as one with a plain table.
+
+Text formats gain metadata one way — conversion (`BookAction::ConvertToEpub`).
+The worker packs the text into a real EPUB 3 (`epub::convert`), writes it beside
+the file, and repoints the book at it. A file under the library's store is the
+library's own copy and is replaced; a file read in place is never touched, and
+its EPUB sits next to it.
+
+Packs ([`pack.md`](library/pack.md)) carry books with their marks, notes and AI answers.
+
 ## Detailed library sub-specs (`docs/library/`)
 
 | Sub-document | Topics covered |

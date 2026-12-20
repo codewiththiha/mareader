@@ -1,7 +1,7 @@
 //! The metadata sheet: what a book says about itself, written into its file.
 
 use egui::{Id, Key, Label, RichText, Ui};
-use mareader_library::{BookId, Embedded, Format};
+use mareader_library::{BookId, Embedded, Format, MetaField};
 
 use crate::modal::{buttons, primary, title};
 use crate::theme::Tokens;
@@ -25,8 +25,8 @@ struct Shown {
 fn seed(fields: &Fields, format: Format) -> Shown {
     Shown {
         fields: fields.clone(),
-        // A writer that exists, not a format that could: PDF waits for P09.
-        writable: matches!(format, Format::Epub | Format::Cbz),
+        // A writer that exists, not a format that could.
+        writable: mareader_library::writable(format),
         format,
     }
 }
@@ -55,12 +55,27 @@ pub(super) fn show(
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.add_space(6.0);
     ui.add_enabled_ui(shown.writable, |ui| {
-        line(ui, "Title", &mut shown.fields.title, t);
-        line(ui, "Author", &mut shown.fields.author, t);
-        line(ui, "Language", &mut shown.fields.language, t);
-        line(ui, "Publisher", &mut shown.fields.publisher, t);
-        description(ui, &mut shown.fields.description, t);
+        // A field the file has nowhere to keep is shown, and not offered.
+        let keeps = |field: MetaField| mareader_library::carries(shown.format, field);
+        row(ui, keeps(MetaField::Title), |ui| {
+            line(ui, "Title", &mut shown.fields.title, t);
+        });
+        row(ui, keeps(MetaField::Author), |ui| {
+            line(ui, "Author", &mut shown.fields.author, t);
+        });
+        row(ui, keeps(MetaField::Language), |ui| {
+            line(ui, "Language", &mut shown.fields.language, t);
+        });
+        row(ui, keeps(MetaField::Publisher), |ui| {
+            line(ui, "Publisher", &mut shown.fields.publisher, t);
+        });
+        row(ui, keeps(MetaField::Description), |ui| {
+            description(ui, &mut shown.fields.description, t);
+        });
     });
+    if let Some(note) = left_behind(shown.format) {
+        small(ui, &note, t);
+    }
     if !shown.writable {
         small(ui, &why(shown.format), t);
         if mareader_library::convertible(shown.format) {
@@ -105,7 +120,7 @@ pub(super) fn show(
 fn why(format: Format) -> String {
     match mareader_library::embedded(format) {
         Embedded::None => format!(
-            "{} keeps no metadata inside the file. Converting it to an EPUB comes later.",
+            "{} keeps no metadata inside the file. An EPUB gives it somewhere to keep one.",
             format.label()
         ),
         _ => format!(
@@ -127,25 +142,49 @@ fn said(fields: &Fields) -> Fields {
     }
 }
 
-/// One line: the field's name, then its text.
+/// One line: the field's name, then its text, which answers to that name.
 fn line(ui: &mut Ui, label: &str, value: &mut Option<String>, t: &Tokens) {
     ui.horizontal(|ui| {
         ui.add_sized([96.0, 0.0], Label::new(RichText::new(label).color(t.muted)));
         let mut text = value.clone().unwrap_or_default();
-        if ui.text_edit_singleline(&mut text).changed() {
+        let wrote = ui.add(egui::TextEdit::singleline(&mut text));
+        // Said aloud, the box is the field it writes.
+        wrote.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
+        if wrote.changed() {
             *value = Some(text);
         }
     });
+}
+
+/// One row of the sheet, live only when the file has somewhere to keep it.
+fn row(ui: &mut Ui, keeps: bool, body: impl FnOnce(&mut Ui)) {
+    ui.add_enabled_ui(keeps, body);
+}
+
+/// What this format has nowhere to keep, in the reader's words.
+fn left_behind(format: Format) -> Option<String> {
+    let left = mareader_library::left_out(format);
+    let (last, rest) = left.split_last()?;
+    let named = if rest.is_empty() {
+        (*last).to_owned()
+    } else {
+        format!("{} and {last}", rest.join(", "))
+    };
+    Some(format!(
+        "{} keeps a title and an author in the file; {named} {} nowhere to go.",
+        format.label(),
+        if left.len() == 1 { "has" } else { "have" }
+    ))
 }
 
 /// The description, over a few lines.
 fn description(ui: &mut Ui, value: &mut Option<String>, t: &Tokens) {
     ui.label(RichText::new("Description").color(t.muted));
     let mut text = value.clone().unwrap_or_default();
-    if ui
-        .add(egui::TextEdit::multiline(&mut text).desired_rows(LINES))
-        .changed()
-    {
+    let wrote = ui.add(egui::TextEdit::multiline(&mut text).desired_rows(LINES));
+    let said = || egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Description");
+    wrote.widget_info(said);
+    if wrote.changed() {
         *value = Some(text);
     }
 }

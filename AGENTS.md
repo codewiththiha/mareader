@@ -18,7 +18,7 @@ Prefer retrieval from these versioned docs over training-data assumptions:
 | **UI, theme, modals, z-order, animations, shots** | [`docs/guides/ui-and-resources.md`](docs/guides/ui-and-resources.md), [`docs/design.md`](docs/design.md), [`docs/ui-layers.md`](docs/ui-layers.md), [`docs/animation-performance.md`](docs/animation-performance.md) |
 | **Engine, commands, crate layers, porting** | [`docs/architecture.md`](docs/architecture.md), [`docs/adr/0007-engine-first.md`](docs/adr/0007-engine-first.md), [`docs/porting.md`](docs/porting.md) |
 | **PDF, EPUB, reflow, search, thumbnails** | [`docs/pdf.md`](docs/pdf.md), [`docs/epub.md`](docs/epub.md), [`docs/epub-layout.md`](docs/epub-layout.md), [`docs/epub-support.md`](docs/epub-support.md), [`docs/search.md`](docs/search.md), [`docs/thumbnails.md`](docs/thumbnails.md) |
-| **Library, covers, shelves, Space, sync** | [`docs/library.md`](docs/library.md), [`docs/sync.md`](docs/sync.md), [`docs/study-mode.md`](docs/study-mode.md) |
+| **Library, covers, shelves, Space, sync** | [`docs/library.md`](docs/library.md), [`docs/library/pack.md`](docs/library/pack.md), [`docs/sync.md`](docs/sync.md), [`docs/study-mode.md`](docs/study-mode.md) |
 | **Dictionary, CEFR, marks, study mode, AI** | [`docs/study.md`](docs/study.md), [`docs/study-mode.md`](docs/study-mode.md), [`docs/assist.md`](docs/assist.md), [`docs/page-ai.md`](docs/page-ai.md), [`docs/selection-ai.md`](docs/selection-ai.md) |
 | **Memory, teardown, installers, file associations** | [`docs/memory.md`](docs/memory.md), [`docs/packaging.md`](docs/packaging.md), [`docs/release-notes.md`](docs/release-notes.md) |
 

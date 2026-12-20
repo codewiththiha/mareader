@@ -57,7 +57,7 @@ pub(crate) fn diagnose(bytes: &[u8], error: &LoadPdfError) -> OpenError {
 }
 
 /// `%PDF-` within the first kilobyte.
-fn has_header(bytes: &[u8]) -> bool {
+pub(crate) fn has_header(bytes: &[u8]) -> bool {
     let head = bytes.get(..HEAD.min(bytes.len())).unwrap_or_default();
     head.windows(5).any(|w| w == b"%PDF-")
 }

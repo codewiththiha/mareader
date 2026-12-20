@@ -1,4 +1,5 @@
-//! PDF documents through hayro: pages, rasters, text and links (L1).
+//! PDF documents through hayro: pages, rasters, text, links, and the
+//! metadata an incremental update writes back (L1).
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,6 +15,7 @@ mod check;
 mod dest;
 mod document;
 mod links;
+mod meta;
 mod outline;
 mod paper;
 pub mod sample;
@@ -28,6 +30,7 @@ pub use document::{
     RenderError,
 };
 pub use links::{Link, LinkTarget, MAX_LINKS, web_address};
+pub use meta::{Meta, WriteError, read_meta, rewrite};
 pub use outline::{MAX_DEPTH, OutlineEntry, active_entry};
 pub use paper::{EDGE, Palette, Paper, SAMPLE_SIDE, SHARE, position};
 pub use text::{Bounds, MAX_CHARS, PageText, Passage, PassageRun, TextChar, TextLayer};
