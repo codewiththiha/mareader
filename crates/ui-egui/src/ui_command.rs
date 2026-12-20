@@ -24,6 +24,8 @@ pub enum LibraryDialog {
     From(PathBuf),
     Into(Option<ShelfId>),
     File(BookId),
+    /// Where a pack of these books should be written.
+    BackupTo(Vec<BookId>),
 }
 
 /// What the window buttons do: chrome, and nothing else.

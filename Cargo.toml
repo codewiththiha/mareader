@@ -29,6 +29,7 @@ mareader-epub = { path = "crates/epub" }
 mareader-comic = { path = "crates/comic" }
 mareader-rar = { path = "crates/rar" }
 mareader-library = { path = "crates/library" }
+mareader-backup = { path = "crates/backup" }
 mareader-study = { path = "crates/study" }
 mareader-assist = { path = "crates/assist" }
 mareader-engine = { path = "crates/engine" }

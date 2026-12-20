@@ -52,8 +52,12 @@ impl State {
                     folder,
                     found,
                 } => self.sought_found(book, &folder, found, out),
+                News::Packed(done) => self.packed(&done, out),
+                News::Unpacked(done) => self.unpacked(&done, out),
                 News::Beat(beat) => self.runs.beat(beat),
             }
         }
+        // A pack's marks wait for their books to land; this is the look.
+        self.restore_carried(out);
     }
 }

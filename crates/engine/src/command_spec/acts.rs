@@ -5,15 +5,42 @@
 
 use serde_json::Value;
 
+use crate::backup::{Shape, Wanted};
 use crate::command::Command;
 use crate::command_spec::json;
 use crate::dict::Action as DictAction;
 use crate::library::Action as LibraryAction;
+use crate::library::BookAction;
 use crate::page_ai::Action as PageAiAction;
 use crate::read_aloud::player::Act as ReadAct;
 use crate::session::Session;
 use crate::study::Action as StudyAction;
 use crate::updates::{Action as UpdateAction, MockMode, MockUpdate, UpdatePlatform};
+
+/// The shapes a pack can take, as a script names them.
+const SHAPES: &[(&str, Shape)] = &[("single", Shape::Single), ("each", Shape::PerBook)];
+
+/// Packs books into archives: which books, what to carry, one or many.
+fn backup(params: &Value) -> Result<LibraryAction, String> {
+    let books = json::books_or_none(params, "books")?;
+    if books.is_empty() {
+        return Err(json::wants("books", "book ids"));
+    }
+    let wanted = Wanted {
+        marks: json::maybe_flag(params, "marks")?.unwrap_or(false),
+        ai: json::maybe_flag(params, "ai")?.unwrap_or(false),
+        place: json::maybe_flag(params, "place")?.unwrap_or(false),
+    };
+    let shape = json::one_of(params, "shape", SHAPES)?;
+    let to = json::path(params, "to")?;
+    let act = BookAction::Backup {
+        books,
+        wanted,
+        shape,
+        to,
+    };
+    Ok(LibraryAction::Book(act))
+}
 
 /// The dictionary's asks a script can send.
 pub(crate) const DICT: &str = "close_card|pursue";
@@ -110,7 +137,7 @@ pub(crate) const LIBRARY: &str = concat!(
     "resume_organizing|discard_paused|",
     "restore_paused|apply_organized|",
     "discard_organized|seed_shelves|",
-    "runs_demo|import_folder",
+    "runs_demo|import_folder|backup",
 );
 
 /// `library.act`: folders, scopes, the sheets and the fixtures.
@@ -132,6 +159,7 @@ pub(crate) fn library(_at: &Session, params: &Value) -> Result<Command, String> 
         "seed_shelves" => LibraryAction::SeedShelves,
         "runs_demo" => LibraryAction::RunsDemo,
         "import_folder" => import_folder(params)?,
+        "backup" => backup(params)?,
         other => return Err(refused("library.act", other, LIBRARY)),
     };
     Ok(Command::Library(act))

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
+use mareader_backup::{PackBook, PackInput};
 use mareader_library::disk::{self, Folder, FoundAgain, Known, Limits, Loaded, Sought};
 use mareader_library::store::Store;
 use mareader_library::{
@@ -35,6 +36,10 @@ pub enum Job {
         folder: PathBuf,
         sought: Sought,
     },
+    /// Writes packs of books and what the reader added to them.
+    Pack(Box<PackRun>),
+    /// Reads packs back into loose files the library can take in.
+    Unpack(Box<UnpackRun>),
     /// Deletes store copies of removed books.
     Delete {
         store: PathBuf,
@@ -100,6 +105,52 @@ pub struct Copies {
     pub failed: Vec<(PathBuf, String)>,
 }
 
+/// Packs to write into `to`: one archive each, from these books' files.
+pub struct PackRun {
+    pub to: PathBuf,
+    pub packs: Vec<PackOut>,
+    pub created_ms: u64,
+}
+
+/// One archive: its file name, and the books it carries with the file to read.
+pub struct PackOut {
+    pub name: String,
+    pub books: Vec<(PathBuf, PackBook)>,
+}
+
+/// What was written, what could not be, and whose file had gone.
+#[derive(Default)]
+pub struct Packed {
+    pub written: Vec<PathBuf>,
+    pub failed: Vec<(PathBuf, String)>,
+    pub skipped: Vec<PathBuf>,
+}
+
+/// Packs to read back, each one's books written out as loose files.
+pub struct UnpackRun {
+    pub packs: Vec<PathBuf>,
+}
+
+/// What one pack held, and where its files went.
+#[derive(Default)]
+pub struct UnpackedPack {
+    pub source: PathBuf,
+    /// Each book's row; `files` holds its half.
+    pub rows: Vec<PackBook>,
+    /// The loose files, beside `rows` in the same order.
+    pub files: Vec<PathBuf>,
+    /// Books the manifest named but the archive had lost.
+    pub missing: usize,
+    /// Why the pack could not be read at all.
+    pub error: Option<String>,
+}
+
+/// Every pack from one drop.
+#[derive(Default)]
+pub struct UnpackedRun {
+    pub packs: Vec<UnpackedPack>,
+}
+
 /// A file a pane opened, waiting to be measured.
 #[derive(Clone, Debug)]
 pub struct Probe {
@@ -127,6 +178,10 @@ pub enum News {
         folder: PathBuf,
         found: FoundAgain,
     },
+    /// Packs written, or not.
+    Packed(Box<Packed>),
+    /// Packs read back into files.
+    Unpacked(Box<UnpackedRun>),
     Beat(Beat),
 }
 
@@ -224,6 +279,81 @@ pub fn set_load_detail(on: bool) {
 }
 
 /// Does `job`, telling `post` how it goes and how it ended.
+/// Reads each pack back, writing its books out under a scratch folder.
+fn unpack(job: UnpackRun) -> UnpackedRun {
+    let mut run = UnpackedRun::default();
+    for (at, source) in job.packs.iter().enumerate() {
+        run.packs.push(unpack_one(source, at));
+    }
+    run
+}
+
+fn unpack_one(source: &Path, at: usize) -> UnpackedPack {
+    let mut done = UnpackedPack {
+        source: source.to_owned(),
+        ..UnpackedPack::default()
+    };
+    let Ok(bytes) = std::fs::read(source) else {
+        done.error = Some("it could not be read".to_owned());
+        return done;
+    };
+    let read = match mareader_backup::unpack(&bytes) {
+        Ok(read) => read,
+        Err(why) => {
+            done.error = Some(why.to_string());
+            return done;
+        }
+    };
+    let scratch = std::env::temp_dir().join(format!("mareader-pack-{}-{at}", std::process::id()));
+    if std::fs::create_dir_all(&scratch).is_err() {
+        done.error = Some("its books could not be written out".to_owned());
+        return done;
+    }
+    done.missing = read.missing.len();
+    for (index, file) in read.files.into_iter().enumerate() {
+        // One folder a book, as the pack keeps them: two `Dune`s stay apart.
+        let Some(name) = Path::new(&file.book.file).file_name() else {
+            continue;
+        };
+        let into = scratch.join(format!("{index:03}"));
+        if std::fs::create_dir_all(&into).is_err() {
+            continue;
+        }
+        let path = into.join(name);
+        if std::fs::write(&path, &file.bytes).is_ok() {
+            done.rows.push(file.book);
+            done.files.push(path);
+        }
+    }
+    done
+}
+
+/// Reads the books' files and writes one archive each; a gone file is skipped.
+fn pack(job: PackRun) -> Packed {
+    let mut out = Packed::default();
+    for one in job.packs {
+        let mut inputs = Vec::with_capacity(one.books.len());
+        for (path, book) in one.books {
+            match std::fs::read(&path) {
+                Ok(bytes) => inputs.push(PackInput { book, bytes }),
+                Err(_) => out.skipped.push(path),
+            }
+        }
+        if inputs.is_empty() {
+            continue;
+        }
+        let name = job.to.join(&one.name);
+        match mareader_backup::pack(inputs, job.created_ms) {
+            Ok(bytes) => match std::fs::write(&name, bytes) {
+                Ok(()) => out.written.push(name),
+                Err(e) => out.failed.push((name, e.to_string())),
+            },
+            Err(e) => out.failed.push((name, e.to_string())),
+        }
+    }
+    out
+}
+
 fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
     let news = match job {
         Job::Load(folder, device) => {
@@ -256,6 +386,8 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
         }
         Job::Walk(job) => Some(News::Walked(Box::new(walk(*job, post)))),
         Job::Files(job) => Some(News::Files(Box::new(files(*job, post)))),
+        Job::Pack(job) => Some(News::Packed(Box::new(pack(*job)))),
+        Job::Unpack(job) => Some(News::Unpacked(Box::new(unpack(*job)))),
         Job::Copy(job) => Some(News::Copied(Box::new(copy(*job, post)))),
         Job::Check(paths) => {
             let gone = paths.into_iter().filter(|p| !p.is_file());

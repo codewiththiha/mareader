@@ -86,6 +86,18 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Twin(id));
         ui.close();
     }
+    let back = ui
+        .add_enabled_ui(!missing, |ui| {
+            shared::menu_row(ui, Icon::Download, "Back up…", None, false)
+        })
+        .inner
+        .on_hover_text("Write this book, and what you added to it, into one archive");
+    if back.clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
+            vec![id],
+        ))));
+        ui.close();
+    }
     if b.path().is_some() {
         let reveal = ui.add_enabled_ui(!missing, |ui| {
             shared::menu_row(ui, Icon::Folder, file_manager(), None, false)

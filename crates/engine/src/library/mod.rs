@@ -20,6 +20,7 @@ mod moving;
 mod news;
 mod opening;
 mod organizing;
+mod packing;
 mod question;
 mod runs;
 mod searching;
@@ -30,7 +31,8 @@ mod state;
 pub use find::{file_name, folder_name};
 pub use folders::{Folders, Going, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
 pub use io::{
-    Copies, CopyIn, Files, Io, Job, Measured, News, Probe, Tag, Walk, Walked, set_load_detail,
+    Copies, CopyIn, Files, Io, Job, Measured, News, PackOut, PackRun, Packed, Probe, Tag,
+    UnpackRun, UnpackedPack, UnpackedRun, Walk, Walked, set_load_detail,
 };
 pub use moving::listed;
 pub use organizing::{
@@ -303,6 +305,13 @@ pub enum BookAction {
     ShelveTogether(Vec<Pick>),
     /// The library's own copies of these, filed beside them.
     Duplicate(Vec<Pick>),
+    /// Packs these books, and what the reader added, into `to`.
+    Backup {
+        books: Vec<BookId>,
+        wanted: crate::backup::Wanted,
+        shape: crate::backup::Shape,
+        to: PathBuf,
+    },
 }
 
 /// The search field's asks.
@@ -366,6 +375,11 @@ pub enum Sheet {
     },
     /// A new run would replace the paused one; these books were picked.
     Replace(Option<Vec<BookId>>),
+    /// What to carry into a pack of these books, and where it goes.
+    Backup {
+        books: Vec<BookId>,
+        to: PathBuf,
+    },
 }
 
 /// Work asked for by the page, its menus and its sheets.
@@ -375,6 +389,11 @@ pub enum Action {
     ShowAdd,
     /// Asks how a folder's books are taken in.
     AskFolder(PathBuf),
+    /// Asks what a pack carries, once the folder to write into is chosen.
+    AskBackupAt {
+        books: Vec<BookId>,
+        to: PathBuf,
+    },
     ImportFolder {
         root: PathBuf,
         opts: Options,

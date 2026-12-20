@@ -81,6 +81,12 @@ impl State {
                 }
             }
             BookAction::Duplicate(picks) => self.duplicate(picks, out),
+            BookAction::Backup {
+                books,
+                wanted,
+                shape,
+                to,
+            } => self.backup(books, wanted, shape, to, out),
             // File manager calls go through the host.
             BookAction::Reveal(_) => {}
         }

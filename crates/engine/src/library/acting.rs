@@ -10,6 +10,7 @@ impl State {
     pub fn act(&mut self, action: Action, now: f64, out: &mut Vec<Out>) {
         match action {
             Action::AskFolder(root) => self.ask_folder(root),
+            Action::AskBackupAt { books, to } => self.ask_backup_at(books, to),
             Action::ImportFolder { root, opts } => self.import_folder(root, opts, now, out),
             Action::Rescan => self.rescan(now),
             Action::Answer(answer, all) => self.answer(answer, all, now, out),

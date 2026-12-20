@@ -26,6 +26,13 @@ impl MareaderApp {
                 self.pick_import(ctx, Some(dir), to);
             }
             LibraryDialog::Into(to) => self.pick_import(ctx, None, to),
+            LibraryDialog::BackupTo(books) => {
+                let ask = move |to| {
+                    let at = A::AskBackupAt { books, to };
+                    Sent::Engine(Command::Library(at))
+                };
+                self.ui.files.pick_folder(ctx, "Back up into a folder", ask);
+            }
             LibraryDialog::File(book) => {
                 let Some(format) = self.session.library_model().book(book).map(|b| b.format) else {
                     return;

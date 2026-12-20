@@ -31,6 +31,7 @@ mod library;
 mod link;
 mod marks;
 mod merge;
+mod meta;
 pub mod moves;
 pub mod picks;
 mod query;
@@ -73,6 +74,7 @@ pub use library::{Dirty, Library, Measure, Opened};
 pub use link::{Link, LinkTo};
 pub use marks::{Gloss, Mark, MarkKind, NewMark, Pen, Spot, Style};
 pub use merge::Merge;
+pub use meta::{Embedded, convertible, embedded};
 pub use moves::{Departure, Move, MoveAsk, Moved};
 pub use picks::{Pick, PickAction, Picks};
 pub use query::{Hit, Query, SUGGEST_LIMIT, Suggestion, Target};
@@ -87,7 +89,7 @@ pub use study_words::{
 };
 pub use tree::Duplicated;
 pub use view::{COLUMNS_MAX, COLUMNS_MIN, CoverFit, Home, Layout, SortKey, View, natural};
-pub use words::{free_name, human_age, human_size, plural, same_name};
+pub use words::{free_name, human_age, human_size, plural, same_name, stem};
 
 #[cfg(test)]
 mod tests;

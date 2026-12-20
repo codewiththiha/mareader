@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 mareader-appearance = { workspace = true }
+mareader-backup = { workspace = true }
 mareader-audio = { workspace = true }
 mareader-cefr = { workspace = true }
 mareader-comic = { workspace = true }

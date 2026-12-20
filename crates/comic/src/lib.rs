@@ -16,6 +16,7 @@ mod cbz;
 mod comic;
 mod exif;
 mod info;
+mod meta;
 mod open;
 mod order;
 mod raster;
@@ -26,6 +27,7 @@ use std::path::Path;
 pub use comic::{Comic, cover, describe, sniff};
 #[cfg(not(target_arch = "wasm32"))]
 pub use comic::{cover_file, describe_file, sniff_file};
+pub use meta::{Meta, rewrite, supports_write};
 pub use open::{OpenComic, OpenStep, PREVIEW_THRESHOLD};
 
 /// Maximum archive entries inspected before rejecting a hostile container.

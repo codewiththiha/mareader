@@ -221,6 +221,12 @@ pub(crate) const DICT: &[(&str, &str)] = &[("action", acts::DICT), ("word", "str
 /// The library's asks.
 pub(crate) const LIBRARY: &[(&str, &str)] = &[
     ("action", acts::LIBRARY),
+    ("books", "int[]?"),
+    ("marks", "bool?"),
+    ("ai", "bool?"),
+    ("place", "bool?"),
+    ("shape", "single|each?"),
+    ("to", "path?"),
     ("root", "path?"),
     ("min_size", "int?"),
     ("in_place", "bool?"),

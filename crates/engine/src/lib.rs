@@ -15,6 +15,7 @@
 pub mod activity;
 pub mod ai_dict;
 pub mod appearance_menu;
+pub mod backup;
 pub mod command;
 pub mod command_spec;
 pub mod dict;

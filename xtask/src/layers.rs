@@ -27,6 +27,7 @@ pub const TABLE: &[(&str, Layer)] = &[
     ("speech", Layer::Core(1)),
     ("reflow", Layer::Core(1)),
     ("library", Layer::Core(1)),
+    ("backup", Layer::Core(4)),
     ("study", Layer::Core(1)),
     ("dict", Layer::Core(1)),
     ("cefr", Layer::Core(1)),

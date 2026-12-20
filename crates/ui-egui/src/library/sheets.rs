@@ -65,6 +65,7 @@ pub fn show(ctx: &Context, library: &LibraryState, out: &mut Commands) {
             Sheet::Rename(named) => rename(ui, library, *named, &t).map(lib),
             Sheet::Copy(work) => super::copying::show(ui, model, work, &t).map(lib),
             Sheet::Import(root) => super::import_sheet::show(ui, library, root, &t),
+            Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
             Sheet::Moved { folder, book } => match model.book(*book) {
                 Some(book) => moved(ui, model, *folder, book, &t).map(lib),
                 None => Some(lib(Action::CloseSheet)),

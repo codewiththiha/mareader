@@ -14,6 +14,8 @@ use mareader_workspace::PaneId;
 use crate::documents::OpenRequest;
 use crate::session::Waker;
 
+use crate::backup::Carried;
+
 use super::folders::Folders;
 use super::searching::Search;
 use super::{Io, Job, Organizer, Picks, Question, Runs, Scope, Sheet};
@@ -75,6 +77,8 @@ pub struct State {
     pub file_target: Option<ShelfId>,
     /// The sheet over the page; none while the page is clear of one.
     pub sheet: Option<Sheet>,
+    /// A pack's rows, waiting for their books to land.
+    pub carrying: Vec<Carried>,
     /// The runs in flight, oldest first; a card shows one.
     pub runs: Runs,
     /// Disk work: the jobs sent and the news come back.
@@ -113,6 +117,7 @@ impl Default for State {
             sheet: None,
             asks: VecDeque::new(),
             held: BTreeSet::new(),
+            carrying: Vec::new(),
             runs: Runs::default(),
             io: Io::default(),
             wake: Arc::new(|| {}),

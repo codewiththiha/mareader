@@ -14,8 +14,8 @@ use mareader_library::{
 };
 
 use super::{
-    CopyWork, Files, Job, Out, Phase, Question, RunId, Sheet, State, Status, Tag, Walk, Walked,
-    file_name, folder_name, wall_ms,
+    CopyWork, Files, Job, Out, Phase, Question, RunId, Sheet, State, Status, Tag, UnpackRun, Walk,
+    Walked, file_name, folder_name, wall_ms,
 };
 use crate::toast::Toast;
 
@@ -297,17 +297,27 @@ impl State {
         to: Option<ShelfId>,
         out: &mut Vec<Out>,
     ) {
-        let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) =
+        let (dirs, paths): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.into_iter().partition(|p| p.is_dir());
         for dir in dirs {
             self.ask_folder(dir);
         }
-        if files.is_empty() {
+        // A pack opens first: its books are what the screen asks about.
+        let (packs, files): (Vec<PathBuf>, Vec<PathBuf>) = paths
+            .into_iter()
+            .partition(|p| mareader_backup::is_pack_name(&file_name(p)));
+        if packs.is_empty() && files.is_empty() {
             return;
         }
         if self.store().is_none() {
             let note = "The library has no folder to keep books in.";
             out.push(Out::Toast(Toast::error(note)));
+            return;
+        }
+        if !packs.is_empty() {
+            self.io.send(Job::Unpack(Box::new(UnpackRun { packs })));
+        }
+        if files.is_empty() {
             return;
         }
         let label = match files.as_slice() {

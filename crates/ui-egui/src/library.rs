@@ -2,6 +2,7 @@
 
 pub(crate) mod add;
 pub mod asks;
+mod backup_sheet;
 mod copying;
 mod covers;
 pub mod crumbs;

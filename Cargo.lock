@@ -3696,6 +3696,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mareader-backup"
+version = "0.0.8"
+dependencies = [
+ "flate2",
+ "mareader-library",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zip 9.10.0",
+]
+
+[[package]]
 name = "mareader-cefr"
 version = "0.0.8"
 dependencies = [
@@ -3756,6 +3768,7 @@ version = "0.0.8"
 dependencies = [
  "mareader-appearance",
  "mareader-audio",
+ "mareader-backup",
  "mareader-cefr",
  "mareader-comic",
  "mareader-dict",
@@ -5353,12 +5366,12 @@ checksum = "e8cf8e6a8aa66ce33f63993ffc4ea4271eb5b0530a9002db8455ea6050c77bfa"
 
 [[package]]
 name = "prettyplease"
-version = "0.3.0"
+version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
- "syn 3.0.9",
+ "syn 2.0.119",
 ]
 
 [[package]]
