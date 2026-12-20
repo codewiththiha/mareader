@@ -152,4 +152,42 @@ impl State {
         self.model
             .check_present(|p| !p.to_string_lossy().starts_with("/books/3-"));
     }
+
+    /// Every seeded book gains the details a real shelf's books carry.
+    pub fn seed_catalog(&mut self) {
+        let now = wall_ms();
+        let ids: Vec<_> = self.model.books().map(|book| book.id).collect();
+        for id in ids {
+            let Some(book) = self.model.book(id) else {
+                continue;
+            };
+            let (title, author) = (book.title.value.clone(), book.author.value.clone());
+            let metadata = mareader_library::CatalogMetadata {
+                subtitle: Some("A Poem".into()),
+                publisher: Some("Penguin Random House".into()),
+                published: Some("2005-04-01".into()),
+                language: Some("en".into()),
+                isbn: Some("978-0-306-40615-7".into()),
+                identifier: Some("urn:penguin:the-raven".into()),
+                subjects: vec![
+                    "Poetry".into(),
+                    "American literature".into(),
+                    "Gothic fiction".into(),
+                ],
+                tags: vec!["classic".into(), "gothic".into(), "annotated".into()],
+                description: Some(
+                    "A midnight visitor taps at the chamber door of a weary scholar mourning \
+                     lost Lenore. Poe's poem builds through repetition and dread toward the \
+                     raven's single, relentless word."
+                        .into(),
+                ),
+                series: Some("Penguin Classics".into()),
+                series_index: Some("2".into()),
+                series_total: Some(5),
+                cover_image_url: None,
+            };
+            self.model
+                .set_catalog_metadata(id, &title, author, metadata, now);
+        }
+    }
 }

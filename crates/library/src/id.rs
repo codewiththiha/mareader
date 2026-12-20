@@ -9,6 +9,13 @@ use serde::{Deserialize, Serialize};
 #[serde(into = "String", try_from = "String")]
 pub struct ContentId(pub u128);
 
+impl ContentId {
+    /// The cover cache's file stem for this content.
+    pub fn cover_stem(self) -> String {
+        format!("{:032x}", self.0)
+    }
+}
+
 /// One book in the library, kept through moves, renames and edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]

@@ -204,6 +204,9 @@ fn run_library_act(session: &mut Session, action: Action, now: f64) {
             Out::Command(command) => {
                 session.execute(command, now);
             }
+            Out::CoverTouched(content) => {
+                session.emit(crate::event::Event::CoverTouched(content));
+            }
         }
     }
     if !removed_books.is_empty() || !removed_paths.is_empty() {

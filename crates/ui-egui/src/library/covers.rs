@@ -229,6 +229,19 @@ impl Covers {
         Some(link)
     }
 
+    /// Drops `content`'s cover, so the next ask reads the disk again.
+    pub fn forget(&mut self, content: ContentId) {
+        if let Some(Slot::Shown { texture, .. }) = self.slots.remove(&content) {
+            let [w, h] = texture.resolution();
+            self.bytes = self.bytes.saturating_sub(w * h * 4);
+        } else {
+            self.slots.remove(&content);
+        }
+        self.sent.retain(|c| *c != content);
+        self.asked.retain(|w| w.content != content);
+        self.near.retain(|c| *c != content);
+    }
+
     fn arrive(&mut self, content: ContentId, art: Option<Art>) {
         let slot = art.map_or(Slot::Drawn, Slot::Read);
         self.slots.insert(content, slot);
@@ -335,7 +348,14 @@ fn work(link: &Link, ctx: &Context, cache: Option<&Path>) {
 
 /// From the disk cache, else from the book, which then fills the cache.
 fn load(want: &Want, cache: Option<&Path>) -> Option<Art> {
-    let stem = format!("{:032x}", want.content.0);
+    let stem = want.content.cover_stem();
+    // A kept cover sits beside the versioned cache and wins.
+    let kept = cache
+        .and_then(Path::parent)
+        .and_then(|dir| cached(dir, &stem));
+    if kept.is_some() {
+        return kept;
+    }
     if let Some(art) = cache.and_then(|dir| cached(dir, &stem)) {
         return Some(art);
     }

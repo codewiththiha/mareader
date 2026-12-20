@@ -23,6 +23,8 @@ pub struct InputResponse {
     pub response: Response,
     pub rect: Rect,
     pub cleared: bool,
+    /// The in-box lock affordance was clicked.
+    pub lock_clicked: bool,
 }
 
 impl InputResponse {
@@ -52,6 +54,8 @@ pub struct InputField<'a> {
     char_limit: Option<usize>,
     return_key: Option<Option<KeyboardShortcut>>,
     event_filter: Option<EventFilter>,
+    /// An in-box lock at the right edge: its name and whether it is locked.
+    lock: Option<(String, bool)>,
 }
 
 /// Starts a regular single-line [`InputField`].
@@ -85,6 +89,7 @@ impl<'a> InputField<'a> {
             char_limit: None,
             return_key: None,
             event_filter: None,
+            lock: None,
         }
     }
 
@@ -178,6 +183,12 @@ impl<'a> InputField<'a> {
         self
     }
 
+    /// Anchors a quiet lock inside the box's right edge: `name` labels its toggle.
+    pub fn lock(mut self, name: impl Into<String>, locked: bool) -> Self {
+        self.lock = Some((name.into(), locked));
+        self
+    }
+
     /// Draws the field and returns its response, rect and clear flag.
     pub fn show(self, ui: &mut Ui) -> InputResponse {
         if self.multiline {
@@ -212,6 +223,10 @@ impl<'a> InputField<'a> {
         let left = paint_leading_icon(ui, rect, self.icon, (pad_x, text_size, lit), &t);
         let has_text = !self.text.is_empty();
         let btn = (self.height - 14.0).clamp(18.0, 24.0);
+        let lock_zone = match self.lock {
+            Some(_) => btn + 6.0,
+            None => 0.0,
+        };
         let clear_shown = if self.clearable {
             let secs = crate::motion::secs(&ctx, FOCUS_TIME);
             engine::follow_bool(&ctx, id.with("clear"), has_text, secs)
@@ -219,17 +234,23 @@ impl<'a> InputField<'a> {
             0.0
         };
         let right = if self.clearable && has_text {
-            rect.right() - 7.0 - btn - 4.0
+            rect.right() - 7.0 - btn - 4.0 - lock_zone
         } else {
-            rect.right() - pad_x
+            rect.right() - pad_x - lock_zone
         };
         let room = Rect::from_min_max(
             pos2(left, rect.top() + 1.0),
             pos2(right.max(left + 20.0), rect.bottom() - 2.0),
         );
+        let clear_rect =
+            Rect::from_min_max(rect.min, pos2(rect.right() - lock_zone, rect.bottom()));
         let cleared = self.clearable
             && (has_text || clear_shown > 0.0)
-            && paint_clear(ui, rect, (id, btn, clear_shown, has_text), &t);
+            && paint_clear(ui, clear_rect, (id, btn, clear_shown, has_text), &t);
+        let lock_clicked = self.lock.as_ref().is_some_and(|(name, locked)| {
+            let centre = pos2(rect.right() - 7.0 - btn * 0.5, rect.center().y);
+            paint_lock(ui, centre, id, btn, name, *locked, &t)
+        });
         if cleared {
             self.text.clear();
         }
@@ -248,6 +269,7 @@ impl<'a> InputField<'a> {
             response,
             rect,
             cleared,
+            lock_clicked,
         }
     }
 
@@ -283,7 +305,15 @@ impl<'a> InputField<'a> {
             .fill(well_fill(&t, lit, hov))
             .stroke(well_stroke(&t, lit, hov))
             .corner_radius(CornerRadius::same(corner as u8))
-            .inner_margin(Margin::symmetric(12, 10));
+            .inner_margin(match self.lock {
+                Some(_) => Margin {
+                    left: 12,
+                    right: 34,
+                    top: 10,
+                    bottom: 10,
+                },
+                None => Margin::symmetric(12, 10),
+            });
         let shown = frame.show(ui, |ui| ui.add(edit));
         let rect = shown.response.rect;
         ui.data_mut(|d| d.insert_temp(id.with("rect"), rect));
@@ -296,10 +326,15 @@ impl<'a> InputField<'a> {
         if let Some(label) = &self.label {
             shared::name(&shown.inner, label);
         }
+        let lock_clicked = self.lock.as_ref().is_some_and(|(name, locked)| {
+            let centre = pos2(rect.right() - 20.0, rect.top() + 20.0);
+            paint_lock(ui, centre, id, 22.0, name, *locked, &t)
+        });
         InputResponse {
             response: shown.inner,
             rect,
             cleared: false,
+            lock_clicked,
         }
     }
 }
@@ -469,4 +504,38 @@ fn paint_clear(
     }
     r.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, CLEAR_LABEL));
     r.clicked()
+}
+
+/// The in-box lock: quiet while open, emphasized while holding the field.
+fn paint_lock(
+    ui: &mut Ui,
+    centre: egui::Pos2,
+    id: Id,
+    button: f32,
+    name: &str,
+    locked: bool,
+    t: &Tokens,
+) -> bool {
+    let spot = Rect::from_center_size(centre, Vec2::splat(button + 6.0));
+    let response = ui.interact(spot, id.with("lock-button"), Sense::click());
+    let hovered = response.hovered();
+    let glyph = Rect::from_center_size(centre, Vec2::splat(15.0));
+    let tint = match locked {
+        true => t.ink,
+        false => t.muted.gamma_multiply(if hovered { 1.0 } else { 0.75 }),
+    };
+    let icon = match locked {
+        true => Icon::Lock,
+        false => Icon::LockOpen,
+    };
+    icon.image(ui, 15.0).tint(tint).paint_at(ui, glyph);
+    if hovered {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let label = match locked {
+        true => format!("Unlock {name}"),
+        false => format!("Lock {name}"),
+    };
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, &label));
+    response.clicked()
 }

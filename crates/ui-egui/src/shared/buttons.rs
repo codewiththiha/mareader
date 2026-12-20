@@ -24,6 +24,19 @@ pub fn icon_button_keyed(
     icon_button_tagged(ui, icon, label, label, selected, keys)
 }
 
+/// A quiet icon button whose glyph carries a deliberate tint: a destructive
+/// red, say, or a muted half-step while a lock stands open.
+pub fn icon_tinted(ui: &mut Ui, icon: Icon, label: &str, tint: Color32, t: &Tokens) -> Response {
+    let glyph = icon.image(ui, t.icon).tint(tint);
+    let button = Button::image(glyph)
+        .frame_when_inactive(false)
+        .min_size(Vec2::splat(t.control));
+    let resp = ui.add(button);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    tip(&resp, label, None);
+    resp
+}
+
 /// A keyed icon button that can be disabled without eating bar drags.
 pub fn icon_button_enabled(
     ui: &mut Ui,

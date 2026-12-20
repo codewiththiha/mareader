@@ -86,16 +86,10 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Twin(id));
         ui.close();
     }
-    let catalog = shared::menu_row(ui, Icon::Rename, "Edit book details…", None, false)
-        .on_hover_text("Edit app-owned details without changing the book file");
-    if catalog.clicked() {
-        act(out, Action::AskCatalogMetadata(id));
-        ui.close();
-    }
-    let meta = shared::menu_row(ui, Icon::Rename, "Write metadata to file…", None, false)
-        .on_hover_text("Change metadata embedded in the book's own file");
-    if meta.clicked() {
-        act(out, Action::AskMeta(id));
+    let details = shared::menu_row(ui, Icon::Book, "Book details…", None, false)
+        .on_hover_text("What this book says about itself, and the way into its editor");
+    if details.clicked() {
+        act(out, Action::AskBookDetails(id));
         ui.close();
     }
     let back = ui
@@ -297,7 +291,7 @@ fn shelve_together(picks: &Picks, out: &mut Commands) {
 }
 
 /// Selecting ends as the remove sheet itemises what's going.
-fn ask_remove(picks: &[Pick], out: &mut Commands) {
+pub(super) fn ask_remove(picks: &[Pick], out: &mut Commands) {
     if picks.is_empty() {
         return;
     }

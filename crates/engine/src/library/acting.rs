@@ -11,8 +11,10 @@ impl State {
         match action {
             Action::AskFolder(root) => self.ask_folder(root),
             Action::AskBackupAt { books, to } => self.ask_backup_at(books, to),
-            Action::AskMeta(book) => self.ask_meta(book, out),
-            Action::AskCatalogMetadata(book) => self.ask_catalog_metadata(book),
+            Action::AskMeta(book)
+            | Action::AskCatalogMetadata(book)
+            | Action::AskMetaEdit(book) => self.ask_meta_edit(book),
+            Action::AskBookDetails(book) => self.ask_book_details(book),
             Action::LookupCatalogMetadata { book, query } => {
                 self.lookup_catalog_metadata(book, *query)
             }
@@ -76,6 +78,7 @@ impl State {
             | Action::SeedMarks
             | Action::SeedAiNotes
             | Action::SeedNotesStress
+            | Action::SeedCatalog
             | Action::OrganizeDemo(_)
             | Action::OrganizePaused(_)
             | Action::RunsDemo
@@ -146,6 +149,7 @@ impl State {
             Action::SeedNotesStress => {
                 crate::space::seed_notes_stress(&mut self.model, wall_ms());
             }
+            Action::SeedCatalog => self.seed_catalog(),
             Action::OrganizeDemo(review) => self.organize_demo(review),
             Action::OrganizePaused(ready) => self.organize_paused_demo(ready),
             Action::RunsDemo => self.runs.demo(),

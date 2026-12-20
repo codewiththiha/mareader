@@ -134,6 +134,7 @@ impl MareaderApp {
                 self.ui.page_ai.close_pane(pane);
             }
             Event::ForgetPages(doc) => self.ui.documents.forget_pages(doc),
+            Event::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
             Event::PaneView { pane, action, now } => self.handle_pane_view(pane, action, now),
             other => return self.handle_local_ui_event(other),
         }
@@ -307,6 +308,7 @@ impl MareaderApp {
             UiCommand::OpenSidebar(panel) => self.ui.sidebar.open(panel),
             UiCommand::CloseSidebar => self.ui.sidebar.close(),
             UiCommand::ShowOpenDialog(placement) => self.ui.files.pick(ctx, placement),
+            UiCommand::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
             UiCommand::LibraryDialog(dialog) => self.library_dialog(ctx, dialog),
             UiCommand::Chromeless => self.toggle_chromeless(),
             UiCommand::Window(w) => ctx.send_viewport_cmd(w.viewport(ctx)),

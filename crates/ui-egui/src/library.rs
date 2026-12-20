@@ -3,15 +3,15 @@
 pub(crate) mod add;
 pub mod asks;
 mod backup_sheet;
-mod catalog_meta_sheet;
 mod copying;
 mod covers;
 pub mod crumbs;
+mod details_sheet;
 mod import_sheet;
 mod living;
 pub(crate) mod menu;
 mod menus;
-mod meta_sheet;
+mod meta_edit_sheet;
 mod remove_alert;
 mod review;
 pub mod runs;
@@ -152,6 +152,7 @@ pub(crate) fn push_out(asked: Vec<Out>, out: &mut Commands) {
         match ask {
             Out::Toast(toast) => out.push(Sent::Ui(UiCommand::Notify(toast))),
             Out::Command(command) => out.push(Sent::Engine(command)),
+            Out::CoverTouched(content) => out.push(Sent::Ui(UiCommand::CoverTouched(content))),
         }
     }
 }

@@ -46,6 +46,41 @@ pub fn get_text(url: &str, max_bytes: u64, headers: &[(&str, &str)]) -> Result<S
     String::from_utf8(body).map_err(|_| "Response was not valid UTF-8.".into())
 }
 
+/// Fetches raw bytes from `url`, refusing bodies larger than `max_bytes`.
+pub fn get_bytes(url: &str, max_bytes: u64, headers: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let client = reqwest::blocking::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(20))
+        .user_agent(concat!("mareader2/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut req = client.get(url);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let response = req.send().map_err(|e| e.to_string())?;
+    let status = response.status();
+    if status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS {
+        return Err("Update server rate limit reached; try again later.".into());
+    }
+    if !status.is_success() {
+        return Err(format!("Update server answered {status}."));
+    }
+    if response.content_length().is_some_and(|n| n > max_bytes) {
+        return Err("Response exceeded the size limit.".into());
+    }
+    let mut body = Vec::new();
+    let limit = max_bytes.saturating_add(1);
+    response
+        .take(limit)
+        .read_to_end(&mut body)
+        .map_err(|e| e.to_string())?;
+    if (body.len() as u64) > max_bytes {
+        return Err("Response exceeded the size limit.".into());
+    }
+    Ok(body)
+}
+
 /// Computes the lowercase 64-hex SHA-256 digest of the file at `path`.
 pub fn sha256_hex(path: &Path) -> Result<String, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;

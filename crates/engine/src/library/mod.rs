@@ -73,6 +73,8 @@ pub enum Out {
     Toast(crate::toast::Toast),
     /// A command for the session to run.
     Command(crate::command::Command),
+    /// A book's cover changed on disk; its cached art drops.
+    CoverTouched(mareader_library::ContentId),
 }
 
 /// Books, shelves and links picked on the page: the library's own item.
@@ -297,6 +299,13 @@ pub enum BookAction {
     },
     /// A separate book of the same file, with its own place.
     Twin(BookId),
+    /// Forgets the book's reading progress: its place and last opened.
+    ForgetProgress { book: BookId },
+    /// Looks the book's cover up in the catalog and keeps the first fit.
+    CoverSearch {
+        book: BookId,
+        query: Box<CatalogQuery>,
+    },
     /// Shows its file in the system's file manager.
     Reveal(BookId),
     /// Copies in files onto a shelf if `to`; a folder asks how.
@@ -322,6 +331,18 @@ pub enum BookAction {
         author: Option<String>,
         metadata: Box<CatalogMetadata>,
     },
+    /// One save: carried fields into the file, every field into the library.
+    SaveMetaEdit {
+        book: BookId,
+        title: String,
+        author: Option<String>,
+        fields: crate::backup::Fields,
+        metadata: Box<CatalogMetadata>,
+    },
+    /// Keeps a picked image as the book's cover.
+    SetCover { book: BookId, path: PathBuf },
+    /// Takes the kept cover away; the book's own art returns.
+    RemoveCover { book: BookId },
     /// Packs these books, and what the reader added, into `to`.
     Backup {
         books: Vec<BookId>,
@@ -426,16 +447,16 @@ pub enum Sheet {
     },
     /// A new run would replace the paused one; these books were picked.
     Replace(Option<Vec<BookId>>),
-    /// What this book says about itself, as its file has it.
-    Meta {
+    /// What the book says about itself, read-only, with its cover.
+    BookDetails {
         book: BookId,
-        fields: crate::backup::Fields,
     },
-    /// App-owned catalog details, independent of the source file's fields.
-    CatalogMetadata {
+    /// The one metadata editor's seeds; drafts live in the sheet's own state.
+    MetaEdit {
         book: BookId,
         title: String,
         author: Option<String>,
+        fields: crate::backup::Fields,
         metadata: Box<CatalogMetadata>,
         lookup: Box<CatalogLookup>,
     },
@@ -457,6 +478,10 @@ pub enum Action {
     AskMeta(BookId),
     /// Opens app-owned catalog metadata for a book.
     AskCatalogMetadata(BookId),
+    /// The read-only book details sheet.
+    AskBookDetails(BookId),
+    /// The one metadata editor: file fields, app fields, cover and locks.
+    AskMetaEdit(BookId),
     /// Searches Open Library asynchronously with the current editor draft.
     LookupCatalogMetadata {
         book: BookId,
@@ -563,6 +588,8 @@ pub enum Action {
     SeedAiNotes,
     /// A large mixed Notes shelf with long AI selections, for stress tests.
     SeedNotesStress,
+    /// Rich catalog details on every seeded book.
+    SeedCatalog,
     /// Opens a saved AI selection at its passage.
     OpenAiSelection(mareader_library::AiSelectionId),
     /// A fixture's made-up AI run; `review` shows the plan it came to.

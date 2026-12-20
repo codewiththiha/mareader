@@ -5,6 +5,8 @@ use super::{CatalogCandidate, CatalogQuery};
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_RESPONSE: u64 = 384 * 1024;
 #[cfg(not(target_arch = "wasm32"))]
+const MAX_COVER_BYTES: u64 = 16 * 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_RESULTS: usize = 5;
 #[cfg(not(target_arch = "wasm32"))]
 const FIELDS: &str = "key,title,subtitle,author_name,series,first_publish_year,publisher,language,isbn,subject,cover_i";
@@ -20,6 +22,22 @@ pub(super) fn search(query: &CatalogQuery) -> Result<Vec<CatalogCandidate>, Stri
     {
         search_native(query)
     }
+}
+
+/// The first candidate's cover art as raw bytes, when a search finds one.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn cover(query: &CatalogQuery) -> Option<Vec<u8>> {
+    let found = search(query).ok()?;
+    let url = found
+        .iter()
+        .find_map(|c| c.metadata.cover_image_url.clone())?;
+    mareader_fetch::get_bytes(&url, MAX_COVER_BYTES, &[]).ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn cover(query: &CatalogQuery) -> Option<Vec<u8>> {
+    let _ = query;
+    None
 }
 
 #[cfg(not(target_arch = "wasm32"))]

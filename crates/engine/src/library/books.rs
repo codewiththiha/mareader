@@ -73,6 +73,12 @@ impl State {
                 );
                 out.push(Out::Toast(Toast::info(note)));
             }
+            BookAction::ForgetProgress { book } => {
+                if self.model.forget_progress(book, now) {
+                    out.push(Out::Toast(Toast::info("Statistics deleted.".into())));
+                }
+            }
+            BookAction::CoverSearch { book, query } => self.lookup_cover(book, *query),
             BookAction::Import { paths, to } => self.import_files(paths, to, out),
             BookAction::ShelveTogether(picks) => {
                 let picks = self.unheld_picks(picks, out);
@@ -89,6 +95,15 @@ impl State {
                 author,
                 metadata,
             } => self.save_catalog_metadata(book, title, author, *metadata, out),
+            BookAction::SaveMetaEdit {
+                book,
+                title,
+                author,
+                fields,
+                metadata,
+            } => self.save_meta_edit(book, title, author, fields, *metadata, out),
+            BookAction::SetCover { book, path } => self.set_cover(book, path, out),
+            BookAction::RemoveCover { book } => self.remove_cover(book, out),
             BookAction::Backup {
                 books,
                 wanted,

@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mareader_library::{BookId, CatalogMetadata};
+use mareader_library::{BookId, CatalogMetadata, MetaField};
 
 use super::{
     BookMeta, CatalogLookup, CatalogQuery, ConvertRun, Converted, Job, MetaDone, MetaRead, MetaRun,
@@ -12,23 +12,37 @@ use crate::backup::Fields;
 use crate::toast::Toast;
 
 impl State {
-    /// Opens app-owned metadata seeded from the current library record.
-    pub(crate) fn ask_catalog_metadata(&mut self, book: BookId) {
-        let Some(found) = self.model.book(book) else {
+    /// The read-only details sheet, with its cover and its facts.
+    pub(crate) fn ask_book_details(&mut self, book: BookId) {
+        if self.model.book(book).is_none() {
             return;
-        };
-        self.sheet = Some(Sheet::CatalogMetadata {
-            book,
-            title: found.title.value.clone(),
-            author: found.author.value.clone(),
-            metadata: Box::new(found.catalog_metadata()),
-            lookup: Box::new(CatalogLookup::Idle),
-        });
+        }
+        self.sheet = Some(Sheet::BookDetails { book });
+    }
+
+    /// The one metadata editor, seeded from the file when there is one.
+    pub(crate) fn ask_meta_edit(&mut self, book: BookId) {
+        match place_of(self.model.book(book)) {
+            Some((path, format)) => {
+                if self.inline || !self.io.has_worker() {
+                    self.open_meta_edit(book, self.seed_of(book));
+                    return;
+                }
+                let seed = self.seed_of(book);
+                self.io.send(Job::MetaRead(Box::new(MetaRead {
+                    book,
+                    path,
+                    format,
+                    seed,
+                })));
+            }
+            None => self.open_meta_edit(book, Fields::default()),
+        }
     }
 
     /// Starts a provider search on the library worker, never on the UI frame.
     pub(crate) fn lookup_catalog_metadata(&mut self, book: BookId, query: CatalogQuery) {
-        let Some(Sheet::CatalogMetadata {
+        let Some(Sheet::MetaEdit {
             book: active,
             lookup,
             ..
@@ -50,13 +64,29 @@ impl State {
         self.io.send(Job::CatalogLookup(query));
     }
 
+    /// Asks the worker for the catalog's cover art for this book.
+    pub(crate) fn lookup_cover(&mut self, book: BookId, query: CatalogQuery) {
+        if self.inline || !self.io.has_worker() {
+            return;
+        }
+        self.io.send(Job::CoverSearch { book, query });
+    }
+
+    /// A fetched cover has landed: keep it like any chosen cover.
+    pub(crate) fn cover_found(&mut self, book: BookId, path: Option<PathBuf>, out: &mut Vec<Out>) {
+        match path {
+            Some(path) => self.set_cover(book, path, out),
+            None => out.push(Out::Toast(Toast::info("No cover found.".into()))),
+        }
+    }
+
     /// Applies lookup results only to the still-open catalog editor.
     pub(crate) fn catalog_lookup_completed(
         &mut self,
         query: CatalogQuery,
         result: Result<Vec<super::CatalogCandidate>, String>,
     ) {
-        let Some(Sheet::CatalogMetadata { lookup, .. }) = &mut self.sheet else {
+        let Some(Sheet::MetaEdit { lookup, .. }) = &mut self.sheet else {
             return;
         };
         if !matches!(lookup.as_ref(), CatalogLookup::Searching(active) if active == &query) {
@@ -85,15 +115,150 @@ impl State {
             out.push(Out::Toast(Toast::error("A title is required.")));
             return;
         }
-        let changed = self
-            .model
-            .set_catalog_metadata(book, &title, author, metadata, wall_ms());
+        let changed = self.store_details(book, &title, author, metadata);
         self.sheet = None;
         let note = match changed {
             true => "Book details saved to the library.",
             false => "No book details changed.",
         };
         out.push(Out::Toast(Toast::info(note)));
+    }
+
+    /// The library keeps the details; the file is left as it is.
+    fn store_details(
+        &mut self,
+        book: BookId,
+        title: &str,
+        author: Option<String>,
+        metadata: CatalogMetadata,
+    ) -> bool {
+        self.model
+            .set_catalog_metadata(book, title, author, metadata, wall_ms())
+    }
+
+    /// One save: the file's fields into the file, everything into the library.
+    pub(crate) fn save_meta_edit(
+        &mut self,
+        book: BookId,
+        title: String,
+        author: Option<String>,
+        fields: Fields,
+        metadata: CatalogMetadata,
+        out: &mut Vec<Out>,
+    ) {
+        if title.trim().is_empty() {
+            out.push(Out::Toast(Toast::error("A title is required.")));
+            return;
+        }
+        let kept = self.file_fields(book, &fields);
+        let changed = self.store_details(book, &title, author, metadata);
+        self.sheet = None;
+        if kept.empty() {
+            let note = match changed {
+                true => "Book details saved to the library.",
+                false => "No book details changed.",
+            };
+            out.push(Out::Toast(Toast::info(note)));
+            return;
+        }
+        self.write_meta(book, kept, out);
+    }
+
+    /// Only the fields this format keeps go into the book's own file.
+    fn file_fields(&self, book: BookId, fields: &Fields) -> Fields {
+        let Some(found) = self.model.book(book) else {
+            return Fields::default();
+        };
+        if !mareader_library::writable(found.format) {
+            return Fields::default();
+        }
+        let keeps =
+            |field: mareader_library::MetaField| mareader_library::carries(found.format, field);
+        let pick = |keep: bool, value: &Option<String>| keep.then(|| value.clone()).flatten();
+        Fields {
+            title: pick(keeps(MetaField::Title), &fields.title),
+            author: pick(keeps(MetaField::Author), &fields.author),
+            language: pick(keeps(MetaField::Language), &fields.language),
+            publisher: pick(keeps(MetaField::Publisher), &fields.publisher),
+            description: pick(keeps(MetaField::Description), &fields.description),
+        }
+    }
+
+    /// Keeps a picked image as the book's cover, beside the cache's copies.
+    pub(crate) fn set_cover(&mut self, book: BookId, path: PathBuf, out: &mut Vec<Out>) {
+        let Some(found) = self.model.book(book) else {
+            return;
+        };
+        let stem = found.content.cover_stem();
+        let Some(cache) = self.cache.clone() else {
+            out.push(Out::Toast(Toast::error(
+                "Covers need the app's own folder.",
+            )));
+            return;
+        };
+        let ext = match path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("jpg") | Some("jpeg") => "jpg",
+            Some("png") => "png",
+            _ => {
+                out.push(Out::Toast(Toast::error("Pick a JPEG or PNG image.")));
+                return;
+            }
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            out.push(Out::Toast(Toast::error("That image could not be read.")));
+            return;
+        };
+        if bytes.len() > 64 << 20 {
+            out.push(Out::Toast(Toast::error("That image is too large.")));
+            return;
+        }
+        let claimed = match ext {
+            "jpg" => bytes.starts_with(&[0xFF, 0xD8]),
+            _ => bytes.starts_with(&[0x89, b'P', b'N', b'G']),
+        };
+        if !claimed {
+            out.push(Out::Toast(Toast::error(
+                "That file is not the image it says.",
+            )));
+            return;
+        }
+        let to = cache.join(format!("{stem}.{ext}"));
+        if std::fs::create_dir_all(&cache).is_err()
+            || mareader_library::disk::write_atomic(&to, &bytes).is_err()
+        {
+            out.push(Out::Toast(Toast::error("The cover could not be kept.")));
+            return;
+        }
+        // The other encoding's copy is stale now.
+        let stale = if ext == "jpg" { "png" } else { "jpg" };
+        let _ = std::fs::remove_file(cache.join(format!("{stem}.{stale}")));
+        out.push(Out::CoverTouched(found.content));
+        out.push(Out::Toast(Toast::info("Cover replaced.")));
+    }
+
+    /// Takes the kept cover away; the book's own art returns.
+    pub(crate) fn remove_cover(&mut self, book: BookId, out: &mut Vec<Out>) {
+        let Some(found) = self.model.book(book) else {
+            return;
+        };
+        let content = found.content;
+        let stem = content.cover_stem();
+        let Some(cache) = self.cache.clone() else {
+            out.push(Out::Toast(Toast::error(
+                "Covers need the app's own folder.",
+            )));
+            return;
+        };
+        for ext in ["jpg", "png"] {
+            let _ = std::fs::remove_file(cache.join(format!("{stem}.{ext}")));
+        }
+        out.push(Out::CoverTouched(content));
+        out.push(Out::Toast(Toast::info("Cover removed.")));
     }
 
     /// Turns text books into EPUBs: the only way a text can carry a name.
@@ -157,30 +322,26 @@ impl State {
         out.push(Out::Toast(Toast::info(note)));
     }
 
-    /// Reads what the book's file says, then opens the sheet with it.
-    pub(crate) fn ask_meta(&mut self, book: BookId, out: &mut Vec<Out>) {
-        let Some((path, format)) = place_of(self.model.book(book)) else {
-            let note = "This book has no file to write into.";
-            out.push(Out::Toast(Toast::error(note)));
-            return;
-        };
-        let seed = self.seed_of(book);
-        self.io.send(Job::MetaRead(Box::new(MetaRead {
-            book,
-            path,
-            format,
-            seed,
-        })));
-    }
-
-    /// The sheet opens on what the file says; a failure opens it anyway.
-    pub(crate) fn read_meta(&mut self, done: &BookMeta, out: &mut Vec<Out>) {
+    /// The editor opens on what the file says; a failure opens it anyway.
+    pub(crate) fn read_meta_edit(&mut self, done: &BookMeta, out: &mut Vec<Out>) {
         if let Some(why) = &done.error {
             out.push(Out::Toast(Toast::error(why.clone())));
         }
-        self.sheet = Some(Sheet::Meta {
-            book: done.book,
-            fields: done.fields.clone(),
+        self.open_meta_edit(done.book, done.fields.clone());
+    }
+
+    /// The editor's seeds: the file's fields beside the library's record.
+    fn open_meta_edit(&mut self, book: BookId, fields: Fields) {
+        let Some(found) = self.model.book(book) else {
+            return;
+        };
+        self.sheet = Some(Sheet::MetaEdit {
+            book,
+            title: found.title.value.clone(),
+            author: found.author.value.clone(),
+            fields,
+            metadata: Box::new(found.catalog_metadata()),
+            lookup: Box::new(CatalogLookup::Idle),
         });
     }
 
@@ -245,6 +406,7 @@ fn place_of(book: Option<&mareader_library::Book>) -> Option<(PathBuf, mareader_
 #[cfg(test)]
 mod catalog_tests {
     use super::CatalogMetadata;
+    use crate::backup::Fields;
     use crate::library::{Sheet, State};
     use mareader_library::{ContentId, FileStamp, Format, Measure, Opened};
 
@@ -268,18 +430,19 @@ mod catalog_tests {
             },
             1,
         );
-        state.ask_catalog_metadata(id);
-        assert!(matches!(state.sheet, Some(Sheet::CatalogMetadata { book, .. }) if book == id));
+        state.ask_meta_edit(id);
+        assert!(matches!(state.sheet, Some(Sheet::MetaEdit { book, .. }) if book == id));
         let metadata = CatalogMetadata {
             publisher: Some("A publisher".into()),
             tags: vec!["to read".into()],
             ..CatalogMetadata::default()
         };
         let mut out = Vec::new();
-        state.save_catalog_metadata(
+        state.save_meta_edit(
             id,
             "New title".into(),
             Some("New author".into()),
+            Fields::default(),
             metadata.clone(),
             &mut out,
         );

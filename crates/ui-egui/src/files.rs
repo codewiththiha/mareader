@@ -223,6 +223,16 @@ impl Files {
         self.pick_paths(ctx, ask, first(then));
     }
 
+    /// Shows the file dialog for one cover image.
+    pub fn pick_image(&self, ctx: &Context, then: impl FnOnce(PathBuf) -> Sent + Send + 'static) {
+        const IMAGES: &[&str] = &["jpg", "jpeg", "png"];
+        let ask = Ask::File {
+            title: "Choose a cover image",
+            filter: ("Images", IMAGES),
+        };
+        self.pick_paths(ctx, ask, first(then));
+    }
+
     /// Shows the file dialog for books to import, opening in `from`.
     pub fn pick_books(
         &self,

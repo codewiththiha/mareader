@@ -64,6 +64,9 @@ fn main() -> Result<(), String> {
     let mut assistant_sample = false;
     let mut ai_key = None;
     let mut scripted = false;
+    let mut book_details = false;
+    let mut book_edit = false;
+    let mut book_locks: Vec<String> = Vec::new();
     let mut presses: Vec<(bool, String)> = Vec::new();
     let mut word_clicks: Vec<(usize, String)> = Vec::new();
     let mut typed: Option<String> = None;
@@ -400,6 +403,17 @@ fn main() -> Result<(), String> {
                 app.set_option(k, v)?;
                 scripted = true;
             }
+            // The metadata sheets over the first seeded book.
+            "book_details" => book_details = v == "true",
+            "book_edit" => book_edit = v == "true",
+            // Locks clicked before the shot: `book_locks=Title,ISBN`.
+            "book_locks" => {
+                book_locks = v
+                    .split(',')
+                    .map(|label| label.trim().replace('_', " "))
+                    .filter(|label| !label.is_empty())
+                    .collect();
+            }
             "size" => {
                 let (w, h) = v.split_once('x').ok_or("size=WxH")?;
                 size = egui::vec2(
@@ -509,6 +523,33 @@ fn main() -> Result<(), String> {
     if library_after_read_aloud && !library_shown {
         harness.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
         harness.run_steps(library_route_frames);
+    }
+    if book_details || book_edit {
+        harness.run_steps(4);
+        let book = harness
+            .state()
+            .library()
+            .books()
+            .next()
+            .map(|found| found.id)
+            .ok_or("book_details: seed books first (books=N)")?;
+        let action = if book_edit {
+            mareader_engine::library::Action::AskMetaEdit(book)
+        } else {
+            mareader_engine::library::Action::AskBookDetails(book)
+        };
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Library(action)));
+        harness.run_steps(12);
+    }
+    for label in &book_locks {
+        let name = format!("Lock {label}");
+        let node = harness
+            .query_by_label(&name)
+            .ok_or(format!("book_locks: no lock named {label}"))?;
+        node.click();
+        harness.run_steps(4);
     }
     if let Some(target) = read_target {
         for _ in 0..64 {

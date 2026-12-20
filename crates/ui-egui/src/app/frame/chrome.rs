@@ -58,7 +58,12 @@ impl MareaderApp {
         commands: &mut Commands,
     ) -> Backdrop {
         let backdrop = self.backdrop(ctx, view);
-        ui_library::sheets::show(ctx, self.session.library(), commands);
+        ui_library::sheets::show(
+            ctx,
+            self.session.library(),
+            self.ui.library.covers_mut(),
+            commands,
+        );
         self.page_bars(ctx, &backdrop, commands);
         let top = self.ui.titlebar.band_bottom(ctx);
         let docs = self.ui.documents.as_view(self.session.documents());

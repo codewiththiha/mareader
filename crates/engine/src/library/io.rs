@@ -47,6 +47,11 @@ pub enum Job {
     MetaRead(Box<MetaRead>),
     /// Searches a public catalog without blocking a UI frame.
     CatalogLookup(CatalogQuery),
+    /// Fetches the catalog's first cover art for this book.
+    CoverSearch {
+        book: BookId,
+        query: CatalogQuery,
+    },
     /// Packs a text book into a real EPUB beside it.
     Convert(Box<ConvertRun>),
     /// Deletes store copies of removed books.
@@ -250,6 +255,11 @@ pub enum News {
     BookMeta(Box<BookMeta>),
     /// What a public catalog found for the current editor query.
     CatalogLookup(CatalogQuery, Result<Vec<CatalogCandidate>, String>),
+    /// A fetched cover landed on disk, or none was found.
+    CoverFound {
+        book: BookId,
+        path: Option<PathBuf>,
+    },
     /// A text book turned into an EPUB.
     Converted(Box<Converted>),
     Beat(Beat),
@@ -641,6 +651,13 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
             query.clone(),
             super::catalog_lookup::search(&query),
         )),
+        Job::CoverSearch { book, query } => {
+            let path = super::catalog_lookup::cover(&query).and_then(|bytes| {
+                let path = std::env::temp_dir().join(format!("mareader-cover-{}.img", wall_ms()));
+                disk::write_atomic(&path, &bytes).ok().map(|()| path)
+            });
+            Some(News::CoverFound { book, path })
+        }
         Job::Convert(job) => Some(News::Converted(Box::new(convert(*job)))),
         Job::Copy(job) => Some(News::Copied(Box::new(copy(*job, post)))),
         Job::Check(paths) => {

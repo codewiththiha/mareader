@@ -4,6 +4,7 @@ use egui::{Button, Context, Id, RichText, Ui};
 use mareader_library::{Book, FolderId, Library, Origin, ShelfId};
 
 use super::asks;
+use super::covers::Covers;
 use crate::modal::{Dialog, buttons, primary, title};
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, LibraryDialog, Sent, UiCommand};
@@ -15,7 +16,7 @@ use mareader_library::picks::Pick;
 const WIDTH: f32 = 420.0;
 
 /// The open sheet, else the next question, drawn over everything.
-pub fn show(ctx: &Context, library: &LibraryState, out: &mut Commands) {
+pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mut Commands) {
     let sheet = library.sheet();
     let asks: Vec<&Question> = library.questions().collect();
     // The AI's plan waits behind any other sheet, as questions do.
@@ -65,21 +66,28 @@ pub fn show(ctx: &Context, library: &LibraryState, out: &mut Commands) {
             Sheet::Rename(named) => rename(ui, library, *named, &t).map(lib),
             Sheet::Copy(work) => super::copying::show(ui, model, work, &t).map(lib),
             Sheet::Import(root) => super::import_sheet::show(ui, library, root, &t),
-            Sheet::Meta { book, fields } => super::meta_sheet::show(ui, library, *book, fields, &t),
-            Sheet::CatalogMetadata {
+            Sheet::BookDetails { book } => {
+                super::details_sheet::show(ui, library, covers, *book, &t, out)
+            }
+            Sheet::MetaEdit {
                 book,
                 title,
                 author,
+                fields,
                 metadata,
                 lookup,
-            } => super::catalog_meta_sheet::show(
+            } => super::meta_edit_sheet::show(
                 ui,
+                library,
+                covers,
                 *book,
                 title,
                 author.as_deref(),
-                metadata.as_ref(),
-                lookup.as_ref(),
+                fields,
+                metadata,
+                lookup,
                 &t,
+                out,
             ),
             Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
             Sheet::Moved { folder, book } => match model.book(*book) {

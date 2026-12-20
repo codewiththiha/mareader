@@ -424,6 +424,25 @@ impl Library {
     }
 
     /// Writes down where the reader is; false if nothing changed.
+    /// Forgets the book's reading progress: its place, and when it was last opened.
+    pub fn forget_progress(&mut self, id: BookId, wall_ms: u64) -> bool {
+        let cleared = Position {
+            page: 0,
+            pages: 0,
+            place: None,
+            spine: None,
+        };
+        let mut changed = self.record_position(id, cleared, wall_ms);
+        if let Some(book) = self.books.get_mut(&id) {
+            if book.opened.value != 0 {
+                let at = self.clock.tick(wall_ms);
+                book.opened = Field::new(0, at);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn record_position(&mut self, id: BookId, position: Position, wall_ms: u64) -> bool {
         if self.book(id).is_none() || self.position(id).as_ref() == Some(&position) {
             return false;

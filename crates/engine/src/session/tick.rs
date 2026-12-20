@@ -92,6 +92,10 @@ impl Session {
                         tick.repaint = true;
                     }
                 }
+                Out::CoverTouched(content) => {
+                    tick.repaint = true;
+                    self.emit(Event::CoverTouched(content));
+                }
             }
         }
         tick.wait = merge_wait(tick.wait, self.library_save(now));

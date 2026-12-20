@@ -36,6 +36,8 @@ pub enum PaneAction {
 pub enum Event {
     /// A note for the reader; the front end decides how it looks.
     Toast(Toast),
+    /// A book's cover changed on disk; its cached art drops.
+    CoverTouched(mareader_library::ContentId),
     /// The active page changed; overlays of the previous page should settle.
     RouteChanged(Route),
     /// A history stop or saved session restored sub-route state (Space/Dict).

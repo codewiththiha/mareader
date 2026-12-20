@@ -57,6 +57,10 @@ pub struct Tokens {
     pub track: Color32,
     /// Errors: a toast's icon and edge.
     pub danger: Color32,
+    /// Theme-inflected green for commit and grouped-lock actions.
+    pub success: Color32,
+    /// Theme-inflected amber for cautionary actions.
+    pub warn: Color32,
     /// Theme-inflected green, amber and red swatches for toast cards.
     pub toast: ToastPalette,
     /// The title bar fill without a blurred backdrop.
@@ -123,6 +127,20 @@ impl Tokens {
                     &[t.paper, t.surface, marks.card, marks.selected],
                 )),
             },
+            success: match dark {
+                true => Color32::from_rgb(0x4a, 0xde, 0x80),
+                false => color(mareader_appearance::legible(
+                    Rgb(0x1f, 0x88, 0x3d),
+                    &[t.paper, t.surface, marks.card, marks.selected],
+                )),
+            },
+            warn: match dark {
+                true => Color32::from_rgb(0xfb, 0xbf, 0x24),
+                false => color(mareader_appearance::legible(
+                    Rgb(0xb4, 0x53, 0x09),
+                    &[t.paper, t.surface, marks.card, marks.selected],
+                )),
+            },
             toast: a.toast_palette(),
             glass: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 245),
             // Thin enough that pages under a bar read as soft shapes.
@@ -178,6 +196,8 @@ impl Tokens {
             card: mix(self.card, to.card),
             track: mix(self.track, to.track),
             danger: mix(self.danger, to.danger),
+            success: mix(self.success, to.success),
+            warn: mix(self.warn, to.warn),
             toast: self.toast.mix(to.toast, f64::from(k.clamp(0.0, 1.0))),
             glow: self.glow.mix(to.glow, f64::from(k.clamp(0.0, 1.0))),
             glass: mix(self.glass, to.glass),

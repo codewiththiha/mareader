@@ -24,6 +24,8 @@ pub enum LibraryDialog {
     From(PathBuf),
     Into(Option<ShelfId>),
     File(BookId),
+    /// Picks a JPEG or PNG image to stand as a book's cover.
+    Cover(BookId),
     /// Where a pack of these books should be written.
     BackupTo(Vec<BookId>),
 }
@@ -88,6 +90,8 @@ pub enum UiCommand {
     CloseSidebar,
     /// Closes one toast, by its stack id.
     CloseToast(u64),
+    /// Drops a book's cached cover art after its cover file changed.
+    CoverTouched(mareader_library::ContentId),
     /// Asks which mode study starts in: the page menu's switch, asking.
     StudyChoose(PaneId),
     /// Opens a library book and finds `quote` in it: a Space sentence.
@@ -218,6 +222,8 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         | U::CloseSettings => false,
         // Notices show anywhere.
         U::Notify(_) | U::CloseToast(_) | U::ClearToasts => false,
+        // A cover cache drop reads nothing and fits any route.
+        U::CoverTouched(_) => false,
     }
 }
 

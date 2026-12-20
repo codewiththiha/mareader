@@ -55,8 +55,9 @@ impl State {
                 News::Packed(done) => self.packed(&done, out),
                 News::Unpacked(done) => self.unpacked(&done, out),
                 News::Meta(done) => self.wrote_meta(&done, out),
-                News::BookMeta(done) => self.read_meta(&done, out),
+                News::BookMeta(done) => self.read_meta_edit(&done, out),
                 News::CatalogLookup(query, result) => self.catalog_lookup_completed(query, result),
+                News::CoverFound { book, path } => self.cover_found(book, path, out),
                 News::Converted(done) => self.converted(&done, out),
                 News::Beat(beat) => self.runs.beat(beat),
             }
