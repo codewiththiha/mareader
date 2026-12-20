@@ -5,12 +5,47 @@ use egui::{
     Rect, RichText, Stroke, Ui, pos2, vec2,
 };
 
+use eframe::egui::PaintCallbackInfo;
+use eframe::egui_wgpu::{self, CallbackResources, wgpu};
+
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::{self, Tokens};
 
 /// Room for the switch beside a switch card's words.
 const SWITCH_ROOM: f32 = 48.0;
+const GLASS_BACKDROP: &str = "modal-glass-backdrop";
+
+fn glass_backdrop_id() -> Id {
+    Id::unique(GLASS_BACKDROP)
+}
+
+/// Enables a renderer-level capture for the current frame's standard dialogs.
+pub(crate) fn set_glass_backdrop(ctx: &Context, enabled: bool) {
+    ctx.data_mut(|data| data.insert_temp(glass_backdrop_id(), enabled));
+}
+
+struct ModalBackdrop;
+
+impl egui_wgpu::CallbackTrait for ModalBackdrop {
+    fn requests_backdrop_capture(&self) -> bool {
+        true
+    }
+
+    fn paint(
+        &self,
+        _info: PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &CallbackResources,
+    ) {
+        let Some(image) = resources.get::<egui_wgpu::BackdropImage>() else {
+            return;
+        };
+        pass.set_pipeline(image.pipeline.as_ref());
+        pass.set_bind_group(0, image.bind_group.as_ref(), &[]);
+        pass.draw(0..3, 0..1);
+    }
+}
 
 /// A modal card, always in the middle of the window.
 pub struct Dialog {
@@ -42,11 +77,16 @@ impl Dialog {
             .inner_margin(Margin::same(self.margin))
             .shadow(ctx.global_style().visuals.window_shadow);
         // egui's own area: centred, keyed by the dialog, so focus stays in.
-        crate::z_order::register(
-            ctx,
-            crate::z_order::Tier::Modal,
-            crate::z_order::layer(crate::z_order::Tier::Modal, self.id),
-        );
+        let layer = crate::z_order::layer(crate::z_order::Tier::Modal, self.id);
+        crate::z_order::register(ctx, crate::z_order::Tier::Modal, layer);
+        let blur = ctx
+            .data(|data| data.get_temp::<bool>(glass_backdrop_id()))
+            .unwrap_or(false);
+        if blur {
+            let screen = ctx.content_rect();
+            let callback = egui_wgpu::Callback::new_paint_callback(screen, ModalBackdrop);
+            crate::z_order::painter_on(ctx, layer).add(egui::Shape::Callback(callback));
+        }
         Modal::new(self.id)
             .frame(frame)
             .backdrop_color(backdrop(&t))

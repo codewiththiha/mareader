@@ -37,6 +37,8 @@ pub struct ChromeSettings {
     pub sidebar_overlay: bool,
     /// The bars blur the page behind them; off, they are solid.
     pub glass: bool,
+    /// Blur pages behind dialogs when the GPU is available.
+    pub modal_blur: bool,
     /// Which layout the Appearance popover opens in.
     pub appearance_menu: AppearanceMenuStyle,
 }
@@ -49,6 +51,7 @@ impl Default for ChromeSettings {
             dictionary_titlebar_pinned: true,
             sidebar_overlay: false,
             glass: true,
+            modal_blur: false,
             appearance_menu: AppearanceMenuStyle::DialDeck,
         }
     }

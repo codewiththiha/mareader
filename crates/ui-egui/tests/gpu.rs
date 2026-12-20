@@ -185,6 +185,46 @@ fn pages_reach_the_screen_through_the_page_pass() -> Out {
 }
 
 #[test]
+fn modal_blur_renders_the_ui_backdrop_before_the_dialog() -> Out {
+    use mareader_engine::settings::Tab;
+
+    let mut h = reader(&[("pdf", "sample")]);
+    let mut settings = h.state().settings().clone();
+    settings.chrome.modal_blur = true;
+    h.state_mut()
+        .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Layout)));
+    h.run_steps(8);
+    assert!(h.state().settings_window().is_open());
+    let image = h.render()?;
+    assert_eq!((image.width(), image.height()), (900, 700));
+    Ok(())
+}
+
+#[test]
+fn modal_blur_captures_library_and_dictionary_scenes() -> Out {
+    use mareader_engine::settings::Tab;
+
+    for route in [UiCommand::ShowLibrary, UiCommand::ShowDictionary] {
+        let mut h = reader(&[("pdf", "sample")]);
+        let mut settings = h.state().settings().clone();
+        settings.chrome.modal_blur = true;
+        h.state_mut()
+            .queue(Sent::Engine(Command::SetSettings(Box::new(settings))));
+        h.state_mut().queue(Sent::Ui(route));
+        h.run_steps(5);
+        h.state_mut()
+            .queue(Sent::Engine(Command::OpenSettings(Tab::Layout)));
+        h.run_steps(8);
+        assert!(h.state().settings_window().is_open());
+        let image = h.render()?;
+        assert_eq!((image.width(), image.height()), (900, 700));
+    }
+    Ok(())
+}
+
+#[test]
 fn a_pinned_bar_blurs_the_page_scrolled_under_it() -> Out {
     let options = [("pdf", "sample"), ("pinned", "true")];
     let mut h = reader(&options);

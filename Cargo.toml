@@ -6,6 +6,8 @@ exclude = ["vendor/block"]
 [patch.crates-io]
 # tts 0.26 still uses the uninhabited-static declaration in block 0.1.6.
 block = { path = "vendor/block" }
+# Exposes a full-frame backdrop capture marker for modal blur.
+egui-wgpu = { path = "vendor/egui-wgpu" }
 
 [workspace.package]
 version = "0.0.8"

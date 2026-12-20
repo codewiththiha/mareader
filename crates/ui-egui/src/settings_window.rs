@@ -447,6 +447,10 @@ fn layout(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
             let hint = "Blur the page behind the title bar and page bar; off makes both solid";
             switch_row(ui, "Frosted glass", hint, &mut c.glass);
         });
+        r.always(|ui| {
+            let hint = "Blur reading pages behind modal dialogs when GPU rendering is available";
+            switch_row(ui, "Blur modal background", hint, &mut c.modal_blur);
+        });
     });
     rows(ui, cx, Applies::Always, "Page position", |r| {
         let l = &mut s.layout;

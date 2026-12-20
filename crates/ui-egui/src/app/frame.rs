@@ -40,6 +40,7 @@ impl eframe::App for MareaderApp {
         if !self.prepare(ui, &ctx, frame) {
             return;
         }
+        crate::modal::set_glass_backdrop(&ctx, self.settings().chrome.modal_blur);
         let (mut commands, route, outside) = self.commands(&ctx);
         self.poll_control(&ctx);
         let drop_target = self.escape(&ctx, route, &mut commands);

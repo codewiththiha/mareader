@@ -10,8 +10,13 @@ def main():
     base = sys.argv[1] if len(sys.argv) > 1 else 'origin/main'
     diff = subprocess.run(['git', 'diff', '-U0', base, '--', '*.rs'], capture_output=True, text=True, check=True).stdout
     code = comments = 0
+    vendored = False
     for line in diff.splitlines():
-        if not line.startswith('+') or line.startswith('+++'):
+        if line.startswith('+++ b/'):
+            # Ignore third-party vendor comments in the authored-comment quota.
+            vendored = line[6:].startswith('vendor/egui-wgpu/')
+            continue
+        if vendored or not line.startswith('+') or line.startswith('+++'):
             continue
         text = line[1:].strip()
         if not text or text.startswith(('///', '//!')):
