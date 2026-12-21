@@ -39,7 +39,7 @@ pub enum Command {
     Ai(mareader_settings::Job),
     /// An arrow key over the active document: a turn, or the scroll's.
     Arrow(Arrow),
-    /// The word levels' dataset, at the folder a shot or the settings name.
+    /// The word levels' dataset, at a folder the caller names.
     #[cfg(not(target_arch = "wasm32"))]
     AttachVocab(PathBuf),
     /// Shift+A: the active pane's auto-scroll on or off.

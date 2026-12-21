@@ -190,7 +190,7 @@ impl Runs {
         &mut self.list
     }
 
-    /// A folder walk and an import, shown from the first frame, for shots.
+    /// A folder walk and an import, shown from the first frame.
     pub fn demo(&mut self) {
         self.start("Books", Phase::Scanning);
         let run = self.start("12 files", Phase::Copying);
@@ -204,7 +204,7 @@ impl Runs {
         self.show_now();
     }
 
-    /// Every card shows from the first frame, for shots.
+    /// Every card shows from the first frame.
     pub(crate) fn show_now(&mut self) {
         for run in &mut self.list {
             run.started = Some(f64::NEG_INFINITY);

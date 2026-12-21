@@ -11,13 +11,13 @@ mod acting;
 mod books;
 mod catalog_lookup;
 mod duplicating;
-mod editing;
 mod filing;
 mod find;
 mod folders;
 mod held;
 mod io;
 mod landing;
+mod meta_editing;
 mod moving;
 mod news;
 mod opening;
@@ -567,20 +567,20 @@ pub enum Action {
     /// Lets the plan go; nothing moved.
     DiscardOrganized,
     UndoOrganized(Box<Applied>),
-    /// A fixture's shelf: `count` books, as a shot asks for.
+    /// A fixture's shelf of `count` sample books.
     Seed(usize),
     /// A fixture's shelves, with the books filed on them.
     SeedShelves,
     /// A fixture's twins: `count` copies of one book.
     SeedCopies(usize),
-    /// Books with real files behind them, for the sheets a shot must reach.
+    /// Books with real files behind them, for the sheets to open.
     SeedFiles {
         count: usize,
         dir: PathBuf,
     },
     /// A fixture's studied words, in the first books, for Space.
     SeedWords,
-    /// Dense varied word cards across every book, for masonry shots.
+    /// Dense varied word cards across every book.
     SeedWordMasonry,
     /// A fixture's highlights, notes and bookmarks, for Space's notes.
     SeedMarks,

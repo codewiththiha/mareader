@@ -68,7 +68,7 @@ fn main() -> Result<(), String> {
     let mut scripted = false;
     let mut book_details = false;
     let mut book_edit = false;
-    let mut lookup_results = false;
+    let mut lookup_results = String::new();
     let mut book_locks: Vec<String> = Vec::new();
     let mut meta_edge = String::new();
     let mut presses: Vec<(bool, String)> = Vec::new();
@@ -410,8 +410,22 @@ fn main() -> Result<(), String> {
             // The metadata sheets over the first seeded book.
             "book_details" => book_details = v == "true",
             "book_edit" => book_edit = v == "true",
-            // Seed the open editor's catalog results: `lookup_results=true`.
-            "lookup_results" => lookup_results = v == "true",
+            // Seed states: lookup_results=exact|single|mixed|locked|multi.
+            "lookup_results" => lookup_results = v.to_string(),
+            // The look to shoot in: `theme=dark` or `theme=light`.
+            "theme" => {
+                let base = match v {
+                    "dark" => mareader_appearance::BaseMode::Dark,
+                    "light" => mareader_appearance::BaseMode::Light,
+                    _ => return Err("theme=dark or light".into()),
+                };
+                queued.push(Sent::Engine(Command::SetAppearance(
+                    mareader_appearance::Appearance {
+                        base,
+                        ..Default::default()
+                    },
+                )));
+            }
             // Edge metadata seeded first: `meta_edge=long` or `meta_edge=empty`.
             "meta_edge" => meta_edge = v.to_string(),
             // Locks clicked before the shot: `book_locks=Title,ISBN`.
@@ -601,7 +615,16 @@ fn main() -> Result<(), String> {
             .queue(Sent::Engine(Command::Library(action)));
         harness.run_steps(12);
     }
-    if lookup_results {
+    // Locks land first so the click finds the row on screen.
+    for label in &book_locks {
+        let name = format!("Lock {label}");
+        let node = harness
+            .query_by_label(&name)
+            .ok_or(format!("book_locks: no lock named {label}"))?;
+        node.click();
+        harness.run_steps(4);
+    }
+    if !lookup_results.is_empty() {
         harness.run_steps(4);
         let book = harness
             .state()
@@ -622,42 +645,51 @@ fn main() -> Result<(), String> {
             isbn: meta.isbn.clone().unwrap_or_default(),
             language: meta.language.clone().unwrap_or_default(),
         };
-        let candidates = vec![
-            mareader_engine::library::CatalogCandidate {
-                provider: "Open Library".into(),
-                confidence: 92,
-                title: format!("{} (catalog edition)", found.title.value),
-                author: found.author.value.clone(),
-                metadata: mareader_library::CatalogMetadata {
-                    publisher: Some("Catalog Publishing House".into()),
-                    published: Some("2011-05-04".into()),
-                    isbn: Some("9780306406157".into()),
-                    ..Default::default()
-                },
+        let applied = mareader_engine::library::CatalogCandidate {
+            provider: "Open Library".into(),
+            confidence: 100,
+            title: found.title.value.clone(),
+            author: found.author.value.clone(),
+            metadata: Default::default(),
+        };
+        let update = mareader_engine::library::CatalogCandidate {
+            provider: "Open Library".into(),
+            confidence: 92,
+            title: format!("{} (catalog edition)", found.title.value),
+            author: found.author.value.clone(),
+            metadata: mareader_library::CatalogMetadata {
+                publisher: Some("Catalog Publishing House".into()),
+                published: Some("2011-05-04".into()),
+                isbn: Some("9780306406157".into()),
+                ..Default::default()
             },
-            mareader_engine::library::CatalogCandidate {
-                provider: "Open Library".into(),
-                confidence: 61,
-                title: format!("{} (abridged)", found.title.value),
-                author: found.author.value.clone(),
-                metadata: mareader_library::CatalogMetadata {
-                    publisher: Some("Another Catalog Press".into()),
-                    ..Default::default()
-                },
+        };
+        let abridged = mareader_engine::library::CatalogCandidate {
+            provider: "Open Library".into(),
+            confidence: 61,
+            title: format!("{} (abridged)", found.title.value),
+            author: found.author.value.clone(),
+            metadata: mareader_library::CatalogMetadata {
+                publisher: Some("Another Catalog Press".into()),
+                ..Default::default()
             },
-        ];
+        };
+        let candidates = match lookup_results.as_str() {
+            "exact" => vec![applied],
+            "single" => vec![update],
+            "mixed" => vec![applied, update],
+            "locked" => {
+                let mut only_title = applied.clone();
+                only_title.title = format!("{} (catalog edition)", found.title.value);
+                vec![only_title]
+            }
+            "multi" | "true" => vec![update, abridged],
+            _ => return Err("lookup_results=exact|single|mixed|locked|multi".into()),
+        };
         harness
             .state_mut()
             .seed_library_lookup(book, query, candidates);
         harness.run_steps(16);
-    }
-    for label in &book_locks {
-        let name = format!("Lock {label}");
-        let node = harness
-            .query_by_label(&name)
-            .ok_or(format!("book_locks: no lock named {label}"))?;
-        node.click();
-        harness.run_steps(4);
     }
     if let Some(target) = read_target {
         for _ in 0..64 {

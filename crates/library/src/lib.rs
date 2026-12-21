@@ -15,10 +15,12 @@ mod ai_pages;
 mod ai_selections;
 mod arrange;
 mod book;
+mod catalog_metadata;
 mod clock;
 pub mod conflict;
 pub mod disk;
 mod extra;
+mod file_meta;
 mod folder;
 pub mod gate;
 pub mod ground;
@@ -31,8 +33,6 @@ mod library;
 mod link;
 mod marks;
 mod merge;
-mod meta;
-mod metadata;
 pub mod moves;
 pub mod picks;
 mod query;
@@ -58,9 +58,11 @@ pub use book::{
     Book, Design, FileStamp, Format, Location, Origin, Position, SpinePosition, State,
     display_title,
 };
+pub use catalog_metadata::CatalogMetadata;
 pub use clock::{Clock, Field, Stamp};
 pub use conflict::{Arrival, Entry, Level, Placement};
 pub use extra::Extra;
+pub use file_meta::{Embedded, MetaField, carries, convertible, embedded, left_out, writable};
 pub use folder::{
     Folder, Found, MIN_SIZE_MAX, MIN_SIZE_STEP, Mode, Options, Rungs, Tombstone, dir_of_rung,
     parent_key,
@@ -75,8 +77,6 @@ pub use library::{Dirty, Library, Measure, Opened};
 pub use link::{Link, LinkTo};
 pub use marks::{Gloss, Mark, MarkKind, NewMark, Pen, Spot, Style};
 pub use merge::Merge;
-pub use meta::{Embedded, MetaField, carries, convertible, embedded, left_out, writable};
-pub use metadata::CatalogMetadata;
 pub use moves::{Departure, Move, MoveAsk, Moved};
 pub use picks::{Pick, PickAction, Picks};
 pub use query::{Hit, Query, SUGGEST_LIMIT, Suggestion, Target};

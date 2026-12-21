@@ -547,13 +547,13 @@ milestone = "M7"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/epub/src/metadata.rs::a_rewritten_book_reads_back_with_its_new_metadata",
-  "crates/epub/src/metadata.rs::a_blank_author_clears_it_and_a_blank_title_does_not",
+  "crates/epub/src/meta.rs::a_rewritten_book_reads_back_with_its_new_metadata",
+  "crates/epub/src/meta.rs::a_blank_author_clears_it_and_a_blank_title_does_not",
   "crates/comic/src/meta.rs::a_rewritten_comic_keeps_its_pages_and_reads_back",
   "crates/pdf/src/meta.rs::a_rewritten_pdf_reads_back_with_its_new_metadata",
   "crates/pdf/src/meta.rs::a_locked_pdf_is_refused_not_written",
   "crates/pdf/src/meta.rs::a_trailer_written_as_a_stream_is_read_too",
-  "crates/library/src/meta.rs::each_format_keeps_only_what_its_writer_can_put_there",
+  "crates/library/src/file_meta.rs::each_format_keeps_only_what_its_writer_can_put_there",
 ]
 reference = ["crates/library-runtime/src/features/library/metadata_modal.rs"]
 notes = "The book menu's Edit metadata… reads the file first. EPUB writes five dc: fields, CBZ a title and author in ComicInfo.xml, and a PDF a title and author by appending an incremental update to its Info dictionary, so no page byte is rewritten. The sheet gates on a writer that exists and offers only the fields that writer carries. TXT and MD convert to a real EPUB (epub::convert) — the store's copy is replaced, a file read in place is never touched. Documented in docs/library.md"
@@ -567,11 +567,11 @@ milestone = "M7"
 status = "shipped"
 command = "library.act"
 evidence = [
-  "crates/library/src/metadata.rs::catalog_metadata_is_optional_in_old_rows_and_survives_a_round_trip",
-  "crates/library/src/metadata.rs::catalog_metadata_merges_by_its_stamp_in_either_order",
-  "crates/engine/src/library/editing.rs::catalog_edit_saves_to_library_and_leaves_source_file_unchanged",
+  "crates/library/src/catalog_metadata.rs::catalog_metadata_is_optional_in_old_rows_and_survives_a_round_trip",
+  "crates/library/src/catalog_metadata.rs::catalog_metadata_merges_by_its_stamp_in_either_order",
+  "crates/engine/src/library/meta_editing.rs::catalog_edit_saves_to_library_and_leaves_source_file_unchanged",
   "crates/engine/src/library/catalog_lookup.rs::parses_capped_provider_fields_and_handles_bad_payloads",
-  "crates/ui-egui/tests/library/catalog_metadata.rs::catalog_editor_disables_a_locked_field_and_unlock_all_restores_it",
+  "crates/ui-egui/tests/library/meta_edit.rs::catalog_editor_disables_a_locked_field_and_unlock_all_restores_it",
 ]
 reference = ["docs/library.md"]
 notes = "The app-owned stamped catalog is distinct from the embedded-file writer; Open Library search runs on the library worker and field locks are temporary merge guards."

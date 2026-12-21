@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::ai_pages::AiPage;
 use crate::ai_selections::AiSelection;
 use crate::book::{Book, FileStamp, Format, Location, Origin, Position, State};
+use crate::catalog_metadata::{CatalogMetadata, stamped_value};
 use crate::clock::{Clock, Field, Stamp};
 use crate::extra::Extra;
 use crate::folder::{Folder, Tombstone};
@@ -16,7 +17,6 @@ use crate::id::{
 };
 use crate::link::Link;
 use crate::marks::Mark;
-use crate::metadata::{CatalogMetadata, stamped_value};
 use crate::shelves::{Membership, Shelf};
 use crate::study_words::{WordSighting, WordState};
 use crate::tracked::Tracked;
@@ -224,7 +224,7 @@ impl Library {
             book.title = Field::new(title.to_owned(), at);
             book.author = Field::new(author, at);
             book.extra
-                .insert(crate::metadata::CATALOG_METADATA_KEY, value);
+                .insert(crate::catalog_metadata::CATALOG_METADATA_KEY, value);
         }
         self.bump();
         true

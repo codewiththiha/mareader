@@ -67,7 +67,7 @@ fields that format can store. **Edit book details…** opens a separate app-owne
 catalog editor and does not rewrite the source file.
 
 What a format can carry is stated once, in `library::Embedded`
-(`crates/library/src/meta.rs`), and the sheet obeys it:
+(`crates/library/src/file_meta.rs`), and the sheet obeys it:
 
 | Format | Embedded | Writer |
 |---|---|---|
@@ -100,7 +100,7 @@ its EPUB sits next to it.
 
 The library may also keep metadata that is not in the source file. This is a
 separate record under the book's forward-compatible stamped `Extra` data
-(`crates/library/src/metadata.rs`); it participates in ordinary library row
+(`crates/library/src/catalog_metadata.rs`); it participates in ordinary library row
 persistence and per-record merge. Old rows without it read as empty. The app-
 owned fields include subtitle, series details, publisher, publication date,
 language, ISBN/identifier, subjects, tags, description, and a cover URL, in

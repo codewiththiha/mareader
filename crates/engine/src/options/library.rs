@@ -63,7 +63,7 @@ fn remove(value: &str) -> Result<Vec<Command>, String> {
     Ok(vec![Command::Library(ask)])
 }
 
-/// A fixture's shelf: the count of books a shot asks for.
+/// The fixture shelf's book count.
 fn books(value: &str) -> Result<Vec<Command>, String> {
     let count = number(value, "books: a count")?;
     Ok(vec![Command::Library(Action::Seed(count))])

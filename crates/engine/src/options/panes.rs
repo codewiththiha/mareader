@@ -91,7 +91,7 @@ fn focus(value: &str, at: &Session) -> Result<Vec<Command>, String> {
     Ok(vec![Command::FocusPane(pane)])
 }
 
-/// The panes a shot asks for: one split each, alternating as the tree grows.
+/// One split per pane, alternating as the tree grows.
 fn panes(value: &str, at: &Session) -> Result<Vec<Command>, String> {
     let asked: usize = number(value, "panes: 1 to 4")?;
     let want = asked.min(MAX_PANES);

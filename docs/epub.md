@@ -8,7 +8,7 @@ EPUB replaces mareader's `.txt`/`.md` pipeline. Everything mareader's text
 formats can do, an EPUB page must do too. The choice of stack is in
 [ADR 0002](adr/0002-epub-via-parley.md).
 
-## Writing metadata back (`crates/epub/src/metadata.rs`)
+## Writing metadata back (`crates/epub/src/meta.rs`)
 
 `rewrite_metadata(&[u8], &Meta)` opens the archive, finds the package document
 (`guard::open`, `catch_unwind`), and writes five `dc:` fields: title, creator,

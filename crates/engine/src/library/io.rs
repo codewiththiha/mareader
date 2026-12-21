@@ -1,4 +1,4 @@
-//! The library's disk work on one thread, or inline for tests and shots.
+//! The library's disk work: one worker thread, or inline on demand.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};

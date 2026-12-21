@@ -1,11 +1,13 @@
 //! The library: opens are recorded, positions kept, books reopened.
 
-mod catalog_metadata;
+mod catalog_lookup;
+mod details_sheet;
 mod folders;
 mod imports;
+mod meta_edit;
 mod picks;
-mod polish;
 mod shelves;
+mod support;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};

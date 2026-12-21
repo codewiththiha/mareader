@@ -183,7 +183,7 @@ fn corners(value: &str) -> Result<Vec<Command>, String> {
     field("workspace.look.corners", some)
 }
 
-/// Every bar's pin at once: a shot asks for one look, not for three.
+/// Every bar's pin at once: one setting for all three bars.
 fn pinned(value: &str) -> Result<Vec<Command>, String> {
     let on = flag(value);
     let mut all = Vec::new();

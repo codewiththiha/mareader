@@ -68,7 +68,7 @@ impl State {
             Action::ApplyOrganized => self.apply_organized(out),
             Action::DiscardOrganized | Action::StopOrganizing => self.organizer_end(),
             Action::UndoOrganized(done) => self.undo_organized(&done),
-            // A fixture's shelf, filled as a shot asked for it.
+            // Seed actions fill the shelf with sample data.
             Action::Seed(_)
             | Action::SeedShelves
             | Action::SeedCopies(_)
@@ -127,7 +127,7 @@ impl State {
         }
     }
 
-    /// A fixture's shelf: the books, shelves and runs a shot asks for.
+    /// A fixture's shelf: sample books, shelves, and runs.
     fn fixture(&mut self, action: Action, out: &mut Vec<Out>) {
         match action {
             Action::Seed(count) => self.seed(count),

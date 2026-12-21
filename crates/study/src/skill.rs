@@ -34,7 +34,7 @@ pub enum Scripted {
     /// Hands the text back, as if rewritten, at once.
     #[default]
     Echo,
-    /// A made-up answer as long as a real one, for shots.
+    /// A made-up answer as long as a real one.
     Sample,
     /// Never answers, so the card keeps waiting.
     Silent,

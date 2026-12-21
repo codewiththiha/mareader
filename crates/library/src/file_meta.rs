@@ -53,9 +53,8 @@ impl MetaField {
 
 /// Whether `format`'s writer can put `field` in the file.
 ///
-/// A writer that exists is not the same as a format that could: a PDF's Info
-/// dictionary has a `/Title` and an `/Author` and nowhere to put a language, and
-/// a comic's `ComicInfo.xml` is written for a title and an author only.
+/// A PDF's Info has a `/Title` and `/Author` but nowhere for a language;
+/// a comic's `ComicInfo.xml` takes a title and an author only.
 pub fn carries(format: Format, field: MetaField) -> bool {
     match format {
         Format::Epub => true,

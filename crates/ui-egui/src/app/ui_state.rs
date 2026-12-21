@@ -48,7 +48,7 @@ pub struct UiState {
     pub(super) ai: crate::ai::Ai,
     /// Language packs, the lookup card and the Dictionary panel.
     pub(super) dict: crate::dict::DictUi,
-    /// A stand-in English voice, for shots and tests.
+    /// A stand-in English voice.
     pub(super) english: Option<mareader_engine::sounds::EnglishVoice>,
     /// A selection the options asked for, made once its page is laid out.
     pub(super) staged: std::collections::VecDeque<Staged>,

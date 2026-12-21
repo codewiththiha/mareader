@@ -1,4 +1,4 @@
-//! Generates model-shaped study-card JSON for UI shots.
+//! Generates sample study-card JSON in the model's shape.
 //!
 //! `study_cards=ai` runs the response through the production card parser.
 

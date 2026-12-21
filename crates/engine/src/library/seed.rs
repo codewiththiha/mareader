@@ -21,7 +21,7 @@ const SEEDS: [(&str, Option<&str>); 10] = [
 ];
 
 impl State {
-    /// Adds made-up imported copies, on no shelf, for shots and tests.
+    /// Adds made-up imported copies, on no shelf.
     pub fn seed_copies(&mut self, count: usize) {
         let from = self.model.len();
         let pairs: Vec<(Found, Copied)> = (from..from + count)
@@ -70,7 +70,7 @@ impl State {
             let (wanted, format) = match i % 3 {
                 0 => (plain, Format::Text),
                 2 => {
-                    // A PDF the reader itself writes, so the sheet has a real one.
+                    // A PDF the reader writes, so the sheet has a real one.
                     let path = dir.join(format!("{i:02}-{title}.pdf"));
                     if std::fs::write(&path, mareader_pdf::sample::pdf(2, title)).is_err() {
                         continue;
@@ -111,7 +111,7 @@ impl State {
         }
     }
 
-    /// Adds made-up books for shots: some started, one missing.
+    /// Adds made-up books: some started, one missing.
     pub fn seed(&mut self, count: usize) {
         let formats = [Format::Epub, Format::Pdf, Format::Markdown, Format::Text];
         let now = wall_ms();

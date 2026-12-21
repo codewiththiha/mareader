@@ -991,7 +991,7 @@ fn candidate_card(
     ui: &mut Ui,
     candidate: &CatalogCandidate,
     best: bool,
-    plan: &(Vec<&'static str>, Vec<&'static str>),
+    plan: &MergePlan,
     t: &Tokens,
 ) -> bool {
     let mut merge = false;
@@ -1117,11 +1117,11 @@ fn candidate_card(
     merge
 }
 
-/// Field labels a merge would write, split unlocked vs locked; mirrors [`merge_candidate`].
-fn merge_changes(
-    draft: &Draft,
-    candidate: &CatalogCandidate,
-) -> (Vec<&'static str>, Vec<&'static str>) {
+/// A merge plan: field labels a merge would change, unlocked then locked.
+type MergePlan = (Vec<&'static str>, Vec<&'static str>);
+
+/// Fields a merge would write, split unlocked vs locked.
+fn merge_changes(draft: &Draft, candidate: &CatalogCandidate) -> MergePlan {
     let mut plan = (Vec::new(), Vec::new());
     let mut offer = |key: &str, label: &'static str, changed: bool| {
         if changed {

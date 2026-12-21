@@ -176,7 +176,7 @@ impl Session {
         changed
     }
 
-    /// Who answers skills from now on, as a shot scripts them.
+    /// Who answers skills from now on.
     pub fn skills_set_runner(
         &mut self,
         runner: std::sync::Arc<dyn mareader_study::skill::Skiller>,

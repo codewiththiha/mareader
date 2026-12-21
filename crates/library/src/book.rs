@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::catalog_metadata::{CATALOG_METADATA_KEY, CatalogMetadata};
 use crate::clock::{Field, Stamp, stamped_or_bare};
 use crate::extra::Extra;
 use crate::id::{BookId, ContentId, FolderId};
-use crate::metadata::{CATALOG_METADATA_KEY, CatalogMetadata};
 
 /// The file's own format; text and Markdown open converted to EPUB.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -292,12 +292,12 @@ pub fn glow(ui: &Ui, id: Id, rect: Rect, now: f64) {
 }
 
 /// Reserves a paint slot behind the next container's fill.
-pub fn glow_slot(ui: &Ui) -> usize {
+pub fn glow_slot(ui: &Ui) -> egui::layers::ShapeIdx {
     ui.painter().add(egui::Shape::Noop)
 }
 
 /// Glows with its fill parked at a slot behind later content; edge on top.
-pub fn glow_in(ui: &Ui, id: Id, rect: Rect, now: f64, slot: usize) {
+pub fn glow_in(ui: &Ui, id: Id, rect: Rect, now: f64, slot: egui::layers::ShapeIdx) {
     let Some(from) = ui.data(|d| d.get_temp::<f64>(id.with("glow"))) else {
         return;
     };

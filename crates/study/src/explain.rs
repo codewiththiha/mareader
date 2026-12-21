@@ -262,8 +262,7 @@ impl Explainer for Canned {
     }
 }
 
-/// [`Canned`]'s answers after a wait of this many milliseconds, for shots and
-/// tests of an answer still coming.
+/// [`Canned`]'s answers wait this many milliseconds before appearing.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Slow(pub u64);
 

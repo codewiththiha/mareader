@@ -108,7 +108,7 @@ impl State {
         true
     }
 
-    /// Made-up shelves for shots, over the seeded books.
+    /// Made-up shelves over the seeded books.
     pub(crate) fn seed_shelves(&mut self) {
         let now = wall_ms();
         let books: Vec<BookId> = self.model.books().map(|b| b.id).collect();

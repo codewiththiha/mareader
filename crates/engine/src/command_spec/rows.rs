@@ -25,7 +25,7 @@ pub(crate) const ROWS: &[CommandSpec] = &[
     #[cfg(not(target_arch = "wasm32"))]
     row(
         "vocab.attach",
-        "The word levels' dataset, at the folder a shot or the settings name.",
+        "The word levels' dataset, at the folder the settings name.",
         keys::FOLDER,
         anywhere,
         marks::vocab_attach,
