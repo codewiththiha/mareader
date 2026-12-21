@@ -280,10 +280,11 @@ fn a_toast_closes_from_its_button() {
 }
 
 #[test]
-fn a_toast_sits_in_the_bottom_right_corner() {
+fn a_toast_sits_in_the_top_center_bed() {
     let h = with(&[("toast", "Copied")]);
     let card = h.get_by_label("Copied").rect();
-    assert!(card.right() > 1150.0 && card.bottom() > 770.0, "{card:?}");
+    assert!((card.center().x - 600.0).abs() < 2.0, "{card:?}");
+    assert!((card.top() - 12.0).abs() < 1.0, "{card:?}");
 }
 
 #[test]
@@ -318,11 +319,11 @@ fn the_newest_undo_toast_has_a_working_shortcut() {
 }
 
 #[test]
-fn a_stack_never_takes_more_than_its_corner() {
+fn a_stack_never_takes_more_than_its_bed() {
     let h = with(&[("toast", "Saved notes"), ("toast", "Copied link")]);
     let layer = h.ctx.memory(|m| m.area_rect(egui::Id::unique("toasts")));
-    let corner = egui::Rect::from_min_max(egui::pos2(800.0, 600.0), egui::pos2(1200.0, 800.0));
-    assert!(layer.is_some_and(|r| corner.contains_rect(r)), "{layer:?}");
+    let band = egui::Rect::from_min_max(egui::pos2(420.0, 0.0), egui::pos2(780.0, 160.0));
+    assert!(layer.is_some_and(|r| band.contains_rect(r)), "{layer:?}");
 }
 
 #[test]
@@ -378,7 +379,7 @@ fn hovering_a_stack_fans_out_the_other_notifications() {
     let back = h.get_by_label("Saved notes").rect();
     let front = h.get_by_label("Copied link").rect();
     assert!(
-        back.bottom() <= front.top(),
+        front.bottom() <= back.top(),
         "the cards fan apart: {back:?}, {front:?}"
     );
     assert!(h.query_by_label("Clear all").is_some());

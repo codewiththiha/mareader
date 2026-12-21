@@ -288,6 +288,16 @@ pub fn crossfade_body(
 
 /// Glow once around a fold's head, fading, for a moment after a reveal.
 pub fn glow(ui: &Ui, id: Id, rect: Rect, now: f64) {
+    glow_in(ui, id, rect, now, glow_slot(ui));
+}
+
+/// Reserves a paint slot behind the next container's fill.
+pub fn glow_slot(ui: &Ui) -> usize {
+    ui.painter().add(egui::Shape::Noop)
+}
+
+/// Glows with its fill parked at a slot behind later content; edge on top.
+pub fn glow_in(ui: &Ui, id: Id, rect: Rect, now: f64, slot: usize) {
     let Some(from) = ui.data(|d| d.get_temp::<f64>(id.with("glow"))) else {
         return;
     };
@@ -302,7 +312,10 @@ pub fn glow(ui: &Ui, id: Id, rect: Rect, now: f64) {
     let spot = rect.expand2(vec2(6.0, 0.0));
     let fill = t.accent_soft.gamma_multiply(strength);
     let edge = Stroke::new(1.5, t.accent.gamma_multiply(strength));
-    (ui.painter()).rect(spot, t.radius, fill, edge, egui::StrokeKind::Inside);
+    ui.painter()
+        .set(slot, egui::Shape::rect_filled(spot, t.radius, fill));
+    ui.painter()
+        .rect_stroke(spot, t.radius, edge, egui::StrokeKind::Inside);
     ui.ctx().request_repaint();
 }
 

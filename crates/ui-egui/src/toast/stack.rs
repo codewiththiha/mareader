@@ -239,7 +239,7 @@ pub(super) fn closed(
     let ceil = place.corner + vec2(0.0, 2.0 - super::INSET);
     let tail = if fan { strip.bottom() } else { bottom + 12.0 };
     let bounds = Rect::from_two_pos(
-        pos2(place.corner.x - place.width, ceil),
+        pos2(place.corner.x - place.width, ceil.y),
         pos2(place.corner.x, tail),
     );
     let seen = Rect::from_min_max(pos2(bounds.min.x, place.corner.y), bounds.max);
@@ -350,17 +350,21 @@ fn count_badge(ui: &mut Ui, strip: Rect, up: usize, toasts: &mut Toasts, t: &Tok
         pos2(strip.right() - 22.0, strip.top() - 23.0),
         vec2(22.0, 22.0),
     );
-    let badge = Button::new(
-        RichText::new(up.to_string())
-            .size(t.text_small)
-            .color(t.surface),
-    )
-    // Neutral, so it never reads as a fourth tone beside green, amber, red.
-    .fill(t.ink)
-    .stroke(Stroke::NONE)
-    .corner_radius(CornerRadius::same(11));
-    let all = ui.put(rect, badge);
+    let all = ui.interact(
+        rect,
+        ui.scope_id().with("toast-count"),
+        egui::Sense::click(),
+    );
     all.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Show all notifications"));
+    if all.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    // Neutral, so it never reads as a fourth tone beside green, amber, red.
+    ui.painter().circle_filled(rect.center(), 11.0, t.ink);
+    let font = egui::FontId::proportional(t.text_small);
+    let galley = ui.painter().layout_no_wrap(up.to_string(), font, t.surface);
+    ui.painter()
+        .galley(rect.center() - galley.size() / 2.0, galley, t.surface);
     if all.clicked() {
         toasts.open = true;
     }

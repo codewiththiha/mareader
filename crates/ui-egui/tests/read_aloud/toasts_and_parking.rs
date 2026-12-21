@@ -44,7 +44,7 @@ fn changing_speed_sends_a_player_confirmation() {
 }
 
 #[test]
-fn player_at_wide_width_minimizes_for_toast_and_restores() {
+fn player_keeps_wide_while_toasts_sit_at_the_top() {
     let mut h = reader(3);
     h.dial(|s| s.read_aloud.player_width = Some(720.0));
     start(&mut h, ReadFrom::default());
@@ -56,13 +56,17 @@ fn player_at_wide_width_minimizes_for_toast_and_restores() {
     assert!(bar.width() > 500.0, "wide player: {bar:?}");
     h.state_mut().set_option("toast", "Saved").unwrap();
     h.run_steps(20);
-    let shrunk = h
+    let with_toast = h
         .ctx
         .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .unwrap();
     assert!(
-        shrunk.width() < 400.0,
-        "minimized for toast: {shrunk:?} vs {bar:?}"
+        (with_toast.width() - bar.width()).abs() < 2.0,
+        "the top bed leaves the player alone: {with_toast:?} vs {bar:?}"
+    );
+    assert!(
+        h.get_by_label("Saved").rect().bottom() < bar.top(),
+        "the toast sits clear above the player"
     );
     h.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
     h.run_steps(30);

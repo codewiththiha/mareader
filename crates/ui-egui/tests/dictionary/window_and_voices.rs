@@ -399,22 +399,29 @@ fn a_missing_voice_offers_its_download_and_reveals_it() {
 }
 
 #[test]
-fn dictionary_window_idling_in_corner_moves_aside_for_toast_and_restores() {
+fn dictionary_window_parked_on_the_bed_keeps_clear_of_a_toast() {
     let dir = shelf();
     let mut h = reader(dir.path());
     h.state_mut().set_option("dict_window", "show").unwrap();
     h.run();
     let at = h.state().dict().window_rect().expect("a drawn window");
+    let stage = h.state().pane_rects()[0].1;
+    let bed = mareader_ui_egui::toast::bed(stage, 0.0);
+    // Park the window across the toast bed so one must move aside.
     drag(
         &mut h,
         at.left_top() + egui::vec2(60.0, 18.0),
-        egui::vec2(200.0, 200.0),
+        bed.center() - at.center(),
     );
-    let corner = h.state().dict().window_rect().expect("moved to corner");
+    let corner = h.state().dict().window_rect().expect("moved over the bed");
     h.state_mut().set_option("toast", "Saved").unwrap();
     h.run_steps(20);
-    let aside = h.state().dict().window_rect().expect("stepped aside");
-    assert!(aside.left() < corner.left(), "moved aside for toast");
+    let after = h.state().dict().window_rect().expect("still drawn");
+    let toast = h.get_by_label("Saved").rect();
+    assert!(
+        !after.intersects(toast),
+        "the window and toast never cover: {after:?} {toast:?}"
+    );
     h.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
     h.run_steps(30);
     let back = h.state().dict().window_rect().expect("restored");

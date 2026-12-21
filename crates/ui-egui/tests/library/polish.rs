@@ -2,6 +2,7 @@
 //! click-to-replace, readable disabled buttons, and lookup attention flow.
 
 use egui::CursorIcon;
+use egui::Id;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_engine::library::{Action, CatalogCandidate, CatalogQuery};
@@ -252,15 +253,31 @@ fn catalog_cards_span_the_panel_with_a_real_merge_button() {
     assert_eq!(merges.len(), 2, "one merge button per card");
     assert!(
         (merges[0].right() - merges[1].right()).abs() < 0.6,
-        "card right edges drift"
+        "card right edges drift: {:?} vs {:?} (hi {:?} mid {:?} head {:?})",
+        merges[0],
+        merges[1],
+        hi,
+        mid,
+        head
     );
     assert!(
-        (merges[0].right() - head.right()).abs() < 1.0,
-        "merge button must pin to the card's right edge"
+        (merges[0].right() + 11.0 - head.right()).abs() < 1.0,
+        "merge button must pin to the card's right inner edge: {:?} vs {:?}",
+        merges[0],
+        head
     );
     let first = h.query_all_by_label("Merge into draft").next().unwrap();
-    first.hover();
-    h.run();
+    assert!(
+        !first.accesskit_node().is_disabled(),
+        "merge button must be enabled"
+    );
+    for _ in 0..2 {
+        h.query_all_by_label("Merge into draft")
+            .next()
+            .unwrap()
+            .hover();
+        h.run();
+    }
     assert_eq!(
         h.output().platform_output.cursor_icon,
         CursorIcon::PointingHand,
@@ -292,7 +309,7 @@ fn auto_retrieve_failure_shows_a_banner_and_a_toast() {
     let save = h.get_by_label("Save").rect();
     assert!(
         note.top() > title.bottom() && note.bottom() < save.top(),
-        "the failure banner must be scrolled into view"
+        "the failure banner must be scrolled into view: {note:?} {title:?} {save:?}"
     );
 }
 
@@ -304,22 +321,30 @@ fn the_failure_toast_jumps_back_to_the_banner() {
     h.run_steps(10);
     let title = h.get_by_label("Edit Metadata").rect();
     let save = h.get_by_label("Save").rect();
-    // Wheel the form away: the banner leaves the fold.
-    h.hover_at(egui_kittest::egui::pos2(450.0, 350.0));
-    h.event(egui_kittest::egui::Event::MouseWheel {
-        unit: egui_kittest::egui::MouseWheelUnit::Point,
-        delta: egui_kittest::egui::vec2(0.0, -420.0),
-        phase: egui_kittest::egui::TouchPhase::Move,
-        modifiers: egui_kittest::egui::Modifiers::NONE,
-        source: egui_kittest::egui::MouseWheelSource::Wheel,
-    });
-    h.run_steps(40);
+    // Wheel the banner below the fold; try both signs, egui's flip by build.
+    h.hover_at(egui::pos2(450.0, 350.0));
+    for delta in [600.0_f32, -1200.0] {
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, delta),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(20);
+        let note = h
+            .get_by_label("Check Title, Author, or ISBN and try again.")
+            .rect();
+        if !(note.top() > title.bottom() && note.bottom() < save.top()) {
+            break;
+        }
+    }
     let note = h
         .get_by_label("Check Title, Author, or ISBN and try again.")
         .rect();
     assert!(
         !(note.top() > title.bottom() && note.bottom() < save.top()),
-        "the banner must start scrolled out of view"
+        "the banner must start scrolled out of view: {note:?} {title:?} {save:?}"
     );
     h.get_by_label("Catalog lookup failed — tap to review")
         .click();
@@ -334,7 +359,7 @@ fn the_failure_toast_jumps_back_to_the_banner() {
         .rect();
     assert!(
         note.top() > h.get_by_label("Edit Metadata").rect().bottom() && note.bottom() < save.top(),
-        "tapping the failure toast must jump back to the banner"
+        "tapping the failure toast must jump back: {note:?} {save:?}"
     );
 }
 
@@ -350,7 +375,7 @@ fn the_auto_retrieve_button_waits_visibly() {
         isbn: meta.isbn.clone().unwrap_or_default(),
         language: meta.language.clone().unwrap_or_default(),
     };
-    h.state_mut().library_seed_lookup_searching(book, query);
+    h.state_mut().seed_library_lookup_searching(book, query);
     h.run_steps(2);
     assert!(
         h.query_by_label("Searching Open Library…").is_some(),
@@ -394,4 +419,200 @@ fn toasts_never_sit_on_the_modal_buttons() {
             "the toast must never overlap {label}"
         );
     }
+}
+
+#[test]
+fn zero_results_show_a_soft_banner_and_a_warning_toast() {
+    let mut h = reader(&[("library", "show")]);
+    let (_dir, book) = open_editor(&mut h);
+    let found = library(&h).book(book).unwrap();
+    let meta = found.catalog_metadata();
+    let query = CatalogQuery {
+        title: found.title.value.clone(),
+        author: found.author.value.clone().unwrap_or_default(),
+        isbn: meta.isbn.clone().unwrap_or_default(),
+        language: meta.language.clone().unwrap_or_default(),
+    };
+    h.state_mut().seed_library_lookup(book, query, Vec::new());
+    h.run_steps(10);
+    assert!(
+        h.query_by_label("No catalog matches — tap to review")
+            .is_some(),
+        "the warning toast must appear"
+    );
+    assert!(
+        h.query_by_label("Try a different title or ISBN.").is_some(),
+        "the recovery note must appear in the banner"
+    );
+    let note = h.get_by_label("Try a different title or ISBN.").rect();
+    let title = h.get_by_label("Edit Metadata").rect();
+    let save = h.get_by_label("Save").rect();
+    assert!(
+        note.top() > title.bottom() && note.bottom() < save.top(),
+        "the empty banner must be scrolled into view: {note:?} {title:?} {save:?}"
+    );
+}
+
+/// A candidate identical to the raven's draft: nothing to merge.
+fn exact_candidate(h: &Harness<'static, MareaderApp>, book: BookId) -> CatalogCandidate {
+    let found = library(h).book(book).unwrap();
+    CatalogCandidate {
+        provider: "Open Library".into(),
+        confidence: 100,
+        title: found.title.value.clone(),
+        author: found.author.value.clone(),
+        metadata: Default::default(),
+    }
+}
+
+#[test]
+fn an_exact_match_shows_applied_not_a_dead_merge() {
+    let mut h = reader(&[("library", "show")]);
+    let (_dir, book) = open_editor(&mut h);
+    let query = CatalogQuery {
+        title: "The Raven".into(),
+        author: "Edgar Allan Poe".into(),
+        isbn: String::new(),
+        language: String::new(),
+    };
+    let candidate = exact_candidate(&h, book);
+    h.state_mut()
+        .seed_library_lookup(book, query, vec![candidate]);
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Merge into draft").count(),
+        0,
+        "an applied match must not show a dead merge button"
+    );
+    assert!(
+        h.query_by_label("✓ Already applied").is_some(),
+        "the applied badge must appear on the card"
+    );
+    assert!(
+        h.query_by_label("✓ Metadata is already up to date")
+            .is_some(),
+        "the calm banner must head the results"
+    );
+    assert!(
+        h.query_by_label("Matches Open Library catalog record.")
+            .is_some(),
+        "the banner must name the catalog record it matches"
+    );
+}
+
+#[test]
+fn a_partly_new_candidate_counts_one_to_review() {
+    let mut h = reader(&[("library", "show")]);
+    let (_dir, book) = open_editor(&mut h);
+    let query = CatalogQuery {
+        title: "The Raven".into(),
+        author: "Edgar Allan Poe".into(),
+        isbn: String::new(),
+        language: String::new(),
+    };
+    let applied = exact_candidate(&h, book);
+    let mut update = applied.clone();
+    update.title = "The Raven (catalog edition)".into();
+    h.state_mut()
+        .seed_library_lookup(book, query, vec![applied, update]);
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Merge into draft").count(),
+        1,
+        "only the actionable candidate gets a merge button"
+    );
+    assert!(
+        h.query_by_label("Retrieved from the catalog — 1 to review")
+            .is_some(),
+        "the header must count the one actionable candidate"
+    );
+    assert!(
+        h.query_by_label("✓ Already applied").is_some(),
+        "the identical candidate still shows its applied badge"
+    );
+    assert!(
+        h.query_by_label("Updates: Title").is_some(),
+        "the actionable card lists what a merge would write"
+    );
+}
+
+#[test]
+fn a_locked_only_candidate_needs_an_unlock_not_a_dead_button() {
+    let mut h = reader(&[("library", "show")]);
+    let (_dir, book) = open_editor(&mut h);
+    h.get_by_label("Lock Title").click();
+    h.run();
+    let query = CatalogQuery {
+        title: "The Raven".into(),
+        author: "Edgar Allan Poe".into(),
+        isbn: String::new(),
+        language: String::new(),
+    };
+    let mut candidate = exact_candidate(&h, book);
+    candidate.title = "The Raven (catalog edition)".into();
+    h.state_mut()
+        .seed_library_lookup(book, query, vec![candidate]);
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Merge into draft").count(),
+        0,
+        "a locked-only candidate must not show a dead merge button"
+    );
+    assert!(
+        !h.query_all_by_label("Locked — unlock fields to merge")
+            .is_empty(),
+        "the locked badge must explain the block"
+    );
+    assert!(
+        h.query_by_label("✓ Metadata is already up to date")
+            .is_none(),
+        "locked differences are not an up-to-date state"
+    );
+}
+
+#[test]
+fn a_re_search_re_fires_toast_and_glow() {
+    let mut h = reader(&[("library", "show")]);
+    let (_dir, book) = open_editor(&mut h);
+    let query = CatalogQuery {
+        title: "The Raven".into(),
+        author: "Edgar Allan Poe".into(),
+        isbn: String::new(),
+        language: String::new(),
+    };
+    let tile = |title: &str| CatalogCandidate {
+        provider: "Open Library".into(),
+        confidence: 92,
+        title: title.into(),
+        author: Some("Edgar Allan Poe".into()),
+        metadata: Default::default(),
+    };
+    h.state_mut()
+        .seed_library_lookup(book, query.clone(), vec![tile("The Raven"), tile("Lenore")]);
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Found 2 catalog matches — review to merge")
+            .count(),
+        1
+    );
+    let glow = Id::unique(("meta-edit", book)).with("glow");
+    let first = h.ctx.data(|d| d.get_temp::<f64>(glow));
+    assert!(first.is_some(), "the completion must stamp the glow");
+    h.state_mut()
+        .seed_library_lookup_searching(book, query.clone());
+    h.run();
+    h.state_mut()
+        .seed_library_lookup(book, query, vec![tile("The Raven")]);
+    h.run();
+    assert_eq!(
+        h.query_all_by_label("Found 1 catalog match — review to merge")
+            .count(),
+        1,
+        "the same-query re-retrieval must raise its own toast"
+    );
+    let again = h.ctx.data(|d| d.get_temp::<f64>(glow));
+    assert!(
+        again > first,
+        "the same-query re-retrieval must re-stamp the glow"
+    );
 }

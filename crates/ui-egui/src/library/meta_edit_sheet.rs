@@ -101,10 +101,18 @@ pub(super) fn show(
     });
     let errors = validate(&draft);
     let scroll = (ui.available_height() - 110.0).clamp(280.0, 520.0);
-    egui::ScrollArea::vertical()
+    let scroll_key = Id::unique("meta-form-scroll");
+    let jump = ui.data_mut(|d| d.remove_temp::<f32>(scroll_key.with("jump")));
+    let base = ui
+        .data_mut(|d| d.get_persisted::<f32>(scroll_key))
+        .unwrap_or(0.0);
+    let mut area = egui::ScrollArea::vertical()
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .max_height(scroll)
-        .show(ui, |ui| {
+        .max_height(scroll);
+    if let Some(jump) = jump {
+        area = area.vertical_scroll_offset((base + jump).max(0.0));
+    }
+    let scrolled = area.show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             // The cover column: picture, its tools, then the cover search.
             ui.horizontal_top(|ui| {
@@ -414,6 +422,7 @@ pub(super) fn show(
             let query = draft_query(&draft);
             lookup_view(ui, key, lookup, &query, &mut draft, out, t);
         });
+    ui.data_mut(|d| d.insert_persisted(scroll_key, scrolled.state.clamped_offset().y));
     ui.add_space(8.0);
     ui.separator();
     ui.add_space(8.0);
@@ -434,7 +443,7 @@ pub(super) fn show(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         let busy = matches!(
-            lookup.as_ref(),
+            lookup,
             CatalogLookup::Searching(active) if *active == draft_query(&draft)
         );
         let retrieve = ui.add(
@@ -694,7 +703,7 @@ fn lookup_view(
                 })
                 .response;
             if changed || focus {
-                row.scroll_to_me(Some(Align::Center));
+                shared::scroll::jump_to(ui, row.rect);
             }
         }
         CatalogLookup::Failed {
@@ -710,6 +719,7 @@ fn lookup_view(
                 )));
             }
             let wide = ui.available_width();
+            let slot = shared::fold::glow_slot(ui);
             let banner = status_banner(
                 ui,
                 wide,
@@ -719,10 +729,11 @@ fn lookup_view(
                 t,
             );
             if changed || focus {
-                banner.scroll_to_me(Some(Align::Center));
-                ui.data_mut(|d| d.insert_temp(key.with("glow"), ui.input(|i| i.time)));
+                shared::scroll::jump_to(ui, banner.rect);
+                let now = ui.input(|i| i.time);
+                ui.data_mut(|d| d.insert_temp(key.with("glow"), now));
             }
-            shared::fold::glow(ui, key, banner.rect, ui.input(|i| i.time));
+            shared::fold::glow_in(ui, key, banner.rect, ui.input(|i| i.time), slot);
         }
         CatalogLookup::Results {
             query: active,
@@ -738,6 +749,7 @@ fn lookup_view(
                     )));
                 }
                 let wide = ui.available_width();
+                let slot = shared::fold::glow_slot(ui);
                 let banner = status_banner(
                     ui,
                     wide,
@@ -747,22 +759,32 @@ fn lookup_view(
                     t,
                 );
                 if changed || focus {
-                    banner.scroll_to_me(Some(Align::Center));
-                    ui.data_mut(|d| d.insert_temp(key.with("glow"), ui.input(|i| i.time)));
+                    shared::scroll::jump_to(ui, banner.rect);
+                    let now = ui.input(|i| i.time);
+                    ui.data_mut(|d| d.insert_temp(key.with("glow"), now));
                 }
-                shared::fold::glow(ui, key, banner.rect, ui.input(|i| i.time));
+                shared::fold::glow_in(ui, key, banner.rect, ui.input(|i| i.time), slot);
                 return;
             }
+            let plans: Vec<_> = candidates.iter().map(|c| merge_changes(draft, c)).collect();
+            let actionable = plans.iter().filter(|p| !p.0.is_empty()).count();
+            let applied_all = plans.iter().all(|p| p.0.is_empty() && p.1.is_empty());
             if changed {
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(key.with("glow"), now));
-                let n = candidates.len();
-                let word = match n == 1 {
-                    true => "match",
-                    false => "matches",
+                let toast = match (actionable, applied_all) {
+                    (0, true) => "Already up to date — matches catalog record".to_owned(),
+                    (0, false) => "Locked — unlock fields to merge".to_owned(),
+                    (n, _) => {
+                        let word = match n == 1 {
+                            true => "match",
+                            false => "matches",
+                        };
+                        format!("Found {n} catalog {word} — review to merge")
+                    }
                 };
                 out.push(Sent::Ui(UiCommand::NotifyJump(
-                    Toast::info(format!("Found {n} catalog {word} — review to merge")),
+                    Toast::info(toast),
                     Box::new(UiCommand::FocusCatalogStatus),
                 )));
             }
@@ -773,43 +795,63 @@ fn lookup_view(
                 .inner_margin(egui::Margin::same(10));
             let best = candidates.iter().map(|c| c.confidence).max();
             let refocus = changed || focus;
+            let pad = frame.total_margin().left + frame.total_margin().right;
+            let slot = shared::fold::glow_slot(ui);
             let group = frame
                 .show(ui, |ui| {
-                    ui.set_min_width(wide - 20.0);
+                    ui.set_min_width(wide - pad);
+                    ui.set_max_width(wide - pad);
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    let head_text = format!(
-                        "Retrieved from the catalog — {} to review",
-                        candidates.len()
-                    );
-                    let (rect, head) = ui.allocate_exact_size(
-                        egui::vec2(ui.available_width(), 22.0),
-                        egui::Sense::hover(),
-                    );
-                    let galley = ui.painter().layout_no_wrap(
-                        head_text.clone(),
-                        theme::semibold(t.text),
-                        t.ink,
-                    );
-                    ui.painter().galley(
-                        egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
-                        galley,
-                        t.ink,
-                    );
+                    let banner_note = format!("Matches {} catalog record.", candidates[0].provider);
+                    let head = if applied_all {
+                        status_banner(
+                            ui,
+                            ui.available_width(),
+                            t.success,
+                            "✓ Metadata is already up to date",
+                            &banner_note,
+                            t,
+                        )
+                    } else {
+                        let head_text =
+                            format!("Retrieved from the catalog — {actionable} to review");
+                        let (rect, head) = ui.allocate_exact_size(
+                            egui::vec2(ui.available_width(), 22.0),
+                            egui::Sense::hover(),
+                        );
+                        let galley = ui.painter().layout_no_wrap(
+                            head_text.clone(),
+                            theme::semibold(t.text),
+                            t.ink,
+                        );
+                        ui.painter().galley(
+                            egui::pos2(rect.left(), rect.center().y - galley.size().y / 2.0),
+                            galley,
+                            t.ink,
+                        );
+                        head.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Label, true, head_text.as_str())
+                        });
+                        head
+                    };
                     if refocus {
-                        head.scroll_to_me(Some(Align::Center));
+                        shared::scroll::jump_to(ui, head.rect);
                     }
-                    head.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Label, true, head_text.as_str())
-                    });
-                    for candidate in candidates {
-                        if candidate_card(ui, candidate, Some(candidate.confidence) == best, t) {
+                    for (candidate, plan) in candidates.iter().zip(&plans) {
+                        if candidate_card(
+                            ui,
+                            candidate,
+                            Some(candidate.confidence) == best,
+                            plan,
+                            t,
+                        ) {
                             merge_candidate(draft, candidate);
                         }
                     }
                 })
                 .response
                 .rect;
-            shared::fold::glow(ui, key, group, ui.input(|i| i.time));
+            shared::fold::glow_in(ui, key, group, ui.input(|i| i.time), slot);
         }
         CatalogLookup::Searching(_)
         | CatalogLookup::Results { .. }
@@ -819,10 +861,15 @@ fn lookup_view(
     }
 }
 
-/// Whether this state for `query` is new since the frame before.
+/// Whether this phase for `query` is fresh; sibling stamps clear every call.
 fn fresh_state(ui: &mut Ui, key: Id, tag: &str, query: &CatalogQuery) -> bool {
     ui.data_mut(|d| {
         let id = key.with(tag);
+        for other in ["search-seen", "results-seen", "fail-seen"] {
+            if other != tag {
+                d.remove_temp::<CatalogQuery>(key.with(other));
+            }
+        }
         let seen = d.get_temp::<CatalogQuery>(id);
         d.insert_temp(id, query.clone());
         seen.as_ref() != Some(query)
@@ -853,9 +900,10 @@ fn status_banner(
         .stroke(Stroke::new(1.0, tint.lerp_to_gamma(t.card, 0.5)))
         .corner_radius(t.radius)
         .inner_margin(egui::Margin::same(10));
+    let pad = frame.total_margin().left + frame.total_margin().right;
     let resp = frame
         .show(ui, |ui| {
-            ui.set_min_width(wide - 20.0);
+            ui.set_min_width(wide - pad);
             ui.label(
                 RichText::new(message)
                     .size(t.text)
@@ -939,16 +987,24 @@ fn save_draft(book: BookId, draft: &Draft) -> Sent {
 }
 
 /// One catalog candidate card: full width, anchored header, tidy body.
-fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate, best: bool, t: &Tokens) -> bool {
+fn candidate_card(
+    ui: &mut Ui,
+    candidate: &CatalogCandidate,
+    best: bool,
+    plan: &(Vec<&'static str>, Vec<&'static str>),
+    t: &Tokens,
+) -> bool {
     let mut merge = false;
     let wide = ui.available_width();
     let frame = egui::Frame::new()
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
         .inner_margin(egui::Margin::same(10));
+    let pad = frame.total_margin().left + frame.total_margin().right;
     let card = frame
         .show(ui, |ui| {
-            ui.set_min_width(wide - 20.0);
+            ui.set_min_width(wide - pad);
+            ui.set_max_width(wide - pad);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.label(
@@ -974,16 +1030,52 @@ fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate, best: bool, t: &Tok
                     egui::WidgetInfo::labeled(egui::Role::Label, true, format!("{pct}% match"))
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let pill = ui.add(
-                        shared::buttons::primary_button(ui, None, "Merge into draft", t.accent, t)
+                    if !plan.0.is_empty() {
+                        let pill = ui.add(
+                            shared::buttons::primary_button(
+                                ui,
+                                None,
+                                "Merge into draft",
+                                t.accent,
+                                t,
+                            )
                             .min_size(egui::vec2(0.0, 22.0)),
-                    );
-                    merge = pill.clicked();
+                        );
+                        merge = pill.clicked();
+                    } else if !plan.1.is_empty() {
+                        let chip =
+                            shared::feedback::muted_chip(ui, "Locked — unlock fields to merge", t);
+                        chip.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Label,
+                                true,
+                                "Locked — unlock fields to merge",
+                            )
+                        });
+                        shared::buttons::tip(
+                            &chip,
+                            &format!("Differs: {}", plan.1.join(", ")),
+                            None,
+                        );
+                    } else {
+                        let done = shared::feedback::pill_tag(
+                            ui,
+                            "✓ Already applied",
+                            (
+                                t.success.lerp_to_gamma(t.ink, 0.35),
+                                t.success.lerp_to_gamma(t.card, 0.82),
+                            ),
+                            8.0,
+                        );
+                        done.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::Label, true, "✓ Already applied")
+                        });
+                    }
                 });
             });
-            ui.strong(&candidate.title);
+            ui.add(egui::Label::new(RichText::new(candidate.title.as_str()).strong()).wrap());
             if let Some(author) = &candidate.author {
-                ui.label(format!("Author: {author}"));
+                ui.add(egui::Label::new(format!("Author: {author}")).wrap());
             }
             let preview = [
                 candidate.metadata.publisher.as_deref(),
@@ -995,7 +1087,20 @@ fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate, best: bool, t: &Tok
             .collect::<Vec<_>>()
             .join(" · ");
             if !preview.is_empty() {
-                ui.label(RichText::new(preview).size(t.text_small).color(t.muted));
+                ui.add(
+                    egui::Label::new(RichText::new(preview).size(t.text_small).color(t.muted))
+                        .wrap(),
+                );
+            }
+            if !plan.0.is_empty() {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("Updates: {}", plan.0.join(", ")))
+                            .size(t.text_small)
+                            .color(t.muted),
+                    )
+                    .wrap(),
+                );
             }
         })
         .response
@@ -1010,6 +1115,93 @@ fn candidate_card(ui: &mut Ui, candidate: &CatalogCandidate, best: bool, t: &Tok
             .rect_filled(bar, egui::CornerRadius::same(2), t.accent);
     }
     merge
+}
+
+/// Field labels a merge would write, split unlocked vs locked; mirrors [`merge_candidate`].
+fn merge_changes(
+    draft: &Draft,
+    candidate: &CatalogCandidate,
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    let mut plan = (Vec::new(), Vec::new());
+    let mut offer = |key: &str, label: &'static str, changed: bool| {
+        if changed {
+            match draft.locked.contains(key) {
+                true => plan.1.push(label),
+                false => plan.0.push(label),
+            }
+        }
+    };
+    let opt = |source: &Option<String>, target: &Option<String>| {
+        source.as_deref().is_some_and(|s| !s.trim().is_empty()) && source != target
+    };
+    let text = |source: &Option<String>, target: &str| {
+        source.as_deref().is_some_and(|s| !s.trim().is_empty()) && source.as_deref() != Some(target)
+    };
+    let meta = &candidate.metadata;
+    offer(
+        "title",
+        "Title",
+        !candidate.title.trim().is_empty() && candidate.title != draft.title,
+    );
+    if let Some(author) = &candidate.author {
+        offer(
+            "author",
+            "Author",
+            !author.trim().is_empty() && *author != draft.author,
+        );
+    }
+    offer(
+        "subtitle",
+        "Subtitle",
+        opt(&meta.subtitle, &draft.metadata.subtitle),
+    );
+    offer(
+        "series",
+        "Series",
+        opt(&meta.series, &draft.metadata.series),
+    );
+    offer(
+        "publisher",
+        "Publisher",
+        text(&meta.publisher, &draft.publisher),
+    );
+    offer(
+        "published",
+        "Date",
+        opt(&meta.published, &draft.metadata.published),
+    );
+    offer(
+        "language",
+        "Language",
+        text(&meta.language, &draft.language),
+    );
+    offer("isbn", "ISBN", opt(&meta.isbn, &draft.metadata.isbn));
+    offer(
+        "identifier",
+        "Identifier",
+        opt(&meta.identifier, &draft.metadata.identifier),
+    );
+    offer(
+        "description",
+        "Description",
+        opt(&meta.description, &draft.metadata.description),
+    );
+    offer(
+        "cover",
+        "Cover",
+        opt(&meta.cover_image_url, &draft.metadata.cover_image_url),
+    );
+    offer(
+        "subjects",
+        "Subjects",
+        !meta.subjects.is_empty() && meta.subjects != draft.metadata.subjects,
+    );
+    offer(
+        "tags",
+        "Tags",
+        !meta.tags.is_empty() && meta.tags != draft.metadata.tags,
+    );
+    plan
 }
 
 fn merge_candidate(draft: &mut Draft, candidate: &CatalogCandidate) {

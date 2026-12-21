@@ -363,7 +363,7 @@ mod tests {
         output.textures_delta.clear();
         let area = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(900.0, 700.0));
         let bed = super::super::bed(area, 0.0);
-        assert_eq!(area.bottom() - bed.bottom(), crate::page_bar::COUNTER_INSET);
+        assert_eq!(bed.top() - area.top(), crate::page_bar::COUNTER_INSET);
         assert_eq!(bed.width(), 320.0);
         assert_eq!(bed.height(), 44.0);
     }

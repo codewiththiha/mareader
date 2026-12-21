@@ -456,6 +456,7 @@ fn picked_highlights_are_restyled_together_where_each_may_be() -> Out {
         (Pen::Half, "#ffff00".to_owned()),
     ];
     assert_eq!(sorted(&h), half);
+    h.run_steps(6);
     h.get_by_label("Restyled 2 highlights");
     h.get_by_label("Undo").click();
     h.run();
@@ -470,6 +471,7 @@ fn picked_highlights_are_restyled_together_where_each_may_be() -> Out {
         (Pen::Full, "#ffff00".to_owned()),
     ];
     assert_eq!(sorted(&h), red);
+    h.run_steps(6);
     h.get_by_label("Restyled 1 of 2 highlights");
     Ok(())
 }

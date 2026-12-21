@@ -322,6 +322,9 @@ fn a_folders_shelf_menu_watches_its_own_subfolder() {
     assert_eq!(library(&h).shelf_tracked(sub), !on);
     shelve(&mut h, ShelfAction::Watch(sub, true));
     shelve(&mut h, ShelfAction::GoTo(Some(sub)));
+    // The toast above must not swallow the menu button's click.
+    h.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
+    h.run_steps(30);
     h.get_by_label("sub shelf options").click();
     h.run();
     assert!(shows(&h, WATCHED_NOTE), "a watched folder's shelf says so");

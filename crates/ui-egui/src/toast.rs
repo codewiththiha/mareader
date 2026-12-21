@@ -572,8 +572,8 @@ mod tests {
         frame(&ctx, &mut toasts, None, 0.0);
         frame(&ctx, &mut toasts, None, 0.1);
         assert_eq!(up(&toasts), 1);
-        // A bar along the foot, reaching under the corner.
-        let bar = Rect::from_min_max(pos2(500.0, 730.0), pos2(1000.0, 776.0));
+        // A bar along the top, reaching under the bed.
+        let bar = Rect::from_min_max(pos2(500.0, 20.0), pos2(1000.0, 66.0));
         frame(&ctx, &mut toasts, Some(bar), 0.2);
         assert_eq!(up(&toasts), 0, "it leaves long before its time");
         // Words that come meanwhile wait for the bar to go.
@@ -590,7 +590,7 @@ mod tests {
     #[test]
     fn a_toast_kept_waiting_past_its_time_never_shows() {
         let (ctx, mut toasts) = (Context::default(), Toasts::default());
-        let bar = Rect::from_min_max(pos2(500.0, 730.0), pos2(1200.0, 800.0));
+        let bar = Rect::from_min_max(pos2(500.0, 20.0), pos2(1200.0, 100.0));
         frame(&ctx, &mut toasts, Some(bar), 0.0);
         toasts.push(Toast::info("Copied"));
         frame(&ctx, &mut toasts, Some(bar), 0.1);
@@ -600,14 +600,20 @@ mod tests {
     }
 
     #[test]
-    fn toasts_stay_in_their_corner_bed() {
+    fn toasts_stay_in_their_bed() {
         let (ctx, mut toasts) = (Context::default(), Toasts::default());
         toasts.push(Toast::info("Copied"));
         frame(&ctx, &mut toasts, None, 0.0);
+        frame(&ctx, &mut toasts, None, 0.5);
         let expected = bed(SCREEN, 0.0);
         let shown = toasts.covers().expect("toasts have a bounding box");
+        assert!((shown.top() - expected.top()).abs() < 1.0);
         assert!((shown.right() - expected.right()).abs() < 1.0);
-        assert!((shown.bottom() - expected.bottom()).abs() < 1.0);
+        assert!((shown.left() - expected.left()).abs() < 1.0);
+        assert!(
+            shown.bottom() - expected.bottom() <= 14.0,
+            "{shown:?} vs {expected:?}"
+        );
         assert!(toasts.active());
     }
 

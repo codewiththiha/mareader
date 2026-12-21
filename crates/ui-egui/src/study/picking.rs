@@ -65,7 +65,7 @@ pub fn bar(
     out: &mut Commands,
 ) {
     let n = picking.ids.len();
-    let shown = z_order::area(ctx, Tier::FloatingTool, Id::unique("study-picking"))
+    z_order::area(ctx, Tier::FloatingTool, Id::unique("study-picking"))
         .pivot(Align2::CENTER_TOP)
         .fixed_pos(room.center_top() + vec2(0.0, DOWN))
         .constrain_to(room)
@@ -98,7 +98,7 @@ pub fn bar(
                     });
                 });
         });
-    crate::toast::keep_clear(ctx, shown.response.rect);
+    // The bar persists at the top; it must not starve the toast bed.
 }
 
 /// Style: the picked highlights' pens and colours, in a popover.

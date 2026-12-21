@@ -124,6 +124,15 @@ impl MareaderApp {
         self.session.library_seed_lookup(book, query, candidates);
     }
 
+    /// Seeds the open editor's lookup as searching, for test fixtures.
+    pub fn seed_library_lookup_searching(
+        &mut self,
+        book: mareader_library::BookId,
+        query: mareader_engine::library::CatalogQuery,
+    ) {
+        self.session.library_seed_lookup_searching(book, query);
+    }
+
     /// Feeds an AI organizer update into the library, for test fixtures.
     pub fn library_heard(&mut self, heard: mareader_engine::library::Heard, out: &mut Commands) {
         ui_library::push_out(self.session.library_heard(heard), out);

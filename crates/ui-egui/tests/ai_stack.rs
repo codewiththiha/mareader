@@ -194,7 +194,7 @@ fn a_skill_failing_out_of_view_shows_red_a_moment_and_toasts() {
 }
 
 #[test]
-fn progress_and_toast_share_the_page_counter_bottom_inset() {
+fn progress_and_toast_share_the_page_counter_inset() {
     let mut h = skill_away("silent");
     h.state_mut()
         .set_option("toast", "Highlights_saved")
@@ -207,7 +207,14 @@ fn progress_and_toast_share_the_page_counter_bottom_inset() {
     let toast = h.get_by_label("Highlights saved").rect();
     let foot = pane.bottom() - mareader_ui_egui::page_bar::COUNTER_INSET;
     assert!((stack.bottom() - foot).abs() < 1.0, "{stack:?} {pane:?}");
-    assert!((toast.bottom() - foot).abs() < 1.0, "{toast:?} {pane:?}");
+    assert!(
+        (toast.top() - pane.top() - mareader_ui_egui::page_bar::COUNTER_INSET).abs() < 1.0,
+        "{toast:?} {pane:?}"
+    );
+    assert!(
+        (toast.center().x - pane.center().x).abs() < 1.0,
+        "{toast:?}"
+    );
     assert!((toast.width() - 320.0).abs() < 1.0, "{toast:?}");
     assert!((toast.height() - 44.0).abs() < 1.0, "{toast:?}");
     assert!(!toast.intersects(stack));

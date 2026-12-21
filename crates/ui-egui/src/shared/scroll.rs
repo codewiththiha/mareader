@@ -36,6 +36,18 @@ pub fn edge_fade_shapes(
     out
 }
 
+/// Centers `target` in the enclosing scroll area, applied on the next frame.
+pub fn jump_to(ui: &Ui, target: Rect) {
+    // `scroll_to_me` animates through `ScrollAnimation`, which tests freeze.
+    let want = target.center().y - ui.clip_rect().center().y;
+    if want.abs() <= 1.0 {
+        return;
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(egui::Id::unique("meta-form-scroll").with("jump"), want);
+    });
+}
+
 /// Fades `fill` over a scroll area's edges while content is cut off.
 pub fn scroll_fades<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, fill: Color32) {
     const FADE: f32 = 24.0;
