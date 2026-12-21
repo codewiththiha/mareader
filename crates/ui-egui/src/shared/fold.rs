@@ -14,6 +14,8 @@ use mareader_choreo::Ease;
 
 /// The title row's height.
 pub const TITLE_H: f32 = 22.0;
+/// A sheet section header's height.
+const SECTION_H: f32 = 26.0;
 /// An independent head row's height.
 const ROW_HEAD_H: f32 = 52.0;
 /// The shut line of a fold that names its contents: a settings row high.
@@ -35,6 +37,8 @@ pub enum Head<'a> {
     },
     /// An independent row: the title over `detail`, its own chevron.
     Row { detail: &'a str },
+    /// A sheet's section header: stronger than the field labels in its body.
+    Section,
 }
 
 /// How open a fold is: as last clicked, and its eased share, 0 to 1.
@@ -68,9 +72,14 @@ pub fn reveal(ctx: &Context, id: Id) {
 
 /// Paints a `12pt` right chevron rotated toward `90°` by `how`.
 pub fn paint_chevron_turn(ui: &mut Ui, center: Pos2, how: f32, tint: Color32) {
+    paint_chevron_turn_sized(ui, center, 12.0, how, tint);
+}
+
+/// Paints a right chevron of `size`, rotated toward `90°` by `how`.
+pub fn paint_chevron_turn_sized(ui: &mut Ui, center: Pos2, size: f32, how: f32, tint: Color32) {
     let turn = how * std::f32::consts::FRAC_PI_2;
-    let chevron = Rect::from_center_size(center, Vec2::splat(12.0));
-    let icon = Icon::ChevronRight.image(ui, 12.0).tint(tint);
+    let chevron = Rect::from_center_size(center, Vec2::splat(size));
+    let icon = Icon::ChevronRight.image(ui, size).tint(tint);
     icon.rotate(turn, Vec2::splat(0.5)).paint_at(ui, chevron);
 }
 
@@ -96,15 +105,19 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
         });
     }
     let (rect, r) = match head {
-        Head::Title { .. } => {
-            ui.add_space(12.0);
-            let (rect, _) =
-                ui.allocate_exact_size(vec2(ui.available_width(), TITLE_H), Sense::hover());
-            let r = ui.interact(rect, id.with("title"), Sense::click());
-            (rect, r)
-        }
         Head::Row { .. } => {
             ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEAD_H), Sense::click())
+        }
+        Head::Title { .. } | Head::Section => {
+            let (space, height) = match head {
+                Head::Section => (10.0, SECTION_H),
+                _ => (12.0, TITLE_H),
+            };
+            ui.add_space(space);
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+            let r = ui.interact(rect, id.with("title"), Sense::click());
+            (rect, r)
         }
     };
     if revealed {
@@ -115,7 +128,7 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
         set(ui.ctx(), id, open);
     }
     let kind = match head {
-        Head::Title { .. } => egui::Role::DisclosureTriangle,
+        Head::Title { .. } | Head::Section => egui::Role::DisclosureTriangle,
         Head::Row { .. } => egui::Role::Button,
     };
     r.widget_info(|| egui::WidgetInfo::selected(kind, true, open, name));
@@ -153,6 +166,16 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
                 pill(ui, count, rect.right() - 24.0, y);
             }
             ui.add_space(6.0);
+        }
+        Head::Section => {
+            let ink = if hot { t.accent } else { t.ink };
+            let y = rect.center().y;
+            let font = theme::semibold(t.text + 1.0);
+            let galley = ui.painter().layout_no_wrap(name.to_owned(), font, ink);
+            ui.painter()
+                .galley(pos2(rect.left(), y - galley.size().y / 2.0), galley, ink);
+            paint_chevron_turn_sized(ui, pos2(rect.right() - 15.0, y), 14.0, how, t.muted);
+            ui.add_space(4.0);
         }
         Head::Row { detail } => {
             glow(ui, id, rect, now);

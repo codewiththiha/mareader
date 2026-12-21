@@ -4,6 +4,7 @@ mod catalog_metadata;
 mod folders;
 mod imports;
 mod picks;
+mod polish;
 mod shelves;
 
 use std::path::{Path, PathBuf};

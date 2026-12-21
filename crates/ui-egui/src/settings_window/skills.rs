@@ -94,8 +94,9 @@ fn custom(ui: &mut Ui, ai: &mut AiSettings) {
     ui.add_space(10.0);
     let t = Tokens::get(ui.ctx());
     let room = count < Skills::MAX;
-    let button = shared::primary_button(ui, Some(Icon::Plus), "Add a skill", t.accent, &t);
-    if ui.add_enabled(room, button).clicked() {
+    let button =
+        shared::primary_button(ui, Some(Icon::Plus), "Add a skill", t.accent, &t).enabled(room);
+    if ui.add(button).clicked() {
         ai.tasks.skills.add();
     }
     if !room {

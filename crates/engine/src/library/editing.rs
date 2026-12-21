@@ -83,6 +83,26 @@ impl State {
         }
     }
 
+    /// Seeds the open editor's lookup results directly, for test fixtures.
+    pub(crate) fn seed_lookup_results(
+        &mut self,
+        book: BookId,
+        query: CatalogQuery,
+        candidates: Vec<super::CatalogCandidate>,
+    ) {
+        let Some(Sheet::MetaEdit {
+            book: active,
+            lookup,
+            ..
+        }) = &mut self.sheet
+        else {
+            return;
+        };
+        if *active == book {
+            **lookup = CatalogLookup::Results { query, candidates };
+        }
+    }
+
     /// Applies lookup results only to the still-open catalog editor.
     pub(crate) fn catalog_lookup_completed(
         &mut self,

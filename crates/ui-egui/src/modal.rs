@@ -69,7 +69,7 @@ impl Dialog {
         self
     }
 
-    /// The card's width; unconstrained cards take window room.
+    /// Locks the card's width; content that overflows still grows it.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -97,12 +97,14 @@ impl Dialog {
         }
         // Sizing passes by `default_size`; small defaults clip what cards hold.
         let room = ctx.content_rect().size() - vec2(80.0, 64.0);
-        let card_w = self.width.unwrap_or(room.x).min(room.x);
-        let default_size = vec2(card_w, room.y);
+        let size = match self.width {
+            Some(width) => vec2(width.min(room.x), room.y),
+            None => room,
+        };
         Modal::new(self.id)
             .area(
                 Modal::default_area(self.id)
-                    .default_size(default_size)
+                    .default_size(size)
                     .constrain(true),
             )
             .frame(frame)
@@ -241,7 +243,7 @@ pub fn title(ui: &mut Ui, text: &str, t: &Tokens) {
     heading(ui, None, text, None, t);
 }
 
-/// The modal header: title centered, circular close at corner.
+/// The modal's header: the title optically centered, a circular close at its corner.
 pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
     let room = vec2(ui.available_width(), 34.0);
     let (rect, _) = ui.allocate_exact_size(room, egui::Sense::hover());
@@ -255,7 +257,7 @@ pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
         ui.scope_id().with(("sheet-close", text)),
         egui::Sense::click(),
     );
-    if response.hovered() {
+    if response.hovered() || ui.rect_contains_pointer(close) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter()
             .circle_filled(close.center(), 15.0, t.ink.gamma_multiply(0.08));
@@ -265,7 +267,7 @@ pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
         .image(ui, 16.0)
         .tint(t.muted)
         .paint_at(ui, glyph);
-    shared::name(&response, "Close sheet");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close sheet"));
     response
 }
 
@@ -314,6 +316,7 @@ pub fn secondary(ui: &mut Ui, label: &str, t: &Tokens) -> egui::Response {
         .corner_radius(t.radius)
         .min_size(vec2(84.0, 30.0));
     ui.add(button)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A quiet button beside it.
@@ -322,6 +325,7 @@ pub fn quiet(ui: &mut Ui, label: &str, t: &Tokens) -> egui::Response {
         .corner_radius(t.radius)
         .min_size(vec2(72.0, 30.0));
     ui.add(button)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A switch with its meaning; `warn` tints the card while it's on.

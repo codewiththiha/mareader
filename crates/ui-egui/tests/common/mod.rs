@@ -124,7 +124,16 @@ pub(crate) fn until(
 /// Waits for a widget drawn this frame to reach the accessibility tree,
 /// which in egui 0.38 happens one frame later.
 pub(crate) fn shown(h: &mut Harness<'static, MareaderApp>, label: &str) {
-    until(h, |h| h.query_by_label(label).is_some());
+    for _ in 0..600 {
+        h.run_steps(1);
+        if h.query_by_label(label).is_some() {
+            // Settle so callers click true rects, not first-frame ones.
+            let _ = h.run_ok();
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    panic!("still waiting after 600 frames for {label:?}");
 }
 
 /// Waits for the only widget of a role to reach the tree.

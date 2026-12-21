@@ -136,21 +136,29 @@ pub(crate) fn draft_form(
         let enter = left && ui.input(|i| i.key_pressed(Key::Enter));
         let escape = ui.input(|i| i.key_pressed(Key::Escape));
         let (mut save, mut cancel) = (false, false);
-        let primary = if named || !style.muted_when_empty {
-            shared::primary_button(ui, None, "Save", t.accent, t)
-        } else {
-            Button::new(RichText::new("Save").color(t.ink))
-                .fill(t.surface)
-                .stroke(Stroke::new(1.0, t.line))
-                .corner_radius(t.radius)
-        };
         ui.columns(2, |cols| {
             if let [l, r] = cols {
                 let h = style.button_height;
-                save = l
-                    .add_enabled_ui(named, |ui| ui.add_sized([ui.available_width(), h], primary))
+                let wide = l.available_width();
+                save = if named || !style.muted_when_empty {
+                    l.add_sized(
+                        [wide, h],
+                        shared::primary_button(l, None, "Save", t.accent, t).enabled(named),
+                    )
+                    .clicked()
+                } else {
+                    l.add_enabled_ui(named, |ui| {
+                        ui.add_sized(
+                            [wide, h],
+                            Button::new(RichText::new("Save").color(t.ink))
+                                .fill(t.surface)
+                                .stroke(Stroke::new(1.0, t.line))
+                                .corner_radius(t.radius),
+                        )
+                    })
                     .inner
-                    .clicked();
+                    .clicked()
+                };
                 let size = [r.available_width(), h];
                 cancel = r.add_sized(size, Button::new("Cancel")).clicked();
             }

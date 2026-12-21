@@ -56,6 +56,8 @@ pub struct InputField<'a> {
     event_filter: Option<EventFilter>,
     /// An in-box lock at the right edge: its name and whether it is locked.
     lock: Option<(String, bool)>,
+    /// The text is read-only while true; the lock stays clickable.
+    disabled: bool,
 }
 
 /// Starts a regular single-line [`InputField`].
@@ -90,6 +92,7 @@ impl<'a> InputField<'a> {
             return_key: None,
             event_filter: None,
             lock: None,
+            disabled: false,
         }
     }
 
@@ -183,7 +186,12 @@ impl<'a> InputField<'a> {
         self
     }
 
-    /// Anchors a quiet lock inside the box's right edge: `name` labels its toggle.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Anchors a quiet lock at the box's right edge: `name` its toggle.
     pub fn lock(mut self, name: impl Into<String>, locked: bool) -> Self {
         self.lock = Some((name.into(), locked));
         self
@@ -233,6 +241,7 @@ impl<'a> InputField<'a> {
         } else {
             0.0
         };
+        let disabled = self.disabled;
         let right = if self.clearable && has_text {
             rect.right() - 7.0 - btn - 4.0 - lock_zone
         } else {
@@ -244,7 +253,8 @@ impl<'a> InputField<'a> {
         );
         let clear_rect =
             Rect::from_min_max(rect.min, pos2(rect.right() - lock_zone, rect.bottom()));
-        let cleared = self.clearable
+        let cleared = !disabled
+            && self.clearable
             && (has_text || clear_shown > 0.0)
             && paint_clear(ui, clear_rect, (id, btn, clear_shown, has_text), &t);
         let lock_clicked = self.lock.as_ref().is_some_and(|(name, locked)| {
@@ -255,14 +265,14 @@ impl<'a> InputField<'a> {
             self.text.clear();
         }
         let response = run_singleline(ui, self, id, text_size, room, &t);
-        if box_resp.clicked() && !cleared {
+        if box_resp.clicked() && !cleared && !disabled {
             response.request_focus();
         }
         if cleared {
             response.request_focus();
             ctx.request_repaint();
         }
-        if box_resp.hovered() && !response.hovered() {
+        if response.hovered() {
             ctx.set_cursor_icon(CursorIcon::Text);
         }
         InputResponse {
@@ -372,7 +382,11 @@ fn run_singleline(
         .max_rect(room)
         .layout(Layout::left_to_right(Align::Center));
     let mut child = ui.new_child(builder);
-    let response = child.add(edit);
+    // A locked field stays readable; only its text is read-only.
+    let response = match cfg.disabled {
+        true => child.add_enabled_ui(false, |ui| ui.add(edit)).inner,
+        false => child.add(edit),
+    };
     if let Some(label) = &cfg.label {
         shared::name(&response, label);
     }

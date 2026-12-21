@@ -14,7 +14,8 @@ use mareader_workspace::PaneId;
 use crate::documents::OpenRequest;
 use crate::event::Event;
 use crate::library::{
-    Action, Heard, Job, Listing, Lit, Out, Paused, Probe, State, Status, wall_ms,
+    Action, CatalogCandidate, CatalogQuery, Heard, Job, Listing, Lit, Out, Paused, Probe, State,
+    Status, wall_ms,
 };
 use crate::reading::Place;
 use crate::toast::Toast;
@@ -230,6 +231,16 @@ impl Session {
 
     pub fn library_set_paused(&mut self, paused: Option<Paused>) {
         self.library.set_paused(paused);
+    }
+
+    /// Seeds the open metadata editor's catalog results, for test fixtures.
+    pub fn library_seed_lookup(
+        &mut self,
+        book: BookId,
+        query: CatalogQuery,
+        candidates: Vec<CatalogCandidate>,
+    ) {
+        self.library.seed_lookup_results(book, query, candidates);
     }
 
     pub fn library_organizer_end(&mut self) {

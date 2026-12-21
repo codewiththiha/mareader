@@ -1,10 +1,13 @@
 //! Shared egui icon buttons, primary action buttons, tooltips, and labels.
 
-use egui::{Button, Color32, Frame, Margin, Response, RichText, Shadow, Stroke, Ui, Vec2};
+use egui::{
+    Button, Color32, CornerRadius, CursorIcon, FontId, Frame, Margin, Rect, Response, RichText,
+    Role, Sense, Shadow, Stroke, Ui, Vec2, Widget, WidgetInfo, pos2, vec2,
+};
 
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
-use crate::theme::Tokens;
+use crate::theme::{self, Tokens};
 
 pub use super::feedback::paint_keycap;
 
@@ -27,11 +30,40 @@ pub fn icon_button_keyed(
 /// A quiet icon button whose glyph carries a deliberate tint: a destructive
 /// red, say, or a muted half-step while a lock stands open.
 pub fn icon_tinted(ui: &mut Ui, icon: Icon, label: &str, tint: Color32, t: &Tokens) -> Response {
-    let glyph = icon.image(ui, t.icon).tint(tint);
-    let button = Button::image(glyph)
-        .frame_when_inactive(false)
-        .min_size(Vec2::splat(t.control));
-    let resp = ui.add(button);
+    icon_tinted_sized(ui, icon, label, tint, t.control, false, t)
+}
+
+/// [`icon_tinted`] at `size`, optionally framed, with a hand cursor on hover.
+pub fn icon_tinted_sized(
+    ui: &mut Ui,
+    icon: Icon,
+    label: &str,
+    tint: Color32,
+    size: f32,
+    framed: bool,
+    t: &Tokens,
+) -> Response {
+    let glyph_size = (size - 12.0).clamp(8.0, t.icon);
+    let glyph = icon.image(ui, glyph_size).tint(tint);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
+    let radius = egui::CornerRadius::same(t.radius as u8);
+    if framed {
+        ui.painter().rect(
+            rect,
+            radius,
+            Color32::TRANSPARENT,
+            Stroke::new(1.0, t.line),
+            egui::StrokeKind::Inside,
+        );
+    }
+    if resp.hovered() || resp.contains_pointer() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        ui.painter().rect_filled(rect, radius, t.hover);
+    }
+    glyph.paint_at(
+        ui,
+        egui::Rect::from_center_size(rect.center(), Vec2::splat(glyph_size)),
+    );
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     tip(&resp, label, None);
     resp
@@ -96,7 +128,7 @@ pub fn icon_button_tagged(
         .inner;
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, label));
     tip(&resp, label, keys);
-    resp
+    resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// A 24 pt icon button for rows and toasts.
@@ -115,24 +147,117 @@ pub fn small_icon_button(ui: &mut Ui, icon: Icon, label: &str) -> Response {
         .inner;
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     tip(&resp, label, None);
-    resp
+    resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// The one filled button, its words in the ink that reads on `fill`.
-pub fn primary_button(
+pub fn primary_button<'a>(
     ui: &Ui,
     icon: Option<Icon>,
-    label: &str,
+    label: &'a str,
     fill: Color32,
     t: &Tokens,
-) -> Button<'static> {
-    let ink = crate::theme::ink_on(fill);
-    let text = RichText::new(label).color(ink);
-    let button = match icon {
-        Some(icon) => Button::image_and_text(icon.image(ui, 16.0).tint(ink), text),
-        None => Button::new(text),
-    };
-    button.fill(fill).corner_radius(t.radius)
+) -> PrimaryButton<'a> {
+    PrimaryButton {
+        glyph: icon.map(|icon| icon.image(ui, 16.0)),
+        label,
+        fill,
+        t: *t,
+        min_size: Vec2::ZERO,
+        enabled: true,
+    }
+}
+
+/// A filled button that paints its own states, so hover and press read on
+/// every accent, and a disabled one stays legible instead of washing out.
+pub struct PrimaryButton<'a> {
+    glyph: Option<egui::Image<'static>>,
+    label: &'a str,
+    fill: Color32,
+    t: Tokens,
+    min_size: Vec2,
+    enabled: bool,
+}
+
+impl PrimaryButton<'_> {
+    /// The button's least size; text and icon can ask for more.
+    pub fn min_size(mut self, min_size: Vec2) -> Self {
+        self.min_size = min_size;
+        self
+    }
+
+    /// A disabled button keeps a muted face but never clicks.
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+}
+
+impl Widget for PrimaryButton<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let t = self.t;
+        let enabled = self.enabled && ui.is_enabled();
+        let ink = match enabled {
+            true => theme::ink_on(self.fill),
+            false => t.ink,
+        };
+        let rest = match enabled {
+            true => self.fill,
+            // Muted tinted surface keeps a disabled face legible.
+            false => self.fill.lerp_to_gamma(t.card, 0.72),
+        };
+        let hover = match t.dark {
+            true => self.fill.lerp_to_gamma(Color32::WHITE, 0.10),
+            false => self.fill.lerp_to_gamma(Color32::BLACK, 0.08),
+        };
+        let press = match t.dark {
+            true => self.fill.lerp_to_gamma(Color32::WHITE, 0.18),
+            false => self.fill.lerp_to_gamma(Color32::BLACK, 0.16),
+        };
+        let galley = ui.fonts_mut(|f| {
+            f.layout_no_wrap(self.label.to_owned(), FontId::proportional(t.text), ink)
+        });
+        let icon_w = self.glyph.as_ref().map_or(0.0, |_| 22.0);
+        let pad = vec2(t.gap + 2.0, t.gap * 0.75) * 2.0;
+        let want = vec2(galley.size().x + icon_w, galley.size().y.max(16.0)) + pad;
+        let size = self.min_size.max(want);
+        let sense = match enabled {
+            true => Sense::click(),
+            false => Sense::hover(),
+        };
+        let (rect, response) = ui.allocate_exact_size(size, sense);
+        if ui.is_rect_visible(rect) {
+            let bg = match (
+                enabled,
+                response.is_pointer_button_down_on(),
+                response.hovered(),
+            ) {
+                (false, _, _) => rest,
+                (true, true, _) => press,
+                (true, false, true) => hover,
+                (true, false, false) => rest,
+            };
+            let corner = CornerRadius::same(t.radius.round().clamp(0.0, 255.0) as u8);
+            ui.painter().rect_filled(rect, corner, bg);
+            let total = icon_w + galley.size().x;
+            let mut x = rect.center().x - total / 2.0;
+            if let Some(glyph) = self.glyph {
+                let spot = Rect::from_min_size(pos2(x, rect.center().y - 8.0), Vec2::splat(16.0));
+                glyph.tint(ink).paint_at(ui, spot);
+                x += icon_w;
+            }
+            ui.painter().galley(
+                pos2(x, rect.center().y - galley.size().y / 2.0),
+                galley,
+                ink,
+            );
+        }
+        if enabled && response.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
+        response
+    }
 }
 
 /// Names a control with no visible label, for screen readers.

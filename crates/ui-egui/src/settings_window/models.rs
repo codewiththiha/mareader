@@ -377,8 +377,9 @@ fn actions(
         if let Some(board) = board {
             let busy = matches!(board.tried(p.id), Load::Busy);
             let label = if busy { "Asking…" } else { "Try it" };
-            let button = shared::primary_button(ui, Some(Icon::Try), label, t.accent, &t);
-            let r = ui.add_enabled(!busy, button);
+            let button =
+                shared::primary_button(ui, Some(Icon::Try), label, t.accent, &t).enabled(!busy);
+            let r = ui.add(button);
             shared::name(&r, "Try it");
             if r.clicked() {
                 out.push(Sent::Engine(Command::Ai(Job::Try(p.clone()))));
