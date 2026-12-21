@@ -87,13 +87,13 @@ fn progress(now: f64, at: f64, fade: f64) -> f32 {
 fn travel(live: &Live, place: &Place) -> (Vec2, f32) {
     let born = live.born.unwrap_or(place.now);
     let came = crate::motion::ease_out(progress(place.now, born, place.fade));
-    let mut shift = vec2(0.0, (1.0 - came) * 14.0);
+    let mut shift = vec2(0.0, -(1.0 - came) * 14.0);
     let mut alpha = came;
     if let Some((at, exit)) = live.gone {
         let p = crate::motion::ease_out(progress(place.now, at, place.fade));
         alpha *= 1.0 - p;
         match exit {
-            Exit::Fade => shift.y += p * 6.0,
+            Exit::Fade => shift.y -= p * 6.0,
             Exit::Swipe(from) => shift.x = from + p * place.width * 0.8,
         }
     }
@@ -219,7 +219,7 @@ pub(super) fn closed(
         .or(laid.first())
         .map_or(0.0, |(_, _, c)| c.height);
     let behind = (up.saturating_sub(1) as f32).min(BEHIND);
-    let badge_top = place.corner.y - front - PEEK * behind - SPACE + 1.0;
+    let badge_top = place.corner.y + front + PEEK * behind + SPACE - 1.0;
     let badge = Rect::from_min_size(pos2(place.corner.x - 22.0, badge_top), vec2(22.0, 22.0));
     let over_badge = ctx.pointer_hover_pos().is_some_and(|p| badge.contains(p));
     let fan = toasts.hovered && up > 1 && !over_badge;
@@ -230,16 +230,19 @@ pub(super) fn closed(
         crate::motion::secs(ctx, SETTLE),
     );
     let step = egui::lerp(PEEK..=front + SPACE, fan_k);
-    let top = place.corner.y - front - step * behind;
+    let bottom = place.corner.y + front + step * behind;
     let strip = Rect::from_min_max(
-        pos2(place.corner.x - place.width, top - SPACE - STRIP_H),
-        pos2(place.corner.x, top - SPACE),
+        pos2(place.corner.x - place.width, bottom + SPACE),
+        pos2(place.corner.x, bottom + SPACE + STRIP_H),
     );
-    // Room below for a card coming in, within the window's inset.
-    let floor = place.corner + vec2(0.0, super::INSET - 2.0);
-    let head = if fan { strip.top() } else { top - 12.0 };
-    let bounds = Rect::from_two_pos(pos2(place.corner.x - place.width, head), floor);
-    let seen = Rect::from_min_max(bounds.min, place.corner);
+    // Room above for a card coming in, within the window's inset.
+    let ceil = place.corner + vec2(0.0, 2.0 - super::INSET);
+    let tail = if fan { strip.bottom() } else { bottom + 12.0 };
+    let bounds = Rect::from_two_pos(
+        pos2(place.corner.x - place.width, ceil),
+        pos2(place.corner.x, tail),
+    );
+    let seen = Rect::from_min_max(pos2(bounds.min.x, place.corner.y), bounds.max);
     toasts.seen = Some(seen);
     let aside = place.aside(Some(seen));
     // Placed exactly: kept on screen, it would creep up and grow.
@@ -261,11 +264,11 @@ pub(super) fn closed(
                 };
                 let blend = deep.min(1.0);
                 let height = card.height + (front - card.height) * blend;
-                let foot = place.corner.y - step * deep;
+                let seat = place.corner.y + step * deep;
                 let inset = NARROW * deep * (1.0 - fan_k);
                 let mut rect = Rect::from_min_max(
-                    pos2(place.corner.x - place.width + inset, foot - height),
-                    pos2(place.corner.x - inset, foot),
+                    pos2(place.corner.x - place.width + inset, seat),
+                    pos2(place.corner.x - inset, seat + height),
                 );
                 let (shift, mut alpha) = travel(live, place);
                 alpha *= (1.0 - 0.3 * deep * (1.0 - fan_k)).max(0.0);
@@ -277,12 +280,19 @@ pub(super) fn closed(
                     pulled = g.shown;
                     hover |= resp.contains_pointer() || live.dragging;
                     if resp.hovered() && !live.dragging && !g.on_controls {
-                        let icon = if up > 1 {
+                        let icon = if live.click.is_some() || up > 1 {
                             CursorIcon::PointingHand
                         } else {
                             CursorIcon::Grab
                         };
                         ctx.set_cursor_icon(icon);
+                    }
+                    if resp.clicked() && !g.on_controls && live.click.is_some() {
+                        if let Some(jump) = live.click.clone() {
+                            out.push(Sent::Ui(jump));
+                            out.push(Sent::Ui(UiCommand::CloseToast(live.id)));
+                        }
+                        return hover;
                     }
                     if resp.clicked() && up > 1 && !g.on_controls {
                         toasts.open = true;
@@ -299,8 +309,8 @@ pub(super) fn closed(
             if up > 1 {
                 if !fan {
                     let badge_strip = Rect::from_min_max(
-                        pos2(place.corner.x - place.width, badge_top - STRIP_H - 1.0),
-                        pos2(place.corner.x, badge_top - 1.0),
+                        pos2(place.corner.x - place.width, badge_top + 23.0),
+                        pos2(place.corner.x, badge_top + 23.0 + STRIP_H),
                     );
                     count_badge(ui, badge_strip, up, toasts, &t);
                 }
@@ -337,7 +347,7 @@ pub(super) fn closed(
 
 fn count_badge(ui: &mut Ui, strip: Rect, up: usize, toasts: &mut Toasts, t: &Tokens) {
     let rect = Rect::from_min_size(
-        pos2(strip.right() - 22.0, strip.bottom() + 1.0),
+        pos2(strip.right() - 22.0, strip.top() - 23.0),
         vec2(22.0, 22.0),
     );
     let badge = Button::new(
@@ -385,8 +395,8 @@ pub(super) fn open(
     let aside = place.aside(last);
     let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts-open"))
         .interactable(takes_pointer(ctx, toasts, aside, last))
-        .pivot(Align2::RIGHT_BOTTOM)
-        .fixed_pos(place.corner + vec2(0.0, rise))
+        .pivot(Align2::RIGHT_TOP)
+        .fixed_pos(place.corner + vec2(0.0, -rise))
         .show(ctx, |ui| {
             ui.set_opacity(shown * faint(ctx, Id::unique("toasts-open"), aside));
             Frame::new()
@@ -462,7 +472,12 @@ fn list(ui: &mut Ui, toasts: &mut Toasts, cards: &[Card], place: &Place, out: &m
             false => {
                 let grabbed = grab(ui, live, (rect, card), place.now);
                 if grabbed.resp.clicked() && !grabbed.on_controls {
-                    toasts.open = true;
+                    if let Some(jump) = live.click.clone() {
+                        out.push(Sent::Ui(jump));
+                        out.push(Sent::Ui(UiCommand::CloseToast(live.id)));
+                    } else {
+                        toasts.open = true;
+                    }
                 }
                 grabbed.shown
             }

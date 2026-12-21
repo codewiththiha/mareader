@@ -313,6 +313,13 @@ impl MareaderApp {
             UiCommand::Chromeless => self.toggle_chromeless(),
             UiCommand::Window(w) => ctx.send_viewport_cmd(w.viewport(ctx)),
             UiCommand::Notify(toast) => self.ui.toasts.push(toast),
+            UiCommand::NotifyJump(toast, jump) => self
+                .ui
+                .toasts
+                .push_clicking(toast.clone(), Some((**jump).clone())),
+            UiCommand::FocusCatalogStatus => {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::unique("catalog-status-focus"), true));
+            }
             UiCommand::CloseToast(id) => self.ui.toasts.close(id, ctx.input(|i| i.time)),
             UiCommand::ClearToasts => self.ui.toasts.clear(ctx.input(|i| i.time)),
             UiCommand::WordCardMode(mode) => self.word_card_mode(mode),

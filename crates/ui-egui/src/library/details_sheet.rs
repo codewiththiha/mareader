@@ -180,6 +180,9 @@ pub(super) fn show(
                         mareader_engine::library::BookAction::ForgetProgress { book },
                     ))));
                 }
+                // The action stays with its section; a rule keeps it there.
+                ui.add_space(6.0);
+                ui.add(egui::Separator::default());
             });
             section(ui, book, "Description", |ui| {
                 let text = meta
@@ -194,6 +197,7 @@ pub(super) fn show(
                 };
                 ui.add(egui::Label::new(body).wrap());
             });
+            ui.add_space(8.0);
         });
     act
 }

@@ -233,6 +233,11 @@ impl Session {
         self.library.set_paused(paused);
     }
 
+    /// Seeds the open metadata editor's lookup as searching, for test fixtures.
+    pub fn library_seed_lookup_searching(&mut self, book: BookId, query: CatalogQuery) {
+        self.library.seed_lookup_searching(book, query);
+    }
+
     /// Seeds the open metadata editor's catalog results, for test fixtures.
     pub fn library_seed_lookup(
         &mut self,

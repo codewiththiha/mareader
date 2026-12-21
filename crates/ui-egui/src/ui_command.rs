@@ -124,10 +124,14 @@ pub enum UiCommand {
     FindStep {
         forward: bool,
     },
+    /// Scrolls the editor to its catalog status area and re-glows it.
+    FocusCatalogStatus,
     /// Opens a system file or folder picker for a library action.
     LibraryDialog(LibraryDialog),
     /// Shows a toast on top of the stack.
     Notify(Toast),
+    /// A toast whose tap sends `jump`, then closes.
+    NotifyJump(Toast, Box<UiCommand>),
     /// Opens the rail on a panel, or on the last one shown.
     OpenSidebar(Option<Panel>),
     /// Sets a page task's continuous default without starting a run.
@@ -221,7 +225,11 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         | U::EditAi(_)
         | U::CloseSettings => false,
         // Notices show anywhere.
-        U::Notify(_) | U::CloseToast(_) | U::ClearToasts => false,
+        U::Notify(_)
+        | U::NotifyJump(_, _)
+        | U::FocusCatalogStatus
+        | U::CloseToast(_)
+        | U::ClearToasts => false,
         // A cover cache drop reads nothing and fits any route.
         U::CoverTouched(_) => false,
     }

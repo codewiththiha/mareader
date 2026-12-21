@@ -83,6 +83,21 @@ impl State {
         }
     }
 
+    /// Seeds the open editor's lookup as still searching, for test fixtures.
+    pub(crate) fn seed_lookup_searching(&mut self, book: BookId, query: CatalogQuery) {
+        let Some(Sheet::MetaEdit {
+            book: active,
+            lookup,
+            ..
+        }) = &mut self.sheet
+        else {
+            return;
+        };
+        if *active == book {
+            **lookup = CatalogLookup::Searching(query);
+        }
+    }
+
     /// Seeds the open editor's lookup results directly, for test fixtures.
     pub(crate) fn seed_lookup_results(
         &mut self,

@@ -58,7 +58,11 @@ pub fn icon_tinted_sized(
     }
     if resp.hovered() || resp.contains_pointer() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-        ui.painter().rect_filled(rect, radius, t.hover);
+        ui.painter().rect_filled(
+            rect.shrink(1.5),
+            egui::CornerRadius::same((t.radius as u8).saturating_sub(2)),
+            t.hover,
+        );
     }
     glyph.paint_at(
         ui,
@@ -203,8 +207,8 @@ impl Widget for PrimaryButton<'_> {
         };
         let rest = match enabled {
             true => self.fill,
-            // Muted tinted surface keeps a disabled face legible.
-            false => self.fill.lerp_to_gamma(t.card, 0.72),
+            // Near-neutral warm gray reads disabled at a glance.
+            false => self.fill.lerp_to_gamma(t.card, 0.88),
         };
         let hover = match t.dark {
             true => self.fill.lerp_to_gamma(Color32::WHITE, 0.10),

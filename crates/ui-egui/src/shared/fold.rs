@@ -174,7 +174,13 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
             let galley = ui.painter().layout_no_wrap(name.to_owned(), font, ink);
             ui.painter()
                 .galley(pos2(rect.left(), y - galley.size().y / 2.0), galley, ink);
-            paint_chevron_turn_sized(ui, pos2(rect.right() - 15.0, y), 14.0, how, t.muted);
+            paint_chevron_turn_sized(
+                ui,
+                pos2(rect.right() - 15.0, y),
+                14.0,
+                how,
+                t.muted.lerp_to_gamma(t.ink, 0.4),
+            );
             ui.add_space(4.0);
         }
         Head::Row { detail } => {

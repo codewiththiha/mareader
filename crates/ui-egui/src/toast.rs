@@ -67,6 +67,8 @@ struct Live {
     offset: f32,
     /// Drawn in the opened list, where the clocks stand still.
     listed: bool,
+    /// A tap on the toast sends this, then closes it.
+    click: Option<UiCommand>,
 }
 
 impl Live {
@@ -138,13 +140,12 @@ pub fn kept_clear(ctx: &Context) -> Vec<Rect> {
     })
 }
 
-/// Where toasts show by default in the bottom-right corner.
-pub fn bed(area: Rect, lift: f32) -> Rect {
+/// Where toasts show by default at the window's top-center.
+pub fn bed(area: Rect, _lift: f32) -> Rect {
     let width = WIDTH.min(area.width() - 2.0 * INSET).max(200.0);
-    let foot = area.bottom() - INSET - lift;
     Rect::from_min_max(
-        pos2(area.right() - INSET - width, foot - SPOT_H),
-        pos2(area.right() - INSET, foot),
+        pos2(area.center().x - width / 2.0, area.top() + INSET),
+        pos2(area.center().x + width / 2.0, area.top() + INSET + SPOT_H),
     )
 }
 
@@ -163,20 +164,28 @@ pub struct Toasts {
     /// Something summoned sat where the stack goes, last frame.
     blocked: bool,
     /// Toasts that came while blocked, and since when they wait.
-    waiting: Vec<(Toast, Option<f64>)>,
+    waiting: Vec<(Toast, Option<f64>, Option<UiCommand>)>,
 }
 
 impl Toasts {
     /// Puts `toast` in front, or holds it while something is in the way.
     pub fn push(&mut self, toast: Toast) {
         match self.blocked {
-            true => self.waiting.push((toast, None)),
-            false => self.put(toast),
+            true => self.waiting.push((toast, None, None)),
+            false => self.put(toast, None),
+        }
+    }
+
+    /// Puts `toast` in front; a tap sends `click`.
+    pub fn push_clicking(&mut self, toast: Toast, click: UiCommand) {
+        match self.blocked {
+            true => self.waiting.push((toast, None, Some(click))),
+            false => self.put(toast, Some(click)),
         }
     }
 
     /// Puts `toast` in front; the same words again count instead of stacking.
-    fn put(&mut self, toast: Toast) {
+    fn put(&mut self, toast: Toast, click: Option<UiCommand>) {
         let same = |l: &Live| {
             !l.going()
                 && l.toast.undo.is_none()
@@ -204,6 +213,7 @@ impl Toasts {
             dragging: false,
             offset: 0.0,
             listed: false,
+            click,
         });
         let over = self.live.len().saturating_sub(KEEP);
         self.live.drain(..over);
@@ -238,19 +248,19 @@ impl Toasts {
     /// Waiting toasts come in once clear; one that waited its time is let go.
     fn admit(&mut self, now: f64) {
         let waiting = std::mem::take(&mut self.waiting);
-        for (toast, since) in waiting {
+        for (toast, since, click) in waiting {
             let since = since.unwrap_or(now);
             match (self.blocked, now - since < toast.lasts()) {
                 (_, false) => {}
-                (true, true) => self.waiting.push((toast, Some(since))),
-                (false, true) => self.put(toast),
+                (true, true) => self.waiting.push((toast, Some(since), click)),
+                (false, true) => self.put(toast, click),
             }
         }
     }
 
     /// The newest toast still up, or waiting to come in.
     pub fn current(&self) -> Option<&Toast> {
-        let waiting = self.waiting.last().map(|(t, _)| t);
+        let waiting = self.waiting.last().map(|(t, _, _)| t);
         waiting.or_else(|| self.shown().next())
     }
 
@@ -384,7 +394,7 @@ impl Toasts {
         }
     }
 
-    /// Draws the stack in `area`'s bottom-right corner, `lift` above its foot.
+    /// Draws the stack at `area`'s top-center, clear of the modal's controls.
     pub fn show(&mut self, ctx: &Context, area: Rect, lift: f32, out: &mut Commands) {
         self.show_with_player(ctx, area, lift, None, None, out);
     }
@@ -393,7 +403,7 @@ impl Toasts {
         &mut self,
         ctx: &Context,
         area: Rect,
-        lift: f32,
+        _lift: f32,
         player: Option<Rect>,
         dict: Option<Rect>,
         out: &mut Commands,
@@ -402,12 +412,12 @@ impl Toasts {
         let fade = f64::from(crate::motion::secs(ctx, FADE));
         let width = WIDTH.min(area.width() - 2.0 * INSET).max(200.0);
         let keep = kept(ctx);
-        // The stack, standing on the page bar; a lone toast at least.
-        let foot = area.bottom() - INSET - lift;
+        // The pile hangs from the top edge; a lone toast at least.
+        let head = area.top() + INSET;
         let tall = self.seen.map_or(SPOT_H, |r| r.height().max(SPOT_H));
         let column = Rect::from_min_max(
-            pos2(area.right() - INSET - width, foot - tall),
-            pos2(area.right() - INSET, foot),
+            pos2(area.center().x - width / 2.0, head),
+            pos2(area.center().x + width / 2.0, head + tall),
         );
         let island = self.island_rect(ctx, area, player, dict);
         let spot =
@@ -454,7 +464,7 @@ impl Toasts {
             self.repaint(ctx, now, fade);
             return;
         }
-        let corner = pos2(area.right() - INSET, area.bottom() - INSET - lift);
+        let corner = pos2(area.center().x + width / 2.0, head);
         // A drag from the page passes over the toasts, once it nears them.
         let ours = self.live.iter().any(|l| l.dragging);
         let page = ctx.dragged_id().is_some() && !ours;
@@ -462,7 +472,7 @@ impl Toasts {
         let place = stack::Place {
             corner,
             width,
-            room: area.height() - 2.0 * INSET - lift,
+            room: area.height() - 2.0 * INSET,
             now,
             fade,
             drag,
