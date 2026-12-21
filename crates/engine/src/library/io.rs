@@ -418,6 +418,21 @@ fn free_beside(folder: &Path, stem: &str) -> PathBuf {
                 .collect()
         })
         .unwrap_or_default();
+    // Only other EPUBs crowd the name, counted bare of their extensions.
+    let taken: Vec<String> = taken
+        .iter()
+        .map(String::as_str)
+        .filter(|name| {
+            Path::new(name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+        })
+        .filter_map(|name| {
+            Path::new(name)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+        })
+        .collect();
     let named = mareader_library::free_name(stem, taken.iter().map(String::as_str));
     folder.join(format!("{named}.epub"))
 }
@@ -852,5 +867,16 @@ mod tests {
         let mut io = Io::default();
         io.send(missing());
         assert_eq!(gone(&io.poll()), 1, "no worker, but the job still runs");
+    }
+
+    #[test]
+    fn a_second_epub_takes_a_free_name_beside_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.md"), "notes").unwrap();
+        let first = free_beside(dir.path(), "notes");
+        assert_eq!(first, dir.path().join("notes.epub"));
+        std::fs::write(&first, b"epub").unwrap();
+        let second = free_beside(dir.path(), "notes");
+        assert_eq!(second, dir.path().join("notes_1.epub"));
     }
 }

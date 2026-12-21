@@ -270,7 +270,9 @@ impl Library {
                 .is_some_and(|b| id.is_some() && b.twin_of.value == id)
         };
         let reader = twin.filter(twin_of);
-        let id = match id.and_then(|id| self.books.get_mut(&id)) {
+        // A brand-new file is the named book's own new file: it takes it.
+        let heir = twin.filter(|t| self.book(*t).is_some_and(|b| b.alive()));
+        let id = match id.or(heir).and_then(|id| self.books.get_mut(&id)) {
             Some(book) => {
                 book.content = content;
                 book.format = opened.format;
@@ -424,7 +426,7 @@ impl Library {
     }
 
     /// Writes down where the reader is; false if nothing changed.
-    /// Forgets the book's reading progress: its place, and when it was last opened.
+    /// Forgets the book's progress: its place, and when it was last opened.
     pub fn forget_progress(&mut self, id: BookId, wall_ms: u64) -> bool {
         let cleared = Position {
             page: 0,

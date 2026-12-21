@@ -120,6 +120,30 @@ fn a_twin_reads_separately_and_follows_its_originals_file() {
 }
 
 #[test]
+fn a_book_takes_its_new_file_and_its_new_format() {
+    let mut lib = Library::new(DEVICE);
+    let id = lib.record_open(
+        opened(
+            "/books/notes.md",
+            1,
+            Format::Markdown,
+            Some(measure(1).stamp),
+        ),
+        1_000,
+    );
+    let to = lib.record_open_as(
+        opened("/books/notes.epub", 2, Format::Epub, Some(measure(2).stamp)),
+        2_000,
+        Some(id),
+    );
+    assert_eq!(to, id, "the new file lands on the same book");
+    let book = lib.book(id).unwrap();
+    assert_eq!(book.format, Format::Epub);
+    assert_eq!(book.path(), Some("/books/notes.epub".as_ref()));
+    assert_eq!(lib.len(), 1);
+}
+
+#[test]
 fn removing_an_original_hands_its_files_to_a_twin() {
     let mut lib = Library::new(DEVICE);
     let files = [found("/s/a.pdf", 1)];
