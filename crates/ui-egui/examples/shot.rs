@@ -366,7 +366,13 @@ fn main() -> Result<(), String> {
                 };
                 thumb_menu = Some(range);
             }
+            // First key: a copy import needs a machine with a store.
             "duplicate_question" => {
+                let dir = std::env::temp_dir().join("mareader-shot-library");
+                let _ = std::fs::remove_dir_all(&dir);
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                app = MareaderApp::wired(mareader_engine::host::Machine::library(dir));
+                // The 8-sonnets sample, as one path to import twice.
                 let path = std::env::temp_dir().join("a00e164a.epub");
                 let bytes = mareader_epub::sample::epub(8, "Sonnets");
                 std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
@@ -634,9 +640,10 @@ fn main() -> Result<(), String> {
             )))
         };
         harness.state_mut().queue(import());
-        harness.run_steps(24);
+        harness.run_steps(60);
         if harness.query_by_label("Already in your library").is_none() {
             harness.state_mut().queue(import());
+            harness.run_steps(60);
         }
         let until = Instant::now() + Duration::from_secs(30);
         while harness.query_by_label("Already in your library").is_none() && Instant::now() < until
@@ -645,7 +652,11 @@ fn main() -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(10));
         }
         if harness.query_by_label("Already in your library").is_none() {
-            return Err("duplicate question did not appear".into());
+            let books = harness.state().library().books().count();
+            let asked = harness.state().library_state().questions().count();
+            return Err(format!(
+                "duplicate question did not appear (books={books}, questions={asked})"
+            ));
         }
         harness.run_steps(30);
     }

@@ -398,18 +398,6 @@ pub(super) fn show(
     ui.add_space(8.0);
     ui.separator();
     ui.add_space(8.0);
-    ui.label(
-        RichText::new("Locks belong to the file's own metadata")
-            .size(t.text_small)
-            .color(t.muted),
-    );
-    ui.add_space(1.0);
-    ui.label(
-        RichText::new("Metadata is stored in mareader alongside the book.")
-            .size(t.text_small)
-            .color(t.muted),
-    );
-    ui.add_space(8.0);
     let has_locked = !draft.locked.is_empty();
     let all_locked = draft.locked.len() == FIELDS.len();
     ui.horizontal(|ui| {

@@ -98,6 +98,8 @@ impl State {
         match note.filter(|_| self.sheet.is_none()) {
             Some((shelf, returned)) => self.sheet = Some(Sheet::Note { shelf, returned }),
             None => {
+                // The ask is feedback; this tail only beats a covered one.
+                let waiting = if self.sheet.is_some() { waiting } else { 0 };
                 let note = landed_note(&name, &landed, going.found, waiting);
                 out.push(Out::Toast(Toast::info(note)));
                 if let Some(shelf) = landed.root {
@@ -223,10 +225,13 @@ impl State {
             )),
             many => parts.push(format!("Imported {} books{onto}.", many.len())),
         }
-        match loose.asked {
-            0 => {}
-            1 => parts.push("1 waits for your choice.".to_owned()),
-            n => parts.push(format!("{n} wait for your choice.")),
+        // The ask is feedback; this tail only beats a covered one.
+        if self.sheet.is_some() {
+            match loose.asked {
+                0 => {}
+                1 => parts.push("1 waits for your choice.".to_owned()),
+                n => parts.push(format!("{n} wait for your choice.")),
+            }
         }
         if !parts.is_empty() {
             out.push(Out::Toast(Toast::info(parts.join(" "))));

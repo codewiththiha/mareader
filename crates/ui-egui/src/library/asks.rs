@@ -19,7 +19,7 @@ pub fn show(ui: &mut Ui, model: &Library, asks: &[&Question], t: &Tokens) -> Opt
     let alike = asks.iter().skip(1).filter(|q| q.kind() == kind).count();
     let key = egui::Id::unique("library-ask-all");
     let mut all = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
-    let mut act = match question {
+    let act = match question {
         Question::File(ask) if kind == Kind::Held => held(ui, model, ask, alike, &mut all, t),
         _ => {
             let words = words(model, question);
