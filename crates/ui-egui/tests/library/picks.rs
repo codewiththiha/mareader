@@ -229,7 +229,7 @@ fn imports_are_copies_the_library_keeps_and_deletes_with_the_book() {
     );
     assert!(h.query_by_label("Already in your library").is_some());
     assert_eq!(library(&h).len(), 1);
-    h.get_by_label("Show the imported one").click();
+    h.get_by_label("Show in library").click();
     h.run();
     assert!(h.state().library_state().questions().next().is_none());
     assert_eq!(library(&h).len(), 1, "going to it adds nothing");
@@ -253,6 +253,49 @@ fn imports_are_copies_the_library_keeps_and_deletes_with_the_book() {
     h.run();
     assert!(!copy.exists(), "the library's copy goes");
     assert!(outside.is_file(), "the file imported from stays");
+}
+
+#[test]
+fn the_duplicate_card_trims_its_copy_and_enter_shows_the_book() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("library");
+    let outside = put(dir.path(), "Raven.epub", &raven_bytes());
+    let mut app = MareaderApp::wired(Machine::library(root));
+    app.set_option("workers", "0").ok();
+    app.set_option("library", "show").ok();
+    let mut h = harness(app);
+    let shelf = new_shelf(&mut h, "Poems");
+    book(
+        &mut h,
+        BookAction::Import {
+            paths: vec![outside.clone()],
+            to: Some(shelf),
+        },
+    );
+    book(
+        &mut h,
+        BookAction::Import {
+            paths: vec![outside],
+            to: None,
+        },
+    );
+    assert!(h.query_by_label("Already in your library").is_some());
+    assert!(
+        h.query_by_label("“The Raven” is already imported.")
+            .is_some()
+    );
+    assert!(h.query_by_label("Import copy").is_some());
+    assert!(h.query_by_label("Show in library").is_some());
+    assert!(
+        h.query_by_label("The library already holds this book")
+            .is_none(),
+        "the old filler is gone"
+    );
+    h.key_press(egui::Key::Enter);
+    h.run();
+    assert!(h.state().library_state().questions().next().is_none());
+    assert_eq!(library(&h).len(), 1, "the safe answer adds nothing");
+    assert_eq!(open_shelf(&h), Some(shelf), "it shows where the book is");
 }
 
 #[test]

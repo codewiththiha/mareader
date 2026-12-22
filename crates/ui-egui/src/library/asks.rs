@@ -17,45 +17,48 @@ pub fn show(ui: &mut Ui, model: &Library, asks: &[&Question], t: &Tokens) -> Opt
     let question = asks.first()?;
     let kind = question.kind();
     let alike = asks.iter().skip(1).filter(|q| q.kind() == kind).count();
-    let words = words(model, question);
-    title(ui, &words.heading, t);
-    let mut subtitle = words.subtitle.clone();
-    if alike > 0 {
-        subtitle = format!("{subtitle} · {alike} more waiting");
-    }
-    ui.label(RichText::new(subtitle).size(12.5).color(t.muted));
-    ui.add_space(4.0);
-    ui.label(RichText::new(&words.question).color(t.ink));
-    ui.add_space(6.0);
     let key = egui::Id::unique("library-ask-all");
     let mut all = ui.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
-    let mut act = None;
-    for (answer, label, note) in &words.choices {
-        let choice = ui.add(
-            Button::new(RichText::new(*label).color(t.ink))
-                .min_size(egui::vec2(ui.available_width(), 30.0)),
-        );
-        ui.label(RichText::new(note).size(12.0).color(t.muted));
-        ui.add_space(2.0);
-        if choice.clicked() {
-            act = Some(Action::Answer(*answer, all));
+    let mut act = match question {
+        Question::File(ask) if kind == Kind::Held => held(ui, model, ask, alike, &mut all, t),
+        _ => {
+            let words = words(model, question);
+            title(ui, &words.heading, t);
+            let mut subtitle = words.subtitle.clone();
+            if alike > 0 {
+                subtitle = format!("{subtitle} · {alike} more waiting");
+            }
+            ui.label(RichText::new(subtitle).size(12.5).color(t.muted));
+            ui.add_space(4.0);
+            ui.label(RichText::new(&words.question).color(t.ink));
+            ui.add_space(6.0);
+            let mut act = None;
+            for (answer, label, note) in &words.choices {
+                let choice = ui.add(
+                    Button::new(RichText::new(*label).color(t.ink))
+                        .min_size(egui::vec2(ui.available_width(), 30.0)),
+                );
+                ui.label(RichText::new(note).size(12.0).color(t.muted));
+                ui.add_space(2.0);
+                if choice.clicked() {
+                    act = Some(Action::Answer(*answer, all));
+                }
+            }
+            apply_all(ui, kind, alike, &mut all);
+            ui.add_space(6.0);
+            // A row-sized footer keeps the card at its content height.
+            crate::modal::buttons(ui, |ui| {
+                let tip = match kind {
+                    Kind::Clash => "Import nothing",
+                    _ => "Leave the shelf as it is",
+                };
+                if ui.button("Cancel").on_hover_text(tip).clicked() {
+                    act = Some(Action::CancelAsks);
+                }
+            });
+            act
         }
-    }
-    if alike > 0 && matches!(kind, Kind::Held | Kind::Merge) {
-        let label = format!("Apply to all {}", alike + 1);
-        crate::shared::checkbox(ui, &mut all, label)
-            .on_hover_text("Give every waiting question this same answer");
-    }
-    ui.add_space(6.0);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        let tip = match kind {
-            Kind::Clash => "Import nothing",
-            _ => "Leave the shelf as it is",
-        };
-        if ui.button("Cancel").on_hover_text(tip).clicked() {
-            act = Some(Action::CancelAsks);
-        }
-    });
+    };
     // A new question starts with "apply to all" off.
     match act {
         Some(_) => ui.data_mut(|d| {
@@ -66,6 +69,70 @@ pub fn show(ui: &mut Ui, model: &Library, asks: &[&Question], t: &Tokens) -> Opt
         }),
     }
     act
+}
+
+/// The duplicate question's compact card: the problem first, two answers.
+fn held(
+    ui: &mut Ui,
+    model: &Library,
+    ask: &FileAsk,
+    alike: usize,
+    all: &mut bool,
+    t: &Tokens,
+) -> Option<Action> {
+    let words = held_words(model, ask);
+    title(ui, &words.heading, t);
+    ui.add_space(2.0);
+    ui.add(egui::Label::new(RichText::new(&words.body).color(t.ink)).wrap());
+    let mut caption = words.caption.clone();
+    if alike > 0 {
+        caption = format!("{caption} · {alike} more waiting");
+    }
+    ui.add(egui::Label::new(RichText::new(caption).size(12.5).color(t.muted)).wrap());
+    ui.add_space(2.0);
+    ui.add(egui::Label::new(RichText::new(&words.helper).size(12.0).color(t.muted)).wrap());
+    apply_all(ui, Kind::Held, alike, all);
+    ui.add_space(6.0);
+    let mut act = None;
+    // Cancel steps aside; the safe answer fills the right.
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), ui.spacing().interact_size.y),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            if crate::modal::quiet(ui, "Cancel", t)
+                .on_hover_text("Import nothing")
+                .clicked()
+            {
+                act = Some(Action::CancelAsks);
+            }
+            let rest = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(rest, ui.spacing().interact_size.y),
+                egui::Layout::right_to_left(egui::Align::Center),
+                |ui| {
+                    let enter = ui.ctx().memory(|m| m.focused().is_none())
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let show = crate::modal::primary(ui, "Show in library", t.accent, t);
+                    if show.clicked() || enter {
+                        act = Some(Action::Answer(Placement::Open, *all));
+                    }
+                    if crate::modal::secondary(ui, "Import copy", t).clicked() {
+                        act = Some(Action::Answer(Placement::KeepBoth, *all));
+                    }
+                },
+            );
+        },
+    );
+    act
+}
+
+/// The "apply to all" line, when more of this kind wait.
+fn apply_all(ui: &mut Ui, kind: Kind, alike: usize, all: &mut bool) {
+    if alike > 0 && matches!(kind, Kind::Held | Kind::Merge) {
+        let label = format!("Apply to all {}", alike + 1);
+        crate::shared::checkbox(ui, all, label)
+            .on_hover_text("Give every waiting question this same answer");
+    }
 }
 
 /// What a question's sheet says.
@@ -79,7 +146,7 @@ struct Words {
 fn words(model: &Library, question: &Question) -> Words {
     match question {
         Question::Clash { clash, .. } => clash_words(model, clash),
-        Question::File(ask) => file_words(model, ask),
+        Question::File(ask) => name_words(model, ask),
         Question::Merge(ask) => merge_words(model, ask),
         Question::Move(ask) => move_words(model, ask),
     }
@@ -220,80 +287,62 @@ fn clash_words(model: &Library, clash: &Clash) -> Words {
     }
 }
 
-fn file_words(model: &Library, ask: &FileAsk) -> Words {
+fn name_words(model: &Library, ask: &FileAsk) -> Words {
     let level = ask.arrival.level;
     let at = where_line(model, level);
     let name = &ask.arrival.name;
     let existing = entry_name(model, ask.existing);
     let fresh = free_on(model, level, name);
-    match ask.why {
-        Why::Name => Words {
-            heading: name.clone(),
-            subtitle: format!("Already {at}"),
-            question: format!(
-                "“{name}” is already {at}. Add a second book of its own, put a link here \
-                 instead, or go to the one you have."
+    Words {
+        heading: name.clone(),
+        subtitle: format!("Already {at}"),
+        question: format!(
+            "“{name}” is already {at}. Add a second book of its own, put a link here \
+             instead, or go to the one you have."
+        ),
+        choices: vec![
+            (
+                Placement::Open,
+                "Already imported",
+                format!("Add nothing — go to “{existing}” where it already is"),
             ),
-            choices: vec![
-                (
-                    Placement::Open,
-                    "Already imported",
-                    format!("Add nothing — go to “{existing}” where it already is"),
-                ),
-                (
-                    Placement::KeepBoth,
-                    "Add as new",
-                    format!("Keeps both, under the next free name — “{fresh}”"),
-                ),
-                (
-                    Placement::LinkOnly,
-                    "Make link",
-                    "A pointer row, not a copy: tapping it goes to the book where it lives".into(),
-                ),
-            ],
-        },
-        Why::AlreadyHave => Words {
-            heading: file_name(ask),
-            subtitle: "Already in your library".into(),
-            question: format!(
-                "The library already holds this book as “{existing}”. Import your own copy \
-                 {at}, or go to the one you have."
+            (
+                Placement::KeepBoth,
+                "Add as new",
+                format!("Keeps both, under the next free name — “{fresh}”"),
             ),
-            choices: held_choices(
-                &at,
-                format!("Add nothing — go to “{existing}” and light it up"),
+            (
+                Placement::LinkOnly,
+                "Make link",
+                "A pointer row, not a copy: tapping it goes to the book where it lives".into(),
             ),
-        },
-        Why::Covered(tree) => {
-            let tree = model.folder(tree).map(|f| f.name()).unwrap_or_default();
-            Words {
-                heading: file_name(ask),
-                subtitle: format!("Inside “{tree}”"),
-                question: format!(
-                    "“{name}” is inside “{tree}”, which the library reads in place — one book \
-                     already stands for it. Import your own copy {at}, or go to the book the \
-                     folder holds."
-                ),
-                choices: held_choices(
-                    &at,
-                    format!("Add nothing — go to “{existing}” inside “{tree}” and light it up"),
-                ),
-            }
-        }
+        ],
     }
 }
 
-fn held_choices(at: &str, open: String) -> Vec<(Placement, &'static str, String)> {
-    vec![
-        (
-            Placement::KeepBoth,
-            "Import a copy here",
-            format!(
-                "The library's own copy — its own book {at}, its own highlights, its own place in it"
-            ),
-        ),
-        (Placement::Open, "Show the imported one", open),
-    ]
+/// The duplicate card's copy: the book it matches, the file, the cost.
+struct HeldWords {
+    heading: String,
+    body: String,
+    caption: String,
+    helper: String,
+}
+
+fn held_words(model: &Library, ask: &FileAsk) -> HeldWords {
+    let existing = entry_name(model, ask.existing);
+    let body = match ask.why {
+        Why::Covered(tree) => {
+            let tree = model.folder(tree).map(|f| f.name()).unwrap_or_default();
+            format!("“{existing}” is already inside “{tree}”.")
+        }
+        _ => format!("“{existing}” is already imported."),
+    };
+    HeldWords {
+        heading: "Already in your library".into(),
+        body,
+        caption: file_name(ask),
+        helper: "Importing creates a separate copy with its own highlights and progress.".into(),
+    }
 }
 
 fn merge_words(model: &Library, ask: &MergeAsk) -> Words {

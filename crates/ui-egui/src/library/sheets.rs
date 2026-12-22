@@ -56,14 +56,31 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
     }
     let mut act: Option<Sent> = None;
     let lib = |a: Action| Sent::Engine(Command::Library(a));
-    let dialog = Dialog::new("library-sheet");
+    let tag = match sheet {
+        Some(Sheet::Find(_)) => "find",
+        Some(Sheet::Removal { .. }) | Some(Sheet::MissingRemoval { .. }) => "removal",
+        Some(Sheet::Rename(_)) => "rename",
+        Some(Sheet::Copy(_)) => "copy",
+        Some(Sheet::Import(_)) => "import",
+        Some(Sheet::Moved { .. }) => "moved",
+        Some(Sheet::Note { .. }) => "note",
+        Some(Sheet::Replace(_)) => "replace",
+        Some(Sheet::BookDetails { .. }) => "book-details",
+        Some(Sheet::MetaEdit { .. }) => "meta-edit",
+        Some(Sheet::Backup { .. }) => "backup",
+        None if review.is_some() => "review",
+        None => "asks",
+    };
+    // One id per card shape: a card's size must not seed the next one.
+    let dialog = Dialog::new(("library-sheet", tag));
     let dialog = match book_sheet(sheet) {
         true => dialog.width(BOOK_CARD_W).margin(20),
         false => dialog,
     };
     let modal = dialog.show(ctx, |ui| {
-        if !book_sheet(sheet) {
-            ui.set_width(WIDTH);
+        match book_sheet(sheet) {
+            true => ui.set_width(BOOK_CARD_W - 40.0),
+            false => ui.set_width(WIDTH),
         }
         ui.spacing_mut().item_spacing.y = 8.0;
         let Some(sheet) = sheet else {

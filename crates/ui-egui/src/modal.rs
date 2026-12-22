@@ -80,7 +80,7 @@ impl Dialog {
         let t = Tokens::get(ctx);
         let frame = Frame::new()
             .fill(t.surface)
-            .stroke(Stroke::new(1.0, t.line))
+            .stroke(Stroke::new(1.0, t.line.lerp_to_gamma(t.surface, 0.5)))
             .corner_radius(t.radius_lg)
             .inner_margin(Margin::same(self.margin))
             .shadow(ctx.global_style().visuals.window_shadow);
@@ -243,7 +243,7 @@ pub fn title(ui: &mut Ui, text: &str, t: &Tokens) {
     heading(ui, None, text, None, t);
 }
 
-/// The modal's header: the title optically centered, a circular close at its corner.
+/// The modal's header: title optically centered, a close at its corner.
 pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
     let room = vec2(ui.available_width(), 34.0);
     let (rect, _) = ui.allocate_exact_size(room, egui::Sense::hover());

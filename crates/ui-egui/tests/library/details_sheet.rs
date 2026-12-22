@@ -53,3 +53,22 @@ fn details_view_lists_the_books_facts_and_opens_the_editor() {
     h.run();
     shown(&mut h, "Edit Metadata");
 }
+
+#[test]
+fn a_book_card_keeps_its_size_after_a_question() {
+    let mut h = reader(&[("books", "4"), ("library", "show")]);
+    let (a, b) = (new_shelf(&mut h, "A"), new_shelf(&mut h, "B"));
+    let (kept, moving) = (book_id(&h, 0), book_id(&h, 1));
+    let name = title_of(&h, 0);
+    act(&mut h, Action::Rename(Named::Book(moving), name.clone()));
+    shelve(&mut h, file(&[kept], None, Some(a), false));
+    shelve(&mut h, file(&[moving], None, Some(b), false));
+    shelve(&mut h, file(&[moving], Some(b), Some(a), false));
+    h.get_by_label("As new").click();
+    h.run();
+    act(&mut h, Action::SeedCatalog);
+    act(&mut h, Action::AskBookDetails(kept));
+    shown(&mut h, "Book Details");
+    let wide = h.get_by_label("Delete Statistics").rect().width();
+    assert!(wide >= 500.0, "the card keeps its content box");
+}

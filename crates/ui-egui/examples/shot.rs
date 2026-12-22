@@ -81,6 +81,7 @@ fn main() -> Result<(), String> {
     let mut notes_stress = false;
     let mut thumb_menu = None;
     let mut table_question = false;
+    let mut duplicate_question = false;
     let mut finish = edit::Finish::default();
     let mut film = 0usize;
     let mut film_click = None;
@@ -365,6 +366,13 @@ fn main() -> Result<(), String> {
                 };
                 thumb_menu = Some(range);
             }
+            "duplicate_question" => {
+                let path = std::env::temp_dir().join("a00e164a.epub");
+                let bytes = mareader_epub::sample::epub(8, "Sonnets");
+                std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                app.set_option("workers", "0")?;
+                duplicate_question = true;
+            }
             "table_question" => {
                 if v == "book" {
                     let path = std::env::temp_dir().join("mareader-shot-question.epub");
@@ -614,6 +622,32 @@ fn main() -> Result<(), String> {
             .state_mut()
             .queue(Sent::Engine(Command::Library(action)));
         harness.run_steps(12);
+    }
+    if duplicate_question {
+        let path = std::env::temp_dir().join("a00e164a.epub");
+        let import = || {
+            Sent::Engine(Command::Library(mareader_engine::library::Action::Book(
+                BookAction::Import {
+                    paths: vec![path.clone()],
+                    to: None,
+                },
+            )))
+        };
+        harness.state_mut().queue(import());
+        harness.run_steps(24);
+        if harness.query_by_label("Already in your library").is_none() {
+            harness.state_mut().queue(import());
+        }
+        let until = Instant::now() + Duration::from_secs(30);
+        while harness.query_by_label("Already in your library").is_none() && Instant::now() < until
+        {
+            harness.run_steps(3);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if harness.query_by_label("Already in your library").is_none() {
+            return Err("duplicate question did not appear".into());
+        }
+        harness.run_steps(30);
     }
     // Locks land first so the click finds the row on screen.
     for label in &book_locks {

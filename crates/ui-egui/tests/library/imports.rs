@@ -182,6 +182,22 @@ fn a_move_onto_a_shelf_holding_the_name_asks_first() {
 }
 
 #[test]
+fn a_questions_cancel_sits_close_under_its_choices() {
+    let mut h = reader(&[("books", "4"), ("library", "show")]);
+    let (a, b) = (new_shelf(&mut h, "A"), new_shelf(&mut h, "B"));
+    let (kept, moving) = (book_id(&h, 0), book_id(&h, 1));
+    let name = title_of(&h, 0);
+    act(&mut h, Action::Rename(Named::Book(moving), name.clone()));
+    shelve(&mut h, file(&[kept], None, Some(a), false));
+    shelve(&mut h, file(&[moving], None, Some(b), false));
+    shelve(&mut h, file(&[moving], Some(b), Some(a), false));
+    h.run();
+    let under = h.get_by_label("As new").rect().bottom();
+    let cancel = h.get_by_label("Cancel").rect().top();
+    assert!(cancel - under < 120.0, "the footer hugs the choices");
+}
+
+#[test]
 fn a_link_lights_what_it_points_at_and_goes_without_it() {
     let mut h = reader(&[("books", "2"), ("library", "show")]);
     let dune = book_id(&h, 0);
