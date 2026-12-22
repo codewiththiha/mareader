@@ -5,8 +5,9 @@ use mareader_settings::{AppearanceMenuStyle, BookDesign, ColumnAlign, FontFamily
 use mareader_library::{BookId, Design};
 
 use super::{
-    disclosure, divider, font_picker as picker, group, row, section, section_help, switch_row,
+    divider, folded, font_picker as picker, group, row, section, section_help, switch_row,
 };
+use crate::fold::{self, Head};
 use crate::shared;
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
@@ -280,19 +281,23 @@ fn typeface(ui: &mut Ui, t: &mut TextSettings, book: bool) {
     divider(ui);
     // Rarely changed: they stand in for faces the book itself names.
     let hint = "Faces used where a book asks for serif, sans-serif or code";
-    if !disclosure(ui, "Book's own families", hint) {
-        return;
-    }
-    divider(ui);
-    let serif = Some(FontFamily::Serif);
-    picker(ui, "Serif font", "", &mut t.serif_font, serif);
-    divider(ui);
-    let sans = Some(FontFamily::Sans);
-    let hint = "Plain books' headings, and where a book asks for it";
-    picker(ui, "Sans-serif font", hint, &mut t.sans_font, sans);
-    divider(ui);
-    let mono = Some(FontFamily::Mono);
-    picker(ui, "Monospace font", "Code", &mut t.mono_font, mono);
+    let id = egui::Id::unique("book-own-families");
+    let head = Head::Row { detail: hint };
+    let fold = fold::head(ui, id, "Book's own families", head, false);
+    fold::body(ui, id, fold, None, |ui| {
+        folded(ui, |ui| {
+            divider(ui);
+            let serif = Some(FontFamily::Serif);
+            picker(ui, "Serif font", "", &mut t.serif_font, serif);
+            divider(ui);
+            let sans = Some(FontFamily::Sans);
+            let hint = "Plain books' headings, and where a book asks for it";
+            picker(ui, "Sans-serif font", hint, &mut t.sans_font, sans);
+            divider(ui);
+            let mono = Some(FontFamily::Mono);
+            picker(ui, "Monospace font", "Code", &mut t.mono_font, mono);
+        });
+    });
 }
 
 /// Line, paragraph, word and letter spacing; `book` adds its override.

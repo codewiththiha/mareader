@@ -34,10 +34,6 @@ fn disclosure_inks(
     }
 }
 
-pub(in crate::settings_window) fn disclosure(ui: &mut Ui, label: &str, hint: &str) -> bool {
-    disclosure_with(ui, label, hint, true, |_| {})
-}
-
 pub(in crate::settings_window) fn disclosure_with(
     ui: &mut Ui,
     label: &str,
@@ -68,7 +64,9 @@ pub(in crate::settings_window) fn disclosure_with(
     let trail_rect = Rect::from_min_max(rect.min, pos2(rect.right() - 28.0, rect.bottom()));
     let layout = egui::Layout::right_to_left(egui::Align::Center);
     let builder = egui::UiBuilder::new().max_rect(trail_rect).layout(layout);
+    // The trailing scope must not move the row's own cursor.
     ui.scope_builder(builder, trailing);
+    ui.advance_cursor_after_rect(rect);
     let chevron = if open {
         Icon::ChevronDown
     } else {
