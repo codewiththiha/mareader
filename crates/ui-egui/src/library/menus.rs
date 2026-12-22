@@ -86,12 +86,6 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         book(out, BookAction::Twin(id));
         ui.close();
     }
-    let details = shared::menu_row(ui, Icon::Book, "Book details…", None, false)
-        .on_hover_text("What this book says about itself, and the way into its editor");
-    if details.clicked() {
-        act(out, Action::AskBookDetails(id));
-        ui.close();
-    }
     let back = ui
         .add_enabled_ui(!missing, |ui| {
             shared::menu_row(ui, Icon::Download, "Back up…", None, false)
@@ -118,6 +112,12 @@ pub fn book_menu(ui: &mut Ui, b: &Book, _t: &Tokens, out: &mut Commands) {
         ui.close();
     }
     shared::menu_rule(ui);
+    let details = shared::menu_row(ui, Icon::Book, "Book details…", None, false)
+        .on_hover_text("What this book says about itself, and the way into its editor");
+    if details.clicked() {
+        act(out, Action::AskBookDetails(id));
+        ui.close();
+    }
     if shared::menu_row_danger(ui, Icon::Remove, "Remove from library").clicked() {
         ask_remove(&[Pick::Book(id)], out);
         ui.close();
