@@ -72,7 +72,8 @@ pub(super) fn show(
             .clone()
     });
     let errors = validate(&draft);
-    let scroll = (ui.available_height() - 110.0).clamp(280.0, 520.0);
+    // The body runs to the details card's height less the footer's share.
+    let scroll = (ui.available_height() - 68.0).clamp(356.0, 756.0);
     let scroll_key = Id::unique("meta-form-scroll");
     let jump = ui.data_mut(|d| d.remove_temp::<f32>(scroll_key.with("jump")));
     let base = ui
@@ -552,7 +553,7 @@ fn toolbar(ui: &mut Ui, book: BookId, draft: &mut Draft, action: &mut Option<Sen
             .max_rect(inner)
             .layout(Layout::left_to_right(Align::Center)),
     );
-    row.set_clip_rect(inner);
+    row.shrink_clip_rect(inner);
     row.spacing_mut().item_spacing.x = 6.0;
     let square = 28.0;
     let fill = (row.available_width() - 2.0 * square - 2.0 * 6.0).max(40.0);

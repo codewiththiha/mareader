@@ -74,8 +74,12 @@ fn every_action_shows_a_hand_cursor_never_an_ibeam() {
             "{label} must show a hand cursor"
         );
     }
-    let search = h.get_by_role_and_label(Role::Button, "Search");
-    search.hover();
+    h.get_by_role_and_label(Role::Button, "Search")
+        .scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Search").hover();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "Search").hover();
     h.run();
     assert_eq!(
         h.output().platform_output.cursor_icon,
