@@ -85,10 +85,8 @@ pub enum BarPage<'a> {
 
 /// Rail, folding tools and the overflow menu act on the panes.
 pub struct ReaderBar {
-    /// The bar's sidebar toggle; the rail's own header closes it.
-    pub sidebar_toggle: bool,
-    /// A docked, open sidebar, whose header owns Back, Forward and Collapse.
-    pub rail_docked: bool,
+    /// The open rail's header owns Back, Forward and the sidebar toggle.
+    pub rail_open: bool,
     /// The per-pane modes; offered only while the workspace is split.
     pub independence: Option<Independence>,
     /// The active document's zoom, for the menu's zoom row.
@@ -137,12 +135,10 @@ fn tools() -> [Tool; 1] {
 
 /// Whether Dictionary keeps its button, then how many tools fit.
 fn fitting(bar: &BarContext<'_>, reader: &ReaderBar, row_width: f32) -> (bool, usize) {
-    let lead = if reader.rail_docked {
+    let lead = if reader.rail_open {
         TOOL_W
-    } else if reader.sidebar_toggle {
-        4.0 * TOOL_W
     } else {
-        3.0 * TOOL_W
+        4.0 * TOOL_W
     };
     let captions = match captions(bar) {
         Some(CaptionStyle::Windows) => 3.0 * 46.0 + 4.0,
@@ -361,7 +357,7 @@ fn leading(
 ) -> (f32, Commands) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut out = Commands::new();
-    if !matches!(&bar.page, BarPage::Reader(reader) if reader.rail_docked) {
+    if !matches!(&bar.page, BarPage::Reader(reader) if reader.rail_open) {
         // Chevrons act on press, not hover.
         let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
         let r = shared::icon_button_on_press(
@@ -389,7 +385,7 @@ fn leading(
     };
     match &bar.page {
         BarPage::Reader(reader) => {
-            if reader.sidebar_toggle {
+            if !reader.rail_open {
                 let r = shared::icon_button(ui, Icon::Sidebar, "Toggle sidebar", false);
                 out.extend(clicked(r, Sent::Ui(UiCommand::ToggleSidebar)));
             }

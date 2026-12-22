@@ -31,6 +31,7 @@ pub(crate) fn of(icon: Icon) -> Option<&'static Pack> {
         Icon::Pin => "pin",
         Icon::Settings => "settings",
         Icon::Book => "book-open",
+        Icon::BookDetails => "info",
         Icon::Spread => "book-open",
         Icon::Follow => "book-open-text",
         Icon::Dictionary => "book-a",

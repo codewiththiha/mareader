@@ -248,12 +248,11 @@ impl MareaderApp {
     }
 
     /// The reader's half of the bar: rail toggle, tools and the menu's state.
-    pub(super) fn reader_bar(&self, overlay: bool) -> ReaderBar {
+    pub(super) fn reader_bar(&self) -> ReaderBar {
         let routing = self.routing();
         let docs = self.documents();
         ReaderBar {
-            sidebar_toggle: !self.ui.sidebar.is_open() && !self.ui.sidebar.is_docked(),
-            rail_docked: !overlay && self.ui.sidebar.is_docked(),
+            rail_open: self.ui.sidebar.is_open() || self.ui.sidebar.is_docked(),
             independence: routing.split.then_some(Independence {
                 themes: routing.themes,
                 textures: routing.textures,

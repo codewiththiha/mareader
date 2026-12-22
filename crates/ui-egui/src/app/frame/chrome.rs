@@ -95,7 +95,6 @@ impl MareaderApp {
         ctx: &Context,
         route: Route,
         inset: f32,
-        overlay: bool,
         backdrop: &Backdrop,
         commands: &mut Commands,
     ) {
@@ -107,7 +106,7 @@ impl MareaderApp {
             Route::Reader => {
                 let active = self.active();
                 let title = self.session.documents().title(active).unwrap_or("Mareader");
-                let page = BarPage::Reader(self.reader_bar(overlay));
+                let page = BarPage::Reader(self.reader_bar());
                 (title, self.look(active), page)
             }
             Route::Library => {

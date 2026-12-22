@@ -49,7 +49,7 @@ impl eframe::App for MareaderApp {
         let docked_inset = if overlay { 0.0 } else { inset };
         self.reader_overlay(ui, &ctx, route, docked_inset, &mut commands);
         let backdrop = self.bars(&ctx, route, &view, &mut commands);
-        self.show_titlebar(&ctx, route, inset, overlay, &backdrop, &mut commands);
+        self.show_titlebar(&ctx, route, inset, &backdrop, &mut commands);
         if self.ui.find.is_open() && egui::Popup::is_any_open(&ctx) {
             self.ui.find.close();
             ctx.request_repaint();

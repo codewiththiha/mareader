@@ -8,6 +8,7 @@ use egui::{
     Align, Context, CornerRadius, Id, Layout, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use mareader_engine::command::Command;
+use mareader_engine::library::Action;
 use serde::{Deserialize, Serialize};
 
 use crate::icons::Icon;
@@ -103,6 +104,8 @@ pub struct RailContext {
     pub platform: Platform,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    /// The open book whose details the header offers.
+    pub book: Option<mareader_library::BookId>,
     /// The title bar's hover band ends here; the edge waits above it.
     pub bar_bottom: f32,
 }
@@ -326,55 +329,56 @@ impl Sidebar {
             // The docked rail belongs to title-bar hover motion.
             let _act = anim::announce(ui, Act::Hover);
             ui.spacing_mut().item_spacing.x = 4.0;
-            let docked = self.is_docked();
-            if docked {
-                for (icon, label, enabled, command) in [
-                    (
-                        Icon::ChevronLeft,
-                        "Back",
-                        cx.can_go_back,
-                        Sent::Engine(Command::NavigateBack),
-                    ),
-                    (
-                        Icon::ChevronRight,
-                        "Forward",
-                        cx.can_go_forward,
-                        Sent::Engine(Command::NavigateForward),
-                    ),
-                    (
-                        Icon::SidebarClose,
-                        "Collapse sidebar",
-                        true,
-                        Sent::Ui(UiCommand::CloseSidebar),
-                    ),
-                ] {
-                    let keys = crate::keymap::hint(cx.platform, &command);
-                    let r = shared::icon_button_on_press(ui, icon, label, enabled, keys.as_deref());
-                    if r.clicked() {
-                        out.push(command);
-                    }
-                }
+            let (side_icon, side_label, side_command) = if self.is_docked() {
+                (
+                    Icon::SidebarClose,
+                    "Collapse sidebar",
+                    Sent::Ui(UiCommand::CloseSidebar),
+                )
             } else {
-                let sidebar_button = (
+                (
                     Icon::Sidebar,
                     "Keep sidebar open",
                     Sent::Ui(UiCommand::ToggleSidebar),
-                );
-                for (icon, label, command) in [
-                    sidebar_button,
-                    (Icon::Search, "Search", Sent::Ui(UiCommand::ShowSearch)),
-                    (
-                        Icon::Settings,
-                        "Settings",
-                        Sent::Ui(UiCommand::ShowSettings),
-                    ),
-                ] {
-                    let keys = crate::keymap::hint(cx.platform, &command);
-                    let r = shared::icon_button_keyed(ui, icon, label, false, keys.as_deref());
+                )
+            };
+            for (icon, label, enabled, command) in [
+                (
+                    Icon::ChevronLeft,
+                    "Back",
+                    cx.can_go_back,
+                    Sent::Engine(Command::NavigateBack),
+                ),
+                (
+                    Icon::ChevronRight,
+                    "Forward",
+                    cx.can_go_forward,
+                    Sent::Engine(Command::NavigateForward),
+                ),
+                (side_icon, side_label, true, side_command),
+            ] {
+                let keys = crate::keymap::hint(cx.platform, &command);
+                let r = shared::icon_button_on_press(ui, icon, label, enabled, keys.as_deref());
+                if r.clicked() {
+                    out.push(command);
+                }
+            }
+            if let Some(book) = cx.book {
+                // The details mark waits at the row's far end.
+                let command = Sent::Engine(Command::Library(Action::AskBookDetails(book)));
+                let keys = crate::keymap::hint(cx.platform, &command);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let r = shared::icon_button_on_press(
+                        ui,
+                        Icon::BookDetails,
+                        "Book details",
+                        true,
+                        keys.as_deref(),
+                    );
                     if r.clicked() {
                         out.push(command);
                     }
-                }
+                });
             }
         });
     }

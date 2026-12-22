@@ -441,7 +441,7 @@ fn hit(ui: &mut Ui, rect: Rect, book: &Book, cx: &mut Cx<'_>) -> egui::Response 
         ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
     }
     crate::shared::context_menu(&resp, |ui| match picked {
-        true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
+        true => menus::picks_menu(ui, cx.model, cx.picks, cx.t, cx.out),
         false => menus::book_menu(ui, book, cx.t, cx.out),
     });
     resp
@@ -605,7 +605,7 @@ fn shelf_hit(
         target = true;
     }
     crate::shared::context_menu(&resp, |ui| match picked {
-        true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
+        true => menus::picks_menu(ui, cx.model, cx.picks, cx.t, cx.out),
         false => menus::shelf_menu(ui, cx.model, shelf, cx.t, cx.out),
     });
     (resp, target)

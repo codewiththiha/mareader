@@ -27,6 +27,7 @@ impl MareaderApp {
             platform: self.ui.platform,
             can_go_back: self.session.can_go_back(),
             can_go_forward: self.session.can_go_forward(),
+            book: self.session.book_in(self.active()),
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
         };
         let sidebar_drawn =

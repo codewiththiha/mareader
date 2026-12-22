@@ -356,3 +356,37 @@ fn a_card_menu_offers_what_a_book_can_do() {
     assert_eq!(renamed.title.value, "Moby Dick");
     assert!(h.state().library_state().sheet().is_none());
 }
+
+#[test]
+fn a_shelf_menu_offers_to_back_up_its_books() {
+    let mut h = reader(&[("books", "4"), ("library", "show")]);
+    let shelf = new_shelf(&mut h, "Poetry");
+    let id = book_id(&h, 1);
+    shelve(&mut h, file(&[id], None, Some(shelf), true));
+    h.run();
+    h.get_by_label("Poetry").click_secondary();
+    h.run();
+    assert!(h.query_by_label("Back up…").is_some());
+    h.get_by_label("Back up…").click();
+    h.run();
+    assert!(h.query_by_label("Back up…").is_none(), "the menu closes");
+}
+
+#[test]
+fn the_picks_menu_offers_to_back_the_selection_up() {
+    let mut h = reader(&[("books", "4"), ("library", "show")]);
+    let (one, two) = (title_of(&h, 1), title_of(&h, 2));
+    h.get_by_label(&one)
+        .click_modifiers(egui::Modifiers::COMMAND);
+    h.run();
+    h.get_by_label(&two).click();
+    h.run();
+    assert_eq!(picks(&h).len(), 2);
+    h.get_by_label(&two).click_secondary();
+    h.run();
+    assert!(h.query_by_label("Back up (2)").is_some());
+    h.get_by_label("Back up (2)").click();
+    h.run();
+    assert!(picks(&h).is_empty(), "selecting ends");
+    assert!(h.query_by_label("Back up (2)").is_none(), "the menu closes");
+}

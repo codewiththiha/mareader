@@ -5320,6 +5320,59 @@ static CIRCLE_ALERT: Pack = Pack {
     svg: "<g\u{1}><path d=\"M19.529 7.069A9 9 0 1 1 16.931 4.471\"/></g><g\u{1}><path d=\"M12 7.5v5\"/></g><g\u{1}><path d=\"M10.7 16.3a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0Z\" fill=\"white\" stroke=\"none\"/></g>",
 };
 
+/// The i nods like a small head; the ring sways a beat later.
+static INFO: Pack = Pack {
+    id: "info",
+    dur: 0.75,
+    parts: &[
+        Part {
+            name: "ring",
+            ox: 12.0,
+            oy: 12.0,
+            len: 59.6903,
+            w: 2.0,
+        },
+        Part {
+            name: "i",
+            ox: 12.0,
+            oy: 16.4,
+            len: 5.2,
+            w: 2.0,
+        },
+    ],
+    segs: &[
+        Seg {
+            part: 1,
+            prop: Prop::Rotate,
+            t0: 0.0,
+            dur: 0.7,
+            keys: &[0.0, -10.0, 7.0, -2.5, 0.0],
+            times: &[0.0, 0.28, 0.58, 0.8, 1.0],
+            eases: &[3, 3, 3, 3],
+        },
+        Seg {
+            part: 0,
+            prop: Prop::Rotate,
+            t0: 0.05,
+            dur: 0.7,
+            keys: &[0.0, -3.5, 2.5, -0.8, 0.0],
+            times: &[0.0, 0.28, 0.58, 0.8, 1.0],
+            eases: &[3, 3, 3, 3],
+        },
+    ],
+    holes: &[
+        Hole {
+            part: 0,
+            width: false,
+        },
+        Hole {
+            part: 1,
+            width: false,
+        },
+    ],
+    svg: "<g\u{1}><path d=\"M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0Z\"/></g><g\u{1}><path d=\"M12 11.2V16.4\"/><path d=\"M10.85 7.9a1.15 1.15 0 1 0 2.3 0a1.15 1.15 0 1 0 -2.3 0Z\" fill=\"white\" stroke=\"none\"/></g>",
+};
+
 /// The hands are wound forward one full lap; the dial swells with them.
 static CLOCK: Pack = Pack {
     id: "clock",
@@ -8471,7 +8524,7 @@ static LOCK_OPEN: Pack = Pack {
     svg: "<g\u{1}><g\u{2}><rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/></g></g><g\u{1}><g\u{2}><path d=\"M7 11V7a5 5 0 0 1 9.9-1\"/></g></g>",
 };
 
-pub(crate) const ALL: [&Pack; 109] = [
+pub(crate) const ALL: [&Pack; 110] = [
     &PANEL_LEFT,
     &PANEL_LEFT_CLOSE,
     &PANEL_RIGHT,
@@ -8536,6 +8589,7 @@ pub(crate) const ALL: [&Pack; 109] = [
     &CHECK,
     &CIRCLE_CHECK,
     &CIRCLE_ALERT,
+    &INFO,
     &CLOCK,
     &BAN,
     &LIBRARY_BIG,

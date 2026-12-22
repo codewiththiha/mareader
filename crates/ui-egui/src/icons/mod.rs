@@ -37,6 +37,8 @@ pub enum Icon {
     WindowMaximize,
     WindowRestore,
     Book,
+    /// The book details sheet's mark: an i that nods.
+    BookDetails,
     Open,
     Light,
     Dark,

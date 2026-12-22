@@ -189,6 +189,19 @@ pub fn shelf_menu(ui: &mut Ui, model: &Library, s: &Shelf, _t: &Tokens, out: &mu
         ui.close();
     }
     duplicate_shelf(ui, id, out);
+    let backed = backup_books(model, &[Pick::Shelf(id)]);
+    let back = ui
+        .add_enabled_ui(!backed.is_empty(), |ui| {
+            shared::menu_row(ui, Icon::Download, "Back up…", None, false)
+        })
+        .inner
+        .on_hover_text("Write this shelf's books, and what you added, into an archive");
+    if back.clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
+            backed,
+        ))));
+        ui.close();
+    }
     if model.shelf_dir(id).is_some()
         && shared::menu_row(ui, Icon::Folder, file_manager(), None, false).clicked()
     {
@@ -261,7 +274,7 @@ fn watch_entry(ui: &mut Ui, model: &Library, id: ShelfId, out: &mut Commands) {
 }
 
 /// The selection's menu, on any picked card.
-pub fn picks_menu(ui: &mut Ui, picks: &Picks, _t: &Tokens, out: &mut Commands) {
+pub fn picks_menu(ui: &mut Ui, model: &Library, picks: &Picks, _t: &Tokens, out: &mut Commands) {
     let n = picks.len();
     shared::menu_section(ui, None, &format!("{n} selected"));
     if shared::menu_row(ui, Icon::FolderPlus, "New shelf from these", None, false).clicked() {
@@ -270,6 +283,20 @@ pub fn picks_menu(ui: &mut Ui, picks: &Picks, _t: &Tokens, out: &mut Commands) {
     }
     if shared::menu_row(ui, Icon::Copy, &format!("Duplicate ({n})"), None, false).clicked() {
         book(out, BookAction::Duplicate(picks.items()));
+        act(out, Action::Pick(PickAction::Clear));
+        ui.close();
+    }
+    let backed = backup_books(model, &picks.items());
+    let back = ui
+        .add_enabled_ui(!backed.is_empty(), |ui| {
+            shared::menu_row(ui, Icon::Download, &format!("Back up ({n})"), None, false)
+        })
+        .inner
+        .on_hover_text("Write these books, and what you added, into an archive");
+    if back.clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
+            backed,
+        ))));
         act(out, Action::Pick(PickAction::Clear));
         ui.close();
     }
@@ -288,6 +315,34 @@ pub fn picks_menu(ui: &mut Ui, picks: &Picks, _t: &Tokens, out: &mut Commands) {
 fn shelve_together(picks: &Picks, out: &mut Commands) {
     book(out, BookAction::ShelveTogether(picks.items()));
     act(out, Action::Pick(PickAction::Clear));
+}
+
+/// The books a backup would pack: each pick's own, shelves expanded.
+fn backup_books(model: &Library, picks: &[Pick]) -> Vec<BookId> {
+    let mut books: Vec<BookId> = Vec::new();
+    for pick in picks {
+        match *pick {
+            Pick::Book(id) => books.push(id),
+            Pick::Shelf(id) => books.extend(books_under(model, id)),
+            Pick::Link(id) => match model.link(id).map(|link| link.target) {
+                Some(LinkTo::Book(id)) => books.push(id),
+                Some(LinkTo::Shelf(id)) => books.extend(books_under(model, id)),
+                None => {}
+            },
+        }
+    }
+    books.sort();
+    books.dedup();
+    books
+}
+
+/// Everything a shelf holds, its subshelves included.
+fn books_under(model: &Library, shelf: ShelfId) -> Vec<BookId> {
+    std::iter::once(shelf)
+        .chain(model.subtree(&[shelf]))
+        .flat_map(|s| model.shelf_books(s))
+        .map(|book| book.id)
+        .collect()
 }
 
 /// Selecting ends as the remove sheet itemises what's going.
@@ -602,4 +657,60 @@ pub fn file_hint(ui: &Ui, page: Rect, onto: Option<&str>, t: &Tokens) {
 pub fn shelf_name(model: &Library, id: Option<ShelfId>) -> Option<String> {
     id.and_then(|id| model.shelf(id))
         .map(|s| s.name.value.clone())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod backup_books_tests {
+    use super::*;
+    use mareader_library::{ContentId, DeviceId, FileStamp, Format, Measure, Opened};
+
+    fn book(lib: &mut Library, n: u128) -> BookId {
+        lib.record_open(
+            Opened {
+                path: format!("/books/{n}.pdf").into(),
+                measure: Measure {
+                    content: ContentId(n),
+                    stamp: FileStamp::default(),
+                },
+                format: Format::Pdf,
+                title: format!("Book {n}"),
+                author: None,
+            },
+            n as u64,
+        )
+    }
+
+    #[test]
+    fn a_shelf_pick_covers_itself_and_its_subshelves_once() {
+        let mut lib = Library::new(DeviceId(3));
+        let top = lib.create_shelf("Top", None, 1).unwrap();
+        let sub = lib.create_shelf("Sub", Some(top), 2).unwrap();
+        let a = book(&mut lib, 1);
+        let b = book(&mut lib, 2);
+        let c = book(&mut lib, 3);
+        lib.file(a, top, 3);
+        lib.file(b, sub, 4);
+        lib.file(c, sub, 5);
+        lib.file(a, sub, 6);
+        assert_eq!(backup_books(&lib, &[Pick::Shelf(top)]), [a, b, c]);
+    }
+
+    #[test]
+    fn a_selection_merges_books_shelves_and_link_targets() {
+        let mut lib = Library::new(DeviceId(3));
+        let shelf = lib.create_shelf("Sub", None, 1).unwrap();
+        let a = book(&mut lib, 1);
+        let b = book(&mut lib, 2);
+        let c = book(&mut lib, 3);
+        lib.file(b, shelf, 2);
+        let link = lib.link_to(LinkTo::Book(c), None, 3).unwrap();
+        let picks = [
+            Pick::Book(a),
+            Pick::Shelf(shelf),
+            Pick::Link(link),
+            Pick::Book(b),
+        ];
+        assert_eq!(backup_books(&lib, &picks), [a, b, c]);
+    }
 }

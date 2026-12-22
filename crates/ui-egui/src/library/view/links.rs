@@ -60,7 +60,7 @@ fn hit(ui: &mut Ui, rect: Rect, link: &Link, cx: &mut Cx<'_>) -> egui::Response 
         lift(&resp, pick, cx);
     }
     crate::shared::context_menu(&resp, |ui| match picked {
-        true => menus::picks_menu(ui, cx.picks, cx.t, cx.out),
+        true => menus::picks_menu(ui, cx.model, cx.picks, cx.t, cx.out),
         false => menus::link_menu(ui, link, cx.t, cx.out),
     });
     resp.on_hover_text(tip(link))

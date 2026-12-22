@@ -5,6 +5,7 @@ use egui_kittest::kittest::Queryable as _;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
 use super::shell::with;
+use crate::common::{reader, shown};
 
 #[test]
 fn toggling_a_hovered_sidebar_docks_it_and_keeps_it_open() {
@@ -174,4 +175,36 @@ fn old_overlay_preference_does_not_hide_titlebar_lights() {
         assert_eq!(h.state().native_lights().opacity, 1.0);
         assert_eq!(h.state().native_lights().shift, 0.0);
     }
+}
+
+#[test]
+fn floating_sidebar_hosts_history_controls_over_the_shrunk_bar() {
+    let mut h = with(&[]);
+    h.hover_at(egui::pos2(2.0, 400.0));
+    h.run_steps(30);
+    assert!(h.state().sidebar().is_open());
+    assert!(!h.state().sidebar().is_docked());
+    h.hover_at(egui::pos2(700.0, 20.0));
+    h.run_steps(6);
+    assert!(h.state().bar_shown(), "the band right of the rail");
+    assert!(h.state().sidebar().is_open(), "still within the grace");
+    assert_eq!(h.query_all_by_label("Back").count(), 1);
+    assert_eq!(h.query_all_by_label("Forward").count(), 1);
+    assert!(h.query_by_label("Keep sidebar open").is_some());
+    assert!(h.query_by_label("Collapse sidebar").is_none());
+    assert!(h.query_by_label("Toggle sidebar").is_none());
+    assert!(h.query_by_label("Settings").is_none());
+    assert_eq!(h.query_all_by_label("Search").count(), 1, "the bar's tool");
+}
+
+#[test]
+fn the_sidebar_header_opens_the_books_details() {
+    let raven = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../epub/tests/books/the-raven-gutenberg-17192.epub");
+    let mut h = reader(&[("epub", raven.to_str().unwrap())]);
+    h.hover_at(egui::pos2(2.0, 400.0));
+    h.run_steps(30);
+    assert!(h.state().sidebar().is_open());
+    h.get_by_label("Book details").click();
+    shown(&mut h, "Book Details");
 }
