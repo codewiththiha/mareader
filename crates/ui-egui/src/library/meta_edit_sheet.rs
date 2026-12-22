@@ -79,8 +79,10 @@ pub(super) fn show(
     let base = ui
         .data_mut(|d| d.get_persisted::<f32>(scroll_key))
         .unwrap_or(0.0);
+    // The bar stays solid: the theme's floating bars fade out at rest.
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     let mut area = egui::ScrollArea::vertical()
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .max_height(scroll);
     if let Some(jump) = jump {
         area = area.vertical_scroll_offset((base + jump).max(0.0));
@@ -533,7 +535,7 @@ fn tool(ui: &mut Ui, icon: Icon, label: &str, t: &Tokens) -> egui::Response {
 }
 
 /// The cover's tools in one bar exactly as wide as the cover above it:
-/// Replace fills the room, delete and lock are framed squares, all on one midline.
+/// Replace fills the room; delete and lock are squares on one midline.
 fn toolbar(ui: &mut Ui, book: BookId, draft: &mut Draft, action: &mut Option<Sent>, t: &Tokens) {
     let (bar, _) = ui.allocate_exact_size(egui::vec2(COVER.x, 34.0), egui::Sense::hover());
     ui.painter().rect(

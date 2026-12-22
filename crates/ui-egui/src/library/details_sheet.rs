@@ -109,8 +109,10 @@ pub(super) fn show(
     });
     ui.add_space(10.0);
     let scroll = ui.available_height().clamp(220.0, 620.0);
+    // The bar stays solid: the theme's floating bars fade out at rest.
+    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     egui::ScrollArea::vertical()
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .max_height(scroll)
         .show(ui, |ui| {
             section(ui, book, "Metadata", |ui| {
@@ -277,7 +279,7 @@ fn full(ui: &mut Ui, label: &str, value: Option<&str>, t: &Tokens) {
     });
 }
 
-/// A full-width fact whose long unbroken value ellipsizes, with the whole on hover.
+/// A full-width fact whose long value ellipsizes; the whole shows on hover.
 fn full_truncated(ui: &mut Ui, label: &str, value: Option<&str>, t: &Tokens) {
     ui.vertical(|ui| {
         named(ui, label, t);
@@ -296,7 +298,7 @@ fn full_truncated(ui: &mut Ui, label: &str, value: Option<&str>, t: &Tokens) {
     });
 }
 
-/// A text action that behaves like a button: hand cursor, hover tint, its own row.
+/// A text action like a button: hand cursor, hover tint, its own row.
 fn ghost_action(ui: &mut Ui, label: &str, tint: Color32, t: &Tokens) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
