@@ -70,6 +70,8 @@ fn main() -> Result<(), String> {
     let mut book_edit = false;
     // The backup sheet over the first seeded book: `backup_sheet=to`.
     let mut backup_sheet: Option<String> = None;
+    // The clashes sheet: every seeded book, twice over: `backup_clash=to`.
+    let mut backup_clash: Option<String> = None;
     let mut lookup_results = String::new();
     let mut book_locks: Vec<String> = Vec::new();
     let mut meta_edge = String::new();
@@ -427,6 +429,7 @@ fn main() -> Result<(), String> {
             "book_details" => book_details = v == "true",
             "book_edit" => book_edit = v == "true",
             "backup_sheet" => backup_sheet = Some(v.to_owned()),
+            "backup_clash" => backup_clash = Some(v.to_owned()),
             // Seed states: lookup_results=exact|single|mixed|locked|multi.
             "lookup_results" => lookup_results = v.to_string(),
             // The look to shoot in: `theme=dark` or `theme=light`.
@@ -443,7 +446,7 @@ fn main() -> Result<(), String> {
                     },
                 )));
             }
-            // Edge metadata seeded first: `meta_edge=long` or `meta_edge=empty`.
+            // Edge metadata first: `meta_edge=long` or `meta_edge=empty`.
             "meta_edge" => meta_edge = v.to_string(),
             // Locks clicked before the shot: `book_locks=Title,ISBN`.
             "book_locks" => {
@@ -646,6 +649,27 @@ fn main() -> Result<(), String> {
             books: vec![book],
             to,
         };
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Library(ask)));
+        harness.run_steps(12);
+    }
+    if let Some(name) = backup_clash {
+        harness.run_steps(4);
+        let once: Vec<_> = harness
+            .state()
+            .library()
+            .books()
+            .map(|found| found.id)
+            .collect();
+        if once.is_empty() {
+            return Err("backup_clash: seed books first (books=N)".into());
+        }
+        // Each book twice: one name, two copies, and the sheet to settle it.
+        let mut books = once.clone();
+        books.extend(once);
+        let to = std::env::temp_dir().join(name);
+        let ask = mareader_engine::library::Action::AskBackupAt { books, to };
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Library(ask)));

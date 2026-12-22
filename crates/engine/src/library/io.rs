@@ -1,5 +1,6 @@
 //! The library's disk work: one worker thread, or inline on demand.
 
+use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -125,6 +126,10 @@ pub struct PackRun {
     pub packs: Vec<PackOut>,
     pub created_ms: u64,
     pub native: bool,
+    /// Books only: the files land at `to` itself, no folder around them.
+    pub flat: bool,
+    /// What to do when two copies want one name.
+    pub rule: crate::backup::ClashRule,
 }
 
 /// One archive: its file name, and the books it carries with the file to read.
@@ -140,6 +145,12 @@ pub struct Packed {
     pub failed: Vec<(PathBuf, String)>,
     pub skipped: Vec<PathBuf>,
     pub native: bool,
+    /// `written` counts files, not folders.
+    pub flat: bool,
+    /// Copies that took a numbered name to stand beside their first.
+    pub renamed: usize,
+    /// Same-named copies the run kept one of, and left the rest behind.
+    pub dropped: usize,
 }
 
 /// A book's file, and what the sheet wants it to say about itself.
@@ -631,41 +642,114 @@ fn pack(job: PackRun) -> Packed {
     out
 }
 
-/// Native export: the books' own files, each in its shelf folders.
+/// Native export: the books' own files, each where its shape puts them.
 fn copy_books(job: PackRun) -> Packed {
+    use crate::backup::ClashRule;
     let mut out = Packed {
         native: true,
+        flat: job.flat,
         ..Packed::default()
     };
-    for one in job.packs {
-        let dir = job.to.join(&one.name);
-        let mut whole = true;
-        let mut placed = 0usize;
+    // Every file the run wants to write: its source, folder and name.
+    let mut planned: Vec<(PathBuf, PathBuf, String, usize)> = Vec::new();
+    for (index, one) in job.packs.iter().enumerate() {
+        let dir = match one.name.is_empty() {
+            true => job.to.clone(),
+            false => job.to.join(&one.name),
+        };
         for (path, book) in &one.books {
-            let Some(name) = path.file_name().filter(|_| path.is_file()) else {
+            let Some(name) = path
+                .file_name()
+                .filter(|_| path.is_file())
+                .map(|n| n.to_string_lossy().into_owned())
+            else {
                 out.skipped.push(path.clone());
                 continue;
             };
             for at in shelf_dirs(&dir, book) {
-                if let Err(e) = std::fs::create_dir_all(&at) {
-                    out.failed.push((at, e.to_string()));
-                    whole = false;
-                    continue;
+                planned.push((path.clone(), at, name.clone(), index));
+            }
+        }
+    }
+    // One rule settles every name the run shares.
+    let mut named: Vec<(PathBuf, PathBuf, String, usize)> = Vec::with_capacity(planned.len());
+    let mut taken: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
+    for (src, at, name, index) in planned {
+        let held = taken.entry(at.clone()).or_default();
+        if !held.iter().any(|n| n == &name) {
+            held.push(name.clone());
+            named.push((src, at, name, index));
+            continue;
+        }
+        match job.rule {
+            ClashRule::Replace => {
+                held.push(name.clone());
+                named.push((src, at, name, index));
+            }
+            ClashRule::KeepOne => out.dropped += 1,
+            ClashRule::Rename => {
+                let as_path = Path::new(&name);
+                let base = mareader_library::stem(as_path);
+                let dotted = |n: u32| match as_path.extension() {
+                    Some(ext) => format!("{base}_{n}.{}", ext.to_string_lossy()),
+                    None => format!("{base}_{n}"),
+                };
+                // The ladder counts whole names, extension and all.
+                let settled = (1u32..)
+                    .map(dotted)
+                    .find(|one| !held.iter().any(|held| held == one))
+                    .unwrap_or_else(|| name.clone());
+                held.push(settled.clone());
+                out.renamed += 1;
+                named.push((src, at, settled, index));
+            }
+        }
+    }
+    // Write them all, keeping each folder's own tally.
+    let mut placed = vec![0usize; job.packs.len()];
+    let mut whole = vec![true; job.packs.len()];
+    for (src, at, name, index) in named {
+        if let Err(e) = std::fs::create_dir_all(&at) {
+            out.failed.push((at, e.to_string()));
+            if let Some(tally) = whole.get_mut(index) {
+                *tally = false;
+            }
+            continue;
+        }
+        let dest = at.join(name);
+        match std::fs::copy(&src, &dest) {
+            Ok(_) => {
+                if let Some(tally) = placed.get_mut(index) {
+                    *tally += 1;
                 }
-                let dest = at.join(name);
-                match std::fs::copy(path, &dest) {
-                    Ok(_) => placed += 1,
-                    Err(e) => {
-                        out.failed.push((dest, e.to_string()));
-                        whole = false;
-                    }
+                if job.flat {
+                    out.written.push(dest);
+                }
+            }
+            Err(e) => {
+                out.failed.push((dest, e.to_string()));
+                if let Some(tally) = whole.get_mut(index) {
+                    *tally = false;
                 }
             }
         }
-        if whole && placed > 0 {
-            out.written.push(dir);
+    }
+    if !job.flat {
+        for (index, one) in job.packs.iter().enumerate() {
+            let stands = whole.get(index).copied().unwrap_or(false);
+            let wrote = placed.get(index).copied().unwrap_or(0);
+            if stands && wrote > 0 {
+                let dir = match one.name.is_empty() {
+                    true => job.to.clone(),
+                    false => job.to.join(&one.name),
+                };
+                out.written.push(dir);
+            }
         }
     }
+    // Copies that landed on one name stand as one file, counted once.
+    out.written.sort();
+    out.written.dedup();
     out
 }
 
@@ -938,5 +1022,114 @@ mod tests {
         std::fs::write(&first, b"epub").unwrap();
         let second = free_beside(dir.path(), "notes");
         assert_eq!(second, dir.path().join("notes_1.epub"));
+    }
+
+    /// Source files in their own folders, and the rows a run would copy.
+    fn sources(root: &Path, files: &[&str]) -> (Vec<(PathBuf, PackBook)>, PathBuf) {
+        use mareader_library::{ContentId, Format};
+        let mut rows = Vec::new();
+        for (index, file) in files.iter().enumerate() {
+            let path = root.join("src").join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, format!("bytes {index}")).unwrap();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let row = PackBook {
+                content: ContentId(u128::try_from(index).unwrap_or(0).saturating_add(1)),
+                format: Format::Epub,
+                title: None,
+                author: None,
+                shelves: Vec::new(),
+                file: name,
+                size: 0,
+                extras: None,
+            };
+            rows.push((path, row));
+        }
+        (rows, root.join("out"))
+    }
+
+    /// One flat run of `files` under `rule`, over sources freshly written.
+    fn flat_run(root: &Path, rule: crate::backup::ClashRule, files: &[&str]) -> Packed {
+        let (rows, to) = sources(root, files);
+        copy_books(PackRun {
+            to,
+            packs: vec![PackOut {
+                name: String::new(),
+                books: rows,
+            }],
+            created_ms: 0,
+            native: true,
+            flat: true,
+            rule,
+        })
+    }
+
+    #[test]
+    fn books_only_copies_files_bare_into_the_target() {
+        let root = tempfile::tempdir().unwrap();
+        let done = flat_run(
+            root.path(),
+            crate::backup::ClashRule::Replace,
+            &["one.epub", "two.epub"],
+        );
+        let to = root.path().join("out");
+        assert!(to.join("one.epub").is_file());
+        assert!(to.join("two.epub").is_file());
+        assert_eq!(done.written.len(), 2);
+    }
+
+    #[test]
+    fn a_shared_name_renames_keeps_one_or_replaces() {
+        use crate::backup::ClashRule;
+        for (rule, kept) in [
+            (ClashRule::Rename, 2usize),
+            (ClashRule::KeepOne, 1),
+            (ClashRule::Replace, 1),
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let done = flat_run(root.path(), rule, &["first/one.epub", "second/one.epub"]);
+            let to = root.path().join("out");
+            let mut names: Vec<String> = std::fs::read_dir(&to)
+                .unwrap()
+                .map(|one| one.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            match rule {
+                ClashRule::Rename => assert_eq!(names, vec!["one.epub", "one_1.epub"], "{rule:?}"),
+                _ => assert_eq!(names, vec!["one.epub"], "{rule:?}"),
+            }
+            assert_eq!(done.written.len(), kept, "{rule:?}");
+            match rule {
+                ClashRule::Rename => assert_eq!(done.renamed, 1),
+                ClashRule::KeepOne => assert_eq!(done.dropped, 1),
+                // Every copy writes; the last one stands.
+                ClashRule::Replace => {
+                    let stood = std::fs::read_to_string(to.join("one.epub")).unwrap();
+                    assert_eq!(stood, "bytes 1");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_folder_keeps_each_shelf_its_own_copy() {
+        use crate::backup::ClashRule;
+        let root = tempfile::tempdir().unwrap();
+        let (mut rows, to) = sources(root.path(), &["one.epub"]);
+        rows.first_mut().unwrap().1.shelves = vec!["New shelf".to_owned(), "Fiction".to_owned()];
+        let done = copy_books(PackRun {
+            to: to.clone(),
+            packs: vec![PackOut {
+                name: "Library".to_owned(),
+                books: rows,
+            }],
+            created_ms: 0,
+            native: true,
+            flat: false,
+            rule: ClashRule::Replace,
+        });
+        assert!(to.join("Library/New shelf/one.epub").is_file());
+        assert!(to.join("Library/Fiction/one.epub").is_file());
+        assert_eq!(done.written, vec![to.join("Library")]);
     }
 }

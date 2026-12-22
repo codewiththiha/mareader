@@ -1,5 +1,6 @@
 //! What a pack carries: which books, how many files, and what else goes along.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use mareader_backup::{Extras, PackBook};
@@ -56,9 +57,59 @@ impl Shape {
     pub fn folder_label(self) -> &'static str {
         match self {
             Self::Single => "One folder",
-            Self::PerBook => "A folder for each book",
+            Self::PerBook => "Books only",
         }
     }
+}
+
+/// What to do when two copies would write onto one name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClashRule {
+    /// The first keeps its name; the rest take `_1`, `_2`, and so on.
+    Rename,
+    /// One copy per name; the rest stay behind.
+    KeepOne,
+    /// Every copy writes; the last one stands.
+    Replace,
+}
+
+/// Names two or more copies would write over, with how many want each.
+///
+/// Keys read as they land under the chosen folder. Only copies of one
+/// run count; whatever waits in the folder already is replaced.
+pub fn clashes(shape: Shape, native: bool, rows: &[PackBook]) -> Vec<(String, usize)> {
+    if !native {
+        return Vec::new();
+    }
+    let mut counted: BTreeMap<String, usize> = BTreeMap::new();
+    let mut note = |key: String| *counted.entry(key).or_default() += 1;
+    match shape {
+        Shape::Single => {
+            let base = match rows {
+                [one] => base_name(one),
+                _ => "Library".to_owned(),
+            };
+            for row in rows {
+                let shelfed: Vec<&str> = match row.shelves.is_empty() {
+                    true => vec![""],
+                    false => row.shelves.iter().map(String::as_str).collect(),
+                };
+                for shelf in shelfed {
+                    let key = match shelf.is_empty() {
+                        true => format!("{base}/{}", row.file),
+                        false => format!("{base}/{shelf}/{}", row.file),
+                    };
+                    note(key);
+                }
+            }
+        }
+        Shape::PerBook => {
+            for row in rows {
+                note(row.file.clone());
+            }
+        }
+    }
+    counted.into_iter().filter(|(_, n)| *n > 1).collect()
 }
 
 /// What a book says it is, as a sheet writes it into the file itself.
@@ -155,6 +206,10 @@ pub fn plan(shape: Shape, native: bool, rows: &[PackBook]) -> Vec<(String, Vec<u
             };
             vec![(named(base), (0..rows.len()).collect())]
         }
+        Shape::PerBook if native => {
+            // Books only: no folder stands between the books and the target.
+            vec![(String::new(), (0..rows.len()).collect())]
+        }
         Shape::PerBook => {
             let mut taken: Vec<String> = Vec::with_capacity(rows.len());
             let mut out = Vec::with_capacity(rows.len());
@@ -234,6 +289,47 @@ mod tests {
         assert_eq!(
             each.iter().map(|(_, at)| at.clone()).collect::<Vec<_>>(),
             vec![vec![0], vec![1], vec![2]]
+        );
+    }
+
+    #[test]
+    fn books_only_plans_one_flat_group() {
+        let rows = [row(Some("Dune"), "a.epub"), row(Some("Dune"), "b.epub")];
+        assert_eq!(
+            plan(Shape::PerBook, true, &rows),
+            vec![(String::new(), vec![0, 1])]
+        );
+    }
+
+    #[test]
+    fn shared_names_only_clash_inside_one_run() {
+        use super::clashes;
+        let mut one = row(Some("One"), "one.epub");
+        one.shelves = vec!["New shelf".to_owned()];
+        let mut two = row(Some("One"), "one.epub");
+        two.shelves = vec!["Fiction".to_owned()];
+        // Separate shelf folders keep the same names apart.
+        assert!(clashes(Shape::Single, true, &[one.clone(), two.clone()]).is_empty());
+        // Books only lands them on one name.
+        assert_eq!(
+            clashes(Shape::PerBook, true, &[one.clone(), two.clone()]),
+            vec![("one.epub".to_owned(), 2)]
+        );
+        // One shelf twice over shares its folder, and so clashes there.
+        assert_eq!(
+            clashes(Shape::Single, true, &[one.clone(), one.clone()]),
+            vec![("Library/New shelf/one.epub".to_owned(), 2)]
+        );
+        // Two shelves of one book are two copies in two folders.
+        assert!(clashes(Shape::Single, true, &[one]).is_empty());
+        // Packs name their own files, counting copies like a level.
+        assert!(
+            clashes(
+                Shape::PerBook,
+                false,
+                &[row(None, "one.epub"), row(None, "one.epub")]
+            )
+            .is_empty()
         );
     }
 

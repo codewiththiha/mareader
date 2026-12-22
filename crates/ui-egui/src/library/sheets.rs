@@ -68,6 +68,7 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
         Some(Sheet::BookDetails { .. }) => "book-details",
         Some(Sheet::MetaEdit { .. }) => "meta-edit",
         Some(Sheet::Backup { .. }) => "backup",
+        Some(Sheet::BackupClashes { .. }) => "backup-clashes",
         None if review.is_some() => "review",
         None => "asks",
     };
@@ -125,6 +126,14 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
                 out,
             ),
             Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
+            Sheet::BackupClashes {
+                books,
+                wanted,
+                shape,
+                native,
+                to,
+                clashes,
+            } => super::backup_sheet::clashes(ui, books, *wanted, *shape, *native, to, clashes, &t),
             Sheet::Moved { folder, book } => match model.book(*book) {
                 Some(book) => moved(ui, model, *folder, book, &t).map(lib),
                 None => Some(lib(Action::CloseSheet)),

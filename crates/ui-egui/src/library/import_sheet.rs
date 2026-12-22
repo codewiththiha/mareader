@@ -134,7 +134,7 @@ fn seed(model: &Library, root: &Path, last: Options) -> Options {
 }
 
 /// A quiet label over a group of answers.
-fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
+pub(super) fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.label(RichText::new(text).size(t.text_small).color(t.muted));
 }
 
@@ -143,7 +143,7 @@ fn small(ui: &mut Ui, text: &str, t: &Tokens) {
 }
 
 /// The folder as a field: the whole row picks another.
-fn folder_row(ui: &mut Ui, root: &Path, t: &Tokens) -> Response {
+pub(super) fn folder_row(ui: &mut Ui, root: &Path, t: &Tokens) -> Response {
     let full = root.display().to_string();
     let shown = Frame::new()
         .fill(t.line.gamma_multiply(0.35))

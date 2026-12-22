@@ -6,7 +6,7 @@ use mareader_backup::PackBook;
 use mareader_library::{BookId, Library};
 
 use super::{Job, Out, PackOut, PackRun, Packed, Sheet, State, UnpackedRun, file_name, wall_ms};
-use crate::backup::{self, Carried, LAND_WAIT_MS, Shape, Wanted};
+use crate::backup::{self, Carried, ClashRule, LAND_WAIT_MS, Shape, Wanted};
 use crate::toast::Toast;
 
 impl State {
@@ -19,6 +19,9 @@ impl State {
     }
 
     /// Writes packs of the picked books into `to`, or their files as they are.
+    ///
+    /// Copies that want one name stop here for the clashes sheet; the run
+    /// goes on through [`Self::backup_resolved`] once their rule is picked.
     pub(crate) fn backup(
         &mut self,
         books: Vec<BookId>,
@@ -28,6 +31,65 @@ impl State {
         to: PathBuf,
         out: &mut Vec<Out>,
     ) {
+        let Some((rows, described, gone)) = self.backup_rows(&books, wanted, shape, native, out)
+        else {
+            return;
+        };
+        if native {
+            let clashes = backup::clashes(shape, native, &described);
+            if !clashes.is_empty() {
+                self.sheet = Some(Sheet::BackupClashes {
+                    books,
+                    wanted,
+                    shape,
+                    native,
+                    to,
+                    clashes,
+                });
+                return;
+            }
+        }
+        self.backup_now(
+            rows,
+            described,
+            shape,
+            native,
+            to,
+            ClashRule::Replace,
+            gone,
+            out,
+        );
+    }
+
+    /// The run the clashes sheet settled: write them all under its one rule.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn backup_resolved(
+        &mut self,
+        books: Vec<BookId>,
+        wanted: Wanted,
+        shape: Shape,
+        native: bool,
+        to: PathBuf,
+        rule: ClashRule,
+        out: &mut Vec<Out>,
+    ) {
+        let Some((rows, described, gone)) = self.backup_rows(&books, wanted, shape, native, out)
+        else {
+            return;
+        };
+        self.backup_now(rows, described, shape, native, to, rule, gone, out);
+    }
+
+    /// The picked books as pack rows, or the empty answer said once.
+    #[allow(clippy::type_complexity)]
+    fn backup_rows(
+        &mut self,
+        books: &[BookId],
+        wanted: Wanted,
+        shape: Shape,
+        native: bool,
+        out: &mut Vec<Out>,
+    ) -> Option<(Vec<(PackBook, PathBuf)>, Vec<PackBook>, usize)> {
         self.sheet = None;
         // Native files are the books alone; nothing the reader added rides.
         let wanted = match native {
@@ -37,11 +99,11 @@ impl State {
         let mut rows: Vec<(PackBook, PathBuf)> = Vec::with_capacity(books.len());
         let mut gone = 0usize;
         for id in books {
-            match backup::out_for(&self.model, id, wanted) {
+            match backup::out_for(&self.model, *id, wanted) {
                 Some((mut row, path)) => {
                     // One native folder keeps shelves; the rest drop them.
                     if native && shape == Shape::Single {
-                        row.shelves = shelf_paths(&self.model, id);
+                        row.shelves = shelf_paths(&self.model, *id);
                     }
                     rows.push((row, path));
                 }
@@ -54,9 +116,26 @@ impl State {
                 false => "Nothing to pack: those books have no file.",
             };
             out.push(Out::Toast(Toast::error(note)));
-            return;
+            return None;
         }
         let described: Vec<PackBook> = rows.iter().map(|(row, _)| row.clone()).collect();
+        Some((rows, described, gone))
+    }
+
+    /// Sends the run off, and says it started.
+    #[allow(clippy::too_many_arguments)]
+    fn backup_now(
+        &mut self,
+        rows: Vec<(PackBook, PathBuf)>,
+        described: Vec<PackBook>,
+        shape: Shape,
+        native: bool,
+        to: PathBuf,
+        rule: ClashRule,
+        gone: usize,
+        out: &mut Vec<Out>,
+    ) {
+        let flat = native && shape == Shape::PerBook;
         let packs = backup::plan(shape, native, &described)
             .into_iter()
             .map(|(name, at)| PackOut {
@@ -74,6 +153,8 @@ impl State {
             packs,
             created_ms: wall_ms(),
             native,
+            flat,
+            rule,
         })));
         let note = match (native, count) {
             (true, 1) => "Copying 1 book…".to_owned(),
@@ -99,11 +180,27 @@ impl State {
         }
         let written = done.written.len();
         if written > 0 {
-            let note = match (done.native, written) {
-                (true, 1) => "Wrote 1 folder.".to_owned(),
-                (true, n) => format!("Wrote {n} folders."),
-                (false, 1) => "Wrote 1 pack.".to_owned(),
-                (false, n) => format!("Wrote {n} packs."),
+            let note = match (done.native, done.flat, written) {
+                (true, true, 1) => "Wrote 1 file.".to_owned(),
+                (true, true, n) => format!("Wrote {n} files."),
+                (true, false, 1) => "Wrote 1 folder.".to_owned(),
+                (true, false, n) => format!("Wrote {n} folders."),
+                (false, _, 1) => "Wrote 1 pack.".to_owned(),
+                (false, _, n) => format!("Wrote {n} packs."),
+            };
+            out.push(Out::Toast(Toast::info(note)));
+        }
+        if done.renamed > 0 {
+            let note = match done.renamed {
+                1 => "1 same-named copy was renamed.".to_owned(),
+                n => format!("{n} same-named copies were renamed."),
+            };
+            out.push(Out::Toast(Toast::info(note)));
+        }
+        if done.dropped > 0 {
+            let note = match done.dropped {
+                1 => "1 same-named copy was left out.".to_owned(),
+                n => format!("{n} same-named copies were left out."),
             };
             out.push(Out::Toast(Toast::info(note)));
         }

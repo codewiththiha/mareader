@@ -351,6 +351,15 @@ pub enum BookAction {
         native: bool,
         to: PathBuf,
     },
+    /// The same run once the name clashes have their one rule.
+    BackupResolved {
+        books: Vec<BookId>,
+        wanted: crate::backup::Wanted,
+        shape: crate::backup::Shape,
+        native: bool,
+        to: PathBuf,
+        rule: crate::backup::ClashRule,
+    },
 }
 
 /// The search field's asks.
@@ -465,6 +474,15 @@ pub enum Sheet {
     Backup {
         books: Vec<BookId>,
         to: PathBuf,
+    },
+    /// Copies that want one name, and the one rule to write them all.
+    BackupClashes {
+        books: Vec<BookId>,
+        wanted: crate::backup::Wanted,
+        shape: crate::backup::Shape,
+        native: bool,
+        to: PathBuf,
+        clashes: Vec<(String, usize)>,
     },
 }
 

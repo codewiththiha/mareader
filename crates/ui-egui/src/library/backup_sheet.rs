@@ -6,8 +6,8 @@ use mareader_library::{BookId, Library};
 use crate::modal::{buttons, primary, title};
 use crate::shared;
 use crate::theme::Tokens;
-use crate::ui_command::Sent;
-use mareader_engine::backup::{Shape, Wanted};
+use crate::ui_command::{LibraryDialog, Sent, UiCommand};
+use mareader_engine::backup::{ClashRule, Shape, Wanted};
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, BookAction, State as LibraryState};
 
@@ -54,11 +54,17 @@ pub(super) fn show(
     let mut picks = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, seed));
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.add_space(6.0);
-    picked(ui, "Native files", &mut picks.native, t);
-    if picks.native {
-        // Native files are the books alone; nothing the reader added rides.
-        picks.wanted = Wanted::BOOKS;
+    super::import_sheet::heading(ui, "Folder", t);
+    let mut act = None;
+    if super::import_sheet::folder_row(ui, to, t).clicked() {
+        // The same picker as the menu's Back up, for the same books.
+        act = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
+            books.to_vec(),
+        ))));
     }
+    ui.add_space(8.0);
+    picked(ui, "As original files", &mut picks.native, t);
+    // The ticks stay as they were; this toggle returns them whole.
     ui.add_enabled_ui(!picks.native, |ui| {
         picked(ui, "Highlights and notes", &mut picks.wanted.marks, t);
         picked(ui, "AI answers", &mut picks.wanted.ai, t);
@@ -66,7 +72,7 @@ pub(super) fn show(
     });
     ui.add_space(8.0);
     let group = match picks.native {
-        true => "Folders",
+        true => "Layout",
         false => "Packs",
     };
     ui.label(RichText::new(group).size(t.text_small).color(t.muted));
@@ -78,13 +84,10 @@ pub(super) fn show(
         let text = RichText::new(name).color(t.ink);
         ui.radio_value(&mut picks.shape, shape, text);
     }
-    ui.add_space(8.0);
-    small(ui, &format!("Into {}", to.display()), t);
     hint_of(ui, model, books, t);
     let free = ui.ctx().memory(|m| m.focused().is_none());
     let enter = free && ui.input(|i| i.key_pressed(Key::Enter));
     ui.add_space(10.0);
-    let mut act = None;
     ui.horizontal(|ui| {
         buttons(ui, |ui| {
             if primary(ui, "Back up", t.accent, t).clicked() || enter {
@@ -108,6 +111,70 @@ pub(super) fn show(
         } else {
             d.remove::<Picks>(key);
         }
+    });
+    act
+}
+
+/// Copies that want one name, and the one rule that writes them all.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn clashes(
+    ui: &mut Ui,
+    books: &[BookId],
+    wanted: Wanted,
+    shape: Shape,
+    native: bool,
+    to: &std::path::Path,
+    shared_names: &[(String, usize)],
+    t: &Tokens,
+) -> Option<Sent> {
+    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0);
+    ui.set_width(width.max(280.0));
+    title(ui, "Some copies share a name", t);
+    ui.spacing_mut().item_spacing.y = 6.0;
+    ui.add_space(6.0);
+    for (name, many) in shared_names {
+        small(ui, &format!("{name} — {many} copies want it"), t);
+    }
+    ui.add_space(6.0);
+    small(ui, "One rule settles every name above.", t);
+    ui.add_space(10.0);
+    let asked = |rule: ClashRule| {
+        Sent::Engine(Command::Library(Action::Book(BookAction::BackupResolved {
+            books: books.to_vec(),
+            wanted,
+            shape,
+            native,
+            to: to.to_path_buf(),
+            rule,
+        })))
+    };
+    let mut act = None;
+    ui.horizontal(|ui| {
+        buttons(ui, |ui| {
+            let rename = primary(ui, "Rename", t.accent, t);
+            let rename = rename.on_hover_text("Each extra copy takes _1, _2, and so on.");
+            if rename.clicked() {
+                act = Some(asked(ClashRule::Rename));
+            }
+            let one = ui
+                .button("Keep only one")
+                .on_hover_text("Writes the first copy of each name.");
+            if one.clicked() {
+                act = Some(asked(ClashRule::KeepOne));
+            }
+            let replace = ui
+                .button("Replace")
+                .on_hover_text("Writes every copy; the last one stands.");
+            if replace.clicked() {
+                act = Some(asked(ClashRule::Replace));
+            }
+            if ui.button("Cancel").clicked() {
+                act = Some(Sent::Engine(Command::Library(Action::AskBackupAt {
+                    books: books.to_vec(),
+                    to: to.to_path_buf(),
+                })));
+            }
+        });
     });
     act
 }

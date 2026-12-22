@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::backup::{Shape, Wanted};
+use crate::backup::{ClashRule, Shape, Wanted};
 use crate::command::Command;
 use crate::command_spec::json;
 use crate::dict::Action as DictAction;
@@ -21,6 +21,13 @@ use crate::updates::{Action as UpdateAction, MockMode, MockUpdate, UpdatePlatfor
 
 /// The shapes a pack can take, as a script names them.
 const SHAPES: &[(&str, Shape)] = &[("single", Shape::Single), ("each", Shape::PerBook)];
+
+/// The one rule for shared names, as a script names it.
+const RULES: &[(&str, ClashRule)] = &[
+    ("rename", ClashRule::Rename),
+    ("keep_one", ClashRule::KeepOne),
+    ("replace", ClashRule::Replace),
+];
 
 /// Packs books, or copies their files: which books, what to carry, how many.
 fn backup(params: &Value) -> Result<LibraryAction, String> {
@@ -38,12 +45,23 @@ fn backup(params: &Value) -> Result<LibraryAction, String> {
     // "native" writes the books' own files instead of packs.
     let native = json::maybe_flag(params, "native")?.unwrap_or(false);
     let to = json::path(params, "to")?;
-    let act = BookAction::Backup {
-        books,
-        wanted,
-        shape,
-        native,
-        to,
+    // "rule" skips the clashes sheet, settling shared names at once.
+    let act = match json::maybe_one_of(params, "rule", RULES)? {
+        Some(rule) => BookAction::BackupResolved {
+            books,
+            wanted,
+            shape,
+            native,
+            to,
+            rule,
+        },
+        None => BookAction::Backup {
+            books,
+            wanted,
+            shape,
+            native,
+            to,
+        },
     };
     Ok(LibraryAction::Book(act))
 }
