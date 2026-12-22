@@ -68,6 +68,8 @@ fn main() -> Result<(), String> {
     let mut scripted = false;
     let mut book_details = false;
     let mut book_edit = false;
+    // The backup sheet over the first seeded book: `backup_sheet=to`.
+    let mut backup_sheet: Option<String> = None;
     let mut lookup_results = String::new();
     let mut book_locks: Vec<String> = Vec::new();
     let mut meta_edge = String::new();
@@ -424,6 +426,7 @@ fn main() -> Result<(), String> {
             // The metadata sheets over the first seeded book.
             "book_details" => book_details = v == "true",
             "book_edit" => book_edit = v == "true",
+            "backup_sheet" => backup_sheet = Some(v.to_owned()),
             // Seed states: lookup_results=exact|single|mixed|locked|multi.
             "lookup_results" => lookup_results = v.to_string(),
             // The look to shoot in: `theme=dark` or `theme=light`.
@@ -627,6 +630,25 @@ fn main() -> Result<(), String> {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Library(action)));
+        harness.run_steps(12);
+    }
+    if let Some(name) = backup_sheet {
+        harness.run_steps(4);
+        let book = harness
+            .state()
+            .library()
+            .books()
+            .next()
+            .map(|found| found.id)
+            .ok_or("backup_sheet: seed books first (books=N)")?;
+        let to = std::env::temp_dir().join(name);
+        let ask = mareader_engine::library::Action::AskBackupAt {
+            books: vec![book],
+            to,
+        };
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Library(ask)));
         harness.run_steps(12);
     }
     if duplicate_question {

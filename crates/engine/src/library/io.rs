@@ -37,7 +37,7 @@ pub enum Job {
         folder: PathBuf,
         sought: Sought,
     },
-    /// Writes packs of books and what the reader added to them.
+    /// Writes backups: packs of books, or their files as they are.
     Pack(Box<PackRun>),
     /// Reads packs back into loose files the library can take in.
     Unpack(Box<UnpackRun>),
@@ -119,11 +119,12 @@ pub struct Copies {
     pub failed: Vec<(PathBuf, String)>,
 }
 
-/// Packs to write into `to`: one archive each, from these books' files.
+/// Packs to write into `to`: one each, as archives or folders of files.
 pub struct PackRun {
     pub to: PathBuf,
     pub packs: Vec<PackOut>,
     pub created_ms: u64,
+    pub native: bool,
 }
 
 /// One archive: its file name, and the books it carries with the file to read.
@@ -138,6 +139,7 @@ pub struct Packed {
     pub written: Vec<PathBuf>,
     pub failed: Vec<(PathBuf, String)>,
     pub skipped: Vec<PathBuf>,
+    pub native: bool,
 }
 
 /// A book's file, and what the sheet wants it to say about itself.
@@ -602,6 +604,9 @@ fn unpack_one(source: &Path, at: usize) -> UnpackedPack {
 
 /// Reads the books' files and writes one archive each; a gone file is skipped.
 fn pack(job: PackRun) -> Packed {
+    if job.native {
+        return copy_books(job);
+    }
     let mut out = Packed::default();
     for one in job.packs {
         let mut inputs = Vec::with_capacity(one.books.len());
@@ -624,6 +629,61 @@ fn pack(job: PackRun) -> Packed {
         }
     }
     out
+}
+
+/// Native export: the books' own files, each in its shelf folders.
+fn copy_books(job: PackRun) -> Packed {
+    let mut out = Packed {
+        native: true,
+        ..Packed::default()
+    };
+    for one in job.packs {
+        let dir = job.to.join(&one.name);
+        let mut whole = true;
+        let mut placed = 0usize;
+        for (path, book) in &one.books {
+            let Some(name) = path.file_name().filter(|_| path.is_file()) else {
+                out.skipped.push(path.clone());
+                continue;
+            };
+            for at in shelf_dirs(&dir, book) {
+                if let Err(e) = std::fs::create_dir_all(&at) {
+                    out.failed.push((at, e.to_string()));
+                    whole = false;
+                    continue;
+                }
+                let dest = at.join(name);
+                match std::fs::copy(path, &dest) {
+                    Ok(_) => placed += 1,
+                    Err(e) => {
+                        out.failed.push((dest, e.to_string()));
+                        whole = false;
+                    }
+                }
+            }
+        }
+        if whole && placed > 0 {
+            out.written.push(dir);
+        }
+    }
+    out
+}
+
+/// Where one book's copy goes: its shelf folders, or the output's root.
+fn shelf_dirs(dir: &Path, book: &PackBook) -> Vec<PathBuf> {
+    if book.shelves.is_empty() {
+        return vec![dir.to_path_buf()];
+    }
+    book.shelves
+        .iter()
+        .map(|shelf| {
+            let mut at = dir.to_path_buf();
+            for name in shelf.split('/') {
+                at.push(name);
+            }
+            at
+        })
+        .collect()
 }
 
 fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {

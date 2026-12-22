@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use mareader_backup::PackBook;
-use mareader_library::BookId;
+use mareader_library::{BookId, Library};
 
 use super::{Job, Out, PackOut, PackRun, Packed, Sheet, State, UnpackedRun, file_name, wall_ms};
 use crate::backup::{self, Carried, LAND_WAIT_MS, Shape, Wanted};
@@ -18,31 +18,46 @@ impl State {
         self.sheet = Some(Sheet::Backup { books, to });
     }
 
-    /// Writes packs of the picked books into `to`; the worker does the reading.
+    /// Writes packs of the picked books into `to`, or their files as they are.
     pub(crate) fn backup(
         &mut self,
         books: Vec<BookId>,
         wanted: Wanted,
         shape: Shape,
+        native: bool,
         to: PathBuf,
         out: &mut Vec<Out>,
     ) {
         self.sheet = None;
+        // Native files are the books alone; nothing the reader added rides.
+        let wanted = match native {
+            true => Wanted::BOOKS,
+            false => wanted,
+        };
         let mut rows: Vec<(PackBook, PathBuf)> = Vec::with_capacity(books.len());
         let mut gone = 0usize;
         for id in books {
             match backup::out_for(&self.model, id, wanted) {
-                Some(row) => rows.push(row),
+                Some((mut row, path)) => {
+                    // One native folder keeps shelves; the rest drop them.
+                    if native && shape == Shape::Single {
+                        row.shelves = shelf_paths(&self.model, id);
+                    }
+                    rows.push((row, path));
+                }
                 None => gone = gone.saturating_add(1),
             }
         }
         if rows.is_empty() {
-            let note = "Nothing to pack: those books have no file.";
+            let note = match native {
+                true => "Nothing to copy: those books have no file.",
+                false => "Nothing to pack: those books have no file.",
+            };
             out.push(Out::Toast(Toast::error(note)));
             return;
         }
         let described: Vec<PackBook> = rows.iter().map(|(row, _)| row.clone()).collect();
-        let packs = backup::plan(shape, &described)
+        let packs = backup::plan(shape, native, &described)
             .into_iter()
             .map(|(name, at)| PackOut {
                 name,
@@ -58,14 +73,20 @@ impl State {
             to,
             packs,
             created_ms: wall_ms(),
+            native,
         })));
-        let note = match count {
-            1 => "Packing 1 book…".to_owned(),
-            n => format!("Packing {n} books…"),
+        let note = match (native, count) {
+            (true, 1) => "Copying 1 book…".to_owned(),
+            (true, n) => format!("Copying {n} books…"),
+            (false, 1) => "Packing 1 book…".to_owned(),
+            (false, n) => format!("Packing {n} books…"),
         };
         out.push(Out::Toast(Toast::info(note)));
         if gone > 0 {
-            let note = format!("{gone} of the picks have no file to pack.");
+            let note = match native {
+                true => format!("{gone} of the picks have no file to copy."),
+                false => format!("{gone} of the picks have no file to pack."),
+            };
             out.push(Out::Toast(Toast::error(note)));
         }
     }
@@ -78,9 +99,11 @@ impl State {
         }
         let written = done.written.len();
         if written > 0 {
-            let note = match written {
-                1 => "Wrote 1 pack.".to_owned(),
-                n => format!("Wrote {n} packs."),
+            let note = match (done.native, written) {
+                (true, 1) => "Wrote 1 folder.".to_owned(),
+                (true, n) => format!("Wrote {n} folders."),
+                (false, 1) => "Wrote 1 pack.".to_owned(),
+                (false, n) => format!("Wrote {n} packs."),
             };
             out.push(Out::Toast(Toast::info(note)));
         }
@@ -188,4 +211,26 @@ fn shown(path: &Path) -> String {
         Some(name) => name.to_string_lossy().into_owned(),
         None => file_name(path),
     }
+}
+
+/// Each shelf folder path holding one book, outermost name first.
+fn shelf_paths(model: &Library, book: BookId) -> Vec<String> {
+    model
+        .shelves_of(book)
+        .into_iter()
+        .map(|id| {
+            let mut names = Vec::new();
+            let mut at = Some(id);
+            // Bounded: a merged loop is cut, not followed.
+            for _ in 0..32 {
+                let Some(shelf) = at.and_then(|s| model.shelf(s)) else {
+                    break;
+                };
+                names.push(shelf.name.value.clone());
+                at = model.parent_of(shelf);
+            }
+            names.reverse();
+            names.join("/")
+        })
+        .collect()
 }

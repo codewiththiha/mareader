@@ -19,6 +19,7 @@ const WIDTH: f32 = 440.0;
 struct Picks {
     wanted: Wanted,
     shape: Shape,
+    native: bool,
 }
 
 fn seed() -> Picks {
@@ -26,6 +27,7 @@ fn seed() -> Picks {
         // Every book carries its file; the rest is what the reader added.
         wanted: Wanted::ALL,
         shape: Shape::Single,
+        native: false,
     }
 }
 
@@ -52,13 +54,28 @@ pub(super) fn show(
     let mut picks = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, seed));
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.add_space(6.0);
-    picked(ui, "Highlights and notes", &mut picks.wanted.marks, t);
-    picked(ui, "AI answers", &mut picks.wanted.ai, t);
-    picked(ui, "Reading place", &mut picks.wanted.place, t);
+    picked(ui, "Native files", &mut picks.native, t);
+    if picks.native {
+        // Native files are the books alone; nothing the reader added rides.
+        picks.wanted = Wanted::BOOKS;
+    }
+    ui.add_enabled_ui(!picks.native, |ui| {
+        picked(ui, "Highlights and notes", &mut picks.wanted.marks, t);
+        picked(ui, "AI answers", &mut picks.wanted.ai, t);
+        picked(ui, "Reading place", &mut picks.wanted.place, t);
+    });
     ui.add_space(8.0);
-    ui.label(RichText::new("Packs").size(t.text_small).color(t.muted));
+    let group = match picks.native {
+        true => "Folders",
+        false => "Packs",
+    };
+    ui.label(RichText::new(group).size(t.text_small).color(t.muted));
     for shape in Shape::ALL {
-        let text = RichText::new(shape.label()).color(t.ink);
+        let name = match picks.native {
+            true => shape.folder_label(),
+            false => shape.label(),
+        };
+        let text = RichText::new(name).color(t.ink);
         ui.radio_value(&mut picks.shape, shape, text);
     }
     ui.add_space(8.0);
@@ -75,6 +92,7 @@ pub(super) fn show(
                     books: books.to_vec(),
                     wanted: picks.wanted,
                     shape: picks.shape,
+                    native: picks.native,
                     to: to.to_path_buf(),
                 };
                 act = Some(Sent::Engine(Command::Library(Action::Book(pack))));

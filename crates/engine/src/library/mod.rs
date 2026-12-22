@@ -343,11 +343,12 @@ pub enum BookAction {
     SetCover { book: BookId, path: PathBuf },
     /// Takes the kept cover away; the book's own art returns.
     RemoveCover { book: BookId },
-    /// Packs these books, and what the reader added, into `to`.
+    /// Packs these books into `to`, or copies their files as they are.
     Backup {
         books: Vec<BookId>,
         wanted: crate::backup::Wanted,
         shape: crate::backup::Shape,
+        native: bool,
         to: PathBuf,
     },
 }

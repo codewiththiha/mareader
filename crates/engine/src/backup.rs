@@ -51,6 +51,14 @@ impl Shape {
             Self::PerBook => "A pack for each book",
         }
     }
+
+    /// How the shape reads when the export writes folders of files.
+    pub fn folder_label(self) -> &'static str {
+        match self {
+            Self::Single => "One folder",
+            Self::PerBook => "A folder for each book",
+        }
+    }
 }
 
 /// What a book says it is, as a sheet writes it into the file itself.
@@ -132,15 +140,20 @@ fn extras_of(model: &Library, id: BookId, wanted: Wanted) -> Option<Extras> {
     (!extras.is_empty()).then_some(extras)
 }
 
-/// The packs to write: each one's file name and the rows it carries.
-pub fn plan(shape: Shape, rows: &[PackBook]) -> Vec<(String, Vec<usize>)> {
+/// The outputs to write: each one's name and the rows it carries.
+pub fn plan(shape: Shape, native: bool, rows: &[PackBook]) -> Vec<(String, Vec<usize>)> {
+    // A native export names folders; a pack takes its extension.
+    let named = |base: String| match native {
+        true => base,
+        false => format!("{base}.mrbk"),
+    };
     match shape {
         Shape::Single => {
             let base = match rows {
                 [one] => base_name(one),
                 _ => "Library".to_owned(),
             };
-            vec![(format!("{base}.mrbk"), (0..rows.len()).collect())]
+            vec![(named(base), (0..rows.len()).collect())]
         }
         Shape::PerBook => {
             let mut taken: Vec<String> = Vec::with_capacity(rows.len());
@@ -149,7 +162,7 @@ pub fn plan(shape: Shape, rows: &[PackBook]) -> Vec<(String, Vec<usize>)> {
                 // `Dune`, then `Dune_1`, as a level names copies.
                 let name = free_name(&base_name(row), taken.iter().map(String::as_str));
                 taken.push(name.clone());
-                out.push((format!("{name}.mrbk"), vec![index]));
+                out.push((named(name), vec![index]));
             }
             out
         }
@@ -196,13 +209,16 @@ mod tests {
 
     #[test]
     fn one_pack_is_named_after_the_book_or_the_library() {
-        let one = plan(Shape::Single, &[row(Some("Dune"), "Dune.epub")]);
+        let one = plan(Shape::Single, false, &[row(Some("Dune"), "Dune.epub")]);
         assert_eq!(one, vec![("Dune.mrbk".to_owned(), vec![0])]);
         let two = plan(
             Shape::Single,
+            false,
             &[row(Some("Dune"), "Dune.epub"), row(None, "Hyperion.epub")],
         );
         assert_eq!(two, vec![("Library.mrbk".to_owned(), vec![0, 1])]);
+        let folder = plan(Shape::Single, true, &[row(Some("Dune"), "Dune.epub")]);
+        assert_eq!(folder, vec![("Dune".to_owned(), vec![0])]);
     }
 
     #[test]
@@ -212,7 +228,7 @@ mod tests {
             row(Some("Dune"), "b.epub"),
             row(None, "Hyperion.epub"),
         ];
-        let each = plan(Shape::PerBook, &rows);
+        let each = plan(Shape::PerBook, false, &rows);
         let names: Vec<&str> = each.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, vec!["Dune.mrbk", "Dune_1.mrbk", "Hyperion.mrbk"]);
         assert_eq!(

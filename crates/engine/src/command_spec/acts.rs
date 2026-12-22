@@ -22,7 +22,7 @@ use crate::updates::{Action as UpdateAction, MockMode, MockUpdate, UpdatePlatfor
 /// The shapes a pack can take, as a script names them.
 const SHAPES: &[(&str, Shape)] = &[("single", Shape::Single), ("each", Shape::PerBook)];
 
-/// Packs books into archives: which books, what to carry, one or many.
+/// Packs books, or copies their files: which books, what to carry, how many.
 fn backup(params: &Value) -> Result<LibraryAction, String> {
     let books = json::books_or_none(params, "books")?;
     if books.is_empty() {
@@ -35,11 +35,14 @@ fn backup(params: &Value) -> Result<LibraryAction, String> {
     };
     // A script that says nothing about shape gets one pack of everything.
     let shape = json::maybe_one_of(params, "shape", SHAPES)?.unwrap_or(Shape::Single);
+    // "native" writes the books' own files instead of packs.
+    let native = json::maybe_flag(params, "native")?.unwrap_or(false);
     let to = json::path(params, "to")?;
     let act = BookAction::Backup {
         books,
         wanted,
         shape,
+        native,
         to,
     };
     Ok(LibraryAction::Book(act))

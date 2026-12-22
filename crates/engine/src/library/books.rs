@@ -108,8 +108,9 @@ impl State {
                 books,
                 wanted,
                 shape,
+                native,
                 to,
-            } => self.backup(books, wanted, shape, to, out),
+            } => self.backup(books, wanted, shape, native, to, out),
             // File manager calls go through the host.
             BookAction::Reveal(_) => {}
         }
