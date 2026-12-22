@@ -268,6 +268,7 @@ mod tests {
         let mut h = Harness::builder()
             .allow_missing_glyphs()
             .with_size(egui::vec2(600.0, 500.0))
+            .with_step_dt(1.0 / 60.0)
             .build_ui_state(
                 |ui, choice| {
                     // A picker needs the room the settings page gives it.
@@ -341,6 +342,58 @@ mod tests {
         h.key_press(egui::Key::Enter);
         h.run_steps(4);
         assert_eq!(*h.state(), FontChoice::Installed(first));
+    }
+
+    /// The machine's list holds its hover out to its items: moving onto
+    /// one keeps it up past the grace, as any submenu does.
+    #[test]
+    fn the_machines_list_holds_under_its_items() {
+        let mut h = Harness::builder()
+            .allow_missing_glyphs()
+            .with_size(egui::vec2(600.0, 500.0))
+            .with_step_dt(1.0 / 60.0)
+            .build_ui_state(
+                |ui, choice| {
+                    ui.add_space(160.0);
+                    ui.name_inputs("Body font picker", |ui| {
+                        super::font_picker(ui, "Body font", "", choice, None);
+                    });
+                },
+                FontChoice::Default,
+            );
+        crate::theme::install_fonts(&h.ctx);
+        h.run();
+        h.get_by_role(egui::accesskit::Role::ComboBox).click();
+        h.run_steps(4);
+        let row = h.get_by_label("On this computer").rect();
+        h.get_by_label("On this computer").hover();
+        h.run_steps(20);
+        let item = h.query_by_label("System Serif").map(|n| n.rect());
+        let at = match item {
+            Some(rect) => rect,
+            None => h
+                .query_by_label("No installed font matches")
+                .map(|n| n.rect())
+                .expect("the machine's list opened"),
+        };
+        // A slow move onto the list, well past the hover grace.
+        for step in 1..=4 {
+            let pos = row.center().lerp(at.center(), step as f32 / 4.0);
+            h.event(egui::Event::PointerMoved(pos));
+            for frame in 0..4 {
+                h.run_steps(1);
+                let held = h.query_by_label("System Serif").is_some();
+                let held = held || h.query_by_label("No installed font matches").is_some();
+                assert!(held, "gone at leg {step}, frame {frame}, at {pos:?}");
+            }
+        }
+        h.event(egui::Event::PointerMoved(at.center()));
+        for frame in 0..40 {
+            h.run_steps(1);
+            let held = h.query_by_label("System Serif").is_some();
+            let held = held || h.query_by_label("No installed font matches").is_some();
+            assert!(held, "gone over the item at frame {frame}, at {at:?}");
+        }
     }
 
     /// A row at the very top has no room above it, so the list drops and

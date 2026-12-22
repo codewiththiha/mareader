@@ -44,7 +44,8 @@ fn the_fonts_tab_steps_the_size_and_switches_justification() {
         "Sans-serif font",
         "Monospace font",
     ] {
-        assert!(h.query_by_label(slot).is_some(), "{slot}");
+        // Each picker is a combo its row names, label and control alike.
+        h.get_by_role_and_label(Role::ComboBox, slot);
     }
 }
 

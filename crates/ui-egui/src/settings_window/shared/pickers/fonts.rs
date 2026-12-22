@@ -51,7 +51,7 @@ pub(in crate::settings_window) fn font_picker(
         // A face picked in the submenu reads as a pick of this list.
         let mut under = None;
         let spec = ComboSpec::new(&items, "Find a font", "No fonts match", FONT_W);
-        let (picked, _) = shared::select_with(
+        let (picked, combo) = shared::select_with(
             ui,
             name,
             shown,
@@ -68,6 +68,8 @@ pub(in crate::settings_window) fn font_picker(
                 }
             },
         );
+        // A combo reads as its role; its row names it.
+        combo.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
         let face = under.or(match picked {
             Some(Pick::Face(face)) => Some(face),
             _ => None,

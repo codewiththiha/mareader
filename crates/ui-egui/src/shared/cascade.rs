@@ -90,18 +90,28 @@ pub fn show<R>(
         keep_under(ui.ctx(), ui.layer_id(), rect);
     }
     let (pos, pressed) = ui.input(|i| (i.pointer.interact_pos(), i.pointer.any_pressed()));
+    let hover = pos.or_else(|| ui.ctx().pointer_hover_pos());
     let kept = spec
         .keep
-        .is_some_and(|keep| pos.is_some_and(|p| keep.contains(p)));
+        .is_some_and(|keep| hover.is_some_and(|p| keep.contains(p)));
     let under = shown.as_ref().is_some_and(|s| {
         deeper(ui.ctx(), s.inner.0)
             .iter()
-            .any(|under| pos.is_some_and(|p| under.contains(p)))
+            .any(|under| hover.is_some_and(|p| under.contains(p)))
     });
+    // The remembered area holds too, so a hover never drops the popup.
+    let up = ui
+        .ctx()
+        .memory(|m| m.area_rect(spec.popup_id))
+        .filter(|r| r.is_positive())
+        .or_else(|| shown.as_ref().map(|s| s.response.rect));
     let inside = kept
         || under
         || shown.as_ref().is_some_and(|s| {
-            s.response.contains_pointer() || pos.is_some_and(|p| s.response.rect.contains(p))
+            // The row and its popup hold as one band: no vanish mid-transit.
+            let reach = s.response.rect.union(trigger.rect);
+            s.response.contains_pointer()
+                || hover.is_some_and(|p| reach.contains(p) || up.is_some_and(|r| r.contains(p)))
         });
     if inside {
         state.over = Some(now);
