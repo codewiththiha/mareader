@@ -80,11 +80,7 @@ pub(super) fn show(
     let base = ui
         .data_mut(|d| d.get_persisted::<f32>(scroll_key))
         .unwrap_or(0.0);
-    // The bar stays solid: the theme's floating bars fade out at rest.
-    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-    let mut area = egui::ScrollArea::vertical()
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        .max_height(scroll);
+    let mut area = egui::ScrollArea::vertical().max_height(scroll);
     if let Some(jump) = jump {
         area = area.vertical_scroll_offset((base + jump).max(0.0));
     }

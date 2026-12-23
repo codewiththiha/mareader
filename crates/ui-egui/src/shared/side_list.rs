@@ -653,33 +653,28 @@ fn list<T: Clone>(
         .map(|(item, _)| item.clone())
         .filter(|_| enter);
     let light = Tokens::get(ui.ctx()).accent_soft;
-    // A list's bar is part of it: visible whenever the list overflows.
-    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-    ScrollArea::vertical()
-        .max_height(list_h)
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-        .show(ui, |ui| {
-            for (i, (item, name)) in found.iter().enumerate() {
-                let under = ui.painter().add(Shape::Noop);
-                let top = ui.cursor().top();
-                if cell(ui, item, name) && enabled(item) {
-                    picked = Some(item.clone());
-                }
-                if (find.is_empty() && !keyboard) || Some(i) != active {
-                    continue;
-                }
-                let rows = ui.min_rect();
-                let rect = Rect::from_x_y_ranges(rows.x_range(), top..=rows.bottom());
-                let fill = Shape::rect_filled(rect, spec.corners, light);
-                ui.painter().set(under, fill);
-                if step != 0 {
-                    ui.scroll_to_rect(rect, None);
-                }
+    ScrollArea::vertical().max_height(list_h).show(ui, |ui| {
+        for (i, (item, name)) in found.iter().enumerate() {
+            let under = ui.painter().add(Shape::Noop);
+            let top = ui.cursor().top();
+            if cell(ui, item, name) && enabled(item) {
+                picked = Some(item.clone());
             }
-            if found.is_empty() {
-                shared::menu_note(ui, spec.none);
+            if (find.is_empty() && !keyboard) || Some(i) != active {
+                continue;
             }
-        });
+            let rows = ui.min_rect();
+            let rect = Rect::from_x_y_ranges(rows.x_range(), top..=rows.bottom());
+            let fill = Shape::rect_filled(rect, spec.corners, light);
+            ui.painter().set(under, fill);
+            if step != 0 {
+                ui.scroll_to_rect(rect, None);
+            }
+        }
+        if found.is_empty() {
+            shared::menu_note(ui, spec.none);
+        }
+    });
     picked
 }
 

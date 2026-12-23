@@ -1,4 +1,7 @@
 //! Shared egui scroll-area and viewport edge fades.
+//!
+//! Scroll bars everywhere are the theme's (`theme::apply` floating style):
+//! surfaces never override `spacing.scroll` or bar visibility per pane.
 
 use egui::{Color32, Mesh, Rect, Shape, Ui, pos2, vec2};
 
