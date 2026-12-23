@@ -49,7 +49,7 @@ pub(super) fn show(
     let mut picks = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(key, seed));
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.add_space(6.0);
-    super::import_sheet::heading(ui, "Folder", t);
+    super::shared::small(ui, "Folder", t);
     let mut act = None;
     if super::import_sheet::folder_row(ui, to, t).clicked() {
         // The same picker as the menu's Back up, for the same books.

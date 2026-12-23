@@ -370,13 +370,13 @@ pub(super) fn show(
                 ui.colored_label(t.danger, error);
             }
             if let Some(note) = split_note(found.format) {
-                small(ui, &note, t);
+                super::shared::small(ui, &note, t);
             }
             if !mareader_library::writable(found.format) {
                 let why = mareader_library::embedded(found.format)
                     .reason()
                     .unwrap_or("this format keeps no metadata inside the file");
-                small(ui, &format!("{why}."), t);
+                super::shared::small(ui, &format!("{why}."), t);
                 if mareader_library::convertible(found.format)
                     && ui.add(
                         shared::buttons::primary_button(ui, None, "Convert to EPUB", t.accent, t),
@@ -386,7 +386,7 @@ pub(super) fn show(
                     action = Some(Sent::Engine(Command::Library(Action::Book(convert))));
                 }
             }
-            small(
+            super::shared::small(
                 ui,
                 "Auto-Retrieve searches Open Library with your title, author, ISBN and language. Saved edits stay in your library.",
                 t,
@@ -638,8 +638,4 @@ fn split_note(format: Format) -> Option<String> {
     Some(format!(
         "{named} {verb} kept in your library, not in the file."
     ))
-}
-
-fn small(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.label(RichText::new(text).size(t.text_small).color(t.muted));
 }

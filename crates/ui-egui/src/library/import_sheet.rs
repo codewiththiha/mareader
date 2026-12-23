@@ -37,19 +37,19 @@ pub(super) fn show(ui: &mut Ui, library: &LibraryState, root: &Path, t: &Tokens)
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
             ui.add_space(6.0);
-            heading(ui, "Folder", t);
+            super::shared::small(ui, "Folder", t);
             if folder_row(ui, root, t).clicked() {
                 act = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
             }
             ui.add_space(8.0);
-            heading(ui, "File formats", t);
+            super::shared::small(ui, "File formats", t);
             formats(ui, &mut opts, t);
             ui.add_space(8.0);
             min_size(ui, &mut opts, t);
             ui.add_space(8.0);
             held(ui, &mut opts, inside, t);
             ui.add_space(8.0);
-            heading(ui, "Folder structure", t);
+            super::shared::small(ui, "Folder structure", t);
             let shapes = [
                 (
                     true,
@@ -75,7 +75,7 @@ pub(super) fn show(ui: &mut Ui, library: &LibraryState, root: &Path, t: &Tokens)
             if inside {
                 let says =
                     "Inside a folder already read: this answer covers it and what's under it.";
-                small(ui, says, t);
+                small_wrapped(ui, says, t);
             }
         });
     let admits = Format::ALL.into_iter().any(|f| admitted(&opts, f));
@@ -96,7 +96,7 @@ pub(super) fn show(ui: &mut Ui, library: &LibraryState, root: &Path, t: &Tokens)
                 act = Some(Sent::Engine(Command::Library(Action::CloseSheet)));
             }
             if !admits {
-                small(ui, "Choose a format.", t);
+                small_wrapped(ui, "Choose a format.", t);
             }
         });
     });
@@ -129,12 +129,7 @@ fn seed(model: &Library, root: &Path, last: Options) -> Options {
     }
 }
 
-/// A quiet label over a group of answers.
-pub(super) fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.label(RichText::new(text).size(t.text_small).color(t.muted));
-}
-
-fn small(ui: &mut Ui, text: &str, t: &Tokens) {
+fn small_wrapped(ui: &mut Ui, text: &str, t: &Tokens) {
     ui.add(Label::new(RichText::new(text).size(t.text_small).color(t.muted)).wrap());
 }
 
@@ -270,6 +265,6 @@ fn hinted(ui: &mut Ui, indent: i8, add: impl FnOnce(&mut Ui) -> Response, hint: 
         };
         Frame::new()
             .inner_margin(under)
-            .show(ui, |ui| small(ui, hint, t));
+            .show(ui, |ui| small_wrapped(ui, hint, t));
     });
 }

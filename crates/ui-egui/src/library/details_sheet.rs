@@ -1,6 +1,6 @@
 //! The book details sheet: what a book is, read-only, with its cover.
 
-use egui::{Align, Color32, Layout, RichText, Ui, UiBuilder, Vec2};
+use egui::{Align, Color32, Layout, RichText, Ui, UiBuilder};
 use mareader_library::BookId;
 
 use crate::icons::Icon;
@@ -77,25 +77,57 @@ pub(super) fn show(
                 .layout(Layout::left_to_right(Align::Center)),
         );
         bar.spacing_mut().item_spacing.x = 12.0;
-        let edit = hero_icon(&mut bar, Icon::Rename, "Edit details", t.ink, t)
-            .on_hover_text("Edit what this book says about itself");
+        let edit = shared::buttons::icon_tinted_sized(
+            &mut bar,
+            Icon::Rename,
+            "Edit details",
+            t.ink,
+            34.0,
+            false,
+            t,
+        )
+        .on_hover_text("Edit what this book says about itself");
         if edit.clicked() {
             act = Some(Sent::Engine(Command::Library(Action::AskMetaEdit(book))));
         }
-        let backup = hero_icon(&mut bar, Icon::Download, "Back up", t.ink, t)
-            .on_hover_text("Write this book and its additions into an archive");
+        let backup = shared::buttons::icon_tinted_sized(
+            &mut bar,
+            Icon::Download,
+            "Back up",
+            t.ink,
+            34.0,
+            false,
+            t,
+        )
+        .on_hover_text("Write this book and its additions into an archive");
         if backup.clicked() {
             act = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::BackupTo(
                 vec![book],
             ))));
         }
-        let gone = hero_icon(&mut bar, Icon::Remove, "Delete book", t.danger, t)
-            .on_hover_text("Take this book out of the library");
+        let gone = shared::buttons::icon_tinted_sized(
+            &mut bar,
+            Icon::Remove,
+            "Delete book",
+            t.danger,
+            34.0,
+            false,
+            t,
+        )
+        .on_hover_text("Take this book out of the library");
         if gone.clicked() {
             super::menus::ask_remove(&[mareader_library::picks::Pick::Book(book)], out);
         }
-        let menu = hero_icon(&mut bar, Icon::Menu, "Book menu", t.ink, t)
-            .on_hover_text("More for this book");
+        let menu = shared::buttons::icon_tinted_sized(
+            &mut bar,
+            Icon::Menu,
+            "Book menu",
+            t.ink,
+            34.0,
+            false,
+            t,
+        )
+        .on_hover_text("More for this book");
         let popup = egui::Popup::from_toggle_button_response(&menu)
             .id(bar.scope_id().with(("book-menu", book)))
             .sense(crate::shared::POPUP_SENSE)
@@ -199,21 +231,6 @@ pub(super) fn show(
             ui.add_space(8.0);
         });
     act
-}
-
-/// A hero action: one quiet glyph on an even hit target.
-fn hero_icon(ui: &mut Ui, icon: Icon, label: &str, tint: Color32, t: &Tokens) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(34.0), egui::Sense::click());
-    if response.hovered() || ui.rect_contains_pointer(rect) {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        ui.painter()
-            .circle_filled(rect.center(), 17.0, t.ink.gamma_multiply(0.08));
-    }
-    let glyph = egui::Rect::from_center_size(rect.center(), Vec2::splat(t.icon + 2.0));
-    icon.image(ui, t.icon + 2.0).tint(tint).paint_at(ui, glyph);
-    // widget_info keeps this node's bounds real for hit-testing.
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    response
 }
 
 /// A foldable section of facts.
