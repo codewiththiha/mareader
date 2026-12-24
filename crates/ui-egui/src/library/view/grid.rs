@@ -379,7 +379,7 @@ pub(super) fn ghost(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         return false;
     };
     let count = lift.moving.len();
-    let Some(item) = Item::of(cx.model, grab.pick) else {
+    let Some(item) = Item::of(cx.model, grab.item) else {
         return false;
     };
     let size = cx.motion.card;
@@ -393,7 +393,7 @@ pub(super) fn ghost(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     let lifted = rect.expand(rect.width() * 0.03);
     let bounds = Rect::from_min_size(lifted.min, vec2(lifted.width(), lifted.width() * A4));
     // A selection fans out behind the card held.
-    let behind = lift.moving.iter().filter(|p| **p != grab.pick).take(2);
+    let behind = lift.moving.iter().filter(|p| **p != grab.item).take(2);
     let fan: Vec<Color32> = behind.map(|&p| tint(p, cx)).collect();
     for (&fill, angle) in fan.iter().zip([-0.07, 0.06]).rev() {
         fanned(ui.painter(), bounds, angle, fill, t);

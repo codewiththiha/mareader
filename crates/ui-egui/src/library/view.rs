@@ -16,10 +16,11 @@ use mareader_library::{
 
 use super::add::{self, Here};
 use super::covers::Covers;
-use super::living::{Grab, Motion};
+use super::living::Motion;
 use super::{LibraryUi, menus, search};
 use crate::icons::Icon;
 use crate::motion;
+use crate::shared::drag_grid::Grab;
 use crate::shared::engine;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
@@ -533,7 +534,7 @@ fn lift(resp: &egui::Response, pick: Pick, cx: &mut Cx<'_>) {
     resp.dnd_set_drag_payload(carry(pick, cx.level, cx));
     let pressed = resp.interact_pointer_pos().unwrap_or(resp.rect.min);
     let offset = pressed - resp.rect.min;
-    cx.motion.grab = Some(Grab { pick, offset });
+    cx.motion.grab = Some(Grab { item: pick, offset });
 }
 
 /// What's carried, beside the pointer; Alt adds a copy instead.

@@ -13,8 +13,10 @@ use mareader_settings::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR};
 use crate::icons::Icon;
 use crate::modal::{self, primary, quiet, secondary, title_bar};
 use crate::shared;
+use crate::shared::drag_grid::{Dwell, DwellStep, HOLE_DWELL, Hole, Springs};
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
+use crate::z_order::{self, Tier};
 use mareader_engine::command::Command;
 use mareader_engine::library::Action as LibraryAction;
 use mareader_engine::opds::Action as OpdsAction;
@@ -78,6 +80,18 @@ enum Mode {
     },
 }
 
+/// A catalog being carried: its hole among the rest, and the grab.
+#[derive(Clone)]
+struct SheetLift {
+    id: String,
+    hole: Hole,
+    rest: Dwell<usize>,
+    /// Where the pointer grabbed the card, from its corner.
+    offset: egui::Vec2,
+    /// The card's size as lifted.
+    size: egui::Vec2,
+}
+
 /// The sheet's own memory between frames.
 #[derive(Clone, Default)]
 struct SheetUi {
@@ -90,10 +104,10 @@ struct SheetUi {
     card_nat: HashMap<String, f32>,
     /// Height the current grid row targets.
     row_h: f32,
-    /// Catalog card being dragged, by id.
-    dragging: Option<String>,
-    /// Where the pointer grabbed the dragged card, from its corner.
-    drag_offset: egui::Vec2,
+    /// The catalog being carried, if any.
+    lift: Option<SheetLift>,
+    /// Card springs toward their slots, as in the library grid.
+    springs: Springs<String>,
     /// Card pressed by the pointer, with where it was grabbed. The
     /// sheet reads presses from the event stream itself: inside the
     /// modal, egui's own press routing loses them to the dialog.
@@ -105,9 +119,15 @@ struct SheetUi {
     clicked_card: Option<String>,
     /// This frame's catalog card rects, in list order.
     card_rects: Vec<(String, Rect)>,
-    /// Last frame's card rects: drop math reads these while the
+    /// Last frame's card rects: presses read these while the
     /// current frame's are still being laid down.
     prev_rects: Vec<(String, Rect)>,
+    /// Last frame's slot rects: the hole's aim reads their targets.
+    prev_slots: Vec<Rect>,
+    /// Last frame's rest ids: every catalog but the held one.
+    prev_rest: Vec<String>,
+    /// The catalog grid's origin last frame, on screen.
+    origin: egui::Pos2,
 }
 
 /// The sheet over the page: catalogs first, then the form or an asking.
@@ -207,18 +227,13 @@ fn list(
                     t,
                 ));
             }
-            let mine_h: Vec<f32> = catalogs
-                .catalogs
-                .iter()
-                .map(|saved| state.card_nat.get(&saved.id).copied().unwrap_or(0.0))
-                .collect();
             state.prev_rects = std::mem::take(&mut state.card_rects);
             if state
-                .dragging
+                .lift
                 .as_ref()
-                .is_some_and(|id| !catalogs.catalogs.iter().any(|saved| &saved.id == id))
+                .is_some_and(|lift| !catalogs.catalogs.iter().any(|saved| saved.id == lift.id))
             {
-                state.dragging = None;
+                state.lift = None;
             }
             if state
                 .pressing
@@ -230,11 +245,17 @@ fn list(
             state.clicked_card = None;
             track_presses(ui, state, out);
             state.press_blocks.clear();
-            card_grid(ui, &mine_h, |ui, i, col_w, row_h| {
-                state.row_h = row_h;
-                catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
-            });
-            drag_feedback(ui, state, catalogs, t);
+            let (cols, col_w) = grid_cols(ui);
+            let dt = ui.input(|i| i.stable_dt).min(0.1);
+            let shape = ((cols as u64) << 32) | (col_w.round() as u64);
+            state
+                .springs
+                .begin(shape, dt, crate::motion::enabled(ui.ctx()));
+            catalog_grid(ui, state, library, catalogs, t, out);
+            if state.springs.end() {
+                ui.ctx().request_repaint();
+            }
+            ghost(ui, state, catalogs, t);
             let popular: Vec<_> = POPULAR
                 .iter()
                 .filter(|preset| {
@@ -269,6 +290,20 @@ fn list(
 
 /// The narrowest whole catalog card; below two of them, one column.
 const MIN_CARD_W: f32 = 280.0;
+/// The gap between catalog cards, across and down.
+const CARD_GAP: f32 = 12.0;
+
+/// Columns and card width the sheet's width affords.
+fn grid_cols(ui: &Ui) -> (usize, f32) {
+    let avail = ui.available_width();
+    let cols = if avail + CARD_GAP >= 2.0 * (MIN_CARD_W + CARD_GAP) {
+        2
+    } else {
+        1
+    };
+    let col_w = ((avail - CARD_GAP * (cols - 1) as f32) / cols as f32).max(60.0);
+    (cols, col_w)
+}
 
 /// Strict pairs: a lone card keeps one column, left aligned.
 fn card_grid(ui: &mut Ui, heights: &[f32], mut card: impl FnMut(&mut Ui, usize, f32, f32)) {
@@ -276,14 +311,8 @@ fn card_grid(ui: &mut Ui, heights: &[f32], mut card: impl FnMut(&mut Ui, usize, 
     if count == 0 {
         return;
     }
-    let gap = 12.0;
-    let avail = ui.available_width();
-    let cols = if avail + gap >= 2.0 * (MIN_CARD_W + gap) {
-        2
-    } else {
-        1
-    };
-    let col_w = ((avail - gap * (cols - 1) as f32) / cols as f32).max(60.0);
+    let gap = CARD_GAP;
+    let (cols, col_w) = grid_cols(ui);
     for row in 0..count.div_ceil(cols) {
         let row_h = heights[row * cols..((row + 1) * cols).min(count)]
             .iter()
@@ -299,34 +328,127 @@ fn card_grid(ui: &mut Ui, heights: &[f32], mut card: impl FnMut(&mut Ui, usize, 
     }
 }
 
+/// The catalogs as slots: a held card opens a hole, the rest ease around it.
+fn catalog_grid(
+    ui: &mut Ui,
+    state: &mut SheetUi,
+    library: &LibraryState,
+    catalogs: &OpdsSettings,
+    t: &Tokens,
+    out: &mut Commands,
+) {
+    if catalogs.catalogs.is_empty() {
+        return;
+    }
+    let (cols, col_w) = grid_cols(ui);
+    let rest: Vec<String> = catalogs
+        .catalogs
+        .iter()
+        .map(|saved| saved.id.clone())
+        .filter(|id| state.lift.as_ref().is_none_or(|lift| &lift.id != id))
+        .collect();
+    let mut slots: Vec<Option<String>> = rest.iter().cloned().map(Some).collect();
+    if let Some(lift) = &state.lift {
+        slots.insert(lift.hole.at.min(slots.len()), None);
+    }
+    // Each row stands as tall as its tallest card; the hole borrows the
+    // held card's height when its row holds nothing else.
+    let height_of = |id: &str| {
+        state
+            .card_nat
+            .get(id)
+            .copied()
+            .filter(|h| *h > 0.0)
+            .or_else(|| state.card_h.get(id).copied().filter(|h| *h > 0.0))
+            .unwrap_or(96.0)
+    };
+    let rows = slots.len().div_ceil(cols);
+    let mut row_hs: Vec<f32> = Vec::with_capacity(rows);
+    for row in 0..rows {
+        let mut h = 0.0f32;
+        for id in slots.iter().skip(row * cols).take(cols).flatten() {
+            h = h.max(height_of(id));
+        }
+        if h == 0.0 {
+            h = state
+                .lift
+                .as_ref()
+                .map(|lift| height_of(&lift.id))
+                .unwrap_or(96.0);
+        }
+        row_hs.push(h);
+    }
+    let total = row_hs.iter().sum::<f32>() + CARD_GAP * rows as f32;
+    let avail = ui.available_width();
+    let (block, _) = ui.allocate_exact_size(vec2(avail, total), Sense::hover());
+    let origin = block.min;
+    state.origin = origin;
+    state.prev_rest = rest;
+    let mut targets: Vec<Rect> = Vec::with_capacity(slots.len());
+    let mut y = origin.y;
+    for &row_h in &row_hs {
+        for col in 0..cols {
+            if targets.len() >= slots.len() {
+                break;
+            }
+            let at = pos2(origin.x + col as f32 * (col_w + CARD_GAP), y);
+            targets.push(Rect::from_min_size(at, vec2(col_w, row_h)));
+        }
+        y += row_h + CARD_GAP;
+    }
+    state.prev_slots = targets.clone();
+    for (slot, target) in slots.iter().zip(&targets) {
+        match slot {
+            None => {
+                ui.painter()
+                    .rect_filled(*target, t.radius, t.hover.gamma_multiply(0.6));
+            }
+            Some(id) => {
+                let Some(catalog) = catalogs.catalogs.iter().find(|saved| &saved.id == id) else {
+                    continue;
+                };
+                let at = state
+                    .springs
+                    .place(id, target.min.to_vec2() - origin.to_vec2());
+                let rect = Rect::from_min_size(origin + at, target.size());
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                catalog_card(&mut child, catalog, rect, library, state, t, out);
+            }
+        }
+    }
+}
+
 /// One saved catalog: name and menu, its note and address, its switch row.
 fn catalog_card(
     ui: &mut Ui,
     catalog: &Catalog,
-    col_w: f32,
+    card_rect: Rect,
     library: &LibraryState,
     state: &mut SheetUi,
     t: &Tokens,
     out: &mut Commands,
 ) {
-    let inner_w = (col_w - 24.0).max(60.0);
+    let inner_w = (card_rect.width() - 24.0).max(60.0);
     let mut browse_now = false;
     let mut menu_open = false;
     // Card click first, under the controls that sit on it. The
     // interact names the card for assistive tech; real presses are
     // tracked from the event stream in `list` (see `track_presses`).
-    let last_h = state.card_h.get(&catalog.id).copied().unwrap_or(0.0);
-    let card_rect = Rect::from_min_size(ui.cursor().min, vec2(col_w, last_h));
     let resp = ui.interact(
         card_rect,
         Id::unique(("online-catalog-card", catalog.id.clone())),
         Sense::click(),
     );
     // Labels and controls sit over the card and take egui's hover;
-    // the pointer over the card still hovers the card.
-    let hovered = shared::hovering(ui, card_rect);
+    // the pointer over the card still hovers the card. While a card
+    // is carried the rest take no hover.
+    let hovered = state.lift.is_none() && shared::hovering(ui, card_rect);
     let prev_nat = state.card_nat.get(&catalog.id).copied().unwrap_or(0.0);
-    let spacer = (state.row_h - prev_nat).max(0.0);
+    let spacer = (card_rect.height() - prev_nat).max(0.0);
     let fill = if hovered {
         t.card.lerp_to_gamma(t.hover, 0.6)
     } else {
@@ -463,14 +585,7 @@ fn catalog_card(
         .card_nat
         .insert(catalog.id.clone(), rect.height() - spacer);
     state.card_rects.push((catalog.id.clone(), rect));
-    if state.dragging.as_deref() == Some(catalog.id.as_str()) {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(t.radius.round() as u8),
-            egui::Color32::from_rgba_unmultiplied(t.paper.r(), t.paper.g(), t.paper.b(), 130),
-        );
-    }
-    if shared::hovering(ui, rect) {
+    if state.lift.is_none() && shared::hovering(ui, rect) {
         ui.painter().rect_stroke(
             rect,
             t.radius,
@@ -829,10 +944,10 @@ fn line_h(ui: &Ui, font: &egui::FontId) -> f32 {
     })
 }
 
-/// Where a drop at `p` lands among the cards, reading order: the
-/// first card whose middle the pointer has not passed, row by row.
-fn drop_index(rects: &[(String, Rect)], p: egui::Pos2) -> usize {
-    for (i, (_, r)) in rects.iter().enumerate() {
+/// The slot a drop at `p` opens: the first slot whose middle the
+/// pointer has not passed, row by row.
+fn drop_index(slots: &[Rect], p: egui::Pos2) -> usize {
+    for (i, r) in slots.iter().enumerate() {
         if p.y < r.top() {
             return i;
         }
@@ -840,28 +955,21 @@ fn drop_index(rects: &[(String, Rect)], p: egui::Pos2) -> usize {
             return i;
         }
     }
-    rects.len()
+    slots.len()
 }
 
-/// The seam a drop at `at` would open: its x and the span it covers.
-fn seam(rects: &[(String, Rect)], at: usize) -> Option<(f32, f32, f32)> {
-    let prev = at.checked_sub(1).and_then(|i| rects.get(i)).map(|(_, r)| r);
-    let next = rects.get(at).map(|(_, r)| r);
-    match (prev, next) {
-        (None, Some(n)) => Some((n.left() - 6.0, n.top(), n.bottom())),
-        (Some(p), None) => Some((p.right() + 6.0, p.top(), p.bottom())),
-        (Some(p), Some(n)) if (p.top() - n.top()).abs() < 1.0 => {
-            Some(((p.right() + n.left()) / 2.0, n.top(), n.bottom()))
-        }
-        (Some(_), Some(n)) => Some((n.left() - 6.0, n.top(), n.bottom())),
-        (None, None) => None,
-    }
+/// The rest index a point at `p` aims the hole at, among the rest.
+fn aim_rest(state: &SheetUi, p: egui::Pos2, lift: &SheetLift) -> usize {
+    let ins = drop_index(&state.prev_slots, p);
+    ins.saturating_sub(usize::from(ins > lift.hole.at))
+        .min(state.prev_rest.len())
 }
 
 /// Card presses, read from the event stream: press, move past a few
-/// points to drag, release to drop (a press that never moved opens
+/// points to lift, release to drop (a press that never moved opens
 /// its card instead). Presses on a card's own controls, kept in
-/// `press_blocks`, are left to those controls.
+/// `press_blocks`, are left to those controls. While held, the hole
+/// follows where the pointer rests, as in the library grid.
 fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
     let events = ui.ctx().input(|i| i.events.clone());
     for event in &events {
@@ -886,9 +994,8 @@ fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
                 state.pressing = Some((id.clone(), *pos));
             }
         } else if let Some((id, _)) = state.pressing.take() {
-            if state.dragging.as_deref() == Some(id.as_str()) {
-                reorder_drop(state, &id, *pos, out);
-                state.dragging = None;
+            if let Some(lift) = state.lift.take() {
+                drop_lift(state, &lift, *pos, out);
             } else if state
                 .prev_rects
                 .iter()
@@ -898,81 +1005,146 @@ fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
             }
         }
     }
-    let press = state.pressing.clone();
-    if let Some((id, start)) = press
-        && state.dragging.is_none()
+    if state.lift.is_none()
+        && let Some((id, start)) = state.pressing.clone()
         && let Some(p) = ui.ctx().input(|i| i.pointer.interact_pos())
         && (p - start).length() > 6.0
+        && let Some(found) = state
+            .prev_rects
+            .iter()
+            .enumerate()
+            .find(|(_, (saved, _))| *saved == id)
     {
-        if let Some((_, rect)) = state.prev_rects.iter().find(|(saved, _)| *saved == id) {
-            state.drag_offset = start - rect.min;
+        let (at, (_, rect)) = found;
+        state.lift = Some(SheetLift {
+            id: id.clone(),
+            hole: Hole {
+                at,
+                size: 1,
+                start: Some(at),
+            },
+            rest: Dwell::default(),
+            offset: start.to_vec2() - rect.min.to_vec2(),
+            size: rect.size(),
+        });
+    }
+    let want = state.lift.as_ref().and_then(|lift| {
+        ui.ctx()
+            .pointer_latest_pos()
+            .map(|p| aim_rest(state, p, lift))
+    });
+    if let Some(want) = want {
+        let now = ui.ctx().input(|i| i.time);
+        if let Some(lift) = &mut state.lift {
+            match lift.rest.step(Some(want), now, HOLE_DWELL) {
+                DwellStep::Ready(at) => lift.hole.at = at,
+                DwellStep::Wait(left) => ui.ctx().request_repaint_after_secs(left as f32),
+                DwellStep::Idle => {}
+            }
         }
-        state.dragging = Some(id);
     }
 }
 
-/// Drops the dragged catalog at the pointer: sends the new order.
-fn reorder_drop(state: &SheetUi, id: &str, at: egui::Pos2, out: &mut Commands) {
-    let rects = &state.prev_rects;
-    let Some(old) = rects.iter().position(|(saved, _)| saved == id) else {
-        return;
-    };
-    let mut ids: Vec<String> = rects.iter().map(|(saved, _)| saved.clone()).collect();
-    ids.remove(old);
-    let mut spot = drop_index(rects, at);
-    if spot > old {
-        spot -= 1;
-    }
-    if spot == old {
-        return;
-    }
-    ids.insert(spot, id.to_owned());
-    out.push(Sent::Engine(Command::Opds(OpdsAction::ReorderCatalogs(
-        ids,
-    ))));
-}
-
-/// While a card is dragged: the seam it would open, and its ghost
-/// lifted at the pointer, offset from where it was grabbed.
-fn drag_feedback(ui: &mut Ui, state: &SheetUi, catalogs: &OpdsSettings, t: &Tokens) {
-    let Some(id) = &state.dragging else {
-        return;
-    };
-    let Some(pointer) = ui.ctx().input(|i| i.pointer.hover_pos()) else {
-        return;
-    };
-    let rects = &state.card_rects;
-    let Some((_, src)) = rects.iter().find(|(saved, _)| saved == id) else {
-        return;
-    };
-    let painter = ui.painter();
-    if let Some((x, y0, y1)) = seam(rects, drop_index(rects, pointer)) {
-        painter.line_segment([pos2(x, y0), pos2(x, y1)], Stroke::new(3.0, t.accent));
-    }
-    let ghost = Rect::from_min_size(pointer - state.drag_offset, src.size());
-    let round = CornerRadius::same(t.radius.round() as u8);
-    painter.rect_filled(
-        ghost.translate(vec2(0.0, 3.0)),
-        round,
-        egui::Color32::from_black_alpha(36),
+/// Lets the held card go at `at`: it springs home from the ghost,
+/// and the new order goes out if the hole moved.
+fn drop_lift(state: &mut SheetUi, lift: &SheetLift, at: egui::Pos2, out: &mut Commands) {
+    let want = aim_rest(state, at, lift);
+    state.springs.seed(
+        lift.id.clone(),
+        (at - lift.offset).to_vec2() - state.origin.to_vec2(),
     );
-    painter.rect_filled(ghost, round, t.card);
-    painter.rect(
-        ghost,
-        round,
-        egui::Color32::TRANSPARENT,
-        Stroke::new(1.5, t.accent),
+    let mut ids = state.prev_rest.clone();
+    ids.insert(want.min(ids.len()), lift.id.clone());
+    let current: Vec<String> = state
+        .prev_rects
+        .iter()
+        .map(|(saved, _)| saved.clone())
+        .collect();
+    if ids != current {
+        out.push(Sent::Engine(Command::Opds(OpdsAction::ReorderCatalogs(
+            ids,
+        ))));
+    }
+}
+
+/// The held card riding the pointer, raised above the sheet.
+fn ghost(ui: &Ui, state: &SheetUi, catalogs: &OpdsSettings, t: &Tokens) {
+    let Some(lift) = &state.lift else {
+        return;
+    };
+    let Some(pointer) = ui.ctx().pointer_latest_pos() else {
+        return;
+    };
+    let Some(catalog) = catalogs.catalogs.iter().find(|saved| saved.id == lift.id) else {
+        return;
+    };
+    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    let rect = Rect::from_min_size(pointer - lift.offset, lift.size);
+    let bounds = rect.expand(rect.width() * 0.03);
+    let p = z_order::painter(ui.ctx(), Tier::Tooltip, Id::unique("online-catalog-ghost"));
+    let shadow = egui::Shadow {
+        offset: [0, 10],
+        blur: 28,
+        spread: 0,
+        color: t.shadow,
+    };
+    p.add(shadow.as_shape(bounds, CornerRadius::from(t.radius)));
+    p.rect_filled(bounds, t.radius, t.card);
+    p.rect_stroke(
+        bounds,
+        t.radius,
+        Stroke::new(1.0, t.line),
         egui::StrokeKind::Inside,
     );
-    if let Some(catalog) = catalogs.catalogs.iter().find(|saved| &saved.id == id) {
-        painter.text(
-            ghost.center(),
-            egui::Align2::CENTER_CENTER,
-            &catalog.name,
-            theme::medium(14.0),
-            t.ink,
-        );
-    }
+    let inner = bounds.shrink2(vec2(12.0, 8.0));
+    let name = p.layout_job(shared::one_line(
+        &catalog.name,
+        theme::medium(14.0),
+        t.ink,
+        inner.width(),
+    ));
+    let name_h = name.size().y;
+    p.galley(inner.left_top(), name, t.ink);
+    let note = if catalog.description.is_empty() {
+        catalog.url.as_str()
+    } else {
+        catalog.description.as_str()
+    };
+    let note_y = inner.top() + name_h + 2.0;
+    let note_g = p.layout_job(shared::one_line(
+        note,
+        egui::FontId::proportional(t.text_small),
+        t.muted,
+        inner.width(),
+    ));
+    let note_h = note_g.size().y;
+    p.galley(pos2(inner.left(), note_y), note_g, t.muted);
+    let line_y = note_y + note_h + 4.5;
+    p.hline(
+        inner.left()..=inner.right(),
+        line_y,
+        Stroke::new(1.0, t.line),
+    );
+    let row_y = line_y + 5.0;
+    let caption = p.layout_no_wrap(
+        "Auto-download".to_owned(),
+        egui::FontId::proportional(t.text_small),
+        t.muted,
+    );
+    p.galley(pos2(inner.left(), row_y), caption, t.muted);
+    let pill = Rect::from_min_size(pos2(inner.right() - 40.0, row_y), vec2(40.0, 22.0));
+    let track = if catalog.auto_download {
+        t.accent
+    } else {
+        t.hover
+    };
+    p.rect_filled(pill, 11.0, track);
+    let knob_at = if catalog.auto_download {
+        pill.right() - 14.0
+    } else {
+        pill.left() + 14.0
+    };
+    p.circle_filled(pos2(knob_at, pill.center().y), 9.0, egui::Color32::WHITE);
 }
 
 #[cfg(test)]
@@ -981,13 +1153,13 @@ mod drop_index_tests {
     use egui::{Rect, pos2, vec2};
 
     /// Two columns, two rows, cards 200x90 with 12px gaps, reading order.
-    fn grid() -> Vec<(String, Rect)> {
+    fn grid() -> Vec<Rect> {
         let card = |x: f32, y: f32| Rect::from_min_size(pos2(x, y), vec2(200.0, 90.0));
         vec![
-            ("a".to_owned(), card(0.0, 0.0)),
-            ("b".to_owned(), card(212.0, 0.0)),
-            ("c".to_owned(), card(0.0, 102.0)),
-            ("d".to_owned(), card(212.0, 102.0)),
+            card(0.0, 0.0),
+            card(212.0, 0.0),
+            card(0.0, 102.0),
+            card(212.0, 102.0),
         ]
     }
 

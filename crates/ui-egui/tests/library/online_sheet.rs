@@ -690,9 +690,8 @@ fn a_held_card_leaves_a_hole_the_rest_fill() {
     carry(&mut h, first, third);
     // Held past the hole's dwell, the rest slide into place.
     h.run_steps(30);
-    assert_eq!(
-        h.get_all_by_label("Alpha").count(),
-        0,
+    assert!(
+        h.query_by_label("Alpha").is_none(),
         "the held card leaves the grid"
     );
     let beta_now = card_centre(&h, "Beta");

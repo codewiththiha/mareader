@@ -1,24 +1,17 @@
-//! The living grid's state: the hole a carry opens, and card springs.
+//! The living grid's state: the hole a carry opens, over shared springs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 use egui::{Pos2, Vec2, vec2};
-use mareader_choreo::{Spring as CoreSpring, SpringTuning};
-
 use mareader_library::{BookId, ShelfId};
 
 use mareader_library::picks::Pick;
 
-/// The grid's spring: cards settle in about a fifth of a second, critically
-/// damped so they never fly past their slot. The maths lives in the engine.
-const TUNING: SpringTuning = SpringTuning {
-    omega: 30.0,
-    near: 0.25,
-    slow: 4.0,
-    step: 1.0 / 120.0,
-};
-/// Rests before the hole moves, a stack forms, or a shelf opens.
-const HOLE_DWELL: f64 = 0.18;
+use crate::shared::drag_grid::{Dwell, DwellStep, Grab, HOLE_DWELL, Hole, Springs};
+
+/// Rests before a stack forms, or a shelf opens.
 const STACK_DWELL: f64 = 0.3;
 pub(super) const OPEN_DWELL: f64 = 0.7;
 
@@ -29,53 +22,6 @@ pub enum Slot {
     Card(Pick),
     /// The plus card that ends the grid.
     Add,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Spring {
-    core: CoreSpring<2>,
-    seen: u64,
-}
-
-impl Spring {
-    /// A spring resting at `pos`, first drawn on `frame`.
-    fn at(pos: Vec2, seen: u64) -> Self {
-        Spring {
-            core: CoreSpring::at([pos.x, pos.y]),
-            seen,
-        }
-    }
-
-    /// Critically damped toward `target`; true while still moving.
-    fn step(&mut self, target: Vec2, dt: f32) -> bool {
-        self.core.step([target.x, target.y], dt, TUNING)
-    }
-
-    /// Where the card is drawn this frame.
-    fn pos(&self) -> Vec2 {
-        let [x, y] = self.core.pos();
-        vec2(x, y)
-    }
-}
-
-/// Where the lifted cards will land: `size` slots from `at` among the rest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Hole {
-    pub at: usize,
-    pub size: usize,
-    /// Where cards lifted here opened it; none for cards from elsewhere.
-    pub start: Option<usize>,
-}
-
-impl Hole {
-    /// What slot `slot` shows: a rest index, or none for the hole.
-    pub fn rest_at(&self, slot: usize) -> Option<usize> {
-        match slot {
-            s if s < self.at => Some(s),
-            s if s < self.at + self.size => None,
-            s => Some(s - self.size),
-        }
-    }
 }
 
 /// What resting the pointer on a place asks for.
@@ -120,7 +66,7 @@ pub struct Lift {
     /// The book a rest made ready to stack onto.
     pub stack: Option<BookId>,
     /// What the pointer rests on, and since when.
-    rest: Option<(Aim, f64)>,
+    rest: Dwell<Aim>,
     /// Where the pointer was as a shelf opened; nothing aims till it moves.
     pub hold: Option<Pos2>,
 }
@@ -135,60 +81,46 @@ impl Lift {
         self.hole.start.is_some()
     }
 
+    fn done(&self, want: Aim) -> bool {
+        match want {
+            Aim::Hole(at) => at == self.hole.at,
+            Aim::Stack(book) => self.stack == Some(book),
+            Aim::Open(_) => false,
+        }
+    }
+
     /// The pointer on `want` at `now`; a long enough rest makes it so.
     pub fn aim(&mut self, want: Option<Aim>, now: f64) -> Rested {
         // A stack holds only while the pointer stays on its book.
         if self.stack.map(Aim::Stack) != want {
             self.stack = None;
         }
-        let done = match want {
-            Some(Aim::Hole(at)) => at == self.hole.at,
-            Some(Aim::Stack(book)) => self.stack == Some(book),
-            Some(Aim::Open(_)) => false,
-            None => true,
-        };
-        let Some(want) = want.filter(|_| !done) else {
-            self.rest = None;
-            return Rested::Nothing;
-        };
-        let since = match self.rest {
-            Some((aim, since)) if aim == want => since,
-            _ => now,
-        };
-        let left = want.dwell() - (now - since);
-        if left > 0.0 {
-            self.rest = Some((want, since));
-            return Rested::Wait(left);
+        let want = want.filter(|w| !self.done(*w));
+        let secs = want.map_or(0.0, Aim::dwell);
+        match self.rest.step(want, now, secs) {
+            DwellStep::Wait(left) => Rested::Wait(left),
+            DwellStep::Idle => Rested::Nothing,
+            DwellStep::Ready(want) => match want {
+                Aim::Hole(at) => {
+                    self.hole.at = at;
+                    Rested::Nothing
+                }
+                Aim::Stack(book) => {
+                    self.stack = Some(book);
+                    Rested::Nothing
+                }
+                Aim::Open(shelf) => Rested::Open(shelf),
+            },
         }
-        self.rest = None;
-        match want {
-            Aim::Hole(at) => self.hole.at = at,
-            Aim::Stack(book) => self.stack = Some(book),
-            Aim::Open(shelf) => return Rested::Open(shelf),
-        }
-        Rested::Nothing
     }
-}
-
-/// The card a drag picked up, and where in it the pointer pressed.
-#[derive(Clone, Copy, Debug)]
-pub struct Grab {
-    pub pick: Pick,
-    pub offset: Vec2,
 }
 
 /// The grid's moving parts, kept between frames for cards drawn.
 #[derive(Debug, Default)]
 pub struct Motion {
-    springs: HashMap<Slot, Spring>,
-    /// Columns, card width and level shown; a change snaps every card.
-    layout: (usize, u32, Option<ShelfId>),
-    frame: u64,
-    dt: f32,
-    animate: bool,
-    busy: bool,
+    springs: Springs<Slot>,
     pub lift: Option<Lift>,
-    pub grab: Option<Grab>,
+    pub grab: Option<Grab<Pick>>,
     /// The grid's content origin this frame, on screen.
     pub origin: Pos2,
     /// A card's size, its text included.
@@ -201,35 +133,19 @@ impl Motion {
     /// Starts a frame of the grid.
     pub fn begin(&mut self, shape: (usize, f32, Option<ShelfId>), dt: f32, animate: bool) {
         let (cols, card, level) = shape;
-        let layout = (cols, card.round() as u32, level);
-        if layout != self.layout || !animate {
-            self.springs.clear();
-            self.layout = layout;
-        }
-        self.frame += 1;
-        (self.dt, self.animate, self.busy) = (dt, animate, false);
+        let mut hasher = DefaultHasher::new();
+        (cols, card.round() as u32, level).hash(&mut hasher);
+        self.springs.begin(hasher.finish(), dt, animate);
     }
 
     /// Where `slot` is drawn this frame, on its way to `target`.
     pub fn place(&mut self, slot: Slot, target: Vec2) -> Vec2 {
-        if !self.animate {
-            return target;
-        }
-        let frame = self.frame;
-        let spring = self
-            .springs
-            .entry(slot)
-            .or_insert_with(|| Spring::at(target, frame));
-        spring.seen = frame;
-        self.busy |= spring.step(target, self.dt);
-        spring.pos()
+        self.springs.place(&slot, target)
     }
 
     /// Ends a frame: forgets cards not drawn; true while any moves.
     pub fn end(&mut self) -> bool {
-        let frame = self.frame;
-        self.springs.retain(|_, s| s.seen == frame);
-        self.busy
+        self.springs.end()
     }
 
     /// Lifts `moving` over `level`; cards from elsewhere open the hole last.
@@ -245,7 +161,7 @@ impl Motion {
         if native && first.is_none() {
             return;
         }
-        let place: HashMap<Pick, usize> = shown
+        let place: std::collections::HashMap<Pick, usize> = shown
             .iter()
             .enumerate()
             .filter(|(_, p)| set.contains(*p))
@@ -268,7 +184,7 @@ impl Motion {
             hole,
             level,
             stack: None,
-            rest: None,
+            rest: Dwell::default(),
             hold: None,
         });
     }
@@ -286,14 +202,15 @@ impl Motion {
         let (Some(lift), Some(from)) = (lift, ghost) else {
             return;
         };
-        if !self.animate {
+        if !self.springs.animate() {
             return;
         }
-        let frame = self.frame;
         for (n, pick) in lift.moving.into_iter().enumerate() {
             // A selection fans out a little as it lands.
-            let spring = Spring::at(from + vec2(n as f32 * 4.0, n as f32 * 4.0), frame);
-            self.springs.insert(Slot::Card(pick), spring);
+            self.springs.seed(
+                Slot::Card(pick),
+                from + vec2(n as f32 * 4.0, n as f32 * 4.0),
+            );
         }
     }
 }
@@ -355,42 +272,6 @@ mod tests {
         lift.aim(shelf, 1.0);
         assert!(matches!(lift.aim(shelf, 1.5), Rested::Wait(_)));
         assert_eq!(lift.aim(shelf, 1.71), Rested::Open(ShelfId(7)));
-    }
-
-    #[test]
-    fn springs_settle_on_target_without_flying_past_it() {
-        let mut motion = Motion::default();
-        let slot = Slot::Card(book(1));
-        motion.begin((4, 150.0, None), 1.0 / 60.0, true);
-        motion.place(slot, Vec2::ZERO);
-        let mut frames = 0;
-        loop {
-            motion.begin((4, 150.0, None), 1.0 / 60.0, true);
-            let at = motion.place(slot, vec2(170.0, 0.0));
-            assert!(at.x <= 170.5, "{at:?}");
-            frames += 1;
-            if !motion.end() {
-                break;
-            }
-            assert!(frames < 60, "still moving after a second");
-        }
-        assert!(frames > 3, "it eased");
-    }
-
-    #[test]
-    fn a_new_layout_or_motion_off_puts_cards_straight_in_place() {
-        let mut motion = Motion::default();
-        let slot = Slot::Add;
-        motion.begin((4, 150.0, None), 1.0 / 60.0, true);
-        motion.place(slot, Vec2::ZERO);
-        motion.begin((5, 120.0, None), 1.0 / 60.0, true);
-        assert_eq!(motion.place(slot, vec2(90.0, 0.0)), vec2(90.0, 0.0));
-        // Another level is another page.
-        motion.begin((5, 120.0, Some(ShelfId(1))), 1.0 / 60.0, true);
-        assert_eq!(motion.place(slot, vec2(40.0, 0.0)), vec2(40.0, 0.0));
-        motion.begin((5, 120.0, None), 1.0 / 60.0, false);
-        assert_eq!(motion.place(slot, vec2(10.0, 0.0)), vec2(10.0, 0.0));
-        assert!(!motion.end());
     }
 
     #[test]
