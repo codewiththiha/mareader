@@ -25,23 +25,23 @@ pub(crate) fn show(ctx: &Context, updates: &State, out: &mut Commands) {
         return;
     };
     let t = Tokens::get(ctx);
-    let width = (ctx.content_rect().width() - 48.0).clamp(280.0, 460.0);
     let subtitle = format!(
         "Mareader {} is available (you have {}).",
         release.version,
         updates.current_version()
     );
 
-    let modal = Dialog::new("update-available").show(ctx, |ui| {
-        ui.set_width(width);
-        ui.spacing_mut().item_spacing.y = 12.0;
+    let modal = Dialog::new("update-available")
+        .width(460.0)
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.y = 12.0;
 
-        header(ui, &subtitle, &t, out);
-        summary_well(ui, release, &t);
-        status_band(ui, updates, &t);
-        hairline(ui, &t);
-        action_row(ui, updates, release, &t, out);
-    });
+            header(ui, &subtitle, &t, out);
+            summary_well(ui, release, &t);
+            status_band(ui, updates, &t);
+            hairline(ui, &t);
+            action_row(ui, updates, release, &t, out);
+        });
 
     if modal.should_close() {
         out.push(Sent::Engine(Command::Update(Action::Dismiss)));

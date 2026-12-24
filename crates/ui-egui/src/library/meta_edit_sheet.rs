@@ -73,7 +73,7 @@ pub(super) fn show(
     });
     let errors = validate(&draft);
     // The body runs to the details card's height less the footer's share.
-    let scroll = (ui.available_height() - 68.0).clamp(356.0, 756.0);
+    let scroll = (ui.available_height() - 68.0).max(200.0);
     let scroll_key = Id::unique("meta-form-scroll");
     let jump = ui.data_mut(|d| d.remove_temp::<f32>(scroll_key.with("jump")));
     let base = ui

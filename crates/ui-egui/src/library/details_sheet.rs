@@ -108,7 +108,7 @@ pub(super) fn show(
         });
     });
     ui.add_space(10.0);
-    let scroll = ui.available_height().clamp(220.0, 620.0);
+    let scroll = ui.available_height().max(160.0);
     // The bar stays solid: the theme's floating bars fade out at rest.
     ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
     egui::ScrollArea::vertical()

@@ -13,9 +13,10 @@ use crate::ui_command::{Sent, UiCommand};
 const OPEN: &str = "shortcut-sheet-open";
 const MODAL: &str = "shortcut-sheet";
 const FILTER: &str = "shortcut-sheet-filter";
-const WIDTH: f32 = 720.0;
-/// Narrower than this, the groups stack in one column.
+/// At least this wide, the groups stand in two columns.
 const TWO_UP: f32 = 560.0;
+/// At least this wide, the groups stand in three.
+const THREE_UP: f32 = 1080.0;
 const COLUMN_GAP: f32 = 32.0;
 /// Kept clear above and below the sheet.
 const EDGE: f32 = 32.0;
@@ -63,13 +64,11 @@ pub fn show(ctx: &Context, platform: Platform) {
     }
     let t = Tokens::get(ctx);
     let screen = ctx.content_rect();
-    let width = WIDTH.min(screen.width() - 48.0).max(280.0);
     let body_height = (screen.height() - 2.0 * EDGE - CHROME).max(160.0);
     let id = Id::unique(FILTER);
     let mut typed = ctx.data(|d| d.get_temp::<Typed>(id)).unwrap_or_default();
     let mut shut = false;
     let modal = Dialog::new(MODAL).margin(20).show(ctx, |ui| {
-        ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 12.0;
         shut = header(ui, platform);
         let field = shared::input(&mut typed.text)
@@ -84,17 +83,15 @@ pub fn show(ctx: &Context, platform: Platform) {
             field.request_focus();
         }
         let sections = matching(keymap::sheet(platform), &typed.text);
-        // egui caps a modal's first frame; claiming the height lifts it.
         let body = ScrollArea::vertical()
             .max_height(body_height)
-            .min_scrolled_height(body_height)
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 if sections.is_empty() {
                     let none = format!("No shortcut matches “{}”.", typed.text.trim());
                     ui.label(RichText::new(none).color(t.muted));
                 } else {
-                    columns(ui, &sections, width >= TWO_UP);
+                    columns(ui, &sections, column_count(ui.available_width()));
                 }
             });
         shared::scroll_fades(ui, &body, t.surface);
@@ -143,18 +140,37 @@ fn matching(sections: Vec<Section>, query: &str) -> Vec<Section> {
         .collect()
 }
 
-/// Two balanced columns, groups kept whole and in order; one when narrow.
-fn columns(ui: &mut Ui, sections: &[Section], two: bool) {
-    if !two {
+/// How many balanced columns the room holds.
+fn column_count(avail: f32) -> usize {
+    if avail >= THREE_UP {
+        3
+    } else if avail >= TWO_UP {
+        2
+    } else {
+        1
+    }
+}
+
+/// Balanced columns of groups, kept whole and in order.
+fn columns(ui: &mut Ui, sections: &[Section], cols: usize) {
+    if cols <= 1 {
         for s in sections {
             section(ui, s);
         }
         return;
     }
-    let (left, right) = sections.split_at(balance(sections));
+    let mut parts: Vec<&[Section]> = Vec::new();
+    let mut from = 0;
+    for cut in breaks(sections, cols)
+        .iter()
+        .chain(std::iter::once(&sections.len()))
+    {
+        parts.push(&sections[from..*cut]);
+        from = *cut;
+    }
     ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-    ui.columns(2, |cols| {
-        for (col, part) in cols.iter_mut().zip([left, right]) {
+    ui.columns(cols, |coluis| {
+        for (col, part) in coluis.iter_mut().zip(parts) {
             col.spacing_mut().item_spacing = vec2(8.0, 6.0);
             for s in part {
                 section(col, s);
@@ -163,21 +179,39 @@ fn columns(ui: &mut Ui, sections: &[Section], two: bool) {
     });
 }
 
-/// Where to break the groups so the two columns run closest in rows.
-fn balance(sections: &[Section]) -> usize {
-    // A heading weighs about two rows.
-    let weights: Vec<usize> = sections.iter().map(|s| s.entries.len() + 2).collect();
-    let total: usize = weights.iter().sum();
-    let mut left = 0;
-    let mut best = (total, 0);
-    for (i, w) in weights.iter().enumerate() {
-        left += w;
-        let gap = left.abs_diff(total - left);
-        if gap < best.0 {
-            best = (gap, i + 1);
-        }
+/// Where to break the groups so the columns run closest in rows.
+fn breaks(sections: &[Section], cols: usize) -> Vec<usize> {
+    if sections.is_empty() || cols <= 1 {
+        return Vec::new();
     }
-    best.1
+    // A heading weighs about two rows.
+    let mut cum = vec![0usize];
+    for s in sections {
+        let last = cum.last().copied().unwrap_or(0);
+        cum.push(last + s.entries.len() + 2);
+    }
+    let total = cum.last().copied().unwrap_or(0);
+    let mut cuts = Vec::new();
+    let mut from = 0usize;
+    for k in 1..cols {
+        if from >= sections.len() {
+            break;
+        }
+        let last = (sections.len().saturating_sub(cols - k))
+            .max(from + 1)
+            .min(sections.len());
+        let (mut best, mut at) = (usize::MAX, from + 1);
+        for (i, run) in cum.iter().enumerate().take(last + 1).skip(from + 1) {
+            let gap = (*run * cols).abs_diff(total * k);
+            if gap < best {
+                best = gap;
+                at = i;
+            }
+        }
+        cuts.push(at);
+        from = at;
+    }
+    cuts
 }
 
 fn section(ui: &mut Ui, s: &Section) {
@@ -248,7 +282,11 @@ mod tests {
     #[test]
     fn the_columns_split_where_their_rows_run_closest() {
         let sheet = keymap::sheet(Platform::Gnome);
-        let names: Vec<_> = sheet[..balance(&sheet)].iter().map(|s| s.name).collect();
+        let cuts = breaks(&sheet, 2);
+        let names: Vec<_> = sheet[..cuts[0]].iter().map(|s| s.name).collect();
         assert_eq!(names, ["Moving around", "View"]);
+        let cuts = breaks(&sheet, 3);
+        assert_eq!(cuts.len(), 2);
+        assert!(cuts[0] < cuts[1] && cuts[1] < sheet.len(), "{cuts:?}");
     }
 }

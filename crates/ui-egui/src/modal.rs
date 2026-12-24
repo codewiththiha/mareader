@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Button, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modal, ModalResponse,
-    Rect, RichText, Stroke, Ui, pos2, vec2,
+    Rect, RichText, Stroke, Ui, Vec2, pos2, vec2,
 };
 
 use eframe::egui::PaintCallbackInfo;
@@ -47,7 +47,22 @@ impl egui_wgpu::CallbackTrait for ModalBackdrop {
     }
 }
 
+/// Window edge a modal keeps clear on every side.
+const EDGE: Vec2 = vec2(32.0, 28.0);
+/// The room a modal may fill in a window of `screen` points.
+pub fn room_for(screen: Vec2) -> Vec2 {
+    (screen - 2.0 * EDGE).max(vec2(120.0, 90.0))
+}
+
+/// The room a modal may fill in `ctx`'s window.
+pub fn room(ctx: &Context) -> Vec2 {
+    room_for(ctx.content_rect().size())
+}
+
 /// A modal card, always in the middle of the window.
+///
+/// Width is limited by [`Dialog::width`]; the height hugs the
+/// content, scrolling when the room runs out.
 pub struct Dialog {
     id: Id,
     margin: i8,
@@ -69,7 +84,7 @@ impl Dialog {
         self
     }
 
-    /// Locks the card's width; content that overflows still grows it.
+    /// Limits the card's inner width; the height fits the content.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -95,12 +110,13 @@ impl Dialog {
             let callback = egui_wgpu::Callback::new_paint_callback(screen, ModalBackdrop);
             crate::z_order::painter_on(ctx, layer).add(egui::Shape::Callback(callback));
         }
-        // Sizing passes by `default_size`; small defaults clip what cards hold.
-        let room = ctx.content_rect().size() - vec2(80.0, 64.0);
-        let size = match self.width {
-            Some(width) => vec2(width.min(room.x), room.y),
-            None => room,
-        };
+        // Claiming the inner size makes the card fill (or fit) the room.
+        let room = room(ctx);
+        let walls = Vec2::splat(2.0 * f32::from(self.margin));
+        let inner_w = (room.x - walls.x)
+            .min(self.width.unwrap_or(room.x))
+            .max(0.0);
+        let size = vec2(inner_w + walls.x, room.y);
         Modal::new(self.id)
             .area(
                 Modal::default_area(self.id)
@@ -109,7 +125,12 @@ impl Dialog {
             )
             .frame(frame)
             .backdrop_color(backdrop(&t))
-            .show(ctx, add)
+            .show(ctx, |ui| {
+                ui.set_width(inner_w);
+                // Room height every frame so a taller view can regrow.
+                ui.set_max_size(vec2(inner_w, (room.y - walls.y).max(0.0)));
+                add(ui)
+            })
     }
 }
 
@@ -181,9 +202,8 @@ impl<'a> ConfirmAlert<'a> {
         let t = Tokens::get(ctx);
         let mut choice = None;
         let mut label = self.confirm_label.to_owned();
-        let shown = Dialog::new(self.id).show(ctx, |ui| {
-            let max_w = (ctx.content_rect().width() - 64.0).clamp(180.0, self.width);
-            ui.set_width(max_w);
+        let shown = Dialog::new(self.id).width(self.width).show(ctx, |ui| {
+            ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 10.0;
             heading(ui, self.mark, self.title, self.message, &t);
             body(ui, &mut label);

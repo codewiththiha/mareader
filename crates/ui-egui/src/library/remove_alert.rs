@@ -10,9 +10,6 @@ use mareader_engine::library::listed;
 use mareader_engine::library::{Action, BookAction};
 
 const KEY: &str = "library-remove";
-/// Fixed, so the box never jumps as its words change.
-const WIDTH: f32 = 440.0;
-
 /// Both start off on each opening: erasing is never a habit.
 #[derive(Clone, Copy, Default)]
 struct Switches {
@@ -45,7 +42,6 @@ pub(super) fn show(
     let data = receipt.has_data();
     let heading_title = title(model, asked);
     let mut alert = ConfirmAlert::new(key.with("modal"), &heading_title, "Remove")
-        .width(WIDTH)
         .mark(Icon::Remove, t.danger)
         .destructive(true)
         .enter_confirms(true);

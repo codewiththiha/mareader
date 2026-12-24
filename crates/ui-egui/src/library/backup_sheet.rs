@@ -11,9 +11,6 @@ use mareader_engine::backup::{ClashRule, Shape, Wanted};
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, BookAction, State as LibraryState};
 
-/// As wide as the import sheet's form.
-const WIDTH: f32 = 440.0;
-
 /// What the reader ticked, kept while the sheet is up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Picks {
@@ -40,8 +37,6 @@ pub(super) fn show(
     t: &Tokens,
 ) -> Option<Sent> {
     let model = library.model();
-    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0);
-    ui.set_width(width.max(280.0));
     let heading = match books {
         [one] => match model.book(*one) {
             Some(book) => format!("Back up {}", book.title.value),
@@ -127,8 +122,6 @@ pub(super) fn clashes(
     shared_names: &[(String, usize)],
     t: &Tokens,
 ) -> Option<Sent> {
-    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0);
-    ui.set_width(width.max(280.0));
     title(ui, "Some copies share a name", t);
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.add_space(6.0);

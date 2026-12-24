@@ -121,8 +121,8 @@ impl WordWindow {
         let mut close = false;
         let modal = Dialog::new("word-list-window")
             .margin(PAD as i8)
+            .width(size.x - 2.0 * PAD)
             .show(ctx, |ui| {
-                ui.set_width(size.x - 2.0 * PAD);
                 ui.set_height(size.y - 2.0 * PAD);
                 close = open.header(ui);
                 let body = ui.available_height() - FOOT_H;

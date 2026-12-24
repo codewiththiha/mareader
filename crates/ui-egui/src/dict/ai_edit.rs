@@ -175,8 +175,7 @@ fn show(ctx: &Context, ed: &mut Editor, edited: Option<&Edited>, out: &mut Comma
     }
     let t = Tokens::get(ctx);
     let mut open = true;
-    let shown = Dialog::new("ai-entry-editor").show(ctx, |ui| {
-        ui.set_width(440.0);
+    let shown = Dialog::new("ai-entry-editor").width(440.0).show(ctx, |ui| {
         modal::title(ui, TITLE, &t);
         ui.add_space(8.0);
         fields(ui, ed, &t);

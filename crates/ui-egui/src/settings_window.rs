@@ -51,10 +51,11 @@ pub use voice_model::accent;
 pub const MAX_SIZE: Vec2 = vec2(760.0, 960.0);
 pub const SHARE: Vec2 = vec2(0.92, 0.86);
 
-/// The window's size in an app window of `screen` points.
+/// The window's width-wise size in an app window of `screen` points.
 pub fn window_size(screen: Vec2) -> Vec2 {
     (screen * SHARE).min(MAX_SIZE)
 }
+
 /// The sidebar of tabs, and each tab's row in it.
 const NAV_W: f32 = 184.0;
 const NAV_ROW_H: f32 = 32.0;
@@ -165,45 +166,47 @@ impl SettingsWindow {
         let size = window_size(ctx.content_rect().size());
         let mut draft = current.clone();
         let mut close = false;
-        let modal = Dialog::new("settings-window").margin(0).show(ctx, |ui| {
-            ui.set_width(size.x);
-            ui.set_height(size.y);
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            ui.horizontal_top(|ui| {
-                let search_changed = self.nav(ui, size.y, &roots, &current.read_aloud.engine);
-                let (line, _) = ui.allocate_exact_size(vec2(1.0, size.y), Sense::hover());
-                let edge = Stroke::new(1.0, t.line);
-                ui.painter().vline(line.center().x, line.y_range(), edge);
-                ui.vertical(|ui| {
-                    ui.set_width(size.x - NAV_W - 1.0);
-                    let tab = self.tab();
-                    close = header(ui, tab);
-                    if self.query.trim().is_empty() && self.conditional {
-                        search::conditional_note(ui);
-                    }
-                    // Short of the rounded corner, fade and all.
-                    let room = ui.available_height() - FOOT_H;
-                    let scroll = search::scroll(tab, &self.query, room, search_changed);
-                    let body = scroll.show(ui, |ui| {
-                        let margin = Margin {
-                            left: 24,
-                            right: 24,
-                            top: 0,
-                            bottom: 24,
-                        };
-                        Frame::new().inner_margin(margin).show(ui, |ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            if self.query.trim().is_empty() {
-                                self.search_page(ui, (tab, &mut draft, cx, &services, out));
-                            } else {
-                                self.search_results(ui, &hits, enter);
-                            }
+        let modal = Dialog::new("settings-window")
+            .margin(0)
+            .width(size.x)
+            .show(ctx, |ui| {
+                ui.set_height(size.y);
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                ui.horizontal_top(|ui| {
+                    let search_changed = self.nav(ui, size.y, &roots, &current.read_aloud.engine);
+                    let (line, _) = ui.allocate_exact_size(vec2(1.0, size.y), Sense::hover());
+                    let edge = Stroke::new(1.0, t.line);
+                    ui.painter().vline(line.center().x, line.y_range(), edge);
+                    ui.vertical(|ui| {
+                        ui.set_width(size.x - NAV_W - 1.0);
+                        let tab = self.tab();
+                        close = header(ui, tab);
+                        if self.query.trim().is_empty() && self.conditional {
+                            search::conditional_note(ui);
+                        }
+                        // Short of the rounded corner, fade and all.
+                        let room = ui.available_height() - FOOT_H;
+                        let scroll = search::scroll(tab, &self.query, room, search_changed);
+                        let body = scroll.show(ui, |ui| {
+                            let margin = Margin {
+                                left: 24,
+                                right: 24,
+                                top: 0,
+                                bottom: 24,
+                            };
+                            Frame::new().inner_margin(margin).show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                if self.query.trim().is_empty() {
+                                    self.search_page(ui, (tab, &mut draft, cx, &services, out));
+                                } else {
+                                    self.search_results(ui, &hits, enter);
+                                }
+                            });
                         });
+                        crate::shared::scroll_fades(ui, &body, t.surface);
                     });
-                    crate::shared::scroll_fades(ui, &body, t.surface);
                 });
             });
-        });
         if close || modal.should_close() {
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }

@@ -25,7 +25,7 @@ Write immediate-mode egui code, never web-framework reactive wrappers:
   `feedback`, `MultiSelect`, `scroll`, `text`; indexed in
   [`docs/reuse.md`](../reuse.md)). Every custom widget carries an AccessKit label.
 - **Modals & stacking tiers:** Every modal uses `modal::Dialog` or
-  `modal::ConfirmAlert` (never raw `Modal::new`, enforced by test). Every
+  `modal::ConfirmAlert` (never raw `Modal::new`, enforced by test). `Dialog` limits width by `.width(w)` and hugs the content's height, with room-capped internal scrolls. Every
   floating surface declares a semantic `z_order::Tier` enforced by
   `cargo xtask z-order` ([`docs/ui-layers.md`](../ui-layers.md)).
 - **Theme via `Tokens`:** Apply `Tokens` to `Style` and `Visuals` once per

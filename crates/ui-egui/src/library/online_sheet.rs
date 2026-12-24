@@ -153,58 +153,70 @@ fn list(
     let close = title_bar(ui, "Online Library", t).clicked();
     ui.label(small("Browse and download books from online catalogs", t));
     ui.add_space(6.0);
-    ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            ui.label(section_title("My Catalogs", t));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if secondary(ui, "+ Add Catalog", t).clicked() {
-                    state.mode = Mode::Form(Form::default());
-                }
+    // Scrolls at the room cap; shorter lists shrink the card to fit.
+    let body_h = (crate::modal::room(ui.ctx()).y - 120.0).max(160.0);
+    ScrollArea::vertical()
+        .max_height(body_h)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(section_title("My Catalogs", t));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if secondary(ui, "+ Add Catalog", t).clicked() {
+                        state.mode = Mode::Form(Form::default());
+                    }
+                });
             });
-        });
-        ui.add_space(8.0);
-        if catalogs.catalogs.is_empty() {
-            ui.label(small(
-                "No catalogs yet. Add one, or pick from the popular list.",
-                t,
-            ));
-        }
-        card_grid(ui, catalogs.catalogs.len(), |ui, i, col_w| {
-            catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
-        });
-        let popular: Vec<_> = POPULAR
-            .iter()
-            .filter(|preset| {
-                !catalogs
-                    .catalogs
-                    .iter()
-                    .any(|saved| saved.url_key() == mareader_settings::url_key(preset.url))
-            })
-            .collect();
-        if !popular.is_empty() {
+            ui.add_space(8.0);
+            if catalogs.catalogs.is_empty() {
+                ui.label(small(
+                    "No catalogs yet. Add one, or pick from the popular list.",
+                    t,
+                ));
+            }
+            card_grid(ui, catalogs.catalogs.len(), |ui, i, col_w| {
+                catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
+            });
+            let popular: Vec<_> = POPULAR
+                .iter()
+                .filter(|preset| {
+                    !catalogs
+                        .catalogs
+                        .iter()
+                        .any(|saved| saved.url_key() == mareader_settings::url_key(preset.url))
+                })
+                .collect();
+            if !popular.is_empty() {
+                ui.add_space(14.0);
+                heading(ui, "Popular Catalogs", t);
+                card_grid(ui, popular.len(), |ui, i, col_w| {
+                    popular_card(ui, popular[i], col_w, state, t, out);
+                });
+            }
             ui.add_space(14.0);
-            heading(ui, "Popular Catalogs", t);
-            card_grid(ui, popular.len(), |ui, i, col_w| {
-                popular_card(ui, popular[i], col_w, state, t, out);
-            });
-        }
-        ui.add_space(14.0);
-    });
+        });
     close
 }
 
-/// Two equal columns of cards; a lone last card keeps one column's width.
+/// The narrowest whole catalog card; the grid adds columns past it.
+const MIN_CARD_W: f32 = 280.0;
+
+/// Equal card columns, as many as the room fits.
 fn card_grid(ui: &mut Ui, count: usize, mut card: impl FnMut(&mut Ui, usize, f32)) {
     if count == 0 {
         return;
     }
     let gap = 12.0;
-    let col_w = ((ui.available_width() - gap) / 2.0).max(120.0);
-    for row in 0..count.div_ceil(2) {
+    let avail = ui.available_width();
+    let cols = (((avail + gap) / (MIN_CARD_W + gap)) as usize)
+        .max(1)
+        .min(count);
+    let col_w = ((avail - gap * (cols - 1) as f32) / cols as f32).max(60.0);
+    for row in 0..count.div_ceil(cols) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            for at in (row * 2)..((row * 2 + 2).min(count)) {
+            for at in (row * cols)..((row * cols + cols).min(count)) {
                 card(ui, at, col_w);
             }
         });

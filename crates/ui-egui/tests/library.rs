@@ -5,6 +5,7 @@ mod details_sheet;
 mod folders;
 mod imports;
 mod meta_edit;
+mod online_sheet;
 mod picks;
 mod shelves;
 mod support;

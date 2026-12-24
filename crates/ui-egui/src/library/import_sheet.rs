@@ -16,16 +16,12 @@ use crate::ui_command::{LibraryDialog, Sent, UiCommand};
 use mareader_engine::command::Command;
 use mareader_engine::library::{Action, State as LibraryState};
 
-/// Wider than the other sheets, as forms read better so.
-const WIDTH: f32 = 460.0;
 /// A nested choice sits under its parent's words.
 const NEST: i8 = 22;
 
 /// Enter imports, Escape or Cancel keeps the library as it was.
 pub(super) fn show(ui: &mut Ui, library: &LibraryState, root: &Path, t: &Tokens) -> Option<Sent> {
     let model = library.model();
-    let width = WIDTH.min(ui.ctx().content_rect().width() - 80.0);
-    ui.set_width(width.max(280.0));
     title(ui, "Import a folder", t);
     let key = Id::unique(("import-folder", root));
     // The last answers start it; a tree already read here seeds its own.

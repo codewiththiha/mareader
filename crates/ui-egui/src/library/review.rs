@@ -12,7 +12,6 @@ use mareader_engine::library::{Action, Proposal, Spot, counted};
 
 /// Titles a row names before "and N more".
 const NAMED: usize = 3;
-const LIST_H: f32 = 300.0;
 
 /// A shelf in the plan's tree, with the books it gets.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +105,7 @@ pub(super) fn show(ui: &mut Ui, model: &Library, plan: &Proposal, t: &Tokens) ->
     ui.label(RichText::new(said).size(t.text_small).color(t.muted));
     ui.add_space(4.0);
     ScrollArea::vertical()
-        .max_height(LIST_H)
+        .max_height((ui.available_height() - 48.0).max(120.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;

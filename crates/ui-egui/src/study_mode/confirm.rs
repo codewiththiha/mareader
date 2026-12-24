@@ -55,7 +55,6 @@ pub fn show(ctx: &Context, pane: PaneId, ask: &Ask, out: &mut Commands) -> bool 
     let (title, cost, yes, action) = ask.words(pane);
     let id = egui::Id::unique("study-confirm").with(pane);
     let choice = ConfirmAlert::new(id, &title, yes)
-        .width(360.0)
         .message(&cost)
         .cancel_label(KEEP)
         .destructive(matches!(ask, Ask::TurnOff))

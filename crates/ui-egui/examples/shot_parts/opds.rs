@@ -229,9 +229,11 @@ fn books_feed(page: u32) -> Feed {
 pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
     if !matches!(
         mode,
-        "nav" | "books" | "books1" | "detail" | "reveal" | "sheet" | "form"
+        "nav" | "books" | "books1" | "detail" | "reveal" | "sheet" | "form" | "sheetback"
     ) {
-        return Err("opds: nav, books, books1, detail, reveal, sheet or form".to_owned());
+        return Err(
+            "opds: nav, books, books1, detail, reveal, sheet, form or sheetback".to_owned(),
+        );
     }
     let catalog = Catalog {
         id: "shot-catalog".to_owned(),
@@ -241,7 +243,7 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     };
     let app = harness.state_mut();
     let mut settings = app.settings().clone();
-    settings.opds.catalogs = if matches!(mode, "sheet" | "form") {
+    settings.opds.catalogs = if matches!(mode, "sheet" | "form" | "sheetback") {
         vec![
             catalog.clone(),
             Catalog {
@@ -271,12 +273,12 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         .map(|saved| saved.id.clone())
         .collect();
     app.set_settings(settings);
-    if matches!(mode, "sheet" | "form") {
+    if matches!(mode, "sheet" | "form" | "sheetback") {
         for id in &sheet_ids {
             app.seed_opds_checked(id);
         }
     }
-    if matches!(mode, "sheet" | "form") {
+    if matches!(mode, "sheet" | "form" | "sheetback") {
         app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
         harness.run_steps(16);
         if mode == "form" {
@@ -285,6 +287,18 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
                 .ok_or("opds form: no Add Catalog button")?;
             add.click();
             harness.run_steps(12);
+        }
+        if mode == "sheetback" {
+            let add = harness
+                .query_by_label("+ Add Catalog")
+                .ok_or("opds sheetback: no Add Catalog button")?;
+            add.click();
+            harness.run_steps(12);
+            let close = harness
+                .query_by_label("Close sheet")
+                .ok_or("opds sheetback: no close button")?;
+            close.click();
+            harness.run_steps(16);
         }
         return Ok(());
     }

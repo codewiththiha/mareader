@@ -14,17 +14,16 @@ use mareader_engine::library::{Action, Finding, Named, Sheet, State as LibrarySt
 use mareader_library::picks::Pick;
 use mareader_settings::OpdsSettings;
 
-const WIDTH: f32 = 420.0;
-
-/// The book sheets' card width: a deliberate 620 pt content box plus margins.
-const BOOK_CARD_W: f32 = 660.0;
-
-/// True for the wide modals, which lock their card width.
-fn book_sheet(sheet: Option<&Sheet>) -> bool {
-    matches!(
-        sheet,
-        Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. }) | Some(Sheet::OnlineLibrary)
-    )
+/// Each sheet's content width and margin, as before round 9.
+fn card(sheet: Option<&Sheet>) -> (f32, i8) {
+    match sheet {
+        Some(Sheet::BookDetails { .. })
+        | Some(Sheet::MetaEdit { .. })
+        | Some(Sheet::OnlineLibrary) => (620.0, 20),
+        Some(Sheet::Import(_)) => (460.0, 16),
+        Some(Sheet::Backup { .. }) | Some(Sheet::BackupClashes { .. }) => (440.0, 16),
+        _ => (420.0, 16),
+    }
 }
 
 /// The open sheet, else the next question, drawn over everything.
@@ -82,15 +81,9 @@ pub fn show(
     };
     // One id per card shape: a card's size must not seed the next one.
     let dialog = Dialog::new(("library-sheet", tag));
-    let dialog = match book_sheet(sheet) {
-        true => dialog.width(BOOK_CARD_W).margin(20),
-        false => dialog,
-    };
+    let (wide, margin) = card(sheet);
+    let dialog = dialog.margin(margin).width(wide);
     let modal = dialog.show(ctx, |ui| {
-        match book_sheet(sheet) {
-            true => ui.set_width(BOOK_CARD_W - 40.0),
-            false => ui.set_width(WIDTH),
-        }
         ui.spacing_mut().item_spacing.y = 8.0;
         let Some(sheet) = sheet else {
             act = match review {

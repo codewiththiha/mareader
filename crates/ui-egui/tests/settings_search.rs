@@ -173,7 +173,7 @@ fn page_shadow_jump_reveals_the_row() {
     let row = h
         .get_by_role_and_label(Role::CheckBox, "Page shadow")
         .rect();
-    assert!(row.center().y > 150.0 && row.center().y < 700.0, "{row:?}");
+    assert!(row.center().y > 150.0 && row.center().y < 740.0, "{row:?}");
 }
 
 #[test]

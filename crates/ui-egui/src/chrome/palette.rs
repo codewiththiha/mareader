@@ -19,7 +19,6 @@ use crate::ui_command::{Allows, Commands, Sent, UI_COMMANDS, UiCommandMeta, pars
 const OPEN: &str = "command-palette-open";
 const MODAL: &str = "command-palette";
 const STATE: &str = "command-palette-state";
-const WIDTH: f32 = 560.0;
 const ROW_H: f32 = 36.0;
 const LIST_MIN_H: f32 = 240.0;
 const LIST_MAX_H: f32 = 440.0;
@@ -110,10 +109,7 @@ pub fn show(ctx: &Context, session: &Session, platform: Platform, out: &mut Comm
         (entries.len() as f32 * ROW_H + 8.0).min(max_list_h)
     };
 
-    let response = Dialog::new(MODAL).show(ctx, |ui| {
-        let max_w = (ctx.content_rect().width() - 32.0).clamp(280.0, WIDTH);
-        ui.set_width(max_w);
-        ui.set_max_width(max_w);
+    let response = Dialog::new(MODAL).width(560.0).show(ctx, |ui| {
         dismiss |= header(ui, platform);
         ui.add_space(10.0);
         if filter_box(ui, &mut state) {
