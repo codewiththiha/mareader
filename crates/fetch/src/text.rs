@@ -49,6 +49,13 @@ fn get_final(
     if status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS {
         return Err("Update server rate limit reached; try again later.".into());
     }
+    if status == StatusCode::UNAUTHORIZED {
+        return Err(
+            "Update server answered 401 Unauthorized; it needs a sign-in — \
+             add a username (the password may stay empty)."
+                .into(),
+        );
+    }
     if !status.is_success() {
         return Err(format!("Update server answered {status}."));
     }
@@ -324,6 +331,15 @@ mod tests {
             let _ = stream.write_all(&body);
         });
         format!("http://{addr}/asset")
+    }
+
+    /// A 401 names the sign-in it wants, not just the status.
+    #[test]
+    fn a_401_asks_for_a_sign_in() {
+        let url = serve_once("401 Unauthorized", Vec::new());
+        let err = get_text(&url, 1024, &[]).unwrap_err();
+        assert!(err.contains("401"), "the status stays: {err}");
+        assert!(err.contains("sign-in"), "the error guides: {err}");
     }
 
     #[test]
