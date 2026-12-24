@@ -15,6 +15,7 @@ mod ai_job;
 mod ai_task;
 mod language;
 mod load;
+mod opds;
 mod reader;
 mod selection_migration;
 mod skills;
@@ -41,6 +42,7 @@ pub use ai_job::Job;
 pub use ai_task::{Class, Retry, Routes, TaskId, TaskSpec, no_model};
 pub use language::{effective_language, language_tag};
 pub use load::{Loaded, load, to_json};
+pub use opds::{Catalog, OpdsSettings, POPULAR, PopularCatalog, popular, url_key};
 pub use reader::{
     AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, LayoutSettings,
     MotionSettings, PageIndicatorStyle, PaperArea, PaperSettings, Pass, Player, ReadAloudSettings,
@@ -95,6 +97,8 @@ pub struct Settings {
     pub updates: UpdateSettings,
     /// Space: the vocab route's cap on a word's tries.
     pub space: SpaceSettings,
+    /// Online catalogs for the OPDS browser.
+    pub opds: OpdsSettings,
 }
 
 impl Default for Settings {
@@ -116,6 +120,7 @@ impl Default for Settings {
             read_aloud: ReadAloudSettings::default(),
             updates: UpdateSettings::default(),
             space: SpaceSettings::default(),
+            opds: OpdsSettings::default(),
         }
     }
 }
@@ -134,6 +139,7 @@ impl Settings {
         self.library.sanitize();
         self.read_aloud.sanitize();
         self.space.sanitize();
+        self.opds.sanitize();
         let builtin: Vec<String> = builtin_presets().into_iter().map(|p| p.id).collect();
         self.user_presets.retain(|p| {
             !p.id.trim().is_empty() && !p.name.trim().is_empty() && !builtin.contains(&p.id)

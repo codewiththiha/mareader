@@ -62,6 +62,7 @@ impl MareaderApp {
             ctx,
             self.session.library(),
             self.ui.library.covers_mut(),
+            &self.session.settings().opds,
             commands,
         );
         self.page_bars(ctx, &backdrop, commands);
@@ -102,6 +103,7 @@ impl MareaderApp {
         let presets = self.settings().all_presets();
         let user_presets = self.settings().user_presets.clone();
         let library_view = self.settings().library;
+        let opds_name = self.opds_title();
         let (title, look, page) = match route {
             Route::Reader => {
                 let active = self.active();
@@ -142,6 +144,11 @@ impl MareaderApp {
                 self.space_title(),
                 self.settings().appearance,
                 BarPage::Space,
+            ),
+            Route::Opds => (
+                opds_name.as_str(),
+                self.settings().appearance,
+                BarPage::Opds(self.opds_bar()),
             ),
         };
         let bar = BarContext {
@@ -200,7 +207,7 @@ impl MareaderApp {
         // Runs and toasts rise over the page bar while it shows.
         let lift = match route {
             Route::Reader => self.toast_lift(ctx, stage),
-            Route::Library | Route::Dictionary | Route::Space => 0.0,
+            Route::Library | Route::Dictionary | Route::Space | Route::Opds => 0.0,
         };
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique("toast-platform"), self.ui.platform));
         let active = self.session.read_aloud().active();

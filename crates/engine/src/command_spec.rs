@@ -126,6 +126,7 @@ impl Command {
             Command::OpenMark(..) => "reader.open-mark",
             Command::OpenRecentSession(..) => "session.open-recent",
             Command::OpenSettings(..) => "settings.open",
+            Command::Opds(..) => "opds.act",
             Command::Page { .. } => "page.step",
             Command::PageAi(..) => "ai.page",
             Command::Skill(..) => "ai.skill",

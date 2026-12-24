@@ -26,6 +26,8 @@ pub enum LibraryDialog {
     File(BookId),
     /// Picks a JPEG or PNG image to stand as a book's cover.
     Cover(BookId),
+    /// The online library sheet: saved OPDS catalogs and popular picks.
+    OnlineLibrary,
     /// Where a pack of these books should be written.
     BackupTo(Vec<BookId>),
 }

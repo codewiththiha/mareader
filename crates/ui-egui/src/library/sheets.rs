@@ -12,22 +12,29 @@ use mareader_engine::command::Command;
 use mareader_engine::library::Question;
 use mareader_engine::library::{Action, Finding, Named, Sheet, State as LibraryState, Step};
 use mareader_library::picks::Pick;
+use mareader_settings::OpdsSettings;
 
 const WIDTH: f32 = 420.0;
 
 /// The book sheets' card width: a deliberate 620 pt content box plus margins.
 const BOOK_CARD_W: f32 = 660.0;
 
-/// True for the two book modals, which lock their card width.
+/// True for the wide modals, which lock their card width.
 fn book_sheet(sheet: Option<&Sheet>) -> bool {
     matches!(
         sheet,
-        Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. })
+        Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. }) | Some(Sheet::OnlineLibrary)
     )
 }
 
 /// The open sheet, else the next question, drawn over everything.
-pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mut Commands) {
+pub fn show(
+    ctx: &Context,
+    library: &LibraryState,
+    covers: &mut Covers,
+    catalogs: &OpdsSettings,
+    out: &mut Commands,
+) {
     let sheet = library.sheet();
     let asks: Vec<&Question> = library.questions().collect();
     // The AI's plan waits behind any other sheet, as questions do.
@@ -69,6 +76,7 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
         Some(Sheet::MetaEdit { .. }) => "meta-edit",
         Some(Sheet::Backup { .. }) => "backup",
         Some(Sheet::BackupClashes { .. }) => "backup-clashes",
+        Some(Sheet::OnlineLibrary) => "online-library",
         None if review.is_some() => "review",
         None => "asks",
     };
@@ -125,6 +133,7 @@ pub fn show(ctx: &Context, library: &LibraryState, covers: &mut Covers, out: &mu
                 &t,
                 out,
             ),
+            Sheet::OnlineLibrary => super::online_sheet::show(ui, library, catalogs, &t, out),
             Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
             Sheet::BackupClashes {
                 books,

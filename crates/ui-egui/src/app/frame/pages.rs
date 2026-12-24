@@ -172,6 +172,7 @@ impl MareaderApp {
         self.shots(ctx);
         match route {
             Route::Space => self.space_page(ui, ctx, commands),
+            Route::Opds => self.opds_page(ui, ctx, commands),
             _ => self.central(ui, ctx, route, &context, commands),
         }
         context.view

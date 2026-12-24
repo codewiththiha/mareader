@@ -20,6 +20,8 @@ use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
 #[path = "shot_parts/edit.rs"]
 mod edit;
+#[path = "shot_parts/opds.rs"]
+mod opds_shot;
 #[path = "shot_parts/packs.rs"]
 mod packs;
 #[path = "shot_parts/sessions.rs"]
@@ -93,6 +95,7 @@ fn main() -> Result<(), String> {
     let mut film_cmd = None;
     let mut film_key = None;
     let mut film_activity = false;
+    let mut opds_shot: Option<String> = None;
     let mut carry_labels = None;
     for kv in args {
         let (k, v) = kv
@@ -233,6 +236,8 @@ fn main() -> Result<(), String> {
                 "appearance" => queued.push(Sent::Ui(UiCommand::ShowAppearance)),
                 _ => return Err("title_menu=view or appearance".into()),
             },
+            // The online catalog fixture: `opds=nav` or `opds=books`.
+            "opds" => opds_shot = Some(v.to_owned()),
             // Space, open on a room: `space=hub`, `words` or `notes`.
             "space" => {
                 let room = Room::parse(v).ok_or("space=hub, words or notes")?;
@@ -536,6 +541,9 @@ fn main() -> Result<(), String> {
             mareader_engine::space::Room::Words,
         )));
         harness.run_steps(8);
+    }
+    if let Some(mode) = &opds_shot {
+        opds_shot::seed(&mut harness, mode)?;
     }
     let mut library_shown = false;
     for c in queued {

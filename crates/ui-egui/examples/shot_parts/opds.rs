@@ -1,0 +1,285 @@
+//! A two-feed catalog fixture for `shot`: `opds=nav`, `books`, or `detail`.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use mareader_engine::command::Command;
+use mareader_engine::opds::{
+    ACQ_REL, Action as OpdsAction, Facet, Feed, Group, Link, NavItem, Publication, SeriesLink,
+};
+use mareader_settings::Catalog;
+use mareader_ui_egui::MareaderApp;
+use mareader_ui_egui::ui_command::Sent;
+
+const ROOT: &str = "https://example.org/opds";
+/// A one-pixel cover, seeded where a fetch would put it.
+const COVER_JPG: &[u8] = &[
+    255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 0, 72, 0, 72, 0, 0, 255, 219, 0, 67, 0,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 219, 0, 67, 1, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    192, 0, 17, 8, 0, 16, 0, 16, 3, 1, 17, 0, 2, 17, 1, 3, 17, 1, 255, 196, 0, 20, 0, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 255, 196, 0, 20, 16, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 255, 196, 0, 20, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 196,
+    0, 20, 17, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 218, 0, 12, 3, 1, 0, 2, 17,
+    3, 17, 0, 63, 0, 191, 1, 255, 217,
+];
+const POPULAR: &str = "https://example.org/opds/popular";
+
+fn link(href: &str, rel: &str, kind: &str, title: &str) -> Link {
+    Link {
+        href: href.to_owned(),
+        rels: vec![rel.to_owned()],
+        kind: kind.to_owned(),
+        title: title.to_owned(),
+        templated: href.contains('{'),
+    }
+}
+
+fn search_link() -> Link {
+    link(
+        "https://example.org/opds/search{?query}",
+        "search",
+        "application/atom+xml",
+        "",
+    )
+}
+
+fn book(
+    id: &str,
+    title: &str,
+    author: &str,
+    summary: &str,
+    updated: &str,
+    series: Option<SeriesLink>,
+) -> Publication {
+    let epub = format!("https://example.org/get/{id}.epub");
+    Publication {
+        id: id.to_owned(),
+        title: title.to_owned(),
+        authors: vec![author.to_owned()],
+        summary: summary.to_owned(),
+        published: "1813-01-28".to_owned(),
+        updated: updated.to_owned(),
+        language: "en".to_owned(),
+        cover: Some(format!("https://example.org/covers/{id}.jpg")),
+        series,
+        links: vec![
+            link(
+                &format!("https://example.org/get/{id}.pdf"),
+                ACQ_REL,
+                "application/pdf",
+                "",
+            ),
+            link(&epub, ACQ_REL, "application/epub+zip", ""),
+        ],
+        ..Publication::default()
+    }
+}
+
+fn nav_feed() -> Feed {
+    let card = |title: &str, href: &str, summary: &str| NavItem {
+        title: title.to_owned(),
+        summary: summary.to_owned(),
+        href: href.to_owned(),
+        kind: "application/atom+xml;profile=opds-catalog".to_owned(),
+        cover: None,
+        authors: Vec::new(),
+    };
+    Feed {
+        title: "Project Gutenberg".to_owned(),
+        subtitle: "Free eBooks since 1971.".to_owned(),
+        links: vec![search_link()],
+        navigation: vec![
+            card("Popular", POPULAR, "Our most popular books."),
+            card(
+                "Latest",
+                "https://example.org/opds/latest",
+                "Our latest releases.",
+            ),
+            card("Random", "https://example.org/opds/random", "Random books."),
+        ],
+        ..Feed::default()
+    }
+}
+
+fn books_feed() -> Feed {
+    let staff = book(
+        "urn:example:4",
+        "Frankenstein",
+        "Mary Shelley",
+        "A young scientist assembles a creature from stolen parts, then recoils \
+         from what he has made.",
+        "2024-05-04",
+        None,
+    );
+    Feed {
+        title: "Popular".to_owned(),
+        subtitle: "Our most popular books.".to_owned(),
+        page: 2,
+        links: vec![
+            search_link(),
+            link("https://example.org/opds/popular", "first", "", "First"),
+            link(
+                "https://example.org/opds/popular?page=1",
+                "previous",
+                "",
+                "Prev",
+            ),
+            link(
+                "https://example.org/opds/popular?page=3",
+                "next",
+                "",
+                "Next",
+            ),
+            link(
+                "https://example.org/opds/popular?page=9",
+                "last",
+                "",
+                "Last",
+            ),
+        ],
+        publications: vec![
+            book(
+                "urn:example:1",
+                "Pride and Prejudice",
+                "Jane Austen",
+                "Elizabeth Bennet spars with the proud Mr Darcy in Austen's comedy \
+                 of manners and money.",
+                "2024-05-01",
+                None,
+            ),
+            book(
+                "urn:example:2",
+                "The Hobbit",
+                "J. R. R. Tolkien",
+                "Bilbo Baggins is swept from his comfortable hobbit-hole on a quest \
+                 for dragon-guarded treasure.",
+                "2024-05-02",
+                Some(SeriesLink {
+                    name: "The Lord of the Rings".to_owned(),
+                    position: Some("0".to_owned()),
+                }),
+            ),
+            book(
+                "urn:example:3",
+                "A Tale of Two Cities",
+                "Charles Dickens",
+                "A tale of two cities, Paris and London, and of the people drawn \
+                 into the French Revolution.",
+                "2024-05-03",
+                None,
+            ),
+        ],
+        groups: vec![Group {
+            title: "Staff picks".to_owned(),
+            publications: vec![staff],
+            navigation: vec![NavItem {
+                title: "Browse staff picks".to_owned(),
+                summary: "This season's picks.".to_owned(),
+                href: "https://example.org/opds/staff".to_owned(),
+                kind: "application/atom+xml;profile=opds-catalog".to_owned(),
+                cover: None,
+                authors: Vec::new(),
+            }],
+        }],
+        facets: vec![Facet {
+            title: "Format".to_owned(),
+            links: vec![
+                link(
+                    "https://example.org/opds/popular?format=epub",
+                    "http://opds-spec.org/facet",
+                    "",
+                    "EPUB",
+                ),
+                link(
+                    "https://example.org/opds/popular?format=pdf",
+                    "http://opds-spec.org/facet",
+                    "",
+                    "PDF",
+                ),
+            ],
+        }],
+        ..Feed::default()
+    }
+}
+
+/// Saves the fixture catalog, caches its feeds, and browses as asked.
+pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
+    if !matches!(mode, "nav" | "books" | "detail" | "sheet" | "form") {
+        return Err("opds: nav, books, detail, sheet or form".to_owned());
+    }
+    let catalog = Catalog {
+        id: "shot-catalog".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: ROOT.to_owned(),
+        ..Catalog::default()
+    };
+    let app = harness.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = if matches!(mode, "sheet" | "form") {
+        vec![
+            catalog.clone(),
+            Catalog {
+                id: "shot-calibre".to_owned(),
+                name: "Calibre Server".to_owned(),
+                url: "https://calibre.example/opds".to_owned(),
+                auto_download: true,
+                ..Catalog::default()
+            },
+        ]
+    } else {
+        vec![catalog.clone()]
+    };
+    app.set_settings(settings);
+    if matches!(mode, "sheet" | "form") {
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+        harness.run_steps(16);
+        if mode == "form" {
+            let add = harness
+                .query_by_label("+ Add Catalog")
+                .ok_or("opds form: no Add Catalog button")?;
+            add.click();
+            harness.run_steps(12);
+        }
+        return Ok(());
+    }
+    app.seed_opds_feed(&catalog, ROOT, nav_feed());
+    if matches!(mode, "books" | "detail") {
+        app.seed_opds_feed(&catalog, POPULAR, books_feed());
+        app.seed_opds_taken(&catalog.id, "urn:example:3", "2024-05-03");
+        for (id, updated) in [
+            ("urn:example:1", "2024-05-01"),
+            ("urn:example:2", "2024-05-02"),
+            ("urn:example:3", "2024-05-03"),
+            ("urn:example:4", "2024-05-04"),
+        ] {
+            let cover = format!("https://example.org/covers/{id}.jpg");
+            app.seed_opds_cover(&cover, updated, COVER_JPG);
+        }
+    }
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        catalog.id.clone(),
+    ))));
+    harness.run_steps(16);
+    if matches!(mode, "books" | "detail") {
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
+                url: POPULAR.to_owned(),
+            })));
+        harness.run_steps(16);
+    }
+    if mode == "detail" {
+        harness
+            .state_mut()
+            .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
+                key: "urn:example:2".to_owned(),
+            })));
+        harness.run_steps(16);
+    }
+    Ok(())
+}

@@ -133,6 +133,26 @@ impl MareaderApp {
         self.session.library_seed_lookup_searching(book, query);
     }
 
+    /// Caches one OPDS feed as if fetched, for test fixtures.
+    pub fn seed_opds_feed(
+        &mut self,
+        catalog: &mareader_settings::Catalog,
+        url: &str,
+        feed: mareader_engine::opds::Feed,
+    ) {
+        self.session.opds_seed_feed(catalog, url, feed);
+    }
+
+    /// Remembers one OPDS entry as taken, for test fixtures.
+    pub fn seed_opds_taken(&mut self, catalog_id: &str, key: &str, updated: &str) {
+        self.session.opds_seed_taken(catalog_id, key, updated);
+    }
+
+    /// Keeps cover bytes where an OPDS fetch would put them, for fixtures.
+    pub fn seed_opds_cover(&mut self, url: &str, updated: &str, bytes: &[u8]) {
+        self.session.opds_seed_cover(url, updated, bytes);
+    }
+
     /// Feeds an AI organizer update into the library, for test fixtures.
     pub fn library_heard(&mut self, heard: mareader_engine::library::Heard, out: &mut Commands) {
         ui_library::push_out(self.session.library_heard(heard), out);

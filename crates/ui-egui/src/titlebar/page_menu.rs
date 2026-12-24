@@ -32,6 +32,7 @@ pub(super) fn show(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) 
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let label = match bar.page {
         BarPage::Space => "Space options",
+        BarPage::Opds(_) => "Online Library options",
         _ => "Dictionary options",
     };
     let r = shared::icon_button(ui, Icon::Menu, label, open);

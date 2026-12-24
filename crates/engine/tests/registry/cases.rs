@@ -9,6 +9,7 @@ use mareader_engine::dict::{Action as DictAction, Download};
 use mareader_engine::documents::{OpenRequest, Placement};
 use mareader_engine::export::Format;
 use mareader_engine::library::Action as LibraryAction;
+use mareader_engine::opds::Action as OpdsAction;
 use mareader_engine::page_ai::Action as PageAiAction;
 use mareader_engine::pane::{Arrow, Fit, ViewMode, ZoomCommand};
 use mareader_engine::read_aloud::ReadFrom;
@@ -23,7 +24,7 @@ use mareader_engine::study_mode::{Action as ModeAction, Ask};
 use mareader_engine::updates::Action as UpdateAction;
 use mareader_library::{BookId, MarkId, Options, Pen, View, WordId};
 use mareader_session::Anchor;
-use mareader_settings::{PageTask, Skill, SkillId};
+use mareader_settings::{Catalog, PageTask, Skill, SkillId};
 use mareader_speech::{Item, KOKORO, Model, Spot};
 use mareader_study::mode::{Key, Mode, Pos};
 use mareader_workspace::{Bounds, Edge, PaneId, SplitAxis};
@@ -241,6 +242,122 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             "settings.ink",
             r#"{"ink":80}"#,
             Command::SetInkContrast(80.0),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"add_catalog","catalog":{"name":"Gutenberg","url":"https://example.org/opds"}}"#,
+            Command::Opds(OpdsAction::AddCatalog(Catalog {
+                name: "Gutenberg".to_owned(),
+                url: "https://example.org/opds".to_owned(),
+                ..Catalog::default()
+            })),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"edit_catalog","catalog":{"id":"c1","name":"G","url":"https://example.org/","auto_download":true}}"#,
+            Command::Opds(OpdsAction::EditCatalog(Catalog {
+                id: "c1".to_owned(),
+                name: "G".to_owned(),
+                url: "https://example.org/".to_owned(),
+                auto_download: true,
+                ..Catalog::default()
+            })),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"remove_catalog","id":"c1"}"#,
+            Command::Opds(OpdsAction::RemoveCatalog("c1".to_owned())),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"set_auto","id":"c1","on":true}"#,
+            Command::Opds(OpdsAction::SetAutoDownload {
+                id: "c1".to_owned(),
+                on: true,
+            }),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"add_popular","id":"gutenberg"}"#,
+            Command::Opds(OpdsAction::AddPopular("gutenberg".to_owned())),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"sync_now","id":"c1"}"#,
+            Command::Opds(OpdsAction::SyncNow("c1".to_owned())),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"download","catalog":"c1","key":"k1","title":"Book","url":"https://example.org/b.epub","updated":"2024-01-01"}"#,
+            Command::Opds(OpdsAction::Download {
+                catalog: "c1".to_owned(),
+                key: "k1".to_owned(),
+                title: "Book".to_owned(),
+                url: "https://example.org/b.epub".to_owned(),
+                kind: String::new(),
+                meta: Box::default(),
+                updated: "2024-01-01".to_owned(),
+            }),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"download","catalog":"c1","key":"k2","title":"Book Two","url":"https://example.org/b2.epub","meta":{"authors":["Jane Austen"],"publisher":"House","series_name":"Saga","series_position":"2"}}"#,
+            Command::Opds(OpdsAction::Download {
+                catalog: "c1".to_owned(),
+                key: "k2".to_owned(),
+                title: "Book Two".to_owned(),
+                url: "https://example.org/b2.epub".to_owned(),
+                kind: String::new(),
+                meta: Box::new(mareader_engine::opds::PublicationMeta {
+                    authors: vec!["Jane Austen".to_owned()],
+                    publisher: "House".to_owned(),
+                    series_name: "Saga".to_owned(),
+                    series_position: "2".to_owned(),
+                    ..Default::default()
+                }),
+                updated: String::new(),
+            }),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"fetch_feed","catalog":{"name":"G","url":"https://example.org/"},"url":"https://example.org/opds"}"#,
+            Command::Opds(OpdsAction::FetchFeed {
+                catalog: Catalog {
+                    name: "G".to_owned(),
+                    url: "https://example.org/".to_owned(),
+                    ..Catalog::default()
+                },
+                url: "https://example.org/opds".to_owned(),
+            }),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"show_catalogs"}"#,
+            Command::Opds(OpdsAction::ShowCatalogs),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"browse","id":"c1"}"#,
+            Command::Opds(OpdsAction::Browse("c1".to_owned())),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"open_url","url":"https://example.org/opds/popular"}"#,
+            Command::Opds(OpdsAction::OpenUrl {
+                url: "https://example.org/opds/popular".to_owned(),
+            }),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"search","query":"dune"}"#,
+            Command::Opds(OpdsAction::Search("dune".to_owned())),
+        ),
+        (
+            "opds.act",
+            r#"{"action":"open_publication","key":"urn:book:1"}"#,
+            Command::Opds(OpdsAction::OpenPublication {
+                key: "urn:book:1".to_owned(),
+            }),
         ),
         (
             "settings.independence",

@@ -1,0 +1,774 @@
+//! Online catalogs: feed fetching shapes, parsing, and download picks (L5).
+
+mod atom;
+pub mod command;
+pub mod fetch;
+mod json;
+pub mod state;
+
+pub use command::Action;
+
+/// The acquisition relation prefix every download link carries.
+pub const ACQ_REL: &str = "http://opds-spec.org/acquisition";
+/// The newest-first sort relation some catalogs advertise.
+pub const SORT_NEW_REL: &str = "http://opds-spec.org/sort/new";
+
+/// One parsed feed: navigation cards, publications, groups, facets.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Feed {
+    /// Feed title as advertised.
+    pub title: String,
+    /// Feed subtitle as advertised.
+    pub subtitle: String,
+    /// Feed-level links: self, next, search, facets.
+    pub links: Vec<Link>,
+    /// Page number from OpenSearch counters; 0 when the feed hides it.
+    pub page: u32,
+    /// Ungrouped navigation entries, in feed order.
+    pub navigation: Vec<NavItem>,
+    /// Ungrouped publications, in feed order.
+    pub publications: Vec<Publication>,
+    /// Titled groups, in first-seen order.
+    pub groups: Vec<Group>,
+    /// Facet groups for narrowing this feed.
+    pub facets: Vec<Facet>,
+}
+
+impl Feed {
+    /// The first feed link with this relation, if any.
+    pub fn find_rel(&self, rel: &str) -> Option<&Link> {
+        self.links
+            .iter()
+            .find(|link| link.rels.iter().any(|r| r == rel))
+    }
+
+    /// The search link, when the catalog offers one.
+    pub fn search_link(&self) -> Option<&Link> {
+        self.find_rel("search")
+    }
+
+    /// The next page link, when the catalog paginates.
+    pub fn next_link(&self) -> Option<&Link> {
+        self.find_rel("next")
+    }
+
+    /// The first page link, when the catalog offers one.
+    pub fn first_link(&self) -> Option<&Link> {
+        self.find_rel("first")
+    }
+
+    /// The previous page link, when the catalog paginates back.
+    pub fn prev_link(&self) -> Option<&Link> {
+        self.find_rel("previous").or_else(|| self.find_rel("prev"))
+    }
+
+    /// The last page link, when the catalog offers one.
+    pub fn last_link(&self) -> Option<&Link> {
+        self.find_rel("last")
+    }
+
+    /// The newest-first link, when the catalog offers one.
+    pub fn newest_link(&self) -> Option<&Link> {
+        self.find_rel(SORT_NEW_REL)
+    }
+
+    /// Whether any entry was parsed at all.
+    pub fn is_empty(&self) -> bool {
+        self.navigation.is_empty() && self.publications.is_empty() && self.groups.is_empty()
+    }
+}
+
+/// One link: an href plus the relation and media type it carries.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Link {
+    /// Target, as written; resolve against the feed URL before use.
+    pub href: String,
+    /// Relations the link carries, one per token.
+    pub rels: Vec<String>,
+    /// Media type with parameters, when the feed names one.
+    pub kind: String,
+    /// Link title, when given.
+    pub title: String,
+    /// Whether the href is a URI template like `/search{?query}`.
+    pub templated: bool,
+}
+
+impl Link {
+    /// Whether one relation token is among this link's.
+    pub fn has_rel(&self, rel: &str) -> bool {
+        self.rels.iter().any(|token| token == rel)
+    }
+
+    /// Whether any relation token starts with `prefix`.
+    pub fn rel_starts(&self, prefix: &str) -> bool {
+        self.rels.iter().any(|token| token.starts_with(prefix))
+    }
+}
+
+/// A navigation entry: a card that opens another feed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NavItem {
+    /// Card title.
+    pub title: String,
+    /// Card summary line, when given.
+    pub summary: String,
+    /// Feed it opens, as written.
+    pub href: String,
+    /// Media type of the target feed.
+    pub kind: String,
+    /// Cover image href, when the entry advertises one.
+    pub cover: Option<String>,
+    /// Creator names, when the entry names any.
+    pub authors: Vec<String>,
+}
+
+/// The series a publication names, with its raw position text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SeriesLink {
+    /// Series name as advertised.
+    pub name: String,
+    /// Position text, canonicalized when the library adopts it.
+    pub position: Option<String>,
+}
+
+/// One publication: metadata plus its download and cover links.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Publication {
+    /// Feed-assigned id, when given.
+    pub id: String,
+    /// Title as advertised.
+    pub title: String,
+    /// Subtitle as advertised.
+    pub subtitle: String,
+    /// Creator names, authors first.
+    pub authors: Vec<String>,
+    /// Summary or description text, tags already stripped.
+    pub summary: String,
+    /// Publication date text, when given.
+    pub published: String,
+    /// Last-change text, when given; a different one means a newer book.
+    pub updated: String,
+    /// Language tag, when given.
+    pub language: String,
+    /// Identifier such as an ISBN, when given.
+    pub identifier: String,
+    /// Publisher name, when given.
+    pub publisher: String,
+    /// Subject names, in feed order.
+    pub subjects: Vec<String>,
+    /// The series named, when the feed names one.
+    pub series: Option<SeriesLink>,
+    /// Every link the entry carries.
+    pub links: Vec<Link>,
+    /// Cover image href, when the entry advertises one.
+    pub cover: Option<String>,
+}
+
+/// The record a feed advertises for one publication, beyond its links.
+///
+/// Downloaded books carry this into the library's own book record, per
+/// field: what the feed names wins, the file fills the rest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PublicationMeta {
+    /// Subtitle as advertised.
+    pub subtitle: String,
+    /// Creator names, authors first.
+    pub authors: Vec<String>,
+    /// Summary or description text.
+    pub summary: String,
+    /// Publication date text, when given.
+    pub published: String,
+    /// Publisher name, when given.
+    pub publisher: String,
+    /// Language tag, when given.
+    pub language: String,
+    /// Identifier such as an ISBN, when given.
+    pub identifier: String,
+    /// Subject names, in feed order.
+    pub subjects: Vec<String>,
+    /// Series name, when the feed names one.
+    pub series_name: String,
+    /// Series position text, when given.
+    pub series_position: String,
+    /// Cover image href, when the entry advertises one.
+    pub cover: String,
+}
+
+impl Publication {
+    /// The record a download of this publication should carry into the library.
+    pub fn meta(&self) -> PublicationMeta {
+        PublicationMeta {
+            subtitle: self.subtitle.clone(),
+            authors: self.authors.clone(),
+            summary: self.summary.clone(),
+            published: self.published.clone(),
+            publisher: self.publisher.clone(),
+            language: self.language.clone(),
+            identifier: self.identifier.clone(),
+            subjects: self.subjects.clone(),
+            series_name: self
+                .series
+                .as_ref()
+                .map_or_else(String::new, |series| series.name.clone()),
+            series_position: self
+                .series
+                .as_ref()
+                .and_then(|series| series.position.clone())
+                .unwrap_or_default(),
+            cover: self.cover.clone().unwrap_or_default(),
+        }
+    }
+
+    /// The link a download should use: safe relations, best format first.
+    pub fn download_link(&self) -> Option<&Link> {
+        self.formats().into_iter().next()
+    }
+
+    /// Every importable download link, best format first, feed order after.
+    ///
+    /// Only formats the library reads (by media type or address) count;
+    /// audio and unrecognized kinds stay out of the pick entirely.
+    pub fn formats(&self) -> Vec<&Link> {
+        let mut ranked: Vec<(u8, usize, &Link)> = Vec::new();
+        for (at, link) in self.links.iter().enumerate() {
+            if link.templated || link.href.starts_with('{') {
+                continue;
+            }
+            if !link.rels.iter().any(|rel| is_download_rel(rel)) {
+                continue;
+            }
+            let Some(ext) = ext_of(link) else {
+                continue;
+            };
+            if !FORMATS.contains(&ext.as_str()) {
+                continue;
+            }
+            ranked.push((tier_of(link), at, link));
+        }
+        ranked.sort_by_key(|(tier, at, _)| (*tier, *at));
+        let mut out: Vec<&Link> = Vec::new();
+        for (_, _, link) in ranked {
+            if out
+                .iter()
+                .any(|seen| seen.href == link.href && seen.kind == link.kind)
+            {
+                continue;
+            }
+            out.push(link);
+        }
+        out
+    }
+
+    /// The sub-catalog link naming this entry's own page, when it has one.
+    ///
+    /// Some catalogs list a book by its page alone; opening it shows the
+    /// entry with its formats.
+    pub fn catalog_link(&self) -> Option<&Link> {
+        self.links
+            .iter()
+            .find(|link| is_catalog_kind(&link.kind) && !link.href.is_empty())
+            .or_else(|| {
+                self.links
+                    .iter()
+                    .find(|link| is_feed_kind(&link.kind) && !link.href.is_empty())
+            })
+    }
+}
+
+/// File extensions the library takes in from a catalog.
+pub const FORMATS: [&str; 7] = ["epub", "pdf", "cbz", "cb7", "cbr", "txt", "md"];
+
+/// A titled group of publications and navigation cards.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Group {
+    /// Group title from its link.
+    pub title: String,
+    /// Publications inside the group.
+    pub publications: Vec<Publication>,
+    /// Navigation cards inside the group.
+    pub navigation: Vec<NavItem>,
+}
+
+/// The shape a feed is expected to take while it loads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Skeleton {
+    /// Plain navigation labels in rows.
+    #[default]
+    Labels,
+    /// Book covers in a grid.
+    Covers,
+    /// Publication rows.
+    Rows,
+}
+
+/// One breadcrumb in the catalog trail: a feed the reader opened.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Crumb {
+    /// Feed title, or the catalog name at the root.
+    pub title: String,
+    /// Feed address; empty at the catalog root.
+    pub url: String,
+    /// History steps back to this crumb.
+    pub back: usize,
+    /// Publication open at this crumb, when one is.
+    pub pub_key: String,
+    /// Feed page this crumb stands on, when the feed numbers them.
+    pub page: u32,
+}
+
+/// One facet group: its narrowing links under a heading.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facet {
+    /// Facet group title, when the feed groups its links.
+    pub title: String,
+    /// The narrowing links.
+    pub links: Vec<Link>,
+}
+
+/// Parses a feed body: Atom XML or OPDS 2.0 JSON by first byte.
+pub fn parse_feed(body: &[u8]) -> Option<Feed> {
+    let start = body
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .unwrap_or(body.len());
+    let rest = body.get(start..).unwrap_or_default();
+    let rest = rest.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(rest);
+    match rest.first() {
+        Some(b'<') => atom::parse(rest),
+        Some(b'{') => json::parse(rest),
+        _ => None,
+    }
+}
+
+/// Resolves `href` against `base`, removing dot segments.
+pub fn resolve(base: &str, href: &str) -> String {
+    let href = href.trim();
+    if href.is_empty() {
+        return base.to_owned();
+    }
+    let lower = href.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("data:") {
+        return href.to_owned();
+    }
+    let Some((scheme, rest)) = base.split_once("://") else {
+        return href.to_owned();
+    };
+    if let Some(stripped) = href.strip_prefix("//") {
+        return format!("{scheme}://{stripped}");
+    }
+    let (authority, base_path) = match rest.split_once('/') {
+        Some((authority, path)) => (authority, path),
+        None => (rest, ""),
+    };
+    let (path, suffix) = split_suffix(href);
+    let merged = if let Some(stripped) = path.strip_prefix('/') {
+        format!("/{stripped}")
+    } else {
+        let dir_end = base_path.rfind('/').map(|at| at + 1).unwrap_or(0);
+        let dir = base_path.get(..dir_end).unwrap_or_default();
+        format!("/{dir}{path}")
+    };
+    format!("{scheme}://{authority}{}{suffix}", normalize_path(&merged))
+}
+
+/// Splits a URL reference into path and `?query`/`#fragment` suffix.
+fn split_suffix(href: &str) -> (&str, &str) {
+    match href.find(['?', '#']) {
+        Some(at) => match href.split_at_checked(at) {
+            Some((path, suffix)) => (path, suffix),
+            None => (href, ""),
+        },
+        None => (href, ""),
+    }
+}
+
+/// Removes `.` and `..` segments from an absolute path.
+fn normalize_path(path: &str) -> String {
+    let trailing = path.ends_with('/') || path.ends_with("/.") || path.ends_with("/..");
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    let mut out = format!("/{}", parts.join("/"));
+    if trailing && !out.ends_with('/') {
+        out.push('/');
+    }
+    out
+}
+
+/// Expands a search link template for `query`, when it is templated.
+pub fn search_href(link: &Link, query: &str) -> Option<String> {
+    let href = &link.href;
+    let start = href.find('{')?;
+    let end = href.get(start..)?.find('}')? + start;
+    let inside = href.get(start + 1..end)?;
+    let (operator, name) = match inside.chars().next() {
+        Some(op @ ('?' | '&' | '/' | '+' | '#' | '.')) => (op, inside.get(1..).unwrap_or_default()),
+        _ => ('\0', inside),
+    };
+    let name = name.split(',').next().unwrap_or_default();
+    if name.is_empty() {
+        return None;
+    }
+    let encoded = encode_query(query);
+    let expansion = match operator {
+        '?' => format!("?{name}={encoded}"),
+        '&' => format!("&{name}={encoded}"),
+        '/' => format!("/{encoded}"),
+        '+' | '#' => format!("/{encoded}"),
+        _ => encoded,
+    };
+    let head = href.get(..start)?;
+    let tail = href.get(end + 1..)?;
+    Some(format!("{head}{expansion}{tail}"))
+}
+
+/// The address a search on `link` runs: its template, else a query value.
+pub fn search_url(link: &Link, base: &str, query: &str) -> Option<String> {
+    if let Some(expanded) = search_href(link, query) {
+        return Some(resolve(base, &expanded));
+    }
+    if link.href.is_empty() || link.templated {
+        return None;
+    }
+    let sep = if link.href.contains('?') { '&' } else { '?' };
+    Some(resolve(
+        base,
+        &format!("{}{sep}query={}", link.href, encode_query(query)),
+    ))
+}
+
+/// Percent-encodes a query value, keeping unreserved characters.
+fn encode_query(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    for byte in query.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(char::from(byte));
+            }
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// Whether the relation names a free download.
+fn is_download_rel(rel: &str) -> bool {
+    rel == ACQ_REL
+        || rel == "http://opds-spec.org/acquisition/open-access"
+        || rel
+            .strip_prefix(ACQ_REL)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The media type before any parameters, lowercased.
+pub fn media_base(kind: &str) -> String {
+    let base = kind.split(';').next().unwrap_or_default();
+    base.trim().to_ascii_lowercase()
+}
+
+/// Whether a media type names an OPDS feed document.
+pub fn is_catalog_kind(kind: &str) -> bool {
+    let base = media_base(kind);
+    if base == "application/opds+json" {
+        return true;
+    }
+    if base != "application/atom+xml" {
+        return false;
+    }
+    kind.split(';').skip(1).any(|param| {
+        let mut pair = param.splitn(2, '=');
+        let name = pair.next().unwrap_or_default().trim().to_ascii_lowercase();
+        let value = pair.next().unwrap_or_default().trim().trim_matches('"');
+        name == "profile" && value.eq_ignore_ascii_case("opds-catalog")
+    })
+}
+
+/// Whether a media type names a feed document at all, profile or not.
+///
+/// Catalogs in the wild serve plain `application/atom+xml` navigation
+/// links; those still open shelves even without the profile parameter.
+pub fn is_feed_kind(kind: &str) -> bool {
+    matches!(
+        media_base(kind).as_str(),
+        "application/atom+xml" | "application/opds+json"
+    )
+}
+
+/// Format tier for a download link; lower downloads first, audio last.
+pub const AUDIO_TIER: u8 = 9;
+
+/// The format tier of a link: advanced epub first, then the rest.
+pub fn tier_of(link: &Link) -> u8 {
+    let base = media_base(&link.kind);
+    if base.starts_with("audio/") {
+        return AUDIO_TIER;
+    }
+    match base.as_str() {
+        "application/epub+zip" => {
+            if advanced_epub(link) {
+                0
+            } else {
+                1
+            }
+        }
+        "application/pdf" => 2,
+        "application/x-cbr" | "application/x-cb7" | "application/x-cbz" => 3,
+        "application/vnd.comicbook+zip" | "application/vnd.comicbook-rar" => 3,
+        "application/vnd.comicbook+tar" => 3,
+        "text/plain" | "text/markdown" => 4,
+        _ => {
+            if base.contains("comicbook") {
+                3
+            } else {
+                AUDIO_TIER
+            }
+        }
+    }
+}
+
+/// Whether an epub link names the advanced (EPUB 3) reading of the book.
+fn advanced_epub(link: &Link) -> bool {
+    let version = link
+        .kind
+        .split(';')
+        .skip(1)
+        .filter_map(|param| {
+            let mut pair = param.splitn(2, '=');
+            let name = pair.next().unwrap_or_default().trim().to_ascii_lowercase();
+            let value = pair.next().unwrap_or_default().trim().trim_matches('"');
+            (name == "version").then_some(value.to_owned())
+        })
+        .next()
+        .unwrap_or_default();
+    if version.starts_with('3') {
+        return true;
+    }
+    let title = link.title.to_ascii_lowercase();
+    title.contains("epub3") || title.contains("epub 3") || title.contains("advanced")
+}
+
+/// A publication's stable identity: its id, else its download address.
+pub fn entry_key(publication: &Publication) -> String {
+    let id = publication.id.trim();
+    if !id.is_empty() {
+        return id.to_owned();
+    }
+    publication
+        .download_link()
+        .map(|link| link.href.clone())
+        .unwrap_or_default()
+}
+/// The file extension a download link points at, by type then URL.
+pub fn ext_of(link: &Link) -> Option<String> {
+    let by_type = match media_base(&link.kind).as_str() {
+        "application/epub+zip" => Some("epub"),
+        "application/pdf" => Some("pdf"),
+        "application/x-cbr" | "application/vnd.comicbook-rar" => Some("cbr"),
+        "application/x-cb7" => Some("cb7"),
+        "application/x-cbz" | "application/vnd.comicbook+zip" => Some("cbz"),
+        "text/plain" => Some("txt"),
+        "text/markdown" => Some("md"),
+        "application/x-mobipocket-ebook" => Some("mobi"),
+        "application/vnd.amazon.ebook" => Some("azw"),
+        "application/x-fictionbook+xml" => Some("fb2"),
+        _ => None,
+    };
+    if let Some(ext) = by_type {
+        return Some(ext.to_owned());
+    }
+    let (path, _) = split_suffix(&link.href);
+    let segment = path.rsplit('/').next().unwrap_or_default();
+    let ext = segment.rsplit('.').next().unwrap_or_default();
+    let ext = ext.to_ascii_lowercase();
+    let valid = !ext.is_empty() && ext.len() <= 5 && ext.chars().all(|c| c.is_ascii_alphanumeric());
+    valid.then_some(ext)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn link(href: &str, rel: &str, kind: &str) -> Link {
+        Link {
+            href: href.to_owned(),
+            rels: vec![rel.to_owned()],
+            kind: kind.to_owned(),
+            title: String::new(),
+            templated: href.contains('{'),
+        }
+    }
+
+    #[test]
+    fn resolve_handles_absolute_root_and_relative() {
+        let base = "https://EXAMPLE.com/lib/opds/page1?x=1";
+        assert_eq!(resolve(base, "https://other.net/a"), "https://other.net/a");
+        assert_eq!(resolve(base, "//cdn.net/b"), "https://cdn.net/b");
+        assert_eq!(resolve(base, "/rooted"), "https://EXAMPLE.com/rooted");
+        assert_eq!(resolve(base, "next"), "https://EXAMPLE.com/lib/opds/next");
+        assert_eq!(resolve(base, "../up"), "https://EXAMPLE.com/lib/up");
+        assert_eq!(resolve(base, "./dot"), "https://EXAMPLE.com/lib/opds/dot");
+        assert_eq!(
+            resolve(base, "s?q=1#f"),
+            "https://EXAMPLE.com/lib/opds/s?q=1#f"
+        );
+        assert_eq!(resolve(base, " /abs/../x "), "https://EXAMPLE.com/x");
+        assert_eq!(resolve(base, ""), base);
+    }
+
+    #[test]
+    fn search_href_expands_templates() {
+        let templated = |href: &str| Link {
+            href: href.to_owned(),
+            ..Link::default()
+        };
+        assert_eq!(
+            search_href(&templated("/opds/search{?query}"), "a b&c").as_deref(),
+            Some("/opds/search?query=a%20b%26c")
+        );
+        assert_eq!(
+            search_href(&templated("/s/{searchTerms}"), "dune").as_deref(),
+            Some("/s/dune")
+        );
+        assert_eq!(
+            search_href(&templated("/s{?q,lang}"), "dune").as_deref(),
+            Some("/s?q=dune")
+        );
+        assert_eq!(search_href(&templated("/plain"), "dune"), None);
+        let plain = Link {
+            href: "https://EXAMPLE.com/opds/search".to_owned(),
+            ..Link::default()
+        };
+        assert_eq!(
+            search_url(&plain, "https://EXAMPLE.com/opds", "a b").as_deref(),
+            Some("https://EXAMPLE.com/opds/search?query=a%20b")
+        );
+        assert_eq!(
+            search_url(
+                &templated("/opds/search{?query}"),
+                "https://EXAMPLE.com/x",
+                "dune"
+            )
+            .as_deref(),
+            Some("https://EXAMPLE.com/opds/search?query=dune")
+        );
+        assert_eq!(
+            search_url(&Link::default(), "https://EXAMPLE.com/", "dune"),
+            None
+        );
+    }
+
+    #[test]
+    fn download_pick_prefers_free_epub_over_pdf() {
+        let pub_ = Publication {
+            links: vec![
+                link("/get/pdf/1", ACQ_REL, "application/pdf"),
+                link("/get/epub/1", ACQ_REL, "application/epub+zip"),
+                link(
+                    "/buy/1",
+                    "http://opds-spec.org/acquisition/buy",
+                    "application/epub+zip",
+                ),
+            ],
+            ..Publication::default()
+        };
+        assert_eq!(
+            pub_.download_link().map(|l| l.href.as_str()),
+            Some("/get/epub/1")
+        );
+        let pub_ = Publication {
+            links: vec![
+                link("/audio/1", ACQ_REL, "audio/mpeg"),
+                link("/txt/1", ACQ_REL, "text/plain"),
+            ],
+            ..Publication::default()
+        };
+        assert_eq!(
+            pub_.download_link().map(|l| l.href.as_str()),
+            Some("/txt/1")
+        );
+        assert_eq!(
+            entry_key(&Publication {
+                id: " urn:x ".to_owned(),
+                ..Publication::default()
+            }),
+            "urn:x"
+        );
+        assert_eq!(entry_key(&pub_), "/txt/1");
+        assert_eq!(
+            ext_of(&link("/x", ACQ_REL, "application/x-cbr")).as_deref(),
+            Some("cbr")
+        );
+        assert_eq!(
+            ext_of(&link("/files/Book.PDF?dl=1", ACQ_REL, "")).as_deref(),
+            Some("pdf")
+        );
+        let kindle_only = Publication {
+            links: vec![link(
+                "/files/book.kf8",
+                ACQ_REL,
+                "application/x-mobipocket-ebook",
+            )],
+            ..Publication::default()
+        };
+        assert_eq!(kindle_only.download_link(), None);
+        let mut multi = link("/files/old.epub", ACQ_REL, "application/epub+zip");
+        multi.title = "EPUB (older e-readers)".to_owned();
+        let mut modern = link("/files/new.epub", ACQ_REL, "application/epub+zip");
+        modern.title = "EPUB3 (e-readers)".to_owned();
+        let both = Publication {
+            links: vec![
+                multi,
+                link("/files/book.pdf", ACQ_REL, "application/pdf"),
+                modern,
+            ],
+            ..Publication::default()
+        };
+        let hrefs: Vec<&str> = both
+            .formats()
+            .iter()
+            .map(|link| link.href.as_str())
+            .collect();
+        assert_eq!(
+            hrefs,
+            ["/files/new.epub", "/files/old.epub", "/files/book.pdf"]
+        );
+        let mut paged = link("/next", "next", "application/atom+xml");
+        paged.rels = vec!["next".to_owned(), "http://opds-spec.org/page".to_owned()];
+        let feed = Feed {
+            links: vec![paged],
+            ..Feed::default()
+        };
+        assert!(feed.next_link().is_some());
+        assert_eq!(
+            resolve("https://lib.example/opds", "data:image/png;base64,AAAA"),
+            "data:image/png;base64,AAAA"
+        );
+    }
+
+    #[test]
+    fn catalog_kind_reads_profiles() {
+        assert!(is_catalog_kind("application/opds+json"));
+        assert!(is_catalog_kind("application/atom+xml;profile=opds-catalog"));
+        assert!(is_catalog_kind(
+            "application/atom+xml; profile=\"OPDS-Catalog\""
+        ));
+        assert!(!is_catalog_kind("application/atom+xml"));
+        assert!(!is_catalog_kind("application/epub+zip"));
+    }
+
+    #[test]
+    fn junk_bodies_parse_to_nothing() {
+        assert_eq!(parse_feed(b""), None);
+        assert_eq!(parse_feed(b"plain text"), None);
+        assert_eq!(parse_feed(b"<html><body>x</body></html>"), None);
+        assert_eq!(parse_feed(b"{not json"), None);
+    }
+}

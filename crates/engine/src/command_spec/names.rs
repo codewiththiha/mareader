@@ -107,4 +107,5 @@ pub(crate) const ROUTE: &[(&str, Route)] = &[
     ("library", Route::Library),
     ("dictionary", Route::Dictionary),
     ("space", Route::Space),
+    ("opds", Route::Opds),
 ];

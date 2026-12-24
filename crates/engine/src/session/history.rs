@@ -169,6 +169,11 @@ impl Session {
                 stop.room = self.room;
                 RouteStop::Space(Box::new(stop))
             }
+            Route::Opds => RouteStop::Opds {
+                catalog: self.opds_at.clone().unwrap_or_default(),
+                url: self.opds_url.clone().unwrap_or_default(),
+                pub_key: self.opds_pub.clone().unwrap_or_default(),
+            },
         }
     }
 
@@ -459,6 +464,18 @@ impl Session {
                 self.room = space.room;
                 self.space_state = *space;
                 self.show_raw(Route::Space);
+            }
+            RouteStop::Opds {
+                catalog,
+                url,
+                pub_key,
+            } => {
+                self.opds_at = (!catalog.is_empty()).then_some(catalog);
+                self.opds_url = (!url.is_empty()).then_some(url);
+                self.opds_pub = (!pub_key.is_empty()).then_some(pub_key);
+                let hint_url = self.opds_url.clone().unwrap_or_default();
+                self.opds_hint = Some(self.opds_hint_for(&hint_url));
+                self.show_raw(Route::Opds);
             }
             RouteStop::Reader(_) => {}
         }

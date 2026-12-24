@@ -119,6 +119,8 @@ pub enum Command {
     /// Restores a recent reading session by 0-based MRU index.
     OpenRecentSession(usize),
     OpenSettings(Tab),
+    /// The online catalogs: saved OPDS libraries and their downloads.
+    Opds(crate::opds::Action),
     /// A page key: nearly a screen along a strip, a turn when paged.
     Page {
         forward: bool,

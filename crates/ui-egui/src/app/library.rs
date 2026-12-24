@@ -40,6 +40,10 @@ impl MareaderApp {
                 let relink = move |path| Sent::Engine(Command::Library(A::Relink { book, path }));
                 self.ui.files.pick_book(ctx, format.extensions(), relink);
             }
+            LibraryDialog::OnlineLibrary => {
+                let show = mareader_engine::opds::Action::ShowCatalogs;
+                self.send(Command::Opds(show));
+            }
             LibraryDialog::Cover(book) => {
                 let replace = move |path| {
                     let act = mareader_engine::library::BookAction::SetCover { book, path };

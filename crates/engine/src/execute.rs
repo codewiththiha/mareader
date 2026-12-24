@@ -199,6 +199,7 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         Command::NavigateForward => session.navigate_forward(now),
         Command::OpenRecentSession(idx) => session.open_recent_session(idx, now),
         Command::RemoveRecentSession(idx) => session.remove_recent_session(idx),
+        Command::Opds(action) => session.opds_act(action),
         Command::Update(action) => session.run_update(action),
     }
 }

@@ -12,6 +12,7 @@ use mareader_library::{
     Asked, Book, BookId, ContentId, FolderId, Found, Options, Origin, Placement, Plan, Planned,
     ShelfId,
 };
+use mareader_settings::Catalog;
 
 use super::{
     CopyWork, Files, Job, Out, Phase, Question, RunId, Sheet, State, Status, Tag, UnpackRun, Walk,
@@ -36,6 +37,31 @@ pub struct Going {
     pub found: usize,
 }
 
+/// One downloaded book, from measuring to landing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpdsLot {
+    /// Catalog it came from, for messages.
+    pub catalog: String,
+    /// Catalog id, for sync memory.
+    pub catalog_id: String,
+    /// The catalog itself, for cover fetches needing its credentials.
+    pub source: Catalog,
+    /// Stable entry identity.
+    pub key: String,
+    /// Last-change text from the feed.
+    pub updated: String,
+    /// Display title.
+    pub title: String,
+    /// Asked for by the reader, not by a sync check.
+    pub manual: bool,
+    /// The record the feed advertises for this publication.
+    pub meta: crate::opds::PublicationMeta,
+    /// Where the downloaded file waits.
+    pub temp: PathBuf,
+    /// The measured file, once known.
+    pub found: Option<Found>,
+}
+
 /// Work waiting on the worker, under the tag its news carries.
 #[derive(Debug)]
 pub enum Pending {
@@ -47,6 +73,10 @@ pub enum Pending {
     Files(Option<ShelfId>, Option<RunId>),
     /// Screened files copied, then landed onto the level.
     Loose(Box<Screening>),
+    /// A downloaded book file measured, then screened.
+    OpdsFiles(Box<OpdsLot>),
+    /// A screened download copied, then landed and remembered.
+    OpdsLoose(Box<OpdsLot>),
     /// An answer's copy, then the answer written.
     Keep(Box<Question>, Placement),
     /// Books read in place copied, then the gesture that owed them.

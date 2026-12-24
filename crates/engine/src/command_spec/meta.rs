@@ -107,6 +107,7 @@ const TABLE: &[(&str, Meta)] = &[
     ("mark.highlight", m("Highlight Selection", Some("Reading"), None, has_doc, true)),
     ("mark.note", m("Add Note", Some("Reading"), None, has_doc, true)),
     ("mark.select", m("Select Text", Some("Reading"), None, has_doc, true)),
+    ("opds.act", m("Online Catalogs", Some("Library"), None, always, true)),
     ("page.arrow", m("Navigate Arrow", Some("Page"), None, has_doc, true)),
     ("page.autoscroll", m("Toggle Auto-Scroll", Some("View"), Some("Shift+A"), has_doc, true)),
     ("page.copy", m("Copy Pages Text", Some("Page"), None, has_doc, false)),

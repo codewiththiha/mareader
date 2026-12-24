@@ -124,6 +124,7 @@ impl State {
                 self.land(*planned, &done.copies, going, now, out);
             }
             Some(Pending::Loose(loose)) => self.land_loose(*loose, &done.copies, now, out),
+            Some(Pending::OpdsLoose(lot)) => self.opds_loose(*lot, &done.copies, out),
             Some(Pending::Keep(question, answer)) => {
                 let copy = question.found().and_then(|f| done.copies.get(&f.path));
                 self.write_answer(*question, answer, copy, now, out);
@@ -141,6 +142,7 @@ impl State {
     pub fn measured(&mut self, done: Measured, now: f64, out: &mut Vec<Out>) {
         match self.folders.pending.remove(&done.tag) {
             Some(Pending::Files(to, run)) => self.screen(done, to, run, now, out),
+            Some(Pending::OpdsFiles(lot)) => self.opds_measured(*lot, done, out),
             Some(Pending::Restore(folder, content)) => {
                 self.restore_measured(folder, content, done, now, out);
             }

@@ -202,7 +202,7 @@ fn rootfile_path(container: &[u8]) -> Option<String> {
     loop {
         match reader.read_event() {
             Ok(Event::Start(e) | Event::Empty(e)) if e.local_name().as_ref() == "rootfile" => {
-                return clean_text(attr(&e, "full-path"));
+                return clean_text(xml_attr(&e, "full-path"));
             }
             Ok(Event::Eof) | Err(_) => return None,
             Ok(_) => {}
@@ -229,26 +229,28 @@ fn series_in_opf(xml: &[u8]) -> Option<Series> {
         match reader.read_event() {
             Ok(Event::Start(e)) if e.local_name().as_ref() == "meta" => {
                 pending = Some(Pending {
-                    id: attr(&e, "id")
+                    id: xml_attr(&e, "id")
                         .map(|v| v.trim().to_owned())
                         .filter(|v| !v.is_empty() && v.len() <= MAX_NAME_CHARS),
-                    property: clean_text(attr(&e, "property")),
-                    refines: attr(&e, "refines")
+                    property: clean_text(xml_attr(&e, "property")),
+                    refines: xml_attr(&e, "refines")
                         .map(|v| v.trim().trim_start_matches('#').to_owned())
                         .filter(|v| !v.is_empty() && v.len() <= MAX_NAME_CHARS),
                     text: String::new(),
                 });
             }
             Ok(Event::Empty(e)) if e.local_name().as_ref() == "meta" => {
-                match attr(&e, "name").as_deref() {
-                    Some("calibre:series") => legacy_name = clean_text(attr(&e, "content")),
-                    Some("calibre:series_index") => legacy_index = clean_text(attr(&e, "content")),
+                match xml_attr(&e, "name").as_deref() {
+                    Some("calibre:series") => legacy_name = clean_text(xml_attr(&e, "content")),
+                    Some("calibre:series_index") => {
+                        legacy_index = clean_text(xml_attr(&e, "content"))
+                    }
                     _ => {}
                 }
             }
             Ok(Event::Text(t)) => {
                 if let Some(open) = &mut pending {
-                    open.text.push_str(&unescaped(&t));
+                    open.text.push_str(&xml_unescaped(&t));
                 }
             }
             Ok(Event::End(e)) if e.local_name().as_ref() == "meta" => {
@@ -319,7 +321,7 @@ fn pick_series(
 }
 
 /// An attribute's unescaped value by local name.
-fn attr(e: &BytesStart, key: &str) -> Option<String> {
+pub fn xml_attr(e: &BytesStart, key: &str) -> Option<String> {
     let mut attributes = e.attributes();
     attributes.with_checks(false);
     let raw = attributes
@@ -331,7 +333,7 @@ fn attr(e: &BytesStart, key: &str) -> Option<String> {
 }
 
 /// A text node's unescaped words.
-fn unescaped(text: &quick_xml::events::BytesText) -> String {
+pub fn xml_unescaped(text: &quick_xml::events::BytesText) -> String {
     let raw = text.to_owned().into_inner().into_owned();
     quick_xml::escape::unescape(&raw)
         .map(|v| v.into_owned())

@@ -21,6 +21,7 @@ impl Session {
     pub fn busy(&self) -> bool {
         self.documents.opening()
             || self.library.loading()
+            || self.library.opds.busy()
             || !self.library.runs.list().is_empty()
             || !self.library.folders.pending.is_empty()
             || self.search.busy()
@@ -50,6 +51,7 @@ impl Session {
         self.reconcile_texts();
         let mut tick = Tick::default();
         self.tick_library(now, &mut tick);
+        self.tick_opds(&mut tick);
         self.forget_closed_searches();
         if self.poll_search() {
             tick.repaint = true;

@@ -1,0 +1,636 @@
+//! Per-catalog sync memory: what was taken, what failed, when to retry.
+
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+
+use mareader_library::disk;
+use mareader_settings::Catalog;
+use serde::{Deserialize, Serialize};
+
+use super::Feed;
+use super::fetch::SyncHit;
+
+/// File beside the library records holding sync memory.
+const FILE: &str = "opds-sync.json";
+/// Milliseconds between automatic checks of one catalog.
+pub const CHECK_GAP_MS: u64 = 5 * 60 * 1000;
+/// Download attempts before a failure rests until the book changes.
+const MAX_ATTEMPTS: u32 = 3;
+/// First retry wait in milliseconds; each retry doubles it.
+const RETRY_MS: u64 = 60 * 1000;
+/// Entries remembered per catalog at most.
+const MAX_KNOWN: usize = 2000;
+/// Downloads taken at once at most.
+const MAX_IN_FLIGHT: usize = 3;
+/// Unwritten changes that force a save.
+const FLUSH_CHANGES: usize = 10;
+/// Cover fetches taken at once at most.
+const MAX_COVER_FLIGHT: usize = 4;
+/// Milliseconds between saves while changes wait.
+const FLUSH_MS: u64 = 30 * 1000;
+
+/// One catalog's sync memory, as saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CatalogSync {
+    /// When this catalog was last checked, epoch milliseconds.
+    pub last_checked_ms: u64,
+    /// Taken-down entry keys, each with its last-change text.
+    pub known: BTreeMap<String, String>,
+    /// Entries whose download failed, with their retry state.
+    pub failed: BTreeMap<String, Failed>,
+    /// Why the last check failed, when it did.
+    pub last_error: String,
+}
+
+/// One failed download: tries made, and when the next may run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Failed {
+    /// Last-change text when it failed.
+    pub updated: String,
+    /// Downloads tried so far.
+    pub attempts: u32,
+    /// Epoch milliseconds before which no retry runs.
+    pub next_ms: u64,
+}
+
+/// One download waiting for, or holding, a slot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pending {
+    /// The catalog the book came from.
+    pub catalog: Catalog,
+    /// Stable entry identity.
+    pub key: String,
+    /// Display title.
+    pub title: String,
+    /// Last-change text from the feed.
+    pub updated: String,
+    /// Absolute download address.
+    pub url: String,
+    /// Media type the feed gave the link, when it gave one.
+    pub kind: String,
+    /// The record the feed advertises for this publication.
+    pub meta: super::PublicationMeta,
+    /// Asked for by the reader, not by a sync check.
+    pub manual: bool,
+}
+
+/// One cover image waiting to be fetched, or going.
+#[derive(Clone, Debug)]
+pub struct CoverJob {
+    /// The catalog whose credentials may be needed.
+    pub catalog: Catalog,
+    /// Cache key naming this cover's file.
+    pub key: String,
+    /// Absolute cover address.
+    pub url: String,
+    /// Where the bytes will wait.
+    pub dest: PathBuf,
+}
+
+/// Runtime sync state; `records` is the part saved to disk.
+#[derive(Default)]
+pub struct OpdsState {
+    dir: Option<PathBuf>,
+    records: BTreeMap<String, CatalogSync>,
+    checking: HashSet<String>,
+    queue: VecDeque<Pending>,
+    /// Feeds fetched this session, by their cache key.
+    feeds: BTreeMap<String, Feed>,
+    /// Why the last fetch of each key failed.
+    feed_errors: BTreeMap<String, String>,
+    /// Cache keys with a fetch still going.
+    fetching: HashSet<String>,
+    active: HashSet<(String, String)>,
+    in_flight: usize,
+    cover_queue: VecDeque<CoverJob>,
+    cover_active: HashSet<String>,
+    cover_failed: HashSet<String>,
+    cover_in_flight: usize,
+    changed: usize,
+    flushed_ms: u64,
+}
+
+impl OpdsState {
+    /// Reads sync memory kept in `dir`; unreadable means a fresh start.
+    pub fn load(dir: &Path) -> Self {
+        let mut state = Self {
+            dir: Some(dir.to_owned()),
+            ..Self::default()
+        };
+        if let Ok(text) = std::fs::read_to_string(dir.join(FILE))
+            && let Ok(records) = serde_json::from_str(&text)
+        {
+            state.records = records;
+        }
+        state
+    }
+
+    /// Whether any check or download is still going.
+    pub fn busy(&self) -> bool {
+        !self.checking.is_empty() || self.in_flight > 0 || !self.queue.is_empty()
+    }
+
+    /// One catalog's saved memory, when it has any.
+    pub fn record(&self, catalog_id: &str) -> Option<&CatalogSync> {
+        self.records.get(catalog_id)
+    }
+
+    /// Whether a download for this entry is queued or going.
+    pub fn taking(&self, catalog_id: &str, key: &str) -> bool {
+        self.active
+            .contains(&(catalog_id.to_owned(), key.to_owned()))
+    }
+
+    /// Whether this entry was taken at this version.
+    pub fn taken(&self, catalog_id: &str, key: &str, updated: &str) -> bool {
+        match self.records.get(catalog_id).and_then(|r| r.known.get(key)) {
+            Some(known) => updated.is_empty() || known.is_empty() || known == updated,
+            None => false,
+        }
+    }
+
+    /// Whether this catalog wants a check at `now_ms`.
+    pub fn due(&self, catalog_id: &str, now_ms: u64) -> bool {
+        if self.checking.contains(catalog_id) {
+            return false;
+        }
+        match self.records.get(catalog_id) {
+            Some(record) => now_ms.saturating_sub(record.last_checked_ms) >= CHECK_GAP_MS,
+            None => true,
+        }
+    }
+
+    /// Marks this catalog's check as running; false when it already runs.
+    pub fn begin_check(&mut self, catalog_id: &str) -> bool {
+        self.checking.insert(catalog_id.to_owned())
+    }
+
+    /// Ends a check, remembering when it ran and how it ended.
+    pub fn finish_check(&mut self, catalog_id: &str, now_ms: u64, error: Option<&str>) {
+        self.checking.remove(catalog_id);
+        let record = self.records.entry(catalog_id.to_owned()).or_default();
+        record.last_checked_ms = now_ms;
+        record.last_error = error.unwrap_or_default().to_owned();
+        self.changed += 1;
+    }
+
+    /// Whether this find wants downloading at `now_ms`.
+    pub fn wanted(&self, catalog_id: &str, hit: &SyncHit, now_ms: u64) -> bool {
+        if hit.key.is_empty()
+            || hit.url.is_empty()
+            || self
+                .active
+                .contains(&(catalog_id.to_owned(), hit.key.clone()))
+        {
+            return false;
+        }
+        let Some(record) = self.records.get(catalog_id) else {
+            return true;
+        };
+        if let Some(known) = record.known.get(&hit.key) {
+            return !hit.updated.is_empty() && *known != hit.updated;
+        }
+        match record.failed.get(&hit.key) {
+            None => true,
+            Some(failed) => {
+                (!hit.updated.is_empty() && failed.updated != hit.updated)
+                    || (failed.attempts < MAX_ATTEMPTS && now_ms >= failed.next_ms)
+            }
+        }
+    }
+
+    /// Queues one download; false when it is already queued or going.
+    pub fn enqueue(&mut self, pending: Pending) -> bool {
+        let flight = (pending.catalog.id.clone(), pending.key.clone());
+        if !self.active.insert(flight) {
+            return false;
+        }
+        self.queue.push_back(pending);
+        true
+    }
+
+    /// Takes one reader-asked download straight away; false when going.
+    pub fn begin_manual(&mut self, pending: &Pending) -> bool {
+        let flight = (pending.catalog.id.clone(), pending.key.clone());
+        if !self.active.insert(flight) {
+            return false;
+        }
+        self.in_flight += 1;
+        true
+    }
+
+    /// Whether a download slot is free.
+    pub fn has_slot(&self) -> bool {
+        self.in_flight < MAX_IN_FLIGHT
+    }
+
+    /// Takes the next queued download into a slot, if one is free.
+    pub fn take_next(&mut self) -> Option<Pending> {
+        if !self.has_slot() {
+            return None;
+        }
+        let pending = self.queue.pop_front()?;
+        self.in_flight += 1;
+        Some(pending)
+    }
+
+    /// Frees the slot one download held.
+    pub fn release(&mut self, catalog_id: &str, key: &str) {
+        self.active.remove(&(catalog_id.to_owned(), key.to_owned()));
+        self.in_flight = self.in_flight.saturating_sub(1);
+    }
+
+    /// Remembers one entry taken, clearing any failure of it.
+    pub fn mark_known(&mut self, catalog_id: &str, key: &str, updated: &str) {
+        let record = self.records.entry(catalog_id.to_owned()).or_default();
+        record.failed.remove(key);
+        record.known.insert(key.to_owned(), updated.to_owned());
+        while record.known.len() > MAX_KNOWN {
+            record.known.pop_first();
+        }
+        self.changed += 1;
+    }
+
+    /// Remembers one failed download, with its next retry time.
+    pub fn mark_failed(&mut self, catalog_id: &str, key: &str, updated: &str, now_ms: u64) {
+        let record = self.records.entry(catalog_id.to_owned()).or_default();
+        let prior = record
+            .failed
+            .get(key)
+            .map(|failed| failed.attempts)
+            .unwrap_or(0);
+        let attempts = (prior + 1).min(MAX_ATTEMPTS);
+        let wait = RETRY_MS.saturating_mul(1u64 << (attempts - 1).min(3));
+        record.failed.insert(
+            key.to_owned(),
+            Failed {
+                updated: updated.to_owned(),
+                attempts,
+                next_ms: now_ms.saturating_add(wait),
+            },
+        );
+        self.changed += 1;
+    }
+
+    /// The feed cached under `key`, when one was fetched.
+    pub fn feed(&self, key: &str) -> Option<&Feed> {
+        self.feeds.get(key)
+    }
+
+    /// Every feed cached this session.
+    pub fn feeds(&self) -> impl Iterator<Item = &Feed> {
+        self.feeds.values()
+    }
+
+    /// Why the last fetch under `key` failed, when it did.
+    pub fn feed_error(&self, key: &str) -> Option<&str> {
+        self.feed_errors.get(key).map(String::as_str)
+    }
+
+    /// Whether a fetch under `key` is still going.
+    pub fn fetching(&self, key: &str) -> bool {
+        self.fetching.contains(key)
+    }
+
+    /// Marks a fetch under `key` as going; false when it already goes.
+    pub fn begin_fetch(&mut self, key: &str) -> bool {
+        self.fetching.insert(key.to_owned())
+    }
+
+    /// Ends a fetch under `key`, caching its feed or its failure.
+    pub fn finish_fetch(&mut self, key: &str, result: Result<Feed, String>) {
+        self.fetching.remove(key);
+        match result {
+            Ok(feed) => {
+                self.feed_errors.remove(key);
+                self.feeds.insert(key.to_owned(), feed);
+            }
+            Err(why) => {
+                self.feed_errors.insert(key.to_owned(), why);
+            }
+        }
+    }
+
+    /// Drops one catalog's memory and its queued downloads.
+    pub fn forget(&mut self, catalog_id: &str) {
+        self.records.remove(catalog_id);
+        self.checking.remove(catalog_id);
+        self.queue
+            .retain(|pending| pending.catalog.id != catalog_id);
+        self.cover_queue.retain(|job| job.catalog.id != catalog_id);
+        self.active.retain(|(id, _)| id != catalog_id);
+        self.changed += 1;
+    }
+
+    /// Where `url`'s cover waits, keyed by address and last-change text.
+    pub fn cover_path(&self, url: &str, updated: &str) -> PathBuf {
+        cover_file(self.dir.as_deref(), url, updated)
+    }
+
+    /// Queues the covers one feed advertises, once each, skipping the
+    /// ready, the going, the failed, and inline `data:` art.
+    pub fn queue_covers(&mut self, catalog: &Catalog, feed: &Feed) {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut wanted: Vec<(String, String)> = Vec::new();
+        let mut take = |url: &str, updated: &str| {
+            if !url.is_empty() && !url.starts_with("data:") {
+                wanted.push((url.to_owned(), updated.to_owned()));
+            }
+        };
+        for nav in feed
+            .navigation
+            .iter()
+            .chain(feed.groups.iter().flat_map(|group| group.navigation.iter()))
+        {
+            if let Some(cover) = &nav.cover {
+                take(cover, "");
+            }
+        }
+        for pub_ in feed.publications.iter().chain(
+            feed.groups
+                .iter()
+                .flat_map(|group| group.publications.iter()),
+        ) {
+            if let Some(cover) = &pub_.cover {
+                take(cover, &pub_.updated);
+            }
+        }
+        for (url, updated) in &wanted {
+            let key = cover_key(url, updated);
+            if !seen.insert(key.clone())
+                || self.cover_failed.contains(&key)
+                || self.cover_active.contains(&key)
+                || self.cover_queue.iter().any(|job| job.key == key)
+            {
+                continue;
+            }
+            let dest = self.cover_path(url, updated);
+            if dest.exists() {
+                continue;
+            }
+            self.cover_queue.push_back(CoverJob {
+                catalog: catalog.clone(),
+                key,
+                url: url.to_owned(),
+                dest,
+            });
+        }
+    }
+
+    /// Takes cover fetches into free slots.
+    pub fn take_covers(&mut self) -> Vec<CoverJob> {
+        let mut out = Vec::new();
+        while self.cover_in_flight < MAX_COVER_FLIGHT
+            && let Some(job) = self.cover_queue.pop_front()
+        {
+            self.cover_active.insert(job.key.clone());
+            self.cover_in_flight += 1;
+            out.push(job);
+        }
+        out
+    }
+
+    /// Ends one cover fetch; failures rest until the session does.
+    pub fn cover_done(&mut self, key: &str, ok: bool) {
+        self.cover_active.remove(key);
+        self.cover_in_flight = self.cover_in_flight.saturating_sub(1);
+        if !ok {
+            self.cover_failed.insert(key.to_owned());
+        }
+    }
+
+    /// Whether this cover's fetch already failed here.
+    pub fn cover_failed(&self, url: &str, updated: &str) -> bool {
+        self.cover_failed.contains(&cover_key(url, updated))
+    }
+
+    /// Tests and shots: keeps cover bytes where a fetch would put them.
+    pub fn seed_cover(&self, url: &str, updated: &str, bytes: &[u8]) -> Option<PathBuf> {
+        let path = self.cover_path(url, updated);
+        let dir = path.parent()?;
+        std::fs::create_dir_all(dir).ok()?;
+        std::fs::write(&path, bytes).ok()?;
+        Some(path)
+    }
+
+    /// Saves when enough changed, or enough time passed; true when saved.
+    pub fn flush_due(&mut self, now_ms: u64) -> bool {
+        if self.changed == 0
+            || (self.changed < FLUSH_CHANGES && now_ms < self.flushed_ms.saturating_add(FLUSH_MS))
+        {
+            return false;
+        }
+        let (Some(dir), Ok(text)) = (&self.dir, serde_json::to_string(&self.records)) else {
+            return false;
+        };
+        if disk::write_atomic(&dir.join(FILE), text.as_bytes()).is_err() {
+            return false;
+        }
+        self.changed = 0;
+        self.flushed_ms = now_ms;
+        true
+    }
+}
+
+/// The cache key naming one cover's file.
+fn cover_key(url: &str, updated: &str) -> String {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut hasher);
+    updated.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+/// Where cover files wait: under the state dir, else the temp dir.
+fn cover_file(dir: Option<&Path>, url: &str, updated: &str) -> PathBuf {
+    let base = match dir {
+        Some(dir) => dir.join("opds-covers"),
+        None => {
+            #[cfg(target_arch = "wasm32")]
+            {
+                PathBuf::from("opds-covers")
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                std::env::temp_dir().join("mareader-opds-covers")
+            }
+        }
+    };
+    let path = url.split(['?', '#']).next().unwrap_or_default();
+    let ext = path
+        .rsplit('.')
+        .next()
+        .filter(|ext| {
+            ["jpg", "jpeg", "png", "webp", "gif"].contains(&ext.to_ascii_lowercase().as_str())
+        })
+        .unwrap_or("jpg")
+        .to_ascii_lowercase();
+    base.join(format!("{}.{}", cover_key(url, updated), ext))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cover_files_key_by_address_and_change() {
+        let a = cover_file(None, "https://lib.example/covers/1.jpg", "v1");
+        let b = cover_file(None, "https://lib.example/covers/1.jpg", "v1");
+        let c = cover_file(None, "https://lib.example/covers/1.jpg", "v2");
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.to_string_lossy().ends_with(".jpg"), "{a:?}");
+        let png = cover_file(None, "https://lib.example/c/1.PNG?size=2\u{1}", "");
+        assert!(png.to_string_lossy().ends_with(".png"), "{png:?}");
+    }
+
+    #[test]
+    fn covers_queue_once_and_rest_after_failure() {
+        use super::super::{Feed, NavItem, Publication};
+        let catalog = Catalog {
+            id: "c1".to_owned(),
+            ..Catalog::default()
+        };
+        let feed = Feed {
+            publications: vec![Publication {
+                title: "Book".to_owned(),
+                updated: "v1".to_owned(),
+                cover: Some("https://lib.example/covers/1.jpg".to_owned()),
+                ..Publication::default()
+            }],
+            navigation: vec![NavItem {
+                title: "Shelf".to_owned(),
+                cover: Some("data:image/png;base64,AAAA".to_owned()),
+                ..NavItem::default()
+            }],
+            ..Feed::default()
+        };
+        let mut state = OpdsState::default();
+        state.queue_covers(&catalog, &feed);
+        state.queue_covers(&catalog, &feed);
+        let jobs = state.take_covers();
+        assert_eq!(jobs.len(), 1);
+        state.queue_covers(&catalog, &feed);
+        assert!(state.take_covers().is_empty());
+        state.cover_done(&jobs[0].key, false);
+        assert!(state.cover_failed("https://lib.example/covers/1.jpg", "v1"));
+        state.queue_covers(&catalog, &feed);
+        assert!(state.take_covers().is_empty());
+    }
+
+    fn hit(key: &str, updated: &str) -> SyncHit {
+        SyncHit {
+            key: key.to_owned(),
+            title: "Book".to_owned(),
+            updated: updated.to_owned(),
+            url: format!("https://lib.example/get/{key}"),
+            kind: "application/epub+zip".to_owned(),
+            meta: Default::default(),
+        }
+    }
+
+    #[test]
+    fn checks_run_once_then_wait_the_gap() {
+        let mut state = OpdsState::default();
+        assert!(state.due("c1", 1_000));
+        assert!(state.begin_check("c1"));
+        assert!(!state.begin_check("c1"));
+        assert!(!state.due("c1", 9_999_999));
+        state.finish_check("c1", 1_000, None);
+        assert!(!state.due("c1", 1_000 + CHECK_GAP_MS - 1));
+        assert!(state.due("c1", 1_000 + CHECK_GAP_MS));
+        state.finish_check("c1", 9_999_999, Some("timed out"));
+        assert_eq!(
+            state.record("c1").map(|r| r.last_error.as_str()),
+            Some("timed out")
+        );
+    }
+
+    #[test]
+    fn taken_entries_rest_until_the_book_changes() {
+        let mut state = OpdsState::default();
+        assert!(state.wanted("c1", &hit("k1", "v1"), 0));
+        state.mark_known("c1", "k1", "v1");
+        assert!(state.taken("c1", "k1", "v1"));
+        assert!(state.taken("c1", "k1", ""));
+        assert!(!state.taken("c1", "k1", "v2"));
+        assert!(!state.taken("c1", "other", "v1"));
+        assert!(!state.wanted("c1", &hit("k1", "v1"), 9_999_999));
+        assert!(!state.wanted("c1", &hit("k1", ""), 9_999_999));
+        assert!(state.wanted("c1", &hit("k1", "v2"), 9_999_999));
+        assert!(!state.wanted("c1", &hit("", "v1"), 0));
+    }
+
+    #[test]
+    fn failures_retry_with_growing_waits_then_rest() {
+        let mut state = OpdsState::default();
+        state.mark_failed("c1", "k1", "v1", 10_000);
+        assert!(!state.wanted("c1", &hit("k1", "v1"), 10_000));
+        assert!(state.wanted("c1", &hit("k1", "v1"), 10_000 + RETRY_MS));
+        state.mark_failed("c1", "k1", "v1", 10_000 + RETRY_MS);
+        assert!(!state.wanted("c1", &hit("k1", "v1"), 10_000 + RETRY_MS + RETRY_MS));
+        assert!(state.wanted("c1", &hit("k1", "v1"), 10_000 + 3 * RETRY_MS));
+        state.mark_failed("c1", "k1", "v1", 10_000 + 3 * RETRY_MS);
+        assert!(!state.wanted("c1", &hit("k1", "v1"), 99_000_000));
+        assert!(state.wanted("c1", &hit("k1", "v2"), 99_000_000));
+        state.mark_known("c1", "k1", "v1");
+        assert!(!state.wanted("c1", &hit("k1", "v1"), 99_000_000));
+    }
+
+    #[test]
+    fn downloads_take_slots_once_each() {
+        let mut state = OpdsState::default();
+        let pending = |key: &str| Pending {
+            catalog: Catalog {
+                id: "c1".to_owned(),
+                ..Catalog::default()
+            },
+            key: key.to_owned(),
+            title: "Book".to_owned(),
+            updated: String::new(),
+            url: format!("https://lib.example/get/{key}"),
+            kind: "application/epub+zip".to_owned(),
+            meta: Default::default(),
+            manual: false,
+        };
+        for key in ["a", "b", "c", "d"] {
+            assert!(state.enqueue(pending(key)));
+        }
+        assert!(!state.enqueue(pending("a")));
+        assert!(state.taking("c1", "a"));
+        assert!(state.take_next().is_some());
+        assert!(state.take_next().is_some());
+        assert!(state.take_next().is_some());
+        assert!(state.take_next().is_none());
+        state.release("c1", "a");
+        assert!(!state.taking("c1", "a"));
+        assert_eq!(state.take_next().map(|p| p.key).as_deref(), Some("d"));
+        assert!(state.busy());
+        state.forget("c1");
+        assert!(state.wanted("c1", &hit("a", ""), 0));
+    }
+
+    #[test]
+    fn memory_survives_a_round_trip_and_stays_bounded() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut state = OpdsState::load(dir.path());
+        state.mark_known("c1", "k1", "v1");
+        for n in 0..MAX_KNOWN + 5 {
+            state.mark_known("c1", &format!("bulk-{n}"), "v1");
+        }
+        let record = state.record("c1").expect("record");
+        assert_eq!(record.known.len(), MAX_KNOWN);
+        assert!(state.flush_due(1_000_000));
+        let loaded = OpdsState::load(dir.path());
+        assert_eq!(loaded.record("c1"), state.record("c1"));
+        assert_eq!(
+            loaded
+                .record("c1")
+                .and_then(|r| r.known.get("k1"))
+                .map(String::as_str),
+            Some("v1")
+        );
+    }
+}

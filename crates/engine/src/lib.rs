@@ -33,6 +33,7 @@ pub mod library;
 pub mod lru;
 pub mod memory;
 pub mod notes_panel;
+pub mod opds;
 pub mod options;
 pub mod page_ai;
 pub mod page_copy;

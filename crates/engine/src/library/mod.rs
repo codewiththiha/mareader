@@ -20,6 +20,7 @@ mod landing;
 mod meta_editing;
 mod moving;
 mod news;
+mod opds;
 mod opening;
 mod organizing;
 mod packing;
@@ -31,11 +32,12 @@ mod sheeting;
 mod shelving;
 mod state;
 pub use find::{file_name, folder_name};
-pub use folders::{Folders, Going, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
+pub use folders::{Folders, Going, OpdsLot, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
 pub use io::{
     BookMeta, ConvertRun, Converted, Copies, CopyIn, Files, Io, Job, Measured, MetaDone, MetaRead,
-    MetaRun, News, PackOut, PackRun, Packed, Probe, Tag, UnpackRun, UnpackedPack, UnpackedRun,
-    Walk, Walked, set_load_detail,
+    MetaRun, News, OpdsCoverDone, OpdsCoverJob, OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone,
+    OpdsFeedJob, OpdsSyncDone, OpdsSyncJob, PackOut, PackRun, Packed, Probe, Tag, UnpackRun,
+    UnpackedPack, UnpackedRun, Walk, Walked, set_load_detail,
 };
 pub use moving::listed;
 pub use organizing::{
@@ -475,6 +477,8 @@ pub enum Sheet {
         books: Vec<BookId>,
         to: PathBuf,
     },
+    /// The online catalogs: saved OPDS libraries and popular picks.
+    OnlineLibrary,
     /// Copies that want one name, and the one rule to write them all.
     BackupClashes {
         books: Vec<BookId>,

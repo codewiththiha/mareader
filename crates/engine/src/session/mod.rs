@@ -10,6 +10,7 @@ mod documents;
 mod history;
 mod library;
 mod looks;
+mod opds;
 mod page_ai;
 mod panes;
 mod read_aloud;
@@ -86,6 +87,14 @@ pub struct Session {
     dict_from: Option<Route>,
     /// Current dictionary page search text tracked for history and resume.
     dict_query: String,
+    /// The online catalog open on the Opds page, by id.
+    opds_at: Option<String>,
+    /// Feed open inside that catalog; none is the catalog root.
+    opds_url: Option<String>,
+    /// Publication page open in the feed, by entry key.
+    opds_pub: Option<String>,
+    /// Expected feed shape while one loads.
+    opds_hint: Option<crate::opds::Skeleton>,
     /// Space's hub, or the tool it was left on.
     pub(crate) room: crate::space::Room,
     /// Current Space filter/reveal state tracked for history and resume.
@@ -233,6 +242,10 @@ impl Session {
             route: Route::Reader,
             dict_from: None,
             dict_query: String::new(),
+            opds_at: None,
+            opds_url: None,
+            opds_pub: None,
+            opds_hint: None,
             room: crate::space::Room::Hub,
             space_state: SpaceStop::default(),
             history: RouteHistory::default(),
@@ -492,6 +505,26 @@ impl Session {
 
     pub(crate) fn emit(&mut self, event: Event) {
         self.events.push(event);
+    }
+
+    /// The online catalog open on the Opds page, by id.
+    pub fn opds_at(&self) -> Option<&str> {
+        self.opds_at.as_deref()
+    }
+
+    /// Feed open inside that catalog; none is the catalog root.
+    pub fn opds_url(&self) -> Option<&str> {
+        self.opds_url.as_deref()
+    }
+
+    /// Publication page open in the feed, by entry key.
+    pub fn opds_pub(&self) -> Option<&str> {
+        self.opds_pub.as_deref()
+    }
+
+    /// Expected feed shape while one loads.
+    pub fn opds_skeleton(&self) -> Option<crate::opds::Skeleton> {
+        self.opds_hint
     }
 
     pub fn settings(&self) -> &Settings {

@@ -9,6 +9,8 @@ use super::*;
 pub struct UiState {
     pub(super) platform: Platform,
     pub(super) titlebar: TitleBar,
+    /// Feed covers: OPDS art decoded for cards and detail pages.
+    pub(super) feed_covers: super::feed_covers::FeedCovers,
     /// Distraction-free: bars stay hidden while reading.
     pub(super) chromeless: bool,
     /// Shots: the newest mark's menu opens once it is drawn.

@@ -48,6 +48,11 @@ impl Session {
                 stop.room = self.room;
                 RouteStop::Space(Box::new(stop))
             }
+            Route::Opds => RouteStop::Opds {
+                catalog: self.opds_at.clone().unwrap_or_default(),
+                url: self.opds_url.clone().unwrap_or_default(),
+                pub_key: self.opds_pub.clone().unwrap_or_default(),
+            },
         };
         if self.route != route || !self.current_stop().same_stop(&next) {
             self.push_stop(next);

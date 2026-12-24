@@ -3785,6 +3785,7 @@ dependencies = [
  "mareader-speech",
  "mareader-study",
  "mareader-workspace",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "sys-locale",

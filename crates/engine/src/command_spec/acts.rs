@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use mareader_settings::Catalog;
 use serde_json::Value;
 
 use crate::backup::{ClashRule, Shape, Wanted};
@@ -13,6 +14,7 @@ use crate::command_spec::json;
 use crate::dict::Action as DictAction;
 use crate::library::Action as LibraryAction;
 use crate::library::BookAction;
+use crate::opds::Action as OpdsAction;
 use crate::page_ai::Action as PageAiAction;
 use crate::read_aloud::player::Act as ReadAct;
 use crate::session::Session;
@@ -163,6 +165,68 @@ pub(crate) const LIBRARY: &str = concat!(
     "discard_organized|seed_shelves|",
     "runs_demo|import_folder|backup|ask_backup|ask_meta|ask_catalog_metadata|seed_copies|seed|seed_files",
 );
+
+/// The online catalog acts a script can send.
+pub(crate) const OPDS: &str = concat!(
+    "add_catalog|edit_catalog|remove_catalog|",
+    "set_auto|add_popular|sync_now|download|fetch_feed|show_catalogs|browse|open_url|search|open_publication",
+);
+
+/// The catalog object a script sends, decoded by its field names.
+fn opds_meta(params: &Value) -> Result<crate::opds::PublicationMeta, String> {
+    match params.get("meta") {
+        Some(value) => serde_json::from_value(value.clone()).map_err(|why| why.to_string()),
+        None => Ok(crate::opds::PublicationMeta::default()),
+    }
+}
+
+fn opds_catalog(params: &Value) -> Result<Catalog, String> {
+    let value = params
+        .get("catalog")
+        .cloned()
+        .ok_or_else(|| json::wants("catalog", "an object"))?;
+    serde_json::from_value(value).map_err(|why| why.to_string())
+}
+
+/// `opds.act`: the online catalogs and what they download.
+pub(crate) fn opds(_at: &Session, params: &Value) -> Result<Command, String> {
+    let name = json::text(params, "action")?;
+    let act = match name.as_str() {
+        "add_catalog" => OpdsAction::AddCatalog(opds_catalog(params)?),
+        "edit_catalog" => OpdsAction::EditCatalog(opds_catalog(params)?),
+        "remove_catalog" => OpdsAction::RemoveCatalog(json::text(params, "id")?),
+        "set_auto" => OpdsAction::SetAutoDownload {
+            id: json::text(params, "id")?,
+            on: json::maybe_flag(params, "on")?.unwrap_or(false),
+        },
+        "add_popular" => OpdsAction::AddPopular(json::text(params, "id")?),
+        "sync_now" => OpdsAction::SyncNow(json::text(params, "id")?),
+        "download" => OpdsAction::Download {
+            catalog: json::text(params, "catalog")?,
+            key: json::text(params, "key")?,
+            title: json::text(params, "title")?,
+            url: json::text(params, "url")?,
+            kind: json::maybe_text(params, "kind")?.unwrap_or_default(),
+            meta: Box::new(opds_meta(params)?),
+            updated: json::maybe_text(params, "updated")?.unwrap_or_default(),
+        },
+        "fetch_feed" => OpdsAction::FetchFeed {
+            catalog: opds_catalog(params)?,
+            url: json::text(params, "url")?,
+        },
+        "show_catalogs" => OpdsAction::ShowCatalogs,
+        "browse" => OpdsAction::Browse(json::text(params, "id")?),
+        "open_url" => OpdsAction::OpenUrl {
+            url: json::text(params, "url")?,
+        },
+        "search" => OpdsAction::Search(json::text(params, "query")?),
+        "open_publication" => OpdsAction::OpenPublication {
+            key: json::text(params, "key")?,
+        },
+        other => return Err(refused("opds.act", other, OPDS)),
+    };
+    Ok(Command::Opds(act))
+}
 
 /// `library.act`: folders, scopes, the sheets and the fixtures.
 pub(crate) fn library(_at: &Session, params: &Value) -> Result<Command, String> {

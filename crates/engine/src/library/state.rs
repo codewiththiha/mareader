@@ -93,6 +93,8 @@ pub struct State {
     pub cache: Option<PathBuf>,
     /// The AI's run filing loose books, and its plan.
     pub organizer: Organizer,
+    /// Online catalog checks, downloads, and their memory.
+    pub opds: crate::opds::state::OpdsState,
 }
 
 impl Default for State {
@@ -125,6 +127,7 @@ impl Default for State {
             search: Search::default(),
             cache: None,
             organizer: Organizer::default(),
+            opds: crate::opds::state::OpdsState::default(),
         }
     }
 }
@@ -178,6 +181,7 @@ impl State {
     /// The library's own read of `folder`, on the worker its mode asks for.
     fn load(&mut self, folder: Folder) {
         let device = self.model.device();
+        self.opds = crate::opds::state::OpdsState::load(folder.root());
         self.io = match self.inline {
             true => Io::default(),
             false => Io::thread(self.wake.clone()),

@@ -5,7 +5,7 @@ use mareader_settings::Bar;
 use crate::command::Command;
 
 /// The page in the window: the panes being read, the library, the
-/// dictionary, or Space's studied words.
+/// dictionary, Space's studied words, or one online catalog's shelves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Route {
@@ -14,6 +14,7 @@ pub enum Route {
     Library,
     Dictionary,
     Space,
+    Opds,
 }
 
 impl Route {
@@ -22,7 +23,7 @@ impl Route {
     pub fn bar(self) -> Bar {
         match self {
             Route::Reader => Bar::Reader,
-            Route::Library | Route::Space => Bar::Library,
+            Route::Library | Route::Space | Route::Opds => Bar::Library,
             Route::Dictionary => Bar::Dictionary,
         }
     }
@@ -73,7 +74,8 @@ impl Route {
             | I::PlaceBook { .. }
             | I::OpenMark(_)
             | I::SetLibraryView(_)
-            | I::Library(_) => false,
+            | I::Library(_)
+            | I::Opds(_) => false,
             I::ForgetPositions { .. } | I::Open(_) | I::Export { .. } => false,
             I::SetAppearance(_) | I::SavePreset { .. } | I::DeletePreset(_) => false,
             I::SetTitlebarPinned(_) | I::SetSidebarOverlay(_) | I::ShowRoute(_) => false,

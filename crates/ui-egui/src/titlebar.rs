@@ -4,10 +4,12 @@ use crate::shared::drag_gate::DragGate;
 mod page_menu;
 
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Align, Context, Id, Layout, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
+use egui::{
+    Align, Button, Context, Id, Layout, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2,
+};
 use mareader_appearance::{Appearance, Preset};
 use mareader_library::{ShelfId, View};
-use mareader_settings::AppearanceMenuStyle;
+use mareader_settings::{AppearanceMenuStyle, Catalog};
 
 use crate::backdrop::Backdrop;
 use crate::gpu::{Gpu, Look, Reach};
@@ -26,6 +28,8 @@ use crate::z_order::{self, Tier};
 use crate::zoom::ZoomState;
 use mareader_engine::command::{Command, Independence};
 use mareader_engine::library::{Crumb, Field};
+use mareader_engine::opds::Action as OpdsAction;
+use mareader_engine::opds::Crumb as OpdsCrumb;
 use mareader_engine::pane::ViewMode;
 use mareader_engine::route::Route;
 
@@ -81,6 +85,20 @@ pub enum BarPage<'a> {
     Dictionary,
     /// Space's bar: the library, the dictionary, and Space itself.
     Space,
+    /// One online catalog's shelves.
+    Opds(OpdsBar),
+}
+
+/// What the Opds bar carries: its trail, its catalog, and its search.
+pub struct OpdsBar {
+    /// This catalog's stops in route history, oldest first.
+    pub trail: Vec<OpdsCrumb>,
+    /// The catalog being browsed, when it is still saved.
+    pub catalog: Option<Catalog>,
+    /// Its id, so the search draft clears between catalogs.
+    pub catalog_id: String,
+    /// Whether the open feed advertises search.
+    pub can_search: bool,
 }
 
 /// Rail, folding tools and the overflow menu act on the panes.
@@ -179,6 +197,9 @@ pub struct TitleBar {
     shown: bool,
     left_at: Option<f64>,
     opacity: f32,
+    /// The Opds search draft; it clears between catalogs.
+    opds_search: String,
+    opds_search_at: String,
 }
 
 impl TitleBar {
@@ -334,6 +355,23 @@ impl TitleBar {
             BarPage::Library(library) => {
                 search_field(ui, library, (lead_end, trail_start), mid, &mut field)
             }
+            BarPage::Opds(opds) => {
+                if self.opds_search_at != opds.catalog_id {
+                    self.opds_search_at = opds.catalog_id.clone();
+                    self.opds_search.clear();
+                }
+                if opds.can_search {
+                    opds_search_field(
+                        ui,
+                        &mut self.opds_search,
+                        (lead_end, trail_start),
+                        mid,
+                        &mut field,
+                    );
+                } else {
+                    title(ui, bar.title, lead_end, trail_start, mid)
+                }
+            }
             BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space => {
                 title(ui, bar.title, lead_end, trail_start, mid)
             }
@@ -400,6 +438,12 @@ fn leading(
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             out.extend(dictionary(ui, "Dictionary", true));
         }
+        BarPage::Opds(opds) => {
+            let r = shared::icon_button(ui, Icon::Library, "Library", false);
+            out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
+            out.extend(dictionary(ui, "Dictionary", false));
+            opds_crumbs(ui, opds, &mut out);
+        }
         BarPage::Space => {
             let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
@@ -447,7 +491,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     };
     let (dictionary, fit) = match &bar.page {
         BarPage::Reader(reader) => fitting(bar, reader, width),
-        BarPage::Library(_) | BarPage::Dictionary | BarPage::Space => (true, 0),
+        BarPage::Library(_) | BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => (true, 0),
     };
     let (shown, folded) = tools.split_at(fit.min(tools.len()));
     let mut folded = folded.to_vec();
@@ -473,7 +517,9 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
             library_menu::button(ui, library, pinned, bar.platform, &mut out);
         }
         // The page's own choices sit on it; the menu keeps the pin.
-        BarPage::Dictionary | BarPage::Space => page_menu::show(ui, bar, &mut out),
+        BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => {
+            page_menu::show(ui, bar, &mut out)
+        }
     }
     appearance_button(ui, bar, &mut out);
     if !matches!(bar.page, BarPage::Reader(_)) {
@@ -522,7 +568,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
-            BarPage::Library(_) | BarPage::Dictionary | BarPage::Space => None,
+            BarPage::Library(_) | BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => None,
         };
         let cx = crate::appearance_menu::MenuContext {
             current: bar.appearance,
@@ -598,6 +644,160 @@ fn add_button(
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let resp = shared::icon_button(&mut child, Icon::Plus, "Add books…", open);
     add::menu(&resp, id, here, &t, out);
+}
+
+/// The catalog trail: the catalog's name down to the open feed.
+fn opds_crumbs(ui: &mut Ui, opds: &OpdsBar, out: &mut Commands) {
+    let trail = &opds.trail;
+    if trail.is_empty() {
+        return;
+    }
+    ui.spacing_mut().item_spacing.x = 2.0;
+    let t = Tokens::get(ui.ctx());
+    let last = trail.len() - 1;
+    let folded = trail.len() > 4;
+    let shown: Vec<usize> = if folded {
+        vec![0, last - 1, last]
+    } else {
+        (0..trail.len()).collect()
+    };
+    for (n, &at) in shown.iter().enumerate() {
+        if n > 0 {
+            if folded && n == 1 {
+                ui.label(RichText::new("…").color(t.muted));
+                ui.add(Icon::ChevronRight.image(ui, 14.0).tint(t.muted));
+            } else {
+                ui.add(Icon::ChevronRight.image(ui, 14.0).tint(t.muted));
+            }
+        }
+        let crumb = &trail[at];
+        if at == last {
+            opds_current_crumb(ui, opds, crumb, out);
+        } else {
+            let label = crumb_label(crumb);
+            let r = opds_crumb_button(ui, &label, false).on_hover_text(&crumb.title);
+            shared::name(&r, &format!("Go back to {}", crumb.title));
+            if r.clicked() {
+                for _ in 0..crumb.back {
+                    out.push(Sent::Engine(Command::NavigateBack));
+                }
+            }
+        }
+    }
+}
+
+/// A crumb's words, with its page when the feed numbers pages.
+fn crumb_label(crumb: &OpdsCrumb) -> String {
+    if crumb.page > 0 {
+        format!("{} \u{00b7} Page {}", crumb.title, crumb.page)
+    } else {
+        crumb.title.clone()
+    }
+}
+
+/// One crumb in the trail; the open feed reads strong.
+fn opds_crumb_button(ui: &mut Ui, name: &str, current: bool) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let text = match current {
+        true => RichText::new(name).font(theme::medium(13.0)).color(t.ink),
+        false => RichText::new(name).color(t.muted),
+    };
+    ui.scope(|ui| {
+        ui.set_max_width(150.0);
+        ui.add(Button::new(text).truncate().frame_when_inactive(false))
+    })
+    .inner
+}
+
+/// The open feed's crumb: a menu to reload, change catalog, or leave.
+fn opds_current_crumb(ui: &mut Ui, opds: &OpdsBar, crumb: &OpdsCrumb, out: &mut Commands) {
+    let menu = Id::unique("opds-crumb-menu");
+    let t = Tokens::get(ui.ctx());
+    let open = egui::Popup::is_id_open(ui.ctx(), menu);
+    let name = RichText::new(crumb_label(crumb))
+        .font(theme::medium(13.0))
+        .color(t.ink);
+    let mark = Icon::ChevronDown.image(ui, 11.0).tint(t.muted);
+    let r = ui
+        .scope(|ui| {
+            ui.set_max_width(166.0);
+            let button = Button::new((name, mark)).truncate();
+            ui.add(button.frame_when_inactive(open).selected(open))
+        })
+        .inner
+        .on_hover_text(&crumb.title);
+    shared::name(&r, &format!("{} options", crumb.title));
+    let popup = egui::Popup::from_toggle_button_response(&r)
+        .id(menu)
+        .sense(shared::POPUP_SENSE)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+        .align(egui::RectAlign::BOTTOM_START)
+        .gap(6.0)
+        .width(200.0);
+    shared::popup::show(popup, |ui| {
+        shared::menu_style(ui, 200.0);
+        if shared::menu_row(ui, Icon::Rescan, "Reload", None, false).clicked()
+            && let Some(catalog) = &opds.catalog
+        {
+            let url = if crumb.url.is_empty() {
+                catalog.url.clone()
+            } else {
+                crumb.url.clone()
+            };
+            out.push(Sent::Engine(Command::Opds(OpdsAction::FetchFeed {
+                catalog: catalog.clone(),
+                url,
+            })));
+        }
+        if shared::menu_row(ui, Icon::Download, "Online catalogs", None, false).clicked() {
+            out.push(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+        }
+        if shared::menu_row(ui, Icon::Library, "Back to library", None, false).clicked() {
+            out.push(Sent::Engine(Command::ShowRoute(Route::Library)));
+        }
+        crate::shared::close_on_key(ui);
+    });
+}
+
+/// The catalog search field, centred where the library's sits.
+fn opds_search_field(
+    ui: &mut Ui,
+    draft: &mut String,
+    (lead_end, trail_start): (f32, f32),
+    mid: f32,
+    out: &mut Commands,
+) {
+    const PAD: f32 = 12.0;
+    let gap = trail_start - lead_end - 2.0 * PAD;
+    if gap < SEARCH_MIN {
+        return;
+    }
+    let w = gap.min(SEARCH_W);
+    let x = (mid - w / 2.0).clamp(lead_end + PAD, (trail_start - PAD - w).max(lead_end + PAD));
+    let y = ui.max_rect().center().y;
+    let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
+    let id = Id::unique("opds-search");
+    let res = ui
+        .scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+            shared::input(draft)
+                .id(id)
+                .icon(Icon::Search)
+                .hint("Search in OPDS Catalog…")
+                .label("Search in OPDS Catalog")
+                .clearable(true)
+                .pill()
+                .width(rect.width())
+                .height(rect.height())
+                .text_size(13.0)
+                .show(ui)
+        })
+        .inner;
+    if res.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+        let query = draft.trim().to_owned();
+        if !query.is_empty() {
+            out.push(Sent::Engine(Command::Opds(OpdsAction::Search(query))));
+        }
+    }
 }
 
 /// Centred on the bar it sits in, which starts after the rail, else in the

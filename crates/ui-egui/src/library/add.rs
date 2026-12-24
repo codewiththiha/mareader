@@ -23,6 +23,10 @@ const ROW_H: f32 = 46.0;
 pub const CHOOSE_FILES: &str = "Choose files…";
 pub const CHOOSE_FOLDER: &str = "Choose a folder…";
 pub const FOLDER_DETAIL: &str = "Copy it in, or read it where it is";
+/// What the online library row says.
+pub const ONLINE_LIBRARY: &str = "Online Library";
+/// What the online library row promises.
+pub const ONLINE_DETAIL: &str = "Browse OPDS catalogs";
 
 /// Where the menu adds: the shelf open, if any, in the library it is on.
 ///
@@ -169,6 +173,11 @@ fn import_rows(ui: &mut Ui, here: Here<'_>, t: &Tokens, out: &mut Commands) {
     }
     if entry(ui, Icon::FolderPlus, CHOOSE_FOLDER, FOLDER_DETAIL, t).clicked() {
         out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
+    }
+    if entry(ui, Icon::Download, ONLINE_LIBRARY, ONLINE_DETAIL, t).clicked() {
+        out.push(Sent::Ui(UiCommand::LibraryDialog(
+            LibraryDialog::OnlineLibrary,
+        )));
     }
 }
 

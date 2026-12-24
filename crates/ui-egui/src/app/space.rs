@@ -49,12 +49,17 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
         ("route", "library") => Route::Library,
         ("route", "dictionary") => Route::Dictionary,
         ("route", "reader") => Route::Reader,
+        ("route", "opds") => Route::Opds,
         ("space_view", "cards" | "list") => {
             app.ui.space.cards = value == "cards";
             app.ui.space.notes_cards = Some(value == "cards");
             return Some(Ok(()));
         }
-        ("route", _) => return Some(Err("route: reader, library, dictionary or space".into())),
+        ("route", _) => {
+            return Some(Err(
+                "route: reader, library, dictionary, space or opds".into()
+            ));
+        }
         ("space_view", _) => return Some(Err("space_view: list or cards".into())),
         ("space", _) => {
             let Some(room) = Room::parse(value) else {

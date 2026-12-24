@@ -47,7 +47,9 @@ pub use convert::{Format, MAX_PICTURE_FILE, MAX_TEXT, Pictures, convert};
 pub use css::MAX_SHEET;
 pub use guard::{MAX_ENTRIES, MAX_ENTRY, MAX_REFINES, MAX_TOC_DEPTH, MAX_TOTAL};
 pub use media::Media;
-pub use meta::{Meta, Series, read_metadata, read_series, rewrite_metadata};
+pub use meta::{
+    Meta, Series, read_metadata, read_series, rewrite_metadata, xml_attr, xml_unescaped,
+};
 pub use overlay::{MAX_PHRASES, Narration, Phrase, Run, Skips, Spoken};
 pub use script::Scripted;
 pub use splice::{Insert, Inserts};

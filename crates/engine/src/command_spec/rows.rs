@@ -199,6 +199,13 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         keeps::open,
     ),
     row(
+        "opds.act",
+        "Online catalogs: the saved OPDS libraries and their downloads.",
+        keys::OPDS,
+        anywhere,
+        acts::opds,
+    ),
+    row(
         "page.step",
         "A page key: nearly a screen along a strip, a turn when paged.",
         keys::FORWARD,

@@ -102,7 +102,7 @@ impl MareaderApp {
             .is_some_and(crate::page_bar::PageBar::shown);
         let lift = match route {
             Route::Reader => self.toast_lift(ctx, ctx.content_rect()),
-            Route::Library | Route::Dictionary | Route::Space => 0.0,
+            Route::Library | Route::Dictionary | Route::Space | Route::Opds => 0.0,
         };
         let dict = (reader).then(|| self.ui.dict.window_cover()).flatten();
         let active = self.session.read_aloud().active();

@@ -187,6 +187,17 @@ pub enum RouteStop {
         query: String,
     },
     Space(Box<SpaceStop>),
+    Opds {
+        /// The catalog being browsed, by id.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        catalog: String,
+        /// Feed open in the catalog; empty is its root.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        url: String,
+        /// Publication page open in the feed, by entry key; empty lists.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        pub_key: String,
+    },
 }
 
 impl RouteStop {
@@ -197,6 +208,7 @@ impl RouteStop {
             Self::Library { .. } => Route::Library,
             Self::Dictionary { .. } => Route::Dictionary,
             Self::Space(_) => Route::Space,
+            Self::Opds { .. } => Route::Opds,
         }
     }
 
@@ -217,6 +229,18 @@ impl RouteStop {
             }
             (Self::Dictionary { query: a }, Self::Dictionary { query: b }) => a.trim() == b.trim(),
             (Self::Space(a), Self::Space(b)) => a.same_place(b),
+            (
+                Self::Opds {
+                    catalog: a,
+                    url: ua,
+                    pub_key: pa,
+                },
+                Self::Opds {
+                    catalog: b,
+                    url: ub,
+                    pub_key: pb,
+                },
+            ) => a == b && ua == ub && pa == pb,
             _ => false,
         }
     }
@@ -606,6 +630,35 @@ mod tests {
         // Unfiltered steps still reach the book.
         assert_eq!(h.step_back(dict.clone()), Some(lib.clone()));
         assert_eq!(h.step_back(lib.clone()), Some(book));
+    }
+
+    #[test]
+    fn opds_stops_match_by_catalog_and_feed() {
+        let root = RouteStop::Opds {
+            catalog: "c1".to_owned(),
+            url: String::new(),
+            pub_key: String::new(),
+        };
+        let popular = RouteStop::Opds {
+            catalog: "c1".to_owned(),
+            url: "https://lib.example/popular".to_owned(),
+            pub_key: String::new(),
+        };
+        let other = RouteStop::Opds {
+            catalog: "c2".to_owned(),
+            url: String::new(),
+            pub_key: "urn:book:9".to_owned(),
+        };
+        assert!(root.same_stop(&root.clone()));
+        assert!(!root.same_stop(&popular));
+        assert!(!root.same_stop(&other));
+        let paged = RouteStop::Opds {
+            catalog: "c1".to_owned(),
+            url: "https://lib.example/popular".to_owned(),
+            pub_key: "urn:book:1".to_owned(),
+        };
+        assert!(!popular.same_stop(&paged));
+        assert_eq!(popular.route(), Route::Opds);
     }
 
     #[test]

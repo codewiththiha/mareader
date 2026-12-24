@@ -23,7 +23,9 @@ use sha2::{Digest, Sha256};
 
 mod text;
 
-pub use text::{download_verified, get_bytes, get_text, sha256_hex};
+pub use text::{
+    download_verified, get_bytes, get_bytes_final, get_text, get_text_final, sha256_hex,
+};
 
 /// A parquet starts and ends with this; an error page does neither.
 const PARQUET: &[u8; 4] = b"PAR1";

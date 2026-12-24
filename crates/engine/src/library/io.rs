@@ -13,6 +13,7 @@ use mareader_library::store::Store;
 use mareader_library::{
     BookId, Changes, ContentId, Copied, DeviceId, Format, Found, Measure, Options,
 };
+use mareader_settings::Catalog;
 
 use super::{Beat, CatalogCandidate, CatalogQuery, Phase, Relink, RunId, wall_ms};
 use crate::backup::Fields;
@@ -48,6 +49,14 @@ pub enum Job {
     MetaRead(Box<MetaRead>),
     /// Searches a public catalog without blocking a UI frame.
     CatalogLookup(CatalogQuery),
+    /// Checks an online catalog for new publications.
+    OpdsSync(Box<OpdsSyncJob>),
+    /// Fetches one feed into the session cache.
+    OpdsFeed(Box<OpdsFeedJob>),
+    /// Fetches one cover image to its waiting file.
+    OpdsCover(Box<OpdsCoverJob>),
+    /// Downloads one publication to a waiting file.
+    OpdsDownload(Box<OpdsDownloadJob>),
     /// Fetches the catalog's first cover art for this book.
     CoverSearch {
         book: BookId,
@@ -90,6 +99,105 @@ pub struct Walked {
     pub settling: bool,
     /// Stopped at a limit: only part of it was read.
     pub truncated: bool,
+}
+
+/// A sync check of one online catalog.
+#[derive(Clone, Debug)]
+pub struct OpdsSyncJob {
+    /// The catalog to check, credentials and all.
+    pub catalog: Catalog,
+}
+
+/// One publication download.
+#[derive(Clone, Debug)]
+pub struct OpdsDownloadJob {
+    /// The catalog the book came from.
+    pub catalog: Catalog,
+    /// Stable entry identity.
+    pub key: String,
+    /// Display title.
+    pub title: String,
+    /// Last-change text from the feed.
+    pub updated: String,
+    /// Asked for by the reader, not by a sync check.
+    /// Absolute download address.
+    pub url: String,
+    /// Media type the feed gave the link, when it gave one.
+    pub kind: String,
+    /// The record the feed advertises for this publication.
+    pub meta: crate::opds::PublicationMeta,
+    /// Asked for by the reader, not by a sync check.
+    pub manual: bool,
+}
+
+/// What a sync check found.
+#[derive(Clone, Debug)]
+pub struct OpdsSyncDone {
+    /// The catalog checked.
+    pub catalog: Catalog,
+    /// New publications found, or why the check failed.
+    pub hits: Result<Vec<crate::opds::fetch::SyncHit>, String>,
+}
+
+/// One download's outcome.
+#[derive(Clone, Debug)]
+pub struct OpdsDownloadDone {
+    /// The catalog the book came from.
+    pub catalog: Catalog,
+    /// Stable entry identity.
+    pub key: String,
+    /// Display title.
+    pub title: String,
+    /// Last-change text from the feed.
+    pub updated: String,
+    /// Asked for by the reader, not by a sync check.
+    pub manual: bool,
+    /// The record the feed advertises for this publication.
+    pub meta: crate::opds::PublicationMeta,
+    /// The waiting file, or why the download failed.
+    pub file: Result<PathBuf, String>,
+}
+
+/// One feed fetch for the cache.
+#[derive(Clone, Debug)]
+pub struct OpdsFeedJob {
+    /// The catalog whose credentials may be needed.
+    pub catalog: Catalog,
+    /// Absolute feed address to read.
+    pub url: String,
+}
+
+/// One cover fetch.
+#[derive(Clone, Debug)]
+pub struct OpdsCoverJob {
+    /// The catalog whose credentials may be needed.
+    pub catalog: Catalog,
+    /// Cache key the outcome belongs under.
+    pub key: String,
+    /// Absolute cover address.
+    pub url: String,
+    /// Where the bytes will wait.
+    pub dest: PathBuf,
+}
+
+/// One cover fetch's outcome.
+#[derive(Clone, Debug)]
+pub struct OpdsCoverDone {
+    /// Cache key the outcome belongs under.
+    pub key: String,
+    /// Whether the cover reached its file.
+    pub ok: bool,
+}
+
+/// One feed fetch's outcome.
+#[derive(Clone, Debug)]
+pub struct OpdsFeedDone {
+    /// The catalog the feed came from.
+    pub catalog: Catalog,
+    /// Cache key the result belongs under.
+    pub key: String,
+    /// The feed, or why it could not be read.
+    pub result: Result<crate::opds::Feed, String>,
 }
 
 pub struct Files {
@@ -270,6 +378,14 @@ pub enum News {
     BookMeta(Box<BookMeta>),
     /// What a public catalog found for the current editor query.
     CatalogLookup(CatalogQuery, Result<Vec<CatalogCandidate>, String>),
+    /// An online catalog check came back.
+    OpdsSync(Box<OpdsSyncDone>),
+    /// An online publication download finished.
+    OpdsDownloaded(Box<OpdsDownloadDone>),
+    /// A feed fetch came back.
+    OpdsFeed(Box<OpdsFeedDone>),
+    /// A cover fetch came back.
+    OpdsCover(Box<OpdsCoverDone>),
     /// A fetched cover landed on disk, or none was found.
     CoverFound {
         book: BookId,
@@ -818,6 +934,33 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
             query.clone(),
             super::catalog_lookup::search(&query),
         )),
+        Job::OpdsSync(job) => Some(News::OpdsSync(Box::new(OpdsSyncDone {
+            catalog: job.catalog.clone(),
+            hits: crate::opds::fetch::sync_hits(&job.catalog),
+        }))),
+        Job::OpdsDownload(job) => Some(News::OpdsDownloaded(Box::new(OpdsDownloadDone {
+            catalog: job.catalog.clone(),
+            key: job.key.clone(),
+            title: job.title.clone(),
+            updated: job.updated.clone(),
+            manual: job.manual,
+            meta: job.meta.clone(),
+            file: crate::opds::fetch::download_to_temp(&job.catalog, &job.url, &job.key, &job.kind),
+        }))),
+        Job::OpdsFeed(job) => Some(News::OpdsFeed(Box::new(OpdsFeedDone {
+            catalog: job.catalog.clone(),
+            key: crate::opds::fetch::feed_key(&job.catalog, &job.url),
+            result: crate::opds::fetch::fetch_feed(&job.catalog, &job.url).map(|(_, feed)| feed),
+        }))),
+        Job::OpdsCover(job) => {
+            let ok = crate::opds::fetch::download_cover(&job.catalog, &job.url)
+                .map(|bytes| disk::write_atomic(&job.dest, &bytes).is_ok())
+                .unwrap_or(false);
+            Some(News::OpdsCover(Box::new(OpdsCoverDone {
+                key: job.key,
+                ok,
+            })))
+        }
         Job::CoverSearch { book, query } => {
             let path = super::catalog_lookup::cover(&query).and_then(|bytes| {
                 let path = std::env::temp_dir().join(format!("mareader-cover-{}.img", wall_ms()));

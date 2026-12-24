@@ -236,6 +236,21 @@ pub(crate) const LIBRARY: &[(&str, &str)] = &[
     ("groups", "bool?"),
 ];
 
+/// The online catalogs' acts and their parameters.
+pub(crate) const OPDS: &[(&str, &str)] = &[
+    ("action", acts::OPDS),
+    ("id", "str?"),
+    ("on", "bool?"),
+    ("catalog", "object?"),
+    ("key", "str?"),
+    ("title", "str?"),
+    ("url", "str?"),
+    ("updated", "str?"),
+    ("kind", "str?"),
+    ("meta", "object?"),
+    ("query", "str?"),
+];
+
 /// Software update actions and optional mock payload fields.
 pub(crate) const UPDATE: &[(&str, &str)] = &[
     ("action", acts::UPDATE),

@@ -36,6 +36,7 @@ pub fn route_name(route: Route) -> &'static str {
         Route::Library => "library",
         Route::Dictionary => "dictionary",
         Route::Space => "space",
+        Route::Opds => "opds",
     }
 }
 

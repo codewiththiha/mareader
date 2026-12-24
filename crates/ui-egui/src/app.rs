@@ -5,10 +5,12 @@ mod activity;
 mod appearance;
 mod apply;
 mod control;
+mod feed_covers;
 mod frame;
 mod glosses;
 mod library;
 mod navigation;
+mod opds;
 mod page_ai;
 mod panes;
 mod read_aloud;
@@ -51,7 +53,7 @@ use crate::settings_window::SettingsWindow;
 use crate::sidebar::{Panel, RailContext, Sidebar};
 use crate::study::{Explained, Gloss, StudyUi};
 use crate::thumbnails::ThumbState;
-use crate::titlebar::{self, BarContext, BarPage, LibraryBar, ReaderBar, TitleBar};
+use crate::titlebar::{self, BarContext, BarPage, LibraryBar, OpdsBar, ReaderBar, TitleBar};
 use crate::toast::Toasts;
 use crate::ui_command::Allows;
 use crate::ui_command::{Commands, Sent};
@@ -204,6 +206,7 @@ impl MareaderApp {
             session,
             ui: UiState {
                 titlebar,
+                feed_covers: Default::default(),
                 platform: Platform::current(),
                 chromeless: false,
                 menu_shot: false,
