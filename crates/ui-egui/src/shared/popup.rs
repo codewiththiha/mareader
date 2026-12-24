@@ -39,11 +39,13 @@ impl Look {
 const OPENED: &str = "popup-opened-at";
 /// The last resting shapes, kept so a close can replay them.
 const GHOST: &str = "popup-ghost";
-/// The last bloom pivot, a cheap point for the move check.
+/// The last bloom pivot, compared when a re-trigger lands.
 const PIVOT: &str = "popup-pivot";
+/// A context menu re-triggered at a new spot this pass.
+const RETRIGGERED: &str = "popup-retriggered";
 /// The stack every title-bar menu shares: one holds the floor.
 const STACK: &str = "popup-stack-holder";
-/// Previous menus left to fade where they stood, after the cursor moved.
+/// Previous menus left to fade where they stood, re-triggered away.
 const DETACHED: &str = "popup-detached";
 /// The next detached layer's serial, so concurrent fades never share one.
 const DETACHED_NEXT: &str = "popup-detached-next";
@@ -168,11 +170,11 @@ fn show_with<R>(
     }
     // Animation pivot: explicit anchor, else the trigger rect, else popup.
     let pivot_anchor = anim_anchor
-        .or_else(|| anchor.filter(|r| r.width() > 0.0 && r.height() > 0.0))
+        .or(anchor)
         .or_else(|| egui::Popup::position_of_id(&ctx, id).map(Rect::from_pos));
     let menu = inner.response.rect;
     let pivot = pivot(menu, pivot_anchor);
-    restart_if_moved(&ctx, id, pivot, look, group);
+    restart_if_retriggered(&ctx, id, pivot, look, group);
     remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     // egui measures a new popup invisibly; the clock starts when it is seen.
     if sizing {
@@ -361,10 +363,22 @@ fn detached_layer(ctx: &Context) -> LayerId {
     z_order::layer(Tier::Popover, Id::unique(DETACHED).with(serial))
 }
 
-/// A re-open at a new spot: leave the old menu fading where it stood and
+/// Marks a popup re-triggered at a new spot this pass: the old menu fades
+/// where it stood and the entrance restarts at the new spot. Only a fresh
+/// trigger marks this; scrolling moves the anchor but never marks it.
+pub(crate) fn mark_retriggered(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| d.insert_temp(id.with(RETRIGGERED), true));
+}
+
+/// A re-trigger at a new spot: leave the old menu fading where it stood and
 /// restart the entrance clock, so the new one blooms in at the new cursor.
-fn restart_if_moved(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group) {
-    if look == Look::Still || !motion::enabled(ctx) {
+/// Without the stamp a moved anchor — scrolling content under an open menu —
+/// restarts nothing: the menu rides its anchor, settled.
+fn restart_if_retriggered(ctx: &Context, id: Id, pivot: Pos2, look: Look, group: Group) {
+    let retriggered = ctx
+        .data_mut(|d| d.remove_temp::<bool>(id.with(RETRIGGERED)))
+        .unwrap_or(false);
+    if look == Look::Still || !motion::enabled(ctx) || !retriggered {
         return;
     }
     let Some(last) = ctx.data(|d| d.get_temp::<Pos2>(id.with(PIVOT))) else {
@@ -1256,7 +1270,7 @@ mod tests {
     }
 
     #[test]
-    fn re_opening_at_the_same_pivot_keeps_the_clock_and_detaches_nothing() {
+    fn only_a_retrigger_restarts_the_entrance_clock() {
         let ctx = Context::default();
         let id = Id::unique("same-spot-menu");
         let p = pos2(100.0, 60.0);
@@ -1264,7 +1278,7 @@ mod tests {
             let layer = painted(&ctx, id);
             remember(&ctx, id, layer, menu(), p, Look::Bloom, Group::Other);
             ctx.data_mut(|d| d.insert_temp(id.with(OPENED), 0.5));
-            restart_if_moved(&ctx, id, p, Look::Bloom, Group::Other);
+            restart_if_retriggered(&ctx, id, p, Look::Bloom, Group::Other);
         });
         assert!(
             detached_pool(&ctx).is_empty(),
@@ -1275,17 +1289,40 @@ mod tests {
             Some(0.5),
             "the entrance clock is kept, not reset"
         );
+        // A moved anchor alone — scrolling content — restarts nothing.
         at(&ctx, 0.6, || {
-            restart_if_moved(&ctx, id, pos2(400.0, 300.0), Look::Bloom, Group::Other);
+            restart_if_retriggered(&ctx, id, pos2(400.0, 300.0), Look::Bloom, Group::Other);
+        });
+        assert!(
+            detached_pool(&ctx).is_empty(),
+            "a moved anchor detaches nothing"
+        );
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<f64>(id.with(OPENED))),
+            Some(0.5),
+            "scrolling keeps the entrance clock"
+        );
+        // A stamped re-trigger at the new spot detaches the old and restarts.
+        at(&ctx, 0.7, || {
+            mark_retriggered(&ctx, id);
+            restart_if_retriggered(&ctx, id, pos2(400.0, 300.0), Look::Bloom, Group::Other);
         });
         assert_eq!(
             detached_pool(&ctx).len(),
             1,
-            "a moved pivot detaches the old"
+            "a re-trigger detaches the old"
         );
         assert!(
             ctx.data(|d| d.get_temp::<f64>(id.with(OPENED))).is_none(),
-            "a move restarts the entrance clock"
+            "a re-trigger restarts the entrance clock"
+        );
+        at(&ctx, 0.8, || {
+            restart_if_retriggered(&ctx, id, pos2(500.0, 350.0), Look::Bloom, Group::Other);
+        });
+        assert_eq!(
+            detached_pool(&ctx).len(),
+            1,
+            "a spent stamp restarts nothing"
         );
     }
 
@@ -1337,6 +1374,80 @@ mod tests {
         assert!(
             Popup::is_id_open(&ctx, popup_id),
             "the new menu is still open"
+        );
+    }
+
+    /// One frame of a click surface shifted down by `top`, as scrolling
+    /// leaves it: the widget moved, no click happened.
+    fn moving_surface(ctx: &Context, time: f64, top: f32, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            time: Some(time),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1200.0, 900.0))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let rect = Rect::from_min_size(pos2(0.0, top), vec2(1200.0, 900.0));
+            let resp = ui.interact(rect, Id::unique("surface"), egui::Sense::click());
+            crate::shared::context_menu(&resp, |ui| {
+                ui.allocate_exact_size(vec2(140.0, 90.0), egui::Sense::hover());
+            });
+        });
+        out.textures_delta.clear();
+    }
+
+    #[test]
+    fn scrolling_under_an_open_menu_keeps_it_settled_and_following() {
+        let ctx = Context::default();
+        let popup_id = Id::unique("surface").with("popup");
+        let at = pos2(200.0, 200.0);
+        for (time, events) in [
+            (0.0, vec![egui::Event::PointerMoved(at)]),
+            (
+                0.01,
+                vec![
+                    egui::Event::PointerMoved(at),
+                    button_event(at, egui::PointerButton::Secondary, true),
+                ],
+            ),
+            (
+                0.02,
+                vec![
+                    egui::Event::PointerMoved(at),
+                    button_event(at, egui::PointerButton::Secondary, false),
+                ],
+            ),
+        ] {
+            moving_surface(&ctx, time, 0.0, events);
+        }
+        for step in 1..=8 {
+            moving_surface(&ctx, f64::from(step) * 0.1, 0.0, vec![]);
+        }
+        assert!(Popup::is_id_open(&ctx, popup_id), "the menu rests open");
+        let opened_at = ctx.data(|d| d.get_temp::<f64>(popup_id.with(OPENED)));
+        assert!(opened_at.is_some(), "the entrance clock is running");
+        let rested = ghost(&ctx, popup_id).expect("the menu is remembered");
+        // The content scrolls down under the open menu: no clicks, the
+        // anchor surface simply moves, frame by frame.
+        for (step, top) in [40.0, 80.0, 120.0].into_iter().enumerate() {
+            moving_surface(&ctx, 0.9 + 0.1 * step as f64, top, vec![]);
+        }
+        assert!(Popup::is_id_open(&ctx, popup_id), "scrolling keeps it open");
+        assert!(
+            detached_pool(&ctx).is_empty(),
+            "scrolling detaches no outro fade"
+        );
+        assert_eq!(
+            ctx.data(|d| d.get_temp::<f64>(popup_id.with(OPENED))),
+            opened_at,
+            "scrolling restarts no entrance"
+        );
+        let followed = ghost(&ctx, popup_id).expect("still remembered");
+        assert!(
+            followed.pivot.y > rested.pivot.y + 100.0,
+            "the menu followed its anchor: {} -> {}",
+            rested.pivot,
+            followed.pivot
         );
     }
 }

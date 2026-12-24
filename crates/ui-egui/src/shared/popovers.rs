@@ -65,6 +65,15 @@ pub fn context_menu_sized(resp: &Response, width: f32, add: impl FnOnce(&mut Ui)
     context_menu_inner(resp, width, close, add);
 }
 
+/// The response's top-left in global coordinates, as popup anchors read it.
+fn follow_min(resp: &Response) -> egui::Pos2 {
+    let mut rect = resp.interact_rect;
+    if let Some(to_global) = resp.ctx.layer_transform_to_global(resp.layer_id) {
+        rect = to_global * rect;
+    }
+    rect.min
+}
+
 fn context_menu_inner(
     resp: &Response,
     width: f32,
@@ -87,6 +96,15 @@ fn context_menu_inner(
     }
     // A second right-click while open is a move, not a dismiss.
     let retrigger = resp.secondary_clicked() && open;
+    if retrigger {
+        super::popup::mark_retriggered(ctx, id);
+    }
+    if resp.secondary_clicked()
+        && let Some(hover) = ctx.pointer_hover_pos()
+    {
+        let offset = hover - follow_min(resp);
+        ctx.data_mut(|d| d.insert_temp(id.with("follow-offset"), offset));
+    }
     let close = if retrigger {
         egui::PopupCloseBehavior::IgnoreClicks
     } else {
@@ -95,9 +113,13 @@ fn context_menu_inner(
     let popup = egui::Popup::context_menu(resp)
         .sense(POPUP_SENSE)
         .close_behavior(close);
+    let follow = ctx.data(|d| d.get_temp::<egui::Vec2>(id.with("follow-offset")));
     let popup = match by_key && !resp.secondary_clicked() {
         true => popup.anchor(resp.rect),
-        false => popup,
+        false => match follow {
+            Some(offset) => popup.anchor(follow_min(resp) + offset),
+            None => popup,
+        },
     };
     super::popup::show(popup, |ui| {
         menu_style(ui, width);
