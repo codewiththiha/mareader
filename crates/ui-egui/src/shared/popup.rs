@@ -41,6 +41,8 @@ const OPENED: &str = "popup-opened-at";
 const GHOST: &str = "popup-ghost";
 /// The last bloom pivot, compared when a re-trigger lands.
 const PIVOT: &str = "popup-pivot";
+/// The last pass a popup was shown on, so absences are spotted.
+const SEEN: &str = "popup-seen-pass";
 /// A context menu re-triggered at a new spot this pass.
 const RETRIGGERED: &str = "popup-retriggered";
 /// The stack every title-bar menu shares: one holds the floor.
@@ -308,7 +310,25 @@ fn closed(ctx: &Context, id: Id, stack: Option<Id>, look: Look, group: Group) {
         forget(ctx, id);
         return;
     }
+    if absent(ctx, id) {
+        forget(ctx, id);
+        return;
+    }
     outro(ctx, id, from, group);
+}
+
+/// Whether the popup was left unshown while open: its host unmounted,
+/// so a close reported now must not replay an exit nobody asked for.
+fn absent(ctx: &Context, id: Id) -> bool {
+    // An exit already playing is not an absence: let it finish.
+    let exiting = ctx
+        .data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
+        .is_some_and(|ghost| ghost.closed_at.is_some());
+    if exiting {
+        return false;
+    }
+    let seen = ctx.data(|d| d.get_temp::<u64>(id.with(SEEN))).unwrap_or(0);
+    ctx.cumulative_pass_nr().saturating_sub(seen) > 2
 }
 
 /// Claims the floor, cutting the previous holder short with no exit.
@@ -333,6 +353,7 @@ fn forget(ctx: &Context, id: Id) {
         d.remove_temp::<f64>(id.with(OPENED));
         d.remove_temp::<Ghost>(id.with(GHOST));
         d.remove_temp::<Pos2>(id.with(PIVOT));
+        d.remove_temp::<u64>(id.with(SEEN));
     });
     clear_ghost_layer(ctx, id);
 }
@@ -490,9 +511,11 @@ fn remember(
         from: span,
         look,
     };
+    let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| {
         d.insert_temp(id.with(GHOST), ghost);
         d.insert_temp(id.with(PIVOT), pivot);
+        d.insert_temp(id.with(SEEN), pass);
     });
 }
 
@@ -865,6 +888,37 @@ mod tests {
             closed(&ctx, id, None, Look::Title, Group::Other)
         });
         assert!(ghost(&ctx, id).is_none(), "the fade has finished");
+    }
+
+    /// A popup whose host unmounted while it was open is forgotten
+    /// on return, not replayed: no exit for a menu nobody is seeing.
+    #[test]
+    fn a_popup_absent_while_open_is_forgotten_not_replayed() {
+        let ctx = Context::default();
+        let id = Id::unique("unmounted-menu");
+        at(&ctx, 0.0, || {
+            entrance(&ctx, id, Look::Title, Group::Other);
+            let layer = painted(&ctx, id);
+            remember(
+                &ctx,
+                id,
+                layer,
+                menu(),
+                menu().center(),
+                Look::Title,
+                Group::Other,
+            );
+        });
+        // The host is gone for a while: frames pass, never shown.
+        for step in 1..=8 {
+            at(&ctx, f64::from(step) * 0.05, || {});
+        }
+        at(&ctx, 0.5, || {
+            closed(&ctx, id, None, Look::Title, Group::Other)
+        });
+        assert!(ghost(&ctx, id).is_none(), "no exit for an absent popup");
+        let shapes = ctx.graphics(|g| g.get(ghost_layer(id)).cloned());
+        assert!(shapes.is_none_or(|s| s.is_empty()), "nothing painted");
     }
 
     #[test]

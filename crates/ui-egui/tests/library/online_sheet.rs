@@ -396,6 +396,28 @@ fn growing_back_from_remove_settles_without_pulses() {
     );
 }
 
+/// Picking Edit ends the card menu at the transform: back on the
+/// list, no frame may draw its rows again, not even as an exit.
+#[test]
+fn the_card_menu_never_reappears_on_return() {
+    let mut h = open_sheet();
+    h.get_all_by_label("Catalog options")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(8);
+    h.get_by_label("Edit").click();
+    h.run_steps(30);
+    h.get_by_label("Close sheet").click();
+    for step in 0..20 {
+        h.run_steps(1);
+        assert!(
+            h.query_by_label("Remove").is_none(),
+            "the card menu resurrects {step} steps after returning"
+        );
+    }
+}
+
 #[test]
 fn entering_a_query_searches_the_open_catalog() {
     let mut h = reader(&[("library", "show")]);
