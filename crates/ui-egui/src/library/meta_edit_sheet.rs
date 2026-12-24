@@ -71,6 +71,7 @@ pub(super) fn show(
         data.get_temp_mut_or_insert_with(key, || draft_from(name, author, fields, metadata))
             .clone()
     });
+    draft.absorb(fields, name, author);
     let errors = validate(&draft);
     // The body runs to the details card's height less the footer's share.
     let scroll = (ui.available_height() - 68.0).max(200.0);

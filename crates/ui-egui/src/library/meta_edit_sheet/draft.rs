@@ -88,6 +88,34 @@ pub(super) fn draft_from(
     }
 }
 
+impl Draft {
+    /// Fresh file words land without undoing typing: a text still
+    /// showing its seed's words takes the file's; the seed moves too.
+    pub(super) fn absorb(&mut self, fields: &Fields, name: &str, author: Option<&str>) {
+        if *fields == self.seed {
+            return;
+        }
+        let before = draft_from(name, author, &self.seed, &self.metadata);
+        let fresh = draft_from(name, author, fields, &self.metadata);
+        if self.title == before.title {
+            self.title = fresh.title;
+        }
+        if self.author == before.author {
+            self.author = fresh.author;
+        }
+        if self.language == before.language {
+            self.language = fresh.language;
+        }
+        if self.publisher == before.publisher {
+            self.publisher = fresh.publisher;
+        }
+        if self.description == before.description {
+            self.description = fresh.description;
+        }
+        self.seed = fields.clone();
+    }
+}
+
 /// The catalog's asking price: what a search runs on.
 pub(super) fn draft_query(draft: &Draft) -> CatalogQuery {
     CatalogQuery {
@@ -484,8 +512,8 @@ fn valid_isbn(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        CatalogMetadata, Draft, merge_candidate, split_values, unique_values, valid_date,
-        valid_isbn, valid_language, validate,
+        CatalogMetadata, Draft, draft_from, merge_candidate, split_values, unique_values,
+        valid_date, valid_isbn, valid_language, validate,
     };
     use mareader_engine::backup::Fields;
     use std::collections::BTreeSet;
@@ -503,6 +531,34 @@ mod tests {
             locked: BTreeSet::new(),
             seed: Fields::default(),
         }
+    }
+
+    #[test]
+    fn absorb_keeps_typed_words_and_takes_the_files_rest() {
+        let seed = Fields {
+            title: Some("Record title".into()),
+            author: Some("Record author".into()),
+            ..Fields::default()
+        };
+        let mut value = draft_from(
+            "Record title",
+            Some("Record author"),
+            &seed,
+            &CatalogMetadata::default(),
+        );
+        value.title = "Typed title".into();
+        let file = Fields {
+            title: Some("File title".into()),
+            author: Some("File author".into()),
+            language: Some("de".into()),
+            ..Fields::default()
+        };
+        value.absorb(&file, "Record title", Some("Record author"));
+        assert_eq!(value.title, "Typed title", "typed words stay");
+        assert_eq!(value.author, "File author", "untouched words follow");
+        assert_eq!(value.language, "de");
+        value.absorb(&file, "Record title", Some("Record author"));
+        assert_eq!(value.title, "Typed title", "absorbing twice is a no-op");
     }
 
     #[test]

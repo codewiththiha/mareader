@@ -24,17 +24,18 @@ impl State {
     pub(crate) fn ask_meta_edit(&mut self, book: BookId) {
         match place_of(self.model.book(book)) {
             Some((path, format)) => {
-                if self.inline || !self.io.has_worker() {
-                    self.open_meta_edit(book, self.seed_of(book));
-                    return;
-                }
+                // The editor opens on the record at once; the file's
+                // own words follow when the worker has read them.
                 let seed = self.seed_of(book);
-                self.io.send(Job::MetaRead(Box::new(MetaRead {
-                    book,
-                    path,
-                    format,
-                    seed,
-                })));
+                self.open_meta_edit(book, seed.clone());
+                if !self.inline && self.io.has_worker() {
+                    self.io.send(Job::MetaRead(Box::new(MetaRead {
+                        book,
+                        path,
+                        format,
+                        seed,
+                    })));
+                }
             }
             None => self.open_meta_edit(book, Fields::default()),
         }
@@ -360,12 +361,18 @@ impl State {
         out.push(Out::Toast(Toast::info(note)));
     }
 
-    /// The editor opens on what the file says; a failure opens it anyway.
+    /// The file's words land in the open editor; a shut one stays shut.
     pub(crate) fn read_meta_edit(&mut self, done: &BookMeta, out: &mut Vec<Out>) {
+        let Some(Sheet::MetaEdit { book, fields, .. }) = &mut self.sheet else {
+            return;
+        };
+        if *book != done.book {
+            return;
+        }
         if let Some(why) = &done.error {
             out.push(Out::Toast(Toast::error(why.clone())));
         }
-        self.open_meta_edit(done.book, done.fields.clone());
+        *fields = done.fields.clone();
     }
 
     /// The editor's seeds: the file's fields beside the library's record.
@@ -445,7 +452,7 @@ fn place_of(book: Option<&mareader_library::Book>) -> Option<(PathBuf, mareader_
 mod catalog_tests {
     use super::CatalogMetadata;
     use crate::backup::Fields;
-    use crate::library::{Sheet, State};
+    use crate::library::{BookMeta, Io, Sheet, State};
     use mareader_library::{ContentId, FileStamp, Format, Measure, Opened};
 
     #[test]
@@ -492,6 +499,52 @@ mod catalog_tests {
         assert!(state.sheet.is_none());
         assert!(!out.is_empty());
         assert_eq!(std::fs::read(path)?, b"source bytes");
+        Ok(())
+    }
+
+    #[test]
+    fn meta_edit_opens_at_once_and_the_file_words_follow() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("book.pdf");
+        std::fs::write(&path, b"source bytes")?;
+        let mut state = State::default();
+        state.io = Io::thread(std::sync::Arc::new(|| {}));
+        let id = state.model_mut().record_open(
+            Opened {
+                path,
+                measure: Measure {
+                    content: ContentId(17),
+                    stamp: FileStamp::default(),
+                },
+                format: Format::Pdf,
+                title: "Old title".into(),
+                author: Some("Old author".into()),
+            },
+            1,
+        );
+        state.ask_meta_edit(id);
+        assert!(
+            matches!(state.sheet, Some(Sheet::MetaEdit { book, .. }) if book == id),
+            "the editor opens before the worker reads the file"
+        );
+        let done = BookMeta {
+            book: id,
+            fields: Fields {
+                title: Some("File title".into()),
+                ..Fields::default()
+            },
+            error: None,
+        };
+        let mut out = Vec::new();
+        state.read_meta_edit(&done, &mut out);
+        assert!(
+            matches!(&state.sheet, Some(Sheet::MetaEdit { fields, .. }) if fields.title.as_deref() == Some("File title")),
+            "the file's words land in the open editor"
+        );
+        state.sheet = None;
+        state.read_meta_edit(&done, &mut out);
+        assert!(state.sheet.is_none(), "a late reply reopens nothing");
         Ok(())
     }
 }
