@@ -285,6 +285,63 @@ fn clean(text: &str, cap: usize) -> String {
 mod tests {
     use super::super::parse_feed;
 
+    /// Open Library's dialect: shelf navigation at the root, loose
+    /// acquisition relations (open-access, borrow) on publications.
+    #[test]
+    fn open_library_flavoured_feed_parses() {
+        let body = r#"{
+          "@context": "http://readium.org/webpub-manifest/context.jsonld",
+          "metadata": { "title": "Open Library" },
+          "links": [
+            { "href": "https://openlibrary.org/opds/", "type": "application/opds+json", "rel": "self" }
+          ],
+          "navigation": [
+            { "href": "https://openlibrary.org/opds/search?sort=trending&category=crime-and-thrillers",
+              "title": "Crime and thrillers", "type": "application/opds+json",
+              "properties": { "code": "crime-and-thrillers" } }
+          ],
+          "publications": [
+            {
+              "metadata": {
+                "title": "A Lone Book",
+                "author": { "name": "Ann Author", "identifier": "OL1A" },
+                "identifier": "OL1M",
+                "language": "en",
+                "subject": [{ "name": "Fiction" }]
+              },
+              "links": [
+                { "href": "https://openlibrary.org/download/OL1M.epub",
+                  "rel": "http://opds-spec.org/acquisition/open-access",
+                  "type": "application/epub+zip" },
+                { "href": "https://openlibrary.org/borrow/OL1M",
+                  "rel": "http://opds-spec.org/acquisition/borrow",
+                  "type": "text/html" }
+              ],
+              "images": [
+                { "href": "https://covers.openlibrary.org/b/id/1-S.jpg",
+                  "rel": "http://opds-spec.org/image/thumbnail", "type": "image/jpeg" }
+              ]
+            }
+          ]
+        }"#;
+        let feed = parse_feed(body.as_bytes()).unwrap_or_default();
+        assert_eq!(feed.title, "Open Library");
+        assert_eq!(feed.navigation.len(), 1);
+        assert_eq!(
+            feed.navigation.first().map(|nav| nav.title.as_str()),
+            Some("Crime and thrillers")
+        );
+        let pub_ = feed.publications.first().expect("one publication");
+        assert_eq!(pub_.title, "A Lone Book");
+        assert!(
+            pub_.links
+                .iter()
+                .any(|link| link.rels.iter().any(|rel| rel.contains("open-access"))),
+            "the open-access download survives: {:?}",
+            pub_.links
+        );
+    }
+
     #[test]
     fn opds2_feed_parses_navigation_and_publications() {
         let body = r#"{

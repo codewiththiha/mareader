@@ -670,7 +670,7 @@ fn a_lone_popular_card_stays_one_column_wide() {
     h.set_size(egui::vec2(1200.0, 800.0));
     let app = h.state_mut();
     let mut settings = app.settings().clone();
-    settings.opds.catalogs = mareader_settings::POPULAR[..4]
+    settings.opds.catalogs = mareader_settings::POPULAR[..10]
         .iter()
         .map(|preset| Catalog {
             id: preset.id.to_owned(),
@@ -680,7 +680,7 @@ fn a_lone_popular_card_stays_one_column_wide() {
         })
         .collect();
     app.set_settings(settings);
-    for preset in &mareader_settings::POPULAR[..4] {
+    for preset in &mareader_settings::POPULAR[..10] {
         app.seed_opds_checked(preset.id);
     }
     app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));

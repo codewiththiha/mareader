@@ -125,7 +125,7 @@ pub struct PopularCatalog {
 }
 
 /// The built-in popular catalogs, in card order.
-pub const POPULAR: [PopularCatalog; 5] = [
+pub const POPULAR: [PopularCatalog; 11] = [
     PopularCatalog {
         id: "gutenberg",
         name: "Project Gutenberg",
@@ -155,6 +155,42 @@ pub const POPULAR: [PopularCatalog; 5] = [
         name: "Fireside Folio",
         url: "https://firesidefolio.com/opds/catalog",
         blurb: "Free public-domain books, comics, magazines and puzzles",
+    },
+    PopularCatalog {
+        id: "openlibrary",
+        name: "Open Library",
+        url: "https://openlibrary.org/opds/",
+        blurb: "Millions of books from the Internet Archive, free to borrow or download",
+    },
+    PopularCatalog {
+        id: "ebooks-libres",
+        name: "Ebooks libres et gratuits",
+        url: "https://www.ebooksgratuits.com/opds/",
+        blurb: "French classics digitized by volunteers, free to download",
+    },
+    PopularCatalog {
+        id: "openedition",
+        name: "OpenEdition Books",
+        url: "https://opds.openedition.org/",
+        blurb: "Open-access academic ebooks from university presses",
+    },
+    PopularCatalog {
+        id: "aozora",
+        name: "Aozora Bunko",
+        url: "http://aozora.textlive.net/catalog.opds",
+        blurb: "Japan's vast public-domain literature library",
+    },
+    PopularCatalog {
+        id: "wolne-lektury",
+        name: "Wolne Lektury",
+        url: "https://wolnelektury.pl/opds/",
+        blurb: "Polish-language classics and school reading, free ebooks",
+    },
+    PopularCatalog {
+        id: "textos-info",
+        name: "textos.info",
+        url: "https://textos.info/opds",
+        blurb: "Free ebooks in Spanish, from classics to study guides",
     },
 ];
 
@@ -303,7 +339,7 @@ mod tests {
             assert!(is_web_url(preset.url), "{}", preset.id);
             assert_eq!(url_key(preset.url), url_key(preset.url));
         }
-        assert_eq!(popular().len(), 5);
+        assert_eq!(popular().len(), 11);
     }
 
     #[test]
