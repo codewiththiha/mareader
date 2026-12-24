@@ -7,6 +7,27 @@ use crate::command::Command;
 use crate::toast::Toast;
 
 impl State {
+    /// Fills empty catalog series slots from what the file named.
+    fn fill_series(
+        &mut self,
+        id: mareader_library::BookId,
+        series: Option<(String, Option<String>, Option<u32>)>,
+    ) {
+        let Some((name, index, total)) = series else {
+            return;
+        };
+        let Some(found) = self.model.book(id).cloned() else {
+            return;
+        };
+        let mut meta = found.catalog_metadata();
+        if meta.fill_series(&name, index.as_deref(), total) {
+            let title = found.title.value.clone();
+            let author = found.author.value.clone();
+            self.model
+                .set_catalog_metadata(id, &title, author, meta, wall_ms());
+        }
+    }
+
     /// Takes in finished disk work.
     pub fn receive(&mut self, now: f64, out: &mut Vec<Out>) {
         for news in self.io.poll() {
@@ -27,6 +48,7 @@ impl State {
                     self.rescan(now);
                 }
                 News::Measured(probe, measure) => {
+                    let series = probe.series.clone();
                     let opened = Opened {
                         path: probe.path,
                         measure,
@@ -34,7 +56,8 @@ impl State {
                         title: probe.title,
                         author: probe.author,
                     };
-                    self.model.record_open_as(opened, wall_ms(), probe.book);
+                    let id = self.model.record_open_as(opened, wall_ms(), probe.book);
+                    self.fill_series(id, series);
                 }
                 News::Written(changes, error) => {
                     self.selection_written(&changes, error.is_some());

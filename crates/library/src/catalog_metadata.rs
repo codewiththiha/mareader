@@ -44,6 +44,26 @@ pub struct CatalogMetadata {
 }
 
 impl CatalogMetadata {
+    /// Fills empty series slots from a file's naming.
+    pub fn fill_series(&mut self, name: &str, index: Option<&str>, total: Option<u32>) -> bool {
+        if self.series.as_deref().is_some_and(|held| held != name) {
+            return false;
+        }
+        let changed = self.series.is_none()
+            || self.series_index.is_none() && index.is_some()
+            || self.series_total.is_none() && total.is_some();
+        if self.series.is_none() {
+            self.series = Some(name.to_owned());
+        }
+        if self.series_index.is_none() {
+            self.series_index = index.and_then(series_index_text);
+        }
+        if self.series_total.is_none() {
+            self.series_total = total;
+        }
+        changed
+    }
+
     /// Whether no app-owned fields have been set.
     pub fn is_empty(&self) -> bool {
         self.subtitle.is_none()
@@ -60,6 +80,22 @@ impl CatalogMetadata {
             && self.series_total.is_none()
             && self.cover_image_url.is_none()
     }
+}
+
+/// A series position's number: finite and never negative.
+pub fn series_index_number(text: Option<&str>) -> Option<f64> {
+    let value: f64 = text?.trim().parse().ok()?;
+    (value.is_finite() && value >= 0.0).then_some(value)
+}
+
+/// The stored text for a series position, canonicalized.
+pub fn series_index_text(text: &str) -> Option<String> {
+    let value = series_index_number(Some(text))?;
+    Some(if value == 0.0 {
+        "0".to_owned()
+    } else {
+        value.to_string()
+    })
 }
 
 #[cfg(test)]

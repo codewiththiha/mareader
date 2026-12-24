@@ -26,7 +26,7 @@ use std::time::Duration;
 pub use mareader_comic::Kind as ComicKind;
 pub use mareader_epub::{OpenTarget, SpinePlace};
 
-pub use cover::{cover, describe, pictures};
+pub use cover::{cover, describe, pictures, series_of};
 pub use document::Document;
 pub use key::{DocId, PageKey, Part, Scale, Want};
 pub use mareader_epub::{Insert, Inserts};

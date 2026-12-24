@@ -40,11 +40,14 @@ pub use book::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use book::{cover_file, describe_file};
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use meta::read_series_file;
+
 pub use convert::{Format, MAX_PICTURE_FILE, MAX_TEXT, Pictures, convert};
 pub use css::MAX_SHEET;
 pub use guard::{MAX_ENTRIES, MAX_ENTRY, MAX_REFINES, MAX_TOC_DEPTH, MAX_TOTAL};
 pub use media::Media;
-pub use meta::{Meta, read_metadata, rewrite_metadata};
+pub use meta::{Meta, Series, read_metadata, read_series, rewrite_metadata};
 pub use overlay::{MAX_PHRASES, Narration, Phrase, Run, Skips, Spoken};
 pub use script::Scripted;
 pub use splice::{Insert, Inserts};

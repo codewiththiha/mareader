@@ -155,6 +155,17 @@ impl Library {
             true => self.add_independent(&opened, wall_ms),
             false => self.add(&opened, wall_ms, at, false),
         };
+        if let Some((name, index, total)) = &file.series {
+            let mut meta = self
+                .book(id)
+                .map(|b| b.catalog_metadata())
+                .unwrap_or_default();
+            if meta.fill_series(name, index.as_deref(), *total) {
+                let title = opened.title.clone();
+                let author = opened.author.clone();
+                self.set_catalog_metadata(id, &title, author, meta, wall_ms);
+            }
+        }
         let from = Some(file.path.clone());
         self.place_from(id, &copy.path, copy.measure.stamp, Origin::Store, from);
         if let Some(shelf) = level {

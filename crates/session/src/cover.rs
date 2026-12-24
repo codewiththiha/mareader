@@ -57,6 +57,41 @@ pub fn cover(path: &Path, side: u32) -> Option<Raster> {
 }
 
 /// A file's own title and author; text converts without its pictures.
+/// The series a file names, for packages that carry one.
+pub fn series_of(path: &Path) -> Option<(String, Option<String>, Option<u32>)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if is_epub_file(path).unwrap_or(false) {
+            mareader_epub::read_series_file(path).map(|s| (s.name, s.index, None))
+        } else if mareader_comic::sniff_file(path).is_some() {
+            mareader_comic::series_of_file(path).map(pack_series)
+        } else {
+            None
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let bytes = Arc::new(std::fs::read(path).ok()?);
+        if mareader_epub::sniff(&bytes) {
+            mareader_epub::read_series(&bytes).map(|s| (s.name, s.index, None))
+        } else if mareader_comic::sniff(&bytes).is_some() {
+            mareader_comic::series_of(&bytes).map(pack_series)
+        } else {
+            None
+        }
+    }
+}
+
+fn pack_series(
+    raw: (String, Option<String>, Option<String>),
+) -> (String, Option<String>, Option<u32>) {
+    let total = raw
+        .2
+        .and_then(|c| c.trim().parse::<u32>().ok())
+        .filter(|n| *n > 0);
+    (raw.0, raw.1, total)
+}
+
 pub fn describe(path: &Path) -> (Option<String>, Option<String>) {
     let read = || {
         let name = path.file_name()?.to_string_lossy();

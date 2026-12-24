@@ -28,6 +28,7 @@ pub(crate) fn found(path: &str, content: u128) -> Found {
         },
         title: None,
         author: None,
+        series: None,
     }
 }
 

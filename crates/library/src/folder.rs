@@ -211,6 +211,8 @@ pub struct Found {
     /// Read only for content the library hasn't met.
     pub title: Option<String>,
     pub author: Option<String>,
+    /// The series the file names: name, raw position, total count.
+    pub series: Option<(String, Option<String>, Option<u32>)>,
 }
 
 /// A removal or a move-out, remembered by the folder that placed the book.

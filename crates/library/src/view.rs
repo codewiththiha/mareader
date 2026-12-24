@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrange::Item;
 use crate::book::Book;
+use crate::catalog_metadata::series_index_number;
 use crate::id::ShelfId;
 use crate::library::Library;
 use crate::link::LinkTo;
@@ -44,15 +45,17 @@ pub enum SortKey {
     Title,
     Author,
     Added,
+    Series,
 }
 
 impl SortKey {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Arranged,
         Self::LastRead,
         Self::Title,
         Self::Author,
         Self::Added,
+        Self::Series,
     ];
 
     pub fn label(self) -> &'static str {
@@ -62,18 +65,22 @@ impl SortKey {
             Self::Author => "Author",
             Self::Added => "Date added",
             Self::Arranged => "Arranged",
+            Self::Series => "Series",
         }
     }
 
     /// Names first from A, dates newest first.
     pub fn natural_ascending(self) -> bool {
-        matches!(self, Self::Title | Self::Author | Self::Arranged)
+        matches!(
+            self,
+            Self::Title | Self::Author | Self::Arranged | Self::Series
+        )
     }
 
     /// What each direction reads as, ascending first; Arranged has one.
     pub fn directions(self) -> Option<[&'static str; 2]> {
         match self {
-            Self::Title | Self::Author => Some(["A–Z", "Z–A"]),
+            Self::Title | Self::Author | Self::Series => Some(["A\u{2013}Z", "Z\u{2013}A"]),
             Self::LastRead | Self::Added => Some(["Oldest first", "Newest first"]),
             Self::Arranged => None,
         }
@@ -181,6 +188,7 @@ impl View {
             SortKey::Added | SortKey::Arranged => direct(a.added.cmp(&b.added)),
             SortKey::Title => direct(natural(&a.title.value, &b.title.value)),
             // No author sorts last whichever way the rest run.
+            SortKey::Series => series_order(a, b, self.ascending),
             SortKey::Author => match (author(a), author(b)) {
                 (Some(x), Some(y)) => direct(natural(x, y)),
                 (x, y) => x.is_none().cmp(&y.is_none()),
@@ -189,6 +197,42 @@ impl View {
         first
             .then_with(|| natural(&a.title.value, &b.title.value))
             .then_with(|| a.id.cmp(&b.id))
+    }
+}
+
+/// A book's series name and numbered position, for ordering.
+fn series_key(book: &Book) -> (Option<String>, Option<f64>) {
+    let meta = book.catalog_metadata();
+    let number = series_index_number(meta.series_index.as_deref());
+    let name = meta.series.and_then(|text| {
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    });
+    (name, number)
+}
+
+/// Series by name, position always ascending; no series sorts last.
+fn series_order(a: &Book, b: &Book, ascending: bool) -> Ordering {
+    let (name_a, index_a) = series_key(a);
+    let (name_b, index_b) = series_key(b);
+    match (name_a, name_b) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(x), Some(y)) => {
+            let by_name = natural(&x, &y);
+            let by_name = if ascending {
+                by_name
+            } else {
+                by_name.reverse()
+            };
+            by_name.then_with(|| match (index_a, index_b) {
+                (Some(p), Some(q)) => p.partial_cmp(&q).unwrap_or(Ordering::Equal),
+                (Some(_), None) => Ordering::Less,
+                (None, Some(_)) => Ordering::Greater,
+                (None, None) => Ordering::Equal,
+            })
+        }
     }
 }
 

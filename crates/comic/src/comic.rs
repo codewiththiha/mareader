@@ -18,6 +18,7 @@ use mareader_pdf::{
 use crate::archive::{Backend, RawSource, SharedBytes, Stream};
 use crate::cbr::is_cbr_reader;
 use crate::cbz::is_cbz_stream;
+use crate::info::ComicInfo;
 use crate::open::OpenComic;
 use crate::raster::{Frame, FrameCache, decode_frame, resample_rect};
 use crate::{Kind, OpenError};
@@ -313,4 +314,30 @@ pub fn describe_file(path: &Path) -> Option<(Option<String>, Option<String>)> {
     }))
     .ok()
     .flatten()
+}
+
+/// The series `bytes` belongs to: its name, number and count as written.
+pub fn series_of(bytes: &Arc<Vec<u8>>) -> Option<(String, Option<String>, Option<String>)> {
+    catch_unwind(AssertUnwindSafe(|| {
+        let backend = Backend::open(RawSource::from_bytes(Arc::clone(bytes))).ok()?;
+        series_of_info(backend.info())
+    }))
+    .ok()
+    .flatten()
+}
+
+/// The series the file at `path` belongs to, without reading pages.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn series_of_file(path: &Path) -> Option<(String, Option<String>, Option<String>)> {
+    catch_unwind(AssertUnwindSafe(|| {
+        let backend = Backend::open(RawSource::from_path(path).ok()?).ok()?;
+        series_of_info(backend.info())
+    }))
+    .ok()
+    .flatten()
+}
+
+fn series_of_info(info: &ComicInfo) -> Option<(String, Option<String>, Option<String>)> {
+    let name = info.series.clone()?;
+    Some((name, info.number.clone(), info.count.clone()))
 }

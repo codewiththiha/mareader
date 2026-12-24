@@ -58,7 +58,7 @@ pub use book::{
     Book, Design, FileStamp, Format, Location, Origin, Position, SpinePosition, State,
     display_title,
 };
-pub use catalog_metadata::CatalogMetadata;
+pub use catalog_metadata::{CatalogMetadata, series_index_number, series_index_text};
 pub use clock::{Clock, Field, Stamp};
 pub use conflict::{Arrival, Entry, Level, Placement};
 pub use extra::Extra;

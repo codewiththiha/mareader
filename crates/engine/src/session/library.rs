@@ -119,6 +119,7 @@ impl Session {
                     author: author_of(&document),
                     path,
                     book,
+                    series: None,
                 })));
                 measuring = true;
                 continue;

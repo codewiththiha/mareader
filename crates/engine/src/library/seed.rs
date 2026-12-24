@@ -41,6 +41,7 @@ impl State {
                     measure,
                     title: Some(title.to_owned()),
                     author: author.map(str::to_owned),
+                    series: None,
                 };
                 (found, Copied { path, measure })
             })

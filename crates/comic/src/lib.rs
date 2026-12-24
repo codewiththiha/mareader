@@ -24,9 +24,9 @@ pub mod sample;
 
 use std::path::Path;
 
-pub use comic::{Comic, cover, describe, sniff};
+pub use comic::{Comic, cover, describe, series_of, sniff};
 #[cfg(not(target_arch = "wasm32"))]
-pub use comic::{cover_file, describe_file, sniff_file};
+pub use comic::{cover_file, describe_file, series_of_file, sniff_file};
 pub use meta::{Meta, rewrite, supports_write};
 pub use open::{OpenComic, OpenStep, PREVIEW_THRESHOLD};
 

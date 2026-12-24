@@ -145,6 +145,7 @@ impl State {
             },
             title: None,
             author: None,
+            series: None,
         })
     }
 

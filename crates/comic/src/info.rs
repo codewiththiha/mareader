@@ -9,6 +9,9 @@ const MAX_TEXT_CHARS: usize = 200;
 /// Parsed metadata from an optional `ComicInfo.xml` sidecar inside the archive.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ComicInfo {
+    pub series: Option<String>,
+    pub number: Option<String>,
+    pub count: Option<String>,
     pub title: Option<String>,
     pub author: Option<String>,
     pub right_to_left: bool,
@@ -45,6 +48,9 @@ impl ComicInfo {
         });
         let (front_cover, bookmarks) = parse_pages(root, page_count);
         Self {
+            series: child_text(root, "Series"),
+            number: child_text(root, "Number"),
+            count: child_text(root, "Count"),
             title,
             author,
             right_to_left,

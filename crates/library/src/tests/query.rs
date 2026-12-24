@@ -153,6 +153,7 @@ fn the_address_is_the_path_inside_its_folder_not_the_whole_disk() {
         measure: measure(9),
         title: Some("Untitled scan".into()),
         author: None,
+        series: None,
     };
     let (_, landed) = import(&mut lib, "/home/me/Books", Mode::InPlace, &[found]);
     let id = landed.placed[0];

@@ -274,6 +274,50 @@ mod view {
     }
 
     #[test]
+    fn series_sorts_by_name_then_position_both_ways() {
+        let mut lib = Library::new(DEVICE);
+        let mut in_series = |title: &str, series: &str, index: &str, at: u64| {
+            let id = titled(&mut lib, title, None, at);
+            let meta = crate::CatalogMetadata {
+                series: Some(series.to_owned()),
+                series_index: Some(index.to_owned()),
+                ..crate::CatalogMetadata::default()
+            };
+            assert!(lib.set_catalog_metadata(id, title, None, meta, at));
+            id
+        };
+        in_series("Second Book", "Saga", "2", 1_000);
+        in_series("First Book", "Saga", "1", 2_000);
+        in_series("Half Book", "Saga", "1.5", 3_000);
+        in_series("Other Tale", "Other", "1", 4_000);
+        titled(&mut lib, "Loose Book", None, 5_000);
+        let mut view = View::default();
+        view.set_sort(SortKey::Series);
+        assert!(view.ascending);
+        assert_eq!(
+            order(&lib, &view),
+            [
+                "Other Tale",
+                "First Book",
+                "Half Book",
+                "Second Book",
+                "Loose Book"
+            ]
+        );
+        view.set_sort(SortKey::Series);
+        assert_eq!(
+            order(&lib, &view),
+            [
+                "First Book",
+                "Half Book",
+                "Second Book",
+                "Other Tale",
+                "Loose Book"
+            ]
+        );
+    }
+
+    #[test]
     fn equal_keys_fall_back_to_title_then_id() {
         let mut lib = Library::new(DEVICE);
         let a = titled(&mut lib, "Same", None, 1_000);

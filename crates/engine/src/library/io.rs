@@ -238,6 +238,8 @@ pub struct Probe {
     pub format: Format,
     pub title: String,
     pub author: Option<String>,
+    /// The series the file names, filled by the measuring worker.
+    pub series: Option<(String, Option<String>, Option<u32>)>,
     /// Opened as this book, which may be a twin.
     pub book: Option<BookId>,
 }
@@ -787,9 +789,15 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
             Some(News::Loaded(Box::new(loaded)))
         }
         // A file gone before it was measured leaves nothing to record.
-        Job::Measure(probe) => disk::measure(&probe.path, probe.format)
-            .ok()
-            .map(|m| News::Measured(probe, m)),
+        Job::Measure(probe) => {
+            let mut probe = *probe;
+            if probe.series.is_none() {
+                probe.series = mareader_session::series_of(&probe.path);
+            }
+            disk::measure(&probe.path, probe.format)
+                .ok()
+                .map(|m| News::Measured(Box::new(probe), m))
+        }
         Job::Write(changes) => {
             let saved = match store.as_mut() {
                 Some(store) => store.apply(&changes),
@@ -958,12 +966,16 @@ fn found(path: PathBuf, format: Format, measure: Measure, describe: bool) -> Fou
         true => mareader_session::describe(&path),
         false => (None, None),
     };
+    let series = describe
+        .then(|| mareader_session::series_of(&path))
+        .flatten();
     Found {
         path,
         format,
         measure,
         title,
         author,
+        series,
     }
 }
 
