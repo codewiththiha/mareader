@@ -152,7 +152,7 @@ impl MareaderApp {
             free = false;
         }
         if free && route == Route::Library {
-            self.escape_library();
+            self.escape_library(ctx);
             free = false;
         }
         // Space clears its delete prompt, picks, notes or card. Escape never moves between rooms.
@@ -191,6 +191,13 @@ impl MareaderApp {
             self.ui.find.close();
             free = false;
         }
+        // Nothing else claimed Escape: it stops the downloads.
+        if free && self.downloads_taking(ctx) {
+            commands.push(Sent::Engine(Command::Opds(
+                mareader_engine::opds::Action::CancelDownloads,
+            )));
+            free = false;
+        }
         // A selection, then picked pages, before the sidebar and chromeless.
         let clear = Command::ClearSelection(self.active());
         let selection = free && self.session.execute(clear, now).dirty;
@@ -205,8 +212,9 @@ impl MareaderApp {
         drop_target
     }
 
-    /// The library clears a selection, then its search. Escape never navigates back by itself.
-    fn escape_library(&mut self) {
+    /// The library clears a selection, then its search; with neither,
+    /// Escape stops the downloads. Escape never navigates back by itself.
+    fn escape_library(&mut self, ctx: &Context) {
         if self.session.library().picks().active() {
             let clear = mareader_engine::library::Action::Pick(mareader_library::PickAction::Clear);
             self.send(Command::Library(clear));
@@ -215,7 +223,17 @@ impl MareaderApp {
                 mareader_engine::library::SearchAction::Clear,
             );
             self.send(Command::Library(clear));
+        } else if self.downloads_taking(ctx) {
+            self.send(Command::Opds(
+                mareader_engine::opds::Action::CancelDownloads,
+            ));
         }
+    }
+
+    /// Whether a download is streaming with no field being typed in:
+    /// Escape then cancels downloads instead of falling through.
+    fn downloads_taking(&self, ctx: &Context) -> bool {
+        self.session.library().opds.any_downloading() && !ctx.text_edit_focused()
     }
 
     fn tick_library(&mut self, ctx: &Context) {

@@ -772,6 +772,7 @@ fn detail(
     let taken = library.opds.taken(&catalog.id, &key, &pub_.updated);
     let taking = library.opds.taking(&catalog.id, &key);
     let landing = library.opds.landing(&catalog.id, &key);
+    let percent = library.opds.download_percent(&catalog.id, &key);
     let placed = library
         .opds
         .placed_book(&catalog.id, &key)
@@ -851,7 +852,7 @@ fn detail(
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 download_row(
-                    ui, pub_, &formats, taken, taking, landing, placed, catalog, t, out,
+                    ui, pub_, &formats, taken, taking, landing, percent, placed, catalog, t, out,
                 );
                 if let Some(link) = pub_.catalog_link() {
                     ui.add_space(10.0);
@@ -876,6 +877,7 @@ fn download_row(
     taken: bool,
     taking: bool,
     landing: bool,
+    percent: Option<u32>,
     placed: Option<BookId>,
     catalog: &Catalog,
     t: &Tokens,
@@ -899,23 +901,23 @@ fn download_row(
             }
         }
         (_, true) => {
+            // One control: the pill, its cross tight beside it. The
+            // pill fills with the bytes (to ninety percent) and holds
+            // there while the book is saved in; a size never reported
+            // shimmers instead of claiming a number. The cross stops
+            // the stream; landing has nothing left to stop.
+            let stage = if landing { "Saving" } else { "Downloading" };
             ui.horizontal(|ui| {
-                // Honest stages: streaming bytes, then saving the landing.
-                shared::loading_mark::slot(ui, 14.0, t.muted);
-                ui.add_space(4.0);
-                // Plain stages, no numbers: a percentage over a Calibre
-                // download would claim more certainty than the wire gives.
-                let label = if landing {
-                    "Saving\u{2026}"
-                } else {
-                    "Downloading\u{2026}"
-                };
-                ui.add_enabled(
-                    false,
-                    Button::new(RichText::new(label).color(t.muted))
-                        .corner_radius(t.radius)
-                        .min_size(vec2(140.0, 34.0)),
-                );
+                download_pill(ui, stage, percent, t);
+                if !landing {
+                    ui.add_space(8.0);
+                    if cancel_cross(ui, t).clicked() {
+                        out.push(Sent::Engine(Command::Opds(OpdsAction::CancelDownload {
+                            id: catalog.id.clone(),
+                            key: entry_key(pub_),
+                        })));
+                    }
+                }
             });
         }
         _ => {
@@ -977,6 +979,163 @@ fn download_row(
             });
         }
     }
+}
+
+/// Height of the download pill and its cross, matching the row's
+/// buttons, so the pair reads as one control on one midline.
+const PILL_H: f32 = 30.0;
+/// Breathing room inside each end of the pill.
+const PILL_PAD: f32 = 12.0;
+/// Gap between the stage word and its percent.
+const PILL_GAP: f32 = 8.0;
+
+/// The download pill: plain words over a fill clipped to the pill's
+/// own curve, so the advancing edge stays a straight line. The
+/// percent keeps a fixed slot (its widest form), so the pill never
+/// changes width as digits tick; a size never reported shimmers.
+fn download_pill(ui: &mut Ui, stage: &str, percent: Option<u32>, t: &Tokens) {
+    let painter = ui.painter().clone();
+    let visuals = ui.visuals().clone();
+    let font = egui::FontId::proportional(t.text);
+    let ink = visuals.text_color();
+    let wide = |text: &str| {
+        painter
+            .layout_no_wrap(text.to_owned(), font.clone(), ink)
+            .size()
+            .x
+    };
+    let stage_w = wide(stage);
+    let slot_w = wide("100%");
+    let pct = percent.map(|p| format!("{p}%"));
+    let pct_w = pct.as_ref().map_or(0.0, |text| wide(text));
+    let width = PILL_PAD * 2.0 + stage_w + PILL_GAP + slot_w;
+    let (rect, _resp) = ui.allocate_exact_size(vec2(width, PILL_H), Sense::hover());
+    let round = CornerRadius::same((PILL_H / 2.0) as u8);
+    painter.rect_filled(rect, round, visuals.widgets.inactive.bg_fill);
+    painter.rect(
+        rect,
+        round,
+        egui::Color32::TRANSPARENT,
+        visuals.widgets.inactive.bg_stroke,
+        egui::StrokeKind::Inside,
+    );
+    let accent = visuals.selection.bg_fill;
+    let fill = |ui: &Ui, x0: f32, x1: f32, color: egui::Color32| {
+        let pts = pill_slab(rect, x0, x1);
+        if pts.len() >= 3 {
+            ui.painter().add(egui::epaint::PathShape::convex_polygon(
+                pts,
+                color,
+                Stroke::NONE,
+            ));
+        }
+    };
+    match percent {
+        Some(p) => {
+            let edge = rect.left() + rect.width() * (p as f32 / 100.0).clamp(0.0, 1.0);
+            fill(ui, rect.left(), edge, accent);
+        }
+        None => {
+            // No size yet: a soft band travels behind the word,
+            // clipped to the pill, never over the letters' edges.
+            let time = ui.ctx().input(|i| i.time) as f32;
+            let band = rect.width() * 0.45;
+            let phase = (time / 1.8).fract();
+            let start = rect.left() - band + phase * (rect.width() + band);
+            let alphas = [30u8, 58, 86, 58, 30];
+            for (i, a) in alphas.iter().enumerate() {
+                let x0 = start + band * i as f32 / 5.0;
+                let x1 = start + band * (i + 1) as f32 / 5.0;
+                let shade =
+                    egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), *a);
+                fill(ui, x0, x1, shade);
+            }
+        }
+    }
+    let mut words = ui.new_child(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    words.add_space(PILL_PAD);
+    words.add(Label::new(stage).selectable(false));
+    if let Some(pct) = &pct {
+        let rest = rect.right() - PILL_PAD - pct_w - (rect.left() + PILL_PAD + stage_w);
+        words.add_space(rest.max(PILL_GAP));
+        words.add(Label::new(pct).selectable(false));
+    }
+}
+
+/// The pill's outline sliced between two verticals: the left side
+/// follows the pill's curve, the right side stays a straight line.
+fn pill_slab(rect: egui::Rect, x0: f32, x1: f32) -> Vec<egui::Pos2> {
+    let r = rect.height() / 2.0;
+    let (l, t, rr, b) = (rect.left(), rect.top(), rect.right(), rect.bottom());
+    let mut pts: Vec<egui::Pos2> = Vec::with_capacity(28);
+    let arc = |cx: f32, cy: f32, from: f32, pts: &mut Vec<egui::Pos2>| {
+        for i in 0..=6 {
+            let a = (from + i as f32 * 15.0).to_radians();
+            pts.push(pos2(cx + r * a.cos(), cy + r * a.sin()));
+        }
+    };
+    arc(l + r, t + r, 180.0, &mut pts);
+    arc(rr - r, t + r, 270.0, &mut pts);
+    arc(rr - r, b - r, 0.0, &mut pts);
+    arc(l + r, b - r, 90.0, &mut pts);
+    fn clip(pts: Vec<egui::Pos2>, edge: f32, keep_before: bool) -> Vec<egui::Pos2> {
+        let inside = |p: egui::Pos2| {
+            if keep_before {
+                p.x <= edge
+            } else {
+                p.x >= edge
+            }
+        };
+        let cross = |a: egui::Pos2, b: egui::Pos2| {
+            let f = if (b.x - a.x).abs() < f32::EPSILON {
+                0.0
+            } else {
+                (edge - a.x) / (b.x - a.x)
+            };
+            pos2(edge, a.y + f * (b.y - a.y))
+        };
+        let mut out = Vec::with_capacity(pts.len() + 2);
+        for i in 0..pts.len() {
+            let cur = pts[i];
+            let prev = pts[(i + pts.len() - 1) % pts.len()];
+            match (inside(prev), inside(cur)) {
+                (true, true) => out.push(cur),
+                (true, false) => out.push(cross(prev, cur)),
+                (false, true) => {
+                    out.push(cross(prev, cur));
+                    out.push(cur);
+                }
+                (false, false) => {}
+            }
+        }
+        out
+    }
+    clip(clip(pts, x0, false), x1, true)
+}
+
+/// The pill's cross: a quiet glyph in a circle that tints on hover,
+/// dead-center beside the pill, with tooltip and hand cursor.
+fn cancel_cross(ui: &mut Ui, t: &Tokens) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(PILL_H, PILL_H), Sense::click());
+    let center = rect.center();
+    if resp.is_pointer_button_down_on() {
+        ui.painter()
+            .circle_filled(center, PILL_H / 2.0 - 1.0, t.pressed);
+    } else if resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        ui.painter()
+            .circle_filled(center, PILL_H / 2.0 - 1.0, t.hover);
+    }
+    Icon::Close.image(ui, t.icon).tint(t.muted).paint_at(
+        ui,
+        egui::Rect::from_center_size(center, vec2(t.icon, t.icon)),
+    );
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Cancel download"));
+    resp.on_hover_text("Cancel download")
 }
 
 /// The taken state: get to the book we already hold.
@@ -1308,4 +1467,46 @@ fn cap(text: &str, max: usize) -> String {
     }
     let cut: String = flat.chars().take(max).collect();
     format!("{cut}…")
+}
+
+#[cfg(test)]
+mod pill_slab_tests {
+    use super::pill_slab;
+
+    fn area(pts: &[egui::Pos2]) -> f32 {
+        let mut sum = 0.0;
+        for i in 0..pts.len() {
+            let a = pts[i];
+            let b = pts[(i + 1) % pts.len()];
+            sum += a.x * b.y - b.x * a.y;
+        }
+        (sum / 2.0).abs()
+    }
+
+    #[test]
+    fn slab_is_the_pill_sliced_between_two_verticals() {
+        let rect = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(200.0, 30.0));
+        let full = pill_slab(rect, rect.left(), rect.right());
+        // A stadium: rectangle minus the four corners' missing bits.
+        let want = rect.width() * rect.height() - (4.0 - std::f32::consts::PI) * 15.0 * 15.0;
+        assert!(
+            (area(&full) - want).abs() < want * 0.03,
+            "full slab {} vs stadium {}",
+            area(&full),
+            want
+        );
+        let half = pill_slab(rect, rect.left(), rect.left() + 90.0);
+        assert!(half.len() >= 3, "a slice still points");
+        assert!(
+            half.iter()
+                .all(|p| (rect.left() - 0.01..=rect.left() + 90.01).contains(&p.x)),
+            "every point inside the slice: {half:?}"
+        );
+        assert!(
+            area(&half) > 0.35 * want && area(&half) < 0.6 * want,
+            "half slice {} of {}",
+            area(&half),
+            want
+        );
+    }
 }

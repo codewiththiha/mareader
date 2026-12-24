@@ -97,65 +97,80 @@ pub fn get_bytes_final(
     get_final(url, max_bytes, headers)
 }
 
-/// Streams `url` into `dest`, reporting bytes taken against the total.
+/// Streams `url` into `dest`, reporting bytes taken against the total
+/// and stopping when `halt` says so. A stop deletes the part: there is
+/// no resume here.
 pub fn download_to_file(
     url: &str,
     headers: &[(&str, &str)],
     dest: &Path,
     max_bytes: u64,
-) -> Result<(String, u64), String> {
+    halt: &AtomicU8,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<(String, u64), Stopped> {
     let client = reqwest::blocking::Client::builder()
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(30 * 60))
         .user_agent(concat!("mareader2/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Stopped::Failed(e.to_string()))?;
     let mut req = client.get(url);
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
-    let mut response = req.send().map_err(|e| e.to_string())?;
+    let mut response = req.send().map_err(|e| Stopped::Failed(e.to_string()))?;
     let final_url = response.url().to_string();
     let status = response.status();
     if !status.is_success() {
-        return Err(format!("Download server answered {status}."));
+        return Err(Stopped::Failed(format!(
+            "Download server answered {status}."
+        )));
     }
     let total = response.content_length();
     if total.is_some_and(|n| n > max_bytes) {
-        return Err("Download exceeded the size limit.".into());
+        return Err(Stopped::Failed("Download exceeded the size limit.".into()));
     }
     let mut file = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(true)
         .open(dest)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Stopped::Failed(e.to_string()))?;
     let mut buf = vec![0u8; 64 * 1024];
     let mut got = 0u64;
-    let mut outcome: Result<(), String> = Ok(());
+    progress(0, total);
+    let mut outcome: Result<(), Stopped> = Ok(());
     loop {
+        match Halt::read(halt) {
+            Halt::Go => {}
+            h => {
+                outcome = Err(Stopped::Halted(h));
+                break;
+            }
+        }
         match response.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => {
                 got = got.saturating_add(n as u64);
                 if got > max_bytes {
-                    outcome = Err("Download exceeded the size limit.".into());
+                    outcome = Err(Stopped::Failed("Download exceeded the size limit.".into()));
                     break;
                 }
                 let chunk = buf.get(..n).unwrap_or_default();
                 if let Err(e) = file.write_all(chunk) {
-                    outcome = Err(e.to_string());
+                    outcome = Err(Stopped::Failed(e.to_string()));
                     break;
                 }
+                progress(got, total);
             }
             Err(e) => {
-                outcome = Err(e.to_string());
+                outcome = Err(Stopped::Failed(e.to_string()));
                 break;
             }
         }
     }
     if outcome.is_ok() {
-        outcome = file.flush().map_err(|e| e.to_string());
+        outcome = file.flush().map_err(|e| Stopped::Failed(e.to_string()));
     }
     drop(file);
     if let Err(why) = outcome {
@@ -164,7 +179,7 @@ pub fn download_to_file(
     }
     if total.is_some_and(|t| got < t) {
         let _ = std::fs::remove_file(dest);
-        return Err("Download was cut short.".into());
+        return Err(Stopped::Failed("Download was cut short.".into()));
     }
     Ok((final_url, got))
 }
@@ -318,15 +333,35 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mareader-fetch-file-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let dest = dir.join("book.epub");
-        let (final_url, got) = download_to_file(&url, &[], &dest, 1_000_000).unwrap();
+        let halt = AtomicU8::new(0);
+        let mut seen: Vec<(u64, Option<u64>)> = Vec::new();
+        let (final_url, got) = download_to_file(&url, &[], &dest, 1_000_000, &halt, &mut |g, t| {
+            seen.push((g, t))
+        })
+        .unwrap();
+        assert_eq!(seen.first(), Some(&(0, Some(100_000))));
+        assert_eq!(seen.last(), Some(&(100_000, Some(100_000))));
         assert_eq!(got, 100_000);
         assert_eq!(final_url, url);
         assert_eq!(std::fs::read(&dest).unwrap(), payload);
 
         let big_url = serve_once("200 OK", vec![b'y'; 1000]);
         let big_dest = dir.join("big.bin");
-        assert!(download_to_file(&big_url, &[], &big_dest, 10).is_err());
+        assert!(download_to_file(&big_url, &[], &big_dest, 10, &halt, &mut |_, _| {}).is_err());
         assert!(!big_dest.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn download_to_file_stops_when_halted() {
+        let url = serve_once("200 OK", vec![b'x'; 100_000]);
+        let dir = std::env::temp_dir().join(format!("mareader-fetch-halt-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let dest = dir.join("book.epub");
+        let halt = AtomicU8::new(2); // Halt::Cancel
+        let outcome = download_to_file(&url, &[], &dest, 1_000_000, &halt, &mut |_, _| {});
+        assert_eq!(outcome, Err(Stopped::Halted(Halt::Cancel)));
+        assert!(!dest.exists(), "a cancelled download keeps nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

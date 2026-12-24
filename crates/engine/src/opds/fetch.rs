@@ -6,6 +6,8 @@ use std::collections::{HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::AtomicU8;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use mareader_settings::Catalog;
@@ -548,16 +550,28 @@ pub fn sync_hits(_catalog: &Catalog) -> Result<Vec<SyncHit>, String> {
     Err("Online catalogs need the desktop app.".to_owned())
 }
 
-/// Downloads `url` to a waiting file and says where it waits.
+/// Why a waiting-file download stopped short.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TempStop {
+    /// The reader cancelled it.
+    Cancelled,
+    /// Anything else, in the reader's words.
+    Failed(String),
+}
+
+/// Downloads `url` to a waiting file and says where it waits,
+/// reporting bytes against the total and stopping when `halt` says.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn download_to_temp(
     catalog: &Catalog,
     url: &str,
     key: &str,
     kind: &str,
-) -> Result<PathBuf, String> {
+    halt: &Arc<AtomicU8>,
+    progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<PathBuf, TempStop> {
     let dir = temp_dir();
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| TempStop::Failed(e.to_string()))?;
     sweep_stale(&dir);
     let stem = temp_stem(key, url);
     let part = dir.join(format!("{stem}.part"));
@@ -566,14 +580,19 @@ pub fn download_to_temp(
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
-    if let Err(why) = mareader_fetch::download_to_file(url, &pairs, &part, MAX_BOOK_BYTES) {
+    let streamed =
+        mareader_fetch::download_to_file(url, &pairs, &part, MAX_BOOK_BYTES, halt, progress);
+    if let Err(why) = streamed {
         let _ = std::fs::remove_file(&part);
-        return Err(why);
+        return Err(match why {
+            mareader_fetch::Stopped::Halted(_) => TempStop::Cancelled,
+            mareader_fetch::Stopped::Failed(why) => TempStop::Failed(why),
+        });
     }
     let head = head_bytes(&part);
     let path = dir.join(format!("{stem}.{}", download_ext(kind, url, &head)));
     let _ = std::fs::remove_file(&path);
-    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, &path).map_err(|e| TempStop::Failed(e.to_string()))?;
     Ok(path)
 }
 
@@ -630,8 +649,12 @@ pub fn download_to_temp(
     _url: &str,
     _key: &str,
     _kind: &str,
-) -> Result<PathBuf, String> {
-    Err("Online catalogs need the desktop app.".to_owned())
+    _halt: &std::sync::Arc<std::sync::atomic::AtomicU8>,
+    _progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<PathBuf, TempStop> {
+    Err(TempStop::Failed(
+        "Online catalogs need the desktop app.".to_owned(),
+    ))
 }
 
 /// Fetches one feed, following an HTML catalog link when that is all there.
@@ -1055,11 +1078,65 @@ mod tests {
         });
         let url = format!("http://{addr}/get/1");
         let mine = catalog(&url, "", "");
-        let path = download_to_temp(&mine, &url, "urn:test:stream", "application/epub+zip")
-            .expect("download");
+        let halt = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
+        let path = download_to_temp(
+            &mine,
+            &url,
+            "urn:test:stream",
+            "application/epub+zip",
+            &halt,
+            &mut |_, _| {},
+        )
+        .expect("download");
         assert!(path.to_string_lossy().ends_with(".epub"), "{path:?}");
         assert_eq!(std::fs::read(&path).expect("read back"), body);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn download_to_temp_reports_a_cancel() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicU8;
+
+        let body: Vec<u8> = b"PK\x03\x04rest-of-the-epub".to_vec();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let served = body.clone();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut line = String::new();
+            while reader.read_line(&mut line).expect("read") > 0 {
+                if line == "\r\n" || line == "\n" {
+                    break;
+                }
+                line.clear();
+            }
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                served.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&served);
+        });
+        let url = format!("http://{addr}/get/1");
+        let mine = catalog(&url, "", "");
+        let halt = Arc::new(AtomicU8::new(2));
+        let outcome = download_to_temp(
+            &mine,
+            &url,
+            "urn:test:cancel",
+            "application/epub+zip",
+            &halt,
+            &mut |_, _| {},
+        );
+        assert_eq!(outcome, Err(TempStop::Cancelled));
+        let part = temp_dir().join(format!("{}.part", temp_stem("urn:test:cancel", &url)));
+        assert!(!part.exists(), "the part is deleted on cancel");
     }
 
     #[test]

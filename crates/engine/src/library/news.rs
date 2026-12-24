@@ -82,6 +82,7 @@ impl State {
                 News::CatalogLookup(query, result) => self.catalog_lookup_completed(query, result),
                 News::OpdsSync(done) => self.opds_sync_done(*done, out),
                 News::OpdsDownloaded(done) => self.opds_downloaded(*done, out),
+                News::OpdsDownloadProgress(progress) => self.opds_progress(*progress),
                 News::OpdsFeed(done) => self.opds_feed_done(*done),
                 News::OpdsDeepSearch(done) => self.opds_search_done(*done, out),
                 News::OpdsCover(done) => self.opds_cover_done(*done),

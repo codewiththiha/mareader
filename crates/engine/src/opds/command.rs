@@ -64,4 +64,13 @@ pub enum Action {
         /// Last-change text, when the feed gave one.
         updated: String,
     },
+    /// Cancels one publication download, by its pill's cross.
+    CancelDownload {
+        /// Catalog the publication came from.
+        id: String,
+        /// Stable entry identity.
+        key: String,
+    },
+    /// Cancels every download still going.
+    CancelDownloads,
 }

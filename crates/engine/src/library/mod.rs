@@ -36,9 +36,9 @@ pub use folders::{Folders, Going, OpdsLot, Pending, RESCAN_GAP, SETTLE_WAIT, Scr
 pub use io::{
     BookMeta, ConvertRun, Converted, Copies, CopyIn, Files, Io, Job, Measured, MetaDone, MetaRead,
     MetaRun, News, OpdsCoverDone, OpdsCoverJob, OpdsDeepSearchDone, OpdsDeepSearchJob,
-    OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone, OpdsFeedJob, OpdsSyncDone, OpdsSyncJob,
-    PackOut, PackRun, Packed, Probe, Tag, UnpackRun, UnpackedPack, UnpackedRun, Walk, Walked,
-    set_load_detail,
+    OpdsDownloadDone, OpdsDownloadJob, OpdsDownloadProgress, OpdsFeedDone, OpdsFeedJob,
+    OpdsSyncDone, OpdsSyncJob, PackOut, PackRun, Packed, Probe, Tag, UnpackRun, UnpackedPack,
+    UnpackedRun, Walk, Walked, set_load_detail,
 };
 pub use moving::listed;
 pub use organizing::{

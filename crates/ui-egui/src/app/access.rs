@@ -173,6 +173,17 @@ impl MareaderApp {
         self.session.opds_seed_taking(catalog_id, key);
     }
 
+    /// Stands one OPDS download as partway streamed, in bytes, for fixtures.
+    pub fn seed_opds_progress(&mut self, catalog_id: &str, key: &str, got: u64, total: u64) {
+        self.session.opds_seed_progress(catalog_id, key, got, total);
+    }
+
+    /// Stands one OPDS download as streamed without a size, for fixtures.
+    pub fn seed_opds_progress_unknown(&mut self, catalog_id: &str, key: &str, got: u64) {
+        self.session
+            .opds_seed_progress_unknown(catalog_id, key, got);
+    }
+
     /// Stands one OPDS download as landing, for fixtures.
     pub fn seed_opds_landing(&mut self, catalog_id: &str, key: &str) {
         self.session.opds_seed_landing(catalog_id, key);

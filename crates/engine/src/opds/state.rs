@@ -3,6 +3,8 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use mareader_library::{BookId, disk};
 use mareader_settings::Catalog;
@@ -10,6 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use super::fetch::SyncHit;
 use super::{Feed, Link};
+
+/// The byte `mareader_fetch::Halt::Cancel` carries: the fetch crate is
+/// desktop-only, this state is not, so the value is spelled here.
+const HALT_CANCEL: u8 = 2;
 
 /// File beside the library records holding sync memory.
 const FILE: &str = "opds-sync.json";
@@ -108,6 +114,10 @@ pub struct OpdsState {
     active: HashSet<(String, String)>,
     in_flight: usize,
     landing: HashSet<(String, String)>,
+    /// Stop flags of streaming downloads, by catalog and entry.
+    halts: BTreeMap<(String, String), Arc<AtomicU8>>,
+    /// Bytes in against the total, for streaming downloads.
+    progress: BTreeMap<(String, String), (u64, Option<u64>)>,
     /// Search links catalogs advertised, by catalog id: whichever
     /// feed named one lends it to every shelf of that catalog.
     search_links: BTreeMap<String, Link>,
@@ -265,10 +275,97 @@ impl OpdsState {
         Some(pending)
     }
 
+    /// Starts a fresh halt flag for one streaming download.
+    pub fn arm_halt(&mut self, catalog_id: &str, key: &str) -> Arc<AtomicU8> {
+        let halt = Arc::new(AtomicU8::new(0));
+        self.halts
+            .insert((catalog_id.to_owned(), key.to_owned()), halt.clone());
+        halt
+    }
+
+    /// Remembers how many bytes one streaming download has in.
+    pub fn note_progress(&mut self, catalog_id: &str, key: &str, got: u64, total: Option<u64>) {
+        self.progress
+            .insert((catalog_id.to_owned(), key.to_owned()), (got, total));
+    }
+
+    /// How far one download reads as done, in percent: its bytes count
+    /// to ninety and saving holds there; finished downloads show no
+    /// percent (their pill has resolved), nor do unknown sizes.
+    pub fn download_percent(&self, catalog_id: &str, key: &str) -> Option<u32> {
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        if !self.active.contains(&flight) {
+            return None;
+        }
+        if self.landing.contains(&flight) {
+            return Some(90);
+        }
+        let (got, total) = *self.progress.get(&flight)?;
+        let total = total?;
+        if total == 0 {
+            return None;
+        }
+        Some((got.saturating_mul(90) / total).min(90) as u32)
+    }
+
+    /// Whether any download is streaming or queued, landing aside.
+    pub fn any_downloading(&self) -> bool {
+        self.active
+            .iter()
+            .any(|flight| !self.landing.contains(flight))
+    }
+
+    /// Cancels one download: a streaming one is halted, a queued one
+    /// dropped. Landing downloads cannot cancel (their bytes are in).
+    /// True when there was something to cancel.
+    pub fn cancel_download(&mut self, catalog_id: &str, key: &str) -> bool {
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        if self.landing.contains(&flight) {
+            return false;
+        }
+        let halted = match self.halts.get(&flight) {
+            Some(halt) => {
+                halt.store(HALT_CANCEL, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        };
+        let queued_before = self.queue.len();
+        self.queue
+            .retain(|p| (p.catalog.id.as_str(), p.key.as_str()) != (catalog_id, key));
+        let dropped = self.queue.len() != queued_before;
+        if halted {
+            return true;
+        }
+        // Nothing is streaming it: queued just now, or only stood seeded.
+        if dropped || self.active.contains(&flight) {
+            self.finish_download(catalog_id, key);
+            return true;
+        }
+        false
+    }
+
+    /// Cancels every streaming or queued download; landings are spared.
+    /// How many stopped.
+    pub fn cancel_all_downloads(&mut self) -> usize {
+        let flights: Vec<(String, String)> = self
+            .active
+            .iter()
+            .filter(|flight| !self.landing.contains(*flight))
+            .cloned()
+            .collect();
+        flights
+            .iter()
+            .filter(|(id, key)| self.cancel_download(id, key))
+            .count()
+    }
+
     /// Frees one download's slot once its bytes are in.
     pub fn release_slot(&mut self, catalog_id: &str, key: &str) {
         self.in_flight = self.in_flight.saturating_sub(1);
-        self.landing.insert((catalog_id.to_owned(), key.to_owned()));
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        self.landing.insert(flight.clone());
+        self.halts.remove(&flight);
     }
 
     /// Ends one download for good once its landing settles.
@@ -276,6 +373,8 @@ impl OpdsState {
         let flight = (catalog_id.to_owned(), key.to_owned());
         self.active.remove(&flight);
         self.landing.remove(&flight);
+        self.halts.remove(&flight);
+        self.progress.remove(&flight);
     }
 
     /// Remembers one entry taken, clearing any failure of it.
@@ -399,6 +498,8 @@ impl OpdsState {
         self.cover_queue.retain(|job| job.catalog.id != catalog_id);
         self.active.retain(|(id, _)| id != catalog_id);
         self.landing.retain(|(id, _)| id != catalog_id);
+        self.halts.retain(|(id, _), _| id != catalog_id);
+        self.progress.retain(|(id, _), _| id != catalog_id);
         self.search_links.remove(catalog_id);
         self.searching.retain(|(id, _)| id != catalog_id);
         self.changed += 1;
@@ -703,6 +804,111 @@ mod tests {
         assert!(state.wanted("c1", &hit("k1", "v2"), 99_000_000));
         state.mark_known("c1", "k1", "v1");
         assert!(!state.wanted("c1", &hit("k1", "v1"), 99_000_000));
+    }
+
+    #[test]
+    fn download_percent_counts_to_ninety_then_holds() {
+        let mut state = OpdsState::default();
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            None,
+            "not taking, no percent"
+        );
+        state.seed_taking("c1", "a");
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            None,
+            "streaming, size unknown"
+        );
+        state.note_progress("c1", "a", 50, Some(100));
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            Some(45),
+            "bytes count toward ninety, saving keeps the last tenth"
+        );
+        state.note_progress("c1", "a", 100, Some(100));
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            Some(90),
+            "bytes in at ninety, not a hundred"
+        );
+        state.release_slot("c1", "a");
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            Some(90),
+            "saving holds at ninety"
+        );
+        state.finish_download("c1", "a");
+        assert_eq!(
+            state.download_percent("c1", "a"),
+            None,
+            "landed: no percent"
+        );
+    }
+
+    #[test]
+    fn cancelling_drops_queued_and_halts_streaming() {
+        let mut state = OpdsState::default();
+        let pending = |key: &str| Pending {
+            catalog: Catalog {
+                id: "c1".to_owned(),
+                ..Catalog::default()
+            },
+            key: key.to_owned(),
+            title: "Book".to_owned(),
+            updated: String::new(),
+            url: format!("https://lib.example/get/{key}"),
+            kind: "application/epub+zip".to_owned(),
+            meta: Default::default(),
+            manual: false,
+        };
+        assert!(state.enqueue(pending("static")));
+        assert!(
+            state.cancel_download("c1", "static"),
+            "a queued download cancels"
+        );
+        assert!(!state.taking("c1", "static"));
+        assert!(
+            !state.cancel_download("c1", "static"),
+            "twice is nothing left to cancel"
+        );
+        assert!(state.begin_manual(&pending("live")));
+        let halt = state.arm_halt("c1", "live");
+        assert!(
+            state.cancel_download("c1", "live"),
+            "a streaming download cancels"
+        );
+        assert_eq!(halt.load(Ordering::Relaxed), HALT_CANCEL);
+        assert!(state.taking("c1", "live"), "until its stop lands");
+        state.finish_download("c1", "live");
+        assert!(!state.cancel_download("c1", "live"));
+    }
+
+    #[test]
+    fn cancelling_all_spares_what_is_landing() {
+        let mut state = OpdsState::default();
+        state.seed_taking("c1", "a");
+        let halt_a = state.arm_halt("c1", "a");
+        state.seed_taking("c1", "b");
+        state.release_slot("c1", "b");
+        assert!(state.any_downloading());
+        assert_eq!(
+            state.cancel_all_downloads(),
+            1,
+            "only the streaming one stops"
+        );
+        assert_eq!(halt_a.load(Ordering::Relaxed), HALT_CANCEL);
+        assert_eq!(
+            state.download_percent("c1", "b"),
+            Some(90),
+            "landing keeps its ninety"
+        );
+        assert!(
+            !state.cancel_download("c1", "b"),
+            "bytes in: landing cannot be cancelled"
+        );
+        state.finish_download("c1", "a");
+        assert!(!state.any_downloading());
     }
 
     #[test]

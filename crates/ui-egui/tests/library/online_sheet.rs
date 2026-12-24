@@ -497,7 +497,7 @@ fn a_plain_catalog_card_is_compact() {
 }
 
 /// A detail page whose download stands partway, as the worker would leave it.
-fn open_downloading_detail(landing: bool) -> Harness<'static, MareaderApp> {
+fn open_downloading_detail(landing: bool, known: bool) -> Harness<'static, MareaderApp> {
     let mut h = reader(&[("library", "show")]);
     h.set_size(egui::vec2(1200.0, 800.0));
     let catalog = Catalog {
@@ -536,6 +536,11 @@ fn open_downloading_detail(landing: bool) -> Harness<'static, MareaderApp> {
             app.seed_opds_landing("one", "urn:example:1");
         } else {
             app.seed_opds_downloading("one", "urn:example:1");
+            if known {
+                app.seed_opds_progress("one", "urn:example:1", 50, 100);
+            } else {
+                app.seed_opds_progress_unknown("one", "urn:example:1", 40);
+            }
         }
         app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
             "one".to_owned(),
@@ -552,8 +557,22 @@ fn open_downloading_detail(landing: bool) -> Harness<'static, MareaderApp> {
 
 #[test]
 fn a_downloading_book_says_downloading() {
-    let h = open_downloading_detail(false);
-    h.get_by_label("Downloading\u{2026}");
+    let h = open_downloading_detail(false, true);
+    h.get_by_label("Downloading");
+    h.get_by_label("45%");
+    h.get_by_label("Cancel download");
+    assert!(
+        h.query_by_label("Downloading\u{2026} 45%").is_none(),
+        "the pill drops the ellipsis"
+    );
+    let pill = rect_of(&h, "Downloading").expect("the stage label paints");
+    let cross = rect_of(&h, "Cancel download").expect("the cancel paints");
+    assert!(
+        (pill.center().y - cross.center().y).abs() < 1.5,
+        "the cross sits on the pill midline: pill {}, cross {}",
+        pill.center().y,
+        cross.center().y
+    );
     assert!(
         h.query_by_label("Download EPUB").is_none(),
         "the button does not come back while the download runs"
@@ -562,11 +581,44 @@ fn a_downloading_book_says_downloading() {
 
 #[test]
 fn a_landing_book_says_saving() {
-    let h = open_downloading_detail(true);
-    h.get_by_label("Saving\u{2026}");
+    let h = open_downloading_detail(true, true);
+    h.get_by_label("Saving");
+    h.get_by_label("90%");
+    assert!(
+        h.query_by_label("Cancel download").is_none(),
+        "bytes in: nothing left to cancel"
+    );
     assert!(
         h.query_by_label("Download EPUB").is_none(),
         "the button does not come back while the book lands"
+    );
+}
+
+#[test]
+fn the_pill_cross_cancels_the_download() {
+    let mut h = open_downloading_detail(false, true);
+    h.get_by_label("Cancel download").click();
+    h.run_steps(8);
+    h.get_by_label("Download EPUB");
+}
+
+#[test]
+fn escape_cancels_the_download() {
+    let mut h = open_downloading_detail(false, true);
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.run_steps(4);
+    h.get_by_label("Download EPUB");
+}
+
+#[test]
+fn a_sizeless_download_says_downloading_plainly() {
+    let h = open_downloading_detail(false, false);
+    h.get_by_label("Downloading");
+    h.get_by_label("Cancel download");
+    assert!(
+        h.query_by_label("40%").is_none(),
+        "no size reported: no percent claimed"
     );
 }
 
@@ -574,6 +626,11 @@ fn a_landing_book_says_saving() {
 /// of every match.
 fn labelled(h: &Harness<'static, MareaderApp>, label: &str) -> bool {
     h.query_all_by_label(label).next().is_some()
+}
+
+/// The first rect a label paints, for midline comparisons.
+fn rect_of(h: &Harness<'static, MareaderApp>, label: &str) -> Option<egui::Rect> {
+    h.query_all_by_label(label).next().map(|node| node.rect())
 }
 
 /// A catalog with a templated search link, browsed at its root.

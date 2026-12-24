@@ -40,6 +40,8 @@ impl Session {
                 meta,
                 updated,
             } => self.opds_take(&catalog, &key, &title, &url, &kind, &meta, &updated),
+            OpdsAction::CancelDownload { id, key } => self.library.opds_cancel(&id, &key),
+            OpdsAction::CancelDownloads => self.library.opds_cancel_all(),
         }
         Done::changed()
     }
@@ -421,6 +423,18 @@ impl Session {
     /// Tests and shots: stands one download as landing its bytes.
     pub fn opds_seed_landing(&mut self, catalog_id: &str, key: &str) {
         self.library.opds.seed_landing(catalog_id, key);
+    }
+
+    /// Tests and shots: stands one download as streamed partway.
+    pub fn opds_seed_progress(&mut self, catalog_id: &str, key: &str, got: u64, total: u64) {
+        self.library
+            .opds
+            .note_progress(catalog_id, key, got, Some(total));
+    }
+
+    /// Tests and shots: stands one download as streamed, size unreported.
+    pub fn opds_seed_progress_unknown(&mut self, catalog_id: &str, key: &str, got: u64) {
+        self.library.opds.note_progress(catalog_id, key, got, None);
     }
 
     /// Tests and shots: keeps cover bytes where a fetch would put them.

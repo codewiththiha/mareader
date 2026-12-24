@@ -8,8 +8,8 @@ use mareader_settings::Catalog;
 
 use super::{
     CopyIn, Files, Job, Measured, OpdsCoverDone, OpdsCoverJob, OpdsDeepSearchDone,
-    OpdsDeepSearchJob, OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone, OpdsFeedJob, OpdsLot,
-    OpdsSyncDone, OpdsSyncJob, Out, Pending, State, wall_ms,
+    OpdsDeepSearchJob, OpdsDownloadDone, OpdsDownloadJob, OpdsDownloadProgress, OpdsFeedDone,
+    OpdsFeedJob, OpdsLot, OpdsSyncDone, OpdsSyncJob, Out, Pending, State, wall_ms,
 };
 use crate::opds::state::Pending as Download;
 use crate::toast::Toast;
@@ -170,11 +170,15 @@ impl State {
             }
             Err(why) => {
                 self.opds.finish_download(&done.catalog.id, &done.key);
-                self.opds
-                    .mark_failed(&done.catalog.id, &done.key, &done.updated, wall_ms());
-                if done.manual {
-                    let note = format!("Couldn't download “{}”: {why}", done.title);
-                    out.push(Out::Toast(Toast::error(note)));
+                // A cancel the reader asked for is no failure: no retry
+                // is remembered and nothing is said.
+                if !done.cancelled {
+                    self.opds
+                        .mark_failed(&done.catalog.id, &done.key, &done.updated, wall_ms());
+                    if done.manual {
+                        let note = format!("Couldn't download “{}”: {why}", done.title);
+                        out.push(Out::Toast(Toast::error(note)));
+                    }
                 }
             }
         }
@@ -404,6 +408,7 @@ impl State {
 
     /// Sends one queued or asked download to the worker.
     fn send_download(&mut self, pending: &Download) {
+        let halt = self.opds.arm_halt(&pending.catalog.id, &pending.key);
         self.io.send(Job::OpdsDownload(Box::new(OpdsDownloadJob {
             catalog: pending.catalog.clone(),
             key: pending.key.clone(),
@@ -413,7 +418,30 @@ impl State {
             kind: pending.kind.clone(),
             meta: pending.meta.clone(),
             manual: pending.manual,
+            halt,
         })));
+    }
+
+    /// Cancels one download asked to stop, streaming or queued.
+    pub fn opds_cancel(&mut self, catalog_id: &str, key: &str) {
+        self.opds.cancel_download(catalog_id, key);
+        self.opds_pump();
+    }
+
+    /// Cancels every download still going; landings are spared.
+    pub fn opds_cancel_all(&mut self) {
+        self.opds.cancel_all_downloads();
+        self.opds_pump();
+    }
+
+    /// Takes one download's streaming progress.
+    pub fn opds_progress(&mut self, progress: OpdsDownloadProgress) {
+        self.opds.note_progress(
+            &progress.catalog_id,
+            &progress.key,
+            progress.got,
+            progress.total,
+        );
     }
 
     /// Fills free download slots from the queue.

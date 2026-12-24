@@ -332,10 +332,11 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             | "sheet2"
             | "downloading"
             | "saving"
+            | "waiting"
             | "searchresults"
     ) {
         return Err(
-            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading, sheet2, downloading, saving or searchresults"
+            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading, sheet2, downloading, saving, waiting or searchresults"
                 .to_owned(),
         );
     }
@@ -419,7 +420,7 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     };
     if matches!(
         mode,
-        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving"
+        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving" | "waiting"
     ) {
         app.seed_opds_feed(
             &catalog,
@@ -448,7 +449,7 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     }
     if matches!(
         mode,
-        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving"
+        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving" | "waiting"
     ) {
         harness
             .state_mut()
@@ -457,8 +458,11 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             })));
         harness.run_steps(16);
     }
-    if matches!(mode, "detail" | "reveal" | "downloading" | "saving") {
-        let key = if mode == "downloading" || mode == "saving" {
+    if matches!(
+        mode,
+        "detail" | "reveal" | "downloading" | "saving" | "waiting"
+    ) {
+        let key = if mode == "downloading" || mode == "saving" || mode == "waiting" {
             "urn:example:1"
         } else {
             "urn:example:2"
@@ -470,6 +474,17 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             harness
                 .state_mut()
                 .seed_opds_downloading("shot-catalog", key);
+            harness
+                .state_mut()
+                .seed_opds_progress("shot-catalog", key, 50, 100);
+        }
+        if mode == "waiting" {
+            harness
+                .state_mut()
+                .seed_opds_downloading("shot-catalog", key);
+            harness
+                .state_mut()
+                .seed_opds_progress_unknown("shot-catalog", key, 40);
         }
         harness
             .state_mut()

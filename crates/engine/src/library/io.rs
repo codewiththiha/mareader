@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 
@@ -130,6 +131,8 @@ pub struct OpdsDownloadJob {
     pub meta: crate::opds::PublicationMeta,
     /// Asked for by the reader, not by a sync check.
     pub manual: bool,
+    /// Told to stop, from the pill's cross or Escape.
+    pub halt: Arc<AtomicU8>,
 }
 
 /// What a sync check found.
@@ -158,6 +161,21 @@ pub struct OpdsDownloadDone {
     pub meta: crate::opds::PublicationMeta,
     /// The waiting file, or why the download failed.
     pub file: Result<PathBuf, String>,
+    /// The reader cancelled it; neither failure nor retry follows.
+    pub cancelled: bool,
+}
+
+/// One download's streaming progress.
+#[derive(Clone, Debug)]
+pub struct OpdsDownloadProgress {
+    /// Catalog the publication came from.
+    pub catalog_id: String,
+    /// Stable entry identity.
+    pub key: String,
+    /// Bytes in so far.
+    pub got: u64,
+    /// Total bytes, when the server named one.
+    pub total: Option<u64>,
 }
 
 /// One feed fetch for the cache.
@@ -404,6 +422,8 @@ pub enum News {
     OpdsSync(Box<OpdsSyncDone>),
     /// An online publication download finished.
     OpdsDownloaded(Box<OpdsDownloadDone>),
+    /// An online publication download is partway streamed.
+    OpdsDownloadProgress(Box<OpdsDownloadProgress>),
     /// A feed fetch came back.
     OpdsFeed(Box<OpdsFeedDone>),
     /// A whole-catalog search came back.
@@ -1042,15 +1062,41 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
             catalog: job.catalog.clone(),
             hits: crate::opds::fetch::sync_hits(&job.catalog),
         }))),
-        Job::OpdsDownload(job) => Some(News::OpdsDownloaded(Box::new(OpdsDownloadDone {
-            catalog: job.catalog.clone(),
-            key: job.key.clone(),
-            title: job.title.clone(),
-            updated: job.updated.clone(),
-            manual: job.manual,
-            meta: job.meta.clone(),
-            file: crate::opds::fetch::download_to_temp(&job.catalog, &job.url, &job.key, &job.kind),
-        }))),
+        Job::OpdsDownload(job) => {
+            let progress_id = job.catalog.id.clone();
+            let progress_key = job.key.clone();
+            let mut report = |got: u64, total: Option<u64>| {
+                post(News::OpdsDownloadProgress(Box::new(OpdsDownloadProgress {
+                    catalog_id: progress_id.clone(),
+                    key: progress_key.clone(),
+                    got,
+                    total,
+                })));
+            };
+            let outcome = crate::opds::fetch::download_to_temp(
+                &job.catalog,
+                &job.url,
+                &job.key,
+                &job.kind,
+                &job.halt,
+                &mut report,
+            );
+            let (file, cancelled) = match outcome {
+                Ok(path) => (Ok(path), false),
+                Err(crate::opds::fetch::TempStop::Cancelled) => (Err("cancelled".to_owned()), true),
+                Err(crate::opds::fetch::TempStop::Failed(why)) => (Err(why), false),
+            };
+            Some(News::OpdsDownloaded(Box::new(OpdsDownloadDone {
+                catalog: job.catalog.clone(),
+                key: job.key.clone(),
+                title: job.title.clone(),
+                updated: job.updated.clone(),
+                manual: job.manual,
+                meta: job.meta.clone(),
+                file,
+                cancelled,
+            })))
+        }
         Job::OpdsFeed(job) => Some(News::OpdsFeed(Box::new(OpdsFeedDone {
             catalog: job.catalog.clone(),
             key: crate::opds::fetch::feed_key(&job.catalog, &job.url),
