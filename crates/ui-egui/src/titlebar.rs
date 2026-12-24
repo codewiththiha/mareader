@@ -778,9 +778,7 @@ fn opds_search_field(
     let y = ui.max_rect().center().y;
     let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
     let id = Id::unique("opds-search");
-    // Enter acts before the field sees it, as in the library's search:
-    // a single-line field surrenders focus on Enter, so asking after the
-    // field has drawn would never fire.
+    // Enter fires before the field draws, or focus surrender hides it.
     if ui.memory(|m| m.has_focus(id))
         && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
     {

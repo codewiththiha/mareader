@@ -1,8 +1,7 @@
-//! The living grid's engine: springs, the hole a carry opens, and rest dwell.
+//! The living grid's engine: springs, the hole a carry opens, rest dwell.
 //!
-//! Cards ease to their slots on critically damped springs; a lifted card
-//! leaves a hole among the rest, which steps aside only once the pointer
-//! has rested on its new place. The maths lives in `mareader_choreo`.
+//! Cards ease to slots on damped springs; a lifted card leaves a
+//! hole; rest steps aside once pointer rests (`mareader_choreo`).
 
 use std::collections::HashMap;
 use std::hash::Hash;

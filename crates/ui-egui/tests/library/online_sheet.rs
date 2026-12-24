@@ -759,8 +759,7 @@ fn searching_a_catalog_without_search_crawls_the_whole_catalog() {
 
     let want = mareader_engine::opds::deep_search_url("quixotic");
     let key = mareader_engine::opds::fetch::feed_key(&Catalog::default(), &want);
-    // The searching shelf opens at once (its loader); the crawl's results
-    // land on it when the walk finishes.
+    // The searching shelf opens at once; crawl results land on its loader.
     for _ in 0..400 {
         h.run_steps(2);
         if h.state().session().library().opds.feed(&key).is_some() {
@@ -832,6 +831,214 @@ fn a_lone_popular_card_stays_one_column_wide() {
         "lone popular Add ends at {} but the modal centre is {centre}: it stretched full width",
         add.max.x
     );
+}
+
+/// Popular rows stay level through add/remove cycles and resizes:
+/// no card keeps a taller shape than its content earned.
+#[test]
+fn popular_rows_stay_even_through_cycles() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1720.0, 988.0));
+    {
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs = ["Seed One", "Seed Two"]
+            .iter()
+            .map(|name| Catalog {
+                id: name.to_lowercase().replace(' ', "-"),
+                name: (*name).to_owned(),
+                url: format!(
+                    "https://{}.example/opds",
+                    name.to_lowercase().replace(' ', "-")
+                ),
+                ..Catalog::default()
+            })
+            .collect();
+        app.set_settings(settings);
+        app.seed_opds_checked("seed-one");
+        app.seed_opds_checked("seed-two");
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    }
+    h.run_steps(24);
+    let pop_name = |h: &Harness<'static, MareaderApp>, preset: &str| -> Option<egui::Rect> {
+        let heading_y = h
+            .query_all_by_label("Popular Catalogs")
+            .next()
+            .map(|node| node.rect().max.y)
+            .unwrap_or(0.0);
+        h.query_all_by_label(preset)
+            .find(|node| node.rect().min.y > heading_y)
+            .map(|node| node.rect())
+    };
+    // (preset, name x, name y, own Add y) for picks still in the list.
+    let snap = |h: &Harness<'static, MareaderApp>| -> Vec<(String, f32, f32, f32)> {
+        let adds: Vec<_> = h.query_all_by_label("+ Add").collect();
+        let mut rows = Vec::new();
+        for preset in mareader_settings::POPULAR {
+            let Some(name) = pop_name(h, preset.name) else {
+                continue;
+            };
+            let own = adds
+                .iter()
+                .filter(|node| {
+                    let rect = node.rect();
+                    rect.center().x >= name.min.x - 2.0 && rect.min.y >= name.min.y - 5.0
+                })
+                .min_by(|a, b| {
+                    (a.rect().min.y - name.min.y)
+                        .total_cmp(&(b.rect().min.y - name.min.y))
+                        .then_with(|| a.rect().min.x.total_cmp(&b.rect().min.x))
+                })
+                .map(|node| node.rect().min.y)
+                .unwrap_or(f32::NAN);
+            rows.push((preset.name.to_owned(), name.min.x, name.min.y, own));
+        }
+        rows
+    };
+    let check = |label: &str, now: &[(String, f32, f32, f32)], report: &mut String| {
+        let mut sorted: Vec<_> = now.iter().collect();
+        sorted.sort_by(|a, b| a.2.total_cmp(&b.2).then(a.1.total_cmp(&b.1)));
+        for pair in sorted.chunks(2) {
+            if pair.len() == 2 && (pair[0].2 - pair[1].2).abs() < 4.0 {
+                let gap = (pair[0].3 - pair[1].3).abs();
+                if gap > 2.0 {
+                    report.push_str(&format!(
+                        "{label}: {} / {} adds differ {gap:.0}px\n",
+                        pair[0].0, pair[1].0
+                    ));
+                }
+            }
+        }
+    };
+    let check_restored =
+        |now: &[(String, f32, f32, f32)], base: &[(String, f32, f32, f32)], report: &mut String| {
+            for ((name, _, name_y, add), (_, _, was_name, was_add)) in now.iter().zip(base.iter()) {
+                if (name_y - was_name).abs() > 2.0 || (add - was_add).abs() > 2.0 {
+                    report.push_str(&format!("restored: {name} moved\n"));
+                }
+            }
+        };
+    let mut report = String::new();
+    let base = snap(&h);
+    assert_eq!(base.len(), mareader_settings::POPULAR.len());
+    check("baseline", &base, &mut report);
+    let add_pick = |h: &mut Harness<'static, MareaderApp>, preset: &str| {
+        let name = pop_name(h, preset).expect("the popular card");
+        let adds: Vec<_> = h.query_all_by_label("+ Add").collect();
+        let own = adds
+            .iter()
+            .filter(|node| {
+                let rect = node.rect();
+                rect.center().x >= name.min.x - 2.0 && rect.min.y >= name.min.y - 5.0
+            })
+            .min_by(|a, b| {
+                (a.rect().min.y - name.min.y)
+                    .total_cmp(&(b.rect().min.y - name.min.y))
+                    .then_with(|| a.rect().min.x.total_cmp(&b.rect().min.x))
+            })
+            .expect("the pick's Add")
+            .rect();
+        let before = h.query_all_by_label("+ Add").count();
+        click_at(h, own.center());
+        h.run_steps(16);
+        assert_eq!(
+            h.query_all_by_label("+ Add").count(),
+            before - 1,
+            "adding {preset} lands one catalog"
+        );
+    };
+    let remove_pick = |h: &mut Harness<'static, MareaderApp>, preset: &str| {
+        let url = mareader_settings::POPULAR
+            .iter()
+            .find(|pick| pick.name == preset)
+            .expect("a preset")
+            .url;
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs.retain(|c| c.url != url);
+        app.set_settings(settings);
+        h.run_steps(30);
+    };
+    let menu_remove = |h: &mut Harness<'static, MareaderApp>, preset: &str| {
+        let card = h
+            .query_all_by_label(preset)
+            .find(|node| {
+                let heading_y = h
+                    .query_all_by_label("Popular Catalogs")
+                    .next()
+                    .map(|n| n.rect().max.y)
+                    .unwrap_or(0.0);
+                node.rect().min.y < heading_y
+            })
+            .expect("the catalog card")
+            .rect()
+            .center();
+        let menu = h
+            .query_all_by_label("Catalog options")
+            .min_by(|a, b| {
+                let da = a.rect().center();
+                let db = b.rect().center();
+                ((da.x - card.x).powi(2) + (da.y - card.y).powi(2))
+                    .total_cmp(&((db.x - card.x).powi(2) + (db.y - card.y).powi(2)))
+            })
+            .expect("the card's menu");
+        click_at(h, menu.rect().center());
+        h.run_steps(8);
+        let item = h
+            .query_all_by_label("Remove")
+            .next()
+            .expect("menu Remove")
+            .rect();
+        click_at(h, item.center());
+        h.run_steps(8);
+        assert_eq!(
+            h.query_all_by_label("+ Add").count(),
+            0,
+            "the confirm shows"
+        );
+        if let Some(node) = h.query_all_by_label("Remove").next() {
+            node.click();
+        }
+        h.run_steps(8);
+        let confirm_rect = h
+            .query_all_by_label("Remove")
+            .next()
+            .map(|node| node.rect());
+        if let Some(rect) = confirm_rect {
+            click_at(h, rect.center());
+            h.run_steps(16);
+        }
+        h.run_steps(16);
+    };
+    add_pick(&mut h, "Fireside Folio");
+    check("Fireside added", &snap(&h), &mut report);
+    remove_pick(&mut h, "Fireside Folio");
+    let now = snap(&h);
+    check("Fireside removed", &now, &mut report);
+    check_restored(&now, &base, &mut report);
+    add_pick(&mut h, "Open Library");
+    check("OL added", &snap(&h), &mut report);
+    menu_remove(&mut h, "Open Library");
+    let now = snap(&h);
+    check("OL menu-removed", &now, &mut report);
+    check_restored(&now, &base, &mut report);
+    add_pick(&mut h, "Fireside Folio");
+    add_pick(&mut h, "Open Library");
+    check("both added", &snap(&h), &mut report);
+    menu_remove(&mut h, "Open Library");
+    menu_remove(&mut h, "Fireside Folio");
+    let now = snap(&h);
+    check("both menu-removed", &now, &mut report);
+    check_restored(&now, &base, &mut report);
+    h.set_size(egui::vec2(900.0, 800.0));
+    h.run_steps(20);
+    check("narrow", &snap(&h), &mut report);
+    h.set_size(egui::vec2(1720.0, 988.0));
+    h.run_steps(24);
+    let now = snap(&h);
+    check("back wide", &now, &mut report);
+    check_restored(&now, &base, &mut report);
+    assert!(report.is_empty(), "{report}");
 }
 
 #[test]
@@ -1350,8 +1557,7 @@ fn a_sizeless_download_says_downloading_plainly() {
 #[test]
 fn a_sizeless_download_keeps_the_window_drawing() {
     let mut h = open_downloading_detail(false, false);
-    // Let every entrance settle, then step once: the shimmer alone
-    // should still be asking for the next frame.
+    // Settle entrances, step once: shimmer alone still asks for frames.
     h.run_steps(90);
     h.step();
     let delay = h
@@ -1517,8 +1723,7 @@ fn searching_the_whole_catalog_shows_the_loader_and_no_toast() {
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
 
-    // Slow enough that the crawl is still running when the middle of the
-    // test looks: the page must show its loader, and say nothing.
+    // Crawl still runs mid-test: page shows loader, says nothing.
     let root = r#"<feed xmlns="http://www.w3.org/2005/Atom">
         <title>Local Catalog</title>
         <entry><id>urn:a1</id><title>Alpha Tales</title>
@@ -1536,8 +1741,7 @@ fn searching_the_whole_catalog_shows_the_loader_and_no_toast() {
             let mut reader = BufReader::new(stream.try_clone().expect("clone"));
             let mut first = String::new();
             let _ = reader.read_line(&mut first);
-            // The browse fetch answers at once; the crawl's is held, so
-            // the searching page can be looked at while it walks.
+            // Browse answers at once; crawl held, searching page stays put.
             if served.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 1 {
                 std::thread::sleep(std::time::Duration::from_secs(2));
             }

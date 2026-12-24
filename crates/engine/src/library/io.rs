@@ -1,4 +1,4 @@
-//! The library's disk work: a worker thread plus a landing lane, or inline on demand.
+//! The library's disk work: a worker thread plus a landing lane, or inline.
 
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -472,10 +472,8 @@ impl Io {
     }
 
     /// Worker threads, waking `wake` when news lands; inline without them.
-    /// Landings (measure-and-copy) run on their own lane, so a finished
-    /// download is never stuck behind cover fetches or syncs; whole-
-    /// catalog searches run on the search lane, so a long crawl never
-    /// queues behind — nor blocks — ordinary feed and cover work.
+    /// Landings (measure-and-copy) run on their own lane and searches on
+    /// another, so downloads and crawls never queue behind feed work.
     pub fn thread(wake: Waker) -> Self {
         let (jobs, inbox) = mpsc::channel::<Job>();
         let (landing, landing_inbox) = mpsc::channel::<Job>();
@@ -495,8 +493,7 @@ impl Io {
                 search_worker: Some(search_worker),
             },
             (main, lane, hunt) => {
-                // A lane that never spawned must not strand its thread:
-                // closing the channels lets any spawned lane finish.
+                // Closing the channels lets spawned lanes finish.
                 drop(jobs);
                 drop(landing);
                 drop(search);

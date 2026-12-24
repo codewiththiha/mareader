@@ -51,7 +51,7 @@ fn the_library_grid_scrolls_from_both_margins() {
     );
     let first = h.get_by_label("Shelf 00").rect();
     let top_before = first.top();
-    // Just left of the column: empty margin, inside the window.
+    // Left of the column: empty margin, inside the window.
     wheel(
         &mut h,
         egui::pos2((first.left() - 30.0).max(4.0), first.center().y),

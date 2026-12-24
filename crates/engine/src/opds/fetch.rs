@@ -354,12 +354,10 @@ fn fold_char(c: char) -> char {
     }
 }
 
-/// Walks a whole catalog here, gathering every publication whose words
-/// match `query`, shelves and next pages alike. Bounded like a sync
-/// check; catalogs with a search link never need it. Feeds are read
-/// side by side, so a level of shelves costs one round trip rather
-/// than one per shelf, and matches rank by where they landed: title
-/// first, then the names around it, then anywhere else they speak.
+/// Walks a whole catalog, gathering publications matching `query` from
+/// shelves and next pages. Bounded like a sync check; search-linked
+/// catalogs never need it. Shelves fetch side by side — one round trip
+/// per level — and matches rank title, then author names, then body.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn deep_search(catalog: &Catalog, query: &str) -> Feed {
     let tokens = query_tokens(query);
@@ -676,11 +674,9 @@ fn fetch_once(catalog: &Catalog, url: &str, depth: usize) -> Result<(String, Fee
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-/// Turns a description-only search link into the feed it names.
-///
-/// A catalog may advertise only an OpenSearch description; the feed lives
-/// in the template that file names. When that file is gone, a search shelf
-/// the feed itself links to serves instead, query appended.
+/// Turns a description-only search link into its feed: the named
+/// template gives the address, or the feed-linked shelf fallback,
+/// query appended.
 fn resolve_search(catalog: &Catalog, feed: &mut Feed, base: &str) {
     if feed.search_link().is_some() {
         return;
@@ -718,9 +714,7 @@ fn resolve_search(catalog: &Catalog, feed: &mut Feed, base: &str) {
         })
         .map(|link| (link.href.clone(), link.kind.clone()));
     if let Some((href, kind)) = shelf {
-        // A results feed describes itself, query baked in: searching again
-        // must replace that value, never append a second one the server
-        // ignores in favour of the first.
+        // Re-searching replaces the baked-in query, never appends another.
         let (href, templated) = match templated_search_href(&href) {
             Some(template) => (template, true),
             None => (href, false),
@@ -1287,8 +1281,7 @@ mod tests {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::time::Duration;
 
-        // The root lists eight shelves; every answer takes 300ms. One by
-        // one that is nine waits; side by side the shelves must overlap.
+        // Shelves answer side by side: nine sequential waits become one.
         let mut root =
             String::from(r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>Root</title>"#);
         for i in 0..8 {
@@ -1496,9 +1489,7 @@ mod tests {
         use std::io::{BufRead, BufReader, Write};
         use std::net::TcpListener;
 
-        // A catalog whose OpenSearch description is gone (404 HTML), the way
-        // Project Gutenberg's is today: the results feed is all we have, and
-        // it describes itself with the query that produced it.
+        // Description gone (404 HTML): the results feed describes itself.
         let results = r#"<feed xmlns="http://www.w3.org/2005/Atom">
             <title>Books: dracula</title>
             <link rel="self" type="application/atom+xml" href="/ebooks/search.opds/?query=dracula"/>

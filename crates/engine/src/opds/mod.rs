@@ -457,8 +457,7 @@ pub fn resolve(base: &str, href: &str) -> String {
     if href.is_empty() {
         return base.to_owned();
     }
-    // An absolute address with its own scheme stands as written:
-    // http and data alike, and our own mareader-search results.
+    // Scheme-absolute addresses stand as written: http, data, mareader-search.
     if let Some(end) = href.find(':')
         && let Some(first) = href[..end].chars().next()
         && first.is_ascii_alphabetic()
@@ -791,8 +790,7 @@ pub fn entry_key(publication: &Publication) -> String {
     if let Some(link) = publication.download_link() {
         return link.href.clone();
     }
-    // Manifest-only entries: the publication's own address is all
-    // that distinguishes them, so it keys them.
+    // Manifest-only entries key on the publication's own address.
     if let Some(link) = publication
         .links
         .iter()
@@ -1029,8 +1027,7 @@ mod tests {
             "urn:x"
         );
         assert_eq!(entry_key(&pub_), "/txt/1");
-        // No id and no download: the publication's own address keys it,
-        // so manifest-only entries (Open Library) stay distinct.
+        // Address keys it, no id or download: Open Library stays distinct.
         let manifest_only = Publication {
             title: "Orlando".to_owned(),
             links: vec![link(

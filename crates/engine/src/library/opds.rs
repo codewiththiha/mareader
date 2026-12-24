@@ -180,8 +180,7 @@ impl State {
             }
             Err(why) => {
                 self.opds.finish_download(&done.catalog.id, &done.key);
-                // A cancel the reader asked for is no failure: no retry
-                // is remembered and nothing is said.
+                // A reader-cancelled crawl is no failure: no retry, no message.
                 if !done.cancelled {
                     self.opds
                         .mark_failed(&done.catalog.id, &done.key, &done.updated, wall_ms());

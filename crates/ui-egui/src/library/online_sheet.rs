@@ -382,8 +382,7 @@ fn catalog_grid(
     if let Some(at) = hole_at {
         slots.insert(at.min(slots.len()), None);
     }
-    // Each row stands as tall as its tallest card; the hole borrows the
-    // held card's height when its row holds nothing else.
+    // Row height is its tallest card; the hole borrows the held card's.
     let height_of = |id: &str| {
         state
             .card_nat
@@ -513,9 +512,7 @@ fn catalog_card(
     let inner_w = (card_rect.width() - 24.0).max(60.0);
     let mut browse_now = false;
     let mut menu_open = false;
-    // Card click first, under the controls that sit on it. The
-    // interact names the card for assistive tech; real presses are
-    // tracked from the event stream in `list` (see `track_presses`).
+    // Card click under its controls; presses read in `track_presses` (`list`).
     let resp = ui.interact(
         card_rect,
         Id::unique(("online-catalog-card", catalog.id.clone())),
@@ -607,8 +604,7 @@ fn catalog_card(
                             });
                         });
                     });
-                    // The note carries the card front; the address
-                    // only stands in when there is no note.
+                    // Note fronts the card; address stands in without one.
                     if catalog.description.is_empty() {
                         trunc(ui, small(&catalog.url, t));
                     } else {
@@ -1073,11 +1069,10 @@ fn held_inside(slots: &[Rect], p: egui::Pos2, near: usize, raw: usize) -> usize 
     }
 }
 
-/// Card presses, read from the event stream: press, move past a few
-/// points to lift, release to drop (a press that never moved opens
-/// its card instead). Presses on a card's own controls, kept in
-/// `press_blocks`, are left to those controls. While held, the hole
-/// follows where the pointer rests, as in the library grid.
+/// Card presses from the event stream: move a few points to lift,
+/// release to drop; an unmoved press opens its card. Presses in
+/// `press_blocks` belong to the card's controls; while held, the
+/// hole follows the pointer's resting place, as in the library grid.
 fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
     let events = ui.ctx().input(|i| i.events.clone());
     for event in &events {

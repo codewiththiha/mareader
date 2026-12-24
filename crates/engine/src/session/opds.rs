@@ -206,8 +206,7 @@ impl Session {
             return;
         }
         let _ = self.library.opds_deep_search(&catalog, query);
-        // The searching shelf opens at once: its loader is the whole
-        // announcement, and the crawl's results land on it.
+        // The searching shelf opens at once, loader first; results land on it.
         let url = crate::opds::deep_search_url(query);
         self.opds_go(&catalog, &url);
     }

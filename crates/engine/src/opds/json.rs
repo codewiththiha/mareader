@@ -268,8 +268,7 @@ fn facets_of(value: Option<&Value>) -> Vec<Facet> {
     items
         .iter()
         .map(|item| {
-            // The marked link's place in the raw array; kept links
-            // follow it unless one carried no href at all.
+            // Kept links follow the marked place, href-less ones excepted.
             let active = get(item, "links")
                 .and_then(Value::as_array)
                 .and_then(|raw| {

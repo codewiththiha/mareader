@@ -140,8 +140,7 @@ pub(super) fn show(
             }
         }
         prefetch(cx.covers, items, range, cols);
-        // A manual child's extent joins the parent's reckoning only
-        // when advanced; without this the scroll sees no content.
+        // Advance a manual child's extent, or the scroll sees no content.
         let extent = ui.min_rect();
         parent.advance_cursor_after_rect(extent);
     });

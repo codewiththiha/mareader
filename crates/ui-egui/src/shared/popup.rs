@@ -1481,8 +1481,7 @@ mod tests {
         let opened_at = ctx.data(|d| d.get_temp::<f64>(popup_id.with(OPENED)));
         assert!(opened_at.is_some(), "the entrance clock is running");
         let rested = ghost(&ctx, popup_id).expect("the menu is remembered");
-        // The content scrolls down under the open menu: no clicks, the
-        // anchor surface simply moves, frame by frame.
+        // Content scrolls under the menu; its anchor surface moves along.
         for (step, top) in [40.0, 80.0, 120.0].into_iter().enumerate() {
             moving_surface(&ctx, 0.9 + 0.1 * step as f64, top, vec![]);
         }

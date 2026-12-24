@@ -175,8 +175,7 @@ fn advance_trigger(
         state.pinned = !state.pinned;
         folded = !state.pinned && spec.place == Place::Below;
     }
-    // Hover linger carries a beside menu across its gap; a list under
-    // its row is pin-held, so a second press folds it outright.
+    // Beside menus linger over the gap; below lists fold on second press.
     let lingers = spec.place == Place::Beside && state.over.is_some_and(|t0| now - t0 < GRACE);
     let mut open = state.pinned || spec.hold_open || lingers;
     let mut reset = false;

@@ -24,8 +24,7 @@ impl State {
     pub(crate) fn ask_meta_edit(&mut self, book: BookId) {
         match place_of(self.model.book(book)) {
             Some((path, format)) => {
-                // The editor opens on the record at once; the file's
-                // own words follow when the worker has read them.
+                // Editor opens on the record; file words follow from worker.
                 let seed = self.seed_of(book);
                 self.open_meta_edit(book, seed.clone());
                 if !self.inline && self.io.has_worker() {

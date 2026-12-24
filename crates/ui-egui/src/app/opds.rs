@@ -135,10 +135,7 @@ impl MareaderApp {
             ui.add_space(10.0);
             below = ui.cursor().min.y.min(col.bottom());
         });
-        // One scroll container on the full-width layer, under the fixed
-        // header: the column lives inside it, so the wheel works over
-        // the empty margins and the bar sits at the window's edge.
-        // (Anatomy and the extent trap: docs/guides/full-width-scroll.md.)
+        // Container under header; anatomy in docs/guides/full-width-scroll.md.
         if let Some((catalog, url)) = &current {
             let library = self.session.library();
             let model = self.session.library_model();
@@ -185,9 +182,7 @@ impl MareaderApp {
                                 &t,
                                 out,
                             );
-                            // A manual child's extent is not in the
-                            // parent's reckoning until it is advanced:
-                            // without this the scroll sees no content.
+                            // Advance it, or scroll sees no content.
                             let extent = colui.min_rect();
                             ui.advance_cursor_after_rect(extent);
                         });
@@ -685,8 +680,7 @@ fn nav_card(
         Id::unique(("opds-nav", item.href.clone(), at)),
         Sense::click(),
     );
-    // Labels sit on the card and take egui's hover; the pointer over
-    // the card still hovers the card, unless a popup lies over it.
+    // Labels take egui hover; the card hovers unless a popup covers it.
     if shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));
@@ -976,11 +970,7 @@ fn download_row(
             }
         }
         (_, true) => {
-            // One control: the pill, its cross tight beside it. The
-            // pill fills with the bytes (to ninety percent) and holds
-            // there while the book is saved in; a size never reported
-            // shimmers instead of claiming a number. The cross stops
-            // the stream; landing has nothing left to stop.
+            // Fill, shimmer if unreported; cross stops the stream.
             let stage = if landing { "Saving" } else { "Downloading" };
             ui.horizontal(|ui| {
                 download_pill(ui, stage, percent, t);
@@ -1497,8 +1487,7 @@ fn clamped_label(
     job.wrap = egui::text::TextWrapping {
         max_width: width.max(8.0),
         max_rows: rows,
-        // Words wrap whole: a title breaks between words, never inside
-        // one; the clamp's ellipsis still ends what does not fit.
+        // Words wrap whole; the clamp ellipsis ends overflow.
         break_anywhere: false,
         overflow_character: Some('\u{2026}'),
     };
