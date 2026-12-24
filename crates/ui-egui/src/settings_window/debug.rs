@@ -12,7 +12,7 @@ use crate::shared;
 use crate::shared::choreo;
 use crate::shared::drag_gate::DragGate;
 use crate::shared::popup;
-use crate::shared::popup_tuning::{self, Group, Tuning};
+use crate::shared::popup_tuning::{self, Group, Grow, Tuning};
 use crate::theme::{self, Tokens};
 
 use super::shared::{divider, group, note, row, section, switch_row};
@@ -48,6 +48,7 @@ pub(super) fn tab(ui: &mut Ui) {
         press Play to watch a family's motion, then copy its values into a preset.";
     note(ui, intro);
     menus(ui);
+    dialog_grow(ui);
 }
 
 /// Every family, a section each: its knobs, then its motion.
@@ -454,7 +455,13 @@ fn path_editor(ui: &mut Ui, rect: Rect, path: &mut Path) {
 
 /// Copy a family's values as preset code, or reset it to the shipped preset.
 fn export_row(ui: &mut Ui, family: Group, tuning: Tuning) {
-    let text = popup_tuning::export(family, tuning);
+    values_row(ui, popup_tuning::export(family, tuning), |ui| {
+        popup_tuning::clear(ui.ctx(), family);
+    });
+}
+
+/// Copy values as preset code, or reset them to the shipped preset.
+fn values_row(ui: &mut Ui, text: String, reset: impl FnOnce(&mut Ui)) {
     let tok = Tokens::get(ui.ctx());
     ui.add_space(8.0);
     ui.horizontal(|ui| {
@@ -462,9 +469,62 @@ fn export_row(ui: &mut Ui, family: Group, tuning: Tuning) {
             ui.ctx().copy_text(text.clone());
         }
         if ui.button("Reset to preset").clicked() {
-            popup_tuning::clear(ui.ctx(), family);
+            reset(ui);
         }
     });
     ui.add_space(4.0);
     ui.label(RichText::new(text).monospace().small().color(tok.muted));
+}
+
+/// The dialog glide's section: duration and curve, stored back on change.
+fn dialog_grow(ui: &mut Ui) {
+    section(ui, "Dialog grow");
+    ui.push_id("Dialog grow", |ui| {
+        let before = popup_tuning::get_grow(ui.ctx());
+        let baseline = before.unwrap_or(Grow::SHIPPED);
+        let mut grow = baseline;
+        stage(
+            ui,
+            play_key("Dialog grow"),
+            grow.secs,
+            |ui, tile, elapsed| {
+                grow_card(ui, tile, elapsed, grow);
+            },
+        );
+        group(ui, |ui| {
+            slider(ui, "Duration", &mut grow.secs, 0.01..=1.0, 0.005, 3, " s");
+            curve_editor(ui, "Curve", &mut grow.ease);
+        });
+        if grow != baseline {
+            popup_tuning::set_grow(ui.ctx(), grow);
+        }
+        values_row(ui, popup_tuning::export_grow(grow), |ui| {
+            popup_tuning::clear_grow(ui.ctx());
+        });
+    });
+}
+
+/// A dialog card whose height glides from short to resting in the tile.
+fn grow_card(ui: &mut Ui, tile: Rect, elapsed: f32, grow: Grow) {
+    let t = Tokens::get(ui.ctx());
+    let resting = tile.size() * vec2(0.46, 0.72);
+    let at = if grow.secs > 0.0 {
+        (elapsed / grow.secs).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let shown = resting.y * (0.35 + 0.65 * grow.ease.eval(at));
+    let card = Rect::from_min_size(
+        pos2(
+            tile.center().x - resting.x / 2.0,
+            tile.center().y - resting.y / 2.0,
+        ),
+        vec2(resting.x, shown),
+    );
+    let round = CornerRadius::same(t.radius_lg.clamp(0.0, 255.0) as u8);
+    let shadow = ui.ctx().global_style().visuals.window_shadow;
+    let painter = ui.painter().clone();
+    painter.add(shadow.as_shape(card, round));
+    painter.rect_filled(card, round, t.card);
+    painter.rect_stroke(card, round, Stroke::new(1.0, t.line), StrokeKind::Inside);
 }

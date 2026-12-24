@@ -40,14 +40,14 @@ fn returning_from_the_form_restores_the_list_height() {
     h.run_steps(16);
     let tall_top = h.get_by_label("Online Library").rect().center().y;
     h.get_by_label("+ Add Catalog").click();
-    h.run_steps(12);
+    h.run_steps(24);
     let short_top = h.get_by_label("Add Catalog").rect().center().y;
     assert!(
         short_top > tall_top + 100.0,
         "{tall_top} -> {short_top}: the form card is shorter"
     );
     h.get_by_label("Close sheet").click();
-    h.run_steps(16);
+    h.run_steps(24);
     let back_top = h.get_by_label("Online Library").rect().center().y;
     assert!(
         (back_top - tall_top).abs() < 40.0,
@@ -319,12 +319,80 @@ fn both_morph_directions_settle_evenly() {
     h.get_by_label("Close sheet").click();
     let grow = settle_steps(&mut h, "Online Library");
     assert!(
-        shrink <= 16 && grow <= 20,
+        shrink <= 26 && grow <= 28,
         "even both ways: shrink {shrink}, grow {grow}"
     );
     assert!(
         (shrink as i32 - grow as i32).abs() <= 8,
         "balanced: shrink {shrink}, grow {grow}"
+    );
+}
+
+/// Back from the remove ask, the sheet regrows in one glide, not
+/// pulses: the target must not restart the ease mid-flight.
+#[test]
+fn growing_back_from_remove_settles_without_pulses() {
+    let mut h = open_sheet();
+    h.get_all_by_label("Catalog options")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(8);
+    h.get_by_label("Remove").click();
+    h.run_steps(4);
+    let shrink = settle_steps(&mut h, "Remove catalog");
+    h.get_by_label("Cancel").click();
+    let mut ys: Vec<f32> = Vec::new();
+    let mut still = 0;
+    for _ in 0..80 {
+        h.run_steps(1);
+        let Some(node) = h.query_by_label("Online Library") else {
+            continue;
+        };
+        let y = node.rect().center().y;
+        let moved = ys.last().is_some_and(|prev| (y - prev).abs() >= 0.5);
+        ys.push(y);
+        if moved {
+            still = 0;
+        } else if ys.len() > 3 {
+            still += 1;
+            if still >= 2 {
+                break;
+            }
+        }
+    }
+    let grow = ys.len();
+    let speeds: Vec<f32> = ys
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .collect();
+    let top = speeds.iter().copied().fold(0.0f32, f32::max);
+    let total = speeds.iter().sum::<f32>();
+    let mut ran = 0.0;
+    let mut peak = 0.0f32;
+    let mut pulses = 0;
+    for (i, speed) in speeds.iter().enumerate() {
+        if ran > total * 0.25
+            && ran < total * 0.8
+            && peak > 1.0
+            && *speed < peak * 0.3
+            && speeds[i + 1..].iter().any(|later| *later > peak * 0.5)
+        {
+            pulses += 1;
+        }
+        peak = peak.max(*speed);
+        ran += speed;
+    }
+    assert!(
+        grow <= shrink + 6,
+        "grow {grow} steps vs shrink {shrink}: pulses {pulses}, top {top:.1}"
+    );
+    let trace: Vec<String> = speeds.iter().map(|speed| format!("{speed:.0}")).collect();
+    assert_eq!(
+        pulses,
+        0,
+        "ease restarts mid-grow: top speed {top:.1}, speeds {}",
+        trace.join(",")
     );
 }
 
@@ -960,35 +1028,34 @@ fn a_grabbed_grid_keeps_its_sizes() {
     );
 }
 
-/// The dialog's height glide starts slow: a few frames into the
-/// shrink to the form, barely any of the distance is travelled.
+/// The dialog's height glide starts slow: reaching the first quarter
+/// of the shrink takes longer than travelling the middle half.
 #[test]
-fn the_modal_glide_eases_in() {
+fn the_modal_glide_starts_slow() {
     let mut h = open_sheet();
     let list_y = h.get_by_label("Online Library").rect().center().y;
-    let spot = h.get_by_label("+ Add Catalog").rect().center();
-    // Press and release as queued events, then step frame by frame.
-    for pressed in [true, false] {
-        h.event(egui::Event::PointerButton {
-            pos: spot,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        h.step();
+    h.get_by_label("+ Add Catalog").click();
+    let mut ys = vec![list_y];
+    for _ in 0..80 {
+        h.run_steps(1);
+        let Some(node) = h.query_by_label("Add Catalog") else {
+            continue;
+        };
+        ys.push(node.rect().center().y);
     }
-    for _ in 0..4 {
-        h.step();
-    }
-    let early = h.get_by_label("Add Catalog").rect().center().y;
     h.run_steps(30);
     let settled = h.get_by_label("Add Catalog").rect().center().y;
     let total = (settled - list_y).abs();
-    let moved = (early - list_y).abs();
+    let at = |frac: f32| {
+        ys.iter()
+            .position(|y| (y - list_y).abs() >= total * frac)
+            .unwrap_or(usize::MAX)
+    };
+    let (quarter, three_quarter) = (at(0.25), at(0.75));
     assert!(total > 40.0, "the form modal shrank: {list_y} -> {settled}");
     assert!(
-        moved < total * 0.25,
-        "the glide eases in: moved {moved} of {total} after four frames"
+        three_quarter < usize::MAX && quarter > three_quarter - quarter,
+        "slow start: quarter at {quarter}, three-quarter at {three_quarter}"
     );
 }
 

@@ -1,4 +1,4 @@
-//! Debug-only live tuning of popup motion, split by menu family.
+//! Debug-only live tuning of popup motion and the dialog glide.
 //!
 //! Compiled out of release builds. In debug builds the `--debug-animation`
 //! flag unlocks it, and the Debug settings tab edits these values live.
@@ -160,6 +160,76 @@ pub fn clear(ctx: &Context, group: Group) {
     ctx.data_mut(|d| d.remove_temp::<Tuning>(group.key()));
 }
 
+/// How the dialog height glide travels: its span and its curve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grow {
+    /// Seconds the glide takes.
+    pub secs: f32,
+    /// The curve it travels on.
+    pub ease: Ease,
+}
+
+impl Grow {
+    /// The shipped glide: a calm span on a smooth curve.
+    pub const SHIPPED: Self = Self {
+        secs: 0.21,
+        ease: Ease::Smooth,
+    };
+}
+
+/// The shipped glide, so the temp store can drop an override.
+impl Default for Grow {
+    fn default() -> Self {
+        Self::SHIPPED
+    }
+}
+
+/// Where the glide override lives in the temp store.
+#[cfg(debug_assertions)]
+fn grow_key() -> Id {
+    Id::unique("popup-tuning-dialog-grow")
+}
+
+/// The live glide override, if one has been set.
+#[cfg(debug_assertions)]
+pub fn get_grow(ctx: &Context) -> Option<Grow> {
+    ctx.data(|d| d.get_temp::<Grow>(grow_key()))
+}
+
+/// Stores a live glide override.
+#[cfg(debug_assertions)]
+pub fn set_grow(ctx: &Context, grow: Grow) {
+    ctx.data_mut(|d| d.insert_temp(grow_key(), grow));
+}
+
+/// Drops the glide override, back to the shipped glide.
+#[cfg(debug_assertions)]
+pub fn clear_grow(ctx: &Context) {
+    ctx.data_mut(|d| d.remove_temp::<Grow>(grow_key()));
+}
+
+/// The dialog glide in force: its override when unlocked, else shipped.
+pub fn grow(ctx: &Context, shipped: Grow) -> Grow {
+    #[cfg(debug_assertions)]
+    if unlocked()
+        && let Some(g) = get_grow(ctx)
+    {
+        return g;
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = ctx;
+    shipped
+}
+
+/// The glide's values as Rust preset code, to paste back into a preset.
+#[cfg(debug_assertions)]
+pub fn export_grow(grow: Grow) -> String {
+    format!(
+        "Grow {{ secs: {:.3}, ease: Ease::{:?} }}\n",
+        grow.secs, grow.ease
+    )
+}
+
 /// The entrance a family uses: its override when unlocked, else the preset.
 pub fn intro(ctx: &Context, group: Group, default: IntroSpec) -> IntroSpec {
     #[cfg(debug_assertions)]
@@ -310,5 +380,26 @@ mod tests {
         );
         t.exit = Exit::Instant;
         assert!(export(Group::Other, t).contains("Exit::Instant"), "instant");
+    }
+
+    #[test]
+    fn grow_starts_from_the_shipped_glide() {
+        assert_eq!(Grow::SHIPPED.secs, 0.21);
+        assert_eq!(Grow::SHIPPED.ease, Ease::Smooth);
+    }
+
+    #[test]
+    fn grow_override_round_trips_and_clears() {
+        let ctx = Context::default();
+        let custom = Grow {
+            secs: 0.3,
+            ease: Ease::OutPower(2.0),
+        };
+        assert_eq!(grow(&ctx, Grow::SHIPPED), Grow::SHIPPED);
+        set_grow(&ctx, custom);
+        assert_eq!(get_grow(&ctx), Some(custom));
+        clear_grow(&ctx);
+        assert_eq!(get_grow(&ctx), None);
+        assert_eq!(grow(&ctx, Grow::SHIPPED), Grow::SHIPPED);
     }
 }

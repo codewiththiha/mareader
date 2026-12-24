@@ -141,31 +141,19 @@ impl Dialog {
                 if 0.0 <= shown {
                     ui.set_min_height(shown.min(room_h));
                 }
-                // Grow glides; +24 measures, a stable +160 probes.
+                // The room is the goal while content overflows; +24 measures.
                 let inner =
                     ui.allocate_ui_with_layout(vec2(inner_w, cap), *ui.layout(), |ui| add(ui));
                 let natural = inner.response.rect.height();
-                let target = if natural < cap - 0.5 {
-                    ui.data_mut(|data| {
-                        let _ = data.remove_temp::<f32>(self.id.with("probe"));
-                    });
-                    natural
-                } else {
-                    let mut probe: f32 = ui.data_mut(|data| {
-                        *data.get_temp_mut_or_insert_with(self.id.with("probe"), || -1.0f32)
-                    });
-                    if probe <= shown + 1.0 {
-                        probe = (cap + 160.0).min(room_h);
-                    }
-                    ui.data_mut(|data| data.insert_temp(self.id.with("probe"), probe));
-                    probe
-                };
+                let target = if natural < cap - 0.5 { natural } else { room_h };
+                let glide =
+                    shared::popup_tuning::grow(ui.ctx(), shared::popup_tuning::Grow::SHIPPED);
                 shown = shared::choreo::grow_with(
                     ui.ctx(),
                     self.id.with("h"),
                     target,
-                    0.08,
-                    shared::choreo::Ease::In,
+                    glide.secs,
+                    glide.ease,
                 );
                 ui.data_mut(|data| data.insert_temp(self.id.with("shown-h"), shown));
                 inner.inner
