@@ -191,6 +191,32 @@ fn books_feed(page: u32) -> Feed {
                 "2024-05-03",
                 None,
             ),
+            book(
+                "urn:example:5",
+                "Alice's Adventures in Wonderland",
+                "Lewis Carroll",
+                "A girl follows a hurried white rabbit down a rabbit hole into a \
+                 world where nothing is quite what it seems.",
+                "2024-05-05",
+                None,
+            ),
+            book(
+                "urn:example:6",
+                "The Complete Illustrated Memoirs of a Very Ordinary Gentleman",
+                "Eleanor Vance",
+                "A lifetime of quiet days, set down faithfully and at length.",
+                "2024-05-06",
+                None,
+            ),
+            book(
+                "urn:example:7",
+                "A Short History of Nearly Everything",
+                "Bill Bryson",
+                "From the Big Bang to the extinction of the dinosaurs, a \
+                 travelling history of everything.",
+                "2024-05-07",
+                None,
+            ),
         ],
         groups: vec![Group {
             title: "Staff picks".to_owned(),

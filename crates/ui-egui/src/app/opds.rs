@@ -138,6 +138,7 @@ impl MareaderApp {
         // One scroll container on the full-width layer, under the fixed
         // header: the column lives inside it, so the wheel works over
         // the empty margins and the bar sits at the window's edge.
+        // (Anatomy and the extent trap: docs/guides/full-width-scroll.md.)
         if let Some((catalog, url)) = &current {
             let library = self.session.library();
             let model = self.session.library_model();

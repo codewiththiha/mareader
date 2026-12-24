@@ -15,7 +15,7 @@ Prefer retrieval from these versioned docs over training-data assumptions:
 |---|---|
 | **Every code or test change** | [`docs/guides/shape-and-tests.md`](docs/guides/shape-and-tests.md) and [`docs/reuse.md`](docs/reuse.md) |
 | **Build, CI, cache, commits, PRs, releases** | [`docs/guides/ci-and-commits.md`](docs/guides/ci-and-commits.md), [`docs/development.md`](docs/development.md), [`docs/verification.md`](docs/verification.md) |
-| **UI, theme, modals, z-order, animations, shots** | [`docs/guides/ui-and-resources.md`](docs/guides/ui-and-resources.md), [`docs/design.md`](docs/design.md), [`docs/ui-layers.md`](docs/ui-layers.md), [`docs/animation-performance.md`](docs/animation-performance.md) |
+| **UI, theme, modals, z-order, animations, shots** | [`docs/guides/ui-and-resources.md`](docs/guides/ui-and-resources.md), [`docs/guides/full-width-scroll.md`](docs/guides/full-width-scroll.md), [`docs/design.md`](docs/design.md), [`docs/ui-layers.md`](docs/ui-layers.md), [`docs/animation-performance.md`](docs/animation-performance.md) |
 | **Engine, commands, crate layers, porting** | [`docs/architecture.md`](docs/architecture.md), [`docs/adr/0007-engine-first.md`](docs/adr/0007-engine-first.md), [`docs/porting.md`](docs/porting.md) |
 | **PDF, EPUB, reflow, search, thumbnails** | [`docs/pdf.md`](docs/pdf.md), [`docs/epub.md`](docs/epub.md), [`docs/epub-layout.md`](docs/epub-layout.md), [`docs/epub-support.md`](docs/epub-support.md), [`docs/search.md`](docs/search.md), [`docs/thumbnails.md`](docs/thumbnails.md) |
 | **Library, covers, shelves, Space, sync** | [`docs/library.md`](docs/library.md), [`docs/library/pack.md`](docs/library/pack.md), [`docs/sync.md`](docs/sync.md), [`docs/study-mode.md`](docs/study-mode.md) |

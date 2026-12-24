@@ -251,6 +251,7 @@ pub fn show(
     // One scroll container on the full-width layer, under the fixed
     // header: the column lives inside it, so the wheel works over the
     // empty margins and the bar sits at the window's edge.
+    // (Anatomy and the extent trap: docs/guides/full-width-scroll.md.)
     let scroll_rect = Rect::from_min_max(pos2(full.left(), below), full.max);
     let mut page = ui.new_child(
         egui::UiBuilder::new()

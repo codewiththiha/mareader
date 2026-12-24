@@ -428,9 +428,11 @@ pub enum Io {
     Thread {
         jobs: Option<Sender<Job>>,
         landing: Option<Sender<Job>>,
+        search: Option<Sender<Job>>,
         news: Receiver<News>,
         worker: Option<JoinHandle<()>>,
         landing_worker: Option<JoinHandle<()>>,
+        search_worker: Option<JoinHandle<()>>,
     },
 }
 
@@ -451,31 +453,35 @@ impl Io {
 
     /// Worker threads, waking `wake` when news lands; inline without them.
     /// Landings (measure-and-copy) run on their own lane, so a finished
-    /// download is never stuck behind cover fetches or syncs.
+    /// download is never stuck behind cover fetches or syncs; whole-
+    /// catalog searches run on the search lane, so a long crawl never
+    /// queues behind — nor blocks — ordinary feed and cover work.
     pub fn thread(wake: Waker) -> Self {
         let (jobs, inbox) = mpsc::channel::<Job>();
         let (landing, landing_inbox) = mpsc::channel::<Job>();
+        let (search, search_inbox) = mpsc::channel::<Job>();
         let (post, news) = mpsc::channel();
         let main = spawn_lane("library", inbox, post.clone(), wake.clone());
-        let lane = spawn_lane("library-landing", landing_inbox, post, wake);
-        match (main, lane) {
-            (Ok(worker), Ok(landing_worker)) => Self::Thread {
+        let lane = spawn_lane("library-landing", landing_inbox, post.clone(), wake.clone());
+        let hunt = spawn_lane("library-search", search_inbox, post, wake);
+        match (main, lane, hunt) {
+            (Ok(worker), Ok(landing_worker), Ok(search_worker)) => Self::Thread {
                 jobs: Some(jobs),
                 landing: Some(landing),
+                search: Some(search),
                 news,
                 worker: Some(worker),
                 landing_worker: Some(landing_worker),
+                search_worker: Some(search_worker),
             },
-            (main, lane) => {
+            (main, lane, hunt) => {
                 // A lane that never spawned must not strand its thread:
                 // closing the channels lets any spawned lane finish.
                 drop(jobs);
                 drop(landing);
-                if let Ok(worker) = main {
+                drop(search);
+                for worker in [main, lane, hunt].into_iter().flatten() {
                     let _ = worker.join();
-                }
-                if let Ok(landing_worker) = lane {
-                    let _ = landing_worker.join();
                 }
                 Self::default()
             }
@@ -485,10 +491,17 @@ impl Io {
     pub fn send(&mut self, job: Job) {
         match self {
             Self::Inline { news, store } => run(job, store, &mut |n| news.push_back(n)),
-            Self::Thread { jobs, landing, .. } => {
+            Self::Thread {
+                jobs,
+                landing,
+                search,
+                ..
+            } => {
                 // A dead worker means no disk: the library stays in memory.
                 let sender = if on_landing_lane(&job) {
                     landing.as_ref()
+                } else if on_search_lane(&job) {
+                    search.as_ref()
                 } else {
                     jobs.as_ref()
                 };
@@ -507,23 +520,29 @@ impl Io {
 }
 
 impl Drop for Io {
-    /// Finishes queued writes and landings before the app exits.
+    /// Finishes queued writes, landings, and searches before exit.
     fn drop(&mut self) {
         if let Self::Thread {
             jobs,
             landing,
+            search,
             worker,
             landing_worker,
+            search_worker,
             ..
         } = self
         {
             jobs.take();
             landing.take();
+            search.take();
             if let Some(worker) = worker.take() {
                 let _ = worker.join();
             }
             if let Some(landing_worker) = landing_worker.take() {
                 let _ = landing_worker.join();
+            }
+            if let Some(search_worker) = search_worker.take() {
+                let _ = search_worker.join();
             }
         }
     }
@@ -534,6 +553,13 @@ impl Drop for Io {
 /// landing lane, clear of cover fetches, feeds, and downloads.
 fn on_landing_lane(job: &Job) -> bool {
     matches!(job, Job::Files(_) | Job::Copy(_))
+}
+
+/// Whether `job` walks a whole catalog: the crawl reads many feeds
+/// over a long while and touches no store, so it runs on the search
+/// lane, clear of the main worker's feeds, covers, and downloads.
+fn on_search_lane(job: &Job) -> bool {
+    matches!(job, Job::OpdsDeepSearch(_))
 }
 
 /// One worker thread: jobs in order, news out the shared channel.
@@ -1280,6 +1306,108 @@ mod tests {
                 catalog: Catalog::default(),
             }))),
             "catalog checks stay on the main worker"
+        );
+    }
+
+    /// Whole-catalog searches take the search lane: a long walk never
+    /// queues behind, nor blocks, feed/cover/download work.
+    #[test]
+    fn search_jobs_take_the_search_lane() {
+        let search = Job::OpdsDeepSearch(Box::new(OpdsDeepSearchJob {
+            catalog: Catalog::default(),
+            query: "dracula".to_owned(),
+        }));
+        assert!(on_search_lane(&search), "the crawl takes the search lane");
+        assert!(
+            !on_search_lane(&missing()),
+            "checks stay off the search lane"
+        );
+        assert!(
+            !on_landing_lane(&search),
+            "searches are not landings either"
+        );
+    }
+
+    /// A whole-catalog search finishes while the main worker is still
+    /// fetching a held feed: the crawl never queues behind the network.
+    #[test]
+    fn a_search_finishes_while_a_feed_is_in_flight() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("loopback addr").port();
+        let (release, let_go) = mpsc::channel::<()>();
+        let held = std::thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            // Hold the response until the test lets go.
+            let _ = let_go.recv();
+            drop(stream);
+        });
+        let search_listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let search_port = search_listener.local_addr().expect("loopback addr").port();
+        let search_held = std::thread::spawn(move || {
+            // The fixture feed names no shelves, so the crawl asks once.
+            let body = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+                <title>Local</title>
+                <entry><id>urn:n1</id><title>needle book</title></entry>
+            </feed>"#;
+            let Ok((mut stream, _)) = search_listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        });
+
+        let (tell, woke) = mpsc::channel();
+        let wake: Waker = Arc::new(move || {
+            let _ = tell.send(());
+        });
+        let mut io = Io::thread(wake);
+        io.send(Job::OpdsFeed(Box::new(OpdsFeedJob {
+            catalog: Catalog::default(),
+            url: format!("http://127.0.0.1:{port}/feed"),
+        })));
+        io.send(Job::OpdsDeepSearch(Box::new(OpdsDeepSearchJob {
+            catalog: Catalog {
+                url: format!("http://127.0.0.1:{search_port}/opds"),
+                ..Catalog::default()
+            },
+            query: "needle".to_owned(),
+        })));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut searched = false;
+        let mut feed_done = false;
+        while !searched && std::time::Instant::now() < deadline {
+            if woke.recv_timeout(Duration::from_secs(2)).is_err() {
+                break;
+            }
+            for news in io.poll() {
+                match news {
+                    News::OpdsDeepSearch(_) => searched = true,
+                    News::OpdsFeed(_) => feed_done = true,
+                    _ => {}
+                }
+            }
+        }
+        let _ = release.send(());
+        let _ = held.join();
+        let _ = search_held.join();
+        drop(io);
+        assert!(searched, "the search never finished");
+        assert!(
+            !feed_done,
+            "the feed finished first: the search queued behind it"
         );
     }
 

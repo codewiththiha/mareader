@@ -11,18 +11,34 @@ use sha2::{Digest, Sha256};
 
 use crate::{Halt, Stopped};
 
+/// The one shared client behind the small fetches: its connection pool
+/// is reused across requests, so repeat calls to a host skip DNS, TCP,
+/// and the TLS handshake. Cloning it is cheap and shares the pool.
+static CLIENT: std::sync::OnceLock<Result<reqwest::blocking::Client, String>> =
+    std::sync::OnceLock::new();
+
+fn pooled_client() -> Result<reqwest::blocking::Client, String> {
+    let built = CLIENT.get_or_init(|| {
+        reqwest::blocking::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(20))
+            .user_agent(concat!("mareader2/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .map_err(|e| e.to_string())
+    });
+    match built {
+        Ok(client) => Ok(client.clone()),
+        Err(why) => Err(why.clone()),
+    }
+}
+
 /// Fetches `url`; answers with the final address and the body bytes.
 fn get_final(
     url: &str,
     max_bytes: u64,
     headers: &[(&str, &str)],
 ) -> Result<(String, Vec<u8>), String> {
-    let client = reqwest::blocking::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(20))
-        .user_agent(concat!("mareader2/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = pooled_client()?;
     let mut req = client.get(url);
     for (k, v) in headers {
         req = req.header(*k, *v);

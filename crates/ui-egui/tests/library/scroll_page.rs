@@ -59,7 +59,7 @@ fn the_library_grid_scrolls_from_both_margins() {
     );
     let moved = h
         .query_by_label("Shelf 00")
-        .map_or(true, |node| (top_before - node.rect().top()).abs() > 1.0);
+        .is_none_or(|node| (top_before - node.rect().top()).abs() > 1.0);
     assert!(moved, "the grid scrolled under a wheel in the left margin");
     // The far-right margin carries the page to its end.
     for _ in 0..16 {
@@ -108,10 +108,7 @@ fn the_opds_page_scrolls_from_both_margins_under_a_fixed_header() {
     ))));
     h.run_steps(10);
     assert!(shown(&h, "Book 00"), "the first book starts on screen");
-    assert!(
-        !shown(&h, "Book 39"),
-        "the last book starts below the fold"
-    );
+    assert!(!shown(&h, "Book 39"), "the last book starts below the fold");
     let header_top = h.get_by_label("All Books").rect().top();
     let first = rect_of(&h, "Book 00").expect("the first book has a rect");
     wheel(
@@ -119,8 +116,7 @@ fn the_opds_page_scrolls_from_both_margins_under_a_fixed_header() {
         egui::pos2((first.left() - 30.0).max(4.0), first.center().y),
         900.0,
     );
-    let moved = rect_of(&h, "Book 00")
-        .map_or(true, |rect| (first.top() - rect.top()).abs() > 1.0);
+    let moved = rect_of(&h, "Book 00").is_none_or(|rect| (first.top() - rect.top()).abs() > 1.0);
     assert!(moved, "the page scrolled under a wheel in the left margin");
     assert_eq!(
         h.get_by_label("All Books").rect().top(),
@@ -143,6 +139,3 @@ fn the_opds_page_scrolls_from_both_margins_under_a_fixed_header() {
         "the header is still fixed at the end of the page"
     );
 }
-
-
-

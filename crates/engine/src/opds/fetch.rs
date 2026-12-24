@@ -5,6 +5,8 @@ use std::collections::{HashSet, VecDeque};
 #[cfg(not(target_arch = "wasm32"))]
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use mareader_settings::Catalog;
 
@@ -28,6 +30,10 @@ const MAX_DEPTH: usize = 5;
 /// Pages followed down a newest-first chain at most.
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_PAGES: usize = 5;
+/// Feeds a whole-catalog search reads side by side at a time: enough
+/// to hide the round trips, few enough to stay polite to a catalog.
+#[cfg(not(target_arch = "wasm32"))]
+const SEARCH_WORKERS: usize = 4;
 
 /// One new publication a sync check found, ready to download.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -117,66 +123,408 @@ pub fn sync_hits(catalog: &Catalog) -> Result<Vec<SyncHit>, String> {
 
 /// Whether `query` appears anywhere a publication speaks: title,
 /// subtitle, summary, creators, subjects, series, publisher, ids.
+/// Every word of the query must land somewhere, accents folded away.
 pub fn publication_matches(pub_: &Publication, query: &str) -> bool {
-    let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
-        return false;
+    match_tier(pub_, query).is_some()
+}
+
+/// How strongly `pub_` answers `query`: 0 when every word lands in the
+/// title or subtitle, 1 in the names around it (creators, subjects,
+/// series), 2 anywhere else it speaks; `None` when a word is missing.
+fn match_tier(pub_: &Publication, query: &str) -> Option<u8> {
+    tier_for_tokens(pub_, &query_tokens(query))
+}
+
+/// The words of `query`, folded for matching; an empty query has none.
+fn query_tokens(query: &str) -> Vec<String> {
+    query
+        .split_whitespace()
+        .map(fold)
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// `match_tier` over words already folded once for the whole crawl.
+fn tier_for_tokens(pub_: &Publication, tokens: &[String]) -> Option<u8> {
+    if tokens.is_empty() {
+        return None;
+    }
+    let lands = |haystack: &str| tokens.iter().all(|t| haystack.contains(t.as_str()));
+    let titled = fold(&format!("{} {}", pub_.title, pub_.subtitle));
+    if lands(&titled) {
+        return Some(0);
     }
     let series = pub_
         .series
         .as_ref()
         .map(|series| series.name.as_str())
         .unwrap_or_default();
-    let mut fields: Vec<&str> = vec![
-        pub_.title.as_str(),
-        pub_.subtitle.as_str(),
-        pub_.summary.as_str(),
-        pub_.identifier.as_str(),
-        pub_.publisher.as_str(),
-        pub_.published.as_str(),
-        series,
-    ];
-    fields.extend(pub_.authors.iter().map(String::as_str));
-    fields.extend(pub_.subjects.iter().map(String::as_str));
-    fields.join("\n").to_lowercase().contains(&needle)
+    let mut named = String::new();
+    for name in pub_.authors.iter().chain(pub_.subjects.iter()) {
+        named.push_str(name);
+        named.push(' ');
+    }
+    named.push_str(series);
+    let named = fold(&named);
+    if lands(&named) {
+        return Some(1);
+    }
+    let rest = fold(&format!(
+        "{} {} {} {}",
+        pub_.summary, pub_.identifier, pub_.publisher, pub_.published
+    ));
+    let everywhere = format!("{titled} {named} {rest}");
+    lands(&everywhere).then_some(2)
+}
+
+/// Folds `text` for searching: lowercased, accents stripped, so a plain
+/// "cafe" finds "Café" whichever side carries the accent.
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        for lc in c.to_lowercase() {
+            if ('\u{0300}'..='\u{036f}').contains(&lc) {
+                continue;
+            }
+            match lc {
+                '\u{00df}' => out.push_str("ss"),
+                '\u{00fe}' => out.push_str("th"),
+                '\u{00e6}' => out.push_str("ae"),
+                '\u{0153}' => out.push_str("oe"),
+                other => out.push(fold_char(other)),
+            }
+        }
+    }
+    out
+}
+
+/// The plain stand-in for a letter, when catalogs write in accents.
+fn fold_char(c: char) -> char {
+    match c {
+        '\u{e0}'..='\u{e5}'
+        | '\u{101}'
+        | '\u{103}'
+        | '\u{105}'
+        | '\u{1ce}'
+        | '\u{1df}'
+        | '\u{1e1}'
+        | '\u{1fb}'
+        | '\u{201}'
+        | '\u{203}'
+        | '\u{227}'
+        | '\u{1e01}'
+        | '\u{1ea1}'
+        | '\u{1ea3}'
+        | '\u{1ea5}'
+        | '\u{1ea7}'
+        | '\u{1ea9}'
+        | '\u{1eab}'
+        | '\u{1ead}'
+        | '\u{1eaf}'
+        | '\u{1eb1}'
+        | '\u{1eb3}'
+        | '\u{1eb5}'
+        | '\u{1eb7}' => 'a',
+        '\u{1e03}' | '\u{1e05}' | '\u{1e07}' => 'b',
+        '\u{e7}' | '\u{107}' | '\u{109}' | '\u{10b}' | '\u{10d}' | '\u{1e09}' => 'c',
+        '\u{f0}' | '\u{10f}' | '\u{111}' | '\u{1e0b}' | '\u{1e0d}' | '\u{1e0f}' | '\u{1e11}'
+        | '\u{1e13}' => 'd',
+        '\u{e8}'..='\u{eb}'
+        | '\u{113}'
+        | '\u{115}'
+        | '\u{117}'
+        | '\u{119}'
+        | '\u{11b}'
+        | '\u{205}'
+        | '\u{207}'
+        | '\u{229}'
+        | '\u{1e15}'
+        | '\u{1e17}'
+        | '\u{1e19}'
+        | '\u{1e1b}'
+        | '\u{1e1d}'
+        | '\u{1eb9}'
+        | '\u{1ebb}'
+        | '\u{1ebd}'
+        | '\u{1ebf}'
+        | '\u{1ec1}'
+        | '\u{1ec3}'
+        | '\u{1ec5}'
+        | '\u{1ec7}' => 'e',
+        '\u{1e1f}' => 'f',
+        '\u{11d}' | '\u{11f}' | '\u{121}' | '\u{123}' | '\u{1e7}' | '\u{1f5}' | '\u{1e21}' => 'g',
+        '\u{125}' | '\u{127}' | '\u{21f}' | '\u{1e23}' | '\u{1e25}' | '\u{1e27}' | '\u{1e29}'
+        | '\u{1e2b}' | '\u{1e96}' => 'h',
+        '\u{ec}'..='\u{ef}'
+        | '\u{129}'
+        | '\u{12b}'
+        | '\u{12d}'
+        | '\u{12f}'
+        | '\u{131}'
+        | '\u{1d0}'
+        | '\u{209}'
+        | '\u{20b}'
+        | '\u{1e2d}'
+        | '\u{1e2f}'
+        | '\u{1ec9}'
+        | '\u{1ecb}' => 'i',
+        '\u{135}' | '\u{1f0}' => 'j',
+        '\u{137}'..='\u{138}' | '\u{1e9}' | '\u{1e31}' | '\u{1e33}' | '\u{1e35}' => 'k',
+        '\u{13a}' | '\u{13c}' | '\u{13e}' | '\u{142}' | '\u{1e37}' | '\u{1e39}' | '\u{1e3b}'
+        | '\u{1e3d}' => 'l',
+        '\u{1e3f}' | '\u{1e41}' | '\u{1e43}' => 'm',
+        '\u{f1}' | '\u{144}' | '\u{146}' | '\u{148}' | '\u{14b}' | '\u{1f9}' | '\u{1e45}'
+        | '\u{1e47}' | '\u{1e49}' | '\u{1e4b}' => 'n',
+        '\u{f2}'..='\u{f6}'
+        | '\u{f8}'
+        | '\u{14d}'
+        | '\u{14f}'
+        | '\u{151}'
+        | '\u{1a1}'
+        | '\u{1d2}'
+        | '\u{1eb}'
+        | '\u{1ed}'
+        | '\u{20d}'
+        | '\u{20f}'
+        | '\u{22b}'
+        | '\u{22d}'
+        | '\u{22f}'
+        | '\u{231}'
+        | '\u{1e4d}'
+        | '\u{1e4f}'
+        | '\u{1e51}'
+        | '\u{1e53}'
+        | '\u{1ecd}'
+        | '\u{1ecf}'
+        | '\u{1ed1}'
+        | '\u{1ed3}'
+        | '\u{1ed5}'
+        | '\u{1ed7}'
+        | '\u{1ed9}'
+        | '\u{1edb}'
+        | '\u{1edd}'
+        | '\u{1edf}'
+        | '\u{1ee1}'
+        | '\u{1ee3}' => 'o',
+        '\u{1e55}' | '\u{1e57}' => 'p',
+        '\u{155}' | '\u{157}' | '\u{159}' | '\u{211}' | '\u{213}' | '\u{1e59}' | '\u{1e5b}'
+        | '\u{1e5d}' | '\u{1e5f}' => 'r',
+        '\u{15b}' | '\u{15d}' | '\u{15f}' | '\u{161}' | '\u{219}' | '\u{1e61}' | '\u{1e63}'
+        | '\u{1e65}' | '\u{1e67}' | '\u{1e69}' => 's',
+        '\u{163}' | '\u{165}' | '\u{167}' | '\u{21b}' | '\u{1e6b}' | '\u{1e6d}' | '\u{1e6f}'
+        | '\u{1e71}' | '\u{1e97}' => 't',
+        '\u{f9}'..='\u{fc}'
+        | '\u{169}'
+        | '\u{16b}'
+        | '\u{16d}'
+        | '\u{16f}'
+        | '\u{171}'
+        | '\u{173}'
+        | '\u{1b0}'
+        | '\u{1d4}'
+        | '\u{1d6}'
+        | '\u{1d8}'
+        | '\u{1da}'
+        | '\u{1dc}'
+        | '\u{215}'
+        | '\u{217}'
+        | '\u{1e73}'
+        | '\u{1e75}'
+        | '\u{1e77}'
+        | '\u{1e79}'
+        | '\u{1e7b}'
+        | '\u{1ee5}'
+        | '\u{1ee7}'
+        | '\u{1ee9}'
+        | '\u{1eeb}'
+        | '\u{1eed}'
+        | '\u{1eef}'
+        | '\u{1ef1}' => 'u',
+        '\u{1e7d}' | '\u{1e7f}' => 'v',
+        '\u{175}' | '\u{1e81}' | '\u{1e83}' | '\u{1e85}' | '\u{1e87}' | '\u{1e89}' | '\u{1e98}' => {
+            'w'
+        }
+        '\u{1e8b}' | '\u{1e8d}' => 'x',
+        '\u{fd}' | '\u{ff}' | '\u{177}' | '\u{233}' | '\u{1e8f}' | '\u{1e99}' | '\u{1ef3}'
+        | '\u{1ef5}' | '\u{1ef7}' | '\u{1ef9}' => 'y',
+        '\u{17a}' | '\u{17c}' | '\u{17e}' | '\u{1e91}' | '\u{1e93}' | '\u{1e95}' => 'z',
+        other => other,
+    }
 }
 
 /// Walks a whole catalog here, gathering every publication whose words
 /// match `query`, shelves and next pages alike. Bounded like a sync
-/// check; catalogs with a search link never need it.
+/// check; catalogs with a search link never need it. Feeds are read
+/// side by side, so a level of shelves costs one round trip rather
+/// than one per shelf, and matches rank by where they landed: title
+/// first, then the names around it, then anywhere else they speak.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn deep_search(catalog: &Catalog, query: &str) -> Feed {
-    let mut found: Vec<Publication> = Vec::new();
+    let tokens = query_tokens(query);
+    let mut found: Vec<(u8, Publication)> = Vec::new();
     let mut seen_pubs: HashSet<String> = HashSet::new();
     let mut seen_feeds: HashSet<String> = HashSet::new();
     let Ok((root_url, root)) = fetch_once(catalog, &catalog.url, 0) else {
-        return results_feed(query, found);
+        return results_feed(query, ranked(found));
     };
     seen_feeds.insert(root_url);
-    collect_matches(&root, query, &mut found, &mut seen_pubs);
+    merge_matches(&mut found, &mut seen_pubs, feed_matches(&root, &tokens));
     let mut queue: VecDeque<(String, usize)> = VecDeque::new();
     queue_feed(&root, 1, &mut queue, &mut seen_feeds);
     if let Some(next) = root.next_link() {
         push_feed(&next.href, 1, &mut queue, &mut seen_feeds);
     }
-    let mut feeds = 1usize;
-    while let Some((url, depth)) = queue.pop_front() {
-        if feeds >= MAX_FEEDS {
-            break;
-        }
-        let Ok((_, feed)) = fetch_once(catalog, &url, 0) else {
-            continue;
+    let crawl = Arc::new(Mutex::new(Crawl {
+        queue,
+        seen_feeds,
+        in_flight: 0,
+        taken: 1,
+    }));
+    let gathered = Arc::new(Mutex::new(Gathered { found, seen_pubs }));
+    let awake = Arc::new(Condvar::new());
+    if !lock(&crawl).queue.is_empty() {
+        std::thread::scope(|scope| {
+            for _ in 0..SEARCH_WORKERS {
+                let crawl = Arc::clone(&crawl);
+                let gathered = Arc::clone(&gathered);
+                let awake = Arc::clone(&awake);
+                let tokens = &tokens;
+                scope.spawn(move || {
+                    search_worker(catalog, tokens, &crawl, &gathered, &awake);
+                });
+            }
+        });
+    }
+    let mut gathered = lock(&gathered);
+    results_feed(query, ranked(std::mem::take(&mut gathered.found)))
+}
+
+/// Locks `mutex`, taking the data even if a hand panicked holding it:
+/// a poisoned crawl still answers with what it gathered.
+#[cfg(not(target_arch = "wasm32"))]
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The frontier a whole-catalog search is walking: feeds queued and
+/// seen, and how many reads are out or spent against the bound.
+#[cfg(not(target_arch = "wasm32"))]
+struct Crawl {
+    queue: VecDeque<(String, usize)>,
+    seen_feeds: HashSet<String>,
+    in_flight: usize,
+    taken: usize,
+}
+
+/// What the walk has gathered so far, matches tiered on landing.
+#[cfg(not(target_arch = "wasm32"))]
+struct Gathered {
+    found: Vec<(u8, Publication)>,
+    seen_pubs: HashSet<String>,
+}
+
+/// One search hand: take a feed off the frontier, read it, queue what
+/// it names, and lay its matches down. Hands stop together when the
+/// frontier is empty with nothing out, or the bound is spent.
+#[cfg(not(target_arch = "wasm32"))]
+fn search_worker(
+    catalog: &Catalog,
+    tokens: &[String],
+    crawl: &Arc<Mutex<Crawl>>,
+    gathered: &Arc<Mutex<Gathered>>,
+    awake: &Arc<Condvar>,
+) {
+    loop {
+        let job = {
+            let mut crawl = lock(crawl);
+            loop {
+                if crawl.taken < MAX_FEEDS
+                    && let Some(item) = crawl.queue.pop_front()
+                {
+                    crawl.taken += 1;
+                    crawl.in_flight += 1;
+                    break Some(item);
+                }
+                if crawl.in_flight == 0 {
+                    awake.notify_all();
+                    break None;
+                }
+                crawl = awake
+                    .wait(crawl)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
         };
-        feeds += 1;
-        collect_matches(&feed, query, &mut found, &mut seen_pubs);
-        if depth < MAX_DEPTH {
-            queue_feed(&feed, depth + 1, &mut queue, &mut seen_feeds);
+        let Some((url, depth)) = job else {
+            return;
+        };
+        let fetched = fetch_once(catalog, &url, 0);
+        {
+            let mut crawl = lock(crawl);
+            crawl.in_flight -= 1;
+            if let Ok((_, feed)) = &fetched {
+                let crawl: &mut Crawl = &mut crawl;
+                if depth < MAX_DEPTH {
+                    queue_feed(feed, depth + 1, &mut crawl.queue, &mut crawl.seen_feeds);
+                }
+                if let Some(next) = feed.next_link() {
+                    push_feed(&next.href, depth, &mut crawl.queue, &mut crawl.seen_feeds);
+                }
+            }
         }
-        if let Some(next) = feed.next_link() {
-            push_feed(&next.href, depth, &mut queue, &mut seen_feeds);
+        if let Ok((_, feed)) = &fetched {
+            let local = feed_matches(feed, tokens);
+            let mut gathered = lock(gathered);
+            let gathered: &mut Gathered = &mut gathered;
+            merge_matches(&mut gathered.found, &mut gathered.seen_pubs, local);
+        }
+        awake.notify_all();
+    }
+}
+
+/// A feed's matching publications, each with the tier it matched at.
+#[cfg(not(target_arch = "wasm32"))]
+fn feed_matches(feed: &Feed, tokens: &[String]) -> Vec<(u8, Publication)> {
+    let mut out = Vec::new();
+    for publication in feed.publications.iter().chain(
+        feed.groups
+            .iter()
+            .flat_map(|group| group.publications.iter()),
+    ) {
+        if let Some(tier) = tier_for_tokens(publication, tokens) {
+            out.push((tier, publication.clone()));
         }
     }
-    results_feed(query, found)
+    out
+}
+
+/// Lays `local` matches into `found`, once each.
+#[cfg(not(target_arch = "wasm32"))]
+fn merge_matches(
+    found: &mut Vec<(u8, Publication)>,
+    seen: &mut HashSet<String>,
+    local: Vec<(u8, Publication)>,
+) {
+    for (tier, publication) in local {
+        let key = entry_key(&publication);
+        if !key.is_empty() && !seen.insert(key) {
+            continue;
+        }
+        found.push((tier, publication));
+    }
+}
+
+/// Title matches first, then name matches, then the rest; the walk's
+/// own order stands inside a tier.
+#[cfg(not(target_arch = "wasm32"))]
+fn ranked(found: Vec<(u8, Publication)>) -> Vec<Publication> {
+    let mut found = found;
+    found.sort_by_key(|(tier, _)| *tier);
+    found
+        .into_iter()
+        .map(|(_, publication)| publication)
+        .collect()
 }
 
 /// The results of a searched-here walk, as one shelf.
@@ -185,30 +533,6 @@ fn results_feed(query: &str, publications: Vec<Publication>) -> Feed {
         title: format!("Results for \u{201c}{query}\u{201d}"),
         publications,
         ..Feed::default()
-    }
-}
-
-/// Adds a feed's matching publications to `found`, once each.
-#[cfg(not(target_arch = "wasm32"))]
-fn collect_matches(
-    feed: &Feed,
-    query: &str,
-    found: &mut Vec<Publication>,
-    seen: &mut HashSet<String>,
-) {
-    for publication in feed.publications.iter().chain(
-        feed.groups
-            .iter()
-            .flat_map(|group| group.publications.iter()),
-    ) {
-        if !publication_matches(publication, query) {
-            continue;
-        }
-        let key = entry_key(publication);
-        if !key.is_empty() && !seen.insert(key) {
-            continue;
-        }
-        found.push(publication.clone());
     }
 }
 
@@ -388,6 +712,7 @@ fn resolve_search(catalog: &Catalog, feed: &mut Feed, base: &str) {
     feed.links.remove(at);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Turns `…/search?query=dracula&page=2` into the template that searches
 /// it again: `…/search?query={searchTerms}&page=2`. `None` when the
 /// address carries no query worth replacing.
@@ -801,6 +1126,162 @@ mod tests {
     }
 
     #[test]
+    fn matching_needs_every_word_and_folds_accents() {
+        let pub_ = Publication {
+            title: "Café Society".to_owned(),
+            summary: "A prideful heir meets prejudice at a ball.".to_owned(),
+            ..Publication::default()
+        };
+        // Accents fold away on both sides.
+        assert!(
+            publication_matches(&pub_, "cafe society"),
+            "plain query, accented title"
+        );
+        assert!(
+            publication_matches(&pub_, "café"),
+            "accented query folds too"
+        );
+        // Every word must land somewhere — order and field do not matter.
+        assert!(
+            publication_matches(&pub_, "society cafe"),
+            "word order is free"
+        );
+        assert!(
+            publication_matches(&pub_, "pride prejudice"),
+            "words split across fields still match"
+        );
+        assert!(
+            !publication_matches(&pub_, "cafe absent"),
+            "one missing word sinks it"
+        );
+        assert!(
+            !publication_matches(&pub_, "cafesociety"),
+            "joined words are a different word"
+        );
+    }
+
+    #[test]
+    fn matching_ranks_title_authors_then_words() {
+        let titled = Publication {
+            title: "Quixotic Tales".to_owned(),
+            ..Publication::default()
+        };
+        let authored = Publication {
+            authors: vec!["Quixotic Author".to_owned()],
+            ..Publication::default()
+        };
+        let summarized = Publication {
+            summary: "a quixotic lantern".to_owned(),
+            ..Publication::default()
+        };
+        assert_eq!(
+            match_tier(&titled, "quixotic"),
+            Some(0),
+            "title words rank first"
+        );
+        assert_eq!(
+            match_tier(&authored, "quixotic"),
+            Some(1),
+            "creator words next"
+        );
+        assert_eq!(
+            match_tier(&summarized, "quixotic"),
+            Some(2),
+            "summary words last"
+        );
+        let scattered = Publication {
+            title: "Pride".to_owned(),
+            summary: "prejudice and pride".to_owned(),
+            ..Publication::default()
+        };
+        assert_eq!(
+            match_tier(&scattered, "pride prejudice"),
+            Some(2),
+            "words scattered across fields rank last"
+        );
+        assert_eq!(match_tier(&titled, "absent"), None);
+    }
+
+    #[test]
+    fn deep_search_fetches_shelves_side_by_side() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Duration;
+
+        // The root lists eight shelves; every answer takes 300ms. One by
+        // one that is nine waits; side by side the shelves must overlap.
+        let mut root =
+            String::from(r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>Root</title>"#);
+        for i in 0..8 {
+            root.push_str(&format!(
+                r#"<entry><title>Shelf {i}</title><link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/s{i}"/></entry>"#
+            ));
+        }
+        root.push_str("</feed>");
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let root = Arc::new(root);
+        let peak_check = peak.clone();
+        std::thread::spawn(move || {
+            for _ in 0..24 {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let root = root.clone();
+                let in_flight = in_flight.clone();
+                let peak = peak.clone();
+                std::thread::spawn(move || {
+                    let mut stream = stream;
+                    let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                    let mut first = String::new();
+                    let _ = reader.read_line(&mut first);
+                    let path = first.split_whitespace().nth(1).unwrap_or("").to_owned();
+                    let now = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                    peak.fetch_max(now, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(300));
+                    let body = if let Some(i) = path.strip_prefix("/s") {
+                        format!(
+                            r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>Shelf {i}</title><entry><id>urn:s{i}</id><title>needle book {i}</title><link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/s{i}.epub"/></entry></feed>"#
+                        )
+                    } else {
+                        (*root).clone()
+                    };
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(head.as_bytes());
+                    let _ = stream.write_all(body.as_bytes());
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+        let mine = catalog(&format!("http://{addr}/opds"), "", "");
+        let started = std::time::Instant::now();
+        let feed = deep_search(&mine, "needle");
+        let elapsed = started.elapsed();
+        assert_eq!(
+            feed.publications.len(),
+            8,
+            "every shelf's match lands: {:?}",
+            feed.publications
+                .iter()
+                .map(|p| &p.title)
+                .collect::<Vec<_>>()
+        );
+        let peak = peak_check.load(Ordering::SeqCst);
+        assert!(peak >= 3, "fetches overlap (peak {peak} in flight)");
+        assert!(
+            elapsed < Duration::from_millis(2000),
+            "side by side, not one by one: {elapsed:?}"
+        );
+    }
+
+    #[test]
     fn deep_search_crawls_shelves_and_pages_matching_every_field() {
         use std::collections::HashMap;
         use std::io::{BufRead, BufReader, Write};
@@ -865,8 +1346,8 @@ mod tests {
         let titles: Vec<&str> = feed.publications.iter().map(|p| p.title.as_str()).collect();
         assert_eq!(
             titles,
-            ["Alpha Tales", "Beta Tales"],
-            "the summary on shelf A, the author on its next page; unrelated stays out"
+            ["Beta Tales", "Alpha Tales"],
+            "the author match on the next page ranks above the summary match; unrelated stays out"
         );
     }
 
@@ -983,9 +1464,12 @@ mod tests {
         let link = feed
             .search_link()
             .expect("a results feed keeps a working search link");
-        let href = crate::opds::search_url(link, &final_url, "tale")
-            .expect("the link still searches");
-        assert!(href.contains("query=tale"), "the new query goes out: {href}");
+        let href =
+            crate::opds::search_url(link, &final_url, "tale").expect("the link still searches");
+        assert!(
+            href.contains("query=tale"),
+            "the new query goes out: {href}"
+        );
         assert!(
             !href.contains("dracula"),
             "the first query is gone, not resent: {href}"
