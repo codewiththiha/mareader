@@ -1,20 +1,24 @@
-//! The AI's corner stacks in the frame, after every visual of its own.
+//! The corner stacks in the frame, after every visual of its own.
 
 use super::*;
+use crate::activity::ring::Look;
 use crate::activity::stack::{self, At, Button, Line};
 use crate::ui_command::UiCommand;
 use egui::{Context, Id};
 use mareader_engine::activity::place::Spot;
-use mareader_engine::activity::{Key, News};
+use mareader_engine::activity::{Activity, Key, News, Target};
 use mareader_engine::command::Command;
+use mareader_engine::dict::{Action as DictAction, Download};
 use mareader_engine::library::Action;
+use mareader_engine::opds::Action as OpdsAction;
 use mareader_engine::page_ai::Action as PageAi;
+use mareader_engine::settings::Tab;
 use mareader_engine::skills::Action as Skill;
 use mareader_engine::study::state::Key as Ask;
 use mareader_engine::study_mode::{Action as StudyAction, Ask as RecallAsk};
 
 impl MareaderApp {
-    /// The stacks of the AI's work its own visuals leave unseen.
+    /// The stacks of the work going on, AI jobs and downloads alike.
     pub(super) fn show_activity(&mut self, ctx: &Context, out: &mut Commands) {
         let now = ctx.input(|i| i.time);
         if self.route() == Route::Library {
@@ -27,6 +31,7 @@ impl MareaderApp {
             crate::activity::seen::in_view(ctx, Key::Explain { pane, ask });
         }
         let jobs = self.session.activities(now);
+        self.watch_downloads(ctx, &jobs);
         let session = &self.session;
         let ending = |key| session.activity_ending(key);
         let news = self.ui.activity.update(ctx, jobs, &ending);
@@ -54,6 +59,43 @@ impl MareaderApp {
         }
     }
 
+    /// Says a download's own row or page is showing, so its line needs no
+    /// kept *View* once it lands: the library for books and imports, the
+    /// book's own page for a catalogue book, its settings tab for the rest.
+    fn watch_downloads(&self, ctx: &Context, jobs: &[Activity]) {
+        let route = self.route();
+        let open_book = (route == Route::Opds)
+            .then(|| self.session.opds_open())
+            .flatten();
+        let window = &self.ui.settings_window;
+        let tab = window.is_open().then(|| window.tab());
+        for job in jobs {
+            let Some(target) = &job.target else {
+                continue;
+            };
+            let shown = match target {
+                Target::Library => route == Route::Library,
+                Target::Book { catalog, entry, .. } => {
+                    route == Route::Library
+                        || open_book
+                            .as_ref()
+                            .is_some_and(|(c, e)| c == catalog && e == entry)
+                }
+                Target::Dict(_) => tab == Some(Tab::Dictionary),
+                Target::Voice(item) => match tab {
+                    Some(Tab::ReadAloud) => true,
+                    Some(Tab::Model(model)) => model.id == item.model(),
+                    _ => false,
+                },
+                Target::Sounds | Target::Vocab => tab == Some(Tab::Vocabulary),
+                Target::Update => tab == Some(Tab::Updates),
+            };
+            if shown {
+                crate::activity::seen::in_view(ctx, job.key);
+            }
+        }
+    }
+
     fn show_stack(&mut self, ctx: &Context, at: At, lines: &[Line], out: &mut Commands) {
         let now = ctx.input(|i| i.time);
         let shown = stack::show(ctx, at, lines);
@@ -61,8 +103,8 @@ impl MareaderApp {
             let keys: Vec<Key> = lines.iter().map(|l| l.key).collect();
             self.ui.activity.hold(&keys, now);
         }
-        if let Some((button, key)) = shown.pressed {
-            self.press_activity(button, key, now, out);
+        if let Some((button, line)) = shown.pressed {
+            self.press_activity(button, &line, ctx, now, out);
         }
     }
 
@@ -101,7 +143,15 @@ impl MareaderApp {
         }
     }
 
-    fn press_activity(&mut self, button: Button, key: Key, now: f64, out: &mut Commands) {
+    fn press_activity(
+        &mut self,
+        button: Button,
+        line: &Line,
+        ctx: &Context,
+        now: f64,
+        out: &mut Commands,
+    ) {
+        let key = line.key;
         match (button, key) {
             (Button::View, Key::Cards { pane, .. } | Key::Page { pane, .. })
             | (Button::View, Key::Pages { pane, .. } | Key::Follow { pane, .. }) => {
@@ -156,6 +206,47 @@ impl MareaderApp {
                     self.session.page_ai_resume(pane, page, &self.ui.ai, now);
                 }
             }
+            (
+                Button::View,
+                Key::Book { .. }
+                | Key::Dict { .. }
+                | Key::Voice { .. }
+                | Key::Sounds
+                | Key::Vocab
+                | Key::Update
+                | Key::Import { .. },
+            ) => self.download_view(ctx, line, now, out),
+            (Button::Cancel, Key::Book { .. }) => self.cancel_book(line, out),
+            (Button::Cancel, Key::Dict { pack }) => {
+                let action = match line.look {
+                    Look::Paused(_) => DictAction::Remove(pack),
+                    _ => DictAction::Pause(pack),
+                };
+                out.push(Sent::Engine(Command::Dict(action)));
+            }
+            (Button::Cancel, Key::Voice { item }) => {
+                out.push(Sent::Engine(Command::VoiceModel(item, held(line))));
+            }
+            (Button::Cancel, Key::Sounds) => {
+                out.push(Sent::Engine(Command::Pronunciation(held(line))));
+            }
+            (Button::Cancel, Key::Vocab) => {
+                out.push(Sent::Engine(Command::Vocab(held(line))));
+            }
+            (Button::Continue, Key::Dict { pack }) => {
+                out.push(Sent::Engine(Command::Dict(DictAction::Download(pack))));
+            }
+            (Button::Continue, Key::Voice { item }) => {
+                out.push(Sent::Engine(Command::VoiceModel(item, Download::Start)));
+            }
+            (Button::Continue, Key::Sounds) => {
+                out.push(Sent::Engine(Command::Pronunciation(Download::Start)));
+            }
+            (Button::Continue, Key::Vocab) => {
+                out.push(Sent::Engine(Command::Vocab(Download::Start)));
+            }
+            // Imports and updates offer no stop to press.
+            (Button::Cancel, Key::Import { .. } | Key::Update) => {}
             (Button::Continue, _) => {}
             // A helper's line offers no *View*; the arm keeps the match total.
             (Button::View, Key::Warm { .. }) => {}
@@ -177,6 +268,59 @@ impl MareaderApp {
     fn recall_ask(&mut self, pane: PaneId, ask: RecallAsk, out: &mut Commands) {
         let action = StudyAction::Recall { pane, ask };
         out.push(Sent::Engine(Command::StudyMode(action)));
+    }
+
+    /// *View* on a download's line: to where the thing now sits, rung.
+    fn download_view(&mut self, ctx: &Context, line: &Line, now: f64, out: &mut Commands) {
+        self.ui.activity.view(line.key, now);
+        match &line.target {
+            Some(Target::Book { catalog, entry, .. }) => {
+                let book = self.session.library().opds.placed_book(catalog, entry);
+                match book {
+                    Some(book) => super::opds::reveal_book(out, book),
+                    None => out.push(Sent::Engine(Command::ShowRoute(Route::Library))),
+                }
+            }
+            Some(Target::Dict(pack)) => {
+                self.open_settings(Some(Tab::Dictionary));
+                let ready = mareader_dict::PACKS
+                    .iter()
+                    .find(|p| p.id == *pack)
+                    .is_some_and(|p| *self.session.dict().state(p) == mareader_dict::State::Ready);
+                if ready {
+                    let fold = Id::unique("dict-downloaded-languages");
+                    crate::settings_window::reveal(ctx, fold);
+                }
+            }
+            Some(Target::Voice(_)) => self.open_settings(Some(Tab::ReadAloud)),
+            Some(Target::Sounds) | Some(Target::Vocab) => {
+                self.open_settings(Some(Tab::Vocabulary));
+            }
+            Some(Target::Update) => self.open_settings(Some(Tab::Updates)),
+            Some(Target::Library) | None => {
+                out.push(Sent::Engine(Command::ShowRoute(Route::Library)));
+            }
+        }
+    }
+
+    /// *Cancel* on a book's line: its flight stops where it streams.
+    fn cancel_book(&self, line: &Line, out: &mut Commands) {
+        if let Some(Target::Book { catalog, entry, .. }) = &line.target {
+            let cancel = OpdsAction::CancelDownload {
+                id: catalog.clone(),
+                key: entry.clone(),
+            };
+            out.push(Sent::Engine(Command::Opds(cancel)));
+        }
+    }
+}
+
+/// What *Cancel* asks of a held download: a going one pauses, and a held
+/// one is let go entirely.
+fn held(line: &Line) -> Download {
+    match line.look {
+        Look::Paused(_) => Download::Remove,
+        _ => Download::Pause,
     }
 }
 

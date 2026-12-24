@@ -179,7 +179,12 @@ impl State {
                 })));
             }
             Err(why) => {
-                self.opds.finish_download(&done.catalog.id, &done.key);
+                let outcome = match done.cancelled {
+                    true => crate::opds::state::DownloadOutcome::Stopped,
+                    false => crate::opds::state::DownloadOutcome::Failed,
+                };
+                self.opds
+                    .finish_download_outcome(&done.catalog.id, &done.key, outcome);
                 // A reader-cancelled crawl is no failure: no retry, no message.
                 if !done.cancelled {
                     self.opds
@@ -214,7 +219,11 @@ impl State {
                 self.opds
                     .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
                 self.opds_tidy(&lot);
-                self.opds.finish_download(&lot.catalog_id, &lot.key);
+                self.opds.finish_download_outcome(
+                    &lot.catalog_id,
+                    &lot.key,
+                    crate::opds::state::DownloadOutcome::Landed,
+                );
             }
             return;
         }
@@ -275,7 +284,11 @@ impl State {
         }
         self.opds
             .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
-        self.opds.finish_download(&lot.catalog_id, &lot.key);
+        self.opds.finish_download_outcome(
+            &lot.catalog_id,
+            &lot.key,
+            crate::opds::state::DownloadOutcome::Landed,
+        );
         if !lot.manual {
             return;
         }
@@ -463,7 +476,11 @@ impl State {
 
     /// A download that could not land: remembers it, tidies, maybe says.
     fn opds_failed(&mut self, lot: &OpdsLot, out: &mut Vec<Out>, why: Option<&str>) {
-        self.opds.finish_download(&lot.catalog_id, &lot.key);
+        self.opds.finish_download_outcome(
+            &lot.catalog_id,
+            &lot.key,
+            crate::opds::state::DownloadOutcome::Failed,
+        );
         self.opds
             .mark_failed(&lot.catalog_id, &lot.key, &lot.updated, wall_ms());
         self.opds_tidy(lot);

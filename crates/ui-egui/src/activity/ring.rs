@@ -23,6 +23,8 @@ pub enum Look {
     Queued,
     /// At work, with the share done when it is known.
     Busy(Option<f32>),
+    /// Held partway, with the share done when it is known.
+    Paused(Option<f32>),
     Failed,
     Done,
 }
@@ -32,6 +34,8 @@ pub enum Look {
 pub enum Mood {
     /// Some still at work: the ring wears the panes' glow.
     Working,
+    /// Some still at work, newest a download: the theme colour.
+    Downloading,
     /// One just failed: red while its line stays.
     Failed,
     /// All done: green.
@@ -96,6 +100,22 @@ pub fn paint(ctx: &Context, painter: &Painter, (cell, id): (Rect, Id), look: Loo
             let from = turn(ctx) * std::f32::consts::TAU;
             arc(painter, (c, r), (from, std::f32::consts::FRAC_PI_2), line);
         }
+        Look::Paused(made) => {
+            if let Some(made) = made {
+                let span = eased(ctx, id, made) * std::f32::consts::TAU;
+                let dim = Stroke::new(line.width, fade(t.muted));
+                arc(painter, (c, r), (0.0, span), dim);
+            }
+            let bar = |dx: f32| {
+                let at = c + vec2(dx * k, 0.0);
+                painter.line_segment(
+                    [at - vec2(0.0, 3.5 * k), at + vec2(0.0, 3.5 * k)],
+                    Stroke::new(2.0 * k, fade(t.muted)),
+                );
+            };
+            bar(-2.2);
+            bar(2.2);
+        }
         Look::Done => {
             arc(painter, (c, r), (0.0, std::f32::consts::TAU), line);
             tick(painter, (c, k), fade(t.accent));
@@ -113,6 +133,7 @@ pub fn tally(ctx: &Context, painter: &Painter, cell: Rect, (mood, n): (Mood, usi
     let (c, r, width) = (cell.center(), 9.5 * k, 2.0 * k);
     let ink = match mood {
         Mood::Working => t.ink,
+        Mood::Downloading => t.accent,
         Mood::Failed => t.danger,
         Mood::Done => theme::color(t.toast.info.mark),
     };
@@ -127,6 +148,12 @@ pub fn tally(ctx: &Context, painter: &Painter, cell: Rect, (mood, n): (Mood, usi
     }
     let font = crate::toast::island_font(ctx, 11.0 * k);
     painter.text(c, Align2::CENTER_CENTER, n.to_string(), font, fade(ink));
+}
+
+/// A faint rainbow round `cell`, so an AI line reads apart from downloads.
+pub fn halo(ctx: &Context, painter: &Painter, cell: Rect, alpha: f32) {
+    let k = cell.height() / SIDE;
+    rainbow(ctx, painter, (cell.center(), 11.5 * k, 1.2 * k), alpha);
 }
 
 /// A ring round `c` in the glow's colours, turning as a pane's does.

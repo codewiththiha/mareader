@@ -1,4 +1,4 @@
-//! AI jobs from each owner, projected into the activity stack.
+//! Jobs from each owner, projected into the one activity stack.
 //!
 //! Stable [`Key`]s and the [`Ledger`] track jobs through completion; `of_*`
 //! readers gather owner state, while [`pages`] groups page-AI runs.
@@ -11,15 +11,22 @@ pub mod place;
 pub use ledger::{BACKGROUND, End, LANDED, Ledger, News, OUTRO, Row};
 pub use pages::{key_of, of_pages};
 
+use mareader_cefr::{DATASET, Part as CefrPart, State as CefrState, TAGGER};
+use mareader_dict::{PACKS, State as DictState};
 use mareader_settings::TaskId;
+use mareader_speech::{Item as VoiceItem, Stage as VoiceStage};
 use mareader_study::mode::{Batch, Via};
 use mareader_workspace::PaneId;
 
-use crate::library::{self, RunEnd, RunId};
+use crate::dict::Service as DictService;
+use crate::library::{self, Phase, RunEnd, RunId};
 use crate::page_ai::ledger::Ledger as PageAi;
 use crate::skills::{self, AskId};
+use crate::sounds::Sounds;
 use crate::study::state::{self as words, Key as Ask};
 use crate::study_mode::{Ahead, DeckJob, DeckState, Doing, Recalling, Run, State};
+use crate::updates::{State as UpdateState, Status as UpdateStatus};
+use crate::vocab::Vocab;
 
 /// Whose work it is: the whole app's, or one pane's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -46,7 +53,8 @@ macro_rules! kinds {
 }
 
 kinds!(
-    Cards, Organize, Explain, Skill, Page, Pages, Follow, Judge, Warm
+    Cards, Organize, Explain, Skill, Page, Pages, Follow, Judge, Warm, Import, Book, Dict, Voice,
+    Sounds, Vocab, Update
 );
 
 impl Kind {
@@ -61,8 +69,39 @@ impl Kind {
             | Self::Page
             | Self::Pages
             | Self::Follow
-            | Self::Judge => false,
+            | Self::Judge
+            | Self::Import
+            | Self::Book
+            | Self::Dict
+            | Self::Voice
+            | Self::Sounds
+            | Self::Vocab
+            | Self::Update => false,
             Self::Warm => true,
+        }
+    }
+
+    /// Whether the AI made it, which the folded ring wears as rainbow.
+    ///
+    /// Downloads, imports and updates wear the theme colour instead.
+    pub fn ai(self) -> bool {
+        match self {
+            Self::Cards
+            | Self::Organize
+            | Self::Explain
+            | Self::Skill
+            | Self::Page
+            | Self::Pages
+            | Self::Follow
+            | Self::Judge
+            | Self::Warm => true,
+            Self::Import
+            | Self::Book
+            | Self::Dict
+            | Self::Voice
+            | Self::Sounds
+            | Self::Vocab
+            | Self::Update => false,
         }
     }
 }
@@ -96,6 +135,20 @@ pub enum Key {
         page: usize,
         at: usize,
     },
+    /// A library walk or import, by its run.
+    Import { run: RunId },
+    /// One catalogue book coming down, by its flight's number.
+    Book { flight: u64 },
+    /// One dictionary pack, by its id.
+    Dict { pack: &'static str },
+    /// One voice model, build or voice, by its shelf item.
+    Voice { item: VoiceItem },
+    /// The pronunciation pack.
+    Sounds,
+    /// The CEFR word data and its tagger, as one download.
+    Vocab,
+    /// The app update, while it downloads or waits to install.
+    Update,
 }
 
 impl Key {
@@ -109,7 +162,14 @@ impl Key {
             | Self::Follow { pane, .. }
             | Self::Judge { pane, .. }
             | Self::Warm { pane, .. } => Scope::Pane(pane),
-            Self::Organize { .. } => Scope::Global,
+            Self::Organize { .. }
+            | Self::Import { .. }
+            | Self::Book { .. }
+            | Self::Dict { .. }
+            | Self::Voice { .. }
+            | Self::Sounds
+            | Self::Vocab
+            | Self::Update => Scope::Global,
         }
     }
 
@@ -124,6 +184,13 @@ impl Key {
             Self::Follow { .. } => Kind::Follow,
             Self::Judge { .. } => Kind::Judge,
             Self::Warm { .. } => Kind::Warm,
+            Self::Import { .. } => Kind::Import,
+            Self::Book { .. } => Kind::Book,
+            Self::Dict { .. } => Kind::Dict,
+            Self::Voice { .. } => Kind::Voice,
+            Self::Sounds => Kind::Sounds,
+            Self::Vocab => Kind::Vocab,
+            Self::Update => Kind::Update,
         }
     }
 
@@ -138,7 +205,13 @@ impl Key {
             | Self::Page { .. }
             | Self::Pages { .. }
             | Self::Judge { .. }
-            | Self::Warm { .. } => "Cancel",
+            | Self::Warm { .. }
+            | Self::Book { .. }
+            | Self::Dict { .. }
+            | Self::Voice { .. }
+            | Self::Sounds
+            | Self::Vocab => "Cancel",
+            Self::Import { .. } | Self::Update => "Cancel",
         }
     }
 }
@@ -162,14 +235,40 @@ pub enum Stage {
     Queued,
     /// At work, with the share done, 0 to 1, when it is known.
     Running(Option<f32>),
+    /// Held partway, with the share in when it is known; it can carry on.
+    Paused(Option<f32>),
     Failed,
+}
+
+/// Where a done job's *View* goes, for the jobs downloads make.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// A catalogue book, by catalog, entry and its last-change text.
+    Book {
+        catalog: String,
+        entry: String,
+        updated: String,
+    },
+    /// A dictionary pack, by its id.
+    Dict(&'static str),
+    /// A voice model, build or voice, by its shelf item.
+    Voice(VoiceItem),
+    /// The pronunciation pack.
+    Sounds,
+    /// The CEFR word data.
+    Vocab,
+    /// The app update.
+    Update,
+    /// The library page itself.
+    Library,
 }
 
 /// A job, in the words the stack shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Activity {
     pub key: Key,
-    pub task: TaskId,
+    /// The AI task, when the AI made the job; downloads have none.
+    pub task: Option<TaskId>,
     /// What it does now: "Writing cards 3 of 8 · pages 4–6".
     pub said: String,
     /// The pages it works on: "pages 4–6".
@@ -182,6 +281,10 @@ pub struct Activity {
     pub told: bool,
     /// It asks whether to carry on; its line offers *Continue*.
     pub asks: bool,
+    /// Whether its line may offer the stop: imports and landings may not.
+    pub stoppable: bool,
+    /// Where *View* goes once it lands; only downloads carry one.
+    pub target: Option<Target>,
     pub stage: Stage,
 }
 
@@ -199,6 +302,13 @@ impl Activity {
             }
             (Key::Judge { .. }, _) => format!("Answer checked · {}", self.range),
             (Key::Warm { .. }, _) => format!("Card written · {}", self.range),
+            (Key::Import { .. }, _) => format!("Imported · {}", self.range),
+            (Key::Book { .. }, _) => format!("Downloaded {}", self.range),
+            (Key::Dict { .. }, _) => format!("Downloaded {} dictionary", self.range),
+            (Key::Voice { .. } | Key::Sounds | Key::Vocab, _) => {
+                format!("Downloaded {}", self.range)
+            }
+            (Key::Update, _) => format!("{} downloaded", self.range),
         }
     }
 
@@ -214,6 +324,13 @@ impl Activity {
             }
             Key::Judge { .. } => format!("Couldn’t check your answer · {}", self.range),
             Key::Warm { .. } => format!("Couldn’t write the card for {}", self.range),
+            Key::Import { .. } => format!("Couldn’t import · {}", self.range),
+            Key::Book { .. } => format!("Couldn’t download {}", self.range),
+            Key::Dict { .. } => format!("Couldn’t download {} dictionary", self.range),
+            Key::Voice { .. } | Key::Sounds | Key::Vocab => {
+                format!("Couldn’t download {}", self.range)
+            }
+            Key::Update => format!("Couldn’t download {}", self.range),
         }
     }
 
@@ -229,6 +346,30 @@ impl Activity {
             }
             Key::Judge { .. } => format!("Stopped checking {}", self.range),
             Key::Warm { .. } => format!("Stopped writing the card for {}", self.range),
+            Key::Import { .. } => format!("Stopped importing · {}", self.range),
+            Key::Book { .. } => format!("Stopped downloading {}", self.range),
+            Key::Dict { .. } => format!("Stopped downloading {} dictionary", self.range),
+            Key::Voice { .. } | Key::Sounds | Key::Vocab => {
+                format!("Stopped downloading {}", self.range)
+            }
+            Key::Update => format!("Stopped {}", self.range),
+        }
+    }
+
+    /// A bare line for `key`, for asking how its job ended.
+    pub fn bare(key: Key) -> Activity {
+        Activity {
+            key,
+            task: None,
+            said: String::new(),
+            range: String::new(),
+            page: 0,
+            keeps: false,
+            told: false,
+            asks: false,
+            stoppable: false,
+            target: None,
+            stage: Stage::Running(None),
         }
     }
 }
@@ -275,13 +416,15 @@ fn behind(recalling: &Recalling) -> Option<Activity> {
             page: word.page,
             at: word.chars.start,
         },
-        task: TaskId::StudyCards,
+        task: Some(TaskId::StudyCards),
         said: format!("Writing the card · {range}"),
         page: word.page,
         range,
         keeps: false,
         told: false,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Running(None),
     })
 }
@@ -304,13 +447,15 @@ fn judge(recalling: &Recalling) -> Option<Activity> {
             page: word.page,
             at: word.chars.start,
         },
-        task: TaskId::StudyJudge,
+        task: Some(TaskId::StudyJudge),
         said,
         range,
         page: word.page,
         keeps: true,
         told: false,
         asks: false,
+        stoppable: true,
+        target: None,
         stage,
     })
 }
@@ -320,16 +465,347 @@ pub fn of_library(library: &library::State) -> Vec<Activity> {
     let going = library.runs.list().iter().filter(|run| run.stoppable());
     let activity = |run: &library::Run| Activity {
         key: Key::Organize { run: run.id },
-        task: TaskId::Organize,
+        task: Some(TaskId::Organize),
         said: format!("{} · {}", run.headline().trim_end_matches('…'), run.label),
         range: run.label.clone(),
         page: 0,
         keeps: true,
         told: true,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Running(run.fraction()),
     };
     going.map(activity).collect()
+}
+
+/// A download's line, before its own words are set.
+fn download(
+    key: Key,
+    said: String,
+    range: String,
+    stage: Stage,
+    target: Target,
+    stoppable: bool,
+    told: bool,
+) -> Activity {
+    let asks = matches!(stage, Stage::Paused(_));
+    Activity {
+        key,
+        task: None,
+        said,
+        range,
+        page: 0,
+        keeps: true,
+        told,
+        asks,
+        stoppable,
+        target: Some(target),
+        stage,
+    }
+}
+
+/// The share `got` of `total` is, 0 to 1, when the total is known.
+fn share(got: u64, total: Option<u64>) -> Option<f32> {
+    let total = total.filter(|t| *t > 0)?;
+    Some((got as f32 / total as f32).clamp(0.0, 1.0))
+}
+
+/// A walk or import's line, once its card would show.
+pub fn of_imports(library: &library::State, now: f64) -> Vec<Activity> {
+    let runs = library.runs.list().iter().filter(|run| {
+        matches!(run.phase, Phase::Scanning | Phase::Reading | Phase::Copying) && run.due_at(now)
+    });
+    runs.map(|run| {
+        download(
+            Key::Import { run: run.id },
+            format!("{} · {}", run.headline(), run.detail()),
+            run.label.clone(),
+            Stage::Running(run.fraction()),
+            Target::Library,
+            false,
+            true,
+        )
+    })
+    .collect()
+}
+
+/// The catalogue books queued, streaming or landing.
+pub fn of_books(opds: &crate::opds::state::OpdsState) -> Vec<Activity> {
+    opds.downloads()
+        .iter()
+        .map(|down| {
+            let range = format!("“{}” · {}", down.title, down.catalog_name);
+            let (said, stage) = match (down.queued, down.landing) {
+                (true, _) => (format!("Waiting to download {range}"), Stage::Queued),
+                (_, true) => (format!("Landing {range}"), Stage::Running(down.fraction)),
+                _ => (
+                    format!("Downloading {range}"),
+                    Stage::Running(down.fraction),
+                ),
+            };
+            download(
+                Key::Book { flight: down.seq },
+                said,
+                range,
+                stage,
+                Target::Book {
+                    catalog: down.catalog_id.clone(),
+                    entry: down.entry.clone(),
+                    updated: down.updated.clone(),
+                },
+                !down.landing,
+                true,
+            )
+        })
+        .collect()
+}
+
+/// The dictionary packs on their way, held or failed.
+pub fn of_dict(dict: &DictService) -> Vec<Activity> {
+    let mut all = Vec::new();
+    for pack in PACKS {
+        let label = pack.label();
+        let range = label.clone();
+        let done = format!("Downloaded {label} dictionary");
+        let activity = match dict.state(&pack) {
+            DictState::Absent | DictState::Ready => continue,
+            DictState::Fetching { got, total } => download(
+                Key::Dict { pack: pack.id },
+                format!("Downloading {label} dictionary"),
+                range,
+                Stage::Running(share(*got, *total)),
+                Target::Dict(pack.id),
+                true,
+                false,
+            ),
+            DictState::Paused { got, total } => download(
+                Key::Dict { pack: pack.id },
+                format!("Paused downloading {label} dictionary"),
+                range,
+                Stage::Paused(share(*got, *total)),
+                Target::Dict(pack.id),
+                true,
+                false,
+            ),
+            DictState::Converting => download(
+                Key::Dict { pack: pack.id },
+                format!("Preparing {label} dictionary"),
+                range,
+                Stage::Running(None),
+                Target::Dict(pack.id),
+                false,
+                false,
+            ),
+            DictState::Failed(_) => download(
+                Key::Dict { pack: pack.id },
+                done.replace("Downloaded", "Couldn’t download"),
+                range,
+                Stage::Failed,
+                Target::Dict(pack.id),
+                false,
+                false,
+            ),
+        };
+        all.push(activity);
+    }
+    all
+}
+
+/// What a voice shelf item is called, model first.
+fn voice_label(shelf: &mareader_speech::Shelf, item: VoiceItem) -> String {
+    let model = shelf.model(item.model());
+    let name = model.map_or(item.model(), |m| m.name);
+    match item {
+        VoiceItem::Model(_) => name.to_owned(),
+        VoiceItem::Build(_, b) => {
+            let build = model.and_then(|m| m.build(b)).map_or(b, |b| b.name);
+            format!("{name} · {build}")
+        }
+        VoiceItem::Voice(_, v) => {
+            let voice = model.and_then(|m| m.voice(v)).map_or(v, |v| v.name);
+            format!("{name} · {voice}")
+        }
+    }
+}
+
+/// The voice models, builds and voices on their way, held or failed.
+pub fn of_voices(shelf: &mareader_speech::Shelf) -> Vec<Activity> {
+    let mut all = Vec::new();
+    for (item, stage) in shelf.downloads() {
+        let label = voice_label(shelf, item);
+        let activity = match stage {
+            VoiceStage::Waiting => download(
+                Key::Voice { item },
+                format!("Waiting to download {label}"),
+                label,
+                Stage::Queued,
+                Target::Voice(item),
+                true,
+                false,
+            ),
+            VoiceStage::Fetching { got, total } => download(
+                Key::Voice { item },
+                format!("Downloading {label}"),
+                label,
+                Stage::Running(share(got, Some(total))),
+                Target::Voice(item),
+                true,
+                false,
+            ),
+            VoiceStage::Paused { got, total } => download(
+                Key::Voice { item },
+                format!("Paused downloading {label}"),
+                label,
+                Stage::Paused(share(got, Some(total))),
+                Target::Voice(item),
+                true,
+                false,
+            ),
+            VoiceStage::Checking => download(
+                Key::Voice { item },
+                format!("Checking {label}"),
+                label,
+                Stage::Running(None),
+                Target::Voice(item),
+                false,
+                false,
+            ),
+            VoiceStage::Failed(_) => download(
+                Key::Voice { item },
+                format!("Couldn’t download {label}"),
+                label,
+                Stage::Failed,
+                Target::Voice(item),
+                false,
+                false,
+            ),
+            VoiceStage::Absent | VoiceStage::Ready => continue,
+        };
+        all.push(activity);
+    }
+    all
+}
+
+/// The pronunciation pack, on its way, held or failed.
+pub fn of_sounds(sounds: &Sounds) -> Vec<Activity> {
+    let label = "pronunciation";
+    let made = |said: String, stage: Stage, stoppable: bool| {
+        download(
+            Key::Sounds,
+            said,
+            label.to_owned(),
+            stage,
+            Target::Sounds,
+            stoppable,
+            false,
+        )
+    };
+    let activity = match sounds.stage() {
+        VoiceStage::Waiting => made(format!("Waiting to download {label}"), Stage::Queued, true),
+        VoiceStage::Fetching { got, total } => made(
+            format!("Downloading {label}"),
+            Stage::Running(share(*got, Some(*total))),
+            true,
+        ),
+        VoiceStage::Paused { got, total } => made(
+            format!("Paused downloading {label}"),
+            Stage::Paused(share(*got, Some(*total))),
+            true,
+        ),
+        VoiceStage::Checking => made(format!("Checking {label}"), Stage::Running(None), false),
+        VoiceStage::Failed(_) => made(format!("Couldn’t download {label}"), Stage::Failed, false),
+        VoiceStage::Absent | VoiceStage::Ready => return Vec::new(),
+    };
+    vec![activity]
+}
+
+/// The CEFR word data, both files as the one download they are.
+pub fn of_vocab(vocab: &Vocab) -> Vec<Activity> {
+    let parts = [
+        (vocab.state(CefrPart::Dataset), DATASET.bytes),
+        (vocab.state(CefrPart::Tagger), TAGGER.bytes),
+    ];
+    let size = |state: &CefrState, guess: u64| match state {
+        CefrState::Fetching { got, total } | CefrState::Paused { got, total } => {
+            (*got, total.unwrap_or(guess))
+        }
+        CefrState::Ready | CefrState::Converting => (guess, guess),
+        CefrState::Absent | CefrState::Failed(_) => (0, guess),
+    };
+    let (got, total) = parts.iter().fold((0, 0), |(g, t), (s, guess)| {
+        let (a, b) = size(s, *guess);
+        (g + a, t + b)
+    });
+    let any = |f: fn(&CefrState) -> bool| parts.iter().any(|(s, _)| f(s));
+    let made = |said: String, stage: Stage, stoppable: bool| {
+        download(
+            Key::Vocab,
+            said,
+            "word data".to_owned(),
+            stage,
+            Target::Vocab,
+            stoppable,
+            false,
+        )
+    };
+    let activity = if any(|s| matches!(s, CefrState::Failed(_))) {
+        made(
+            "Couldn’t download word data".to_owned(),
+            Stage::Failed,
+            false,
+        )
+    } else if any(|s| matches!(s, CefrState::Fetching { .. })) {
+        made(
+            "Downloading word data".to_owned(),
+            Stage::Running(share(got, Some(total))),
+            true,
+        )
+    } else if any(|s| matches!(s, CefrState::Paused { .. })) {
+        made(
+            "Paused downloading word data".to_owned(),
+            Stage::Paused(share(got, Some(total))),
+            true,
+        )
+    } else if any(|s| *s == CefrState::Converting) {
+        made(
+            "Preparing word data".to_owned(),
+            Stage::Running(None),
+            false,
+        )
+    } else {
+        return Vec::new();
+    };
+    vec![activity]
+}
+
+/// The app update, while it downloads or waits to install.
+pub fn of_update(updates: &UpdateState) -> Vec<Activity> {
+    let version = updates
+        .release()
+        .map_or_else(|| "update".to_owned(), |r| r.version.clone());
+    let range = format!("Mareader {version}");
+    let (said, stage) = match updates.status() {
+        UpdateStatus::Downloading { received, total } => (
+            format!("Downloading {range}"),
+            Stage::Running(share(*received, *total)),
+        ),
+        UpdateStatus::ReadyToRestart { .. } => (
+            format!("{range} ready to install"),
+            Stage::Running(Some(1.0)),
+        ),
+        UpdateStatus::Failed(_) => (format!("Couldn’t download {range}"), Stage::Failed),
+        _ => return Vec::new(),
+    };
+    vec![download(
+        Key::Update,
+        said,
+        range,
+        stage,
+        Target::Update,
+        false,
+        false,
+    )]
 }
 
 /// The AI Dictionary explaining `word` for `pane`; `page` is its mark's,
@@ -338,13 +814,15 @@ pub fn explain(pane: PaneId, ask: Ask, word: &str, page: Option<usize>) -> Activ
     let range = format!("“{word}”");
     Activity {
         key: Key::Explain { pane, ask },
-        task: TaskId::Explain,
+        task: Some(TaskId::Explain),
         said: format!("Explaining {range}"),
         range,
         page: page.unwrap_or(0),
         keeps: page.is_some(),
         told: false,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Running(None),
     }
 }
@@ -363,13 +841,15 @@ pub fn skill(ask: &skills::Ask) -> Activity {
             pane: ask.pane,
             ask: ask.id,
         },
-        task: TaskId::SelectionAi,
+        task: Some(TaskId::SelectionAi),
         said: format!("{} · page {}", ask.name, page + 1),
         range: ask.name.clone(),
         page,
         keeps: true,
         told: false,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Running(None),
     }
 }
@@ -381,29 +861,111 @@ pub struct Owners<'a> {
     pub words: &'a words::State,
     pub skills: &'a skills::State,
     pub pages: &'a PageAi,
+    pub opds: &'a crate::opds::state::OpdsState,
+    pub dict: &'a DictService,
+    pub voices: &'a mareader_speech::Shelf,
+    pub sounds: &'a Sounds,
+    pub vocab: &'a Vocab,
+    pub updates: &'a UpdateState,
 }
 
-/// How the job `key` names, gone from the list, ended.
-pub fn ending(owners: Owners<'_>, key: Key) -> Ending {
+/// How the job `activity` names, gone from the list, ended.
+pub fn ending(owners: Owners<'_>, activity: &Activity) -> Ending {
     let Owners {
         study,
         library,
         words,
         skills,
         pages,
+        opds,
+        dict,
+        voices,
+        sounds,
+        vocab,
+        updates,
     } = owners;
-    match key {
+    match activity.key {
         Key::Cards { pane, .. } => cards_ending(study, pane),
         Key::Organize { run } => organize_ending(library, run),
         Key::Explain { ask, .. } => explain_ending(words, ask),
         Key::Skill { ask, .. } => skill_ending(skills, ask),
-        Key::Page { .. } | Key::Pages { .. } | Key::Follow { .. } => pages::ending(pages, key),
+        Key::Page { .. } | Key::Pages { .. } | Key::Follow { .. } => {
+            pages::ending(pages, activity.key)
+        }
         Key::Judge { pane, page, at } => judge_ending(study, (pane, page, at)),
         // A card that could not be written ends saying so; one written quietly.
         Key::Warm { pane, page, at } => match study.write_failure(pane, page, at) {
             true => Ending::Failed,
             false => Ending::Quiet,
         },
+        Key::Import { .. } => Ending::Landed,
+        Key::Book { flight } => book_ending(opds, activity, flight),
+        Key::Dict { pack } => match PACKS.iter().find(|p| p.id == pack) {
+            Some(p) => match dict.state(p) {
+                DictState::Ready => Ending::Landed,
+                DictState::Failed(_) => Ending::Failed,
+                _ => Ending::Stopped,
+            },
+            None => Ending::Stopped,
+        },
+        Key::Voice { item } => match voices.stage(item) {
+            VoiceStage::Ready => Ending::Landed,
+            VoiceStage::Failed(_) => Ending::Failed,
+            _ => Ending::Stopped,
+        },
+        Key::Sounds => match sounds.stage() {
+            VoiceStage::Ready => Ending::Landed,
+            VoiceStage::Failed(_) => Ending::Failed,
+            _ => Ending::Stopped,
+        },
+        Key::Vocab => {
+            let dataset = vocab.state(CefrPart::Dataset);
+            let tagger = vocab.state(CefrPart::Tagger);
+            if *dataset == CefrState::Ready && *tagger == CefrState::Ready {
+                Ending::Landed
+            } else if matches!(dataset, CefrState::Failed(_))
+                || matches!(tagger, CefrState::Failed(_))
+            {
+                Ending::Failed
+            } else {
+                Ending::Stopped
+            }
+        }
+        Key::Update => match updates.status() {
+            UpdateStatus::ReadyToRestart { .. } => Ending::Landed,
+            UpdateStatus::Failed(_) => Ending::Failed,
+            _ => Ending::Stopped,
+        },
+    }
+}
+
+/// A book download ends as its flight settled, else as its records say.
+fn book_ending(opds: &crate::opds::state::OpdsState, activity: &Activity, flight: u64) -> Ending {
+    if let Some(outcome) = opds.outcome(flight) {
+        return match outcome {
+            crate::opds::state::DownloadOutcome::Landed => Ending::Landed,
+            crate::opds::state::DownloadOutcome::Failed => Ending::Failed,
+            crate::opds::state::DownloadOutcome::Stopped => Ending::Stopped,
+        };
+    }
+    let Some(Target::Book {
+        catalog,
+        entry,
+        updated,
+    }) = &activity.target
+    else {
+        return Ending::Stopped;
+    };
+    if opds.placed_book(catalog, entry).is_some() || opds.taken(catalog, entry, updated) {
+        Ending::Landed
+    } else if opds
+        .record(catalog)
+        .and_then(|r| r.failed.get(entry))
+        .is_some_and(|f| f.updated == *updated)
+    {
+        Ending::Failed
+    } else {
+        Ending::Stopped
     }
 }
 
@@ -516,13 +1078,15 @@ fn cards(pane: PaneId, batch: &Batch, range: String) -> Activity {
             pane,
             from: batch.from,
         },
-        task: TaskId::StudyCards,
+        task: Some(TaskId::StudyCards),
         said: String::new(),
         range,
         page: batch.from,
         keeps: false,
         told: false,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Failed,
     }
 }

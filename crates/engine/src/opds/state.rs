@@ -52,6 +52,37 @@ pub struct CatalogSync {
     pub last_error: String,
 }
 
+/// One book in hand, as the activity stack reads it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Downloading {
+    /// The flight's number, stable from queue to landing.
+    pub seq: u64,
+    /// The catalog it came from, by id and name.
+    pub catalog_id: String,
+    pub catalog_name: String,
+    /// Its stable entry identity and display title.
+    pub entry: String,
+    pub title: String,
+    /// Last-change text from the feed.
+    pub updated: String,
+    /// Asked for by the reader, not by a sync check.
+    pub manual: bool,
+    /// Waiting for a free slot.
+    pub queued: bool,
+    /// Its bytes are in; landing runs.
+    pub landing: bool,
+    /// The share in, when the server named a size.
+    pub fraction: Option<f32>,
+}
+
+/// How one flight settled, remembered for its stack line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadOutcome {
+    Landed,
+    Failed,
+    Stopped,
+}
+
 /// One failed download: tries made, and when the next may run.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -118,6 +149,13 @@ pub struct OpdsState {
     halts: BTreeMap<(String, String), Arc<AtomicU8>>,
     /// Bytes in against the total, for streaming downloads.
     progress: BTreeMap<(String, String), (u64, Option<u64>)>,
+    /// The number each flight goes by, from queue to landing.
+    seqs: BTreeMap<(String, String), u64>,
+    /// The downloads a slot holds, by catalog and entry.
+    jobs: BTreeMap<(String, String), Pending>,
+    /// How flights settled, by number, for their stack lines.
+    outcomes: BTreeMap<u64, DownloadOutcome>,
+    next_flight: u64,
     /// Search links catalogs advertised, by catalog id: whichever
     /// feed named one lends it to every shelf of that catalog.
     search_links: BTreeMap<String, Link>,
@@ -162,11 +200,23 @@ impl OpdsState {
             .contains(&(catalog_id.to_owned(), key.to_owned()))
     }
 
+    /// The number `flight` goes by, taking the next when it has none.
+    fn flight_seq(&mut self, flight: &(String, String)) -> u64 {
+        if let Some(seq) = self.seqs.get(flight) {
+            return *seq;
+        }
+        let seq = self.next_flight;
+        self.next_flight += 1;
+        self.seqs.insert(flight.clone(), seq);
+        seq
+    }
+
     /// Tests and shots: stands one download as streaming partway.
     pub fn seed_taking(&mut self, catalog_id: &str, key: &str) {
-        self.active.insert((catalog_id.to_owned(), key.to_owned()));
-        self.landing
-            .remove(&(catalog_id.to_owned(), key.to_owned()));
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        self.flight_seq(&flight);
+        self.active.insert(flight.clone());
+        self.landing.remove(&flight);
         self.in_flight += 1;
     }
 
@@ -178,8 +228,10 @@ impl OpdsState {
 
     /// Tests and shots: stands one download as landing landed bytes.
     pub fn seed_landing(&mut self, catalog_id: &str, key: &str) {
-        self.active.insert((catalog_id.to_owned(), key.to_owned()));
-        self.landing.insert((catalog_id.to_owned(), key.to_owned()));
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        self.flight_seq(&flight);
+        self.active.insert(flight.clone());
+        self.landing.insert(flight);
     }
 
     /// Whether this entry was taken at this version.
@@ -243,9 +295,10 @@ impl OpdsState {
     /// Queues one download; false when it is already queued or going.
     pub fn enqueue(&mut self, pending: Pending) -> bool {
         let flight = (pending.catalog.id.clone(), pending.key.clone());
-        if !self.active.insert(flight) {
+        if !self.active.insert(flight.clone()) {
             return false;
         }
+        self.flight_seq(&flight);
         self.queue.push_back(pending);
         true
     }
@@ -253,9 +306,11 @@ impl OpdsState {
     /// Takes one reader-asked download straight away; false when going.
     pub fn begin_manual(&mut self, pending: &Pending) -> bool {
         let flight = (pending.catalog.id.clone(), pending.key.clone());
-        if !self.active.insert(flight) {
+        if !self.active.insert(flight.clone()) {
             return false;
         }
+        self.flight_seq(&flight);
+        self.jobs.insert(flight, pending.clone());
         self.in_flight += 1;
         true
     }
@@ -271,8 +326,65 @@ impl OpdsState {
             return None;
         }
         let pending = self.queue.pop_front()?;
+        let flight = (pending.catalog.id.clone(), pending.key.clone());
+        self.flight_seq(&flight);
+        self.jobs.insert(flight, pending.clone());
         self.in_flight += 1;
         Some(pending)
+    }
+
+    /// The books in hand, oldest flight first.
+    pub fn downloads(&self) -> Vec<Downloading> {
+        let mut seen = std::collections::HashSet::new();
+        let mut all = Vec::new();
+        let mut push = |pending: Option<&Pending>,
+                        flight: &(String, String),
+                        queued: bool,
+                        all: &mut Vec<Downloading>| {
+            if !seen.insert(flight.clone()) {
+                return;
+            }
+            let seq = self.seqs.get(flight).copied().unwrap_or(u64::MAX);
+            let landing = self.landing.contains(flight);
+            let fraction = match landing {
+                true => Some(0.9),
+                false => self.progress.get(flight).and_then(|(got, total)| {
+                    let total = (*total)?;
+                    (total > 0).then(|| ((*got as f32 / total as f32).clamp(0.0, 1.0)).min(0.9))
+                }),
+            };
+            all.push(Downloading {
+                seq,
+                catalog_id: flight.0.clone(),
+                catalog_name: pending.map_or_else(|| flight.0.clone(), |p| p.catalog.name.clone()),
+                entry: flight.1.clone(),
+                title: pending.map_or_else(|| flight.1.clone(), |p| p.title.clone()),
+                updated: pending.map_or_default(|p| p.updated.clone()),
+                manual: pending.is_some_and(|p| p.manual),
+                queued,
+                landing,
+                fraction,
+            });
+        };
+        for pending in &self.queue {
+            let flight = (pending.catalog.id.clone(), pending.key.clone());
+            push(Some(pending), &flight, true, &mut all);
+        }
+        for (flight, pending) in &self.jobs {
+            push(Some(pending), flight, false, &mut all);
+        }
+        for flight in self.seqs.keys() {
+            if self.active.contains(flight) {
+                push(None, flight, false, &mut all);
+            }
+        }
+        all.sort_by_key(|down| down.seq);
+        all
+    }
+
+    /// How the flight `seq` settled, when it has.
+    pub fn outcome(&self, seq: u64) -> Option<DownloadOutcome> {
+        self.outcomes.get(&seq).copied()
     }
 
     /// Starts a fresh halt flag for one streaming download.
@@ -339,7 +451,7 @@ impl OpdsState {
         }
         // Nothing is streaming it: queued just now, or only stood seeded.
         if dropped || self.active.contains(&flight) {
-            self.finish_download(catalog_id, key);
+            self.finish_download_outcome(catalog_id, key, DownloadOutcome::Stopped);
             return true;
         }
         false
@@ -370,11 +482,29 @@ impl OpdsState {
 
     /// Ends one download for good once its landing settles.
     pub fn finish_download(&mut self, catalog_id: &str, key: &str) {
+        self.finish_download_outcome(catalog_id, key, DownloadOutcome::Stopped);
+    }
+
+    /// Ends one download, remembering how its flight settled.
+    pub fn finish_download_outcome(
+        &mut self,
+        catalog_id: &str,
+        key: &str,
+        outcome: DownloadOutcome,
+    ) {
         let flight = (catalog_id.to_owned(), key.to_owned());
+        let seq = self.seqs.remove(&flight);
         self.active.remove(&flight);
         self.landing.remove(&flight);
         self.halts.remove(&flight);
         self.progress.remove(&flight);
+        self.jobs.remove(&flight);
+        if let Some(seq) = seq {
+            self.outcomes.insert(seq, outcome);
+            while self.outcomes.len() > 64 {
+                self.outcomes.pop_first();
+            }
+        }
     }
 
     /// Remembers one entry taken, clearing any failure of it.
@@ -500,6 +630,20 @@ impl OpdsState {
         self.landing.retain(|(id, _)| id != catalog_id);
         self.halts.retain(|(id, _), _| id != catalog_id);
         self.progress.retain(|(id, _), _| id != catalog_id);
+        let dropped: Vec<u64> = self
+            .seqs
+            .iter()
+            .filter(|((id, _), _)| id == catalog_id)
+            .map(|(_, seq)| *seq)
+            .collect();
+        for seq in dropped {
+            self.outcomes.insert(seq, DownloadOutcome::Stopped);
+        }
+        while self.outcomes.len() > 64 {
+            self.outcomes.pop_first();
+        }
+        self.seqs.retain(|(id, _), _| id != catalog_id);
+        self.jobs.retain(|(id, _), _| id != catalog_id);
         self.search_links.remove(catalog_id);
         self.searching.retain(|(id, _)| id != catalog_id);
         self.changed += 1;

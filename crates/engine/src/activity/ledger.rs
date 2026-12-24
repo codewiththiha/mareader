@@ -22,6 +22,11 @@ const KEPT: usize = 3;
 /// or culled for the count. A line never blinks away.
 pub const OUTRO: f64 = 0.4;
 
+/// How a gone job ended, as its owner says.
+type EndingFn<'a> = &'a dyn Fn(&Activity) -> Ending;
+/// Whether a job's result is in view.
+type InViewFn<'a> = &'a dyn Fn(Key) -> bool;
+
 /// How a job in the stack stands: going on, or one of the ways it ends.
 ///
 /// `Stopped` is the reader's own doing and says so; `Gone` ended with nothing
@@ -51,13 +56,19 @@ enum Life {
 pub struct Row {
     pub activity: Activity,
     life: Life,
+    /// When the job first showed, so going lines keep their start order.
+    born: u64,
 }
 
 impl Row {
     /// A line for `activity`, ended as `end` at `now`, saying what it says.
     pub fn ended(activity: Activity, end: End, now: f64) -> Self {
         let life = Life::Ended { end, at: now };
-        let mut row = Self { activity, life };
+        let mut row = Self {
+            activity,
+            life,
+            born: 0,
+        };
         row.say_it();
         row
     }
@@ -160,6 +171,8 @@ pub enum News {
 pub struct Ledger {
     live: BTreeMap<Key, Row>,
     ended: Vec<Row>,
+    /// The next start number, so going lines keep first-seen order.
+    next: u64,
 }
 
 impl Ledger {
@@ -168,7 +181,7 @@ impl Ledger {
     pub fn update(
         &mut self,
         jobs: Vec<Activity>,
-        (ending, in_view): (&dyn Fn(Key) -> Ending, &dyn Fn(Key) -> bool),
+        (ending, in_view): (EndingFn<'_>, InViewFn<'_>),
         now: f64,
     ) -> Vec<News> {
         let mut news = Vec::new();
@@ -188,14 +201,30 @@ impl Ledger {
                 },
                 (_, false) => Life::Going,
             };
-            live.insert(activity.key, Row { activity, life });
+            let born = match &was {
+                Some(row) => row.born,
+                None => {
+                    let born = self.next;
+                    self.next += 1;
+                    born
+                }
+            };
+            live.insert(
+                activity.key,
+                Row {
+                    activity,
+                    life,
+                    born,
+                },
+            );
         }
         // One pass, not one per job: a job back takes its line with it.
         let back: BTreeSet<&Key> = live.keys().collect();
         self.ended.retain(|row| !back.contains(&row.activity.key));
         for (key, row) in std::mem::replace(&mut self.live, live) {
             if row.end() != End::Failed {
-                self.gone(row, (ending(key), in_view(key)), (now, &mut news));
+                let gone = ending(&row.activity);
+                self.gone(row, (gone, in_view(key)), (now, &mut news));
             }
         }
         self.trim(now);
@@ -253,16 +282,19 @@ impl Ledger {
         self.ended.push(row);
     }
 
-    /// Every line at `now`, oldest first, without collecting them: what goes
-    /// on, then what ended; a failure its owner keeps shows while it lingers.
-    pub fn each(&self, now: f64) -> impl Iterator<Item = &Row> {
-        let up = move |row: &&Row| row.left(now).is_none_or(|left| left > 0.0);
-        self.live.values().chain(&self.ended).filter(up)
+    /// Every line at `now`: what goes on in start order, then what ended
+    /// in ending order; a failure its owner keeps shows while it lingers.
+    pub fn each(&self, now: f64) -> Vec<&Row> {
+        let up = |row: &Row| row.left(now).is_none_or(|left| left > 0.0);
+        let mut going: Vec<&Row> = self.live.values().filter(|row| up(row)).collect();
+        going.sort_by_key(|row| row.born);
+        going.extend(self.ended.iter().filter(|row| up(row)));
+        going
     }
 
     /// The stack's lines at `now`, oldest first: the same lines, gathered.
     pub fn rows(&self, now: f64) -> Vec<&Row> {
-        self.each(now).collect()
+        self.each(now)
     }
 
     /// The landed job's result was seen: its line fades out and goes.
@@ -287,7 +319,10 @@ impl Ledger {
     /// A job that ended between frames, as its owner tells: its line at `now`.
     pub fn land(&mut self, activity: Activity, end: End, now: f64) {
         self.ended.retain(|row| row.activity.key != activity.key);
-        self.ended.push(Row::ended(activity, end, now));
+        let mut row = Row::ended(activity, end, now);
+        row.born = self.next;
+        self.next += 1;
+        self.ended.push(row);
         self.trim(now);
     }
 
@@ -363,13 +398,15 @@ mod tests {
                 pane: PaneId(1),
                 from,
             },
-            task: TaskId::StudyCards,
+            task: Some(TaskId::StudyCards),
             said: String::new(),
             range: format!("page {from}"),
             page: from,
             keeps,
             told: false,
             asks: false,
+            stoppable: true,
+            target: None,
             stage,
         }
     }
@@ -386,9 +423,9 @@ mod tests {
         }
     }
 
-    const YES: &dyn Fn(Key) -> Ending = &|_| Ending::Landed;
-    const QUIET: &dyn Fn(Key) -> Ending = &|_| Ending::Quiet;
-    const STOPPED: &dyn Fn(Key) -> Ending = &|_| Ending::Stopped;
+    const YES: &dyn Fn(&Activity) -> Ending = &|_| Ending::Landed;
+    const QUIET: &dyn Fn(&Activity) -> Ending = &|_| Ending::Quiet;
+    const STOPPED: &dyn Fn(&Activity) -> Ending = &|_| Ending::Stopped;
     const SEEN: &dyn Fn(Key) -> bool = &|_| true;
     const NO: &dyn Fn(Key) -> bool = &|_| false;
 
@@ -402,6 +439,16 @@ mod tests {
             .iter()
             .map(|row| row.activity.page)
             .collect()
+    }
+
+    #[test]
+    fn going_lines_keep_the_order_they_first_showed() {
+        let mut ledger = Ledger::default();
+        let first = job(1, Stage::Queued, true);
+        let second = job(2, Stage::Queued, true);
+        ledger.update(vec![first.clone(), second.clone()], (YES, NO), 0.0);
+        ledger.update(vec![second, first], (YES, NO), 1.0);
+        assert_eq!(pages(&ledger, 1.0), [1, 2], "start order, not list order");
     }
 
     #[test]
@@ -419,7 +466,7 @@ mod tests {
     /// landed, failed or had nothing to keep.
     #[test]
     fn every_line_that_ends_keeps_ten_seconds() {
-        let failed: &dyn Fn(Key) -> Ending = &|_| Ending::Failed;
+        let failed: &dyn Fn(&Activity) -> Ending = &|_| Ending::Failed;
         for (keeps, ending) in [(true, YES), (false, YES), (true, failed), (false, failed)] {
             let mut ledger = Ledger::default();
             let going = job(4, Stage::Queued, keeps);
@@ -599,7 +646,7 @@ mod tests {
             ..job(4, Stage::Running(None), true)
         };
         ledger.update(vec![told], (YES, NO), 0.0);
-        let failed: &dyn Fn(Key) -> Ending = &|_| Ending::Failed;
+        let failed: &dyn Fn(&Activity) -> Ending = &|_| Ending::Failed;
         assert!(ledger.update(Vec::new(), (failed, NO), 1.0).is_empty());
         assert_eq!(ends(&ledger, 1.0), [End::Failed], "its line still says so");
         assert!(ledger.rows(11.6).is_empty());

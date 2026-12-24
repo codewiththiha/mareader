@@ -268,6 +268,14 @@ impl Session {
         }
     }
 
+    /// The publication open now, by catalog id and entry key.
+    pub fn opds_open(&self) -> Option<(String, String)> {
+        match (&self.opds_at, &self.opds_pub) {
+            (Some(catalog), Some(entry)) => Some((catalog.clone(), entry.clone())),
+            _ => None,
+        }
+    }
+
     /// The catalog being browsed, when it is still saved.
     fn opds_current_catalog(&self) -> Option<Catalog> {
         self.opds_at

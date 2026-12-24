@@ -148,13 +148,15 @@ fn line(range: String) -> Activity {
             pane: PaneId(0),
             run: 0,
         },
-        task: TaskId::SelectionAi,
+        task: Some(TaskId::SelectionAi),
         said: String::new(),
         range,
         page: 0,
         keeps: true,
         told: true,
         asks: false,
+        stoppable: true,
+        target: None,
         stage: Stage::Running(None),
     }
 }

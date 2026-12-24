@@ -1258,7 +1258,7 @@ fn placed_row(ui: &mut Ui, pub_: &Publication, book: BookId, t: &Tokens, out: &m
 }
 
 /// Goes to the library and rings the held book, as a duplicate import would.
-fn reveal_book(out: &mut Commands, book: BookId) {
+pub(super) fn reveal_book(out: &mut Commands, book: BookId) {
     out.push(Sent::Engine(Command::ShowRoute(Route::Library)));
     out.push(Sent::Engine(Command::Library(LibraryAction::Reveal(
         Pick::Book(book),

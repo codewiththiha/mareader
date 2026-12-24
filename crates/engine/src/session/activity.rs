@@ -1,4 +1,4 @@
-//! The AI's work going on in every owner, gathered for the corner stack.
+//! The work going on in every owner, gathered for the corner stack.
 
 use super::Session;
 use crate::activity::{self, Activity, Ending, Key, Owners};
@@ -6,7 +6,8 @@ use crate::notes_panel::page_of;
 use crate::study::state::Key as Ask;
 
 impl Session {
-    /// Every job the AI works on at `now`: the panes', then the library's.
+    /// Every job going on at `now`: the panes', then the library's, then
+    /// the imports and downloads running behind them all.
     pub fn activities(&self, now: f64) -> Vec<Activity> {
         let helpers = self.settings().ai.progress_helpers;
         let mut all = activity::of_study(self.study_mode(), helpers);
@@ -19,6 +20,13 @@ impl Session {
         };
         all.extend(activity::of_pages(&self.page_ai, &page_of, now));
         all.extend(activity::of_library(&self.library));
+        all.extend(activity::of_imports(&self.library, now));
+        all.extend(activity::of_books(&self.library.opds));
+        all.extend(activity::of_dict(&self.dict));
+        all.extend(activity::of_voices(&self.read_aloud.shelf));
+        all.extend(activity::of_sounds(&self.sounds));
+        all.extend(activity::of_vocab(&self.vocab));
+        all.extend(activity::of_update(&self.updates));
         all
     }
 
@@ -30,8 +38,14 @@ impl Session {
             words: &self.study,
             skills: &self.skills,
             pages: &self.page_ai,
+            opds: &self.library.opds,
+            dict: &self.dict,
+            voices: &self.read_aloud.shelf,
+            sounds: &self.sounds,
+            vocab: &self.vocab,
+            updates: &self.updates,
         };
-        activity::ending(owners, key)
+        activity::ending(owners, &Activity::bare(key))
     }
 
     /// The words the AI Dictionary explains, each at its mark's page.

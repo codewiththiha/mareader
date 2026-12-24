@@ -104,6 +104,16 @@ impl Run {
         }
     }
 
+    /// When its card first could show, once a look has started its wait.
+    pub fn started_at(&self) -> Option<f64> {
+        self.started
+    }
+
+    /// Whether its card may show at `now`, once its wait has started.
+    pub fn due_at(&self, now: f64) -> bool {
+        self.started.is_some_and(|started| now - started >= DELAY)
+    }
+
     /// Whether its card may show at `now`; the first look starts its wait.
     pub fn due(&mut self, now: f64) -> bool {
         let started = *self.started.get_or_insert(now);

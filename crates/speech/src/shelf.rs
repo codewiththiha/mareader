@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use crate::models::{Build, MODELS, Model, ModelFile};
 
 /// One download: a model's shared files, a build of it, or a voice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Item {
     Model(&'static str),
     /// A model's id, then the build's; brings the shared files if missing.
@@ -163,6 +163,24 @@ impl Shelf {
 
     pub fn stage(&self, item: Item) -> &Stage {
         self.stages.get(&item).unwrap_or(&ABSENT)
+    }
+
+    /// The downloads in hand: waiting, fetching, held, checking or failed,
+    /// oldest model first so the order holds across frames.
+    pub fn downloads(&self) -> Vec<(Item, Stage)> {
+        let mut held: Vec<(Item, Stage)> = self
+            .stages
+            .iter()
+            .filter(|(_, stage)| **stage != Stage::Absent && **stage != Stage::Ready)
+            .map(|(item, stage)| (*item, stage.clone()))
+            .collect();
+        let rank = |item: &Item| match item {
+            Item::Model(m) => (*m, 0, ""),
+            Item::Build(m, b) => (*m, 1, *b),
+            Item::Voice(m, v) => (*m, 2, *v),
+        };
+        held.sort_by_key(|(item, _)| rank(item));
+        held
     }
 
     /// The families downloaded here, each once, as their root model: a tune

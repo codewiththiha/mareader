@@ -40,14 +40,15 @@ impl ActivityUi {
         let asked: BTreeSet<Key> = jobs.iter().map(|job| job.key).collect();
         let stopped = &self.stopped;
         // A job the reader stopped from the corner ends so, not as it would.
-        let ending = |key: Key| match stopped.contains(&key) {
+        let ending = |activity: &Activity| match stopped.contains(&activity.key) {
             true => Ending::Stopped,
-            false => ending(key),
+            false => ending(activity.key),
         };
         let news = self.ledger.update(jobs, (&ending, &shown), now);
         let seen: Vec<Key> = self
             .ledger
             .each(now)
+            .into_iter()
             .filter(|row| row.end() == End::Done && shown(row.activity.key))
             .map(|row| row.activity.key)
             .collect();
@@ -56,8 +57,12 @@ impl ActivityUi {
         }
         // The stops a line still shows are kept: the rest are forgotten.
         if !self.stopped.is_empty() {
-            let showing: BTreeSet<Key> =
-                self.ledger.each(now).map(|row| row.activity.key).collect();
+            let showing: BTreeSet<Key> = self
+                .ledger
+                .each(now)
+                .into_iter()
+                .map(|row| row.activity.key)
+                .collect();
             self.stopped
                 .retain(|key| asked.contains(key) || showing.contains(key));
         }
@@ -104,6 +109,7 @@ impl ActivityUi {
         let keys = self
             .ledger
             .each(now)
+            .into_iter()
             .map(|row| row.activity.key)
             .filter(|&key| which(key));
         keys.for_each(|key| seen::in_view(ctx, key));

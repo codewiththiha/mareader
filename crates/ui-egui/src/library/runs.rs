@@ -46,6 +46,10 @@ pub fn show(
         if !ready || (run.stoppable() && !paused) {
             continue;
         }
+        // Off the library page the activity stack carries a walk or import.
+        if !paused && matches!(run.phase, Phase::Scanning | Phase::Reading | Phase::Copying) {
+            continue;
+        }
         let pos = pos2(stage.left() + INSET, bottom);
         let area = z_order::area(ctx, Tier::WindowChrome, Id::unique(("import-run", run.id)))
             .pivot(Align2::LEFT_BOTTOM)

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Context, FontId, Galley, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
-use mareader_engine::activity::{End, Key, Row, Stage};
+use mareader_engine::activity::{End, Key, Row, Stage, Target};
 use mareader_workspace::PaneId;
 
 use super::ring::{self, Look, Mood, SIDE};
@@ -17,7 +17,7 @@ use crate::theme::Tokens;
 use crate::z_order::{self, Tier};
 
 /// The folded stack's name, and its buttons', for screen readers and tests.
-pub const STACK: &str = "AI activity";
+pub const STACK: &str = "Activity";
 pub const VIEW: &str = "View";
 /// A deck's stop; organizing's says *Pause*.
 pub const CANCEL: &str = "Cancel";
@@ -64,6 +64,10 @@ impl Button {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub key: Key,
+    /// Whether the AI made it, which a mixed stack rings in rainbow.
+    pub ai: bool,
+    /// Where *View* goes once landed; only downloads carry one.
+    pub target: Option<Target>,
     pub said: String,
     pub look: Look,
     pub buttons: &'static [Button],
@@ -77,7 +81,8 @@ impl Line {
         // Its ending said what it says once, when it ended; the line reads it.
         let (look, buttons): (_, &'static [Button]) = match row.end() {
             End::Going if a.asks => (going(a.stage), &[Button::Continue, Button::Cancel]),
-            End::Going => (going(a.stage), &[Button::Cancel]),
+            End::Going if a.stoppable => (going(a.stage), &[Button::Cancel]),
+            End::Going => (going(a.stage), &[]),
             End::Failed => (Look::Failed, &[Button::Dismiss]),
             End::Done if a.keeps => (Look::Done, &[Button::View, Button::Dismiss]),
             End::Done => (Look::Done, &[]),
@@ -96,6 +101,8 @@ impl Line {
             .map_or(1.0, |left| (left / FADE).clamp(0.0, 1.0));
         Self {
             key: a.key,
+            ai: a.key.kind().ai(),
+            target: a.target.clone(),
             said: a.said.clone(),
             look,
             buttons,
@@ -108,6 +115,7 @@ fn going(stage: Stage) -> Look {
     match stage {
         Stage::Queued => Look::Queued,
         Stage::Running(made) => Look::Busy(made),
+        Stage::Paused(made) => Look::Paused(made),
         Stage::Failed => Look::Failed,
     }
 }
@@ -125,9 +133,9 @@ pub struct At {
 }
 
 /// What a frame's stack did: a button pressed, and whether it is hovered.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Out {
-    pub pressed: Option<(Button, Key)>,
+    pub pressed: Option<(Button, Line)>,
     pub hovered: bool,
 }
 
@@ -228,12 +236,18 @@ pub fn top(ctx: &Context, pane: Rect) -> Option<f32> {
 }
 
 /// What the folded ring says of `lines`: how they stand, and how many.
+/// Its colour follows the newest line: rainbow for AI work, the theme
+/// colour for downloads.
 pub fn tally(lines: &[Line]) -> (Mood, usize) {
     let any = |look: fn(Look) -> bool| lines.iter().any(|l| look(l.look));
+    let working = any(|l| matches!(l, Look::Queued | Look::Busy(_) | Look::Paused(_)));
     let mood = if any(|l| l == Look::Failed) {
         Mood::Failed
-    } else if any(|l| matches!(l, Look::Queued | Look::Busy(_))) {
-        Mood::Working
+    } else if working {
+        match lines.last().is_some_and(|l| l.ai) {
+            true => Mood::Working,
+            false => Mood::Downloading,
+        }
     } else {
         Mood::Done
     };
@@ -260,11 +274,13 @@ fn paint(
     id: Id,
     (lines, laid, rects): (&[Line], &[Laid], &[Rect]),
     open: f32,
-) -> Option<(Button, Key)> {
+) -> Option<(Button, Line)> {
     let t = Tokens::get(ui.ctx());
     let n = lines.len();
     // The folded ring fades only once every line does.
     let whole = lines.iter().map(|l| l.alpha).fold(0.0, f32::max);
+    // AI lines wear a rainbow halo when downloads share the stack.
+    let mixed = lines.iter().any(|l| l.ai) && lines.iter().any(|l| !l.ai);
     let mut pressed = None;
     for (i, ((line, l), rect)) in lines.iter().zip(laid).zip(rects).enumerate() {
         let newest = i + 1 == n;
@@ -285,6 +301,9 @@ fn paint(
         let shown = line.alpha * open;
         if shown > 0.0 {
             ring::paint(ui.ctx(), ui.painter(), (cell, ring_id), line.look, shown);
+            if mixed && line.ai {
+                ring::halo(ui.ctx(), ui.painter(), cell, shown * 0.5);
+            }
         }
         if open > 0.0 {
             let row = (*rect, id.with(line.key));
@@ -300,7 +319,7 @@ fn words(
     (rect, id): (Rect, Id),
     (line, l): (&Line, &Laid),
     alpha: f32,
-) -> Option<(Button, Key)> {
+) -> Option<(Button, Line)> {
     let t = Tokens::get(ui.ctx());
     let size = l.galley.rect.size();
     let top = pos2(rect.left() + SIDE + 4.0, rect.center().y - size.y / 2.0);
@@ -314,7 +333,7 @@ fn words(
         );
         left += width + 2.0;
         if press(ui, (at, id.with(button.label(line))), (button, line), alpha) {
-            pressed = Some((button, line.key));
+            pressed = Some((button, line.clone()));
         }
     }
     let painter = ui.painter_at(rect.shrink(1.0));
@@ -437,6 +456,8 @@ mod tests {
     fn line(n: u64, look: Look) -> Line {
         Line {
             key: Key::Organize { run: n },
+            ai: true,
+            target: None,
             said: String::new(),
             look,
             buttons: &[],
@@ -452,8 +473,22 @@ mod tests {
         let failed = line(4, Look::Failed);
         let all = [done.clone(), busy.clone(), queued.clone(), failed];
         assert_eq!(tally(&all), (Mood::Failed, 4), "a failure goes red");
-        let going = [done.clone(), busy, queued];
+        let going = [done.clone(), busy.clone(), queued];
         assert_eq!(tally(&going), (Mood::Working, 3), "then the glow's colours");
+        let mut down = line(5, Look::Busy(Some(0.25)));
+        down.ai = false;
+        let themed = [busy.clone(), down.clone()];
+        assert_eq!(
+            tally(&themed),
+            (Mood::Downloading, 2),
+            "a newer download: theme"
+        );
+        let rainbowed = [down, busy];
+        assert_eq!(
+            tally(&rainbowed),
+            (Mood::Working, 2),
+            "a newer AI job: rainbow"
+        );
         let ended = [done.clone(), done];
         assert_eq!(tally(&ended), (Mood::Done, 2), "green once all are done");
     }
@@ -469,13 +504,15 @@ mod tests {
                     page: 0,
                     at: 2,
                 },
-                task: mareader_settings::TaskId::StudyCards,
+                task: Some(mareader_settings::TaskId::StudyCards),
                 said: String::new(),
                 range: "“quick”".to_owned(),
                 page: 0,
                 keeps,
                 told: false,
                 asks: false,
+                stoppable: true,
+                target: None,
                 stage: Stage::Running(None),
             };
             Row::ended(activity, End::Done, 0.0)
