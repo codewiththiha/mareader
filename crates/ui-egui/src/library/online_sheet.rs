@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 
+use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::{
-    Align, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, RichText, ScrollArea, Sense,
-    Stroke, Ui, vec2,
+    Align, CornerRadius, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, RichText,
+    ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 use mareader_engine::library::State as LibraryState;
-use mareader_settings::{Catalog, OpdsSettings, POPULAR};
+use mareader_settings::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR};
 
 use crate::icons::Icon;
 use crate::modal::{self, primary, quiet, secondary, title_bar};
@@ -89,6 +90,24 @@ struct SheetUi {
     card_nat: HashMap<String, f32>,
     /// Height the current grid row targets.
     row_h: f32,
+    /// Catalog card being dragged, by id.
+    dragging: Option<String>,
+    /// Where the pointer grabbed the dragged card, from its corner.
+    drag_offset: egui::Vec2,
+    /// Card pressed by the pointer, with where it was grabbed. The
+    /// sheet reads presses from the event stream itself: inside the
+    /// modal, egui's own press routing loses them to the dialog.
+    pressing: Option<(String, egui::Pos2)>,
+    /// Rects of the cards' own controls (menu, switch, caption):
+    /// a press there never starts a card drag or click.
+    press_blocks: Vec<Rect>,
+    /// Card whose press just ended without a drag: it opens.
+    clicked_card: Option<String>,
+    /// This frame's catalog card rects, in list order.
+    card_rects: Vec<(String, Rect)>,
+    /// Last frame's card rects: drop math reads these while the
+    /// current frame's are still being laid down.
+    prev_rects: Vec<(String, Rect)>,
 }
 
 /// The sheet over the page: catalogs first, then the form or an asking.
@@ -163,7 +182,12 @@ fn list(
     ui.add_space(12.0);
     // Scrolls at the room cap; shorter lists shrink the card to fit.
     let body_h = (crate::modal::room(ui.ctx()).y - 120.0).max(160.0);
+    // Cards drag to reorder; the wheel and the bar still scroll.
     ScrollArea::vertical()
+        .scroll_source(ScrollSource {
+            drag: DragScroll::Never,
+            ..Default::default()
+        })
         .max_height(body_h)
         .auto_shrink([false, true])
         .show(ui, |ui| {
@@ -188,10 +212,29 @@ fn list(
                 .iter()
                 .map(|saved| state.card_nat.get(&saved.id).copied().unwrap_or(0.0))
                 .collect();
+            state.prev_rects = std::mem::take(&mut state.card_rects);
+            if state
+                .dragging
+                .as_ref()
+                .is_some_and(|id| !catalogs.catalogs.iter().any(|saved| &saved.id == id))
+            {
+                state.dragging = None;
+            }
+            if state
+                .pressing
+                .as_ref()
+                .is_some_and(|(id, _)| !catalogs.catalogs.iter().any(|saved| &saved.id == id))
+            {
+                state.pressing = None;
+            }
+            state.clicked_card = None;
+            track_presses(ui, state, out);
+            state.press_blocks.clear();
             card_grid(ui, &mine_h, |ui, i, col_w, row_h| {
                 state.row_h = row_h;
                 catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
             });
+            drag_feedback(ui, state, catalogs, t);
             let popular: Vec<_> = POPULAR
                 .iter()
                 .filter(|preset| {
@@ -269,7 +312,9 @@ fn catalog_card(
     let inner_w = (col_w - 24.0).max(60.0);
     let mut browse_now = false;
     let mut menu_open = false;
-    // Card click first, under the controls that sit on it.
+    // Card click first, under the controls that sit on it. The
+    // interact names the card for assistive tech; real presses are
+    // tracked from the event stream in `list` (see `track_presses`).
     let last_h = state.card_h.get(&catalog.id).copied().unwrap_or(0.0);
     let card_rect = Rect::from_min_size(ui.cursor().min, vec2(col_w, last_h));
     let resp = ui.interact(
@@ -279,7 +324,7 @@ fn catalog_card(
     );
     // Labels and controls sit over the card and take egui's hover;
     // the pointer over the card still hovers the card.
-    let hovered = resp.hovered() || shared::hovering(ui, card_rect);
+    let hovered = shared::hovering(ui, card_rect);
     let prev_nat = state.card_nat.get(&catalog.id).copied().unwrap_or(0.0);
     let spacer = (state.row_h - prev_nat).max(0.0);
     let fill = if hovered {
@@ -301,21 +346,16 @@ fn catalog_card(
                         let name_h = line_h(ui, &theme::medium(14.0));
                         let name_w = (inner_w - t.control - 8.0).max(40.0);
                         ui.allocate_ui(vec2(name_w, name_h), |ui| {
-                            let name = ui.add(
+                            ui.add(
                                 egui::Label::new(
                                     RichText::new(&catalog.name)
                                         .font(theme::medium(14.0))
                                         .color(t.ink),
                                 )
                                 .wrap_mode(egui::TextWrapMode::Truncate)
-                                .sense(Sense::click()),
+                                .sense(Sense::empty())
+                                .selectable(false),
                             );
-                            if name
-                                .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                .clicked()
-                            {
-                                browse_now = true;
-                            }
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let menu_id = Id::unique(("online-card-menu", catalog.id.clone()));
@@ -323,6 +363,7 @@ fn catalog_card(
                             menu_open = open;
                             let kebab =
                                 shared::icon_button(ui, Icon::More, "Catalog options", open);
+                            state.press_blocks.push(kebab.rect);
                             let popup = Popup::from_toggle_button_response(&kebab)
                                 .id(menu_id)
                                 .sense(shared::POPUP_SENSE)
@@ -355,18 +396,12 @@ fn catalog_card(
                             });
                         });
                     });
-                    if !catalog.description.is_empty()
-                        && trunc(ui, small(&catalog.description, t))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .clicked()
-                    {
-                        browse_now = true;
-                    }
-                    if trunc(ui, small(&catalog.url, t))
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .clicked()
-                    {
-                        browse_now = true;
+                    // The note carries the card front; the address
+                    // only stands in when there is no note.
+                    if catalog.description.is_empty() {
+                        trunc(ui, small(&catalog.url, t));
+                    } else {
+                        trunc(ui, small(&catalog.description, t));
                     }
                     if let Some(why) = library
                         .opds
@@ -375,7 +410,13 @@ fn catalog_card(
                         .filter(|why| !why.is_empty())
                     {
                         let note = format!("Last check failed: {why}");
-                        ui.label(RichText::new(note).size(t.text_small).color(t.danger));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(note).size(t.text_small).color(t.danger),
+                            )
+                            .sense(Sense::empty())
+                            .selectable(false),
+                        );
                     }
                     ui.add_space(4.0);
                     let line_y = ui.cursor().min.y + 0.5;
@@ -388,17 +429,20 @@ fn catalog_card(
                                 .size(t.text_small)
                                 .color(t.muted),
                         )
-                        .sense(Sense::click());
-                        if ui
+                        .sense(Sense::click())
+                        .selectable(false);
+                        let caption_resp = ui
                             .add(caption)
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .clicked()
-                        {
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                        state.press_blocks.push(caption_resp.rect);
+                        if caption_resp.clicked() {
                             browse_now = true;
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let mut on = catalog.auto_download;
-                            if shared::switch(ui, &mut on, "Auto-download").clicked() {
+                            let switch_resp = shared::switch(ui, &mut on, "Auto-download");
+                            state.press_blocks.push(switch_resp.rect);
+                            if switch_resp.clicked() {
                                 state.mode = Mode::ConfirmToggle {
                                     id: catalog.id.clone(),
                                     name: catalog.name.clone(),
@@ -418,7 +462,15 @@ fn catalog_card(
     state
         .card_nat
         .insert(catalog.id.clone(), rect.height() - spacer);
-    if resp.hovered() || shared::hovering(ui, rect) {
+    state.card_rects.push((catalog.id.clone(), rect));
+    if state.dragging.as_deref() == Some(catalog.id.as_str()) {
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(t.radius.round() as u8),
+            egui::Color32::from_rgba_unmultiplied(t.paper.r(), t.paper.g(), t.paper.b(), 130),
+        );
+    }
+    if shared::hovering(ui, rect) {
         ui.painter().rect_stroke(
             rect,
             t.radius,
@@ -429,6 +481,9 @@ fn catalog_card(
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &catalog.name));
     if resp.clicked() && !menu_open {
+        browse_now = true;
+    }
+    if state.clicked_card.as_deref() == Some(catalog.id.as_str()) {
         browse_now = true;
     }
     if browse_now {
@@ -536,6 +591,7 @@ fn form_view(
         &mut form.name,
         "e.g. My Library",
         false,
+        None,
         t,
     );
     field(
@@ -544,6 +600,7 @@ fn form_view(
         &mut form.url,
         "https://catalog.example/opds",
         false,
+        None,
         t,
     );
     field(
@@ -552,10 +609,27 @@ fn form_view(
         &mut form.description,
         "e.g. Books from my home server",
         false,
+        Some(DESCRIPTION_MAX),
         t,
     );
-    field(ui, "Username (optional)", &mut form.username, "", false, t);
-    field(ui, "Password (optional)", &mut form.password, "", true, t);
+    field(
+        ui,
+        "Username (optional)",
+        &mut form.username,
+        "",
+        false,
+        None,
+        t,
+    );
+    field(
+        ui,
+        "Password (optional)",
+        &mut form.password,
+        "",
+        true,
+        None,
+        t,
+    );
     shared::checkbox(ui, &mut form.auto_download, "Auto-download new items");
     if form.validating {
         ui.horizontal(|ui| {
@@ -694,14 +768,26 @@ fn confirm_remove(
     done.then_some(Mode::List)
 }
 
-/// One labelled text field.
-fn field(ui: &mut Ui, label: &str, text: &mut String, hint: &str, password: bool, t: &Tokens) {
+/// One labelled text field; `limit` caps its characters when given.
+fn field(
+    ui: &mut Ui,
+    label: &str,
+    text: &mut String,
+    hint: &str,
+    password: bool,
+    limit: Option<usize>,
+    t: &Tokens,
+) {
     ui.label(small(label, t));
-    shared::input(text)
+    let mut input = shared::input(text)
         .id(ui.make_persistent_id(("online-field", label)))
         .hint(hint)
-        .password(password)
-        .show(ui);
+        .label(label)
+        .password(password);
+    if let Some(limit) = limit {
+        input = input.char_limit(limit);
+    }
+    input.show(ui);
 }
 
 /// Small muted words.
@@ -721,11 +807,14 @@ fn section_title(text: &str, t: &Tokens) -> RichText {
 }
 
 /// One line of words, cut with an ellipsis when the card is narrow.
+/// No press sense of its own: the card under it takes clicks and drags.
 fn trunc(ui: &mut Ui, text: RichText) -> egui::Response {
+    // Passive words: the card under them takes the pointer.
     ui.add(
         egui::Label::new(text)
             .wrap_mode(egui::TextWrapMode::Truncate)
-            .sense(Sense::click()),
+            .sense(Sense::empty())
+            .selectable(false),
     )
 }
 
@@ -738,4 +827,179 @@ fn line_h(ui: &Ui, font: &egui::FontId) -> f32 {
             .size()
             .y
     })
+}
+
+/// Where a drop at `p` lands among the cards, reading order: the
+/// first card whose middle the pointer has not passed, row by row.
+fn drop_index(rects: &[(String, Rect)], p: egui::Pos2) -> usize {
+    for (i, (_, r)) in rects.iter().enumerate() {
+        if p.y < r.top() {
+            return i;
+        }
+        if p.y <= r.bottom() && p.x < r.center().x {
+            return i;
+        }
+    }
+    rects.len()
+}
+
+/// The seam a drop at `at` would open: its x and the span it covers.
+fn seam(rects: &[(String, Rect)], at: usize) -> Option<(f32, f32, f32)> {
+    let prev = at.checked_sub(1).and_then(|i| rects.get(i)).map(|(_, r)| r);
+    let next = rects.get(at).map(|(_, r)| r);
+    match (prev, next) {
+        (None, Some(n)) => Some((n.left() - 6.0, n.top(), n.bottom())),
+        (Some(p), None) => Some((p.right() + 6.0, p.top(), p.bottom())),
+        (Some(p), Some(n)) if (p.top() - n.top()).abs() < 1.0 => {
+            Some(((p.right() + n.left()) / 2.0, n.top(), n.bottom()))
+        }
+        (Some(_), Some(n)) => Some((n.left() - 6.0, n.top(), n.bottom())),
+        (None, None) => None,
+    }
+}
+
+/// Card presses, read from the event stream: press, move past a few
+/// points to drag, release to drop (a press that never moved opens
+/// its card instead). Presses on a card's own controls, kept in
+/// `press_blocks`, are left to those controls.
+fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
+    let events = ui.ctx().input(|i| i.events.clone());
+    for event in &events {
+        let egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            ..
+        } = event
+        else {
+            continue;
+        };
+        if *pressed {
+            if state.press_blocks.iter().any(|rect| rect.contains(*pos)) {
+                continue;
+            }
+            if let Some((id, _)) = state
+                .prev_rects
+                .iter()
+                .find(|(_, rect)| rect.contains(*pos))
+            {
+                state.pressing = Some((id.clone(), *pos));
+            }
+        } else if let Some((id, _)) = state.pressing.take() {
+            if state.dragging.as_deref() == Some(id.as_str()) {
+                reorder_drop(state, &id, *pos, out);
+                state.dragging = None;
+            } else if state
+                .prev_rects
+                .iter()
+                .any(|(saved, rect)| *saved == id && rect.contains(*pos))
+            {
+                state.clicked_card = Some(id);
+            }
+        }
+    }
+    let press = state.pressing.clone();
+    if let Some((id, start)) = press
+        && state.dragging.is_none()
+        && let Some(p) = ui.ctx().input(|i| i.pointer.interact_pos())
+        && (p - start).length() > 6.0
+    {
+        if let Some((_, rect)) = state.prev_rects.iter().find(|(saved, _)| *saved == id) {
+            state.drag_offset = start - rect.min;
+        }
+        state.dragging = Some(id);
+    }
+}
+
+/// Drops the dragged catalog at the pointer: sends the new order.
+fn reorder_drop(state: &SheetUi, id: &str, at: egui::Pos2, out: &mut Commands) {
+    let rects = &state.prev_rects;
+    let Some(old) = rects.iter().position(|(saved, _)| saved == id) else {
+        return;
+    };
+    let mut ids: Vec<String> = rects.iter().map(|(saved, _)| saved.clone()).collect();
+    ids.remove(old);
+    let mut spot = drop_index(rects, at);
+    if spot > old {
+        spot -= 1;
+    }
+    if spot == old {
+        return;
+    }
+    ids.insert(spot, id.to_owned());
+    out.push(Sent::Engine(Command::Opds(OpdsAction::ReorderCatalogs(
+        ids,
+    ))));
+}
+
+/// While a card is dragged: the seam it would open, and its ghost
+/// lifted at the pointer, offset from where it was grabbed.
+fn drag_feedback(ui: &mut Ui, state: &SheetUi, catalogs: &OpdsSettings, t: &Tokens) {
+    let Some(id) = &state.dragging else {
+        return;
+    };
+    let Some(pointer) = ui.ctx().input(|i| i.pointer.hover_pos()) else {
+        return;
+    };
+    let rects = &state.card_rects;
+    let Some((_, src)) = rects.iter().find(|(saved, _)| saved == id) else {
+        return;
+    };
+    let painter = ui.painter();
+    if let Some((x, y0, y1)) = seam(rects, drop_index(rects, pointer)) {
+        painter.line_segment([pos2(x, y0), pos2(x, y1)], Stroke::new(3.0, t.accent));
+    }
+    let ghost = Rect::from_min_size(pointer - state.drag_offset, src.size());
+    let round = CornerRadius::same(t.radius.round() as u8);
+    painter.rect_filled(
+        ghost.translate(vec2(0.0, 3.0)),
+        round,
+        egui::Color32::from_black_alpha(36),
+    );
+    painter.rect_filled(ghost, round, t.card);
+    painter.rect(
+        ghost,
+        round,
+        egui::Color32::TRANSPARENT,
+        Stroke::new(1.5, t.accent),
+        egui::StrokeKind::Inside,
+    );
+    if let Some(catalog) = catalogs.catalogs.iter().find(|saved| &saved.id == id) {
+        painter.text(
+            ghost.center(),
+            egui::Align2::CENTER_CENTER,
+            &catalog.name,
+            theme::medium(14.0),
+            t.ink,
+        );
+    }
+}
+
+#[cfg(test)]
+mod drop_index_tests {
+    use super::drop_index;
+    use egui::{Rect, pos2, vec2};
+
+    /// Two columns, two rows, cards 200x90 with 12px gaps, reading order.
+    fn grid() -> Vec<(String, Rect)> {
+        let card = |x: f32, y: f32| Rect::from_min_size(pos2(x, y), vec2(200.0, 90.0));
+        vec![
+            ("a".to_owned(), card(0.0, 0.0)),
+            ("b".to_owned(), card(212.0, 0.0)),
+            ("c".to_owned(), card(0.0, 102.0)),
+            ("d".to_owned(), card(212.0, 102.0)),
+        ]
+    }
+
+    #[test]
+    fn drops_land_where_the_pointer_sits() {
+        let rects = grid();
+        assert_eq!(drop_index(&rects, pos2(10.0, 10.0)), 0);
+        assert_eq!(drop_index(&rects, pos2(190.0, 45.0)), 1);
+        assert_eq!(drop_index(&rects, pos2(400.0, 45.0)), 2);
+        assert_eq!(drop_index(&rects, pos2(10.0, 110.0)), 2);
+        assert_eq!(drop_index(&rects, pos2(400.0, 150.0)), 4);
+        assert_eq!(drop_index(&rects, pos2(100.0, 500.0)), 4);
+        assert_eq!(drop_index(&rects, pos2(100.0, -50.0)), 0);
+    }
 }

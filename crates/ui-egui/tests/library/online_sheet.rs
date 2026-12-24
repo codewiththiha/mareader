@@ -496,6 +496,232 @@ fn a_plain_catalog_card_is_compact() {
     assert!(gap <= 44.0, "url to toggle gap {gap}");
 }
 
+/// Three saved catalogs with plain addresses and no notes.
+fn seed_three_catalogs(h: &mut Harness<'static, MareaderApp>) {
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![
+        Catalog {
+            id: "one".to_owned(),
+            name: "Alpha".to_owned(),
+            url: "https://alpha.example/opds".to_owned(),
+            ..Catalog::default()
+        },
+        Catalog {
+            id: "two".to_owned(),
+            name: "Beta".to_owned(),
+            url: "https://beta.example/opds".to_owned(),
+            ..Catalog::default()
+        },
+        Catalog {
+            id: "three".to_owned(),
+            name: "Gamma".to_owned(),
+            url: "https://gamma.example/opds".to_owned(),
+            ..Catalog::default()
+        },
+    ];
+    app.set_settings(settings);
+}
+
+/// The sheet open over the three seeded catalogs.
+fn open_three_sheet() -> Harness<'static, MareaderApp> {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    seed_three_catalogs(&mut h);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(16);
+    h
+}
+
+/// The form field answering to a label, as the shelf name field is found.
+fn form_field<'a>(h: &'a Harness<'static, MareaderApp>, label: &'a str) -> egui_kittest::Node<'a> {
+    h.get_all_by_label(label)
+        .find(|node| node.accesskit_node().role() == Role::TextInput)
+        .expect("the field")
+}
+
+#[test]
+fn a_card_with_a_description_hides_its_address() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    {
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs = vec![Catalog {
+            id: "one".to_owned(),
+            name: "Alpha".to_owned(),
+            url: "https://alpha.example/opds".to_owned(),
+            description: "Books from my home server".to_owned(),
+            ..Catalog::default()
+        }];
+        app.set_settings(settings);
+    }
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(16);
+    h.get_by_label("Books from my home server");
+    assert!(
+        h.query_by_label("https://alpha.example/opds").is_none(),
+        "the address gives way to the note"
+    );
+}
+
+#[test]
+fn a_card_without_a_description_shows_its_address() {
+    let h = open_three_sheet();
+    h.get_by_label("https://alpha.example/opds");
+}
+
+#[test]
+fn adding_a_popular_pick_carries_its_blurb() {
+    let mut h = open_sheet();
+    h.get_all_by_label("+ Add")
+        .next()
+        .expect("a popular pick")
+        .click();
+    h.run_steps(12);
+    let preset = mareader_settings::POPULAR[0];
+    let saved = h
+        .state()
+        .settings()
+        .opds
+        .catalogs
+        .iter()
+        .find(|c| c.url_key() == mareader_settings::url_key(preset.url))
+        .expect("the pick was added");
+    assert_eq!(saved.description, preset.blurb);
+}
+
+#[test]
+fn the_description_field_caps_input_at_the_limit() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    {
+        let app = h.state_mut();
+        let catalog = Catalog {
+            id: "one".to_owned(),
+            name: "Alpha".to_owned(),
+            url: "https://alpha.example/opds".to_owned(),
+            ..Catalog::default()
+        };
+        app.seed_opds_feed(
+            &catalog,
+            "https://alpha.example/opds",
+            Feed {
+                title: "Alpha".to_owned(),
+                ..Feed::default()
+            },
+        );
+    }
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(12);
+    h.get_by_label("+ Add Catalog").click();
+    h.run_steps(24);
+    // A click gives the field the keyboard; type_text alone does not.
+    let type_into = |h: &mut Harness<'static, MareaderApp>, label: &str, text: &str| {
+        form_field(h, label).click();
+        h.run_steps(2);
+        form_field(h, label).type_text(text);
+    };
+    type_into(&mut h, "Catalog name", "Alpha");
+    type_into(&mut h, "OPDS URL", "https://alpha.example/opds");
+    let long = "é".repeat(mareader_settings::DESCRIPTION_MAX + 10);
+    type_into(&mut h, "Description (optional)", &long);
+    h.run_steps(4);
+    h.get_by_label("Save").click();
+    h.run_steps(12);
+    let saved = h
+        .state()
+        .settings()
+        .opds
+        .catalogs
+        .iter()
+        .find(|c| c.name == "Alpha")
+        .expect("the catalog saved");
+    assert_eq!(
+        saved.description.chars().count(),
+        mareader_settings::DESCRIPTION_MAX
+    );
+}
+
+/// The centre of the card carrying `name`: the card itself carries
+/// the name node; its words carry smaller ones.
+fn card_centre(h: &Harness<'static, MareaderApp>, name: &str) -> egui::Pos2 {
+    h.get_all_by_label(name)
+        .map(|node| node.rect())
+        .max_by(|a, b| a.height().total_cmp(&b.height()))
+        .expect("the card")
+        .center()
+}
+
+#[test]
+fn dragging_a_card_reorders_the_catalogs() {
+    let mut h = open_three_sheet();
+    let first = card_centre(&h, "Alpha");
+    // Past Gamma's middle, so the drop lands after it.
+    let third = card_centre(&h, "Gamma") + egui::vec2(60.0, 0.0);
+    carry(&mut h, first, third);
+    release(&mut h, third);
+    h.run_steps(8);
+    let names: Vec<&str> = h
+        .state()
+        .settings()
+        .opds
+        .catalogs
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["Beta", "Gamma", "Alpha"], "Alpha lands after Gamma");
+    assert!(
+        h.query_by_label("Online Library").is_some(),
+        "a drag does not browse"
+    );
+}
+
+#[test]
+fn a_held_card_leaves_a_hole_the_rest_fill() {
+    let mut h = open_three_sheet();
+    let first = card_centre(&h, "Alpha");
+    let beta_home = card_centre(&h, "Beta");
+    // Past Gamma's middle, so the hole settles after it.
+    let third = card_centre(&h, "Gamma") + egui::vec2(60.0, 0.0);
+    carry(&mut h, first, third);
+    // Held past the hole's dwell, the rest slide into place.
+    h.run_steps(30);
+    assert_eq!(
+        h.get_all_by_label("Alpha").count(),
+        0,
+        "the held card leaves the grid"
+    );
+    let beta_now = card_centre(&h, "Beta");
+    assert!(
+        (beta_now - first).length() < 6.0,
+        "Beta fills Alpha's slot: {beta_now:?} near {first:?}"
+    );
+    assert!(
+        (beta_now - beta_home).length() > 100.0,
+        "Beta moved out of its own slot"
+    );
+    let gamma_now = card_centre(&h, "Gamma");
+    assert!(
+        (gamma_now - beta_home).length() < 6.0,
+        "Gamma fills Beta's slot: {gamma_now:?} near {beta_home:?}"
+    );
+    release(&mut h, third);
+    h.run_steps(8);
+    let names: Vec<&str> = h
+        .state()
+        .settings()
+        .opds
+        .catalogs
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["Beta", "Gamma", "Alpha"], "Alpha lands after Gamma");
+}
+
 /// A detail page whose download stands partway, as the worker would leave it.
 fn open_downloading_detail(landing: bool, known: bool) -> Harness<'static, MareaderApp> {
     let mut h = reader(&[("library", "show")]);

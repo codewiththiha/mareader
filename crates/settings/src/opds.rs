@@ -3,6 +3,10 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+/// The most description a catalog carries, in characters: enough for
+/// a sentence, short enough that the card stays one tidy note.
+pub const DESCRIPTION_MAX: usize = 120;
+
 /// One OPDS catalog: a feed root, with credentials kept on this device.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -13,7 +17,8 @@ pub struct Catalog {
     pub name: String,
     /// Feed root URL the catalog serves.
     pub url: String,
-    /// A short note on the catalog card; empty when none was given.
+    /// A short note on the catalog card (at most [`DESCRIPTION_MAX`]);
+    /// empty when none was given.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
     /// Username when the catalog asks; empty for open catalogs.
@@ -53,6 +58,12 @@ impl OpdsSettings {
             catalog.name = catalog.name.trim().to_owned();
             catalog.url = catalog.url.trim().to_owned();
             catalog.username = catalog.username.trim().to_owned();
+            catalog.description = catalog
+                .description
+                .trim()
+                .chars()
+                .take(DESCRIPTION_MAX)
+                .collect();
         }
         let mut seen: HashSet<String> = HashSet::new();
         self.catalogs
@@ -77,6 +88,19 @@ impl OpdsSettings {
     /// The saved catalog with this id, if any.
     pub fn get(&self, id: &str) -> Option<&Catalog> {
         self.catalogs.iter().find(|catalog| catalog.id == id)
+    }
+
+    /// Puts the listed catalogs first, in the given order; the rest
+    /// keep their places after them.
+    pub fn reorder(&mut self, ids: &[String]) {
+        let mut ordered: Vec<Catalog> = Vec::with_capacity(self.catalogs.len());
+        for id in ids {
+            if let Some(at) = self.catalogs.iter().position(|saved| &saved.id == id) {
+                ordered.push(self.catalogs.remove(at));
+            }
+        }
+        ordered.append(&mut self.catalogs);
+        self.catalogs = ordered;
     }
 }
 
@@ -178,6 +202,42 @@ mod tests {
             url: url.to_owned(),
             ..Catalog::default()
         }
+    }
+
+    #[test]
+    fn sanitize_caps_the_description_at_the_limit() {
+        let mut settings = OpdsSettings {
+            catalogs: vec![Catalog {
+                name: "Mine".to_owned(),
+                url: "https://example.com/opds".to_owned(),
+                description: format!("  {}  ", "é".repeat(DESCRIPTION_MAX + 10)),
+                ..Catalog::default()
+            }],
+        };
+        settings.sanitize();
+        let kept = &settings.catalogs[0].description;
+        assert_eq!(kept.chars().count(), DESCRIPTION_MAX);
+        assert!(kept.starts_with('é'), "cut on a char boundary, trimmed");
+    }
+
+    #[test]
+    fn reorder_places_named_catalogs_first_in_the_given_order() {
+        let mut settings = OpdsSettings {
+            catalogs: vec![
+                catalog("A", "https://a.example/opds"),
+                catalog("B", "https://b.example/opds"),
+                catalog("C", "https://c.example/opds"),
+            ],
+        };
+        for (i, saved) in settings.catalogs.iter_mut().enumerate() {
+            saved.id = format!("id-{}", i + 1);
+        }
+        settings.reorder(&["id-3".to_owned(), "id-1".to_owned()]);
+        let names: Vec<&str> = settings.catalogs.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["C", "A", "B"], "unlisted keep their order after");
+        settings.reorder(&["missing".to_owned()]);
+        let names: Vec<&str> = settings.catalogs.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["C", "A", "B"], "unknown ids change nothing");
     }
 
     #[test]

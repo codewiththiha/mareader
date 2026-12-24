@@ -22,6 +22,7 @@ impl Session {
             OpdsAction::RemoveCatalog(id) => self.opds_remove(&id),
             OpdsAction::SetAutoDownload { id, on } => self.opds_set_auto(&id, on),
             OpdsAction::AddPopular(id) => self.opds_add_popular(&id),
+            OpdsAction::ReorderCatalogs(ids) => self.opds_reorder(&ids),
             OpdsAction::SyncNow(id) => self.opds_sync_now(&id),
             OpdsAction::ShowCatalogs => self.opds_show_catalogs(),
             OpdsAction::Browse(id) => self.opds_browse(&id),
@@ -110,6 +111,7 @@ impl Session {
         let catalog = Catalog {
             name: preset.name.to_owned(),
             url: preset.url.to_owned(),
+            description: preset.blurb.to_owned(),
             ..Catalog::default()
         };
         if self
@@ -124,6 +126,11 @@ impl Session {
             return;
         }
         self.opds_add(catalog);
+    }
+
+    /// Puts the catalogs in the dragged-to order.
+    fn opds_reorder(&mut self, ids: &[String]) {
+        self.opds_settings_edit(|settings| settings.reorder(ids));
     }
 
     /// Opens the online library sheet.

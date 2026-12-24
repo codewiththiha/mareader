@@ -283,6 +283,14 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
         ),
         (
             "opds.act",
+            r#"{"action":"reorder_catalogs","ids":["c2","c1"]}"#,
+            Command::Opds(OpdsAction::ReorderCatalogs(vec![
+                "c2".to_owned(),
+                "c1".to_owned(),
+            ])),
+        ),
+        (
+            "opds.act",
             r#"{"action":"sync_now","id":"c1"}"#,
             Command::Opds(OpdsAction::SyncNow("c1".to_owned())),
         ),

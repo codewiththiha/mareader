@@ -22,6 +22,8 @@ pub enum Action {
     },
     /// Adds the built-in catalog with this preset id.
     AddPopular(String),
+    /// Puts the catalogs in this order, by id.
+    ReorderCatalogs(Vec<String>),
     /// Checks one catalog for new publications now.
     SyncNow(String),
     /// Opens the online library sheet.

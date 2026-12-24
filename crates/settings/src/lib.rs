@@ -42,7 +42,7 @@ pub use ai_job::Job;
 pub use ai_task::{Class, Retry, Routes, TaskId, TaskSpec, no_model};
 pub use language::{effective_language, language_tag};
 pub use load::{Loaded, load, to_json};
-pub use opds::{Catalog, OpdsSettings, POPULAR, PopularCatalog, popular, url_key};
+pub use opds::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR, PopularCatalog, popular, url_key};
 pub use reader::{
     AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, LayoutSettings,
     MotionSettings, PageIndicatorStyle, PaperArea, PaperSettings, Pass, Player, ReadAloudSettings,

@@ -206,6 +206,20 @@ pub(crate) fn flags(json: &Value, key: &str) -> Result<Vec<bool>, String> {
         .collect()
 }
 
+/// A list of words, as the catalog ids a reorder names.
+pub(crate) fn texts(json: &Value, key: &str) -> Result<Vec<String>, String> {
+    let list = held(json, key)?
+        .as_array()
+        .ok_or_else(|| wants(key, "a list of words"))?;
+    list.iter()
+        .map(|one| {
+            one.as_str()
+                .map(ToOwned::to_owned)
+                .ok_or_else(|| wants(key, "a list of words"))
+        })
+        .collect()
+}
+
 /// A list of paths, as the books a location went from.
 pub(crate) fn paths(json: &Value, key: &str) -> Result<Vec<PathBuf>, String> {
     let list = held(json, key)?

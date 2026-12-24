@@ -169,7 +169,7 @@ pub(crate) const LIBRARY: &str = concat!(
 /// The online catalog acts a script can send.
 pub(crate) const OPDS: &str = concat!(
     "add_catalog|edit_catalog|remove_catalog|",
-    "set_auto|add_popular|sync_now|download|fetch_feed|show_catalogs|browse|open_url|search|open_publication",
+    "set_auto|add_popular|reorder_catalogs|sync_now|download|fetch_feed|show_catalogs|browse|open_url|search|open_publication",
 );
 
 /// The catalog object a script sends, decoded by its field names.
@@ -200,6 +200,7 @@ pub(crate) fn opds(_at: &Session, params: &Value) -> Result<Command, String> {
             on: json::maybe_flag(params, "on")?.unwrap_or(false),
         },
         "add_popular" => OpdsAction::AddPopular(json::text(params, "id")?),
+        "reorder_catalogs" => OpdsAction::ReorderCatalogs(json::texts(params, "ids")?),
         "sync_now" => OpdsAction::SyncNow(json::text(params, "id")?),
         "download" => OpdsAction::Download {
             catalog: json::text(params, "catalog")?,
