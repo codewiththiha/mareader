@@ -49,7 +49,7 @@ impl ActivityUi {
             .ledger
             .each(now)
             .into_iter()
-            .filter(|row| row.end() == End::Done && shown(row.activity.key))
+            .filter(|row| row.end() == End::Done && shown(row.activity.key) && !row.hidden())
             .map(|row| row.activity.key)
             .collect();
         for key in seen {

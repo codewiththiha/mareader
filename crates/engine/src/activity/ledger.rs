@@ -58,6 +58,8 @@ pub struct Row {
     life: Life,
     /// When the job first showed, so going lines keep their start order.
     born: u64,
+    /// Its own visual was in view at every update, so its line never showed.
+    hidden: bool,
 }
 
 impl Row {
@@ -68,6 +70,7 @@ impl Row {
             activity,
             life,
             born: 0,
+            hidden: false,
         };
         row.say_it();
         row
@@ -102,6 +105,11 @@ impl Row {
     /// Whether it is a status line of the work done behind the field.
     pub fn background(&self) -> bool {
         self.activity.key.kind().helper()
+    }
+
+    /// Whether its line never showed: its own visual was in view throughout.
+    pub fn hidden(&self) -> bool {
+        self.hidden
     }
 
     /// Whether it goes by itself once it has lingered, or is going now.
@@ -209,12 +217,17 @@ impl Ledger {
                     born
                 }
             };
+            let hidden = match &was {
+                Some(row) => row.hidden && in_view(activity.key),
+                None => in_view(activity.key),
+            };
             live.insert(
                 activity.key,
                 Row {
                     activity,
                     life,
                     born,
+                    hidden,
                 },
             );
         }
@@ -277,6 +290,11 @@ impl Ledger {
                 }
             }
         };
+        // Never on screen, nothing to fade: its visual showed the whole run.
+        let unseen = row.hidden && matches!(life, Life::Leaving { end: End::Gone, .. });
+        if unseen {
+            return;
+        }
         row.life = life;
         row.say_it();
         self.ended.push(row);
@@ -374,7 +392,7 @@ impl Ledger {
             over -= 1;
             match row.life {
                 // It landed this same frame, unseen: it goes at once.
-                Life::Ended { at: ended, .. } if ended >= now => gone.push(at),
+                Life::Ended { at: ended, .. } if ended >= now || row.hidden => gone.push(at),
                 // It was on screen: it fades, as every line does.
                 _ => row.leave(now),
             }
@@ -522,12 +540,32 @@ mod tests {
     }
 
     #[test]
-    fn a_job_landing_in_view_fades_at_once() {
+    fn a_job_landing_in_view_never_shows() {
         let mut ledger = Ledger::default();
         ledger.update(vec![job(4, Stage::Queued, true)], (YES, SEEN), 0.0);
         ledger.update(Vec::new(), (YES, SEEN), 1.0);
-        assert_eq!(ends(&ledger, 1.0), [End::Gone], "no line, but no blink");
-        assert!(ledger.rows(1.5).is_empty());
+        assert!(ledger.rows(1.0).is_empty(), "never on screen, never a fade");
+        assert!(ledger.rows(1.1).is_empty(), "and no ghost ring after it");
+    }
+
+    /// On screen while it ran, landing in view still fades: no blink.
+    #[test]
+    fn a_line_on_screen_landing_in_view_fades() {
+        let mut ledger = Ledger::default();
+        ledger.update(vec![job(4, Stage::Queued, true)], (YES, NO), 0.0);
+        ledger.update(Vec::new(), (YES, SEEN), 1.0);
+        assert_eq!(ends(&ledger, 1.1), [End::Gone], "its ring fades out");
+        assert!(ledger.rows(1.5).is_empty(), "then goes");
+    }
+
+    /// A quiet job its own visual showed throughout leaves nothing behind.
+    #[test]
+    fn a_quiet_job_seen_throughout_leaves_nothing() {
+        let mut ledger = Ledger::default();
+        let quiet = (QUIET, SEEN);
+        ledger.update(vec![job(4, Stage::Running(None), false)], quiet, 0.0);
+        ledger.update(Vec::new(), quiet, 1.0);
+        assert!(ledger.rows(1.1).is_empty(), "no fade of a line never shown");
     }
 
     #[test]
