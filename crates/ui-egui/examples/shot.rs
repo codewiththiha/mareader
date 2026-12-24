@@ -480,6 +480,8 @@ fn main() -> Result<(), String> {
             "film_cmd" => film_cmd = Some(v.to_owned()),
             "film_key" => film_key = Some(v.to_owned()),
             "film_activity" => film_activity = v == "true",
+            // Downloads standing in the stack: `activity=demo` or one kind.
+            "activity" => seed_activity(&mut app, v)?,
             _ => app.set_option(k, v)?,
         }
     }
@@ -1210,6 +1212,42 @@ fn read_at_visible(harness: &Harness<'_, MareaderApp>, target: mareader_speech::
         .is_some_and(|(page, chars)| {
             page == target.page && chars.is_some_and(|range| range.contains(&target.char))
         })
+}
+
+/// Stands downloads mid-flight: `demo` is every kind, else one by name.
+fn seed_activity(app: &mut MareaderApp, what: &str) -> Result<(), String> {
+    match what {
+        "demo" | "import" | "book" | "dict" | "voice" | "sounds" | "vocab" => {}
+        _ => return Err("activity=demo, import, book, dict, voice, sounds or vocab".into()),
+    }
+    let each = |kind: &str| what == "demo" || what == kind;
+    if each("import") {
+        app.seed_walk("Books");
+    }
+    if each("book") {
+        app.seed_opds_downloading("Demo Catalog", "A Demo Book");
+        app.seed_opds_progress("Demo Catalog", "A Demo Book", 50, 100);
+    }
+    if each("dict") {
+        let session = app.session();
+        if let Some(pack) = mareader_dict::PACKS
+            .iter()
+            .find(|p| *session.dict().state(p) == mareader_dict::State::Absent)
+        {
+            app.seed_dict_fetching(pack);
+        }
+    }
+    if each("voice") {
+        let item = mareader_speech::Item::Model(mareader_speech::MODELS[0].id);
+        app.seed_voice_fetching(item);
+    }
+    if each("sounds") {
+        app.seed_sounds_fetching();
+    }
+    if each("vocab") {
+        app.seed_vocab_fetching();
+    }
+    Ok(())
 }
 
 fn download(url: &str) -> Result<std::path::PathBuf, String> {
