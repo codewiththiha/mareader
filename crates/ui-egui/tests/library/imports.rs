@@ -60,12 +60,68 @@ fn the_page_menu_offers_add_new_books() {
     assert!(h.query_by_label("Add new books").is_some(), "{}", state(&h));
     h.get_by_label("Add new books").hover();
     h.run_steps(20);
-    for entry in ["Choose files…", "Choose a folder…"] {
+    for entry in ["Choose files…", "Choose a folder…", "Online Library"] {
         assert!(h.query_by_label(entry).is_some(), "{entry}");
     }
     h.get_by_label("New shelf").click();
     h.run();
     assert!(open_shelf(&h).is_some(), "{}", state(&h));
+}
+
+/// The submenu's Online Library row opens the sheet.
+#[test]
+fn the_page_menu_opens_the_online_library() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    press(
+        &mut h,
+        egui::pos2(450.0, 620.0),
+        egui::PointerButton::Secondary,
+    );
+    h.get_by_label("Add new books").hover();
+    h.run_steps(20);
+    h.get_by_label("Online Library").click();
+    h.run_steps(16);
+    h.get_by_label("+ Add Catalog");
+}
+
+/// Shapes drawn inside `rect`, as text, for frame-to-frame compares.
+fn shapes_in(h: &Harness<'static, MareaderApp>, rect: egui::Rect) -> Vec<String> {
+    fn walk(shape: &egui::Shape, rect: egui::Rect, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Vec(children) => {
+                for child in children {
+                    walk(child, rect, out);
+                }
+            }
+            egui::Shape::Noop | egui::Shape::Callback(_) => {}
+            other if other.visual_bounding_rect().intersects(rect) => {
+                out.push(format!("{other:?}"));
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &h.output().shapes {
+        if clipped.clip_rect.intersects(rect) {
+            walk(&clipped.shape, rect, &mut out);
+        }
+    }
+    out
+}
+
+/// The search bar's plus answers a click, never a hover.
+#[test]
+fn the_search_bar_plus_animates_on_click_not_hover() {
+    let mut h = reader(&[("books", "3"), ("library", "show")]);
+    until(&mut h, |h| h.query_by_label("Add books…").is_some());
+    let area = h.get_by_label("Add books…").rect();
+    h.hover_at(area.center());
+    h.step();
+    let first = shapes_in(&h, area);
+    assert!(!first.is_empty(), "the plus drew shapes");
+    h.run_steps(4);
+    let later = shapes_in(&h, area);
+    assert_eq!(first, later, "hover alone must not animate the plus");
 }
 
 /// The submenu rests beside the menu's own card, never over its edge.
@@ -276,6 +332,8 @@ fn removing_a_shelf_asks_in_a_short_alert_and_keeps_its_books() {
     assert!(h.query_by_label(on).is_some(), "on, it says what goes");
     h.get_by_role_and_label(Role::CheckBox, inside).click();
     h.run();
+    // Let the alert's glide come to rest before its button is pressed.
+    h.run_steps(30);
     h.get_by_label("Remove").click();
     h.run();
     assert!(library(&h).shelf(kept).is_none());

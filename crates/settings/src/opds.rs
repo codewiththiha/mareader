@@ -64,6 +64,13 @@ impl OpdsSettings {
                 .chars()
                 .take(DESCRIPTION_MAX)
                 .collect();
+            if catalog.description.is_empty()
+                && let Some(preset) = popular()
+                    .iter()
+                    .find(|preset| url_key(preset.url) == url_key(&catalog.url))
+            {
+                catalog.description = preset.blurb.to_owned();
+            }
         }
         let mut seen: HashSet<String> = HashSet::new();
         self.catalogs
@@ -218,6 +225,20 @@ mod tests {
         let kept = &settings.catalogs[0].description;
         assert_eq!(kept.chars().count(), DESCRIPTION_MAX);
         assert!(kept.starts_with('é'), "cut on a char boundary, trimmed");
+    }
+
+    #[test]
+    fn sanitize_backfills_a_preset_blurb() {
+        let preset = popular()[0];
+        let mut settings = OpdsSettings {
+            catalogs: vec![Catalog {
+                name: preset.name.to_owned(),
+                url: preset.url.to_owned(),
+                ..Catalog::default()
+            }],
+        };
+        settings.sanitize();
+        assert_eq!(settings.catalogs[0].description, preset.blurb);
     }
 
     #[test]

@@ -164,8 +164,8 @@ impl Dialog {
                     ui.ctx(),
                     self.id.with("h"),
                     target,
-                    0.11,
-                    shared::choreo::Ease::OutPower(2.0),
+                    0.08,
+                    shared::choreo::Ease::In,
                 );
                 ui.data_mut(|data| data.insert_temp(self.id.with("shown-h"), shown));
                 inner.inner

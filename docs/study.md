@@ -107,8 +107,8 @@ characters, 16 synonyms of 80, 8 usages of 400, cut text ending in "…".
 
 ## Highlighters
 
-Asked for by the owner (2026-10-16) for slice 3; the CEFR half lands with
-slice 5.
+Asked for by the owner (2026-10-16) for goal 3; the CEFR half lands with
+goal 5.
 
 - **Three looks:** **full**, a square fill per
   line of text at half opacity; **half**, the same fill over the lower half
@@ -122,7 +122,7 @@ slice 5.
   buttons the selection menu shows and in what order (Copy and Explain
   too); and what a click does: use the default colour, or show a colour
   row each time.
-- **Reserved looks.** AI marks (owner) and, from slice 5, CEFR each pick
+- **Reserved looks.** AI marks (owner) and, from goal 5, CEFR each pick
   a highlighter and a colour. That pair is then not offered for your own
   highlights, so nothing you highlight can pass for an AI mark or a CEFR
   word. AI marks default to a full violet highlight.
@@ -168,7 +168,7 @@ slice 5.
   colour; if the AI moves to a pen whose colour it holds, that pen moves
   to the next free colour.
 - **Left for later.** Selecting many marks to remove at once moves to the
-  next study slice.
+  next study goal.
 - **Checks.** Unit tests cover the records, old rows, spans and reserved
   pairs; kittests highlight and underline from the bar, remove with a
   click, pick from the colour row, set the tab, and stage highlights with
@@ -218,11 +218,11 @@ slice 5.
   open while nothing is downloaded. Rows offer Download, progress with
   Pause and Cancel, Resume, Remove and Try again, then Default language,
   offered only for downloaded packs.
-- **Picking several marks**, left from slice 3. A long press on a mark
+- **Picking several marks**, left from goal 3. A long press on a mark
   (half a second) or Select several in its menu starts it: picked marks
   get a ring, a click toggles one, and a bar offers This page, All,
   Remove (N) with Undo, and Done. Escape stops picking.
-- **Left for later.** Lookup on hover over CEFR words comes with slice 5;
+- **Left for later.** Lookup on hover over CEFR words comes with goal 5;
   a browser lists packs but can't download them.
 - **Checks.** The dict crate's tests convert both fixture packs, serve
   downloads from a local server (mirrors, error pages, a dropped

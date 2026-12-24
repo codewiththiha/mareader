@@ -37,15 +37,15 @@ Details and benchmarks live in [`docs/verification.md`](../verification.md):
   API sleep loops). Read the full failure digest and fix everything in one push.
 - **Full** (`main`, PRs, `[ci full]`, or `python3 tools/ci.py final`): adds
   `wasm`, `each commit`, `macos-latest`, and `windows-latest`. Run `final` once
-  the slice is complete before merging to `main`.
+  the goal is complete before merging to `main`.
 - **Cache safety:** Install `tools/hooks/pre-push`. Never add `sccache` or key
   caches on commit SHAs; isolate `Cargo.lock`, toolchain, or `CARGO_*` changes
   in dedicated commits. Report warm quick gates exceeding `12 min`.
 
 ## Always checkable & concurrent work
 
-- **Slice vertically:** Land end-to-end user-visible slices (model, command,
-  view, test); `main` always runs on desktop (`cargo run -p mareader`).
+- **End-to-end goals:** Land each goal whole (model, command, view, test);
+  `main` always runs on desktop (`cargo run -p mareader`).
   `tools/web.sh --serve 8080` is a best-effort preview—stub desktop-only APIs in
   `apps/mareader-web` rather than distorting desktop architecture.
 - **Reachable states & honest UI:** Register engine actions in `engine::SPECS`
@@ -60,9 +60,9 @@ Details and benchmarks live in [`docs/verification.md`](../verification.md):
 
 - **Land on a branch, never straight on `main`.** Work happens on
   `<type>/<slug>`, is pushed, and comes in with `git merge --no-ff`, so every
-  slice keeps one merge commit of its own. Delete the branch once it is in
+  goal keeps one merge commit of its own. Delete the branch once it is in
   (`git branch -d`, and the remote one with `git push <remote> --delete`), and
-  never force-push `main`: it takes no history rewrite, so a slice that landed
+  never force-push `main`: it takes no history rewrite, so a goal that landed
   directly there cannot be turned into a merge afterwards.
 - **Conventional commits (`<= 50` chars):** `type(scope): summary` (`feat`,
   `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`), imperative,

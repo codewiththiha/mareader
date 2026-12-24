@@ -425,6 +425,12 @@ fn add_submenu(ui: &mut Ui, out: &mut Commands) {
         if shared::menu_row(ui, Icon::FolderPlus, folder, None, false).clicked() {
             out.push(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Folder)));
         }
+        let online = super::add::ONLINE_LIBRARY;
+        if shared::menu_row(ui, Icon::Download, online, None, false).clicked() {
+            out.push(Sent::Ui(UiCommand::LibraryDialog(
+                LibraryDialog::OnlineLibrary,
+            )));
+        }
     });
 }
 

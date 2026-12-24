@@ -15,7 +15,7 @@ all sizes and cross-links with `python3 tools/doc_check.py`.
 |---|---|
 | [`guides/shape-and-tests.md`](guides/shape-and-tests.md) | Modularity, 800-prod-line review, Clippy lints, two-tier `shared/` reuse, inline unit tests, parity & comment rules |
 | [`guides/ui-and-resources.md`](guides/ui-and-resources.md) | Immediate-mode `egui` laws, `Tokens`, `modal::Dialog`, `z_order`, resource teardown, `shot` & `egui_kittest` |
-| [`guides/ci-and-commits.md`](guides/ci-and-commits.md) | `local`/`cache`/`ci` modes, quick vs full CI, cache env, `<= 50`-char commits, vertical slices, release notes & DoD |
+| [`guides/ci-and-commits.md`](guides/ci-and-commits.md) | `local`/`cache`/`ci` modes, quick vs full CI, cache env, `<= 50`-char commits, end-to-end goals, release notes & DoD |
 
 ## 2. Architecture, reuse & contributor onboarding
 

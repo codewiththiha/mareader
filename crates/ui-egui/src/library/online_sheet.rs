@@ -581,8 +581,9 @@ fn catalog_card(
                             shared::popup::show(popup, |ui| {
                                 ui.set_width(180.0);
                                 ui.spacing_mut().item_spacing.y = 2.0;
-                                if shared::menu_row(ui, Icon::Rename, "Edit", None, false).clicked()
-                                {
+                                let edit = shared::menu_row(ui, Icon::Rename, "Edit", None, false);
+                                state.press_blocks.push(edit.rect);
+                                if edit.clicked() {
                                     state.mode = Mode::Form(Form {
                                         editing: Some(catalog.id.clone()),
                                         name: catalog.name.clone(),
@@ -594,7 +595,9 @@ fn catalog_card(
                                         ..Form::default()
                                     });
                                 }
-                                if shared::menu_row_danger(ui, Icon::Remove, "Remove").clicked() {
+                                let remove = shared::menu_row_danger(ui, Icon::Remove, "Remove");
+                                state.press_blocks.push(remove.rect);
+                                if remove.clicked() {
                                     state.mode = Mode::ConfirmRemove {
                                         id: catalog.id.clone(),
                                         name: catalog.name.clone(),
@@ -1101,10 +1104,11 @@ fn track_presses(ui: &Ui, state: &mut SheetUi, out: &mut Commands) {
         } else if let Some((id, _)) = state.pressing.take() {
             if let Some(lift) = state.lift.take() {
                 drop_lift(state, &lift, *pos, out);
-            } else if state
-                .prev_rects
-                .iter()
-                .any(|(saved, rect)| *saved == id && rect.contains(*pos))
+            } else if !Popup::is_any_open(ui.ctx())
+                && state
+                    .prev_rects
+                    .iter()
+                    .any(|(saved, rect)| *saved == id && rect.contains(*pos))
             {
                 state.clicked_card = Some(id);
             }

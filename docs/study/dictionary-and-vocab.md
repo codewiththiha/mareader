@@ -22,7 +22,7 @@
 
 ## AI answers
 
-The owner widened this slice (2026-10-16): answers come from Apple
+The owner widened this goal (2026-10-16): answers come from Apple
 Intelligence on a Mac or, on every desktop, from an OpenAI-compatible
 server, with no `ai` feature to turn on. How tasks, prompts and providers
 fit together is in `docs/assist.md`.

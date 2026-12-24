@@ -642,6 +642,7 @@ fn add_button(
     let mut child = ui.new_child(builder);
     let id = Id::unique(add::ADD_MENU).with("search-bar");
     let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let _act = crate::icons::anim::announce(&child, crate::icons::anim::Act::Click);
     let resp = shared::icon_button(&mut child, Icon::Plus, "Add books…", open);
     add::menu(&resp, id, here, &t, out);
 }

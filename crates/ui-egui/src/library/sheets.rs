@@ -14,7 +14,7 @@ use mareader_engine::library::{Action, Finding, Named, Sheet, State as LibrarySt
 use mareader_library::picks::Pick;
 use mareader_settings::OpdsSettings;
 
-/// Each sheet's content width and margin, as before round 9.
+/// Each sheet's content width and margin.
 fn card(sheet: Option<&Sheet>) -> (f32, i8) {
     match sheet {
         Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. }) => (620.0, 20),

@@ -98,7 +98,7 @@ machine's own (`docs/sync.md` section Library groundwork).
 
 ## Records and resume (2026-10-15)
 
-What the first slice built, and where it stops short of the model above.
+What the first goal built, and where it stops short of the model above.
 
 - **Opened files are books.** Every file a pane opens (dialog, drop, the
   system, launch) is measured on the library's worker and recorded with a

@@ -312,7 +312,7 @@ fn rounds(h: &mut App, audit: &mut Audit, path: &Path, rounds: usize) {
     }
     if kept.len() >= 2 {
         let rise = floor_rise(&kept);
-        let value = format!("{rise:+.0} MiB over rounds 2 to {}", rounds.max(2));
+        let value = format!("{rise:+.0} MiB over runs 2 to {}", rounds.max(2));
         let held = rise <= ROUND_SLACK;
         audit.check("Later rounds' floor stays level (no leak)", value, held);
     }

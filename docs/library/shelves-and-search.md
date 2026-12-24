@@ -202,8 +202,8 @@
   the parent folder opens. A failure says so in a toast.
 - **Saved.** `library.json` moves to schema 4: `Origin::Store`
   locations, `twin_of`, and each folder's `hidden` set.
-- **Not yet.** Search with slice 6; dragging onto panes and import
-  progress with slice 7.
+- **Not yet.** Search with goal 6; dragging onto panes and import
+  progress with goal 7.
 
 ## Search (2026-10-15)
 
@@ -257,7 +257,7 @@
 - **Kept fresh** by a revision number the model bumps on every change it
   shows, saved or not (a rescan, a presence check). The page's list is
   cached by revision, open shelf, chip, sort, Library setting and query.
-  That also ends the per-frame sort of slice 2.
+  That also ends the per-frame sort of goal 2.
 - **Shots.** `search=<text>` types into the field and `open=search`
   focuses it: `books=10 library=show search=essays open=search`.
 

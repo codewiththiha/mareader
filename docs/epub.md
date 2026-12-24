@@ -137,7 +137,7 @@ What the epub crate reads, and what each element becomes:
 - **CSS:** inline `style`, `<style>` and linked stylesheets. Selectors `tag`,
   `.class` and `tag.class`; anything else, and every @-rule, is skipped.
   Properties: `font-style`, `font-weight`, `text-align`, `display: none`.
-  `justify` reads as start until the typography slice.
+  `justify` reads as start until the typography goal.
 - **Images:** read once per path, only from inside the archive. The header is
   probed when the book opens. Past 16 384 px a side, 50 MP or a 256 MiB
   budget per book, the alt text shows in italics. Pixels are decoded when a
@@ -285,7 +285,7 @@ large to open safely". Nothing crashes.
 | Metadata (`guard.rs`) | 8 links in a `refines` chain | the same in rbook's recursive metadata |
 | XHTML (`xhtml.rs`) | 256 open elements; 16 stylesheets a book | deep markup; one sheet re-linked by every chapter |
 | CSS (`css.rs`) | 1 MiB a sheet; 10,000 distinct selectors | rule floods; a selector repeated merges into one rule |
-| Pictures | header-probed sizes, as in slice 2 | a small file declaring 100,000 px a side shows its alt text |
+| Pictures | header-probed sizes, as in goal 2 | a small file declaring 100,000 px a side shows its alt text |
 | Layout (`book.rs`) | 1 GiB estimated | out-of-memory: see below |
 
 **The guard.** Before rbook sees a book, `guard::open` checks the zip

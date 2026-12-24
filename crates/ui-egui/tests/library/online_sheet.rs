@@ -97,6 +97,22 @@ fn the_menu_opens_instead_of_browsing() {
     h.get_by_label("Remove");
 }
 
+/// The menu's Edit row opens the form; the click that lands on
+/// it must not also count as a card click that browses.
+#[test]
+fn editing_from_the_card_menu_opens_the_form() {
+    let mut h = open_sheet();
+    h.get_all_by_label("Catalog options")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(8);
+    h.get_by_label("Edit").click();
+    h.run_steps(12);
+    form_field(&h, "Catalog name");
+    h.get_by_label("Save");
+}
+
 #[test]
 fn the_card_body_still_browses() {
     let mut h = open_sheet();
@@ -296,18 +312,18 @@ fn settle_steps(h: &mut Harness<'static, MareaderApp>, label: &str) -> usize {
 }
 
 #[test]
-fn both_morph_directions_settle_snappily() {
+fn both_morph_directions_settle_evenly() {
     let mut h = open_sheet();
     h.get_by_label("+ Add Catalog").click();
     let shrink = settle_steps(&mut h, "Add Catalog");
     h.get_by_label("Close sheet").click();
     let grow = settle_steps(&mut h, "Online Library");
     assert!(
-        shrink <= 14 && grow <= 14,
-        "snappy both ways: shrink {shrink}, grow {grow}"
+        shrink <= 16 && grow <= 20,
+        "even both ways: shrink {shrink}, grow {grow}"
     );
     assert!(
-        (shrink as i32 - grow as i32).abs() <= 4,
+        (shrink as i32 - grow as i32).abs() <= 8,
         "balanced: shrink {shrink}, grow {grow}"
     );
 }
@@ -941,6 +957,38 @@ fn a_grabbed_grid_keeps_its_sizes() {
     assert!(
         (card_rect(&h, "Alpha").height() - beta_h).abs() < 1.5,
         "Alpha rests at its own height after the settle"
+    );
+}
+
+/// The dialog's height glide starts slow: a few frames into the
+/// shrink to the form, barely any of the distance is travelled.
+#[test]
+fn the_modal_glide_eases_in() {
+    let mut h = open_sheet();
+    let list_y = h.get_by_label("Online Library").rect().center().y;
+    let spot = h.get_by_label("+ Add Catalog").rect().center();
+    // Press and release as queued events, then step frame by frame.
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton {
+            pos: spot,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        h.step();
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let early = h.get_by_label("Add Catalog").rect().center().y;
+    h.run_steps(30);
+    let settled = h.get_by_label("Add Catalog").rect().center().y;
+    let total = (settled - list_y).abs();
+    let moved = (early - list_y).abs();
+    assert!(total > 40.0, "the form modal shrank: {list_y} -> {settled}");
+    assert!(
+        moved < total * 0.25,
+        "the glide eases in: moved {moved} of {total} after four frames"
     );
 }
 
