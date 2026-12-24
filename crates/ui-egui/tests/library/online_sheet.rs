@@ -2,7 +2,7 @@
 
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
-use mareader_engine::opds::{ACQ_REL, Action as OpdsAction, Feed, Link, Publication};
+use mareader_engine::opds::{ACQ_REL, Action as OpdsAction, Facet, Feed, Link, Publication};
 use mareader_settings::Catalog;
 
 use super::*;
@@ -465,6 +465,62 @@ fn entering_a_query_searches_the_open_catalog() {
         h.state().session().opds_url(),
         Some("https://example.org/opds/search?query=dune"),
         "Enter searches the catalog"
+    );
+}
+
+/// Facets narrow the shelf from dropdowns: picking a language opens
+/// that facet link's feed address.
+#[test]
+fn facet_dropdowns_narrow_the_shelf() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Open Library".to_owned(),
+        url: "https://openlibrary.org/opds/".to_owned(),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog.clone()];
+    app.set_settings(settings);
+    let facet_link = |title: &str, href: &str| Link {
+        href: href.to_owned(),
+        rels: vec!["collection".to_owned()],
+        kind: "application/opds+json".to_owned(),
+        title: title.to_owned(),
+        templated: false,
+    };
+    let feed = Feed {
+        title: "Fantasy".to_owned(),
+        facets: vec![Facet {
+            title: "Language".to_owned(),
+            active: Some(0),
+            links: vec![
+                facet_link(
+                    "All",
+                    "https://openlibrary.org/opds/search?category=fantasy",
+                ),
+                facet_link(
+                    "English",
+                    "https://openlibrary.org/opds/search?category=fantasy&language=en",
+                ),
+            ],
+        }],
+        ..Feed::default()
+    };
+    app.seed_opds_feed(&catalog, "https://openlibrary.org/opds/", feed);
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    h.run_steps(16);
+    h.get_by_role(egui::accesskit::Role::ComboBox).click();
+    h.run_steps(3);
+    h.get_by_label("English").click();
+    h.run_steps(8);
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some("https://openlibrary.org/opds/search?category=fantasy&language=en")
     );
 }
 

@@ -267,11 +267,26 @@ fn facets_of(value: Option<&Value>) -> Vec<Facet> {
     };
     items
         .iter()
-        .map(|item| Facet {
-            title: get(item, "metadata")
-                .and_then(|meta| text_of(get(meta, "title")))
-                .unwrap_or_default(),
-            links: links_of(get(item, "links")),
+        .map(|item| {
+            // The marked link's place in the raw array; kept links
+            // follow it unless one carried no href at all.
+            let active = get(item, "links")
+                .and_then(Value::as_array)
+                .and_then(|raw| {
+                    raw.iter().position(|link| {
+                        get(link, "properties")
+                            .and_then(|props| get(props, "active"))
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false)
+                    })
+                });
+            Facet {
+                title: get(item, "metadata")
+                    .and_then(|meta| text_of(get(meta, "title")))
+                    .unwrap_or_default(),
+                links: links_of(get(item, "links")),
+                active,
+            }
         })
         .collect()
 }
@@ -299,6 +314,16 @@ mod tests {
             { "href": "https://openlibrary.org/opds/search?sort=trending&category=crime-and-thrillers",
               "title": "Crime and thrillers", "type": "application/opds+json",
               "properties": { "code": "crime-and-thrillers" } }
+          ],
+          "facets": [
+            { "metadata": { "title": "Language" },
+              "links": [
+                { "href": "https://openlibrary.org/opds/search?category=fantasy",
+                  "title": "All", "type": "application/opds+json", "rel": "collection",
+                  "properties": { "active": true } },
+                { "href": "https://openlibrary.org/opds/search?category=fantasy&language=en",
+                  "title": "English", "type": "application/opds+json", "rel": "collection" }
+              ] }
           ],
           "publications": [
             {
@@ -340,6 +365,10 @@ mod tests {
             "the open-access download survives: {:?}",
             pub_.links
         );
+        let facet = feed.facets.first().expect("one facet group");
+        assert_eq!(facet.title, "Language");
+        assert_eq!(facet.active, Some(0), "the marked link is the choice");
+        assert_eq!(facet.links.len(), 2);
     }
 
     #[test]

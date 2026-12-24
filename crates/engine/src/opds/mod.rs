@@ -421,6 +421,8 @@ pub struct Facet {
     pub title: String,
     /// The narrowing links.
     pub links: Vec<Link>,
+    /// Which link the feed marks chosen, when it marks one.
+    pub active: Option<usize>,
 }
 
 /// Parses a feed body: Atom XML or OPDS 2.0 JSON by first byte.
@@ -779,16 +781,33 @@ fn advanced_epub(link: &Link) -> bool {
     title.contains("epub3") || title.contains("epub 3") || title.contains("advanced")
 }
 
-/// A publication's stable identity: its id, else its download address.
+/// A publication's stable identity: its id, its download address,
+/// its own address, then title and author.
 pub fn entry_key(publication: &Publication) -> String {
     let id = publication.id.trim();
     if !id.is_empty() {
         return id.to_owned();
     }
-    publication
-        .download_link()
-        .map(|link| link.href.clone())
-        .unwrap_or_default()
+    if let Some(link) = publication.download_link() {
+        return link.href.clone();
+    }
+    // Manifest-only entries: the publication's own address is all
+    // that distinguishes them, so it keys them.
+    if let Some(link) = publication
+        .links
+        .iter()
+        .find(|link| link.rels.iter().any(|rel| rel == "self"))
+    {
+        return link.href.clone();
+    }
+    format!(
+        "{}|{}",
+        publication.title.trim(),
+        publication
+            .authors
+            .first()
+            .map_or("", |author| author.trim())
+    )
 }
 /// The file extension a download link points at, by type then URL.
 pub fn ext_of(link: &Link) -> Option<String> {
@@ -1010,6 +1029,24 @@ mod tests {
             "urn:x"
         );
         assert_eq!(entry_key(&pub_), "/txt/1");
+        // No id and no download: the publication's own address keys it,
+        // so manifest-only entries (Open Library) stay distinct.
+        let manifest_only = Publication {
+            title: "Orlando".to_owned(),
+            links: vec![link(
+                "/opds/publications/OL1M",
+                "self",
+                "application/opds-publication+json",
+            )],
+            ..Publication::default()
+        };
+        assert_eq!(entry_key(&manifest_only), "/opds/publications/OL1M");
+        let bare = Publication {
+            title: "Orlando".to_owned(),
+            authors: vec!["Virginia Woolf".to_owned()],
+            ..Publication::default()
+        };
+        assert_eq!(entry_key(&bare), "Orlando|Virginia Woolf");
         assert_eq!(
             ext_of(&link("/x", ACQ_REL, "application/x-cbr")).as_deref(),
             Some("cbr")

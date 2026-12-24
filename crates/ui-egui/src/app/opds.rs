@@ -14,7 +14,7 @@ use mareader_engine::library::State as LibraryState;
 use mareader_engine::library::{Action as LibraryAction, Pick};
 use mareader_engine::opds::Action as OpdsAction;
 use mareader_engine::opds::fetch::feed_key;
-use mareader_engine::opds::{Feed, Link, NavItem, Publication, entry_key, ext_of};
+use mareader_engine::opds::{Facet, Feed, Link, NavItem, Publication, entry_key, ext_of};
 use mareader_library::BookId;
 
 use super::feed_covers::FeedCovers;
@@ -264,7 +264,7 @@ fn contents(
         }
         return;
     };
-    facets(ui, feed, t, out);
+    facets(ui, feed, url, out);
     nav_grid(ui, &feed.navigation, library, covers, t, out);
     pub_grid(ui, &feed.publications, library, covers, t, out);
     for group in &feed.groups {
@@ -517,39 +517,65 @@ fn error_row(ui: &mut Ui, why: &str, catalog: &Catalog, url: &str, t: &Tokens, o
         });
 }
 
-/// The feed's facet groups as rows of chips.
-fn facets(ui: &mut Ui, feed: &Feed, t: &Tokens, out: &mut Commands) {
-    for facet in &feed.facets {
-        if facet.links.is_empty() {
-            continue;
-        }
-        if !facet.title.trim().is_empty() {
-            ui.label(small(&facet.title, t));
-            ui.add_space(4.0);
-        }
-        ui.horizontal_wrapped(|ui| {
-            for link in &facet.links {
-                let label = if link.title.trim().is_empty() {
-                    link.href.rsplit('/').next().unwrap_or_default().to_owned()
-                } else {
-                    link.title.clone()
-                };
-                if label.is_empty() {
-                    continue;
-                }
-                let chip = Button::new(RichText::new(label).size(t.text_small).color(t.ink))
-                    .fill(t.card)
-                    .stroke(Stroke::new(1.0, t.line))
-                    .corner_radius(CornerRadius::same(13))
-                    .min_size(vec2(0.0, 26.0));
-                if ui.add(chip).clicked() {
-                    out.push(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
-                        url: link.href.clone(),
-                    })));
-                }
+/// The feed's facet groups as filter dropdowns across one row.
+fn facets(ui: &mut Ui, feed: &Feed, url: &str, out: &mut Commands) {
+    let has_facets = feed.facets.iter().any(|facet| !facet.links.is_empty());
+    if !has_facets {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        for facet in &feed.facets {
+            if !facet.links.is_empty() {
+                facet_menu(ui, facet, url, out);
             }
-        });
-        ui.add_space(12.0);
+        }
+    });
+    ui.add_space(12.0);
+}
+
+/// One facet dropdown: the current choice on its face; picking
+/// another value opens that link's feed address.
+fn facet_menu(ui: &mut Ui, facet: &Facet, url: &str, out: &mut Commands) {
+    let here = facet
+        .active
+        .filter(|at| *at < facet.links.len())
+        .or_else(|| facet.links.iter().position(|link| link.href == url));
+    let mut chosen = here.unwrap_or(0);
+    let items: Vec<(usize, String)> = facet
+        .links
+        .iter()
+        .enumerate()
+        .map(|(at, link)| (at, link_label(link)))
+        .collect();
+    let face = format!(
+        "{}: {}",
+        facet.title,
+        items.get(chosen).map_or("", |(_, label)| label.as_str())
+    );
+    let row = shared::select(
+        ui,
+        Id::unique(("opds-facet", facet.title.as_str())),
+        face,
+        170.0,
+        &mut chosen,
+        &items,
+    );
+    if row.changed()
+        && let Some(link) = facet.links.get(chosen)
+    {
+        out.push(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
+            url: link.href.clone(),
+        })));
+    }
+}
+
+/// A link's display words: its title, else its address.
+fn link_label(link: &Link) -> String {
+    if link.title.trim().is_empty() {
+        link.href.clone()
+    } else {
+        link.title.clone()
     }
 }
 
@@ -568,10 +594,19 @@ fn nav_grid(
     let avail = ui.available_width();
     let cols = (((avail + 12.0) / (NAV_MIN_W + 12.0)).floor() as usize).clamp(1, 3);
     let card_w = (avail - (cols - 1) as f32 * 12.0) / cols as f32;
-    for chunk in items.chunks(cols) {
+    for (row_at, chunk) in items.chunks(cols).enumerate() {
         ui.horizontal(|ui| {
-            for item in chunk {
-                nav_card(ui, item, card_w, library, covers, t, out);
+            for (cell_at, item) in chunk.iter().enumerate() {
+                nav_card(
+                    ui,
+                    item,
+                    card_w,
+                    library,
+                    covers,
+                    t,
+                    row_at * cols + cell_at,
+                    out,
+                );
                 ui.add_space(12.0);
             }
         });
@@ -580,6 +615,7 @@ fn nav_grid(
 }
 
 /// One navigation card: cover, title, summary, and the way in.
+#[allow(clippy::too_many_arguments)]
 fn nav_card(
     ui: &mut Ui,
     item: &NavItem,
@@ -587,6 +623,7 @@ fn nav_card(
     library: &LibraryState,
     covers: &mut FeedCovers,
     t: &Tokens,
+    at: usize,
     out: &mut Commands,
 ) {
     let title = label_or(&item.title, &item.href);
@@ -628,7 +665,7 @@ fn nav_card(
     let rect = frame.response.rect;
     let r = ui.interact(
         rect,
-        Id::unique(("opds-nav", item.href.clone())),
+        Id::unique(("opds-nav", item.href.clone(), at)),
         Sense::click(),
     );
     // Labels sit on the card and take egui's hover; the pointer over
@@ -667,10 +704,19 @@ fn pub_grid(
     let avail = ui.available_width();
     let cols = (((avail + 14.0) / (PUB_MIN_W + 14.0)).floor() as usize).clamp(1, 6);
     let cell_w = (avail - (cols - 1) as f32 * 14.0) / cols as f32;
-    for chunk in pubs.chunks(cols) {
+    for (row_at, chunk) in pubs.chunks(cols).enumerate() {
         ui.horizontal(|ui| {
-            for pub_ in chunk {
-                pub_cell(ui, pub_, cell_w, library, covers, t, out);
+            for (cell_at, pub_) in chunk.iter().enumerate() {
+                pub_cell(
+                    ui,
+                    pub_,
+                    cell_w,
+                    library,
+                    covers,
+                    t,
+                    row_at * cols + cell_at,
+                    out,
+                );
                 ui.add_space(14.0);
             }
         });
@@ -679,6 +725,7 @@ fn pub_grid(
 }
 
 /// One cover cell: art or its blank, title, and authors.
+#[allow(clippy::too_many_arguments)]
 fn pub_cell(
     ui: &mut Ui,
     pub_: &Publication,
@@ -686,6 +733,7 @@ fn pub_cell(
     library: &LibraryState,
     covers: &mut FeedCovers,
     t: &Tokens,
+    at: usize,
     out: &mut Commands,
 ) {
     let title = placed_title(pub_);
@@ -736,7 +784,11 @@ fn pub_cell(
             });
         });
     let rect = frame.response.rect;
-    let r = ui.interact(rect, Id::unique(("opds-pub", key.clone())), Sense::click());
+    let r = ui.interact(
+        rect,
+        Id::unique(("opds-pub", key.clone(), at)),
+        Sense::click(),
+    );
     if r.hovered() || shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));

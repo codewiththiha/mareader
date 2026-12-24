@@ -232,23 +232,70 @@ fn books_feed(page: u32) -> Feed {
                 authors: Vec::new(),
             }],
         }],
-        facets: vec![Facet {
-            title: "Format".to_owned(),
-            links: vec![
-                link(
-                    "https://example.org/opds/popular?format=epub",
-                    "http://opds-spec.org/facet",
-                    "",
-                    "EPUB",
-                ),
-                link(
-                    "https://example.org/opds/popular?format=pdf",
-                    "http://opds-spec.org/facet",
-                    "",
-                    "PDF",
-                ),
-            ],
-        }],
+        facets: vec![
+            Facet {
+                title: "Language".to_owned(),
+                active: Some(0),
+                links: vec![
+                    link("https://example.org/opds/popular", "collection", "", "All"),
+                    link(
+                        "https://example.org/opds/popular?language=en",
+                        "collection",
+                        "",
+                        "English",
+                    ),
+                    link(
+                        "https://example.org/opds/popular?language=de",
+                        "collection",
+                        "",
+                        "German",
+                    ),
+                ],
+            },
+            Facet {
+                title: "Format".to_owned(),
+                active: Some(0),
+                links: vec![
+                    link("https://example.org/opds/popular", "collection", "", "All"),
+                    link(
+                        "https://example.org/opds/popular?media_type=ebook",
+                        "collection",
+                        "",
+                        "Books",
+                    ),
+                    link(
+                        "https://example.org/opds/popular?media_type=audiobook",
+                        "collection",
+                        "",
+                        "Audiobooks",
+                    ),
+                ],
+            },
+            Facet {
+                title: "Sort".to_owned(),
+                active: Some(0),
+                links: vec![
+                    link(
+                        "https://example.org/opds/popular",
+                        "collection",
+                        "",
+                        "Trending",
+                    ),
+                    link(
+                        "https://example.org/opds/popular?sort=recent",
+                        "collection",
+                        "",
+                        "Recent",
+                    ),
+                    link(
+                        "https://example.org/opds/popular?sort=title",
+                        "collection",
+                        "",
+                        "Title",
+                    ),
+                ],
+            },
+        ],
         ..Feed::default()
     }
 }

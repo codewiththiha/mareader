@@ -555,7 +555,11 @@ fn fold_facets(feed: &mut Feed, facet_raw: Vec<(String, Link)>) {
     }
     feed.facets = groups
         .into_iter()
-        .map(|(title, links)| Facet { title, links })
+        .map(|(title, links)| Facet {
+            title,
+            links,
+            active: None,
+        })
         .collect();
 }
 
