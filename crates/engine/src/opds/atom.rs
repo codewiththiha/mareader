@@ -36,6 +36,9 @@ enum Capture {
     EntryId,
     EntrySummary,
     EntryPublished,
+    EntryIssued,
+    EntryCreator,
+    EntrySubject,
     EntryUpdated,
     EntryLanguage,
     EntryIdentifier,
@@ -56,6 +59,7 @@ struct Entry {
     subtitle: String,
     summary: String,
     published: String,
+    issued: String,
     updated: String,
     language: String,
     identifier: String,
@@ -152,19 +156,19 @@ fn parse_inner(xml: &[u8]) -> (bool, Feed) {
                         author_text.clear();
                     }
                     "category" => {
-                        if let Some(builder) = entry.as_mut() {
-                            let label = xml_attr(&e, "label")
-                                .or_else(|| xml_attr(&e, "term"))
-                                .unwrap_or_default();
-                            let label = clean(&label, 200);
-                            if !label.is_empty() {
-                                builder.subjects.push(label);
-                            }
+                        let subject = category_subject(&e);
+                        if subject.is_empty() && entry.is_some() {
+                            capture = Some(Capture::EntrySubject);
+                            capture_text.clear();
+                            capture_depth = 0;
+                        } else if let Some(builder) = entry.as_mut() {
+                            push_subject(builder, subject);
                         }
                     }
                     "title" | "subtitle" | "id" | "summary" | "content" | "published"
-                    | "updated" | "language" | "identifier" | "publisher" | "series"
-                    | "series_index" | "totalResults" | "itemsPerPage" | "startIndex" | "name" => {
+                    | "issued" | "date" | "creator" | "subject" | "updated" | "language"
+                    | "identifier" | "publisher" | "series" | "series_index" | "totalResults"
+                    | "itemsPerPage" | "startIndex" | "name" => {
                         capture = capture_for(&name, entry.is_some(), in_author);
                         capture_text.clear();
                         capture_depth = 0;
@@ -177,6 +181,11 @@ fn parse_inner(xml: &[u8]) -> (bool, Feed) {
                     capture_text.push(' ');
                 } else if e.local_name().as_ref() == "link" && capture.is_none() {
                     take_link(&e, &mut entry, &mut feed, &mut facet_raw);
+                } else if e.local_name().as_ref() == "category"
+                    && capture.is_none()
+                    && let Some(builder) = entry.as_mut()
+                {
+                    push_subject(builder, category_subject(&e));
                 }
             }
             Ok(Event::Text(text)) => {
@@ -245,6 +254,21 @@ fn parse_inner(xml: &[u8]) -> (bool, Feed) {
     (saw_feed, feed)
 }
 
+/// A category element's subject name, from its label or term attribute.
+fn category_subject(e: &BytesStart) -> String {
+    let label = xml_attr(e, "label")
+        .or_else(|| xml_attr(e, "term"))
+        .unwrap_or_default();
+    clean(&label, 200)
+}
+
+/// Adds one subject, keeping feed order and dropping repeats.
+fn push_subject(builder: &mut Entry, subject: String) {
+    if !subject.is_empty() && !builder.subjects.contains(&subject) {
+        builder.subjects.push(subject);
+    }
+}
+
 /// Routes one `<link>` into the entry being built or the feed itself.
 fn take_link(
     e: &BytesStart,
@@ -283,6 +307,9 @@ fn capture_for(name: &str, in_entry: bool, in_author: bool) -> Option<Capture> {
             "id" => Some(Capture::EntryId),
             "summary" | "content" => Some(Capture::EntrySummary),
             "published" => Some(Capture::EntryPublished),
+            "issued" | "date" => Some(Capture::EntryIssued),
+            "creator" => Some(Capture::EntryCreator),
+            "subject" => Some(Capture::EntrySubject),
             "updated" => Some(Capture::EntryUpdated),
             "language" => Some(Capture::EntryLanguage),
             "identifier" => Some(Capture::EntryIdentifier),
@@ -340,6 +367,21 @@ fn apply_capture(
                     if builder.published.is_empty() {
                         builder.published = clean(&text, 100);
                     }
+                }
+                Capture::EntryIssued => {
+                    if builder.issued.is_empty() {
+                        builder.issued = clean(&text, 100);
+                    }
+                }
+                Capture::EntryCreator => {
+                    let name = clean(&text, 200);
+                    if !name.is_empty() && !builder.authors.contains(&name) {
+                        builder.authors.push(name);
+                    }
+                }
+                Capture::EntrySubject => {
+                    let subject = clean(&text, 200);
+                    push_subject(builder, subject);
                 }
                 Capture::EntryUpdated => {
                     if builder.updated.is_empty() {
@@ -414,6 +456,11 @@ fn finish_entry(builder: Entry) -> Option<(Option<(String, String)>, Item)> {
             name: builder.series_name.clone(),
             position: (!builder.series_index.is_empty()).then(|| builder.series_index.clone()),
         });
+        let published = if builder.issued.is_empty() {
+            builder.published.clone()
+        } else {
+            builder.issued.clone()
+        };
         return Some((
             group,
             Item::Publication(Box::new(Publication {
@@ -422,7 +469,7 @@ fn finish_entry(builder: Entry) -> Option<(Option<(String, String)>, Item)> {
                 subtitle: builder.subtitle,
                 authors: builder.authors,
                 summary: builder.summary,
-                published: builder.published,
+                published,
                 updated: builder.updated,
                 language: builder.language,
                 identifier: builder.identifier,
@@ -763,6 +810,58 @@ mod tests {
         );
         assert_eq!(feed.groups.first().map(|g| g.navigation.len()), Some(1));
         assert_eq!(feed.publications.len(), 1);
+    }
+
+    #[test]
+    fn issued_dates_and_empty_categories_parse() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+            <entry>
+              <title>Everybody’s Illustrated Book of Puzzles</title>
+              <id>urn:fireside:games-ia-everybodysillust00lemoiala</id>
+              <updated>2026-12-24T07:39:08.719Z</updated>
+              <author><name>Don Lemon</name></author>
+              <dc:language>English</dc:language>
+              <dc:issued>1890</dc:issued>
+              <category term="puzzle" label="puzzle"/>
+              <category term="Classic puzzle books" label="Classic puzzle books"/>
+              <summary type="text">794 Victorian puzzles.</summary>
+              <link rel="http://opds-spec.org/acquisition/open-access" href="https://firesidefolio.com/opds/catalog/get/games-ia-everybodysillust00lemoiala/pdf" type="application/pdf" title="PDF"/>
+            </entry>
+        </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).expect("feed");
+        assert_eq!(feed.publications.len(), 1);
+        let book = &feed.publications[0];
+        assert_eq!(book.title, "Everybody’s Illustrated Book of Puzzles");
+        assert_eq!(book.authors, ["Don Lemon"]);
+        assert_eq!(book.language, "English");
+        assert_eq!(book.published, "1890");
+        assert_eq!(book.subjects, ["puzzle", "Classic puzzle books"]);
+        assert_eq!(book.summary, "794 Victorian puzzles.");
+    }
+
+    #[test]
+    fn creator_date_and_text_subjects_parse() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+            <entry>
+              <title>Calibre Book</title>
+              <id>urn:uuid:calibre-book</id>
+              <updated>2024-06-01T00:00:00Z</updated>
+              <published>2020-05-05T00:00:00Z</published>
+              <dc:creator>Jane Author</dc:creator>
+              <dc:date>1813-01-28</dc:date>
+              <category>Science Fiction</category>
+              <dc:subject>Classic</dc:subject>
+              <category term="Classic" label="Classic"/>
+              <summary>A calibre-shaped entry.</summary>
+              <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/get/1/epub"/>
+            </entry>
+        </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).expect("feed");
+        assert_eq!(feed.publications.len(), 1);
+        let book = &feed.publications[0];
+        assert_eq!(book.authors, ["Jane Author"]);
+        assert_eq!(book.published, "1813-01-28");
+        assert_eq!(book.subjects, ["Science Fiction", "Classic"]);
     }
 
     #[test]

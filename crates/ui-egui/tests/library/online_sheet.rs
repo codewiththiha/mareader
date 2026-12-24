@@ -847,6 +847,24 @@ fn a_sizeless_download_says_downloading_plainly() {
     );
 }
 
+#[test]
+fn a_sizeless_download_keeps_the_window_drawing() {
+    let mut h = open_downloading_detail(false, false);
+    // Let every entrance settle, then step once: the shimmer alone
+    // should still be asking for the next frame.
+    h.run_steps(90);
+    h.step();
+    let delay = h
+        .output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|view| view.repaint_delay);
+    assert!(
+        delay.is_some_and(|wait| wait != std::time::Duration::MAX),
+        "the shimmer schedules its next frame: {delay:?}"
+    );
+}
+
 /// A card title speaks twice (label and button), so presence is asked
 /// of every match.
 fn labelled(h: &Harness<'static, MareaderApp>, label: &str) -> bool {

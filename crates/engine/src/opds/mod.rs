@@ -277,6 +277,8 @@ pub struct Publication {
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PublicationMeta {
+    /// Title as advertised; blank when the feed withholds it.
+    pub title: String,
     /// Subtitle as advertised.
     pub subtitle: String,
     /// Creator names, authors first.
@@ -305,6 +307,7 @@ impl Publication {
     /// The record a download of this publication should carry into the library.
     pub fn meta(&self) -> PublicationMeta {
         PublicationMeta {
+            title: self.title.clone(),
             subtitle: self.subtitle.clone(),
             authors: self.authors.clone(),
             summary: self.summary.clone(),

@@ -825,6 +825,12 @@ fn detail(
                 });
             }
             let mut facts: Vec<String> = Vec::new();
+            if !pub_.published.trim().is_empty() {
+                facts.push(pub_.published.trim().to_owned());
+            }
+            if !pub_.publisher.trim().is_empty() {
+                facts.push(pub_.publisher.trim().to_owned());
+            }
             if !pub_.identifier.trim().is_empty() {
                 facts.push(pub_.identifier.trim().to_owned());
             }
@@ -1036,11 +1042,15 @@ fn download_pill(ui: &mut Ui, stage: &str, percent: Option<u32>, t: &Tokens) {
             fill(ui, rect.left(), edge, accent);
         }
         None => {
-            // No size yet: a soft band travels behind the word,
-            // clipped to the pill, never over the letters' edges.
-            let time = ui.ctx().input(|i| i.time) as f32;
+            // The band asks for the next refresh; chunks never gate it.
+            let ctx = ui.ctx();
+            let phase = if crate::motion::enabled(ctx) {
+                crate::motion::frame_after(ctx);
+                (ctx.input(|i| i.time) as f32 / 1.8).fract()
+            } else {
+                0.5
+            };
             let band = rect.width() * 0.45;
-            let phase = (time / 1.8).fract();
             let start = rect.left() - band + phase * (rect.width() + band);
             let alphas = [30u8, 58, 86, 58, 30];
             for (i, a) in alphas.iter().enumerate() {

@@ -14,6 +14,16 @@ use super::{
 use crate::opds::state::Pending as Download;
 use crate::toast::Toast;
 
+/// The title a landed book carries: the feed's when it names one.
+fn landed_title(held: &str, meta: &crate::opds::PublicationMeta) -> String {
+    let fed = meta.title.trim();
+    if fed.is_empty() {
+        held.to_owned()
+    } else {
+        fed.to_owned()
+    }
+}
+
 /// The feed's record over a book's held one: named fields win, blanks keep.
 fn feed_meta(held: &CatalogMetadata, meta: &crate::opds::PublicationMeta) -> CatalogMetadata {
     let mut next = held.clone();
@@ -280,7 +290,7 @@ impl State {
         let Some(book) = self.model.book(id).cloned() else {
             return;
         };
-        let title = book.title.value.clone();
+        let held_title = book.title.value.clone();
         let held_author = book.author.value.clone();
         let held = book.catalog_metadata();
         let next = feed_meta(&held, meta);
@@ -295,7 +305,8 @@ impl State {
         } else {
             Some(names.join(", "))
         };
-        if next != held || author != held_author {
+        let title = landed_title(&held_title, meta);
+        if next != held || author != held_author || title != held_title {
             self.model
                 .set_catalog_metadata(id, &title, author, next, wall_ms());
         }
@@ -507,6 +518,25 @@ mod tests {
         assert_eq!(next.series.as_deref(), Some("New Saga"));
         assert_eq!(next.series_index.as_deref(), Some("2"));
         assert_eq!(next.series_total, None);
+    }
+
+    #[test]
+    fn the_feed_title_wins_and_a_blank_keeps_the_files() {
+        let named = crate::opds::PublicationMeta {
+            title: "Everybody’s Illustrated Book of Puzzles".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(
+            super::landed_title("mareader-cd57ef7ea38642a9", &named),
+            "Everybody’s Illustrated Book of Puzzles"
+        );
+        assert_eq!(
+            super::landed_title(
+                "mareader-cd57ef7ea38642a9",
+                &crate::opds::PublicationMeta::default()
+            ),
+            "mareader-cd57ef7ea38642a9"
+        );
     }
 
     #[test]

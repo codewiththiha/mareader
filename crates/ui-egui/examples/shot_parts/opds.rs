@@ -63,6 +63,8 @@ fn book(
         authors: vec![author.to_owned()],
         summary: summary.to_owned(),
         published: "1813-01-28".to_owned(),
+        publisher: "Example House".to_owned(),
+        subjects: vec!["Classic".to_owned(), "Novel".to_owned()],
         updated: updated.to_owned(),
         language: "en".to_owned(),
         cover: Some(format!("https://example.org/covers/{id}.jpg")),

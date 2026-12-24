@@ -272,6 +272,7 @@ impl State {
     pub fn flush(&mut self) {
         self.wrote = f64::NEG_INFINITY;
         self.save(0.0);
+        self.opds.flush_now(wall_ms());
     }
 }
 

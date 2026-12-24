@@ -598,9 +598,20 @@ impl OpdsState {
 
     /// Saves when enough changed, or enough time passed; true when saved.
     pub fn flush_due(&mut self, now_ms: u64) -> bool {
-        if self.changed == 0
-            || (self.changed < FLUSH_CHANGES && now_ms < self.flushed_ms.saturating_add(FLUSH_MS))
-        {
+        if self.changed < FLUSH_CHANGES && now_ms < self.flushed_ms.saturating_add(FLUSH_MS) {
+            return false;
+        }
+        self.write_records(now_ms)
+    }
+
+    /// Saves now, whatever the cadence; true when saved.
+    pub fn flush_now(&mut self, now_ms: u64) -> bool {
+        self.write_records(now_ms)
+    }
+
+    /// Writes the sync records when anything waits; true when saved.
+    fn write_records(&mut self, now_ms: u64) -> bool {
+        if self.changed == 0 {
             return false;
         }
         let (Some(dir), Ok(text)) = (&self.dir, serde_json::to_string(&self.records)) else {
@@ -995,5 +1006,17 @@ mod tests {
                 .map(String::as_str),
             Some("v1")
         );
+    }
+
+    #[test]
+    fn placed_books_survive_an_immediate_exit() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let mut state = OpdsState::load(dir.path());
+        state.mark_known("c1", "k1", "v1");
+        assert!(state.flush_due(1_000_000));
+        state.place("c1", "k2", BookId(7));
+        assert!(state.flush_now(1_001_000));
+        let loaded = OpdsState::load(dir.path());
+        assert_eq!(loaded.placed_book("c1", "k2"), Some(BookId(7)));
     }
 }
