@@ -253,6 +253,190 @@ fn entering_a_query_searches_the_open_catalog() {
 }
 
 #[test]
+fn searching_from_a_shelf_uses_the_catalogs_search_link() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: "https://example.org/opds".to_owned(),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog.clone()];
+    app.set_settings(settings);
+    // The root feed carries the search link; the shelf feed does not.
+    app.seed_opds_feed(
+        &catalog,
+        "https://example.org/opds",
+        Feed {
+            title: "Project Gutenberg".to_owned(),
+            links: vec![Link {
+                href: "https://example.org/opds/search{?query}".to_owned(),
+                rels: vec!["search".to_owned()],
+                kind: "application/atom+xml".to_owned(),
+                title: String::new(),
+                templated: true,
+            }],
+            ..Feed::default()
+        },
+    );
+    app.seed_opds_feed(
+        &catalog,
+        "https://example.org/shelf",
+        Feed {
+            title: "Shelf".to_owned(),
+            publications: vec![Publication {
+                id: "urn:example:9".to_owned(),
+                title: "Shelf Book".to_owned(),
+                ..Publication::default()
+            }],
+            ..Feed::default()
+        },
+    );
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    h.run_steps(8);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
+            url: "https://example.org/shelf".to_owned(),
+        })));
+    h.run_steps(8);
+    h.get_by_label("Search in OPDS Catalog").click();
+    h.run_steps(2);
+    h.get_by_label("Search in OPDS Catalog").type_text("dune");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(6);
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some("https://example.org/opds/search?query=dune"),
+        "a shelf without a search link still searches the whole catalog"
+    );
+}
+
+#[test]
+fn searching_a_catalog_without_search_crawls_the_whole_catalog() {
+    use std::collections::HashMap;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    let root = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Local Catalog</title>
+        <entry><title>Shelf A</title>
+          <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/a"/></entry>
+        <entry><title>Shelf B</title>
+          <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/b"/></entry>
+    </feed>"#;
+    let shelf_a = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Shelf A</title>
+        <link rel="next" href="/a?page=2"/>
+        <entry><id>urn:a1</id><title>Alpha Tales</title>
+          <summary>tales of a quixotic lantern</summary>
+          <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/a1.epub"/></entry>
+    </feed>"#;
+    let shelf_a2 = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Shelf A</title>
+        <entry><id>urn:a2</id><title>Beta Tales</title>
+          <author><name>Quixotic Author</name></author>
+          <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/a2.epub"/></entry>
+    </feed>"#;
+    let shelf_b = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Shelf B</title>
+        <entry><id>urn:b1</id><title>Gamma Tales</title>
+          <summary>ordinary things</summary>
+          <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/b1.epub"/></entry>
+    </feed>"#;
+    let routes: HashMap<String, String> = [
+        ("/opds".to_owned(), root.to_owned()),
+        ("/a".to_owned(), shelf_a.to_owned()),
+        ("/a?page=2".to_owned(), shelf_a2.to_owned()),
+        ("/b".to_owned(), shelf_b.to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    std::thread::spawn(move || {
+        for _ in 0..16 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            let path = first.split_whitespace().nth(1).unwrap_or("").to_owned();
+            let body = routes.get(&path).cloned().unwrap_or_default();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        }
+    });
+
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Local Catalog".to_owned(),
+        url: format!("http://{addr}/opds"),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog];
+    app.set_settings(settings);
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    h.run_steps(16);
+    h.get_by_label("Search in OPDS Catalog").click();
+    h.run_steps(2);
+    h.get_by_label("Search in OPDS Catalog")
+        .type_text("quixotic");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+
+    let want = mareader_engine::opds::deep_search_url("quixotic");
+    let key = mareader_engine::opds::fetch::feed_key(&Catalog::default(), &want);
+    // The searching shelf opens at once (its loader); the crawl's results
+    // land on it when the walk finishes.
+    for _ in 0..400 {
+        h.run_steps(2);
+        if h.state().session().library().opds.feed(&key).is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some(want.as_str()),
+        "the crawl's results open as a shelf"
+    );
+    h.run_steps(4);
+    let feed = h
+        .state()
+        .session()
+        .library()
+        .opds
+        .feed(&key)
+        .expect("the crawl's results are cached as a shelf");
+    let titles: Vec<&str> = feed
+        .publications
+        .iter()
+        .map(|pub_| pub_.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Alpha Tales", "Beta Tales"],
+        "the summary match and the author match, in crawl order; Gamma stays out"
+    );
+}
+
+#[test]
 fn my_catalog_cards_have_no_browse_button() {
     let h = open_sheet();
     let browses = h.get_all_by_label("Browse \u{203a}").count();
@@ -384,4 +568,227 @@ fn a_landing_book_says_saving() {
         h.query_by_label("Download EPUB").is_none(),
         "the button does not come back while the book lands"
     );
+}
+
+/// A card title speaks twice (label and button), so presence is asked
+/// of every match.
+fn labelled(h: &Harness<'static, MareaderApp>, label: &str) -> bool {
+    h.query_all_by_label(label).next().is_some()
+}
+
+/// A catalog with a templated search link, browsed at its root.
+fn searchable(h: &mut Harness<'static, MareaderApp>) -> Catalog {
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: "https://example.org/opds".to_owned(),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog.clone()];
+    app.set_settings(settings);
+    app.seed_opds_feed(
+        &catalog,
+        "https://example.org/opds",
+        Feed {
+            title: "Project Gutenberg".to_owned(),
+            links: vec![Link {
+                href: "https://example.org/opds/search{?query}".to_owned(),
+                rels: vec!["search".to_owned()],
+                kind: "application/atom+xml".to_owned(),
+                title: String::new(),
+                templated: true,
+            }],
+            ..Feed::default()
+        },
+    );
+    app.seed_opds_feed(
+        &catalog,
+        "https://example.org/opds/search?query=dracula",
+        Feed {
+            title: "Books: dracula".to_owned(),
+            publications: vec![Publication {
+                id: "urn:example:d1".to_owned(),
+                title: "Dracula".to_owned(),
+                ..Publication::default()
+            }],
+            ..Feed::default()
+        },
+    );
+    app.seed_opds_feed(
+        &catalog,
+        "https://example.org/opds/search?query=tale",
+        Feed {
+            title: "Books: tale".to_owned(),
+            publications: vec![Publication {
+                id: "urn:example:t1".to_owned(),
+                title: "Tale Book".to_owned(),
+                ..Publication::default()
+            }],
+            ..Feed::default()
+        },
+    );
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    h.run_steps(8);
+    catalog
+}
+
+#[test]
+fn a_second_search_replaces_the_first_results() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    searchable(&mut h);
+    h.get_by_label("Search in OPDS Catalog").click();
+    h.run_steps(2);
+    h.get_by_label("Search in OPDS Catalog").type_text("dracula");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(8);
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some("https://example.org/opds/search?query=dracula"),
+        "the first search opens its results"
+    );
+    assert!(
+        labelled(&h, "Dracula"),
+        "the first search's book is on the page"
+    );
+    // A new query replaces the field's text and searches again.
+    h.get_by_label("Search in OPDS Catalog").click();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.get_by_label("Search in OPDS Catalog").type_text("tale");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(8);
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some("https://example.org/opds/search?query=tale"),
+        "the second search registers its own query, not the first"
+    );
+    assert!(
+        labelled(&h, "Tale Book"),
+        "the second search's book is on the page"
+    );
+    assert!(
+        !labelled(&h, "Dracula"),
+        "the first search's results are gone"
+    );
+    assert!(h.state().toast().is_none(), "searching never toasts");
+}
+
+#[test]
+fn searching_the_whole_catalog_shows_the_loader_and_no_toast() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    // Slow enough that the crawl is still running when the middle of the
+    // test looks: the page must show its loader, and say nothing.
+    let root = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Local Catalog</title>
+        <entry><id>urn:a1</id><title>Alpha Tales</title>
+          <summary>tales of dracula and other things</summary>
+          <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/a1.epub"/></entry>
+    </feed>"#;
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let served = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    std::thread::spawn(move || {
+        for _ in 0..16 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut first = String::new();
+            let _ = reader.read_line(&mut first);
+            // The browse fetch answers at once; the crawl's is held, so
+            // the searching page can be looked at while it walks.
+            if served.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 1 {
+                std::thread::sleep(std::time::Duration::from_secs(8));
+            }
+            let body = root;
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        }
+    });
+
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Local Catalog".to_owned(),
+        url: format!("http://{addr}/opds"),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog];
+    app.set_settings(settings);
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    for _ in 0..900 {
+        h.run_steps(2);
+        if labelled(&h, "Alpha Tales") {
+            break;
+        }
+    }
+    assert!(
+        labelled(&h, "Alpha Tales"),
+        "the catalog root shows before searching"
+    );
+    h.get_by_label("Search in OPDS Catalog").click();
+    h.run_steps(2);
+    h.get_by_label("Search in OPDS Catalog").type_text("dracula");
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(6);
+    let want = mareader_engine::opds::deep_search_url("dracula");
+    assert_eq!(
+        h.state().session().opds_url(),
+        Some(want.as_str()),
+        "while the crawl runs the page is on the searching shelf, loader showing"
+    );
+    for n in h.query_all_by_label("Results for \u{201c}dracula\u{201d}") {
+        println!("DEBUG node rect={:?} {n:?}", n.rect());
+    }
+    {
+        let key = mareader_engine::opds::fetch::feed_key(
+            &Catalog::default(),
+            &mareader_engine::opds::deep_search_url("dracula"),
+        );
+        println!(
+            "DEBUG cached={}",
+            h.state().session().library().opds.feed(&key).is_some()
+        );
+    }
+    assert!(
+        !labelled(&h, "Results for \u{201c}dracula\u{201d}"),
+        "no results are claimed before they arrive"
+    );
+    assert!(
+        h.state().toast().is_none(),
+        "searching shows the loader, never a toast"
+    );
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while std::time::Instant::now() < deadline {
+        h.run_steps(2);
+        if labelled(&h, "Alpha Tales") {
+            break;
+        }
+    }
+    h.run_steps(4);
+    assert!(
+        labelled(&h, "Alpha Tales"),
+        "the crawl's match lands on the page"
+    );
+    assert!(h.state().toast().is_none(), "still no toast once results land");
 }

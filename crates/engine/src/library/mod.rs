@@ -35,9 +35,10 @@ pub use find::{file_name, folder_name};
 pub use folders::{Folders, Going, OpdsLot, Pending, RESCAN_GAP, SETTLE_WAIT, Screening, offline};
 pub use io::{
     BookMeta, ConvertRun, Converted, Copies, CopyIn, Files, Io, Job, Measured, MetaDone, MetaRead,
-    MetaRun, News, OpdsCoverDone, OpdsCoverJob, OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone,
-    OpdsFeedJob, OpdsSyncDone, OpdsSyncJob, PackOut, PackRun, Packed, Probe, Tag, UnpackRun,
-    UnpackedPack, UnpackedRun, Walk, Walked, set_load_detail,
+    MetaRun, News, OpdsCoverDone, OpdsCoverJob, OpdsDeepSearchDone, OpdsDeepSearchJob,
+    OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone, OpdsFeedJob, OpdsSyncDone, OpdsSyncJob,
+    PackOut, PackRun, Packed, Probe, Tag, UnpackRun, UnpackedPack, UnpackedRun, Walk, Walked,
+    set_load_detail,
 };
 pub use moving::listed;
 pub use organizing::{

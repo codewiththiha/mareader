@@ -7,8 +7,9 @@ use mareader_library::{CatalogMetadata, Copied, series_index_text};
 use mareader_settings::Catalog;
 
 use super::{
-    CopyIn, Files, Job, Measured, OpdsCoverDone, OpdsCoverJob, OpdsDownloadDone, OpdsDownloadJob,
-    OpdsFeedDone, OpdsFeedJob, OpdsLot, OpdsSyncDone, OpdsSyncJob, Out, Pending, State, wall_ms,
+    CopyIn, Files, Job, Measured, OpdsCoverDone, OpdsCoverJob, OpdsDeepSearchDone,
+    OpdsDeepSearchJob, OpdsDownloadDone, OpdsDownloadJob, OpdsFeedDone, OpdsFeedJob, OpdsLot,
+    OpdsSyncDone, OpdsSyncJob, Out, Pending, State, wall_ms,
 };
 use crate::opds::state::Pending as Download;
 use crate::toast::Toast;
@@ -338,9 +339,39 @@ impl State {
     pub fn opds_feed_done(&mut self, done: OpdsFeedDone) {
         self.opds.finish_fetch(&done.key, done.result);
         if let Some(feed) = self.opds.feed(&done.key).cloned() {
+            self.opds.remember_search(&done.catalog.id, &feed);
             self.opds.queue_covers(&done.catalog, &feed);
         }
         self.opds_cover_pump();
+    }
+
+    /// Starts a whole-catalog search in the worker; false when one
+    /// like it already walks.
+    pub fn opds_deep_search(&mut self, catalog: &Catalog, query: &str) -> bool {
+        if !self.opds.begin_search(&catalog.id, query) {
+            return false;
+        }
+        self.io
+            .send(Job::OpdsDeepSearch(Box::new(OpdsDeepSearchJob {
+                catalog: catalog.clone(),
+                query: query.to_owned(),
+            })));
+        true
+    }
+
+    /// Takes a finished whole-catalog search: caches its results as a
+    /// shelf and opens it. An empty match caches as an empty shelf, so
+    /// the page the search opened settles on its answer.
+    pub fn opds_search_done(&mut self, done: OpdsDeepSearchDone, out: &mut Vec<Out>) {
+        self.opds.end_search(&done.catalog.id, &done.query);
+        let url = crate::opds::deep_search_url(&done.query);
+        let key = crate::opds::fetch::feed_key(&done.catalog, &url);
+        self.opds.queue_covers(&done.catalog, &done.feed);
+        self.opds.finish_fetch(&key, Ok(done.feed));
+        self.opds_cover_pump();
+        out.push(Out::Command(crate::command::Command::Opds(
+            crate::opds::Action::OpenUrl { url },
+        )));
     }
 
     /// Takes one finished cover fetch, then fills the free slots.

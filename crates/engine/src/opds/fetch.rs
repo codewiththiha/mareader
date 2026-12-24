@@ -9,8 +9,9 @@ use std::path::PathBuf;
 use mareader_settings::Catalog;
 
 use super::Feed;
+use super::Publication;
 #[cfg(not(target_arch = "wasm32"))]
-use super::{Publication, entry_key, is_osd, parse_feed, parse_osd_template, resolve};
+use super::{entry_key, is_osd, parse_feed, parse_osd_template, resolve};
 
 /// Biggest feed body taken in bytes; feeds are small documents.
 pub const MAX_FEED_BYTES: u64 = 2 * 1024 * 1024;
@@ -112,6 +113,109 @@ pub fn sync_hits(catalog: &Catalog) -> Result<Vec<SyncHit>, String> {
         }
     }
     Ok(hits)
+}
+
+/// Whether `query` appears anywhere a publication speaks: title,
+/// subtitle, summary, creators, subjects, series, publisher, ids.
+pub fn publication_matches(pub_: &Publication, query: &str) -> bool {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return false;
+    }
+    let series = pub_
+        .series
+        .as_ref()
+        .map(|series| series.name.as_str())
+        .unwrap_or_default();
+    let mut fields: Vec<&str> = vec![
+        pub_.title.as_str(),
+        pub_.subtitle.as_str(),
+        pub_.summary.as_str(),
+        pub_.identifier.as_str(),
+        pub_.publisher.as_str(),
+        pub_.published.as_str(),
+        series,
+    ];
+    fields.extend(pub_.authors.iter().map(String::as_str));
+    fields.extend(pub_.subjects.iter().map(String::as_str));
+    fields.join("\n").to_lowercase().contains(&needle)
+}
+
+/// Walks a whole catalog here, gathering every publication whose words
+/// match `query`, shelves and next pages alike. Bounded like a sync
+/// check; catalogs with a search link never need it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn deep_search(catalog: &Catalog, query: &str) -> Feed {
+    let mut found: Vec<Publication> = Vec::new();
+    let mut seen_pubs: HashSet<String> = HashSet::new();
+    let mut seen_feeds: HashSet<String> = HashSet::new();
+    let Ok((root_url, root)) = fetch_once(catalog, &catalog.url, 0) else {
+        return results_feed(query, found);
+    };
+    seen_feeds.insert(root_url);
+    collect_matches(&root, query, &mut found, &mut seen_pubs);
+    let mut queue: VecDeque<(String, usize)> = VecDeque::new();
+    queue_feed(&root, 1, &mut queue, &mut seen_feeds);
+    if let Some(next) = root.next_link() {
+        push_feed(&next.href, 1, &mut queue, &mut seen_feeds);
+    }
+    let mut feeds = 1usize;
+    while let Some((url, depth)) = queue.pop_front() {
+        if feeds >= MAX_FEEDS {
+            break;
+        }
+        let Ok((_, feed)) = fetch_once(catalog, &url, 0) else {
+            continue;
+        };
+        feeds += 1;
+        collect_matches(&feed, query, &mut found, &mut seen_pubs);
+        if depth < MAX_DEPTH {
+            queue_feed(&feed, depth + 1, &mut queue, &mut seen_feeds);
+        }
+        if let Some(next) = feed.next_link() {
+            push_feed(&next.href, depth, &mut queue, &mut seen_feeds);
+        }
+    }
+    results_feed(query, found)
+}
+
+/// The results of a searched-here walk, as one shelf.
+fn results_feed(query: &str, publications: Vec<Publication>) -> Feed {
+    Feed {
+        title: format!("Results for \u{201c}{query}\u{201d}"),
+        publications,
+        ..Feed::default()
+    }
+}
+
+/// Adds a feed's matching publications to `found`, once each.
+#[cfg(not(target_arch = "wasm32"))]
+fn collect_matches(
+    feed: &Feed,
+    query: &str,
+    found: &mut Vec<Publication>,
+    seen: &mut HashSet<String>,
+) {
+    for publication in feed.publications.iter().chain(
+        feed.groups
+            .iter()
+            .flat_map(|group| group.publications.iter()),
+    ) {
+        if !publication_matches(publication, query) {
+            continue;
+        }
+        let key = entry_key(publication);
+        if !key.is_empty() && !seen.insert(key) {
+            continue;
+        }
+        found.push(publication.clone());
+    }
+}
+
+/// Searches a whole catalog here; web builds have no catalog HTTP.
+#[cfg(target_arch = "wasm32")]
+pub fn deep_search(_catalog: &Catalog, query: &str) -> Feed {
+    results_feed(query, Vec::new())
 }
 
 /// Walks a catalog for its newest publications; web builds cannot.
@@ -267,14 +371,44 @@ fn resolve_search(catalog: &Catalog, feed: &mut Feed, base: &str) {
         })
         .map(|link| (link.href.clone(), link.kind.clone()));
     if let Some((href, kind)) = shelf {
+        // A results feed describes itself, query baked in: searching again
+        // must replace that value, never append a second one the server
+        // ignores in favour of the first.
+        let (href, templated) = match templated_search_href(&href) {
+            Some(template) => (template, true),
+            None => (href, false),
+        };
         if let Some(link) = feed.links.get_mut(at) {
             link.href = href;
             link.kind = kind;
-            link.templated = false;
+            link.templated = templated;
         }
         return;
     }
     feed.links.remove(at);
+}
+
+/// Turns `…/search?query=dracula&page=2` into the template that searches
+/// it again: `…/search?query={searchTerms}&page=2`. `None` when the
+/// address carries no query worth replacing.
+fn templated_search_href(href: &str) -> Option<String> {
+    let (path, query) = href.split_once('?')?;
+    let mut parts: Vec<String> = Vec::new();
+    let mut hit = false;
+    for part in query.split('&') {
+        let name = part.split('=').next().unwrap_or_default();
+        let terms = matches!(
+            name.to_ascii_lowercase().as_str(),
+            "searchterms" | "query" | "search" | "q" | "terms"
+        );
+        if terms && !hit {
+            parts.push(format!("{name}={{searchTerms}}"));
+            hit = true;
+        } else {
+            parts.push(part.to_owned());
+        }
+    }
+    hit.then(|| format!("{path}?{}", parts.join("&")))
 }
 
 /// Gets `url` with this catalog's credentials, where they belong.
@@ -640,6 +774,103 @@ mod tests {
     }
 
     #[test]
+    fn matching_reads_every_field_a_publication_carries() {
+        use super::super::SeriesLink;
+
+        let pub_ = Publication {
+            title: "Alpha".to_owned(),
+            subtitle: "A Subtitle".to_owned(),
+            summary: "Tales of a quixotic lantern.".to_owned(),
+            authors: vec!["Jane Writer".to_owned()],
+            subjects: vec!["Essays".to_owned()],
+            publisher: "Old House".to_owned(),
+            identifier: "978-1".to_owned(),
+            series: Some(SeriesLink {
+                name: "Wanderer".to_owned(),
+                position: None,
+            }),
+            ..Publication::default()
+        };
+        for needle in [
+            "alpha", "SUBTITLE", "Quixotic", "writer", "essays", "house", "978-1", "wanderer",
+        ] {
+            assert!(publication_matches(&pub_, needle), "{needle} should match");
+        }
+        assert!(!publication_matches(&pub_, "absent words"));
+        assert!(!publication_matches(&pub_, ""));
+    }
+
+    #[test]
+    fn deep_search_crawls_shelves_and_pages_matching_every_field() {
+        use std::collections::HashMap;
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let root = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Test Catalog</title>
+            <entry><title>Shelf A</title>
+              <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/a"/></entry>
+            <entry><title>Shelf B</title>
+              <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/b"/></entry>
+        </feed>"#;
+        let shelf_a = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Shelf A</title>
+            <link rel="next" href="/a?page=2"/>
+            <entry><id>urn:a1</id><title>Alpha Tales</title>
+              <summary>tales of a quixotic lantern</summary>
+              <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/a1.epub"/></entry>
+        </feed>"#;
+        let shelf_a2 = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Shelf A</title>
+            <entry><id>urn:a2</id><title>Beta Tales</title>
+              <author><name>Quixotic Author</name></author>
+              <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/a2.epub"/></entry>
+        </feed>"#;
+        let shelf_b = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Shelf B</title>
+            <entry><id>urn:b1</id><title>Gamma Tales</title>
+              <summary>ordinary things</summary>
+              <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/b1.epub"/></entry>
+        </feed>"#;
+        let routes: HashMap<String, String> = [
+            ("/opds".to_owned(), root.to_owned()),
+            ("/a".to_owned(), shelf_a.to_owned()),
+            ("/a?page=2".to_owned(), shelf_a2.to_owned()),
+            ("/b".to_owned(), shelf_b.to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        std::thread::spawn(move || {
+            for _ in 0..8 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                let path = first.split_whitespace().nth(1).unwrap_or("").to_owned();
+                let body = routes.get(&path).cloned().unwrap_or_default();
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/atom+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        let mine = catalog(&format!("http://{addr}/opds"), "", "");
+        let feed = deep_search(&mine, "quixotic");
+        let titles: Vec<&str> = feed.publications.iter().map(|p| p.title.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["Alpha Tales", "Beta Tales"],
+            "the summary on shelf A, the author on its next page; unrelated stays out"
+        );
+    }
+
+    #[test]
     fn waiting_names_match_their_entry_and_ext() {
         let name = temp_name("urn:book:1", "https://lib.example/get/1.epub", "epub");
         assert!(name.ends_with(".epub"), "{name}");
@@ -699,6 +930,65 @@ mod tests {
         assert_eq!(
             download_ext("", "https://x.example/book.epub.images", b"PK\x03\x04rest"),
             "epub"
+        );
+    }
+
+    #[test]
+    fn a_results_feed_searches_again_with_the_new_query() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        // A catalog whose OpenSearch description is gone (404 HTML), the way
+        // Project Gutenberg's is today: the results feed is all we have, and
+        // it describes itself with the query that produced it.
+        let results = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <title>Books: dracula</title>
+            <link rel="self" type="application/atom+xml" href="/ebooks/search.opds/?query=dracula"/>
+            <link rel="search" type="application/opensearchdescription+xml" href="/catalog/osd-books.xml"/>
+            <entry><id>urn:d1</id><title>Dracula</title>
+              <link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/files/d1.epub"/></entry>
+        </feed>"#;
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        std::thread::spawn(move || {
+            for _ in 0..4 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                let path = first.split_whitespace().nth(1).unwrap_or("").to_owned();
+                let (status, body) = if path.starts_with("/ebooks/search.opds") {
+                    ("200 OK", results.to_owned())
+                } else {
+                    (
+                        "404 Not Found",
+                        "<html><body>not found</body></html>".to_owned(),
+                    )
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        let base = format!("http://{addr}");
+        let cat = catalog(&format!("{base}/ebooks.opds/"), "", "");
+        let (final_url, feed) =
+            fetch_feed(&cat, &format!("{base}/ebooks/search.opds/?query=dracula"))
+                .expect("the results feed itself loads");
+        let link = feed
+            .search_link()
+            .expect("a results feed keeps a working search link");
+        let href = crate::opds::search_url(link, &final_url, "tale")
+            .expect("the link still searches");
+        assert!(href.contains("query=tale"), "the new query goes out: {href}");
+        assert!(
+            !href.contains("dracula"),
+            "the first query is gone, not resent: {href}"
         );
     }
 }

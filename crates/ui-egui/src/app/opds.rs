@@ -68,17 +68,11 @@ impl MareaderApp {
     }
 
     /// What the Opds bar carries: the trail, the catalog, its search.
+    /// Search is there whenever a catalog is open: its own search
+    /// link answers when it offers one, else the walk here does.
     pub(super) fn opds_bar(&self) -> OpdsBar {
         let current = self.opds_current();
-        let can_search = current.as_ref().is_some_and(|(catalog, url)| {
-            let key = feed_key(catalog, url);
-            self.session
-                .library()
-                .opds
-                .feed(&key)
-                .and_then(|feed| feed.search_link())
-                .is_some()
-        });
+        let can_search = current.is_some();
         crate::titlebar::OpdsBar {
             trail: self.session.opds_trail(),
             catalog: current.map(|(catalog, _)| catalog),
@@ -104,19 +98,23 @@ impl MareaderApp {
             .max_rect(col)
             .layout(Layout::top_down(Align::Min));
         let mut covers = std::mem::take(&mut self.ui.feed_covers);
+        let mut below = col.top();
         ui.scope_builder(builder, |ui| {
             let Some((catalog, url)) = &current else {
                 empty(ui, &t, out);
                 return;
             };
             let library = self.session.library();
-            let model = self.session.library_model();
             let key = feed_key(catalog, url);
             let feed = library.opds.feed(&key);
             let error = library.opds.feed_error(&key).map(str::to_owned);
             let fetching = library.opds.fetching(&key);
             let pub_key = self.session.opds_pub().map(str::to_owned);
-            if feed.is_none() && !fetching && error.is_none() {
+            if feed.is_none()
+                && !fetching
+                && error.is_none()
+                && !mareader_engine::opds::is_deep_search_url(url)
+            {
                 out.push(Sent::Engine(Command::Opds(OpdsAction::FetchFeed {
                     catalog: catalog.clone(),
                     url: url.clone(),
@@ -135,27 +133,67 @@ impl MareaderApp {
             ui.add_space(10.0);
             hairline(ui, &t);
             ui.add_space(10.0);
-            let body = ScrollArea::vertical()
-                .id_salt("opds-page")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    contents(
-                        ui,
-                        catalog,
-                        url,
-                        feed,
-                        error.as_deref(),
-                        library,
-                        model,
-                        pub_key.as_deref(),
-                        &mut covers,
-                        &t,
-                        out,
-                    );
-                });
-            shared::scroll_fades(ui, &body, t.paper);
+            below = ui.cursor().min.y.min(col.bottom());
         });
+        // One scroll container on the full-width layer, under the fixed
+        // header: the column lives inside it, so the wheel works over
+        // the empty margins and the bar sits at the window's edge.
+        if let Some((catalog, url)) = &current {
+            let library = self.session.library();
+            let model = self.session.library_model();
+            let key = feed_key(catalog, url);
+            let feed = library.opds.feed(&key);
+            let error = library.opds.feed_error(&key).map(str::to_owned);
+            let pub_key = self.session.opds_pub().map(str::to_owned);
+            let scroll_rect = egui::Rect::from_min_max(
+                pos2(full.left(), below),
+                pos2(full.right(), (full.bottom() - MARGIN).max(below)),
+            );
+            let height = scroll_rect.height();
+            let col = column(full, top);
+            ui.scope_builder(
+                UiBuilder::new()
+                    .max_rect(scroll_rect)
+                    .layout(Layout::top_down(Align::Min)),
+                |ui| {
+                    let body = ScrollArea::vertical()
+                        .id_salt("opds-page")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            let top = ui.cursor().min.y;
+                            let rect = egui::Rect::from_min_max(
+                                pos2(col.left(), top),
+                                pos2(col.right(), top + height),
+                            );
+                            let mut colui = ui.new_child(
+                                UiBuilder::new()
+                                    .max_rect(rect)
+                                    .layout(Layout::top_down(Align::Min)),
+                            );
+                            colui.set_width(colui.available_width());
+                            contents(
+                                &mut colui,
+                                catalog,
+                                url,
+                                feed,
+                                error.as_deref(),
+                                library,
+                                model,
+                                pub_key.as_deref(),
+                                &mut covers,
+                                &t,
+                                out,
+                            );
+                            // A manual child's extent is not in the
+                            // parent's reckoning until it is advanced:
+                            // without this the scroll sees no content.
+                            let extent = colui.min_rect();
+                            ui.advance_cursor_after_rect(extent);
+                        });
+                    shared::scroll_fades(ui, &body, t.paper);
+                },
+            );
+        }
         self.ui.feed_covers = covers;
     }
 }
@@ -592,7 +630,9 @@ fn nav_card(
         Id::unique(("opds-nav", item.href.clone())),
         Sense::click(),
     );
-    if r.hovered() {
+    // Labels sit on the card and take egui's hover; the pointer over
+    // the card still hovers the card.
+    if r.hovered() || shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));
         ui.painter().rect_stroke(
@@ -696,7 +736,7 @@ fn pub_cell(
         });
     let rect = frame.response.rect;
     let r = ui.interact(rect, Id::unique(("opds-pub", key.clone())), Sense::click());
-    if r.hovered() {
+    if r.hovered() || shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));
         ui.painter().rect_stroke(
@@ -1218,7 +1258,9 @@ fn clamped_label(
     job.wrap = egui::text::TextWrapping {
         max_width: width.max(8.0),
         max_rows: rows,
-        break_anywhere: true,
+        // Words wrap whole: a title breaks between words, never inside
+        // one; the clamp's ellipsis still ends what does not fit.
+        break_anywhere: false,
         overflow_character: Some('\u{2026}'),
     };
     Label::new(job).selectable(false)

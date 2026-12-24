@@ -29,10 +29,11 @@ pub(super) fn show(
     pinned: &[Pinned<'_>],
     items: &[Item<'_>],
     columns: u8,
+    column: Rect,
     cx: &mut Cx<'_>,
 ) {
     let cols = usize::from(columns.max(1));
-    let width = ui.available_width();
+    let width = column.width();
     let card = ((width - GAP * (cols - 1) as f32) / cols as f32).max(1.0);
     let height = card * A4 + CARD_TEXT;
     let pitch = vec2(card + GAP, height + GAP);
@@ -64,7 +65,19 @@ pub(super) fn show(
     if let Some(at) = cx.scroll_to {
         area = area.vertical_scroll_offset(centred(ui, at / cols, pitch.y));
     }
-    area.show_rows(ui, pitch.y, rows, |ui, range| {
+    area.show_rows(ui, pitch.y, rows, |parent, range| {
+        // The column, centred on the window inside the full-width scroll.
+        let top = parent.cursor().min.y;
+        let rect = Rect::from_min_max(
+            Pos2::new(column.left(), top),
+            Pos2::new(column.right(), top + range.len() as f32 * pitch.y),
+        );
+        let mut colui = parent.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        let ui = &mut colui;
         let size = vec2(width, range.len() as f32 * pitch.y);
         let (block, _) = ui.allocate_exact_size(size, Sense::hover());
         let origin = block.min - vec2(0.0, range.start as f32 * pitch.y);
@@ -127,6 +140,10 @@ pub(super) fn show(
             }
         }
         prefetch(cx.covers, items, range, cols);
+        // A manual child's extent joins the parent's reckoning only
+        // when advanced; without this the scroll sees no content.
+        let extent = ui.min_rect();
+        parent.advance_cursor_after_rect(extent);
     });
     if cx.motion.end() {
         ui.ctx().request_repaint();

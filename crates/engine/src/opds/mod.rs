@@ -452,8 +452,15 @@ pub fn resolve(base: &str, href: &str) -> String {
     if href.is_empty() {
         return base.to_owned();
     }
-    let lower = href.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("data:") {
+    // An absolute address with its own scheme stands as written:
+    // http and data alike, and our own mareader-search results.
+    if let Some(end) = href.find(':')
+        && let Some(first) = href[..end].chars().next()
+        && first.is_ascii_alphabetic()
+        && href[..end]
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    {
         return href.to_owned();
     }
     let Some((scheme, rest)) = base.split_once("://") else {
@@ -585,6 +592,18 @@ pub fn search_url(link: &Link, base: &str, query: &str) -> Option<String> {
         base,
         &format!("{}{sep}query={}", link.href, encode_query(query)),
     ))
+}
+
+/// The address a searched-here results shelf answers to by memory:
+/// no server is asked for it, the crawl's feed is kept under its key.
+pub fn deep_search_url(query: &str) -> String {
+    format!("mareader-search://{}", encode_query(query))
+}
+
+/// Whether `url` is a whole-catalog search shelf, whose feed the crawl
+/// builds: it is shown loading, never fetched.
+pub fn is_deep_search_url(url: &str) -> bool {
+    url.starts_with("mareader-search://")
 }
 
 /// Percent-encodes a query value, keeping unreserved characters.

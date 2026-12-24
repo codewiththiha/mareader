@@ -83,6 +83,7 @@ impl State {
                 News::OpdsSync(done) => self.opds_sync_done(*done, out),
                 News::OpdsDownloaded(done) => self.opds_downloaded(*done, out),
                 News::OpdsFeed(done) => self.opds_feed_done(*done),
+                News::OpdsDeepSearch(done) => self.opds_search_done(*done, out),
                 News::OpdsCover(done) => self.opds_cover_done(*done),
                 News::CoverFound { book, path } => self.cover_found(book, path, out),
                 News::Converted(done) => self.converted(&done, out),

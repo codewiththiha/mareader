@@ -33,7 +33,7 @@ pub enum Action {
         /// Absolute or relative feed address.
         url: String,
     },
-    /// Searches the current feed for this text.
+    /// Searches the whole catalog being browsed for this text.
     Search(String),
     /// Opens one publication's page inside the feed being browsed.
     OpenPublication {

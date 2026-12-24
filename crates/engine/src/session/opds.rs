@@ -163,7 +163,10 @@ impl Session {
         self.opds_go(&catalog, &url);
     }
 
-    /// Searches the current feed, opening its search link's answer.
+    /// Searches the whole catalog, opening the answer: the catalog's
+    /// search link when it offers one (from this feed, a remembered
+    /// one, or the root's), else a shelf walked here from the root,
+    /// matching every field a publication carries.
     fn opds_search(&mut self, query: &str) {
         let query = query.trim();
         if query.is_empty() {
@@ -174,18 +177,30 @@ impl Session {
         };
         let base = self.opds_feed_url(&catalog);
         let key = feed_key(&catalog, &base);
-        let Some(link) = self
+        let root_key = feed_key(&catalog, &catalog.url);
+        let link = self
             .library
             .opds
             .feed(&key)
             .and_then(|feed| feed.search_link().cloned())
-        else {
+            .or_else(|| self.library.opds.search_link(&catalog.id).cloned())
+            .or_else(|| {
+                self.library
+                    .opds
+                    .feed(&root_key)
+                    .and_then(|feed| feed.search_link().cloned())
+            });
+        if let Some(link) = link
+            && let Some(target) = crate::opds::search_url(&link, &base, query)
+        {
+            self.opds_go(&catalog, &target);
             return;
-        };
-        let Some(target) = crate::opds::search_url(&link, &base, query) else {
-            return;
-        };
-        self.opds_go(&catalog, &target);
+        }
+        let _ = self.library.opds_deep_search(&catalog, query);
+        // The searching shelf opens at once: its loader is the whole
+        // announcement, and the crawl's results land on it.
+        let url = crate::opds::deep_search_url(query);
+        self.opds_go(&catalog, &url);
     }
 
     /// Goes to `url` in `catalog`, recording where Back and Forward read.
@@ -236,6 +251,9 @@ impl Session {
 
     /// Fetches `url` when it is neither cached nor failed before.
     fn opds_warm(&mut self, catalog: &Catalog, url: &str) {
+        if crate::opds::is_deep_search_url(url) {
+            return;
+        }
         let key = feed_key(catalog, url);
         if self.library.opds.feed(&key).is_none() && self.library.opds.feed_error(&key).is_none() {
             self.library.opds_fetch(catalog, url);

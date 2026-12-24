@@ -8,8 +8,8 @@ use mareader_library::{BookId, disk};
 use mareader_settings::Catalog;
 use serde::{Deserialize, Serialize};
 
-use super::Feed;
 use super::fetch::SyncHit;
+use super::{Feed, Link};
 
 /// File beside the library records holding sync memory.
 const FILE: &str = "opds-sync.json";
@@ -108,6 +108,11 @@ pub struct OpdsState {
     active: HashSet<(String, String)>,
     in_flight: usize,
     landing: HashSet<(String, String)>,
+    /// Search links catalogs advertised, by catalog id: whichever
+    /// feed named one lends it to every shelf of that catalog.
+    search_links: BTreeMap<String, Link>,
+    /// Deep searches walking right now, by catalog id and query.
+    searching: HashSet<(String, String)>,
     cover_queue: VecDeque<CoverJob>,
     cover_active: HashSet<String>,
     cover_failed: HashSet<String>,
@@ -360,6 +365,31 @@ impl OpdsState {
         }
     }
 
+    /// Remembers the search link a feed from `catalog_id` advertises.
+    pub fn remember_search(&mut self, catalog_id: &str, feed: &Feed) {
+        if let Some(link) = feed.search_link() {
+            self.search_links
+                .insert(catalog_id.to_owned(), link.clone());
+        }
+    }
+
+    /// The search link remembered for a catalog, when one was seen.
+    pub fn search_link(&self, catalog_id: &str) -> Option<&Link> {
+        self.search_links.get(catalog_id)
+    }
+
+    /// Marks a deep search going; false when it already walks.
+    pub fn begin_search(&mut self, catalog_id: &str, query: &str) -> bool {
+        self.searching
+            .insert((catalog_id.to_owned(), query.to_owned()))
+    }
+
+    /// Marks a deep search done.
+    pub fn end_search(&mut self, catalog_id: &str, query: &str) {
+        self.searching
+            .remove(&(catalog_id.to_owned(), query.to_owned()));
+    }
+
     /// Drops one catalog's memory and its queued downloads.
     pub fn forget(&mut self, catalog_id: &str) {
         self.records.remove(catalog_id);
@@ -369,6 +399,8 @@ impl OpdsState {
         self.cover_queue.retain(|job| job.catalog.id != catalog_id);
         self.active.retain(|(id, _)| id != catalog_id);
         self.landing.retain(|(id, _)| id != catalog_id);
+        self.search_links.remove(catalog_id);
+        self.searching.retain(|(id, _)| id != catalog_id);
         self.changed += 1;
     }
 
@@ -531,6 +563,43 @@ mod tests {
         assert!(a.to_string_lossy().ends_with(".jpg"), "{a:?}");
         let png = cover_file(None, "https://lib.example/c/1.PNG?size=2\u{1}", "");
         assert!(png.to_string_lossy().ends_with(".png"), "{png:?}");
+    }
+
+    #[test]
+    fn a_catalog_remembers_its_search_link() {
+        use super::super::{Feed, Link};
+
+        let feed = Feed {
+            links: vec![Link {
+                href: "https://lib.example/search{?query}".to_owned(),
+                rels: vec!["search".to_owned()],
+                templated: true,
+                ..Link::default()
+            }],
+            ..Feed::default()
+        };
+        let mut state = OpdsState::default();
+        state.remember_search("c1", &feed);
+        assert_eq!(
+            state.search_link("c1").map(|link| link.href.as_str()),
+            Some("https://lib.example/search{?query}")
+        );
+        assert!(state.search_link("c2").is_none());
+        state.forget("c1");
+        assert!(
+            state.search_link("c1").is_none(),
+            "forgetting drops the link"
+        );
+    }
+
+    #[test]
+    fn one_deep_search_per_catalog_and_query_runs() {
+        let mut state = OpdsState::default();
+        assert!(state.begin_search("c1", "dune"));
+        assert!(!state.begin_search("c1", "dune"), "already walking");
+        assert!(state.begin_search("c1", "hobbit"), "another query may walk");
+        state.end_search("c1", "dune");
+        assert!(state.begin_search("c1", "dune"), "free once done");
     }
 
     #[test]

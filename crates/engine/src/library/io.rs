@@ -57,6 +57,8 @@ pub enum Job {
     OpdsCover(Box<OpdsCoverJob>),
     /// Downloads one publication to a waiting file.
     OpdsDownload(Box<OpdsDownloadJob>),
+    /// Searches a whole catalog here, matching every field.
+    OpdsDeepSearch(Box<OpdsDeepSearchJob>),
     /// Fetches the catalog's first cover art for this book.
     CoverSearch {
         book: BookId,
@@ -198,6 +200,26 @@ pub struct OpdsFeedDone {
     pub key: String,
     /// The feed, or why it could not be read.
     pub result: Result<crate::opds::Feed, String>,
+}
+
+/// One whole-catalog search, walked here.
+#[derive(Clone, Debug)]
+pub struct OpdsDeepSearchJob {
+    /// The catalog to walk, credentials and all.
+    pub catalog: Catalog,
+    /// Words to match publications against.
+    pub query: String,
+}
+
+/// What a whole-catalog search gathered.
+#[derive(Clone, Debug)]
+pub struct OpdsDeepSearchDone {
+    /// The catalog walked, credentials and all.
+    pub catalog: Catalog,
+    /// The words searched for.
+    pub query: String,
+    /// Matching publications, as one results feed.
+    pub feed: crate::opds::Feed,
 }
 
 pub struct Files {
@@ -384,6 +406,8 @@ pub enum News {
     OpdsDownloaded(Box<OpdsDownloadDone>),
     /// A feed fetch came back.
     OpdsFeed(Box<OpdsFeedDone>),
+    /// A whole-catalog search came back.
+    OpdsDeepSearch(Box<OpdsDeepSearchDone>),
     /// A cover fetch came back.
     OpdsCover(Box<OpdsCoverDone>),
     /// A fetched cover landed on disk, or none was found.
@@ -1005,6 +1029,11 @@ fn run(job: Job, store: &mut Option<Store>, post: &mut dyn FnMut(News)) {
             catalog: job.catalog.clone(),
             key: crate::opds::fetch::feed_key(&job.catalog, &job.url),
             result: crate::opds::fetch::fetch_feed(&job.catalog, &job.url).map(|(_, feed)| feed),
+        }))),
+        Job::OpdsDeepSearch(job) => Some(News::OpdsDeepSearch(Box::new(OpdsDeepSearchDone {
+            catalog: job.catalog.clone(),
+            query: job.query.clone(),
+            feed: crate::opds::fetch::deep_search(&job.catalog, &job.query),
         }))),
         Job::OpdsCover(job) => {
             let ok = crate::opds::fetch::download_cover(&job.catalog, &job.url)

@@ -171,6 +171,7 @@ pub fn show(
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(body));
     header(&mut ui, (at, scope), counts, view, model, &t);
     ui.add_space(12.0);
+    let below = ui.cursor().min.y;
     // The plus card ends the page, unless it shows found or lost books.
     let here = Here::library(model, at);
     let adding = (searched.is_none() && scope != Scope::Missing).then_some(here);
@@ -247,21 +248,31 @@ pub fn show(
     if cx.held.working() && motion::enabled(ui.ctx()) {
         ui.ctx().request_repaint();
     }
+    // One scroll container on the full-width layer, under the fixed
+    // header: the column lives inside it, so the wheel works over the
+    // empty margins and the bar sits at the window's edge.
+    let scroll_rect = Rect::from_min_max(pos2(full.left(), below), full.max);
+    let mut page = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
     // Rows are spaced by their own height; egui's gap would add to it.
-    ui.spacing_mut().item_spacing.y = 0.0;
+    page.spacing_mut().item_spacing.y = 0.0;
     match view.layout {
         Layout::Grid => grid::show(
-            &mut ui,
+            &mut page,
             &pinned_sessions,
             &items,
             view.columns.unwrap_or(auto_columns(width)),
+            body,
             &mut cx,
         ),
         Layout::List => {
             cx.motion.forget();
             let how = (view, unfolded, searched.is_some());
             let rows = tree::rows(model, &items, at, how);
-            tree::list(&mut ui, &pinned_sessions, &rows, &mut cx);
+            tree::list(&mut page, &pinned_sessions, &rows, body, &mut cx);
         }
     }
     // A grid carry shows the card itself; elsewhere a label says what.

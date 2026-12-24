@@ -69,3 +69,10 @@ pub use segmented::{
 };
 pub use selection::MultiSelect;
 pub use text::{elided, one_line, wrap_elided};
+
+/// Whether the pointer is over `rect`, counting whatever is painted
+/// on it: hovering a card's labels or controls hovers the card.
+pub fn hovering(ui: &egui::Ui, rect: egui::Rect) -> bool {
+    ui.ctx()
+        .input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p)))
+}

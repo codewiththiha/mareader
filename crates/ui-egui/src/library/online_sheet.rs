@@ -271,14 +271,18 @@ fn catalog_card(
     let mut menu_open = false;
     // Card click first, under the controls that sit on it.
     let last_h = state.card_h.get(&catalog.id).copied().unwrap_or(0.0);
+    let card_rect = Rect::from_min_size(ui.cursor().min, vec2(col_w, last_h));
     let resp = ui.interact(
-        Rect::from_min_size(ui.cursor().min, vec2(col_w, last_h)),
+        card_rect,
         Id::unique(("online-catalog-card", catalog.id.clone())),
         Sense::click(),
     );
+    // Labels and controls sit over the card and take egui's hover;
+    // the pointer over the card still hovers the card.
+    let hovered = resp.hovered() || shared::hovering(ui, card_rect);
     let prev_nat = state.card_nat.get(&catalog.id).copied().unwrap_or(0.0);
     let spacer = (state.row_h - prev_nat).max(0.0);
-    let fill = if resp.hovered() {
+    let fill = if hovered {
         t.card.lerp_to_gamma(t.hover, 0.6)
     } else {
         t.card
@@ -414,7 +418,7 @@ fn catalog_card(
     state
         .card_nat
         .insert(catalog.id.clone(), rect.height() - spacer);
-    if resp.hovered() {
+    if resp.hovered() || shared::hovering(ui, rect) {
         ui.painter().rect_stroke(
             rect,
             t.radius,

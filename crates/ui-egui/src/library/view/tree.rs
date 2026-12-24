@@ -79,7 +79,13 @@ fn grow<'a>(
     }
 }
 
-pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mut Cx<'_>) {
+pub(super) fn list(
+    ui: &mut Ui,
+    pinned: &[Pinned<'_>],
+    rows: &[Row<'_>],
+    column: Rect,
+    cx: &mut Cx<'_>,
+) {
     let room = sessions::raised(margin(cx));
     let mut area = egui::ScrollArea::vertical()
         .id_salt("library-list")
@@ -91,7 +97,19 @@ pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mu
     }
     let items: Vec<Item<'_>> = rows.iter().map(|r| r.item).collect();
     let slots = pinned.len() + rows.len() + usize::from(cx.adding.is_some());
-    area.show_rows(ui, ROW_H, slots, |ui, range| {
+    area.show_rows(ui, ROW_H, slots, |parent, range| {
+        // The column, centred on the window inside the full-width scroll.
+        let top = parent.cursor().min.y;
+        let rect = Rect::from_min_max(
+            pos2(column.left(), top),
+            pos2(column.right(), top + range.len() as f32 * ROW_H),
+        );
+        let mut colui = parent.new_child(
+            egui::UiBuilder::new()
+                .max_rect(rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        let ui = &mut colui;
         // The Recent block sits under the pinned rows, so its slot is kept first.
         let block = ui.painter().add(Shape::Noop);
         let mut first = None;
@@ -132,6 +150,10 @@ pub(super) fn list(ui: &mut Ui, pinned: &[Pinned<'_>], rows: &[Row<'_>], cx: &mu
         if item_start < item_end {
             prefetch(cx.covers, &items, item_start..item_end, 1);
         }
+        // A manual child's extent joins the parent's reckoning only
+        // when advanced; without this the scroll sees no content.
+        let extent = ui.min_rect();
+        parent.advance_cursor_after_rect(extent);
     });
 }
 

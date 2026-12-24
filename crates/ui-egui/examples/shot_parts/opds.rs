@@ -226,6 +226,70 @@ fn books_feed(page: u32) -> Feed {
 }
 
 /// Saves the fixture catalog, caches its feeds, and browses as asked.
+/// A crawl's shelf, kept under the address it answers to.
+fn searchresults(harness: &mut Harness<'_, MareaderApp>, catalog: &Catalog) {
+    let url = mareader_engine::opds::deep_search_url("quixotic");
+    for (id, updated) in [
+        ("urn:example:1", "2024-05-01"),
+        ("urn:example:2", "2024-05-02"),
+        ("urn:example:3", "2024-05-03"),
+        ("urn:example:4", "2024-05-04"),
+    ] {
+        let cover = format!("https://example.org/covers/{id}.jpg");
+        harness
+            .state_mut()
+            .seed_opds_cover(&cover, updated, COVER_JPG);
+    }
+    harness.state_mut().seed_opds_feed(
+        catalog,
+        &url,
+        Feed {
+            title: "Results for \u{201c}quixotic\u{201d}".to_owned(),
+            publications: books_feed(2).publications,
+            ..Feed::default()
+        },
+    );
+    harness
+        .state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::OpenUrl { url })));
+    harness.run_steps(16);
+}
+
+/// The catalogs sheet open, with its form and morph walks.
+fn sheet_seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
+    harness
+        .state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    harness.run_steps(16);
+    if mode == "form" {
+        let add = harness
+            .query_by_label("+ Add Catalog")
+            .ok_or("opds form: no Add Catalog button")?;
+        add.click();
+        harness.run_steps(12);
+    }
+    if mode == "morph" {
+        let add = harness
+            .query_by_label("+ Add Catalog")
+            .ok_or("opds morph: no Add Catalog button")?;
+        add.click();
+        harness.run_steps(2);
+    }
+    if mode == "sheetback" {
+        let add = harness
+            .query_by_label("+ Add Catalog")
+            .ok_or("opds sheetback: no Add Catalog button")?;
+        add.click();
+        harness.run_steps(12);
+        let close = harness
+            .query_by_label("Close sheet")
+            .ok_or("opds sheetback: no close button")?;
+        close.click();
+        harness.run_steps(16);
+    }
+    Ok(())
+}
+
 pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
     if !matches!(
         mode,
@@ -242,9 +306,10 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             | "sheet2"
             | "downloading"
             | "saving"
+            | "searchresults"
     ) {
         return Err(
-            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading, sheet2, downloading or saving"
+            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading, sheet2, downloading, saving or searchresults"
                 .to_owned(),
         );
     }
@@ -309,35 +374,7 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         }
     }
     if matches!(mode, "sheet" | "form" | "sheetback" | "morph" | "sheet2") {
-        app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
-        harness.run_steps(16);
-        if mode == "form" {
-            let add = harness
-                .query_by_label("+ Add Catalog")
-                .ok_or("opds form: no Add Catalog button")?;
-            add.click();
-            harness.run_steps(12);
-        }
-        if mode == "morph" {
-            let add = harness
-                .query_by_label("+ Add Catalog")
-                .ok_or("opds morph: no Add Catalog button")?;
-            add.click();
-            harness.run_steps(2);
-        }
-        if mode == "sheetback" {
-            let add = harness
-                .query_by_label("+ Add Catalog")
-                .ok_or("opds sheetback: no Add Catalog button")?;
-            add.click();
-            harness.run_steps(12);
-            let close = harness
-                .query_by_label("Close sheet")
-                .ok_or("opds sheetback: no close button")?;
-            close.click();
-            harness.run_steps(16);
-        }
-        return Ok(());
+        return sheet_seed(harness, mode);
     }
     if mode == "loading" {
         // The fetch stands as still going, so the page waits on dots.
@@ -380,6 +417,9 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         catalog.id.clone(),
     ))));
     harness.run_steps(16);
+    if mode == "searchresults" {
+        searchresults(harness, &catalog);
+    }
     if matches!(
         mode,
         "books" | "books1" | "detail" | "reveal" | "downloading" | "saving"

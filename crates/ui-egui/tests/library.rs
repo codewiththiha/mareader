@@ -7,6 +7,7 @@ mod imports;
 mod meta_edit;
 mod online_sheet;
 mod picks;
+mod scroll_page;
 mod shelves;
 mod support;
 
