@@ -1,4 +1,4 @@
-//! The library's disk work: one worker thread, or inline on demand.
+//! The library's disk work: a worker thread plus a landing lane, or inline on demand.
 
 use std::collections::BTreeMap;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -403,8 +403,10 @@ pub enum Io {
     },
     Thread {
         jobs: Option<Sender<Job>>,
+        landing: Option<Sender<Job>>,
         news: Receiver<News>,
         worker: Option<JoinHandle<()>>,
+        landing_worker: Option<JoinHandle<()>>,
     },
 }
 
@@ -423,44 +425,50 @@ impl Io {
         matches!(self, Self::Thread { jobs: Some(_), .. })
     }
 
-    /// A worker thread, waking `wake` when news lands; inline without one.
+    /// Worker threads, waking `wake` when news lands; inline without them.
+    /// Landings (measure-and-copy) run on their own lane, so a finished
+    /// download is never stuck behind cover fetches or syncs.
     pub fn thread(wake: Waker) -> Self {
         let (jobs, inbox) = mpsc::channel::<Job>();
+        let (landing, landing_inbox) = mpsc::channel::<Job>();
         let (post, news) = mpsc::channel();
-        let spawned = std::thread::Builder::new()
-            .name("library".into())
-            .spawn(move || {
-                // The app has gone: no one to tell, so stop.
-                let closed = std::cell::Cell::new(false);
-                let mut tell = |n: News| {
-                    closed.set(closed.get() || post.send(n).is_err());
-                    wake();
-                };
-                // Opened by the load, then written by every save.
-                let mut store = None;
-                for job in inbox {
-                    run(job, &mut store, &mut tell);
-                    if closed.get() {
-                        return;
-                    }
-                }
-            });
-        match spawned {
-            Ok(worker) => Self::Thread {
+        let main = spawn_lane("library", inbox, post.clone(), wake.clone());
+        let lane = spawn_lane("library-landing", landing_inbox, post, wake);
+        match (main, lane) {
+            (Ok(worker), Ok(landing_worker)) => Self::Thread {
                 jobs: Some(jobs),
+                landing: Some(landing),
                 news,
                 worker: Some(worker),
+                landing_worker: Some(landing_worker),
             },
-            Err(_) => Self::default(),
+            (main, lane) => {
+                // A lane that never spawned must not strand its thread:
+                // closing the channels lets any spawned lane finish.
+                drop(jobs);
+                drop(landing);
+                if let Ok(worker) = main {
+                    let _ = worker.join();
+                }
+                if let Ok(landing_worker) = lane {
+                    let _ = landing_worker.join();
+                }
+                Self::default()
+            }
         }
     }
 
     pub fn send(&mut self, job: Job) {
         match self {
             Self::Inline { news, store } => run(job, store, &mut |n| news.push_back(n)),
-            Self::Thread { jobs, .. } => {
+            Self::Thread { jobs, landing, .. } => {
                 // A dead worker means no disk: the library stays in memory.
-                let _ = jobs.as_ref().map(|j| j.send(job));
+                let sender = if on_landing_lane(&job) {
+                    landing.as_ref()
+                } else {
+                    jobs.as_ref()
+                };
+                let _ = sender.map(|j| j.send(job));
             }
         }
     }
@@ -475,15 +483,61 @@ impl Io {
 }
 
 impl Drop for Io {
-    /// Finishes the queued writes before the app exits.
+    /// Finishes queued writes and landings before the app exits.
     fn drop(&mut self) {
-        if let Self::Thread { jobs, worker, .. } = self {
+        if let Self::Thread {
+            jobs,
+            landing,
+            worker,
+            landing_worker,
+            ..
+        } = self
+        {
             jobs.take();
+            landing.take();
             if let Some(worker) = worker.take() {
                 let _ = worker.join();
             }
+            if let Some(landing_worker) = landing_worker.take() {
+                let _ = landing_worker.join();
+            }
         }
     }
+}
+
+/// Whether `job` measures or copies a landing: Files and Copy never
+/// touch the store handle (only Load and Write do), so they run on the
+/// landing lane, clear of cover fetches, feeds, and downloads.
+fn on_landing_lane(job: &Job) -> bool {
+    matches!(job, Job::Files(_) | Job::Copy(_))
+}
+
+/// One worker thread: jobs in order, news out the shared channel.
+/// The store handle is opened by the load and written by every save;
+/// the landing lane's jobs never touch it, so theirs stays shut.
+fn spawn_lane(
+    name: &str,
+    inbox: Receiver<Job>,
+    post: Sender<News>,
+    wake: Waker,
+) -> std::io::Result<JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(move || {
+            // The app has gone: no one to tell, so stop.
+            let closed = std::cell::Cell::new(false);
+            let mut tell = |n: News| {
+                closed.set(closed.get() || post.send(n).is_err());
+                wake();
+            };
+            let mut store = None;
+            for job in inbox {
+                run(job, &mut store, &mut tell);
+                if closed.get() {
+                    return;
+                }
+            }
+        })
 }
 
 /// Set by `--debug-library`: a load logs each saved record it couldn't read.
@@ -1166,6 +1220,96 @@ mod tests {
         let mut io = Io::default();
         io.send(missing());
         assert_eq!(gone(&io.poll()), 1, "no worker, but the job still runs");
+    }
+
+    /// Measure-and-copy landings take the landing lane; the store's own
+    /// jobs and the network traffic stay on the main worker.
+    #[test]
+    fn landing_jobs_take_the_landing_lane() {
+        let files = Job::Files(Box::new(Files {
+            tag: 1,
+            run: None,
+            paths: vec![PathBuf::from("/a/path/that/is/not/a/file")],
+        }));
+        assert!(
+            on_landing_lane(&files),
+            "measuring a landing takes the lane"
+        );
+        let copy = Job::Copy(Box::new(CopyIn {
+            tag: 2,
+            run: None,
+            store: PathBuf::from("/no/store/here"),
+            files: vec![],
+        }));
+        assert!(on_landing_lane(&copy), "copying a landing takes the lane");
+        assert!(
+            !on_landing_lane(&missing()),
+            "checks stay on the main worker"
+        );
+        assert!(
+            !on_landing_lane(&Job::OpdsSync(Box::new(OpdsSyncJob {
+                catalog: Catalog::default(),
+            }))),
+            "catalog checks stay on the main worker"
+        );
+    }
+
+    /// A landing finishes while the main worker is still fetching a
+    /// feed: measure-and-copy work never queues behind the network.
+    #[test]
+    fn a_landing_job_finishes_while_a_feed_is_in_flight() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let port = listener.local_addr().expect("loopback addr").port();
+        let (release, let_go) = mpsc::channel::<()>();
+        let held = std::thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            // Hold the response until the test lets go.
+            let _ = let_go.recv();
+            drop(stream);
+        });
+
+        let (tell, woke) = mpsc::channel();
+        let wake: Waker = Arc::new(move || {
+            let _ = tell.send(());
+        });
+        let mut io = Io::thread(wake);
+        io.send(Job::OpdsFeed(Box::new(OpdsFeedJob {
+            catalog: Catalog::default(),
+            url: format!("http://127.0.0.1:{port}/feed"),
+        })));
+        io.send(Job::Files(Box::new(Files {
+            tag: 7,
+            run: None,
+            paths: vec![PathBuf::from("/a/path/that/is/not/a/file")],
+        })));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut landed = false;
+        let mut feed_done = false;
+        while !landed && std::time::Instant::now() < deadline {
+            if woke.recv_timeout(Duration::from_secs(2)).is_err() {
+                break;
+            }
+            for news in io.poll() {
+                match news {
+                    News::Files(done) if done.tag == 7 => landed = true,
+                    News::OpdsFeed(_) => feed_done = true,
+                    _ => {}
+                }
+            }
+        }
+        let _ = release.send(());
+        let _ = held.join();
+        drop(io);
+        assert!(landed, "the landing never finished");
+        assert!(
+            !feed_done,
+            "the feed finished first: the landing queued behind it"
+        );
     }
 
     #[test]
