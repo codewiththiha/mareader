@@ -49,6 +49,7 @@ pub use feedback::{
     accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
     keycap_legend, keycap_pill, muted_chip, paint_keycap, pill_tag, swatch_dot,
 };
+pub(crate) use forms::switch_colors;
 pub use forms::{choices, stepper, switch};
 pub use growing_input::{GrowingInput, GrowingOutput, growing_input, minimal_surface};
 pub use input_field::{InputField, InputResponse, input, input_multiline};

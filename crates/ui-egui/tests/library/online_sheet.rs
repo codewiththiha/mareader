@@ -115,6 +115,116 @@ fn the_card_body_still_browses() {
 }
 
 #[test]
+fn catalog_card_hover_keeps_one_hand_and_animates() {
+    let mut h = open_sheet();
+    h.run_steps(60);
+    let card = card_rect(&h, "Project Gutenberg");
+    let other = card_rect(&h, "Calibre Server");
+    let on_card = |rect: &egui::Rect| card.contains_rect(*rect);
+    let title = h
+        .get_all_by_label("Project Gutenberg")
+        .map(|node| node.rect())
+        .filter(|rect| on_card(rect))
+        .min_by(|a, b| a.height().total_cmp(&b.height()))
+        .expect("the title");
+    let url = h.get_by_label("https://example.org/opds").rect();
+    let rows: Vec<_> = h
+        .get_all_by_label("Auto-download")
+        .map(|node| node.rect())
+        .filter(|rect| on_card(rect))
+        .collect();
+    let caption = *rows
+        .iter()
+        .min_by(|a, b| a.min.x.total_cmp(&b.min.x))
+        .expect("the caption");
+    let switch = *rows
+        .iter()
+        .max_by(|a, b| a.min.x.total_cmp(&b.min.x))
+        .expect("the switch");
+    let kebab = h
+        .get_all_by_label("Catalog options")
+        .map(|node| node.rect())
+        .find(|rect| on_card(rect))
+        .expect("the menu button");
+    let divider = egui::pos2(card.left() + 24.0, (url.bottom() + caption.top()) / 2.0);
+    let spots = [
+        ("title", title.center()),
+        ("address", url.center()),
+        ("divider", divider),
+        ("menu", kebab.center()),
+        ("caption", caption.center()),
+        ("switch", switch.center()),
+        (
+            "empty card",
+            egui::pos2(card.left() + 8.0, card.bottom() - 8.0),
+        ),
+    ];
+    h.hover_at(egui::pos2(4.0, 4.0));
+    h.run_steps(30);
+    h.hover_at(title.center());
+    h.run_steps(1);
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::PointingHand,
+        "the title keeps the card hand"
+    );
+    let delay = h
+        .output()
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map(|view| view.repaint_delay);
+    assert!(
+        delay.is_some_and(|wait| wait != std::time::Duration::MAX),
+        "the hover fade schedules its next frame: {delay:?}"
+    );
+    h.run_steps(2);
+    let tokens = mareader_ui_egui::theme::Tokens::get(&h.ctx);
+    let mid_fade = card_fill(&h, card).expect("the card fill");
+    assert!(
+        mid_fade != tokens.card && mid_fade != tokens.card.lerp_to_gamma(tokens.hover, 0.6),
+        "the third hover frame is mid-fade: {mid_fade:?}"
+    );
+    for (what, at) in spots {
+        h.hover_at(at);
+        h.run_steps(1);
+        assert_eq!(
+            h.output().platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand,
+            "the {what} keeps the card hand"
+        );
+    }
+    for _ in 0..3 {
+        for (what, at) in [("first card", card.center()), ("next card", other.center())] {
+            h.hover_at(at);
+            h.run_steps(1);
+            assert_eq!(
+                h.output().platform_output.cursor_icon,
+                egui::CursorIcon::PointingHand,
+                "rapid sweeps keep the hand on the {what}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_open_catalog_menu_stills_card_hover() {
+    let mut h = open_sheet();
+    h.get_all_by_label("Catalog options")
+        .next()
+        .expect("a catalog menu")
+        .click();
+    h.run_steps(30);
+    let card = card_rect(&h, "Project Gutenberg");
+    h.hover_at(egui::pos2(card.left() + 10.0, card.bottom() - 10.0));
+    h.run_steps(30);
+    assert_ne!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::PointingHand,
+        "an open menu leaves the card beneath it at rest"
+    );
+}
+
+#[test]
 fn switching_views_morphs_the_height() {
     let mut h = open_sheet();
     let tall_top = h.get_by_label("Online Library").rect().center().y;
@@ -646,14 +756,18 @@ fn the_description_field_caps_input_at_the_limit() {
     );
 }
 
-/// The centre of the card carrying `name`: the card itself carries
-/// the name node; its words carry smaller ones.
-fn card_centre(h: &Harness<'static, MareaderApp>, name: &str) -> egui::Pos2 {
+/// The whole rect of the card carrying `name`: the card itself
+/// carries the name node; its words carry smaller ones.
+fn card_rect(h: &Harness<'static, MareaderApp>, name: &str) -> egui::Rect {
     h.get_all_by_label(name)
         .map(|node| node.rect())
         .max_by(|a, b| a.height().total_cmp(&b.height()))
         .expect("the card")
-        .center()
+}
+
+/// The centre of the card carrying `name`.
+fn card_centre(h: &Harness<'static, MareaderApp>, name: &str) -> egui::Pos2 {
+    card_rect(h, name).center()
 }
 
 #[test]
@@ -719,6 +833,115 @@ fn a_held_card_leaves_a_hole_the_rest_fill() {
         .map(|c| c.name.as_str())
         .collect();
     assert_eq!(names, ["Beta", "Gamma", "Alpha"], "Alpha lands after Gamma");
+}
+
+/// A drop keeps settled neighbours still while the dropped card
+/// springs from the ghost straight into the slot it opened.
+#[test]
+fn a_released_card_settles_without_moving_its_neighbours() {
+    let mut h = open_three_sheet();
+    let first = card_centre(&h, "Alpha");
+    let gamma_home = card_centre(&h, "Gamma");
+    let third = gamma_home + egui::vec2(60.0, 0.0);
+    carry(&mut h, first, third);
+    // Held until the preview's springs come to rest.
+    h.run_steps(45);
+    let resting = [card_centre(&h, "Beta"), card_centre(&h, "Gamma")];
+    h.run_steps(10);
+    assert!(
+        (card_centre(&h, "Beta") - resting[0]).length() < 1.0
+            && (card_centre(&h, "Gamma") - resting[1]).length() < 1.0,
+        "the preview is still before the drop"
+    );
+    let title = h.get_by_label("Online Library").rect().center().y;
+    // Sent without running, so the loop samples the release frame too.
+    h.event(egui::Event::PointerButton {
+        pos: third,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let mut path: Vec<egui::Pos2> = Vec::new();
+    let mut drift = 0.0f32;
+    let mut title_shift = 0.0f32;
+    // One frame at a time: `run` would settle everything first.
+    for _ in 0..40 {
+        h.step();
+        drift = drift.max((card_centre(&h, "Beta") - resting[0]).length());
+        drift = drift.max((card_centre(&h, "Gamma") - resting[1]).length());
+        title_shift =
+            title_shift.max((h.get_by_label("Online Library").rect().center().y - title).abs());
+        if h.get_all_by_label("Alpha").next().is_some() {
+            path.push(card_centre(&h, "Alpha"));
+        }
+    }
+    assert!(drift < 2.0, "neighbours drifted {drift} during the settle");
+    assert_eq!(path.len(), 40, "the dropped card never leaves the frame");
+    assert!(
+        (path[0] - third).length() < 120.0,
+        "the settle starts at the ghost: {:?}",
+        path[0]
+    );
+    let home = *path.last().expect("the dropped card settled");
+    assert!(
+        (home - gamma_home).length() < 4.0,
+        "the card lands in its slot: {home:?} near {gamma_home:?}"
+    );
+    assert!(
+        title_shift < 1.0,
+        "the modal held still: shifted {title_shift}"
+    );
+}
+
+/// While a card is grabbed, every slot keeps the size it had at
+/// the grab; natural heights resume only after the settle rests.
+#[test]
+fn a_grabbed_grid_keeps_its_sizes() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    seed_three_catalogs(&mut h);
+    h.state_mut()
+        .seed_opds_error("three", "The server took too long to answer");
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(16);
+    let beta_h = card_rect(&h, "Beta").height();
+    let gamma_h = card_rect(&h, "Gamma").height();
+    assert!(
+        gamma_h > beta_h + 8.0,
+        "the failed card stands taller: {gamma_h} vs {beta_h}"
+    );
+    let first = card_centre(&h, "Alpha");
+    let third = card_centre(&h, "Gamma") + egui::vec2(60.0, 0.0);
+    carry(&mut h, first, third);
+    // Held until the preview's springs come to rest.
+    h.run_steps(45);
+    let held_beta = card_rect(&h, "Beta").height();
+    let held_gamma = card_rect(&h, "Gamma").height();
+    assert!(
+        (held_beta - beta_h).abs() < 1.5,
+        "Beta keeps its size while grabbed: {held_beta} vs {beta_h}"
+    );
+    assert!(
+        (held_gamma - beta_h).abs() < 1.5,
+        "Gamma shares the frozen row while grabbed: {held_gamma} vs {beta_h}"
+    );
+    // Sent without running, then stepped to rest: natural sizes resume.
+    h.event(egui::Event::PointerButton {
+        pos: third,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(45);
+    assert!(
+        (card_rect(&h, "Beta").height() - gamma_h).abs() < 1.5,
+        "natural row heights resume after the settle"
+    );
+    assert!(
+        (card_rect(&h, "Alpha").height() - beta_h).abs() < 1.5,
+        "Alpha rests at its own height after the settle"
+    );
 }
 
 /// A detail page whose download stands partway, as the worker would leave it.
@@ -874,6 +1097,36 @@ fn labelled(h: &Harness<'static, MareaderApp>, label: &str) -> bool {
 /// The first rect a label paints, for midline comparisons.
 fn rect_of(h: &Harness<'static, MareaderApp>, label: &str) -> Option<egui::Rect> {
     h.query_all_by_label(label).next().map(|node| node.rect())
+}
+
+/// The fill painted for `card` itself: the smallest card-sized
+/// rect shape covering its centre.
+fn card_fill(h: &Harness<'static, MareaderApp>, card: egui::Rect) -> Option<egui::Color32> {
+    fn walk(shape: &egui::Shape, card: egui::Rect, best: &mut Option<(f32, egui::Color32)>) {
+        match shape {
+            egui::Shape::Vec(children) => {
+                for child in children {
+                    walk(child, card, best);
+                }
+            }
+            egui::Shape::Rect(rect)
+                if rect.rect.contains(card.center())
+                    && rect.rect.width() >= card.width() * 0.8
+                    && rect.rect.height() >= card.height() * 0.8 =>
+            {
+                let area = rect.rect.width() * rect.rect.height();
+                if best.is_none_or(|(seen, _)| area < seen) {
+                    *best = Some((area, rect.fill));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut best = None;
+    for clipped in &h.output().shapes {
+        walk(&clipped.shape, card, &mut best);
+    }
+    best.map(|(_, fill)| fill)
 }
 
 /// A catalog with a templated search link, browsed at its root.

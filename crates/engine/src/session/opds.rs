@@ -407,6 +407,13 @@ impl Session {
         self.library.opds.finish_check(catalog_id, u64::MAX, None);
     }
 
+    /// Tests and shots: remembers a catalog whose last check failed.
+    pub fn opds_seed_error(&mut self, catalog_id: &str, error: &str) {
+        self.library
+            .opds
+            .finish_check(catalog_id, u64::MAX, Some(error));
+    }
+
     /// Tests and shots: remembers one entry as taken.
     pub fn opds_seed_taken(&mut self, catalog_id: &str, key: &str, updated: &str) {
         self.library.opds.mark_known(catalog_id, key, updated);

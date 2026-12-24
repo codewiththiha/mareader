@@ -153,6 +153,11 @@ impl MareaderApp {
         self.session.opds_seed_checked(catalog_id);
     }
 
+    /// Remembers a catalog whose last check failed, for test fixtures.
+    pub fn seed_opds_error(&mut self, catalog_id: &str, error: &str) {
+        self.session.opds_seed_error(catalog_id, error);
+    }
+
     /// Remembers one OPDS entry as taken, for test fixtures.
     pub fn seed_opds_taken(&mut self, catalog_id: &str, key: &str, updated: &str) {
         self.session.opds_seed_taken(catalog_id, key, updated);

@@ -61,7 +61,7 @@ pub fn icon_tinted_sized(
         ui.painter().rect_filled(
             rect.shrink(1.5),
             egui::CornerRadius::same((t.radius as u8).saturating_sub(2)),
-            t.hover,
+            t.hover.gamma_multiply(0.55),
         );
     }
     glyph.paint_at(

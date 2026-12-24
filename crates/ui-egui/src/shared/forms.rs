@@ -79,11 +79,9 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
         ui.ctx().global_style().animation_time,
         Ease::Out,
     );
-    // Off reads inactive: darker track, softer thumb than on.
-    let off_track = t
-        .track
-        .lerp_to_gamma(t.ink, if t.dark { 0.22 } else { 0.12 });
-    let mut track = off_track.lerp_to_gamma(t.accent, how);
+    let (off_track, off_thumb) = switch_colors(&t, false);
+    let (on_track, on_thumb) = switch_colors(&t, true);
+    let mut track = off_track.lerp_to_gamma(on_track, how);
     if resp.hovered() {
         track = track.lerp_to_gamma(t.ink, 0.08);
     }
@@ -91,10 +89,22 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
         .rect_filled(rect, CornerRadius::same(10), track);
     let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, how);
     let edge = Stroke::new(1.0, Color32::from_black_alpha(if t.dark { 0 } else { 28 }));
-    let off_thumb = t.muted.lerp_to_gamma(off_track, 0.5);
-    let thumb = off_thumb.lerp_to_gamma(Color32::WHITE, how);
+    let thumb = off_thumb.lerp_to_gamma(on_thumb, how);
     ui.painter()
         .circle(pos2(x, rect.center().y), 8.0, thumb, edge);
+}
+
+/// A switch's track and thumb colours settled at one state: off
+/// reads inactive (darker track, muted thumb), on carries accent.
+pub(crate) fn switch_colors(t: &Tokens, on: bool) -> (Color32, Color32) {
+    let off_track = t
+        .track
+        .lerp_to_gamma(t.ink, if t.dark { 0.22 } else { 0.12 });
+    if on {
+        (t.accent, Color32::WHITE)
+    } else {
+        (off_track, t.muted.lerp_to_gamma(off_track, 0.5))
+    }
 }
 
 /// The row a select shows: its value, and the chevron that opens it.
