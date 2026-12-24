@@ -113,7 +113,7 @@ pub fn show<R>(
             s.response.contains_pointer()
                 || hover.is_some_and(|p| reach.contains(p) || up.is_some_and(|r| r.contains(p)))
         });
-    if inside {
+    if inside && spec.place == Place::Beside {
         state.over = Some(now);
     }
     let away = pressed && !inside && !trigger.contains_pointer();
@@ -168,14 +168,22 @@ fn advance_trigger(
     let enter = spec.enter_opens
         && trigger.has_focus()
         && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space));
+    let mut folded = false;
     if right || enter {
         state.pinned = true;
     } else if trigger.clicked() {
         state.pinned = !state.pinned;
+        folded = !state.pinned && spec.place == Place::Below;
     }
-    let lingers = state.over.is_some_and(|t0| now - t0 < GRACE);
+    // Hover linger carries a beside menu across its gap; a list under
+    // its row is pin-held, so a second press folds it outright.
+    let lingers = spec.place == Place::Beside && state.over.is_some_and(|t0| now - t0 < GRACE);
     let mut open = state.pinned || spec.hold_open || lingers;
     let mut reset = false;
+    if folded {
+        open = false;
+        reset = true;
+    }
     if open && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
         state = State {
             pass,
@@ -324,6 +332,60 @@ mod tests {
             full.textures_delta.clear();
         }
         open
+    }
+
+    /// Full presses on the row, openness after each press settles.
+    fn press_opens(ctx: &Context, place: Place) -> Vec<bool> {
+        let on = pos2(20.0, 15.0);
+        let (mut frame, mut opens) = (0u64, Vec::new());
+        let open = std::cell::Cell::new(false);
+        let mut act = |events: Vec<egui::Event>| {
+            frame += 1;
+            let input = RawInput {
+                time: Some(frame as f64 * 0.016),
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+                events,
+                ..Default::default()
+            };
+            let mut full = ctx.run_ui(input, |ui| {
+                let (_, trigger) = ui.allocate_exact_size(vec2(80.0, 30.0), Sense::click());
+                let spec = Spec {
+                    id: Id::unique("row"),
+                    popup_id: Id::unique("list"),
+                    width: 120.0,
+                    parent: None,
+                    keep: None,
+                    place,
+                    drop: 0.0,
+                    enter_opens: true,
+                    hold_open: false,
+                    look: Look::Still,
+                };
+                open.set(show(ui, &trigger, spec, |ui| ui.label("choice"), |_| false).open);
+            });
+            full.textures_delta.clear();
+        };
+        let press = |down: bool| egui::Event::PointerButton {
+            pos: on,
+            button: egui::PointerButton::Primary,
+            pressed: down,
+            modifiers: egui::Modifiers::NONE,
+        };
+        act(vec![egui::Event::PointerMoved(on)]);
+        act(vec![]);
+        for _ in 0..3 {
+            act(vec![press(true)]);
+            act(vec![press(false)]);
+            act(vec![]);
+            opens.push(open.get());
+        }
+        opens
+    }
+
+    #[test]
+    fn a_second_press_folds_a_pressed_open_list() {
+        let opens = press_opens(&Context::default(), Place::Below);
+        assert_eq!(opens, vec![true, false, true], "press toggles the list");
     }
 
     #[test]

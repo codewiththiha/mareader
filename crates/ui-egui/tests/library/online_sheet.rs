@@ -524,6 +524,90 @@ fn facet_dropdowns_narrow_the_shelf() {
     );
 }
 
+/// A facet dropdown folds on a second press of its own trigger, and
+/// opening a sibling folds it: one list at a time.
+#[test]
+fn facet_dropdowns_fold_and_replace_each_other() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Open Library".to_owned(),
+        url: "https://openlibrary.org/opds/".to_owned(),
+        ..Catalog::default()
+    };
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = vec![catalog.clone()];
+    app.set_settings(settings);
+    let facet_link = |title: &str, href: &str| Link {
+        href: href.to_owned(),
+        rels: vec!["collection".to_owned()],
+        kind: "application/opds+json".to_owned(),
+        title: title.to_owned(),
+        templated: false,
+    };
+    let base = "https://openlibrary.org/opds/search?category=fantasy";
+    let feed = Feed {
+        title: "Fantasy".to_owned(),
+        facets: vec![
+            Facet {
+                title: "Language".to_owned(),
+                active: Some(0),
+                links: vec![
+                    facet_link("All", base),
+                    facet_link("English", &format!("{base}&language=en")),
+                ],
+            },
+            Facet {
+                title: "Format".to_owned(),
+                active: Some(0),
+                links: vec![
+                    facet_link("All", base),
+                    facet_link("Books", &format!("{base}&media_type=ebook")),
+                ],
+            },
+        ],
+        ..Feed::default()
+    };
+    app.seed_opds_feed(&catalog, "https://openlibrary.org/opds/", feed);
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+        "one".to_owned(),
+    ))));
+    h.run_steps(16);
+    let combo = egui::accesskit::Role::ComboBox;
+    h.get_all_by_role(combo)
+        .next()
+        .expect("the language list")
+        .click();
+    h.run_steps(3);
+    assert!(h.query_by_label("English").is_some(), "language list open");
+    h.get_all_by_role(combo)
+        .next()
+        .expect("the language list")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("English").is_none(),
+        "second press folds it"
+    );
+    h.get_all_by_role(combo)
+        .next()
+        .expect("the language list")
+        .click();
+    h.run_steps(3);
+    h.get_all_by_role(combo)
+        .nth(1)
+        .expect("the format list")
+        .click();
+    h.run_steps(4);
+    assert!(
+        h.query_by_label("English").is_none(),
+        "the sibling folds the language list"
+    );
+    assert!(h.query_by_label("Books").is_some(), "format list open");
+}
+
 #[test]
 fn searching_from_a_shelf_uses_the_catalogs_search_link() {
     let mut h = reader(&[("library", "show")]);

@@ -542,12 +542,7 @@ fn facet_menu(ui: &mut Ui, facet: &Facet, url: &str, out: &mut Commands) {
         .filter(|at| *at < facet.links.len())
         .or_else(|| facet.links.iter().position(|link| link.href == url));
     let mut chosen = here.unwrap_or(0);
-    let items: Vec<(usize, String)> = facet
-        .links
-        .iter()
-        .enumerate()
-        .map(|(at, link)| (at, link_label(link)))
-        .collect();
+    let items = facet_items(ui, facet, url);
     let face = format!(
         "{}: {}",
         facet.title,
@@ -567,6 +562,28 @@ fn facet_menu(ui: &mut Ui, facet: &Facet, url: &str, out: &mut Commands) {
         out.push(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
             url: link.href.clone(),
         })));
+    }
+}
+
+/// The facet's choices, built once per feed address and shared by
+/// every frame after: a shelf would rebuild 163 labels per pass.
+fn facet_items(ui: &mut Ui, facet: &Facet, url: &str) -> std::sync::Arc<Vec<(usize, String)>> {
+    let key = Id::unique(("opds-facet-items", url, facet.title.as_str()));
+    let cached: Option<std::sync::Arc<Vec<(usize, String)>>> = ui.data(|d| d.get_temp(key));
+    match cached {
+        Some(items) if items.len() == facet.links.len() => items,
+        _ => {
+            let items: std::sync::Arc<Vec<(usize, String)>> = std::sync::Arc::new(
+                facet
+                    .links
+                    .iter()
+                    .enumerate()
+                    .map(|(at, link)| (at, link_label(link)))
+                    .collect(),
+            );
+            ui.data_mut(|d| d.insert_temp(key, items.clone()));
+            items
+        }
     }
 }
 
@@ -669,8 +686,8 @@ fn nav_card(
         Sense::click(),
     );
     // Labels sit on the card and take egui's hover; the pointer over
-    // the card still hovers the card.
-    if r.hovered() || shared::hovering(ui, rect) {
+    // the card still hovers the card, unless a popup lies over it.
+    if shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));
         ui.painter().rect_stroke(
@@ -789,7 +806,7 @@ fn pub_cell(
         Id::unique(("opds-pub", key.clone(), at)),
         Sense::click(),
     );
-    if r.hovered() || shared::hovering(ui, rect) {
+    if shared::hovering(ui, rect) {
         ui.painter()
             .rect_filled(rect, t.radius_lg, t.accent_soft.gamma_multiply(0.45));
         ui.painter().rect_stroke(

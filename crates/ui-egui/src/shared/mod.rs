@@ -73,8 +73,47 @@ pub use selection::MultiSelect;
 pub use text::{elided, one_line, wrap_elided};
 
 /// Whether the pointer is over `rect`, counting whatever is painted
-/// on it: hovering a card's labels or controls hovers the card.
+/// on it, unless a popup or modal lies over that spot.
 pub fn hovering(ui: &egui::Ui, rect: egui::Rect) -> bool {
-    ui.ctx()
-        .input(|i| i.pointer.hover_pos().is_some_and(|p| rect.contains(p)))
+    bare_pointer(ui.ctx(), ui.layer_id()).is_some_and(|p| rect.contains(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hovering;
+    use egui::{Context, Id, Pos2, RawInput, Rect, Sense, pos2, vec2};
+
+    /// Hovering `card` with the pointer at `at`, a popup over its right half.
+    fn covered(at: Pos2) -> bool {
+        let ctx = Context::default();
+        let card = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0));
+        let mut seen = false;
+        for frame in 0..3 {
+            let input = RawInput {
+                time: Some(frame as f64 * 0.016),
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 300.0))),
+                events: vec![egui::Event::PointerMoved(at)],
+                ..Default::default()
+            };
+            let mut full = ctx.run_ui(input, |ui| {
+                ui.allocate_exact_size(vec2(200.0, 100.0), Sense::hover());
+                egui::Area::new(Id::unique("cover"))
+                    .fixed_pos(pos2(100.0, 0.0))
+                    .show(ui.ctx(), |ui| {
+                        ui.allocate_exact_size(vec2(100.0, 100.0), Sense::hover());
+                    });
+                if frame == 2 {
+                    seen = hovering(ui, card);
+                }
+            });
+            full.textures_delta.clear();
+        }
+        seen
+    }
+
+    #[test]
+    fn a_popup_over_the_card_owns_the_hover() {
+        assert!(!covered(pos2(150.0, 50.0)), "under the popup");
+        assert!(covered(pos2(50.0, 50.0)), "the bare half still hovers");
+    }
 }
