@@ -85,6 +85,10 @@ struct SheetUi {
     pending_browse: Option<String>,
     /// Last frame's card heights, by catalog id.
     card_h: HashMap<String, f32>,
+    /// Last frame's natural card heights, by catalog id.
+    card_nat: HashMap<String, f32>,
+    /// Height the current grid row targets.
+    row_h: f32,
 }
 
 /// The sheet over the page: catalogs first, then the form or an asking.
@@ -156,7 +160,7 @@ fn list(
 ) -> bool {
     let close = title_bar(ui, "Online Library", t).clicked();
     ui.label(small("Browse and download books from online catalogs", t));
-    ui.add_space(6.0);
+    ui.add_space(12.0);
     // Scrolls at the room cap; shorter lists shrink the card to fit.
     let body_h = (crate::modal::room(ui.ctx()).y - 120.0).max(160.0);
     ScrollArea::vertical()
@@ -179,7 +183,13 @@ fn list(
                     t,
                 ));
             }
-            card_grid(ui, catalogs.catalogs.len(), |ui, i, col_w| {
+            let mine_h: Vec<f32> = catalogs
+                .catalogs
+                .iter()
+                .map(|saved| state.card_nat.get(&saved.id).copied().unwrap_or(0.0))
+                .collect();
+            card_grid(ui, &mine_h, |ui, i, col_w, row_h| {
+                state.row_h = row_h;
                 catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
             });
             let popular: Vec<_> = POPULAR
@@ -194,7 +204,18 @@ fn list(
             if !popular.is_empty() {
                 ui.add_space(14.0);
                 heading(ui, "Popular Catalogs", t);
-                card_grid(ui, popular.len(), |ui, i, col_w| {
+                let pop_h: Vec<f32> = popular
+                    .iter()
+                    .map(|preset| {
+                        state
+                            .card_nat
+                            .get(&format!("popular:{}", preset.id))
+                            .copied()
+                            .unwrap_or(0.0)
+                    })
+                    .collect();
+                card_grid(ui, &pop_h, |ui, i, col_w, row_h| {
+                    state.row_h = row_h;
                     popular_card(ui, popular[i], col_w, state, t, out);
                 });
             }
@@ -203,25 +224,32 @@ fn list(
     close
 }
 
-/// The narrowest whole catalog card; the grid adds columns past it.
+/// The narrowest whole catalog card; below two of them, one column.
 const MIN_CARD_W: f32 = 280.0;
 
-/// Equal card columns, as many as the room fits.
-fn card_grid(ui: &mut Ui, count: usize, mut card: impl FnMut(&mut Ui, usize, f32)) {
+/// Strict pairs: a lone card keeps one column, left aligned.
+fn card_grid(ui: &mut Ui, heights: &[f32], mut card: impl FnMut(&mut Ui, usize, f32, f32)) {
+    let count = heights.len();
     if count == 0 {
         return;
     }
     let gap = 12.0;
     let avail = ui.available_width();
-    let cols = (((avail + gap) / (MIN_CARD_W + gap)) as usize)
-        .max(1)
-        .min(count);
+    let cols = if avail + gap >= 2.0 * (MIN_CARD_W + gap) {
+        2
+    } else {
+        1
+    };
     let col_w = ((avail - gap * (cols - 1) as f32) / cols as f32).max(60.0);
     for row in 0..count.div_ceil(cols) {
+        let row_h = heights[row * cols..((row + 1) * cols).min(count)]
+            .iter()
+            .copied()
+            .fold(0.0f32, f32::max);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
             for at in (row * cols)..((row * cols + cols).min(count)) {
-                card(ui, at, col_w);
+                card(ui, at, col_w, row_h);
             }
         });
         ui.add_space(gap);
@@ -239,8 +267,6 @@ fn catalog_card(
     out: &mut Commands,
 ) {
     let inner_w = (col_w - 24.0).max(60.0);
-    let small_h = line_h(ui, &egui::FontId::proportional(t.text_small));
-    let gap_y = ui.spacing().item_spacing.y;
     let mut browse_now = false;
     let mut menu_open = false;
     // Card click first, under the controls that sit on it.
@@ -250,27 +276,42 @@ fn catalog_card(
         Id::unique(("online-catalog-card", catalog.id.clone())),
         Sense::click(),
     );
+    let prev_nat = state.card_nat.get(&catalog.id).copied().unwrap_or(0.0);
+    let spacer = (state.row_h - prev_nat).max(0.0);
+    let fill = if resp.hovered() {
+        t.card.lerp_to_gamma(t.hover, 0.6)
+    } else {
+        t.card
+    };
     let frame = Frame::new()
-        .fill(t.card)
+        .fill(fill)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
-        .inner_margin(Margin::symmetric(12, 10))
+        .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(inner_w);
+                ui.spacing_mut().item_spacing.y = 2.0;
                 ui.push_id(catalog.id.clone(), |ui| {
                     ui.horizontal(|ui| {
                         let name_h = line_h(ui, &theme::medium(14.0));
                         let name_w = (inner_w - t.control - 8.0).max(40.0);
                         ui.allocate_ui(vec2(name_w, name_h), |ui| {
-                            ui.add(
+                            let name = ui.add(
                                 egui::Label::new(
                                     RichText::new(&catalog.name)
                                         .font(theme::medium(14.0))
                                         .color(t.ink),
                                 )
-                                .wrap_mode(egui::TextWrapMode::Truncate),
+                                .wrap_mode(egui::TextWrapMode::Truncate)
+                                .sense(Sense::click()),
                             );
+                            if name
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                browse_now = true;
+                            }
                         });
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let menu_id = Id::unique(("online-card-menu", catalog.id.clone()));
@@ -310,14 +351,19 @@ fn catalog_card(
                             });
                         });
                     });
-                    ui.add_space(2.0);
-                    ui.vertical(|ui| {
-                        ui.set_min_height(small_h * 2.0 + gap_y);
-                        if !catalog.description.is_empty() {
-                            trunc(ui, small(&catalog.description, t));
-                        }
-                        trunc(ui, small(&catalog.url, t));
-                    });
+                    if !catalog.description.is_empty()
+                        && trunc(ui, small(&catalog.description, t))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                    {
+                        browse_now = true;
+                    }
+                    if trunc(ui, small(&catalog.url, t))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        browse_now = true;
+                    }
                     if let Some(why) = library
                         .opds
                         .record(&catalog.id)
@@ -327,15 +373,25 @@ fn catalog_card(
                         let note = format!("Last check failed: {why}");
                         ui.label(RichText::new(note).size(t.text_small).color(t.danger));
                     }
-                    ui.add_space(8.0);
-                    ui.separator();
-                    ui.add_space(8.0);
+                    ui.add_space(4.0);
+                    let line_y = ui.cursor().min.y + 0.5;
+                    let span = ui.cursor().min.x..=ui.max_rect().max.x;
+                    ui.painter().hline(span, line_y, Stroke::new(1.0, t.line));
+                    ui.add_space(5.0);
                     ui.horizontal(|ui| {
-                        ui.label(
+                        let caption = egui::Label::new(
                             RichText::new("Auto-download")
                                 .size(t.text_small)
                                 .color(t.muted),
-                        );
+                        )
+                        .sense(Sense::click());
+                        if ui
+                            .add(caption)
+                            .on_hover_cursor(egui::CursorIcon::PointingHand)
+                            .clicked()
+                        {
+                            browse_now = true;
+                        }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let mut on = catalog.auto_download;
                             if shared::switch(ui, &mut on, "Auto-download").clicked() {
@@ -345,17 +401,19 @@ fn catalog_card(
                                     on: !catalog.auto_download,
                                 };
                             }
-                            ui.add_space(8.0);
-                            if quiet(ui, "Browse \u{203a}", t).clicked() {
-                                browse_now = true;
-                            }
                         });
                     });
+                    if spacer > 0.0 {
+                        ui.add_space(spacer);
+                    }
                 });
             });
         });
     let rect = frame.response.rect;
     state.card_h.insert(catalog.id.clone(), rect.height());
+    state
+        .card_nat
+        .insert(catalog.id.clone(), rect.height() - spacer);
     if resp.hovered() {
         ui.painter().rect_stroke(
             rect,
@@ -385,28 +443,31 @@ fn popular_card(
 ) {
     let inner_w = (col_w - 24.0).max(60.0);
     let small_h = line_h(ui, &egui::FontId::proportional(t.text_small));
-    Frame::new()
+    let key = format!("popular:{}", preset.id);
+    let prev_nat = state.card_nat.get(&key).copied().unwrap_or(0.0);
+    let spacer = (state.row_h - prev_nat).max(0.0);
+    let frame = Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
-        .inner_margin(Margin::symmetric(12, 10))
+        .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.vertical(|ui| {
                 ui.set_width(inner_w);
-                trunc(
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let _ = trunc(
                     ui,
                     RichText::new(preset.name)
                         .font(theme::medium(14.0))
                         .color(t.ink),
                 );
-                ui.add_space(2.0);
                 ui.vertical(|ui| {
-                    ui.set_min_height(small_h * 2.0);
+                    ui.set_min_height(small_h * 2.0 + 2.0);
                     ui.label(small(preset.blurb, t));
                 });
-                ui.add_space(8.0);
+                ui.add_space(4.0);
                 ui.separator();
-                ui.add_space(8.0);
+                ui.add_space(4.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     // First in sits rightmost: Browse keeps Add company.
                     if quiet(ui, "Browse \u{203a}", t).clicked() {
@@ -421,8 +482,17 @@ fn popular_card(
                         ))));
                     }
                 });
+                if spacer > 0.0 {
+                    ui.add_space(spacer);
+                }
             });
         });
+    state
+        .card_h
+        .insert(key.clone(), frame.response.rect.height());
+    state
+        .card_nat
+        .insert(key, frame.response.rect.height() - spacer);
 }
 
 /// The catalog form: name, address, credentials, and the switch.
@@ -647,8 +717,12 @@ fn section_title(text: &str, t: &Tokens) -> RichText {
 }
 
 /// One line of words, cut with an ellipsis when the card is narrow.
-fn trunc(ui: &mut Ui, text: RichText) {
-    ui.add(egui::Label::new(text).wrap_mode(egui::TextWrapMode::Truncate));
+fn trunc(ui: &mut Ui, text: RichText) -> egui::Response {
+    ui.add(
+        egui::Label::new(text)
+            .wrap_mode(egui::TextWrapMode::Truncate)
+            .sense(Sense::click()),
+    )
 }
 
 /// The height of one typeset line in `font`.

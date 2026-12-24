@@ -79,7 +79,11 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
         ui.ctx().global_style().animation_time,
         Ease::Out,
     );
-    let mut track = t.track.lerp_to_gamma(t.accent, how);
+    // Off reads inactive: darker track, softer thumb than on.
+    let off_track = t
+        .track
+        .lerp_to_gamma(t.ink, if t.dark { 0.22 } else { 0.12 });
+    let mut track = off_track.lerp_to_gamma(t.accent, how);
     if resp.hovered() {
         track = track.lerp_to_gamma(t.ink, 0.08);
     }
@@ -87,7 +91,8 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
         .rect_filled(rect, CornerRadius::same(10), track);
     let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, how);
     let edge = Stroke::new(1.0, Color32::from_black_alpha(if t.dark { 0 } else { 28 }));
-    let thumb = t.muted.lerp_to_gamma(Color32::WHITE, how);
+    let off_thumb = t.muted.lerp_to_gamma(off_track, 0.5);
+    let thumb = off_thumb.lerp_to_gamma(Color32::WHITE, how);
     ui.painter()
         .circle(pos2(x, rect.center().y), 8.0, thumb, edge);
 }

@@ -239,9 +239,10 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             | "sheetback"
             | "morph"
             | "loading"
+            | "sheet2"
     ) {
         return Err(
-            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph or loading"
+            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading or sheet2"
                 .to_owned(),
         );
     }
@@ -253,7 +254,24 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     };
     let app = harness.state_mut();
     let mut settings = app.settings().clone();
-    settings.opds.catalogs = if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
+    settings.opds.catalogs = if mode == "sheet2" {
+        mareader_settings::POPULAR[..4]
+            .iter()
+            .enumerate()
+            .map(|(i, preset)| Catalog {
+                id: preset.id.to_owned(),
+                name: preset.name.to_owned(),
+                url: preset.url.to_owned(),
+                description: if i == 1 {
+                    String::new()
+                } else {
+                    preset.blurb.to_owned()
+                },
+                auto_download: i != 0,
+                ..Catalog::default()
+            })
+            .collect()
+    } else if matches!(mode, "sheet" | "form" | "sheetback" | "morph" | "sheet2") {
         vec![
             catalog.clone(),
             Catalog {
@@ -283,12 +301,12 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         .map(|saved| saved.id.clone())
         .collect();
     app.set_settings(settings);
-    if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
+    if matches!(mode, "sheet" | "form" | "sheetback" | "morph" | "sheet2") {
         for id in &sheet_ids {
             app.seed_opds_checked(id);
         }
     }
-    if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
+    if matches!(mode, "sheet" | "form" | "sheetback" | "morph" | "sheet2") {
         app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
         harness.run_steps(16);
         if mode == "form" {

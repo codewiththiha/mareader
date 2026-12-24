@@ -17,9 +17,8 @@ use mareader_settings::OpdsSettings;
 /// Each sheet's content width and margin, as before round 9.
 fn card(sheet: Option<&Sheet>) -> (f32, i8) {
     match sheet {
-        Some(Sheet::BookDetails { .. })
-        | Some(Sheet::MetaEdit { .. })
-        | Some(Sheet::OnlineLibrary) => (620.0, 20),
+        Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. }) => (620.0, 20),
+        Some(Sheet::OnlineLibrary) => (620.0, 28),
         Some(Sheet::Import(_)) => (460.0, 16),
         Some(Sheet::Backup { .. }) | Some(Sheet::BackupClashes { .. }) => (440.0, 16),
         _ => (420.0, 16),

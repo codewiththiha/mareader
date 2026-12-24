@@ -100,11 +100,12 @@ fn the_menu_opens_instead_of_browsing() {
 #[test]
 fn the_card_body_still_browses() {
     let mut h = open_sheet();
+    h.run_steps(12);
     let name = h
         .get_all_by_label("Project Gutenberg")
-        .next()
-        .unwrap()
-        .rect();
+        .map(|node| node.rect())
+        .min_by(|a, b| a.height().total_cmp(&b.height()))
+        .expect("the name");
     click_at(&mut h, name.center());
     h.run_steps(12);
     assert!(
@@ -249,4 +250,64 @@ fn entering_a_query_searches_the_open_catalog() {
         Some("https://example.org/opds/search?query=dune"),
         "Enter searches the catalog"
     );
+}
+
+#[test]
+fn my_catalog_cards_have_no_browse_button() {
+    let h = open_sheet();
+    let browses = h.get_all_by_label("Browse \u{203a}").count();
+    let adds = h.get_all_by_label("+ Add").count();
+    assert!(adds > 0, "popular cards offer Add");
+    assert_eq!(
+        browses, adds,
+        "Browse stays only beside Add on popular cards"
+    );
+}
+
+#[test]
+fn a_lone_popular_card_stays_one_column_wide() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = mareader_settings::POPULAR[..4]
+        .iter()
+        .map(|preset| Catalog {
+            id: preset.id.to_owned(),
+            name: preset.name.to_owned(),
+            url: preset.url.to_owned(),
+            ..Catalog::default()
+        })
+        .collect();
+    app.set_settings(settings);
+    for preset in &mareader_settings::POPULAR[..4] {
+        app.seed_opds_checked(preset.id);
+    }
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(16);
+    let centre = h.get_by_label("Online Library").rect().center().x;
+    let add = h.get_by_label("+ Add").rect();
+    assert!(
+        add.max.x < centre,
+        "lone popular Add ends at {} but the modal centre is {centre}: it stretched full width",
+        add.max.x
+    );
+}
+
+#[test]
+fn a_plain_catalog_card_is_compact() {
+    let h = open_sheet();
+    let card_h = h
+        .get_all_by_label("Project Gutenberg")
+        .map(|node| node.rect().height())
+        .fold(0.0f32, f32::max);
+    let url = h.get_by_label("https://example.org/opds").rect();
+    let gap = h
+        .get_all_by_label("Auto-download")
+        .map(|node| node.rect())
+        .filter(|rect| rect.min.y > url.max.y)
+        .map(|rect| rect.min.y - url.max.y)
+        .fold(f32::INFINITY, f32::min);
+    assert!(card_h <= 124.0, "plain card height {card_h}");
+    assert!(gap <= 44.0, "url to toggle gap {gap}");
 }
