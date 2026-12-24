@@ -143,9 +143,24 @@ impl MareaderApp {
         self.session.opds_seed_feed(catalog, url, feed);
     }
 
+    /// Remembers one OPDS catalog as checked, for test fixtures.
+    pub fn seed_opds_checked(&mut self, catalog_id: &str) {
+        self.session.opds_seed_checked(catalog_id);
+    }
+
     /// Remembers one OPDS entry as taken, for test fixtures.
     pub fn seed_opds_taken(&mut self, catalog_id: &str, key: &str, updated: &str) {
         self.session.opds_seed_taken(catalog_id, key, updated);
+    }
+
+    /// Remembers where one OPDS entry landed, for test fixtures.
+    pub fn seed_opds_placed(
+        &mut self,
+        catalog_id: &str,
+        key: &str,
+        book: mareader_library::BookId,
+    ) {
+        self.session.opds_seed_placed(catalog_id, key, book);
     }
 
     /// Keeps cover bytes where an OPDS fetch would put them, for fixtures.

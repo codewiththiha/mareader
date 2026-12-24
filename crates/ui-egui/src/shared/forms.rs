@@ -67,7 +67,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
     let (enabled, value) = (ui.is_enabled(), *on);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, label));
     paint_switch(ui, rect, &resp, value);
-    resp
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
@@ -87,8 +87,9 @@ pub(super) fn paint_switch(ui: &Ui, rect: Rect, resp: &Response, on: bool) {
         .rect_filled(rect, CornerRadius::same(10), track);
     let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, how);
     let edge = Stroke::new(1.0, Color32::from_black_alpha(if t.dark { 0 } else { 28 }));
+    let thumb = t.muted.lerp_to_gamma(Color32::WHITE, how);
     ui.painter()
-        .circle(pos2(x, rect.center().y), 8.0, Color32::WHITE, edge);
+        .circle(pos2(x, rect.center().y), 8.0, thumb, edge);
 }
 
 /// The row a select shows: its value, and the chevron that opens it.

@@ -246,6 +246,9 @@ impl State {
         for id in &landed {
             self.opds_apply_meta(*id, &lot);
         }
+        if let Some(first) = landed.first() {
+            self.opds.place(&lot.catalog_id, &lot.key, *first);
+        }
         self.opds
             .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
         if !lot.manual {

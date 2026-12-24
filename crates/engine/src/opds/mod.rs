@@ -24,6 +24,10 @@ pub struct Feed {
     pub links: Vec<Link>,
     /// Page number from OpenSearch counters; 0 when the feed hides it.
     pub page: u32,
+    /// Advertised total results; 0 when the feed hides it.
+    pub total: u32,
+    /// Advertised entries per page; 0 when the feed hides it.
+    pub per: u32,
     /// Ungrouped navigation entries, in feed order.
     pub navigation: Vec<NavItem>,
     /// Ungrouped publications, in feed order.
@@ -54,7 +58,7 @@ impl Feed {
 
     /// The first page link, when the catalog offers one.
     pub fn first_link(&self) -> Option<&Link> {
-        self.find_rel("first")
+        self.find_rel("first").or_else(|| self.find_rel("start"))
     }
 
     /// The previous page link, when the catalog paginates back.
@@ -65,6 +69,105 @@ impl Feed {
     /// The last page link, when the catalog offers one.
     pub fn last_link(&self) -> Option<&Link> {
         self.find_rel("last")
+    }
+
+    /// The first page's address: its link, else the shape of this address.
+    pub fn first_href(&self, here: &str) -> Option<String> {
+        let link = self
+            .first_link()
+            .map(|link| link.href.clone())
+            .filter(|href| href.as_str() != here);
+        link.or_else(|| self.derived_first(here))
+    }
+
+    /// The previous page's address, from its link or this address's shape.
+    pub fn prev_href(&self, here: &str) -> Option<String> {
+        let link = self
+            .prev_link()
+            .map(|link| link.href.clone())
+            .filter(|href| href.as_str() != here);
+        link.or_else(|| self.derived_prev(here))
+    }
+
+    /// The next page's address, when the feed offers one.
+    pub fn next_href(&self) -> Option<String> {
+        self.next_link().map(|link| link.href.clone())
+    }
+
+    /// The last page's address, from its link or the advertised totals.
+    pub fn last_href(&self, here: &str) -> Option<String> {
+        let link = self
+            .last_link()
+            .map(|link| link.href.clone())
+            .filter(|href| href.as_str() != here);
+        link.or_else(|| self.derived_last(here))
+    }
+
+    /// The paging parameter of `here`: key, value here, and the page step.
+    fn paging_key(&self, here: &str) -> Option<(String, i64, i64)> {
+        let pairs = query_pairs(here);
+        if let Some(next) = self.next_link() {
+            let next_pairs = query_pairs(&next.href);
+            for (key, value) in &next_pairs {
+                let Ok(next_at) = value.parse::<i64>() else {
+                    continue;
+                };
+                let here_at = pairs
+                    .iter()
+                    .find(|(other, _)| other == key)
+                    .and_then(|(_, value)| value.parse::<i64>().ok())
+                    .unwrap_or_else(|| if key == "page" { 1 } else { 0 });
+                if next_at > here_at {
+                    return Some((key.clone(), here_at, next_at - here_at));
+                }
+            }
+        }
+        const KEYS: [&str; 6] = ["page", "start_index", "n", "offset", "start", "p"];
+        for key in KEYS {
+            let found = pairs
+                .iter()
+                .find(|(other, _)| other == key)
+                .and_then(|(_, value)| value.parse::<i64>().ok());
+            if let Some(at) = found {
+                return Some((key.to_owned(), at, i64::from(self.per)));
+            }
+        }
+        None
+    }
+
+    /// This address with its paging value rewound to the first page.
+    fn derived_first(&self, here: &str) -> Option<String> {
+        let (key, at, _) = self.paging_key(here)?;
+        let base = if key == "page" { 1 } else { 0 };
+        (at > base).then(|| with_query_value(here, &key, &base.to_string()))
+    }
+
+    /// This address with its paging value stepped back one page.
+    fn derived_prev(&self, here: &str) -> Option<String> {
+        let (key, at, step) = self.paging_key(here)?;
+        if step <= 0 {
+            return None;
+        }
+        let floor = if key == "page" { 1 } else { 0 };
+        let before = at - step;
+        (before >= floor).then(|| with_query_value(here, &key, &before.to_string()))
+    }
+
+    /// This address at the last page the advertised totals allow.
+    fn derived_last(&self, here: &str) -> Option<String> {
+        if self.total == 0 || self.per == 0 {
+            return None;
+        }
+        let (key, at, _) = self.paging_key(here)?;
+        let total = u64::from(self.total);
+        let per = u64::from(self.per);
+        let last = if key == "page" {
+            total.div_ceil(per)
+        } else {
+            (total - 1) / per * per
+        };
+        let last_i = i64::try_from(last).ok()?;
+        (last_i > at).then(|| with_query_value(here, &key, &last.to_string()))
     }
 
     /// The newest-first link, when the catalog offers one.
@@ -468,6 +571,41 @@ fn is_download_rel(rel: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+/// Query pairs of an address, in order.
+fn query_pairs(href: &str) -> Vec<(String, String)> {
+    let Some((_, query)) = href.split_once('?') else {
+        return Vec::new();
+    };
+    query
+        .split('&')
+        .filter_map(|pair| {
+            let (key, value) = pair.split_once('=')?;
+            Some((key.to_owned(), value.to_owned()))
+        })
+        .collect()
+}
+
+/// The address with one query value set, the rest left alone.
+fn with_query_value(href: &str, key: &str, value: &str) -> String {
+    let (head, query) = href.split_once('?').unwrap_or((href, ""));
+    let mut pairs: Vec<String> = query
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let mut done = false;
+    for pair in &mut pairs {
+        if pair.split('=').next().unwrap_or_default() == key {
+            *pair = format!("{key}={value}");
+            done = true;
+        }
+    }
+    if !done {
+        pairs.push(format!("{key}={value}"));
+    }
+    format!("{head}?{}", pairs.join("&"))
+}
+
 /// The media type before any parameters, lowercased.
 pub fn media_base(kind: &str) -> String {
     let base = kind.split(';').next().unwrap_or_default();
@@ -500,6 +638,31 @@ pub fn is_feed_kind(kind: &str) -> bool {
         media_base(kind).as_str(),
         "application/atom+xml" | "application/opds+json"
     )
+}
+
+/// Whether a navigation link may stand as a shelf.
+pub fn shelf_link_ok(href: &str, kind: &str) -> bool {
+    !social_host(href) && (kind.trim().is_empty() || is_feed_kind(kind))
+}
+
+/// Social hosts whose links ride along in feeds but are not shelves.
+fn social_host(href: &str) -> bool {
+    let at = href.split('/').nth(2).unwrap_or_default();
+    const HOSTS: [&str; 12] = [
+        "facebook.",
+        "twitter.",
+        "x.com",
+        "instagram.",
+        "youtube.",
+        "tiktok.",
+        "discord.",
+        "reddit.",
+        "bsky.app",
+        "mastodon.",
+        "patreon.",
+        "ko-fi.",
+    ];
+    HOSTS.iter().any(|mark| at.contains(*mark))
 }
 
 /// Format tier for a download link; lower downloads first, audio last.

@@ -2,7 +2,7 @@
 
 use super::{
     ACQ_REL, Facet, Feed, Group, Link, NavItem, Publication, SeriesLink, is_catalog_kind,
-    is_feed_kind, media_base,
+    is_feed_kind, shelf_link_ok,
 };
 use mareader_epub::xml_attr;
 use mareader_epub::xml_unescaped;
@@ -200,6 +200,8 @@ fn parse_inner(xml: &[u8]) -> (bool, Feed) {
     {
         feed.page = (pages + 1) as u32;
     }
+    feed.total = u32::try_from(counters.0).unwrap_or(u32::MAX);
+    feed.per = u32::try_from(counters.1).unwrap_or(u32::MAX);
     fold_items(&mut feed, items);
     fold_facets(&mut feed, facet_raw);
     (saw_feed, feed)
@@ -405,8 +407,11 @@ fn finish_entry(builder: Entry) -> Option<(Option<(String, String)>, Item)> {
             builder
                 .links
                 .iter()
-                .find(|link| !link.href.is_empty() && !media_base(&link.kind).starts_with("image/"))
+                .find(|link| !link.href.is_empty() && link.kind.trim().is_empty())
         })?;
+    if !shelf_link_ok(&nav_link.href, &nav_link.kind) {
+        return None;
+    }
     Some((
         group,
         Item::Navigation(NavItem {
@@ -478,6 +483,101 @@ fn clean(text: &str, cap: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::parse_feed;
+
+    #[test]
+    fn first_page_falls_back_to_the_start_link() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+            <link rel="start" href="/ebooks.opds/"/>
+            <link rel="next" href="/ebooks/search.opds/?start_index=26"/>
+            <opensearch:totalResults>51</opensearch:totalResults>
+            <opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+            <opensearch:startIndex>1</opensearch:startIndex>
+            </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).expect("feed");
+        let here = "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads";
+        assert_eq!(feed.first_href(here).as_deref(), Some("/ebooks.opds/"));
+        assert_eq!(feed.prev_href(here), None);
+        assert_eq!(
+            feed.last_href(here).as_deref(),
+            Some(
+                "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=50"
+            )
+        );
+    }
+
+    #[test]
+    fn later_pages_offer_first_previous_and_derived_last() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+            <link rel="start" href="/ebooks.opds/"/>
+            <link rel="first" href="/ebooks/search.opds/?sort_order=downloads"/>
+            <link rel="previous" href="/ebooks/search.opds/?sort_order=downloads"/>
+            <link rel="next" href="/ebooks/search.opds/?sort_order=downloads&amp;start_index=51"/>
+            <opensearch:totalResults>51</opensearch:totalResults>
+            <opensearch:itemsPerPage>25</opensearch:itemsPerPage>
+            <opensearch:startIndex>26</opensearch:startIndex>
+            </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).expect("feed");
+        let here =
+            "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=26";
+        assert_eq!(
+            feed.first_href(here).as_deref(),
+            Some("/ebooks/search.opds/?sort_order=downloads")
+        );
+        assert_eq!(
+            feed.prev_href(here).as_deref(),
+            Some("/ebooks/search.opds/?sort_order=downloads")
+        );
+        assert_eq!(
+            feed.last_href(here).as_deref(),
+            Some(
+                "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index=50"
+            )
+        );
+    }
+
+    #[test]
+    fn missing_ways_are_derived_from_the_page_shape() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <link rel="next" href="https://manybooks.net/opds/index.php?n=20"/>
+            </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).expect("feed");
+        let here = "https://manybooks.net/opds/index.php?n=10";
+        assert_eq!(
+            feed.prev_href(here).as_deref(),
+            Some("https://manybooks.net/opds/index.php?n=0")
+        );
+        assert_eq!(
+            feed.first_href(here).as_deref(),
+            Some("https://manybooks.net/opds/index.php?n=0")
+        );
+        assert_eq!(feed.last_href(here), None);
+    }
+
+    #[test]
+    fn unrelated_links_are_not_shelves() {
+        let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
+            <entry>
+              <title>Follow new books on Facebook</title>
+              <summary>Like and follow to see our new books in your feed.</summary>
+              <link href="https://www.facebook.com/example"/>
+            </entry>
+            <entry>
+              <title>Follow the blog</title>
+              <link type="text/html" href="https://example.org/blog"/>
+            </entry>
+            <entry>
+              <title>Shelf</title>
+              <link href="/opds/shelf"/>
+            </entry>
+            <entry>
+              <title>Popular</title>
+              <link rel="subsection" type="application/atom+xml;profile=opds-catalog" href="/ebooks/popular"/>
+            </entry>
+            </feed>"#;
+        let feed = parse_feed(xml.as_bytes()).unwrap_or_default();
+        let titles: Vec<&str> = feed.navigation.iter().map(|n| n.title.as_str()).collect();
+        assert_eq!(titles, ["Shelf", "Popular"]);
+    }
 
     #[test]
     fn entry_publisher_and_subtitle_are_captured() {

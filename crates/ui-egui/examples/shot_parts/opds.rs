@@ -101,12 +101,22 @@ fn nav_feed() -> Feed {
                 "Our latest releases.",
             ),
             card("Random", "https://example.org/opds/random", "Random books."),
+            card(
+                "Most downloaded",
+                "https://example.org/opds/most-downloaded",
+                "65883 downloads",
+            ),
+            card(
+                "Documentation",
+                "https://example.org/docs",
+                "Guides and community links.",
+            ),
         ],
         ..Feed::default()
     }
 }
 
-fn books_feed() -> Feed {
+fn books_feed(page: u32) -> Feed {
     let staff = book(
         "urn:example:4",
         "Frankenstein",
@@ -119,29 +129,37 @@ fn books_feed() -> Feed {
     Feed {
         title: "Popular".to_owned(),
         subtitle: "Our most popular books.".to_owned(),
-        page: 2,
-        links: vec![
-            search_link(),
-            link("https://example.org/opds/popular", "first", "", "First"),
-            link(
-                "https://example.org/opds/popular?page=1",
-                "previous",
-                "",
-                "Prev",
-            ),
-            link(
-                "https://example.org/opds/popular?page=3",
+        page,
+        links: {
+            let mut links = vec![search_link()];
+            if page > 1 {
+                links.push(link(
+                    "https://example.org/opds/popular",
+                    "first",
+                    "",
+                    "First",
+                ));
+                links.push(link(
+                    "https://example.org/opds/popular?page=1",
+                    "previous",
+                    "",
+                    "Prev",
+                ));
+            }
+            links.push(link(
+                &format!("https://example.org/opds/popular?page={}", page + 1),
                 "next",
                 "",
                 "Next",
-            ),
-            link(
+            ));
+            links.push(link(
                 "https://example.org/opds/popular?page=9",
                 "last",
                 "",
                 "Last",
-            ),
-        ],
+            ));
+            links
+        },
         publications: vec![
             book(
                 "urn:example:1",
@@ -157,7 +175,7 @@ fn books_feed() -> Feed {
                 "The Hobbit",
                 "J. R. R. Tolkien",
                 "Bilbo Baggins is swept from his comfortable hobbit-hole on a quest \
-                 for dragon-guarded treasure.",
+                 for dragon-guarded treasure. Subtitle: There and Back Again. Published: 1937. Language: English.",
                 "2024-05-02",
                 Some(SeriesLink {
                     name: "The Lord of the Rings".to_owned(),
@@ -209,8 +227,11 @@ fn books_feed() -> Feed {
 
 /// Saves the fixture catalog, caches its feeds, and browses as asked.
 pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
-    if !matches!(mode, "nav" | "books" | "detail" | "sheet" | "form") {
-        return Err("opds: nav, books, detail, sheet or form".to_owned());
+    if !matches!(
+        mode,
+        "nav" | "books" | "books1" | "detail" | "reveal" | "sheet" | "form"
+    ) {
+        return Err("opds: nav, books, books1, detail, reveal, sheet or form".to_owned());
     }
     let catalog = Catalog {
         id: "shot-catalog".to_owned(),
@@ -227,6 +248,15 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
                 id: "shot-calibre".to_owned(),
                 name: "Calibre Server".to_owned(),
                 url: "https://calibre.example/opds".to_owned(),
+                description: "My home Calibre server".to_owned(),
+                auto_download: true,
+                ..Catalog::default()
+            },
+            Catalog {
+                id: "shot-long".to_owned(),
+                name: "The Comfy Reading Room of Complete and Unabridged Books".to_owned(),
+                url: "https://reading-room.example/some/very/long/opds/path/index.xml".to_owned(),
+                description: "A long description that truncates inside its card".to_owned(),
                 auto_download: true,
                 ..Catalog::default()
             },
@@ -234,7 +264,18 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     } else {
         vec![catalog.clone()]
     };
+    let sheet_ids: Vec<String> = settings
+        .opds
+        .catalogs
+        .iter()
+        .map(|saved| saved.id.clone())
+        .collect();
     app.set_settings(settings);
+    if matches!(mode, "sheet" | "form") {
+        for id in &sheet_ids {
+            app.seed_opds_checked(id);
+        }
+    }
     if matches!(mode, "sheet" | "form") {
         app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
         harness.run_steps(16);
@@ -248,9 +289,20 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         return Ok(());
     }
     app.seed_opds_feed(&catalog, ROOT, nav_feed());
-    if matches!(mode, "books" | "detail") {
-        app.seed_opds_feed(&catalog, POPULAR, books_feed());
+    let shelf = if mode == "books1" {
+        POPULAR.to_owned()
+    } else {
+        format!("{POPULAR}?page=2")
+    };
+    if matches!(mode, "books" | "books1" | "detail" | "reveal") {
+        app.seed_opds_feed(
+            &catalog,
+            &shelf,
+            books_feed(if mode == "books1" { 1 } else { 2 }),
+        );
         app.seed_opds_taken(&catalog.id, "urn:example:3", "2024-05-03");
+        app.seed_opds_taken(&catalog.id, "urn:example:2", "2024-05-02");
+        app.seed_opds_placed(&catalog.id, "urn:example:2", mareader_library::BookId(2));
         for (id, updated) in [
             ("urn:example:1", "2024-05-01"),
             ("urn:example:2", "2024-05-02"),
@@ -265,20 +317,27 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         catalog.id.clone(),
     ))));
     harness.run_steps(16);
-    if matches!(mode, "books" | "detail") {
+    if matches!(mode, "books" | "books1" | "detail" | "reveal") {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
-                url: POPULAR.to_owned(),
+                url: shelf,
             })));
         harness.run_steps(16);
     }
-    if mode == "detail" {
+    if matches!(mode, "detail" | "reveal") {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
                 key: "urn:example:2".to_owned(),
             })));
+        harness.run_steps(16);
+    }
+    if mode == "reveal" {
+        let show = harness
+            .query_by_label("Show in library")
+            .ok_or("opds reveal: no Show in library button")?;
+        show.click();
         harness.run_steps(16);
     }
     Ok(())

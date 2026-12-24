@@ -13,6 +13,9 @@ pub struct Catalog {
     pub name: String,
     /// Feed root URL the catalog serves.
     pub url: String,
+    /// A short note on the catalog card; empty when none was given.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
     /// Username when the catalog asks; empty for open catalogs.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub username: String,

@@ -1,14 +1,14 @@
 //! The online library sheet: catalogs, popular picks, and the catalog form.
 
 use egui::{
-    Align, Align2, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, RichText, ScrollArea,
-    Sense, Stroke, Ui, vec2,
+    Align, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, RichText, ScrollArea, Sense,
+    Stroke, Ui, vec2,
 };
 use mareader_engine::library::State as LibraryState;
 use mareader_settings::{Catalog, OpdsSettings, POPULAR};
 
 use crate::icons::Icon;
-use crate::modal::{self, primary, quiet, title_bar};
+use crate::modal::{self, primary, quiet, secondary, title_bar};
 use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
@@ -24,6 +24,7 @@ struct Form {
     editing: Option<String>,
     name: String,
     url: String,
+    description: String,
     username: String,
     password: String,
     auto_download: bool,
@@ -40,6 +41,7 @@ impl Form {
             id: self.editing.clone().unwrap_or_default(),
             name: self.name.clone(),
             url: self.url.clone(),
+            description: self.description.clone(),
             username: self.username.clone(),
             password: self.password.clone(),
             auto_download: self.auto_download,
@@ -153,16 +155,24 @@ fn list(
     ui.add_space(6.0);
     ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        heading(ui, "My Catalogs", t);
+        ui.horizontal(|ui| {
+            ui.label(section_title("My Catalogs", t));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if secondary(ui, "+ Add Catalog", t).clicked() {
+                    state.mode = Mode::Form(Form::default());
+                }
+            });
+        });
+        ui.add_space(8.0);
         if catalogs.catalogs.is_empty() {
             ui.label(small(
-                "No catalogs yet. Add one below, or pick from the popular list.",
+                "No catalogs yet. Add one, or pick from the popular list.",
                 t,
             ));
         }
-        for catalog in &catalogs.catalogs {
-            catalog_card(ui, catalog, library, state, t, out);
-        }
+        card_grid(ui, catalogs.catalogs.len(), |ui, i, col_w| {
+            catalog_card(ui, &catalogs.catalogs[i], col_w, library, state, t, out);
+        });
         let popular: Vec<_> = POPULAR
             .iter()
             .filter(|preset| {
@@ -173,122 +183,178 @@ fn list(
             })
             .collect();
         if !popular.is_empty() {
-            ui.add_space(6.0);
+            ui.add_space(14.0);
             heading(ui, "Popular Catalogs", t);
-            for preset in popular {
-                popular_card(ui, preset, state, t, out);
-            }
+            card_grid(ui, popular.len(), |ui, i, col_w| {
+                popular_card(ui, popular[i], col_w, state, t, out);
+            });
         }
+        ui.add_space(14.0);
     });
-    ui.add_space(8.0);
-    if primary(ui, "+ Add Catalog", t.accent, t).clicked() {
-        state.mode = Mode::Form(Form::default());
-    }
     close
 }
 
-/// One saved catalog: avatar, name, address, its switch and its menu.
+/// Two equal columns of cards; a lone last card keeps one column's width.
+fn card_grid(ui: &mut Ui, count: usize, mut card: impl FnMut(&mut Ui, usize, f32)) {
+    if count == 0 {
+        return;
+    }
+    let gap = 12.0;
+    let col_w = ((ui.available_width() - gap) / 2.0).max(120.0);
+    for row in 0..count.div_ceil(2) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for at in (row * 2)..((row * 2 + 2).min(count)) {
+                card(ui, at, col_w);
+            }
+        });
+        ui.add_space(gap);
+    }
+}
+
+/// One saved catalog: name and menu, its note and address, its switch row.
 fn catalog_card(
     ui: &mut Ui,
     catalog: &Catalog,
+    col_w: f32,
     library: &LibraryState,
     state: &mut SheetUi,
     t: &Tokens,
     out: &mut Commands,
 ) {
+    let inner_w = (col_w - 24.0).max(60.0);
+    let small_h = line_h(ui, &egui::FontId::proportional(t.text_small));
+    let gap_y = ui.spacing().item_spacing.y;
     let mut browse_now = false;
-    Frame::new()
+    let mut inner_hit = false;
+    let mut menu_open = false;
+    let frame = Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.push_id(catalog.id.clone(), |ui| {
-                ui.horizontal(|ui| {
-                    avatar(ui, &catalog.name, t);
-                    ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.set_width(inner_w);
+                ui.push_id(catalog.id.clone(), |ui| {
+                    ui.horizontal(|ui| {
+                        let name_h = line_h(ui, &theme::medium(14.0));
+                        let name_w = (inner_w - t.control - 8.0).max(40.0);
+                        ui.allocate_ui(vec2(name_w, name_h), |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&catalog.name)
+                                        .font(theme::medium(14.0))
+                                        .color(t.ink),
+                                )
+                                .wrap_mode(egui::TextWrapMode::Truncate),
+                            );
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let menu_id = Id::unique(("online-card-menu", catalog.id.clone()));
+                            let open = Popup::is_id_open(ui.ctx(), menu_id);
+                            menu_open = open;
+                            let kebab =
+                                shared::icon_button(ui, Icon::More, "Catalog options", open);
+                            if kebab.clicked() || open {
+                                inner_hit = true;
+                            }
+                            let popup = Popup::from_toggle_button_response(&kebab)
+                                .id(menu_id)
+                                .sense(shared::POPUP_SENSE)
+                                .close_behavior(PopupCloseBehavior::CloseOnClick)
+                                .gap(4.0)
+                                .width(180.0);
+                            shared::popup::show(popup, |ui| {
+                                ui.set_width(180.0);
+                                ui.spacing_mut().item_spacing.y = 2.0;
+                                if shared::menu_row(ui, Icon::Rename, "Edit", None, false).clicked()
+                                {
+                                    state.mode = Mode::Form(Form {
+                                        editing: Some(catalog.id.clone()),
+                                        name: catalog.name.clone(),
+                                        url: catalog.url.clone(),
+                                        description: catalog.description.clone(),
+                                        username: catalog.username.clone(),
+                                        password: catalog.password.clone(),
+                                        auto_download: catalog.auto_download,
+                                        ..Form::default()
+                                    });
+                                }
+                                if shared::menu_row_danger(ui, Icon::Remove, "Remove").clicked() {
+                                    state.mode = Mode::ConfirmRemove {
+                                        id: catalog.id.clone(),
+                                        name: catalog.name.clone(),
+                                    };
+                                }
+                                crate::shared::close_on_key(ui);
+                            });
+                        });
+                    });
+                    ui.add_space(2.0);
                     ui.vertical(|ui| {
+                        ui.set_min_height(small_h * 2.0 + gap_y);
+                        if !catalog.description.is_empty() {
+                            trunc(ui, small(&catalog.description, t));
+                        }
+                        trunc(ui, small(&catalog.url, t));
+                    });
+                    if let Some(why) = library
+                        .opds
+                        .record(&catalog.id)
+                        .map(|record| record.last_error.as_str())
+                        .filter(|why| !why.is_empty())
+                    {
+                        let note = format!("Last check failed: {why}");
+                        ui.label(RichText::new(note).size(t.text_small).color(t.danger));
+                    }
+                    ui.add_space(8.0);
+                    ui.separator();
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(&catalog.name)
-                                .font(theme::medium(14.0))
-                                .color(t.ink),
-                        );
-                        ui.label(
-                            RichText::new(&catalog.url)
+                            RichText::new("Auto-download")
                                 .size(t.text_small)
                                 .color(t.muted),
                         );
-                        if let Some(why) = library
-                            .opds
-                            .record(&catalog.id)
-                            .map(|record| record.last_error.as_str())
-                            .filter(|why| !why.is_empty())
-                        {
-                            ui.label(
-                                RichText::new(format!("Last check failed: {why}"))
-                                    .size(t.text_small)
-                                    .color(t.danger),
-                            );
-                        }
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let menu_id = Id::unique(("online-card-menu", catalog.id.clone()));
-                        let open = Popup::is_id_open(ui.ctx(), menu_id);
-                        let kebab = shared::icon_button(ui, Icon::More, "Catalog options", open);
-                        let popup = Popup::from_toggle_button_response(&kebab)
-                            .id(menu_id)
-                            .sense(shared::POPUP_SENSE)
-                            .close_behavior(PopupCloseBehavior::CloseOnClick)
-                            .gap(4.0)
-                            .width(180.0);
-                        shared::popup::show(popup, |ui| {
-                            ui.set_width(180.0);
-                            ui.spacing_mut().item_spacing.y = 2.0;
-                            if shared::menu_row(ui, Icon::Rename, "Edit", None, false).clicked() {
-                                state.mode = Mode::Form(Form {
-                                    editing: Some(catalog.id.clone()),
-                                    name: catalog.name.clone(),
-                                    url: catalog.url.clone(),
-                                    username: catalog.username.clone(),
-                                    password: catalog.password.clone(),
-                                    auto_download: catalog.auto_download,
-                                    ..Form::default()
-                                });
-                            }
-                            if shared::menu_row_danger(ui, Icon::Remove, "Remove").clicked() {
-                                state.mode = Mode::ConfirmRemove {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let mut on = catalog.auto_download;
+                            if shared::switch(ui, &mut on, "Auto-download").clicked() {
+                                inner_hit = true;
+                                state.mode = Mode::ConfirmToggle {
                                     id: catalog.id.clone(),
                                     name: catalog.name.clone(),
+                                    on: !catalog.auto_download,
                                 };
                             }
-                            crate::shared::close_on_key(ui);
+                            ui.add_space(8.0);
+                            if quiet(ui, "Browse \u{203a}", t).clicked() {
+                                browse_now = true;
+                            }
                         });
-                        if quiet(ui, "Browse", t).clicked() {
-                            browse_now = true;
-                        }
-                    });
-                });
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Auto-download")
-                            .size(t.text_small)
-                            .color(t.ink),
-                    );
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let mut on = catalog.auto_download;
-                        if shared::switch(ui, &mut on, "Auto-download").clicked() {
-                            state.mode = Mode::ConfirmToggle {
-                                id: catalog.id.clone(),
-                                name: catalog.name.clone(),
-                                on: !catalog.auto_download,
-                            };
-                        }
                     });
                 });
             });
         });
+    let rect = frame.response.rect;
+    let resp = ui.interact(
+        rect,
+        Id::unique(("online-catalog-card", catalog.id.clone())),
+        Sense::click(),
+    );
+    if resp.hovered() {
+        ui.painter().rect_stroke(
+            rect,
+            t.radius,
+            Stroke::new(1.5, t.accent),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &catalog.name));
+    if resp.clicked() && !inner_hit && !menu_open {
+        browse_now = true;
+    }
     if browse_now {
         browse(out, &catalog.id);
     }
@@ -298,42 +364,44 @@ fn catalog_card(
 fn popular_card(
     ui: &mut Ui,
     preset: &mareader_settings::PopularCatalog,
+    col_w: f32,
     state: &mut SheetUi,
     t: &Tokens,
     out: &mut Commands,
 ) {
+    let inner_w = (col_w - 24.0).max(60.0);
+    let small_h = line_h(ui, &egui::FontId::proportional(t.text_small));
     Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(t.radius)
         .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                avatar(ui, preset.name, t);
-                ui.add_space(4.0);
+            ui.vertical(|ui| {
+                ui.set_width(inner_w);
+                trunc(
+                    ui,
+                    RichText::new(preset.name)
+                        .font(theme::medium(14.0))
+                        .color(t.ink),
+                );
+                ui.add_space(2.0);
                 ui.vertical(|ui| {
-                    ui.set_width((ui.available_width() - 190.0).max(40.0));
-                    ui.label(
-                        RichText::new(preset.name)
-                            .font(theme::medium(14.0))
-                            .color(t.ink),
-                    );
-                    ui.label(
-                        RichText::new(preset.blurb)
-                            .size(t.text_small)
-                            .color(t.muted),
-                    );
+                    ui.set_min_height(small_h * 2.0);
+                    ui.label(small(preset.blurb, t));
                 });
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(8.0);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     // First in sits rightmost: Browse keeps Add company.
-                    if quiet(ui, "Browse", t).clicked() {
+                    if quiet(ui, "Browse \u{203a}", t).clicked() {
                         state.pending_browse = Some(mareader_settings::url_key(preset.url));
                         out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
                             preset.id.to_owned(),
                         ))));
                     }
-                    if primary(ui, "Add", t.accent, t).clicked() {
+                    if primary(ui, "+ Add", t.accent, t).clicked() {
                         out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
                             preset.id.to_owned(),
                         ))));
@@ -387,6 +455,14 @@ fn form_view(
         "OPDS URL",
         &mut form.url,
         "https://catalog.example/opds",
+        false,
+        t,
+    );
+    field(
+        ui,
+        "Description (optional)",
+        &mut form.description,
+        "e.g. Books from my home server",
         false,
         t,
     );
@@ -544,25 +620,27 @@ fn small(text: &str, t: &Tokens) -> RichText {
 
 /// A section heading over the cards.
 fn heading(ui: &mut Ui, text: &str, t: &Tokens) {
-    ui.label(RichText::new(text).font(theme::medium(12.5)).color(t.muted));
+    ui.label(section_title(text, t));
     ui.add_space(4.0);
 }
 
-/// A letter disc standing for a catalog.
-fn avatar(ui: &mut Ui, name: &str, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
-    let letter = name
-        .chars()
-        .find(|c| c.is_alphanumeric())
-        .map(|c| c.to_uppercase().to_string())
-        .unwrap_or_else(|| "?".to_owned());
-    let painter = ui.painter_at(rect);
-    painter.circle_filled(rect.center(), 17.0, t.accent_soft);
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        letter,
-        theme::medium(15.0),
-        t.accent,
-    );
+/// A section heading's words.
+fn section_title(text: &str, t: &Tokens) -> RichText {
+    RichText::new(text).font(theme::medium(13.5)).color(t.ink)
+}
+
+/// One line of words, cut with an ellipsis when the card is narrow.
+fn trunc(ui: &mut Ui, text: RichText) {
+    ui.add(egui::Label::new(text).wrap_mode(egui::TextWrapMode::Truncate));
+}
+
+/// The height of one typeset line in `font`.
+fn line_h(ui: &Ui, font: &egui::FontId) -> f32 {
+    let paint = egui::Color32::TRANSPARENT;
+    ui.ctx().fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap("Ag".into(), font.clone(), paint)
+            .size()
+            .y
+    })
 }

@@ -257,11 +257,15 @@ pub fn title_bar(ui: &mut Ui, text: &str, t: &Tokens) -> egui::Response {
         ui.scope_id().with(("sheet-close", text)),
         egui::Sense::click(),
     );
-    if response.hovered() || ui.rect_contains_pointer(close) {
+    let hovering = response.hovered() || ui.rect_contains_pointer(close);
+    if hovering {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        ui.painter()
-            .circle_filled(close.center(), 15.0, t.ink.gamma_multiply(0.08));
     }
+    ui.painter().circle_filled(
+        close.center(),
+        15.0,
+        t.ink.gamma_multiply(if hovering { 0.10 } else { 0.05 }),
+    );
     let glyph = egui::Rect::from_center_size(close.center(), vec2(16.0, 16.0));
     Icon::Close
         .image(ui, 16.0)

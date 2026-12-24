@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use mareader_library::disk;
+use mareader_library::{BookId, disk};
 use mareader_settings::Catalog;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +38,8 @@ pub struct CatalogSync {
     pub last_checked_ms: u64,
     /// Taken-down entry keys, each with its last-change text.
     pub known: BTreeMap<String, String>,
+    /// Where each taken entry landed, as a book id text.
+    pub placed: BTreeMap<String, String>,
     /// Entries whose download failed, with their retry state.
     pub failed: BTreeMap<String, Failed>,
     /// Why the last check failed, when it did.
@@ -252,6 +254,22 @@ impl OpdsState {
             record.known.pop_first();
         }
         self.changed += 1;
+    }
+
+    /// Remembers where a taken entry landed, so it can be shown again.
+    pub fn place(&mut self, catalog_id: &str, key: &str, book: BookId) {
+        let record = self.records.entry(catalog_id.to_owned()).or_default();
+        record.placed.insert(key.to_owned(), book.to_string());
+        while record.placed.len() > MAX_KNOWN {
+            record.placed.pop_first();
+        }
+        self.changed += 1;
+    }
+
+    /// Where a taken entry landed, when remembered.
+    pub fn placed_book(&self, catalog_id: &str, key: &str) -> Option<BookId> {
+        let text = self.records.get(catalog_id)?.placed.get(key)?;
+        BookId::try_from(text.clone()).ok()
     }
 
     /// Remembers one failed download, with its next retry time.
@@ -546,6 +564,16 @@ mod tests {
             state.record("c1").map(|r| r.last_error.as_str()),
             Some("timed out")
         );
+    }
+
+    #[test]
+    fn placed_books_are_remembered() {
+        let mut state = OpdsState::default();
+        assert_eq!(state.placed_book("c1", "k1"), None);
+        state.place("c1", "k1", BookId(7));
+        assert_eq!(state.placed_book("c1", "k1"), Some(BookId(7)));
+        assert_eq!(state.placed_book("c1", "other"), None);
+        assert_eq!(state.placed_book("other", "k1"), None);
     }
 
     #[test]

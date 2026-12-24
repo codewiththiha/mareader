@@ -413,9 +413,24 @@ impl Session {
         self.library.opds.finish_fetch(&key, Ok(feed));
     }
 
+    /// Tests and shots: remembers a catalog checked, so no check fires.
+    pub fn opds_seed_checked(&mut self, catalog_id: &str) {
+        self.library.opds.finish_check(catalog_id, u64::MAX, None);
+    }
+
     /// Tests and shots: remembers one entry as taken.
     pub fn opds_seed_taken(&mut self, catalog_id: &str, key: &str, updated: &str) {
         self.library.opds.mark_known(catalog_id, key, updated);
+    }
+
+    /// Tests and shots: remembers where one entry landed.
+    pub fn opds_seed_placed(
+        &mut self,
+        catalog_id: &str,
+        key: &str,
+        book: mareader_library::BookId,
+    ) {
+        self.library.opds.place(catalog_id, key, book);
     }
 
     /// Tests and shots: keeps cover bytes where a fetch would put them.

@@ -1,6 +1,6 @@
 //! OPDS 2.0 JSON-LD feed parsing.
 
-use super::{Facet, Feed, Group, Link, NavItem, Publication, SeriesLink};
+use super::{Facet, Feed, Group, Link, NavItem, Publication, SeriesLink, shelf_link_ok};
 use serde_json::Value;
 
 const MAX_TEXT: usize = 4000;
@@ -107,7 +107,9 @@ fn navs_of(value: Option<&Value>) -> Vec<NavItem> {
         .iter()
         .filter_map(|item| {
             let href = text_of(get(item, "href"))?;
-            if href.is_empty() {
+            if href.is_empty()
+                || !shelf_link_ok(&href, &text_of(get(item, "type")).unwrap_or_default())
+            {
                 return None;
             }
             Some(NavItem {
