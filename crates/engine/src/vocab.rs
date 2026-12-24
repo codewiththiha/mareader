@@ -82,6 +82,11 @@ impl Vocab {
         self.service.state(part)
     }
 
+    /// Tests and shots: stands the dataset as fetching partway.
+    pub fn seed_fetching(&mut self) {
+        self.service.seed_fetching();
+    }
+
     pub fn words(&self) -> Option<u64> {
         self.service.words()
     }

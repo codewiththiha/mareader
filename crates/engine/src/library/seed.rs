@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use mareader_library::{ContentId, Copied, Format, Found, Measure, Opened, Position, disk};
 
-use super::{State, wall_ms};
+use super::{Phase, State, wall_ms};
 
 /// Titles the made-up books wear.
 const SEEDS: [(&str, Option<&str>); 10] = [
@@ -21,6 +21,14 @@ const SEEDS: [(&str, Option<&str>); 10] = [
 ];
 
 impl State {
+    /// Stands a folder walk mid-flight, begun long enough ago to be due.
+    pub fn seed_walk(&mut self, label: &str) {
+        let id = self.runs.start(label.to_owned(), Phase::Scanning);
+        if let Some(run) = self.runs.list_mut().iter_mut().find(|r| r.id == id) {
+            run.due(-1.0);
+        }
+    }
+
     /// Adds made-up imported copies, on no shelf.
     pub fn seed_copies(&mut self, count: usize) {
         let from = self.model.len();

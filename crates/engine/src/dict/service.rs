@@ -51,6 +51,11 @@ impl Service {
         self.service.attached()
     }
 
+    /// Tests and shots: stands `pack` as fetching partway.
+    pub fn seed_fetching(&mut self, pack: &Pack) {
+        self.service.seed_fetching(pack);
+    }
+
     pub fn state(&self, pack: &Pack) -> &State {
         self.service.state(pack)
     }

@@ -183,6 +183,12 @@ impl Shelf {
         held
     }
 
+    /// Tests and shots: stands `item` as fetching partway.
+    pub fn seed_fetching(&mut self, item: Item) {
+        self.stages
+            .insert(item, Stage::Fetching { got: 1, total: 2 });
+    }
+
     /// The families downloaded here, each once, as their root model: a tune
     /// stands for its base, so Kokoro is never missing because only its
     /// Turkish tune is here.

@@ -1429,7 +1429,7 @@ fn the_modal_glide_starts_slow() {
 }
 
 /// A detail page whose download stands partway, as the worker would leave it.
-fn open_downloading_detail(landing: bool, known: bool) -> Harness<'static, MareaderApp> {
+pub(crate) fn open_downloading_detail(landing: bool, known: bool) -> Harness<'static, MareaderApp> {
     let mut h = reader(&[("library", "show")]);
     h.set_size(egui::vec2(1200.0, 800.0));
     let catalog = Catalog {

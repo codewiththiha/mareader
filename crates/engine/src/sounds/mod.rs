@@ -91,6 +91,11 @@ impl Sounds {
         self.shelf.stage(Item::Model(PRONUNCIATION.id))
     }
 
+    /// Tests and shots: stands the pack as fetching partway.
+    pub fn seed_fetching(&mut self) {
+        self.shelf.seed_fetching(Item::Model(PRONUNCIATION.id));
+    }
+
     pub fn ready(&self) -> bool {
         *self.stage() == Stage::Ready
     }

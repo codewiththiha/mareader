@@ -1,4 +1,4 @@
-//! Every kind of AI job proves its place in the stack. At work,
+//! Every kind of job proves its place in the stack. At work,
 //! `Session::activities` lists it; while its own visual is in view its line
 //! keeps out. A recall's check lists either way — no word in view means its
 //! verdict was read. A new kind can't build until [`scene`] gives it a visual.
@@ -8,15 +8,20 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::activity::Kind;
 use mareader_engine::command::Command;
+use mareader_engine::host::{Fake, Machine};
 use mareader_engine::page_ai::{Action as PageAi, How};
+use mareader_engine::route::Route;
+use mareader_engine::settings::Tab;
 use mareader_engine::skills::Action;
 use mareader_settings::{PageTask, Skill};
+use mareader_speech::MODELS;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::activity::seen;
 use mareader_ui_egui::activity::stack::STACK;
+use mareader_ui_egui::ui_command::Sent;
 
 use crate::ai_stack::{held_reader, send, slow_reader};
-use crate::common::ai_reader;
+use crate::common::{ai_reader, levels_reader, reader};
 
 type H = Harness<'static, MareaderApp>;
 type Shelves = (tempfile::TempDir, tempfile::TempDir);
@@ -38,6 +43,15 @@ fn scene(kind: Kind) -> fn() -> Scene {
         Kind::Judge => judge,
         // A helper shows nothing of its own; its own test says so below.
         Kind::Warm => || behind(true),
+        // A walk's card waits on the library page.
+        Kind::Import => import,
+        // The book's own page says it is coming down.
+        Kind::Book => catalog_book,
+        Kind::Dict => dict,
+        Kind::Voice => voice,
+        Kind::Sounds => sounds,
+        Kind::Vocab => vocab,
+        Kind::Update => update,
     }
 }
 
@@ -229,4 +243,99 @@ fn judge() -> Scene {
     h.state_mut().set_option("recall", "quick:right").unwrap();
     h.run_steps(10);
     (h, Some(shelves))
+}
+
+/// A folder walk mid-flight, its card on the library page.
+fn import() -> Scene {
+    let mut h = ai_reader(&[]);
+    h.state_mut().seed_walk("Books");
+    send(&mut h, Command::ShowRoute(Route::Library));
+    h.run_steps(8);
+    (h, None)
+}
+
+/// A catalogue book coming down, its page open.
+fn catalog_book() -> Scene {
+    (
+        crate::library::online_sheet::open_downloading_detail(false, true),
+        None,
+    )
+}
+
+/// A dictionary pack on its way, the Dictionary tab open on it.
+fn dict() -> Scene {
+    let dir = crate::dictionary::shelf();
+    let mut h = crate::dictionary::reader(dir.path());
+    let pack = mareader_dict::PACKS
+        .iter()
+        .find(|p| *h.state().session().dict().state(p) == mareader_dict::State::Absent)
+        .expect("a pack still to download");
+    h.state_mut().seed_dict_fetching(pack);
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Dictionary)));
+    h.run_steps(8);
+    // The second slot only keeps the shelf alive for the harness.
+    (h, Some((dir, tempfile::tempdir().unwrap())))
+}
+
+/// The app over a voices shelf, `tab` open.
+fn voices_harness(tab: Tab) -> (H, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_owned();
+    let mut h = Harness::builder()
+        .allow_missing_glyphs()
+        .with_size(egui::vec2(900.0, 1200.0))
+        .with_step_dt(1.0 / 60.0)
+        .with_max_steps(400)
+        .build_eframe(move |cc| {
+            let mut app = MareaderApp::on(
+                &cc.egui_ctx,
+                std::sync::Arc::new(Fake::default()),
+                Machine::voices(path, MODELS),
+            );
+            app.set_option("animations", "false").ok();
+            app
+        });
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(tab)));
+    h.run_steps(4);
+    (h, dir)
+}
+
+/// A voice model on its way, the Read aloud tab open on it.
+fn voice() -> Scene {
+    let (mut h, dir) = voices_harness(Tab::ReadAloud);
+    let item = mareader_speech::Item::Model(MODELS[0].id);
+    h.state_mut().seed_voice_fetching(item);
+    h.run_steps(8);
+    (h, Some((dir, tempfile::tempdir().unwrap())))
+}
+
+/// The pronunciation pack on its way, the Vocabulary tab open on it.
+fn sounds() -> Scene {
+    let (mut h, dir) = voices_harness(Tab::Vocabulary);
+    h.state_mut().seed_sounds_fetching();
+    h.run_steps(8);
+    (h, Some((dir, tempfile::tempdir().unwrap())))
+}
+
+/// The CEFR data on its way, the Vocabulary tab open on it.
+fn vocab() -> Scene {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = levels_reader(dir.path(), None);
+    h.state_mut().seed_vocab_fetching();
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(Tab::Vocabulary)));
+    h.run_steps(8);
+    (h, Some((dir, tempfile::tempdir().unwrap())))
+}
+
+/// An update staged and waiting, the Updates tab open on it.
+fn update() -> Scene {
+    let h = reader(&[
+        ("platform", "gnome"),
+        ("mock_update", "linux:staged"),
+        ("settings", "updates"),
+    ]);
+    (h, None)
 }

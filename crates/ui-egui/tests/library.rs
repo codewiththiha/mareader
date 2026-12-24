@@ -5,7 +5,7 @@ mod details_sheet;
 mod folders;
 mod imports;
 mod meta_edit;
-mod online_sheet;
+pub(crate) mod online_sheet;
 mod picks;
 mod scroll_page;
 mod shelves;

@@ -172,6 +172,18 @@ impl Dictionaries {
         }
     }
 
+    /// Tests and shots: stands `pack` as fetching partway.
+    pub fn seed_fetching(&mut self, pack: &Pack) {
+        let total = pack.bytes;
+        self.set(
+            pack,
+            State::Fetching {
+                got: total / 2,
+                total: Some(total),
+            },
+        );
+    }
+
     /// Puts the AI dictionary's rows before the packs' in asks to come.
     pub fn set_ai_first(&mut self, ai_first: bool) {
         self.ai_first = ai_first;

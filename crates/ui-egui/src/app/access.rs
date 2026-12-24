@@ -194,6 +194,31 @@ impl MareaderApp {
         self.session.opds_seed_landing(catalog_id, key);
     }
 
+    /// Tests and shots: stands a dictionary pack fetching partway.
+    pub fn seed_dict_fetching(&mut self, pack: &'static mareader_dict::Pack) {
+        self.session.dict_seed_fetching(pack);
+    }
+
+    /// Tests and shots: stands the CEFR dataset fetching partway.
+    pub fn seed_vocab_fetching(&mut self) {
+        self.session.vocab_seed_fetching();
+    }
+
+    /// Tests and shots: stands the pronunciation pack fetching partway.
+    pub fn seed_sounds_fetching(&mut self) {
+        self.session.sounds_seed_fetching();
+    }
+
+    /// Tests and shots: stands a voice item fetching partway.
+    pub fn seed_voice_fetching(&mut self, item: mareader_speech::Item) {
+        self.session.voice_seed_fetching(item);
+    }
+
+    /// Tests and shots: stands a folder walk mid-flight, due at once.
+    pub fn seed_walk(&mut self, label: &str) {
+        self.session.library_seed_walk(label);
+    }
+
     /// Keeps cover bytes where an OPDS fetch would put them, for fixtures.
     pub fn seed_opds_cover(&mut self, url: &str, updated: &str, bytes: &[u8]) {
         self.session.opds_seed_cover(url, updated, bytes);

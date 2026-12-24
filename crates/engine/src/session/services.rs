@@ -197,6 +197,26 @@ impl Session {
         gather.step(&mut self.vocab, &mut self.dict)
     }
 
+    /// Tests and shots: stands a dictionary pack fetching partway.
+    pub fn dict_seed_fetching(&mut self, pack: &'static mareader_dict::Pack) {
+        self.dict.seed_fetching(pack);
+    }
+
+    /// Tests and shots: stands the CEFR dataset fetching partway.
+    pub fn vocab_seed_fetching(&mut self) {
+        self.vocab.seed_fetching();
+    }
+
+    /// Tests and shots: stands the pronunciation pack fetching partway.
+    pub fn sounds_seed_fetching(&mut self) {
+        self.sounds.seed_fetching();
+    }
+
+    /// Tests and shots: stands a voice item fetching partway.
+    pub fn voice_seed_fetching(&mut self, item: mareader_speech::Item) {
+        self.read_aloud.shelf.seed_fetching(item);
+    }
+
     pub(super) fn vocab_act(&mut self, action: Download) {
         self.vocab.act(action);
     }

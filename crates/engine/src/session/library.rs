@@ -31,6 +31,11 @@ impl Session {
         self.library.model()
     }
 
+    /// Tests and shots: stands a folder walk mid-flight, due at once.
+    pub fn library_seed_walk(&mut self, label: &str) {
+        self.library.seed_walk(label);
+    }
+
     /// Records a word directly in the library, for test fixtures.
     pub fn library_seed_word(
         &mut self,

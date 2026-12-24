@@ -200,6 +200,18 @@ impl Vocabulary {
         out
     }
 
+    /// Tests and shots: stands the dataset as fetching partway.
+    pub fn seed_fetching(&mut self) {
+        let total = crate::source::DATASET.bytes;
+        self.set(
+            Part::Dataset,
+            State::Fetching {
+                got: total / 2,
+                total: Some(total),
+            },
+        );
+    }
+
     fn set(&mut self, part: Part, state: State) {
         if part == Part::Tagger {
             self.tagger = state;
