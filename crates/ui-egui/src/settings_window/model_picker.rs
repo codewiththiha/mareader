@@ -160,7 +160,12 @@ fn select_all(field: &Response, id: Id, text: &str) {
 /// Asks the server for its models again; a spinner while it answers.
 fn refresh(ui: &mut Ui, p: Provider, board: &Board, out: &mut Commands) {
     if board.fetching(p) {
-        let r = ui.add_sized(vec2(24.0, 24.0), egui::Spinner::new().size(12.0));
+        let (rect, r) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
+        crate::loading_mark::paint(
+            ui,
+            rect.shrink(6.0),
+            crate::theme::Tokens::get(ui.ctx()).accent,
+        );
         shared::name(&r, "Refreshing models");
     } else if shared::small_icon_button(ui, Icon::Rescan, "Refresh models").clicked() {
         out.push(Sent::Engine(Command::Ai(Job::Models(p))));
@@ -365,7 +370,7 @@ fn draw_status_popup(
                 match models {
                     Load::Idle | Load::Busy => {
                         ui.horizontal(|ui| {
-                            ui.add(egui::Spinner::new().size(12.0));
+                            crate::shared::loading_mark::slot(ui, 14.0, t.accent);
                             ui.label(RichText::new("Loading models…").color(t.muted));
                         });
                     }

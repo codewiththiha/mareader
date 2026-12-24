@@ -474,6 +474,7 @@ fn preview_row(ui: &mut Ui, booth: &Booth, open: bool, out: &mut Commands) {
         }
         if booth.loading() {
             let t = Tokens::get(ui.ctx());
+            crate::shared::loading_mark::slot(ui, 14.0, t.accent);
             let text = RichText::new("Loading voice…").size(t.text_small);
             ui.label(text.color(t.muted));
         }

@@ -14,7 +14,7 @@ use mareader_engine::library::State as LibraryState;
 use mareader_engine::library::{Action as LibraryAction, Pick};
 use mareader_engine::opds::Action as OpdsAction;
 use mareader_engine::opds::fetch::feed_key;
-use mareader_engine::opds::{Feed, Link, NavItem, Publication, Skeleton, entry_key, ext_of};
+use mareader_engine::opds::{Feed, Link, NavItem, Publication, entry_key, ext_of};
 use mareader_library::BookId;
 
 use super::feed_covers::FeedCovers;
@@ -115,7 +115,6 @@ impl MareaderApp {
             let feed = library.opds.feed(&key);
             let error = library.opds.feed_error(&key).map(str::to_owned);
             let fetching = library.opds.fetching(&key);
-            let hint = self.session.opds_skeleton().unwrap_or_default();
             let pub_key = self.session.opds_pub().map(str::to_owned);
             if feed.is_none() && !fetching && error.is_none() {
                 out.push(Sent::Engine(Command::Opds(OpdsAction::FetchFeed {
@@ -147,10 +146,8 @@ impl MareaderApp {
                         url,
                         feed,
                         error.as_deref(),
-                        fetching,
                         library,
                         model,
-                        hint,
                         pub_key.as_deref(),
                         &mut covers,
                         &t,
@@ -202,10 +199,8 @@ fn contents(
     url: &str,
     feed: Option<&Feed>,
     error: Option<&str>,
-    fetching: bool,
     library: &LibraryState,
     model: &mareader_library::Library,
-    hint: Skeleton,
     pub_key: Option<&str>,
     covers: &mut FeedCovers,
     t: &Tokens,
@@ -220,14 +215,14 @@ fn contents(
         return;
     }
     let Some(feed) = feed else {
-        if fetching {
-            skeleton(ui, t, hint);
-        } else if let Some(why) = error {
-            error_row(ui, why, catalog, url, t, out);
-        } else {
-            ui.label(RichText::new("Loading…").size(t.text_small).color(t.muted));
+        match error {
+            Some(why) => {
+                error_row(ui, why, catalog, url, t, out);
+                footer(ui, catalog, t, out);
+            }
+            // Still fetching (or not yet asked): the mark takes the body.
+            None => shared::loading_mark::waiting(ui, t.muted),
         }
-        footer(ui, catalog, t, out);
         return;
     };
     facets(ui, feed, t, out);
@@ -300,18 +295,21 @@ fn feed_header(
         .filter(|title| !title.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| catalog.name.clone());
-    let mut subtitle = feed
+    let subtitle = feed
         .map(|feed| feed.subtitle.trim())
         .filter(|sub| !sub.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| catalog.url.clone());
-    if fetching && feed.is_some() {
-        subtitle.push_str(" \u{b7} Updating…");
-    }
+    let updating = fetching && feed.is_some();
     let avail = ui.available_width();
     if avail < 540.0 {
         ui.label(RichText::new(&title).font(theme::medium(22.0)).color(t.ink));
-        ui.label(small(&subtitle, t));
+        ui.horizontal(|ui| {
+            ui.label(small(&subtitle, t));
+            if updating {
+                shared::loading_mark::slot(ui, 14.0, t.muted);
+            }
+        });
         if let Some(feed) = feed {
             ui.horizontal(|ui| {
                 let parts = pager_steps(feed, here);
@@ -326,7 +324,12 @@ fn feed_header(
         ui.vertical(|ui| {
             ui.set_width((avail * 0.64).max(160.0));
             ui.label(RichText::new(&title).font(theme::medium(22.0)).color(t.ink));
-            ui.label(small(&subtitle, t));
+            ui.horizontal(|ui| {
+                ui.label(small(&subtitle, t));
+                if updating {
+                    shared::loading_mark::slot(ui, 14.0, t.muted);
+                }
+            });
         });
         if let Some(feed) = feed {
             let parts = pager_steps(feed, here);
@@ -440,87 +443,6 @@ fn pager_step(ui: &mut Ui, icon: Icon, tip: &str, href: &str, t: &Tokens, out: &
         out.push(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
             url: href.to_owned(),
         })));
-    }
-}
-
-/// Placeholders shaped like the feed expected, while it loads.
-fn skeleton(ui: &mut Ui, t: &Tokens, hint: Skeleton) {
-    match hint {
-        Skeleton::Labels => skeleton_labels(ui, t),
-        Skeleton::Covers => skeleton_covers(ui, t),
-        Skeleton::Rows => skeleton_rows(ui, t),
-    }
-}
-
-/// Label cards standing in for navigation while a feed loads.
-fn skeleton_labels(ui: &mut Ui, t: &Tokens) {
-    for _ in 0..3 {
-        Frame::new()
-            .fill(t.card)
-            .stroke(Stroke::new(1.0, t.line))
-            .corner_radius(t.radius_lg)
-            .inner_margin(Margin::same(14))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let w = ui.available_width();
-                let (wide, _) = ui.allocate_exact_size(vec2(w * 0.45, 12.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(wide, CornerRadius::same(4), t.accent_soft);
-                ui.add_space(8.0);
-                let (mean, _) = ui.allocate_exact_size(vec2(w * 0.7, 10.0), Sense::hover());
-                ui.painter()
-                    .rect_filled(mean, CornerRadius::same(4), t.line);
-            });
-        ui.add_space(10.0);
-    }
-}
-
-/// Cover cells standing in for books while a feed loads.
-fn skeleton_covers(ui: &mut Ui, t: &Tokens) {
-    let avail = ui.available_width();
-    let cols = (((avail + 14.0) / (PUB_MIN_W + 14.0)).floor() as usize).clamp(1, 6);
-    let cell_w = (avail - (cols - 1) as f32 * 14.0) / cols as f32;
-    for _ in 0..2 {
-        ui.horizontal(|ui| {
-            for _ in 0..cols {
-                let (rect, _) = ui.allocate_exact_size(vec2(cell_w, cell_w * 1.5), Sense::hover());
-                ui.painter().rect_filled(rect, t.radius_lg, t.accent_soft);
-            }
-        });
-        ui.add_space(14.0);
-    }
-}
-
-/// Book rows standing in for publications while a feed loads.
-fn skeleton_rows(ui: &mut Ui, t: &Tokens) {
-    for _ in 0..3 {
-        Frame::new()
-            .fill(t.card)
-            .stroke(Stroke::new(1.0, t.line))
-            .corner_radius(t.radius_lg)
-            .inner_margin(Margin::symmetric(14, 12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_top(|ui| {
-                    let size = vec2(36.0, 54.0);
-                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-                    ui.painter()
-                        .rect_filled(rect, CornerRadius::same(4), t.accent_soft);
-                    ui.add_space(10.0);
-                    ui.vertical(|ui| {
-                        let w = ui.available_width();
-                        let (wide, _) =
-                            ui.allocate_exact_size(vec2(w * 0.45, 12.0), Sense::hover());
-                        ui.painter()
-                            .rect_filled(wide, CornerRadius::same(4), t.line);
-                        ui.add_space(8.0);
-                        let (mean, _) = ui.allocate_exact_size(vec2(w * 0.7, 10.0), Sense::hover());
-                        ui.painter()
-                            .rect_filled(mean, CornerRadius::same(4), t.line);
-                    });
-                });
-            });
-        ui.add_space(8.0);
     }
 }
 

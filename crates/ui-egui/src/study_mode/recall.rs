@@ -592,7 +592,7 @@ fn revealed(ui: &mut Ui, recalling: &Recalling, t: &Tokens, out: &mut Commands) 
             }
             None if recalling.writing_back() => {
                 ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new().size(12.0));
+                    crate::shared::loading_mark::slot(ui, 14.0, t.accent);
                     ui.label(RichText::new("Writing the meaning…").color(t.muted));
                 });
             }

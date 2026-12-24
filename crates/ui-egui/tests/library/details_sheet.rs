@@ -72,3 +72,37 @@ fn a_book_card_keeps_its_size_after_a_question() {
     let wide = h.get_by_label("Delete Statistics").rect().width();
     assert!(wide >= 500.0, "the card keeps its content box");
 }
+
+#[test]
+fn opening_the_editor_keeps_the_details_height() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Shelf");
+    let path = put(&root, "raven.epub", &raven_bytes());
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 1600.0));
+    act(&mut h, read_in(root));
+    let book = library(&h).book_at(&path).unwrap();
+    act(&mut h, Action::SeedCatalog);
+    act(&mut h, Action::AskBookDetails(book));
+    shown(&mut h, "Book Details");
+    h.run_steps(30);
+    let detail_top = h.get_by_label("Book Details").rect().center().y;
+    h.get_by_label("Edit details").click();
+    let mut worst: f32 = 0.0;
+    for _ in 0..40 {
+        h.run_steps(1);
+        if let Some(editor) = h.query_by_label("Edit Metadata") {
+            worst = worst.max((editor.rect().center().y - detail_top).abs());
+        }
+    }
+    h.run_steps(30);
+    let editor_top = h.get_by_label("Edit Metadata").rect().center().y;
+    assert!(
+        worst < 64.0,
+        "{detail_top} -> worst {worst} -> {editor_top}: the height never jumps"
+    );
+    assert!(
+        (editor_top - detail_top).abs() < 64.0,
+        "{detail_top} -> {editor_top}: the editor settles near the details height"
+    );
+}

@@ -92,6 +92,20 @@ pub fn paint_opening(ui: &Ui, color: Color32) {
     paint(ui, opening_mark_rect(ui.max_rect()), color);
 }
 
+/// The mark at `size` in the flow, where a spinner stood.
+pub fn slot(ui: &mut Ui, size: f32, color: Color32) -> Rect {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+    paint(ui, rect, color);
+    rect
+}
+
+/// The opening-size mark centred in all the room offered.
+pub fn waiting(ui: &mut Ui, color: Color32) {
+    let room = vec2(ui.available_width(), ui.available_height());
+    let (rect, _) = ui.allocate_exact_size(room, egui::Sense::hover());
+    paint(ui, opening_mark_rect(rect), color);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

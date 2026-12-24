@@ -71,15 +71,13 @@ pub fn show(
         Some(Sheet::Moved { .. }) => "moved",
         Some(Sheet::Note { .. }) => "note",
         Some(Sheet::Replace(_)) => "replace",
-        Some(Sheet::BookDetails { .. }) => "book-details",
-        Some(Sheet::MetaEdit { .. }) => "meta-edit",
-        Some(Sheet::Backup { .. }) => "backup",
-        Some(Sheet::BackupClashes { .. }) => "backup-clashes",
+        Some(Sheet::BookDetails { .. }) | Some(Sheet::MetaEdit { .. }) => "book",
+        Some(Sheet::Backup { .. }) | Some(Sheet::BackupClashes { .. }) => "backup",
         Some(Sheet::OnlineLibrary) => "online-library",
         None if review.is_some() => "review",
         None => "asks",
     };
-    // One id per card shape: a card's size must not seed the next one.
+    // One id per card family, so paired views share one modal.
     let dialog = Dialog::new(("library-sheet", tag));
     let (wide, margin) = card(sheet);
     let dialog = dialog.margin(margin).width(wide);
@@ -198,7 +196,7 @@ fn find(
         Step::Ask => {}
         Step::Working(doing) => {
             ui.horizontal(|ui| {
-                ui.spinner();
+                crate::shared::loading_mark::slot(ui, 16.0, t.accent);
                 ui.label(RichText::new(doing).color(t.muted));
             });
         }

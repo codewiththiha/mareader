@@ -326,16 +326,12 @@ fn paint_send_overlay(
     let centre = pos2(rect.right() - 19.0, rect.bottom() - 19.0);
     let spot = Rect::from_center_size(centre, Vec2::splat(SEND_HIT));
     if busy {
-        let mut child = ui.new_child(
+        let child = ui.new_child(
             UiBuilder::new()
                 .max_rect(spot)
                 .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
         );
-        child.add(
-            egui::Spinner::new()
-                .size(13.0)
-                .color(t.accent.gamma_multiply(alpha)),
-        );
+        crate::loading_mark::paint(&child, spot.shrink(6.0), t.accent.gamma_multiply(alpha));
         return false;
     }
     let sense = if enabled {

@@ -10,7 +10,7 @@ use mareader_settings::Catalog;
 
 use super::Feed;
 #[cfg(not(target_arch = "wasm32"))]
-use super::{Publication, entry_key, parse_feed, resolve};
+use super::{Publication, entry_key, is_osd, parse_feed, parse_osd_template, resolve};
 
 /// Biggest feed body taken in bytes; feeds are small documents.
 pub const MAX_FEED_BYTES: u64 = 2 * 1024 * 1024;
@@ -165,6 +165,7 @@ fn fetch_once(catalog: &Catalog, url: &str, depth: usize) -> Result<(String, Fee
     let (final_url, bytes) = get(catalog, url, MAX_FEED_BYTES)?;
     if let Some(mut feed) = parse_feed(&bytes) {
         resolve_feed(&mut feed, &final_url);
+        resolve_search(catalog, &mut feed, &final_url);
         return Ok((final_url, feed));
     }
     if depth < 2
@@ -174,6 +175,59 @@ fn fetch_once(catalog: &Catalog, url: &str, depth: usize) -> Result<(String, Fee
         return fetch_once(catalog, &target, depth + 1);
     }
     Err("That address didn't answer with an OPDS feed.".to_owned())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Turns a description-only search link into the feed it names.
+///
+/// A catalog may advertise only an OpenSearch description; the feed lives
+/// in the template that file names. When that file is gone, a search shelf
+/// the feed itself links to serves instead, query appended.
+fn resolve_search(catalog: &Catalog, feed: &mut Feed, base: &str) {
+    if feed.search_link().is_some() {
+        return;
+    }
+    let Some(at) = feed
+        .links
+        .iter()
+        .position(|link| link.has_rel("search") && is_osd(link))
+        .filter(|at| feed.links.get(*at).is_some())
+    else {
+        return;
+    };
+    let Some(href) = feed.links.get(at).map(|link| link.href.clone()) else {
+        return;
+    };
+    let named = (|| {
+        let (_, bytes) = get(catalog, &resolve(base, &href), MAX_FEED_BYTES).ok()?;
+        parse_osd_template(&bytes)
+    })();
+    if let Some(template) = named {
+        if let Some(link) = feed.links.get_mut(at) {
+            link.href = resolve(base, &template);
+            link.kind = "application/atom+xml;profile=opds-catalog;kind=acquisition".to_owned();
+            link.templated = true;
+        }
+        return;
+    }
+    let shelf = feed
+        .links
+        .iter()
+        .find(|link| {
+            !link.has_rel("search")
+                && (link.kind.contains("atom") || link.kind.contains("opds-catalog"))
+                && link.href.to_ascii_lowercase().contains("search")
+        })
+        .map(|link| (link.href.clone(), link.kind.clone()));
+    if let Some((href, kind)) = shelf {
+        if let Some(link) = feed.links.get_mut(at) {
+            link.href = href;
+            link.kind = kind;
+            link.templated = false;
+        }
+        return;
+    }
+    feed.links.remove(at);
 }
 
 /// Gets `url` with this catalog's credentials, where they belong.

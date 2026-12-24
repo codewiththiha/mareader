@@ -4,7 +4,9 @@
 //! to `egui::Context` pass lifetimes, `motion` settings, and frame wakes.
 
 use egui::{Context, Id, Rect, vec2};
-pub use mareader_choreo::{DriftSpec, Exit, Frame, IntroSpec, drift, exit_frame, intro_frame};
+pub use mareader_choreo::{
+    DriftSpec, Ease, Exit, Frame, IntroSpec, drift, exit_frame, intro_frame,
+};
 
 use crate::motion;
 use crate::shared::engine;
@@ -18,6 +20,11 @@ const IDLE_STEP_SECS: f32 = 1.0 / 30.0;
 /// then glides whenever content grows or shrinks.
 pub fn grow(ctx: &Context, id: Id, target: f32, dur: f32) -> f32 {
     engine::grow(ctx, id, target, dur)
+}
+
+/// A grow on a chosen curve; the same curve runs both ways.
+pub fn grow_with(ctx: &Context, id: Id, target: f32, dur: f32, ease: Ease) -> f32 {
+    engine::grow_with(ctx, id, target, dur, ease)
 }
 
 /// Evaluates staggered spring entrance and unbalanced float for a satellite.

@@ -128,8 +128,47 @@ impl Dialog {
             .show(ctx, |ui| {
                 ui.set_width(inner_w);
                 // Room height every frame so a taller view can regrow.
-                ui.set_max_size(vec2(inner_w, (room.y - walls.y).max(0.0)));
-                add(ui)
+                let room_h = (room.y - walls.y).max(0.0);
+                ui.set_max_size(vec2(inner_w, room_h));
+                let mut shown: f32 = ui.data_mut(|data| {
+                    *data.get_temp_mut_or_insert_with(self.id.with("shown-h"), || -1.0f32)
+                });
+                let cap = if shown < 0.0 {
+                    room_h
+                } else {
+                    (shown + 24.0).min(room_h)
+                };
+                if 0.0 <= shown {
+                    ui.set_min_height(shown.min(room_h));
+                }
+                // Grow glides; +24 measures, a stable +160 probes.
+                let inner =
+                    ui.allocate_ui_with_layout(vec2(inner_w, cap), *ui.layout(), |ui| add(ui));
+                let natural = inner.response.rect.height();
+                let target = if natural < cap - 0.5 {
+                    ui.data_mut(|data| {
+                        let _ = data.remove_temp::<f32>(self.id.with("probe"));
+                    });
+                    natural
+                } else {
+                    let mut probe: f32 = ui.data_mut(|data| {
+                        *data.get_temp_mut_or_insert_with(self.id.with("probe"), || -1.0f32)
+                    });
+                    if probe <= shown + 1.0 {
+                        probe = (cap + 160.0).min(room_h);
+                    }
+                    ui.data_mut(|data| data.insert_temp(self.id.with("probe"), probe));
+                    probe
+                };
+                shown = shared::choreo::grow_with(
+                    ui.ctx(),
+                    self.id.with("h"),
+                    target,
+                    0.11,
+                    shared::choreo::Ease::OutPower(2.0),
+                );
+                ui.data_mut(|data| data.insert_temp(self.id.with("shown-h"), shown));
+                inner.inner
             })
     }
 }

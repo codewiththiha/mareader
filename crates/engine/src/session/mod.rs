@@ -93,8 +93,6 @@ pub struct Session {
     opds_url: Option<String>,
     /// Publication page open in the feed, by entry key.
     opds_pub: Option<String>,
-    /// Expected feed shape while one loads.
-    opds_hint: Option<crate::opds::Skeleton>,
     /// Space's hub, or the tool it was left on.
     pub(crate) room: crate::space::Room,
     /// Current Space filter/reveal state tracked for history and resume.
@@ -245,7 +243,6 @@ impl Session {
             opds_at: None,
             opds_url: None,
             opds_pub: None,
-            opds_hint: None,
             room: crate::space::Room::Hub,
             space_state: SpaceStop::default(),
             history: RouteHistory::default(),
@@ -520,11 +517,6 @@ impl Session {
     /// Publication page open in the feed, by entry key.
     pub fn opds_pub(&self) -> Option<&str> {
         self.opds_pub.as_deref()
-    }
-
-    /// Expected feed shape while one loads.
-    pub fn opds_skeleton(&self) -> Option<crate::opds::Skeleton> {
-        self.opds_hint
     }
 
     pub fn settings(&self) -> &Settings {

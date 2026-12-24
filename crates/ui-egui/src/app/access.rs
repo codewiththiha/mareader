@@ -143,6 +143,11 @@ impl MareaderApp {
         self.session.opds_seed_feed(catalog, url, feed);
     }
 
+    /// Stands one OPDS fetch as still going, for test fixtures.
+    pub fn seed_opds_fetching(&mut self, catalog: &mareader_settings::Catalog, url: &str) {
+        self.session.opds_seed_fetching(catalog, url);
+    }
+
     /// Remembers one OPDS catalog as checked, for test fixtures.
     pub fn seed_opds_checked(&mut self, catalog_id: &str) {
         self.session.opds_seed_checked(catalog_id);

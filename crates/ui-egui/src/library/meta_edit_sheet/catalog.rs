@@ -27,7 +27,7 @@ pub(super) fn lookup_view(
             let focus = take_focus(ui);
             let row = ui
                 .horizontal(|ui| {
-                    ui.spinner();
+                    crate::shared::loading_mark::slot(ui, 16.0, t.accent);
                     ui.label("Searching Open Library…");
                 })
                 .response;

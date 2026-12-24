@@ -312,7 +312,11 @@ fn data_row(ui: &mut Ui, vocab: &Vocab, out: &mut Commands) {
             }
             Whole::Paused { got, .. } => data.paused(ui, got, out),
             Whole::Preparing => {
-                ui.spinner();
+                crate::shared::loading_mark::slot(
+                    ui,
+                    16.0,
+                    crate::theme::Tokens::get(ui.ctx()).accent,
+                );
                 muted(ui, "Preparing…");
             }
             Whole::Partial => {

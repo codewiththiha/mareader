@@ -232,8 +232,10 @@ fn an_edit_onto_a_kept_entry_asks_before_replacing_it() {
     h.get_by_label(ai_edit::SAVE).click();
     h.run();
     h.get_by_label_contains("already has quick (adjective, English)");
+    h.run_steps(30);
     h.get_by_label(ai_edit::REPLACE).click();
     h.run();
+    h.run_steps(30);
     assert!(h.query_by_label(ai_edit::TITLE).is_none());
     assert_eq!(answers(&h), ["မြန်သော"], "moved out of Burmese");
     h.key_press(egui::Key::Escape);

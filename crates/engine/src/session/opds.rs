@@ -9,7 +9,7 @@ use crate::library::wall_ms;
 use crate::opds::Action as OpdsAction;
 use crate::opds::fetch::feed_key;
 use crate::opds::state::Pending;
-use crate::opds::{Crumb, Feed, Publication, Skeleton, entry_key, resolve};
+use crate::opds::{Crumb, Feed, Publication, entry_key, resolve};
 use crate::route::Route;
 use crate::toast::Toast;
 
@@ -145,7 +145,6 @@ impl Session {
         self.opds_at = Some(id.to_owned());
         self.opds_url = None;
         self.opds_pub = None;
-        self.opds_hint = Some(Skeleton::Labels);
         self.show_raw(Route::Opds);
         self.opds_warm(&catalog, &catalog.url);
     }
@@ -187,7 +186,6 @@ impl Session {
             return;
         };
         self.opds_go(&catalog, &target);
-        self.opds_hint = Some(Skeleton::Covers);
     }
 
     /// Goes to `url` in `catalog`, recording where Back and Forward read.
@@ -203,7 +201,6 @@ impl Session {
         self.opds_at = Some(catalog.id.clone());
         self.opds_url = Some(url.to_owned());
         self.opds_pub = None;
-        self.opds_hint = Some(self.opds_hint_for(url));
         self.show_raw(Route::Opds);
         self.opds_warm(catalog, url);
     }
@@ -235,47 +232,6 @@ impl Session {
         self.opds_url = Some(url);
         self.opds_pub = Some(key.to_owned());
         self.show_raw(Route::Opds);
-    }
-
-    /// The shape `url` is expected to take, from whoever linked to it.
-    pub(crate) fn opds_hint_for(&self, url: &str) -> Skeleton {
-        if url.is_empty() {
-            return Skeleton::Labels;
-        }
-        for feed in self.library.opds.feeds() {
-            let navs = feed
-                .navigation
-                .iter()
-                .chain(feed.groups.iter().flat_map(|group| group.navigation.iter()));
-            for nav in navs {
-                if nav.href == url {
-                    let covered = nav
-                        .cover
-                        .as_deref()
-                        .is_some_and(|cover| !cover.is_empty() && !cover.starts_with("data:"));
-                    return if covered {
-                        Skeleton::Covers
-                    } else {
-                        Skeleton::Labels
-                    };
-                }
-            }
-            let pubs = feed.publications.iter().chain(
-                feed.groups
-                    .iter()
-                    .flat_map(|group| group.publications.iter()),
-            );
-            for pub_ in pubs {
-                if pub_.catalog_link().is_some_and(|link| link.href == url) {
-                    return if pub_.cover.is_some() {
-                        Skeleton::Covers
-                    } else {
-                        Skeleton::Rows
-                    };
-                }
-            }
-        }
-        Skeleton::Labels
     }
 
     /// Fetches `url` when it is neither cached nor failed before.
@@ -411,6 +367,12 @@ impl Session {
     pub fn opds_seed_feed(&mut self, catalog: &Catalog, url: &str, feed: Feed) {
         let key = feed_key(catalog, url);
         self.library.opds.finish_fetch(&key, Ok(feed));
+    }
+
+    /// Tests and shots: stands a fetch as still going at `url`.
+    pub fn opds_seed_fetching(&mut self, catalog: &Catalog, url: &str) {
+        let key = feed_key(catalog, url);
+        self.library.opds.begin_fetch(&key);
     }
 
     /// Tests and shots: remembers a catalog checked, so no check fires.

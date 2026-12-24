@@ -279,7 +279,10 @@ impl Page {
                     act
                 }
                 None => {
-                    ui.label(RichText::new("Searching…").color(t.muted));
+                    ui.horizontal(|ui| {
+                        crate::shared::loading_mark::slot(ui, 14.0, t.accent);
+                        ui.label(RichText::new("Searching…").color(t.muted));
+                    });
                     None
                 }
             }

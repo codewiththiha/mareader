@@ -46,9 +46,12 @@ impl Feed {
             .find(|link| link.rels.iter().any(|r| r == rel))
     }
 
-    /// The search link, when the catalog offers one.
+    /// The search link that can be run, when the catalog offers one.
     pub fn search_link(&self) -> Option<&Link> {
-        self.find_rel("search")
+        let searches = || self.links.iter().filter(|link| link.has_rel("search"));
+        searches()
+            .find(|link| link.templated)
+            .or_else(|| searches().find(|link| !is_osd(link)))
     }
 
     /// The next page link, when the catalog paginates.
@@ -393,18 +396,6 @@ pub struct Group {
     pub navigation: Vec<NavItem>,
 }
 
-/// The shape a feed is expected to take while it loads.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Skeleton {
-    /// Plain navigation labels in rows.
-    #[default]
-    Labels,
-    /// Book covers in a grid.
-    Covers,
-    /// Publication rows.
-    Rows,
-}
-
 /// One breadcrumb in the catalog trail: a feed the reader opened.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Crumb {
@@ -442,6 +433,17 @@ pub fn parse_feed(body: &[u8]) -> Option<Feed> {
         Some(b'{') => json::parse(rest),
         _ => None,
     }
+}
+
+/// The search template an OpenSearch description names, when it names a feed.
+pub fn parse_osd_template(body: &[u8]) -> Option<String> {
+    let start = body
+        .iter()
+        .position(|byte| !byte.is_ascii_whitespace())
+        .unwrap_or(body.len());
+    let rest = body.get(start..).unwrap_or_default();
+    let rest = rest.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(rest);
+    atom::osd_template(rest)
 }
 
 /// Resolves `href` against `base`, removing dot segments.
@@ -506,31 +508,68 @@ fn normalize_path(path: &str) -> String {
     out
 }
 
+/// Whether a link only describes an OpenSearch template, naming no feed itself.
+fn is_osd(link: &Link) -> bool {
+    link.kind.contains("opensearchdescription")
+}
+
 /// Expands a search link template for `query`, when it is templated.
 pub fn search_href(link: &Link, query: &str) -> Option<String> {
-    let href = &link.href;
-    let start = href.find('{')?;
-    let end = href.get(start..)?.find('}')? + start;
-    let inside = href.get(start + 1..end)?;
-    let (operator, name) = match inside.chars().next() {
-        Some(op @ ('?' | '&' | '/' | '+' | '#' | '.')) => (op, inside.get(1..).unwrap_or_default()),
-        _ => ('\0', inside),
-    };
-    let name = name.split(',').next().unwrap_or_default();
-    if name.is_empty() {
+    let encoded = encode_query(query);
+    let (mut out, mut rest, mut found) = (String::new(), link.href.as_str(), false);
+    while let Some(start) = rest.find('{') {
+        let end = rest.get(start..)?.find('}')? + start;
+        let inside = rest.get(start + 1..end)?;
+        let (op, names) = match inside.chars().next() {
+            Some(op @ ('?' | '&' | '/' | '+' | '#' | '.')) => {
+                (op, inside.get(1..).unwrap_or_default())
+            }
+            _ => ('\0', inside),
+        };
+        out.push_str(rest.get(..start)?);
+        // The terms may sit behind other names: {?count,query} searches too.
+        if let Some(name) = names
+            .split(',')
+            .map(str::trim)
+            .find(|name| is_terms_name(name))
+        {
+            found = true;
+            out.push_str(&match op {
+                '?' => format!("?{name}={encoded}"),
+                '&' => format!("&{name}={encoded}"),
+                '/' => format!("/{encoded}"),
+                '+' | '#' => format!("/{encoded}"),
+                _ => encoded.clone(),
+            });
+        }
+        rest = rest.get(end + 1..).unwrap_or_default();
+    }
+    if !found {
         return None;
     }
-    let encoded = encode_query(query);
-    let expansion = match operator {
-        '?' => format!("?{name}={encoded}"),
-        '&' => format!("&{name}={encoded}"),
-        '/' => format!("/{encoded}"),
-        '+' | '#' => format!("/{encoded}"),
-        _ => encoded,
+    out.push_str(rest);
+    Some(tidy_template(out))
+}
+
+/// Whether `name` is the placeholder a search query fills.
+fn is_terms_name(name: &str) -> bool {
+    matches!(name, "searchTerms" | "query" | "search" | "q" | "terms")
+}
+
+/// Drops empty parameters left by placeholders a search does not fill.
+fn tidy_template(out: String) -> String {
+    let Some((head, query)) = out.split_once('?') else {
+        return out;
     };
-    let head = href.get(..start)?;
-    let tail = href.get(end + 1..)?;
-    Some(format!("{head}{expansion}{tail}"))
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|param| !param.is_empty() && !param.ends_with('='))
+        .collect();
+    if kept.is_empty() {
+        head.to_owned()
+    } else {
+        format!("{head}?{}", kept.join("&"))
+    }
 }
 
 /// The address a search on `link` runs: its template, else a query value.
@@ -538,7 +577,7 @@ pub fn search_url(link: &Link, base: &str, query: &str) -> Option<String> {
     if let Some(expanded) = search_href(link, query) {
         return Some(resolve(base, &expanded));
     }
-    if link.href.is_empty() || link.templated {
+    if link.href.is_empty() || link.templated || is_osd(link) {
         return None;
     }
     let sep = if link.href.contains('?') { '&' } else { '?' };
@@ -826,6 +865,90 @@ mod tests {
             search_url(&Link::default(), "https://EXAMPLE.com/", "dune"),
             None
         );
+    }
+
+    #[test]
+    fn search_href_drops_other_placeholders() {
+        let templated = |href: &str| Link {
+            href: href.to_owned(),
+            ..Link::default()
+        };
+        assert_eq!(
+            search_href(
+                &templated("/feeds/opds/all?query={searchTerms}&per-page={count}&page={startPage}"),
+                "a b"
+            )
+            .as_deref(),
+            Some("/feeds/opds/all?query=a%20b")
+        );
+        assert_eq!(
+            search_href(&templated("/s/{searchTerms}?page={startPage}"), "dune").as_deref(),
+            Some("/s/dune")
+        );
+    }
+
+    #[test]
+    fn search_link_prefers_a_feed_template_over_a_description() {
+        let feed = Feed {
+            links: vec![
+                link(
+                    "/opensearch.xml",
+                    "search",
+                    "application/opensearchdescription+xml",
+                ),
+                link(
+                    "/opds/search{?query}",
+                    "search",
+                    "application/atom+xml;profile=opds-catalog;kind=acquisition",
+                ),
+            ],
+            ..Feed::default()
+        };
+        assert_eq!(
+            feed.search_link().map(|found| found.href.as_str()),
+            Some("/opds/search{?query}")
+        );
+        let described = Feed {
+            links: vec![link(
+                "/osd-books.xml",
+                "search",
+                "application/opensearchdescription+xml",
+            )],
+            ..Feed::default()
+        };
+        assert!(
+            described.search_link().is_none(),
+            "a description is not a feed"
+        );
+        assert_eq!(
+            search_url(
+                &link(
+                    "/osd-books.xml",
+                    "search",
+                    "application/opensearchdescription+xml"
+                ),
+                "https://EXAMPLE.com/opds",
+                "dune"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_description_names_the_search_feed() {
+        let xml = br#"<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
+            <Url type="application/opensearchdescription+xml" rel="self" template="https://standardebooks.org/opensearch"/>
+            <Url type="text/html" template="https://standardebooks.org/ebooks?query={searchTerms}"/>
+            <Url type="application/atom+xml" template="https://standardebooks.org/feeds/atom/all?query={searchTerms}&amp;per-page={count}"/>
+            <Url type="application/atom+xml;profile=opds-catalog;kind=acquisition" template="https://standardebooks.org/feeds/opds/all?query={searchTerms}&amp;per-page={count}&amp;page={startPage}"/>
+        </OpenSearchDescription>"#;
+        assert_eq!(
+            parse_osd_template(xml).as_deref(),
+            Some(
+                "https://standardebooks.org/feeds/opds/all?query={searchTerms}&per-page={count}&page={startPage}"
+            )
+        );
+        assert_eq!(parse_osd_template(b"<html>404</html>"), None);
     }
 
     #[test]

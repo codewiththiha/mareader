@@ -74,7 +74,11 @@ impl<F: Fn(Download) -> Sent> Buttons<'_, F> {
             }
             Stage::Paused { got, .. } => self.paused(ui, *got, out),
             Stage::Checking => {
-                ui.spinner();
+                crate::shared::loading_mark::slot(
+                    ui,
+                    16.0,
+                    crate::theme::Tokens::get(ui.ctx()).accent,
+                );
                 muted(ui, "Checking…");
             }
             Stage::Failed(why) => self.failed(ui, why, out),

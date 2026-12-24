@@ -777,27 +777,30 @@ fn opds_search_field(
     let y = ui.max_rect().center().y;
     let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
     let id = Id::unique("opds-search");
-    let res = ui
-        .scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-            shared::input(draft)
-                .id(id)
-                .icon(Icon::Search)
-                .hint("Search in OPDS Catalog…")
-                .label("Search in OPDS Catalog")
-                .clearable(true)
-                .pill()
-                .width(rect.width())
-                .height(rect.height())
-                .text_size(13.0)
-                .show(ui)
-        })
-        .inner;
-    if res.response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    // Enter acts before the field sees it, as in the library's search:
+    // a single-line field surrenders focus on Enter, so asking after the
+    // field has drawn would never fire.
+    if ui.memory(|m| m.has_focus(id))
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
+    {
         let query = draft.trim().to_owned();
         if !query.is_empty() {
             out.push(Sent::Engine(Command::Opds(OpdsAction::Search(query))));
         }
     }
+    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+        shared::input(draft)
+            .id(id)
+            .icon(Icon::Search)
+            .hint("Search in OPDS Catalog\u{2026}")
+            .label("Search in OPDS Catalog")
+            .clearable(true)
+            .pill()
+            .width(rect.width())
+            .height(rect.height())
+            .text_size(13.0)
+            .show(ui)
+    });
 }
 
 /// Centred on the bar it sits in, which starts after the rail, else in the

@@ -229,10 +229,20 @@ fn books_feed(page: u32) -> Feed {
 pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result<(), String> {
     if !matches!(
         mode,
-        "nav" | "books" | "books1" | "detail" | "reveal" | "sheet" | "form" | "sheetback"
+        "nav"
+            | "books"
+            | "books1"
+            | "detail"
+            | "reveal"
+            | "sheet"
+            | "form"
+            | "sheetback"
+            | "morph"
+            | "loading"
     ) {
         return Err(
-            "opds: nav, books, books1, detail, reveal, sheet, form or sheetback".to_owned(),
+            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph or loading"
+                .to_owned(),
         );
     }
     let catalog = Catalog {
@@ -243,7 +253,7 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     };
     let app = harness.state_mut();
     let mut settings = app.settings().clone();
-    settings.opds.catalogs = if matches!(mode, "sheet" | "form" | "sheetback") {
+    settings.opds.catalogs = if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
         vec![
             catalog.clone(),
             Catalog {
@@ -273,12 +283,12 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         .map(|saved| saved.id.clone())
         .collect();
     app.set_settings(settings);
-    if matches!(mode, "sheet" | "form" | "sheetback") {
+    if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
         for id in &sheet_ids {
             app.seed_opds_checked(id);
         }
     }
-    if matches!(mode, "sheet" | "form" | "sheetback") {
+    if matches!(mode, "sheet" | "form" | "sheetback" | "morph") {
         app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
         harness.run_steps(16);
         if mode == "form" {
@@ -287,6 +297,13 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
                 .ok_or("opds form: no Add Catalog button")?;
             add.click();
             harness.run_steps(12);
+        }
+        if mode == "morph" {
+            let add = harness
+                .query_by_label("+ Add Catalog")
+                .ok_or("opds morph: no Add Catalog button")?;
+            add.click();
+            harness.run_steps(2);
         }
         if mode == "sheetback" {
             let add = harness
@@ -300,6 +317,15 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             close.click();
             harness.run_steps(16);
         }
+        return Ok(());
+    }
+    if mode == "loading" {
+        // The fetch stands as still going, so the page waits on dots.
+        app.seed_opds_fetching(&catalog, ROOT);
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+            catalog.id.clone(),
+        ))));
+        harness.run_steps(16);
         return Ok(());
     }
     app.seed_opds_feed(&catalog, ROOT, nav_feed());

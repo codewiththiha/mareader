@@ -1,7 +1,9 @@
 //! The online library sheet: catalogs, popular picks, and the catalog form.
 
+use std::collections::HashMap;
+
 use egui::{
-    Align, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, RichText, ScrollArea, Sense,
+    Align, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, RichText, ScrollArea, Sense,
     Stroke, Ui, vec2,
 };
 use mareader_engine::library::State as LibraryState;
@@ -81,6 +83,8 @@ struct SheetUi {
     mode: Mode,
     /// A popular pick (by URL key) to open once its add lands.
     pending_browse: Option<String>,
+    /// Last frame's card heights, by catalog id.
+    card_h: HashMap<String, f32>,
 }
 
 /// The sheet over the page: catalogs first, then the form or an asking.
@@ -238,8 +242,14 @@ fn catalog_card(
     let small_h = line_h(ui, &egui::FontId::proportional(t.text_small));
     let gap_y = ui.spacing().item_spacing.y;
     let mut browse_now = false;
-    let mut inner_hit = false;
     let mut menu_open = false;
+    // Card click first, under the controls that sit on it.
+    let last_h = state.card_h.get(&catalog.id).copied().unwrap_or(0.0);
+    let resp = ui.interact(
+        Rect::from_min_size(ui.cursor().min, vec2(col_w, last_h)),
+        Id::unique(("online-catalog-card", catalog.id.clone())),
+        Sense::click(),
+    );
     let frame = Frame::new()
         .fill(t.card)
         .stroke(Stroke::new(1.0, t.line))
@@ -268,9 +278,6 @@ fn catalog_card(
                             menu_open = open;
                             let kebab =
                                 shared::icon_button(ui, Icon::More, "Catalog options", open);
-                            if kebab.clicked() || open {
-                                inner_hit = true;
-                            }
                             let popup = Popup::from_toggle_button_response(&kebab)
                                 .id(menu_id)
                                 .sense(shared::POPUP_SENSE)
@@ -332,7 +339,6 @@ fn catalog_card(
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let mut on = catalog.auto_download;
                             if shared::switch(ui, &mut on, "Auto-download").clicked() {
-                                inner_hit = true;
                                 state.mode = Mode::ConfirmToggle {
                                     id: catalog.id.clone(),
                                     name: catalog.name.clone(),
@@ -349,11 +355,7 @@ fn catalog_card(
             });
         });
     let rect = frame.response.rect;
-    let resp = ui.interact(
-        rect,
-        Id::unique(("online-catalog-card", catalog.id.clone())),
-        Sense::click(),
-    );
+    state.card_h.insert(catalog.id.clone(), rect.height());
     if resp.hovered() {
         ui.painter().rect_stroke(
             rect,
@@ -364,7 +366,7 @@ fn catalog_card(
     }
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &catalog.name));
-    if resp.clicked() && !inner_hit && !menu_open {
+    if resp.clicked() && !menu_open {
         browse_now = true;
     }
     if browse_now {
@@ -482,7 +484,10 @@ fn form_view(
     field(ui, "Password (optional)", &mut form.password, "", true, t);
     shared::checkbox(ui, &mut form.auto_download, "Auto-download new items");
     if form.validating {
-        ui.label(small("Checking the catalog…", t));
+        ui.horizontal(|ui| {
+            crate::shared::loading_mark::slot(ui, 14.0, t.accent);
+            ui.label(small("Checking the catalog…", t));
+        });
     }
     if !form.error.is_empty() {
         ui.label(

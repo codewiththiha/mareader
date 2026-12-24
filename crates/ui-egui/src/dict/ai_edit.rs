@@ -187,7 +187,10 @@ fn show(ctx: &Context, ed: &mut Editor, edited: Option<&Edited>, out: &mut Comma
                 ui.label(RichText::new(line).color(t.danger));
             }
             Some(Edited::Waiting) => {
-                ui.label(RichText::new("Saving…").color(t.muted));
+                ui.horizontal(|ui| {
+                    crate::shared::loading_mark::slot(ui, 14.0, t.accent);
+                    ui.label(RichText::new("Saving…").color(t.muted));
+                });
             }
             None => {}
         }

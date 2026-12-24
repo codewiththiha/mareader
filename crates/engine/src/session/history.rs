@@ -473,8 +473,6 @@ impl Session {
                 self.opds_at = (!catalog.is_empty()).then_some(catalog);
                 self.opds_url = (!url.is_empty()).then_some(url);
                 self.opds_pub = (!pub_key.is_empty()).then_some(pub_key);
-                let hint_url = self.opds_url.clone().unwrap_or_default();
-                self.opds_hint = Some(self.opds_hint_for(&hint_url));
                 self.show_raw(Route::Opds);
             }
             RouteStop::Reader(_) => {}

@@ -390,7 +390,7 @@ fn preview(ui: &mut Ui, room: &Room<'_>, voice: &'static ModelVoice, out: &mut C
         out.push(command);
     }
     if saying && booth.loading() {
-        ui.spinner();
+        crate::shared::loading_mark::slot(ui, 16.0, crate::theme::Tokens::get(ui.ctx()).accent);
     }
 }
 

@@ -371,7 +371,13 @@ pub fn follow_bool_with(ctx: &Context, id: Id, target: bool, secs: f32, ease: Ea
 /// A subject that has not been drawn for a couple of passes is new, so it
 /// never grows out of a size it left behind.
 pub fn grow(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
+    grow_with(ctx, id, target, secs, Ease::Out)
+}
+
+/// A grow on a chosen curve, for moves that want a shorter tail.
+pub fn grow_with(ctx: &Context, id: Id, target: f32, secs: f32, ease: Ease) -> f32 {
     let glide = Glide {
+        ease,
         stale_snaps: true,
         threshold: 0.25,
         ..GLIDE

@@ -75,6 +75,44 @@ enum Item {
 }
 
 /// Parses an Atom feed document; none when the root is not a feed.
+/// The search template an OpenSearch description names, when it names a feed.
+///
+/// OPDS entries outrank plain Atom ones, and both outrank web pages.
+pub fn osd_template(xml: &[u8]) -> Option<String> {
+    let mut reader = Reader::from_reader(xml);
+    let mut best: Option<(u8, String)> = None;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                if e.local_name().as_ref() != "Url" {
+                    continue;
+                }
+                let Some(template) = xml_attr(&e, "template") else {
+                    continue;
+                };
+                if !template.contains('{') {
+                    continue;
+                }
+                let kind = xml_attr(&e, "type").unwrap_or_default();
+                let rank = if kind.contains("opds-catalog") {
+                    2
+                } else if kind.contains("atom") {
+                    1
+                } else {
+                    0
+                };
+                if best.as_ref().is_none_or(|(held, _)| rank > *held) {
+                    best = Some((rank, template));
+                }
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    best.map(|(_, template)| template)
+}
+
 pub fn parse(xml: &[u8]) -> Option<Feed> {
     let (saw_feed, feed) = parse_inner(xml);
     saw_feed.then_some(feed)

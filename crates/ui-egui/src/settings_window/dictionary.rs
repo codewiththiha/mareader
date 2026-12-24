@@ -250,7 +250,11 @@ fn pack_row(ui: &mut Ui, pack: &'static Pack, dict: &DictService, out: &mut Comm
             }
             State::Paused { got, .. } => buttons.paused(ui, *got, out),
             State::Converting => {
-                ui.spinner();
+                crate::shared::loading_mark::slot(
+                    ui,
+                    16.0,
+                    crate::theme::Tokens::get(ui.ctx()).accent,
+                );
                 muted(ui, "Preparing…");
             }
             State::Ready => {

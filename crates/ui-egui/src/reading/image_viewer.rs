@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::{
     Align, Color32, ColorImage, Context, CursorIcon, FontId, Id, Key, Layout, Modifiers, Pos2,
-    Rect, Sense, Spinner, TextureHandle, TextureOptions, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Rect, Sense, TextureHandle, TextureOptions, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_pdf::Bounds;
 use mareader_reflow::Picture;
@@ -219,7 +219,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
             }
             Pixels::Waiting(_) => {
                 let spin = Rect::from_center_size(centre, Vec2::splat(28.0));
-                ui.put(spin, Spinner::new().color(Color32::from_gray(200)));
+                crate::loading_mark::paint(ui, spin.shrink(5.0), Color32::from_gray(200));
             }
             Pixels::Failed => {
                 ui.painter().text(
