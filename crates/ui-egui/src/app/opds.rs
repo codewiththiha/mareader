@@ -730,6 +730,7 @@ fn detail(
     let key = entry_key(pub_);
     let taken = library.opds.taken(&catalog.id, &key, &pub_.updated);
     let taking = library.opds.taking(&catalog.id, &key);
+    let landing = library.opds.landing(&catalog.id, &key);
     let placed = library
         .opds
         .placed_book(&catalog.id, &key)
@@ -808,7 +809,9 @@ fn detail(
             }
             ui.add_space(16.0);
             ui.horizontal(|ui| {
-                download_row(ui, pub_, &formats, taken, taking, placed, catalog, t, out);
+                download_row(
+                    ui, pub_, &formats, taken, taking, landing, placed, catalog, t, out,
+                );
                 if let Some(link) = pub_.catalog_link() {
                     ui.add_space(10.0);
                     let href = link.href.clone();
@@ -831,6 +834,7 @@ fn download_row(
     formats: &[&Link],
     taken: bool,
     taking: bool,
+    landing: bool,
     placed: Option<BookId>,
     catalog: &Catalog,
     t: &Tokens,
@@ -854,12 +858,24 @@ fn download_row(
             }
         }
         (_, true) => {
-            ui.add_enabled(
-                false,
-                Button::new(RichText::new("Downloading…").color(t.muted))
-                    .corner_radius(t.radius)
-                    .min_size(vec2(140.0, 34.0)),
-            );
+            ui.horizontal(|ui| {
+                // Honest stages: streaming bytes, then saving the landing.
+                shared::loading_mark::slot(ui, 14.0, t.muted);
+                ui.add_space(4.0);
+                // Plain stages, no numbers: a percentage over a Calibre
+                // download would claim more certainty than the wire gives.
+                let label = if landing {
+                    "Saving\u{2026}"
+                } else {
+                    "Downloading\u{2026}"
+                };
+                ui.add_enabled(
+                    false,
+                    Button::new(RichText::new(label).color(t.muted))
+                        .corner_radius(t.radius)
+                        .min_size(vec2(140.0, 34.0)),
+                );
+            });
         }
         _ => {
             ui.horizontal(|ui| {

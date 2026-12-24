@@ -80,10 +80,17 @@ impl State {
 
     /// Starts one reader-asked download; false when it is already going.
     pub fn opds_take(&mut self, pending: Download) -> bool {
-        if !self.opds.begin_manual(&pending) {
+        if self.opds.taking(&pending.catalog.id, &pending.key) {
             return false;
         }
-        self.send_download(&pending);
+        if self.opds.has_slot() {
+            if !self.opds.begin_manual(&pending) {
+                return false;
+            }
+            self.send_download(&pending);
+        } else if !self.opds.enqueue(pending) {
+            return false;
+        }
         true
     }
 
@@ -135,7 +142,8 @@ impl State {
 
     /// Takes one finished download: measures its file for landing.
     pub fn opds_downloaded(&mut self, done: OpdsDownloadDone, out: &mut Vec<Out>) {
-        self.opds.release(&done.catalog.id, &done.key);
+        // Bytes in frees the slot; the entry stays taken until landing settles.
+        self.opds.release_slot(&done.catalog.id, &done.key);
         match done.file {
             Ok(temp) => {
                 // Match the measure's canonical paths (symlinked temp dirs).
@@ -160,6 +168,7 @@ impl State {
                 })));
             }
             Err(why) => {
+                self.opds.finish_download(&done.catalog.id, &done.key);
                 self.opds
                     .mark_failed(&done.catalog.id, &done.key, &done.updated, wall_ms());
                 if done.manual {
@@ -191,6 +200,7 @@ impl State {
                 self.opds
                     .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
                 self.opds_tidy(&lot);
+                self.opds.finish_download(&lot.catalog_id, &lot.key);
             }
             return;
         }
@@ -251,6 +261,7 @@ impl State {
         }
         self.opds
             .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
+        self.opds.finish_download(&lot.catalog_id, &lot.key);
         if !lot.manual {
             return;
         }
@@ -383,6 +394,7 @@ impl State {
 
     /// A download that could not land: remembers it, tidies, maybe says.
     fn opds_failed(&mut self, lot: &OpdsLot, out: &mut Vec<Out>, why: Option<&str>) {
+        self.opds.finish_download(&lot.catalog_id, &lot.key);
         self.opds
             .mark_failed(&lot.catalog_id, &lot.key, &lot.updated, wall_ms());
         self.opds_tidy(lot);

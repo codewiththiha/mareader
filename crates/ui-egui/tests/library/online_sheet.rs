@@ -2,7 +2,7 @@
 
 use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
-use mareader_engine::opds::{Action as OpdsAction, Feed, Link};
+use mareader_engine::opds::{ACQ_REL, Action as OpdsAction, Feed, Link, Publication};
 use mareader_settings::Catalog;
 
 use super::*;
@@ -310,4 +310,78 @@ fn a_plain_catalog_card_is_compact() {
         .fold(f32::INFINITY, f32::min);
     assert!(card_h <= 124.0, "plain card height {card_h}");
     assert!(gap <= 44.0, "url to toggle gap {gap}");
+}
+
+/// A detail page whose download stands partway, as the worker would leave it.
+fn open_downloading_detail(landing: bool) -> Harness<'static, MareaderApp> {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: "https://example.org/opds".to_owned(),
+        ..Catalog::default()
+    };
+    {
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs = vec![catalog.clone()];
+        app.set_settings(settings);
+        app.seed_opds_feed(
+            &catalog,
+            "https://example.org/opds",
+            Feed {
+                title: "Project Gutenberg".to_owned(),
+                publications: vec![Publication {
+                    id: "urn:example:1".to_owned(),
+                    title: "A Book".to_owned(),
+                    updated: "2024-05-01".to_owned(),
+                    links: vec![Link {
+                        href: "https://example.org/get/1.epub".to_owned(),
+                        rels: vec![ACQ_REL.to_owned()],
+                        kind: "application/epub+zip".to_owned(),
+                        title: String::new(),
+                        templated: false,
+                    }],
+                    ..Publication::default()
+                }],
+                ..Feed::default()
+            },
+        );
+        if landing {
+            app.seed_opds_landing("one", "urn:example:1");
+        } else {
+            app.seed_opds_downloading("one", "urn:example:1");
+        }
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+            "one".to_owned(),
+        ))));
+    }
+    h.run_steps(8);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
+            key: "urn:example:1".to_owned(),
+        })));
+    h.run_steps(12);
+    h
+}
+
+#[test]
+fn a_downloading_book_says_downloading() {
+    let h = open_downloading_detail(false);
+    h.get_by_label("Downloading\u{2026}");
+    assert!(
+        h.query_by_label("Download EPUB").is_none(),
+        "the button does not come back while the download runs"
+    );
+}
+
+#[test]
+fn a_landing_book_says_saving() {
+    let h = open_downloading_detail(true);
+    h.get_by_label("Saving\u{2026}");
+    assert!(
+        h.query_by_label("Download EPUB").is_none(),
+        "the button does not come back while the book lands"
+    );
 }

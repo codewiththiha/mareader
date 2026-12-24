@@ -395,6 +395,16 @@ impl Session {
         self.library.opds.place(catalog_id, key, book);
     }
 
+    /// Tests and shots: stands one download as streaming partway.
+    pub fn opds_seed_taking(&mut self, catalog_id: &str, key: &str) {
+        self.library.opds.seed_taking(catalog_id, key);
+    }
+
+    /// Tests and shots: stands one download as landing its bytes.
+    pub fn opds_seed_landing(&mut self, catalog_id: &str, key: &str) {
+        self.library.opds.seed_landing(catalog_id, key);
+    }
+
     /// Tests and shots: keeps cover bytes where a fetch would put them.
     pub fn opds_seed_cover(&mut self, url: &str, updated: &str, bytes: &[u8]) {
         let _ = self.library.opds.seed_cover(url, updated, bytes);

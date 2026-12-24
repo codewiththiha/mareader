@@ -107,6 +107,7 @@ pub struct OpdsState {
     fetching: HashSet<String>,
     active: HashSet<(String, String)>,
     in_flight: usize,
+    landing: HashSet<(String, String)>,
     cover_queue: VecDeque<CoverJob>,
     cover_active: HashSet<String>,
     cover_failed: HashSet<String>,
@@ -144,6 +145,26 @@ impl OpdsState {
     pub fn taking(&self, catalog_id: &str, key: &str) -> bool {
         self.active
             .contains(&(catalog_id.to_owned(), key.to_owned()))
+    }
+
+    /// Tests and shots: stands one download as streaming partway.
+    pub fn seed_taking(&mut self, catalog_id: &str, key: &str) {
+        self.active.insert((catalog_id.to_owned(), key.to_owned()));
+        self.landing
+            .remove(&(catalog_id.to_owned(), key.to_owned()));
+        self.in_flight += 1;
+    }
+
+    /// Whether this entry's bytes are in and its landing runs.
+    pub fn landing(&self, catalog_id: &str, key: &str) -> bool {
+        self.landing
+            .contains(&(catalog_id.to_owned(), key.to_owned()))
+    }
+
+    /// Tests and shots: stands one download as landing landed bytes.
+    pub fn seed_landing(&mut self, catalog_id: &str, key: &str) {
+        self.active.insert((catalog_id.to_owned(), key.to_owned()));
+        self.landing.insert((catalog_id.to_owned(), key.to_owned()));
     }
 
     /// Whether this entry was taken at this version.
@@ -239,10 +260,17 @@ impl OpdsState {
         Some(pending)
     }
 
-    /// Frees the slot one download held.
-    pub fn release(&mut self, catalog_id: &str, key: &str) {
-        self.active.remove(&(catalog_id.to_owned(), key.to_owned()));
+    /// Frees one download's slot once its bytes are in.
+    pub fn release_slot(&mut self, catalog_id: &str, key: &str) {
         self.in_flight = self.in_flight.saturating_sub(1);
+        self.landing.insert((catalog_id.to_owned(), key.to_owned()));
+    }
+
+    /// Ends one download for good once its landing settles.
+    pub fn finish_download(&mut self, catalog_id: &str, key: &str) {
+        let flight = (catalog_id.to_owned(), key.to_owned());
+        self.active.remove(&flight);
+        self.landing.remove(&flight);
     }
 
     /// Remembers one entry taken, clearing any failure of it.
@@ -340,6 +368,7 @@ impl OpdsState {
             .retain(|pending| pending.catalog.id != catalog_id);
         self.cover_queue.retain(|job| job.catalog.id != catalog_id);
         self.active.retain(|(id, _)| id != catalog_id);
+        self.landing.retain(|(id, _)| id != catalog_id);
         self.changed += 1;
     }
 
@@ -632,12 +661,43 @@ mod tests {
         assert!(state.take_next().is_some());
         assert!(state.take_next().is_some());
         assert!(state.take_next().is_none());
-        state.release("c1", "a");
+        state.release_slot("c1", "a");
+        assert!(state.taking("c1", "a"), "landing keeps the entry taken");
+        assert!(!state.enqueue(pending("a")));
+        state.finish_download("c1", "a");
         assert!(!state.taking("c1", "a"));
         assert_eq!(state.take_next().map(|p| p.key).as_deref(), Some("d"));
         assert!(state.busy());
         state.forget("c1");
         assert!(state.wanted("c1", &hit("a", ""), 0));
+    }
+
+    #[test]
+    fn a_going_download_refuses_a_second_start() {
+        let mut state = OpdsState::default();
+        let pending = Pending {
+            catalog: Catalog {
+                id: "c1".to_owned(),
+                ..Catalog::default()
+            },
+            key: "a".to_owned(),
+            title: "Book".to_owned(),
+            updated: String::new(),
+            url: "https://lib.example/get/a".to_owned(),
+            kind: "application/epub+zip".to_owned(),
+            meta: Default::default(),
+            manual: true,
+        };
+        assert!(state.begin_manual(&pending));
+        assert!(!state.begin_manual(&pending));
+        state.release_slot("c1", "a");
+        assert!(state.taking("c1", "a"), "still taken while landing");
+        assert!(state.landing("c1", "a"), "bytes in, landing next");
+        assert!(!state.begin_manual(&pending));
+        state.finish_download("c1", "a");
+        assert!(!state.taking("c1", "a"));
+        assert!(!state.landing("c1", "a"));
+        assert!(state.begin_manual(&pending));
     }
 
     #[test]

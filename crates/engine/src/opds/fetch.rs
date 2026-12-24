@@ -128,12 +128,59 @@ pub fn download_to_temp(
     key: &str,
     kind: &str,
 ) -> Result<PathBuf, String> {
-    let (_, bytes) = get(catalog, url, MAX_BOOK_BYTES)?;
     let dir = temp_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(temp_name(key, url, &download_ext(kind, url, &bytes)));
-    std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+    sweep_stale(&dir);
+    let stem = temp_stem(key, url);
+    let part = dir.join(format!("{stem}.part"));
+    let headers = headers_for(catalog, url);
+    let pairs: Vec<(&str, &str)> = headers
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    if let Err(why) = mareader_fetch::download_to_file(url, &pairs, &part, MAX_BOOK_BYTES) {
+        let _ = std::fs::remove_file(&part);
+        return Err(why);
+    }
+    let head = head_bytes(&part);
+    let path = dir.join(format!("{stem}.{}", download_ext(kind, url, &head)));
+    let _ = std::fs::remove_file(&path);
+    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
     Ok(path)
+}
+
+/// Removes waiting files older than a day; quits leave them behind.
+#[cfg(not(target_arch = "wasm32"))]
+fn sweep_stale(dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with("mareader-") {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|changed| changed.elapsed().ok())
+            .is_some_and(|age| age > std::time::Duration::from_secs(24 * 60 * 60));
+        if stale {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// The first bytes of a streamed file, for extension sniffing.
+#[cfg(not(target_arch = "wasm32"))]
+fn head_bytes(path: &std::path::Path) -> Vec<u8> {
+    use std::io::Read as _;
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let mut head = Vec::new();
+    let _ = file.take(8).read_to_end(&mut head);
+    head
 }
 
 /// Downloads one cover image's bytes, with the catalog's credentials.
@@ -435,13 +482,19 @@ fn temp_dir() -> PathBuf {
     std::env::temp_dir().join("mareader-opds")
 }
 
-/// A collision-free waiting name for one entry's file.
+/// A collision-free waiting stem for one entry's file.
 #[cfg(not(target_arch = "wasm32"))]
-fn temp_name(key: &str, url: &str, ext: &str) -> String {
+fn temp_stem(key: &str, url: &str) -> String {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     key.hash(&mut hasher);
     url.hash(&mut hasher);
-    format!("mareader-{:016x}.{ext}", hasher.finish())
+    format!("mareader-{:016x}", hasher.finish())
+}
+
+/// A collision-free waiting name for one entry's file.
+#[cfg(all(not(target_arch = "wasm32"), test))]
+fn temp_name(key: &str, url: &str, ext: &str) -> String {
+    format!("{}.{ext}", temp_stem(key, url))
 }
 
 /// Extensions a download may honestly wear, `kf8` spelled out as mobi.
@@ -511,6 +564,43 @@ mod tests {
             password: password.to_owned(),
             ..Catalog::default()
         }
+    }
+
+    #[test]
+    fn download_to_temp_streams_from_a_real_server() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let body: Vec<u8> = b"PK\x03\x04rest-of-the-epub".to_vec();
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let served = body.clone();
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut line = String::new();
+            while reader.read_line(&mut line).expect("read") > 0 {
+                if line == "\r\n" || line == "\n" {
+                    break;
+                }
+                line.clear();
+            }
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                served.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&served);
+        });
+        let url = format!("http://{addr}/get/1");
+        let mine = catalog(&url, "", "");
+        let path = download_to_temp(&mine, &url, "urn:test:stream", "application/epub+zip")
+            .expect("download");
+        assert!(path.to_string_lossy().ends_with(".epub"), "{path:?}");
+        assert_eq!(std::fs::read(&path).expect("read back"), body);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

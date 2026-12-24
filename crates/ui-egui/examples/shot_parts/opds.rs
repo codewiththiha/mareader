@@ -240,9 +240,11 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             | "morph"
             | "loading"
             | "sheet2"
+            | "downloading"
+            | "saving"
     ) {
         return Err(
-            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading or sheet2"
+            "opds: nav, books, books1, detail, reveal, sheet, form, sheetback, morph, loading, sheet2, downloading or saving"
                 .to_owned(),
         );
     }
@@ -352,7 +354,10 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
     } else {
         format!("{POPULAR}?page=2")
     };
-    if matches!(mode, "books" | "books1" | "detail" | "reveal") {
+    if matches!(
+        mode,
+        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving"
+    ) {
         app.seed_opds_feed(
             &catalog,
             &shelf,
@@ -375,7 +380,10 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
         catalog.id.clone(),
     ))));
     harness.run_steps(16);
-    if matches!(mode, "books" | "books1" | "detail" | "reveal") {
+    if matches!(
+        mode,
+        "books" | "books1" | "detail" | "reveal" | "downloading" | "saving"
+    ) {
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Opds(OpdsAction::OpenUrl {
@@ -383,11 +391,24 @@ pub(super) fn seed(harness: &mut Harness<'_, MareaderApp>, mode: &str) -> Result
             })));
         harness.run_steps(16);
     }
-    if matches!(mode, "detail" | "reveal") {
+    if matches!(mode, "detail" | "reveal" | "downloading" | "saving") {
+        let key = if mode == "downloading" || mode == "saving" {
+            "urn:example:1"
+        } else {
+            "urn:example:2"
+        };
+        if mode == "saving" {
+            harness.state_mut().seed_opds_landing("shot-catalog", key);
+        }
+        if mode == "downloading" {
+            harness
+                .state_mut()
+                .seed_opds_downloading("shot-catalog", key);
+        }
         harness
             .state_mut()
             .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
-                key: "urn:example:2".to_owned(),
+                key: key.to_owned(),
             })));
         harness.run_steps(16);
     }

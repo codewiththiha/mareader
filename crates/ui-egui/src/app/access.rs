@@ -168,6 +168,16 @@ impl MareaderApp {
         self.session.opds_seed_placed(catalog_id, key, book);
     }
 
+    /// Stands one OPDS download as partway streamed, for fixtures.
+    pub fn seed_opds_downloading(&mut self, catalog_id: &str, key: &str) {
+        self.session.opds_seed_taking(catalog_id, key);
+    }
+
+    /// Stands one OPDS download as landing, for fixtures.
+    pub fn seed_opds_landing(&mut self, catalog_id: &str, key: &str) {
+        self.session.opds_seed_landing(catalog_id, key);
+    }
+
     /// Keeps cover bytes where an OPDS fetch would put them, for fixtures.
     pub fn seed_opds_cover(&mut self, url: &str, updated: &str, bytes: &[u8]) {
         self.session.opds_seed_cover(url, updated, bytes);
