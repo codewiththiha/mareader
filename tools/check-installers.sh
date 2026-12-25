@@ -101,10 +101,10 @@ linux() {
   local rpm_abs desktop
   rpm_abs="$(cd "$(dirname "$rpm_file")" && pwd)/$(basename "$rpm_file")"
   mkdir -p "$report/rpm-root"
-  desktop=""
-  if (cd "$report/rpm-root" && rpm2cpio "$rpm_abs" 2>/dev/null | cpio -idm --quiet 2>/dev/null); then
-    desktop=$(find "$report/rpm-root" -name mareader.desktop -print -quit)
-  fi
+  # cpio warns (exit 1) yet extracts; judge by what landed, not its code.
+  (cd "$report/rpm-root" && rpm2cpio "$rpm_abs" 2>/dev/null | cpio -idm --quiet 2>/dev/null) || true
+  local desktop
+  desktop=$(find "$report/rpm-root" -name mareader.desktop -print -quit)
   if [ -n "$desktop" ]; then
     for mime in application/pdf application/epub+zip text/plain text/markdown; do
       check "rpm desktop entry opens $mime" grep -q "^MimeType=.*$mime" "$desktop"
