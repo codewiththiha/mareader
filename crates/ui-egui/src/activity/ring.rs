@@ -212,7 +212,11 @@ mod tests {
         let value = Rc::new(Cell::new(0.0));
         let seen = value.clone();
         let mut harness = Harness::new_ui(move |ui| {
-            motion::set(ui.ctx(), &mareader_settings::MotionSettings::default(), reduced);
+            motion::set(
+                ui.ctx(),
+                &mareader_settings::MotionSettings::default(),
+                reduced,
+            );
             seen.set(pulse(ui.ctx()));
         });
         harness.run_steps(3);
