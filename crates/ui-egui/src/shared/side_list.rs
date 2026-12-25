@@ -620,6 +620,42 @@ pub fn release_unseen(ctx: &Context) {
     }
 }
 
+/// KMP failure table for `needle`, built once per filter.
+fn failure(needle: &[char]) -> Vec<usize> {
+    let mut pi = vec![0; needle.len()];
+    for i in 1..needle.len() {
+        let mut at = pi[i - 1];
+        while at > 0 && needle[i] != needle[at] {
+            at = pi[at - 1];
+        }
+        if needle[i] == needle[at] {
+            at += 1;
+        }
+        pi[i] = at;
+    }
+    pi
+}
+
+/// Whether `name`, case-folded, holds `needle`: no folded copy is made.
+fn contains_lower(name: &str, needle: &[char], pi: &[usize]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let mut matched = 0;
+    for ch in name.chars().flat_map(char::to_lowercase) {
+        while matched > 0 && ch != needle[matched] {
+            matched = pi[matched - 1];
+        }
+        if ch == needle[matched] {
+            matched += 1;
+        }
+        if matched == needle.len() {
+            return true;
+        }
+    }
+    false
+}
+
 /// The items whose names hold `query`, as rows, the match `lit` lit
 /// once moved by `step`; the one picked, the lit one with `enter`.
 fn list<T: Clone>(
@@ -632,35 +668,55 @@ fn list<T: Clone>(
     mut cell: impl FnMut(&mut Ui, &T, &str) -> bool,
 ) -> Option<T> {
     let find = query.trim().to_lowercase();
-    let found: Vec<&(T, String)> = (spec.items.iter())
-        .filter(|(_, name)| find.is_empty() || name.to_lowercase().contains(&find))
-        .collect();
-    let available: Vec<usize> = found
+    let needle: Vec<char> = find.chars().collect();
+    let pi = failure(&needle);
+    let found: Vec<usize> = spec
+        .items
         .iter()
         .enumerate()
-        .filter_map(|(i, (item, _))| enabled(item).then_some(i))
+        .filter(|(_, (_, name))| contains_lower(name, &needle, &pi))
+        .map(|(i, _)| i)
         .collect();
-    let last = available.len().saturating_sub(1);
+    let enabled_count = found
+        .iter()
+        .filter(|&&i| spec.items.get(i).is_some_and(|(item, _)| enabled(item)))
+        .count();
+    let last = enabled_count.saturating_sub(1);
     let moved = match step {
         1 => *lit + 1,
         -1 => lit.saturating_sub(1),
         _ => *lit,
     };
     *lit = moved.min(last);
-    let active = available.get(*lit).copied();
+    let mut seen = 0;
+    let mut active = None;
+    for (pos, &i) in found.iter().enumerate() {
+        if spec.items.get(i).is_some_and(|(item, _)| enabled(item)) {
+            if seen == *lit {
+                active = Some(pos);
+                break;
+            }
+            seen += 1;
+        }
+    }
     let mut picked = active
-        .and_then(|i| found.get(i))
+        .and_then(|pos| found.get(pos))
+        .and_then(|&i| spec.items.get(i))
         .map(|(item, _)| item.clone())
         .filter(|_| enter);
     let light = Tokens::get(ui.ctx()).accent_soft;
     ScrollArea::vertical().max_height(list_h).show(ui, |ui| {
-        for (i, (item, name)) in found.iter().enumerate() {
+        for (pos, (item, name)) in found
+            .iter()
+            .enumerate()
+            .filter_map(|(pos, &at)| spec.items.get(at).map(|pair| (pos, pair)))
+        {
             let under = ui.painter().add(Shape::Noop);
             let top = ui.cursor().top();
             if cell(ui, item, name) && enabled(item) {
                 picked = Some(item.clone());
             }
-            if (find.is_empty() && !keyboard) || Some(i) != active {
+            if (needle.is_empty() && !keyboard) || Some(pos) != active {
                 continue;
             }
             let rows = ui.min_rect();
@@ -689,6 +745,20 @@ fn look_for(searched: bool) -> shared::popup::Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filtering_folds_case_and_survives_overlaps() {
+        let holds = |name: &str, find: &str| {
+            let needle: Vec<char> = find.chars().collect();
+            contains_lower(name, &needle, &failure(&needle))
+        };
+        assert!(holds("Fluent", "flu"));
+        assert!(holds("INFLUENCE", "flu"));
+        assert!(!holds("rust", "flu"));
+        assert!(holds("aaaaab", "aaab"), "a restarted match still finds");
+        assert!(holds("anything", ""), "an empty query holds everything");
+        assert!(holds("\u{130}", "i"), "folding happens per character");
+    }
 
     #[test]
     fn only_the_search_satellite_animates() {
