@@ -177,11 +177,11 @@ fn show_with<R>(
     let menu = inner.response.rect;
     let pivot = pivot(menu, pivot_anchor);
     restart_if_retriggered(&ctx, id, pivot, look, group);
-    remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     // egui measures a new popup invisibly; the clock starts when it is seen.
     if sizing {
         return shown;
     }
+    remember(&ctx, id, inner.response.layer_id, menu, pivot, look, group);
     let frame = entrance(&ctx, id, look, group);
     if frame != Frame::IDENTITY {
         let spec = popup_tuning::intro(&ctx, group, look.spec(group));
@@ -499,7 +499,23 @@ fn remember(
     if look == Look::Still || !motion::enabled(ctx) {
         return;
     }
-    let Some(shapes) = ghost::copy(ctx, layer) else {
+    // Unchanged paint keeps its stored shapes; no clone is spent.
+    let unchanged = ctx
+        .data(|d| d.get_temp::<Ghost>(id.with(GHOST)))
+        .is_some_and(|ghost| {
+            ghost.closed_at.is_none()
+                && ghost.menu == menu
+                && ghost.pivot == pivot
+                && ghost.look == look
+                && ghost::layer_stats(ctx, layer)
+                    .is_some_and(|stats| ghost::stats_of(&ghost.shapes) == stats)
+        });
+    if unchanged {
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(id.with(SEEN), pass));
+        return;
+    }
+    let Some(shapes) = ghost::copy_capped(ctx, layer) else {
         return;
     };
     let span = popup_tuning::intro(ctx, group, look.spec(group)).total_span(1);

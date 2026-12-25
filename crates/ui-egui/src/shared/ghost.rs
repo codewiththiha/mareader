@@ -72,12 +72,22 @@ pub fn copy(ctx: &Context, layer: LayerId) -> Option<PaintList> {
 ///
 /// The count is taken before the clone, so a full-window surface never pays for
 /// a capture it would be refused anyway.
-fn copy_capped(ctx: &Context, layer: LayerId) -> Option<PaintList> {
+pub(crate) fn copy_capped(ctx: &Context, layer: LayerId) -> Option<PaintList> {
     let count = ctx.graphics(|g| g.get(layer).map(|list| list.all_entries().count()))?;
     if count > MAX_SHAPES {
         return None;
     }
     copy(ctx, layer)
+}
+
+/// Shape count and covered rect of a paint list, for change checks.
+pub(crate) fn stats_of(shapes: &PaintList) -> (usize, Rect) {
+    (shapes.all_entries().count(), bounds(shapes))
+}
+
+/// The same for a layer's live paint, without copying it.
+pub(crate) fn layer_stats(ctx: &Context, layer: LayerId) -> Option<(usize, Rect)> {
+    ctx.graphics(|g| g.get(layer).map(stats_of))
 }
 
 /// Takes a layer's paint and empties it: the shapes move to the motion layer.
@@ -193,7 +203,18 @@ pub fn sweep(ctx: &Context) {
         if store.skipped.contains(&layer) {
             continue;
         }
-        let known = store.entries.remove(&layer);
+        let mut known = store.entries.remove(&layer);
+        let unchanged = known.as_ref().is_some_and(|entry| {
+            layer_stats(ctx, layer)
+                .filter(|(n, _)| *n > 0 && *n <= MAX_SHAPES)
+                .is_some_and(|stats| stats_of(&entry.shapes) == stats)
+        });
+        if unchanged && let Some(mut entry) = known.take() {
+            entry.tier = tier;
+            entry.closed_at = None;
+            kept.insert(layer, entry);
+            continue;
+        }
         // A layer still holding paint is here; an empty one has gone.
         if let Some(shapes) = copy_capped(ctx, layer).filter(|kept| !kept.is_empty()) {
             let rect = bounds(&shapes);
