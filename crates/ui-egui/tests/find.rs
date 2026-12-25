@@ -63,10 +63,15 @@ fn a_query_counts_every_page_and_enter_steps_through_them() {
     let mut h = reader(&[("pdf", "sample:5")]);
     search(&mut h, "QUICK");
     assert_eq!(hit_pages(&h), vec![0, 1, 2, 3, 4]);
-    let _ = h.get_by_label("5 found");
+    let found = h.get_by_label("5 found").rect();
     enter(&mut h, false);
     assert_eq!(h.state().find().active(), Some(0));
     let _ = h.get_by_label("1 of 5");
+    assert_eq!(
+        h.get_by_label("1 of 5").rect().width(),
+        found.width(),
+        "the tally pill holds its width"
+    );
     enter(&mut h, false);
     assert_eq!(h.state().find().active(), Some(1));
     assert_eq!(current(&h), 1, "the second hit's page is brought in");
@@ -96,6 +101,7 @@ fn a_match_runs_across_lines_and_misses_count_zero() {
             .found()
             .is_some_and(|f| f.done() && f.hits.is_empty())
     );
+    let _ = h.get_by_label("0 of 0");
     assert!(h.query_by_label("No matches").is_none());
 }
 
@@ -230,4 +236,43 @@ fn match_case_reissues_the_same_query_and_restores_folded_search() {
     h.run_steps(30);
     assert!(!h.state().find().case_sensitive());
     assert_eq!(hit_pages(&h).len(), 3);
+}
+
+#[test]
+fn the_step_buttons_walk_the_hits() {
+    let mut h = reader(&[("pdf", "sample:3")]);
+    search(&mut h, "quick");
+    h.get_by_label("Next match").click();
+    h.run_steps(40);
+    assert_eq!(h.state().find().active(), Some(0));
+    h.get_by_label("Next match").click();
+    h.run_steps(40);
+    assert_eq!(h.state().find().active(), Some(1));
+}
+
+#[test]
+fn the_bar_is_compact_with_every_control_on_one_midline() {
+    let mut h = reader(&[("pdf", "sample:3")]);
+    search(&mut h, "");
+    let bar = h.state().find().rect().unwrap_or(egui::Rect::NOTHING);
+    assert!(
+        bar.height() > 0.0 && bar.height() <= 41.0,
+        "compact: {bar:?}"
+    );
+    assert!(bar.width() <= 421.0, "trimmed: {bar:?}");
+    let mid = bar.center().y;
+    let on_midline = |name: &str, rect: egui::Rect| {
+        assert!(
+            (rect.center().y - mid).abs() < 2.0,
+            "{name} off the bar's midline: {rect:?} in {bar:?}"
+        );
+    };
+    on_midline("close", h.get_by_label("Close search").rect());
+    on_midline("results", h.get_by_label("Show results").rect());
+    on_midline("match case", h.get_by_label("Match case").rect());
+    on_midline("next", h.get_by_label("Next match").rect());
+    on_midline(
+        "field",
+        h.get_by_role(egui::accesskit::Role::TextInput).rect(),
+    );
 }
