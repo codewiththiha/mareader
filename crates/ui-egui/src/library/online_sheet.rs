@@ -549,6 +549,7 @@ fn card_at(
 }
 
 /// One saved catalog: name and menu, its note and address, its switch row.
+/// The grip at the title's left is always there: press and drag reorders.
 fn catalog_card(
     ui: &mut Ui,
     catalog: &Catalog,
@@ -559,6 +560,7 @@ fn catalog_card(
     out: &mut Commands,
 ) {
     let inner_w = (card_rect.width() - 24.0).max(60.0);
+    const GRIP_W: f32 = 24.0;
     let mut browse_now = false;
     let mut menu_open = false;
     // Card click under its controls; presses read in `track_presses` (`list`).
@@ -570,6 +572,7 @@ fn catalog_card(
     // Whole-rect hover: labels and controls never steal the card's hover.
     let suppressed = state.lift.is_some() || state.settle.is_some() || Popup::is_any_open(ui.ctx());
     let hovered = !suppressed && shared::hovering(ui, card_rect);
+    let mut grip_hovered = false;
     let hover_k = shared::engine::follow_bool_with(
         ui.ctx(),
         resp.id.with("hover"),
@@ -598,7 +601,20 @@ fn catalog_card(
                 ui.push_id(catalog.id.clone(), |ui| {
                     ui.horizontal(|ui| {
                         let name_h = line_h(ui, &theme::medium(14.0));
-                        let name_w = (inner_w - t.control - 8.0).max(40.0);
+                        let name_w =
+                            (inner_w - t.control - GRIP_W - ui.spacing().item_spacing.x - 8.0)
+                                .max(40.0);
+                        let (grip_rect, grip_resp) =
+                            ui.allocate_exact_size(vec2(GRIP_W, name_h), Sense::hover());
+                        let grip_resp = grip_resp.on_hover_text("Drag to reorder");
+                        grip_hovered = grip_resp.hovered();
+                        let dot = t.muted.lerp_to_gamma(t.ink, hover_k);
+                        for dx in [-4.0, 4.0] {
+                            for dy in [-5.0, 0.0, 5.0] {
+                                let at = grip_rect.center() + vec2(dx, dy);
+                                ui.painter().circle_filled(at, 1.6, dot);
+                            }
+                        }
                         ui.allocate_ui(vec2(name_w, name_h), |ui| {
                             ui.add(
                                 egui::Label::new(
@@ -719,7 +735,15 @@ fn catalog_card(
         .card_nat
         .insert(catalog.id.clone(), rect.height() - spacer);
     state.card_rects.push((catalog.id.clone(), card_rect));
-    if hovered {
+    let dragging = state
+        .lift
+        .as_ref()
+        .is_some_and(|lift| lift.id == catalog.id);
+    if dragging {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if grip_hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    } else if hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &catalog.name));
