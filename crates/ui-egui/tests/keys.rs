@@ -353,6 +353,10 @@ fn open_shortcuts_tab(h: &mut App) {
 }
 
 fn retake_find(h: &mut App) {
+    retake_binding(h, Key::F5, Modifiers::COMMAND);
+}
+
+fn retake_binding(h: &mut App, key: Key, modifiers: Modifiers) {
     use egui_kittest::kittest::Queryable as _;
     open_shortcuts_tab(h);
     for _ in 0..12 {
@@ -364,7 +368,7 @@ fn retake_find(h: &mut App) {
             break;
         }
     }
-    combo(h, Key::F5, Modifiers::COMMAND);
+    combo(h, key, modifiers);
     h.run_steps(3);
 }
 
@@ -416,5 +420,90 @@ fn a_removed_shortcut_stays_removed() {
     assert!(
         !h.state().find().is_open(),
         "a removed shortcut does nothing"
+    );
+}
+
+#[test]
+fn stealing_a_shortcut_names_what_it_cleared() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    retake_binding(&mut h, Key::H, Modifiers::NONE);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .any(|r| matches!(r, ShortcutRow::Set(c) if c.key == "H")),
+        "find took H: {rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .flatten()
+            .any(|r| matches!(r, ShortcutRow::Cleared)),
+        "the old owner was cleared: {rows:?}"
+    );
+    assert!(
+        h.query_by_label("Reassigned H from “Previous page” to “Find”")
+            .is_some(),
+        "the notice names both sides"
+    );
+    h.get_by_label("Undo").click();
+    h.run_steps(3);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .all(|r| !matches!(r, ShortcutRow::Cleared)),
+        "undo restored the cleared slot: {rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .flatten()
+            .all(|r| !matches!(r, ShortcutRow::Set(c) if c.key == "H")),
+        "undo restored find too: {rows:?}"
+    );
+}
+
+#[test]
+fn restoring_defaults_can_be_undone() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    retake_find(&mut h);
+    h.get_by_label("Restore defaults").click();
+    h.run_steps(3);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .all(|r| !matches!(r, ShortcutRow::Set(c) if c.key == "F5")),
+        "defaults restored: {rows:?}"
+    );
+    assert!(h.query_by_label("Restored defaults").is_some());
+    h.get_by_label("Undo").click();
+    h.run_steps(3);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .any(|r| matches!(r, ShortcutRow::Set(c) if c.key == "F5")),
+        "undo brought the retake back: {rows:?}"
+    );
+}
+
+#[test]
+fn the_shortcuts_search_filters_by_name() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    open_shortcuts_tab(&mut h);
+    h.get_by_label("Search shortcuts").click();
+    h.run_steps(2);
+    h.get_by_label("Search shortcuts").type_text("zoom");
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("Zoom in shortcut 1").is_some(),
+        "zoom stays"
+    );
+    assert!(
+        h.query_by_label("Find shortcut").is_none(),
+        "find is filtered out"
     );
 }

@@ -186,6 +186,9 @@ impl SettingsWindow {
                         if self.query.trim().is_empty() && self.conditional {
                             search::conditional_note(ui);
                         }
+                        if tab == Tab::Shortcuts && self.query.trim().is_empty() {
+                            shortcuts::controls(ui, &mut draft.chrome, services.platform);
+                        }
                         // Short of the rounded corner, fade and all.
                         let room = ui.available_height() - FOOT_H;
                         let scroll = search::scroll(tab, &self.query, room, search_changed);
