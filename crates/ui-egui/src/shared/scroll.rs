@@ -3,7 +3,7 @@
 //! Scroll bars everywhere are the theme's (`theme::apply` floating style):
 //! surfaces never override `spacing.scroll` or bar visibility per pane.
 
-use egui::{Color32, Mesh, Rect, Shape, Ui, pos2, vec2};
+use egui::{Align, Color32, Layout, Mesh, Rect, ScrollArea, Shape, Ui, UiBuilder, pos2, vec2};
 
 /// Builds a vertical colour gradient mesh from `top` to `bottom` over `rect`.
 pub fn vertical_fade_mesh(rect: Rect, top: Color32, bottom: Color32) -> Mesh {
@@ -67,4 +67,96 @@ pub fn scroll_fades<R>(ui: &Ui, out: &egui::scroll_area::ScrollAreaOutput<R>, fi
         let bottom = Rect::from_min_max(pos2(rect.left(), rect.bottom() - h), rect.max);
         painter.add(vertical_fade_mesh(bottom, Color32::TRANSPARENT, fill));
     }
+}
+
+/// The full-width page scroll: one vertical scroll over `rect` on the
+/// page layer, with the centred `column` drawn inside it.
+pub fn page_scroll<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    salt: impl egui::AsIdSalt,
+    column: Rect,
+    fill: Color32,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    let height = rect.height();
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+        |ui| {
+            let out = ScrollArea::vertical()
+                .id_salt(salt)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    let top = ui.cursor().min.y;
+                    let col = Rect::from_min_max(
+                        pos2(column.left(), top),
+                        pos2(column.right(), top + height),
+                    );
+                    let mut colui = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(col)
+                            .layout(Layout::top_down(Align::Min)),
+                    );
+                    colui.set_width(colui.available_width());
+                    let shown = body(&mut colui);
+                    let extent = colui.min_rect();
+                    ui.advance_cursor_after_rect(extent);
+                    shown
+                });
+            scroll_fades(ui, &out, fill);
+            out
+        },
+    )
+    .inner
+}
+
+/// A measured dialog's bleed scroll: the bar rides in the dialog margin,
+/// the column keeps the header's range, and only height registers.
+pub fn dialog_bleed_scroll<R>(
+    ui: &mut Ui,
+    area: ScrollArea,
+    margin: f32,
+    height: f32,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    const BAR_GAP: f32 = 2.0;
+    let inner = ui.max_rect();
+    let below = ui.cursor().min.y.min(inner.bottom());
+    let scroll_rect = Rect::from_min_max(
+        pos2(inner.left() - margin, below),
+        pos2(
+            inner.right() + margin - BAR_GAP,
+            (below + height).min(inner.bottom().max(below)),
+        ),
+    );
+    let mut host = ui.new_child(
+        UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    let out = area.show(&mut host, |ui| {
+        let top = ui.cursor().min.y;
+        let rect = Rect::from_min_max(
+            pos2(inner.left(), top),
+            pos2(inner.right(), top + scroll_rect.height()),
+        );
+        let mut colui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        colui.set_width(colui.available_width());
+        let shown = body(&mut colui);
+        let extent = colui.min_rect();
+        ui.advance_cursor_after_rect(extent);
+        shown
+    });
+    let extent = Rect::from_min_max(
+        pos2(inner.left(), below),
+        pos2(inner.right(), scroll_rect.bottom()),
+    );
+    ui.advance_cursor_after_rect(extent);
+    out
 }

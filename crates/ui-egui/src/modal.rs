@@ -59,6 +59,12 @@ pub fn room(ctx: &Context) -> Vec2 {
     room_for(ctx.content_rect().size())
 }
 
+/// The measured room left for a sheet body in `ui`, after whatever is
+/// already drawn, less `reserve` for a footer still to come; min 160pt.
+pub fn measured_body(ui: &Ui, reserve: f32) -> f32 {
+    (ui.available_height() - reserve).max(160.0)
+}
+
 /// A modal card, always in the middle of the window.
 ///
 /// Width is limited by [`Dialog::width`]; the height hugs the

@@ -87,352 +87,322 @@ pub(super) fn show(
     if let Some(jump) = jump {
         area = area.vertical_scroll_offset((base + jump).max(0.0));
     }
-    let inner = ui.max_rect();
-    let below = ui.cursor().min.y.min(inner.bottom());
-    const BAR_GAP: f32 = 2.0;
-    let scroll_rect = egui::Rect::from_min_max(
-        egui::pos2(inner.left() - margin, below),
-        egui::pos2(
-            inner.right() + margin - BAR_GAP,
-            (below + scroll).min(inner.bottom().max(below)),
-        ),
-    );
-    let mut host = ui.new_child(
-        UiBuilder::new()
-            .max_rect(scroll_rect)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    let scrolled = area.show(&mut host, |ui| {
-        let top = ui.cursor().min.y;
-        let rect = egui::Rect::from_min_max(
-            egui::pos2(inner.left(), top),
-            egui::pos2(inner.right(), top + scroll_rect.height()),
-        );
-        let mut colui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(rect)
-                .layout(Layout::top_down(Align::Min)),
-        );
-        colui.set_width(colui.available_width());
-        {
-            let ui = &mut colui;
-            ui.spacing_mut().item_spacing.y = 8.0;
-            // The cover column: picture, its tools, then the cover search.
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let (col, _) =
-                    ui.allocate_exact_size(egui::vec2(COVER.x, 350.0), egui::Sense::hover());
-                let mut left = ui.new_child(
-                    UiBuilder::new()
-                        .max_rect(col)
-                        .layout(Layout::top_down(Align::Min)),
+    let scrolled = crate::shared::dialog_bleed_scroll(ui, area, margin, scroll, |ui| {
+        // The cover column: picture, its tools, then the cover search.
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let (col, _) = ui.allocate_exact_size(egui::vec2(COVER.x, 350.0), egui::Sense::hover());
+            let mut left = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(col)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            left.spacing_mut().item_spacing.y = 8.0;
+            // The cover itself takes a click to replace the picture.
+            let (cover, cover_resp) = left.allocate_exact_size(COVER, egui::Sense::click());
+            super::view::thumb(&left, cover, found, covers, t);
+            if cover_resp.hovered() || left.rect_contains_pointer(cover) {
+                left.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                left.painter().rect(
+                    cover,
+                    egui::CornerRadius::same(t.radius as u8),
+                    Color32::TRANSPARENT,
+                    egui::Stroke::new(2.0, t.accent.gamma_multiply(0.85)),
+                    egui::StrokeKind::Inside,
                 );
-                left.spacing_mut().item_spacing.y = 8.0;
-                // The cover itself takes a click to replace the picture.
-                let (cover, cover_resp) = left.allocate_exact_size(COVER, egui::Sense::click());
-                super::view::thumb(&left, cover, found, covers, t);
-                if cover_resp.hovered() || left.rect_contains_pointer(cover) {
-                    left.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                    left.painter().rect(
-                        cover,
-                        egui::CornerRadius::same(t.radius as u8),
-                        Color32::TRANSPARENT,
-                        egui::Stroke::new(2.0, t.accent.gamma_multiply(0.85)),
-                        egui::StrokeKind::Inside,
-                    );
-                    let hint = left.painter().layout_no_wrap(
-                        "Replace".to_owned(),
-                        egui::FontId::proportional(t.text_small),
-                        Color32::WHITE,
-                    );
-                    let chip = egui::Rect::from_center_size(
-                        egui::pos2(cover.center().x, cover.bottom() - 17.0),
-                        egui::vec2(hint.size().x + 16.0, 20.0),
-                    );
-                    left
-                        .painter()
-                        .rect_filled(chip, egui::CornerRadius::same(10), t.ink.gamma_multiply(0.72));
-                    left.painter().galley(
-                        egui::pos2(
-                            chip.center().x - hint.size().x / 2.0,
-                            chip.center().y - hint.size().y / 2.0,
-                        ),
-                        hint,
-                        Color32::WHITE,
-                    );
-                }
-                cover_resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, "Replace cover image")
-                });
-                if cover_resp.clicked() {
-                    action = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Cover(
-                        book,
+                let hint = left.painter().layout_no_wrap(
+                    "Replace".to_owned(),
+                    egui::FontId::proportional(t.text_small),
+                    Color32::WHITE,
+                );
+                let chip = egui::Rect::from_center_size(
+                    egui::pos2(cover.center().x, cover.bottom() - 17.0),
+                    egui::vec2(hint.size().x + 16.0, 20.0),
+                );
+                left.painter().rect_filled(
+                    chip,
+                    egui::CornerRadius::same(10),
+                    t.ink.gamma_multiply(0.72),
+                );
+                left.painter().galley(
+                    egui::pos2(
+                        chip.center().x - hint.size().x / 2.0,
+                        chip.center().y - hint.size().y / 2.0,
+                    ),
+                    hint,
+                    Color32::WHITE,
+                );
+            }
+            cover_resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "Replace cover image")
+            });
+            if cover_resp.clicked() {
+                action = Some(Sent::Ui(UiCommand::LibraryDialog(LibraryDialog::Cover(
+                    book,
+                ))));
+            }
+            toolbar(&mut left, book, &mut draft, &mut action, t);
+            left.with_layout(Layout::top_down(Align::Center), |ui| {
+                let search = tool(ui, Icon::Search, "Search", t)
+                    .on_hover_text("Look for a cover in the catalog");
+                if search.clicked() {
+                    action = Some(Sent::Engine(Command::Library(Action::Book(
+                        BookAction::CoverSearch {
+                            book,
+                            query: Box::new(draft_query(&draft)),
+                        },
                     ))));
                 }
-                toolbar(&mut left, book, &mut draft, &mut action, t);
-                left.with_layout(Layout::top_down(Align::Center), |ui| {
-                    let search = tool(ui, Icon::Search, "Search", t)
-                        .on_hover_text("Look for a cover in the catalog");
-                    if search.clicked() {
-                        action = Some(Sent::Engine(Command::Library(Action::Book(
-                            BookAction::CoverSearch {
-                                book,
-                                query: Box::new(draft_query(&draft)),
-                            },
-                        ))));
-                    }
-                });
-                ui.add_space(16.0);
-                // The name stack: title, subtitle, author.
-                let mut right = ui.new_child(
-                    UiBuilder::new()
-                        .max_rect(egui::Rect::from_min_size(
-                            ui.cursor().min,
-                            egui::vec2(ui.available_width(), 350.0),
-                        ))
-                        .layout(Layout::top_down(Align::Min)),
-                );
-                right.spacing_mut().item_spacing.y = 10.0;
-                let wide = right.available_width();
-                entry(
-                    &mut right,
-                    "Title",
-                    "title",
-                    &mut draft.title,
-                    "",
-                    true,
-                    wide,
-                    &mut draft.locked,
-                    t,
-                );
-                let mut subtitle = draft.metadata.subtitle.clone().unwrap_or_default();
-                entry(
-                    &mut right,
-                    "Subtitle",
-                    "subtitle",
-                    &mut subtitle,
-                    SUBTITLE,
-                    false,
-                    wide,
-                    &mut draft.locked,
-                    t,
-                );
-                draft.metadata.subtitle = non_empty(subtitle);
-                entry(
-                    &mut right,
-                    "Author",
-                    "author",
-                    &mut draft.author,
-                    "",
-                    true,
-                    wide,
-                    &mut draft.locked,
-                    t,
-                );
             });
+            ui.add_space(16.0);
+            // The name stack: title, subtitle, author.
+            let mut right = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(egui::Rect::from_min_size(
+                        ui.cursor().min,
+                        egui::vec2(ui.available_width(), 350.0),
+                    ))
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            right.spacing_mut().item_spacing.y = 10.0;
+            let wide = right.available_width();
+            entry(
+                &mut right,
+                "Title",
+                "title",
+                &mut draft.title,
+                "",
+                true,
+                wide,
+                &mut draft.locked,
+                t,
+            );
+            let mut subtitle = draft.metadata.subtitle.clone().unwrap_or_default();
+            entry(
+                &mut right,
+                "Subtitle",
+                "subtitle",
+                &mut subtitle,
+                SUBTITLE,
+                false,
+                wide,
+                &mut draft.locked,
+                t,
+            );
+            draft.metadata.subtitle = non_empty(subtitle);
+            entry(
+                &mut right,
+                "Author",
+                "author",
+                &mut draft.author,
+                "",
+                true,
+                wide,
+                &mut draft.locked,
+                t,
+            );
+        });
+        ui.add_space(12.0);
+        let wide = ui.available_width();
+        let half = (wide - 12.0) / 2.0;
+        // The grid proper: pairs across, then the two wide lists.
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let mut series = draft.metadata.series.clone().unwrap_or_default();
+            entry(
+                ui,
+                "Series",
+                "series",
+                &mut series,
+                SERIES,
+                false,
+                half,
+                &mut draft.locked,
+                t,
+            );
+            draft.metadata.series = non_empty(series);
             ui.add_space(12.0);
-            let wide = ui.available_width();
-            let half = (wide - 12.0) / 2.0;
-            // The grid proper: pairs across, then the two wide lists.
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                let mut series = draft.metadata.series.clone().unwrap_or_default();
-                entry(
-                    ui,
-                    "Series",
-                    "series",
-                    &mut series,
-                    SERIES,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                draft.metadata.series = non_empty(series);
-                ui.add_space(12.0);
-                entry(
-                    ui,
-                    "Series Index",
-                    "series_index",
-                    &mut draft.series_index,
-                    SERIES_INDEX,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-            });
-            ui.add_space(10.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                entry(
-                    ui,
-                    "Total in Series",
-                    "series_total",
-                    &mut draft.series_total,
-                    TOTAL,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                ui.add_space(12.0);
-                let mut isbn = draft.metadata.isbn.clone().unwrap_or_default();
-                entry(
-                    ui,
-                    "ISBN",
-                    "isbn",
-                    &mut isbn,
-                    ISBN,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                draft.metadata.isbn = non_empty(isbn);
-            });
-            ui.add_space(10.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                entry(
-                    ui,
-                    "Publisher",
-                    "publisher",
-                    &mut draft.publisher,
-                    PUBLISHER,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                ui.add_space(12.0);
-                let mut published = draft.metadata.published.clone().unwrap_or_default();
-                entry(
-                    ui,
-                    "Publication Date",
-                    "published",
-                    &mut published,
-                    PUBLISHED,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                draft.metadata.published = non_empty(published);
-            });
-            ui.add_space(10.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                entry(
-                    ui,
-                    "Language",
-                    "language",
-                    &mut draft.language,
-                    LANGUAGE,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                ui.add_space(12.0);
-                let mut identifier = draft.metadata.identifier.clone().unwrap_or_default();
-                entry(
-                    ui,
-                    "Identifier",
-                    "identifier",
-                    &mut identifier,
-                    IDENTIFIER,
-                    false,
-                    half,
-                    &mut draft.locked,
-                    t,
-                );
-                draft.metadata.identifier = non_empty(identifier);
-            });
-            ui.add_space(10.0);
-            let mut subjects = draft.metadata.subjects.join(", ");
             entry(
                 ui,
-                "Subjects",
-                "subjects",
-                &mut subjects,
-                SUBJECTS,
+                "Series Index",
+                "series_index",
+                &mut draft.series_index,
+                SERIES_INDEX,
                 false,
-                wide,
+                half,
                 &mut draft.locked,
                 t,
             );
-            draft.metadata.subjects = split_loose(&subjects);
-            ui.add_space(10.0);
-            let mut tags = draft.metadata.tags.join(", ");
+        });
+        ui.add_space(10.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             entry(
                 ui,
-                "Tags",
-                "tags",
-                &mut tags,
-                TAGS,
+                "Total in Series",
+                "series_total",
+                &mut draft.series_total,
+                TOTAL,
                 false,
-                wide,
+                half,
                 &mut draft.locked,
                 t,
             );
-            draft.metadata.tags = split_loose(&tags);
-            let id = egui::Id::unique(("meta-edit-fold", book));
-            let fold = shared::fold::head(ui, id, "Description", shared::fold::Head::Section, false);
-            shared::fold::body(ui, id, fold, None, |ui| {
-                ui.label(
-                    RichText::new("Description")
-                        .font(theme::medium(t.text))
-                        .color(t.ink),
-                );
-                ui.add_space(3.0);
-                let out = input_multiline(&mut draft.description)
-                    .rows(5)
-                    .width(wide)
-                    .hint(DESCRIPTION)
-                    .label("Description value")
-                    .lock("Description", draft.locked.contains("description"))
-                    .show(ui);
-                if out.lock_clicked {
-                    toggler(&mut draft.locked, "description");
-                }
-            });
-            for error in errors.values() {
-                ui.colored_label(t.danger, error);
-            }
-            if let Some(note) = split_note(found.format) {
-                super::shared::small(ui, &note, t);
-            }
-            if !mareader_library::writable(found.format) {
-                let why = mareader_library::embedded(found.format)
-                    .reason()
-                    .unwrap_or("this format keeps no metadata inside the file");
-                super::shared::small(ui, &format!("{why}."), t);
-                if mareader_library::convertible(found.format)
-                    && ui.add(
-                        shared::buttons::primary_button(ui, None, "Convert to EPUB", t.accent, t),
-                    ).clicked()
-                {
-                    let convert = BookAction::ConvertToEpub { books: vec![book] };
-                    action = Some(Sent::Engine(Command::Library(Action::Book(convert))));
-                }
-            }
-            super::shared::small(
+            ui.add_space(12.0);
+            let mut isbn = draft.metadata.isbn.clone().unwrap_or_default();
+            entry(
                 ui,
-                "Auto-Retrieve searches Open Library with your title, author, ISBN and language. Saved edits stay in your library.",
+                "ISBN",
+                "isbn",
+                &mut isbn,
+                ISBN,
+                false,
+                half,
+                &mut draft.locked,
                 t,
             );
-            let query = draft_query(&draft);
-            lookup_view(ui, key, lookup, &query, &mut draft, out, t);
+            draft.metadata.isbn = non_empty(isbn);
+        });
+        ui.add_space(10.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            entry(
+                ui,
+                "Publisher",
+                "publisher",
+                &mut draft.publisher,
+                PUBLISHER,
+                false,
+                half,
+                &mut draft.locked,
+                t,
+            );
+            ui.add_space(12.0);
+            let mut published = draft.metadata.published.clone().unwrap_or_default();
+            entry(
+                ui,
+                "Publication Date",
+                "published",
+                &mut published,
+                PUBLISHED,
+                false,
+                half,
+                &mut draft.locked,
+                t,
+            );
+            draft.metadata.published = non_empty(published);
+        });
+        ui.add_space(10.0);
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            entry(
+                ui,
+                "Language",
+                "language",
+                &mut draft.language,
+                LANGUAGE,
+                false,
+                half,
+                &mut draft.locked,
+                t,
+            );
+            ui.add_space(12.0);
+            let mut identifier = draft.metadata.identifier.clone().unwrap_or_default();
+            entry(
+                ui,
+                "Identifier",
+                "identifier",
+                &mut identifier,
+                IDENTIFIER,
+                false,
+                half,
+                &mut draft.locked,
+                t,
+            );
+            draft.metadata.identifier = non_empty(identifier);
+        });
+        ui.add_space(10.0);
+        let mut subjects = draft.metadata.subjects.join(", ");
+        entry(
+            ui,
+            "Subjects",
+            "subjects",
+            &mut subjects,
+            SUBJECTS,
+            false,
+            wide,
+            &mut draft.locked,
+            t,
+        );
+        draft.metadata.subjects = split_loose(&subjects);
+        ui.add_space(10.0);
+        let mut tags = draft.metadata.tags.join(", ");
+        entry(
+            ui,
+            "Tags",
+            "tags",
+            &mut tags,
+            TAGS,
+            false,
+            wide,
+            &mut draft.locked,
+            t,
+        );
+        draft.metadata.tags = split_loose(&tags);
+        let id = egui::Id::unique(("meta-edit-fold", book));
+        let fold = shared::fold::head(ui, id, "Description", shared::fold::Head::Section, false);
+        shared::fold::body(ui, id, fold, None, |ui| {
+            ui.label(
+                RichText::new("Description")
+                    .font(theme::medium(t.text))
+                    .color(t.ink),
+            );
+            ui.add_space(3.0);
+            let out = input_multiline(&mut draft.description)
+                .rows(5)
+                .width(wide)
+                .hint(DESCRIPTION)
+                .label("Description value")
+                .lock("Description", draft.locked.contains("description"))
+                .show(ui);
+            if out.lock_clicked {
+                toggler(&mut draft.locked, "description");
+            }
+        });
+        for error in errors.values() {
+            ui.colored_label(t.danger, error);
         }
-        let extent = colui.min_rect();
-        ui.advance_cursor_after_rect(extent);
+        if let Some(note) = split_note(found.format) {
+            super::shared::small(ui, &note, t);
+        }
+        if !mareader_library::writable(found.format) {
+            let why = mareader_library::embedded(found.format)
+                .reason()
+                .unwrap_or("this format keeps no metadata inside the file");
+            super::shared::small(ui, &format!("{why}."), t);
+            if mareader_library::convertible(found.format)
+                && ui
+                    .add(shared::buttons::primary_button(
+                        ui,
+                        None,
+                        "Convert to EPUB",
+                        t.accent,
+                        t,
+                    ))
+                    .clicked()
+            {
+                let convert = BookAction::ConvertToEpub { books: vec![book] };
+                action = Some(Sent::Engine(Command::Library(Action::Book(convert))));
+            }
+        }
+        super::shared::small(
+            ui,
+            "Auto-Retrieve searches Open Library with your title, author, ISBN and language. Saved edits stay in your library.",
+            t,
+        );
+        let query = draft_query(&draft);
+        lookup_view(ui, key, lookup, &query, &mut draft, out, t);
     });
-    let extent = egui::Rect::from_min_max(
-        egui::pos2(inner.left(), below),
-        egui::pos2(inner.right(), scroll_rect.bottom()),
-    );
-    ui.advance_cursor_after_rect(extent);
     ui.data_mut(|d| d.insert_persisted(scroll_key, scrolled.state.clamped_offset().y));
     ui.add_space(8.0);
     ui.separator();

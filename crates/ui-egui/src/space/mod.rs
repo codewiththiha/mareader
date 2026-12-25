@@ -97,9 +97,9 @@ impl SpaceUi {
         let asked = match from.room {
             Room::Hub => {
                 let col = column(page, page, HUB_W);
-                let scroll = egui::ScrollArea::vertical().id_salt("space-hub");
-                ui.scope_builder(down(col.translate(vec2(0.0, 12.0))), |ui| {
-                    scroll.show(ui, |ui| hub::show(ui, from.lib, &t, out));
+                let rect = Rect::from_min_max(pos2(page.left(), page.top() + 12.0), page.max);
+                crate::shared::page_scroll(ui, rect, "space-hub", col, t.paper, |ui| {
+                    hub::show(ui, from.lib, &t, out);
                 });
                 None
             }
@@ -368,27 +368,28 @@ impl SpaceUi {
         });
         let narrow = main == page;
         let col = column(page, main, MAX_W);
-        let filter = &mut self.notes;
         let cards_mode = self.notes_cards.get_or_insert(true);
+        let mut below = col.bottom();
         ui.scope_builder(down(col), |ui| {
-            notes::controls(ui, &view, filter, narrow, cards_mode, t);
+            notes::controls(ui, &view, &mut self.notes, narrow, cards_mode, t);
             ui.add_space(4.0);
-            let scroll = egui::ScrollArea::vertical()
-                .id_salt("space-notes")
-                .auto_shrink([false, false]);
-            let scrolled = scroll.show(ui, |ui| {
-                notes::column(
-                    ui,
-                    (&view, filter),
-                    (from.look, *cards_mode),
-                    &mut self.notes_selection,
-                    &mut self.note_reveal,
-                    t,
-                    out,
-                );
-                ui.add_space(MARGIN);
-            });
-            crate::shared::scroll_fades(ui, &scrolled, t.paper);
+            below = ui.cursor().min.y.min(col.bottom());
+        });
+        let rect = Rect::from_min_max(
+            pos2(main.left(), below),
+            pos2(main.right(), main.bottom().max(below)),
+        );
+        crate::shared::page_scroll(ui, rect, "space-notes", col, t.paper, |ui| {
+            notes::column(
+                ui,
+                (&view, &mut self.notes),
+                (from.look, *cards_mode),
+                &mut self.notes_selection,
+                &mut self.note_reveal,
+                t,
+                out,
+            );
+            ui.add_space(MARGIN);
         });
     }
 

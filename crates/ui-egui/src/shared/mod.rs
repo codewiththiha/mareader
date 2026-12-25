@@ -65,7 +65,9 @@ pub use popovers::{
     GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, close_on_key, context_menu,
     context_menu_sized, menu_style, submenu_row,
 };
-pub use scroll::{edge_fade_shapes, scroll_fades, vertical_fade_mesh};
+pub use scroll::{
+    dialog_bleed_scroll, edge_fade_shapes, page_scroll, scroll_fades, vertical_fade_mesh,
+};
 pub use segmented::{
     segments, segments_of, segments_width, tab_bar, tab_bar_badged, underline_tabs,
 };

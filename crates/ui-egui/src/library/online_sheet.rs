@@ -7,7 +7,7 @@ use egui::epaint::{CornerRadiusF32, RoundedRect};
 use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::{
     Align, CornerRadius, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, RichText,
-    ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+    ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 use mareader_choreo::Ease;
 use mareader_engine::library::State as LibraryState;
@@ -223,51 +223,19 @@ fn list(
     let close = title_bar(ui, "Online Library", t).clicked();
     ui.label(small("Browse and download books from online catalogs", t));
     ui.add_space(12.0);
-    // Scrolls at the room cap; shorter lists shrink the card to fit.
-    let body_h = (crate::modal::room(ui.ctx()).y - 120.0).max(160.0);
-    let inner = ui.max_rect();
-    let below = ui.cursor().min.y.min(inner.bottom());
-    const BAR_GAP: f32 = 2.0;
-    let scroll_rect = Rect::from_min_max(
-        pos2(inner.left() - margin, below),
-        pos2(
-            inner.right() + margin - BAR_GAP,
-            (below + body_h).min(inner.bottom().max(below)),
-        ),
-    );
-    let mut host = ui.new_child(
-        UiBuilder::new()
-            .max_rect(scroll_rect)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    // Cards drag to reorder; the wheel and the bar still scroll.
-    ScrollArea::vertical()
+    // Scrolls at the measured room left; shorter lists shrink the card to fit.
+    let body_h = crate::modal::measured_body(ui, 0.0);
+    let area = ScrollArea::vertical()
         .scroll_source(ScrollSource {
             drag: DragScroll::Never,
             ..Default::default()
         })
         .max_height(body_h)
-        .auto_shrink([false, true])
-        .show(&mut host, |ui| {
-            let top = ui.cursor().min.y;
-            let rect =
-                Rect::from_min_max(pos2(inner.left(), top), pos2(inner.right(), top + body_h));
-            let mut colui = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(rect)
-                    .layout(Layout::top_down(Align::Min)),
-            );
-            colui.set_width(colui.available_width());
-            catalog_body(&mut colui, state, library, catalogs, t, out);
-            // Advance it, or scroll sees no content.
-            let extent = colui.min_rect();
-            ui.advance_cursor_after_rect(extent);
-        });
-    let extent = Rect::from_min_max(
-        pos2(inner.left(), below),
-        pos2(inner.right(), scroll_rect.bottom()),
-    );
-    ui.advance_cursor_after_rect(extent);
+        .auto_shrink([false, true]);
+    // Cards drag to reorder; the wheel and the bar still scroll.
+    crate::shared::dialog_bleed_scroll(ui, area, margin, body_h, |ui| {
+        catalog_body(ui, state, library, catalogs, t, out);
+    });
     close
 }
 
