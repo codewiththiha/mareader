@@ -1,4 +1,4 @@
-//! The thumbnail grid: two columns of small pages that follow the reader.
+//! The thumbnail grid: small pages that follow the reader, two or three across.
 
 mod grid;
 mod picks;
@@ -118,7 +118,8 @@ pub fn show(
             .map_or((612.0, 792.0), |s| (s.width, s.height))
     };
     let first = sizes.first().map(|s| (s.width, s.height));
-    let grid = Grid::new(panel.width(), first, count, spread_align(reading));
+    let (offset, rtl, spread) = spread_align(reading);
+    let grid = Grid::new(panel.width(), first, count, (offset, rtl), spread);
     let ppp = ctx.pixels_per_point();
     let key = |page: usize| {
         let (w, h) = size(page);
@@ -430,14 +431,21 @@ fn tick(ui: &Ui, page: Rect, t: &Tokens) {
 
 #[cfg(test)]
 mod tests {
-    use super::grid::{COLUMNS, GAP, PAD};
+    use super::grid::{GAP, PAD};
     use super::*;
 
     #[test]
     fn two_columns_fit_the_rail_and_rows_follow_the_first_page() {
-        let span = COLUMNS as f32 * CELL_W + GAP;
+        let span = 2.0 * CELL_W + GAP;
         assert!(span + 2.0 * PAD <= crate::sidebar::WIDTH);
-        let grid = Grid::new(crate::sidebar::WIDTH, Some((612.0, 792.0)), 5, (0, false));
+        let grid = Grid::new(
+            crate::sidebar::WIDTH,
+            Some((612.0, 792.0)),
+            5,
+            (0, false),
+            false,
+        );
+        assert_eq!(grid.columns, 2);
         assert_eq!(grid.rows, 3);
         assert_eq!(grid.cell.y, (CELL_W * 792.0 / 612.0).round());
         // Page 3 starts the second row, in the first column.
@@ -449,7 +457,7 @@ mod tests {
 
     #[test]
     fn a_window_of_rows_covers_the_band_and_stops_at_the_end() {
-        let grid = Grid::new(288.0, Some((100.0, 100.0)), 10, (0, false));
+        let grid = Grid::new(288.0, Some((100.0, 100.0)), 10, (0, false), false);
         assert_eq!(grid.rows(0.0, grid.pitch * 0.5), 0..2);
         assert_eq!(
             grid.rows(grid.pitch * 2.0 + PAD, grid.pitch * 2.5 + PAD),

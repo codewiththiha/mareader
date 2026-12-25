@@ -129,6 +129,7 @@ impl Settings {
     /// Pulls every value into its range; runs on load and on every edit.
     pub fn sanitize(&mut self) {
         self.version = SCHEMA_VERSION;
+        self.chrome.sanitize();
         self.appearance.sanitize();
         self.layout.sanitize();
         self.text.sanitize();

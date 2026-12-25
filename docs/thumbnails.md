@@ -6,6 +6,17 @@ The sidebar's thumbnails do more than jump. Pages picked there can be
 copied, given to page AI as groups, or made into a word list of their
 hard words.
 
+## The rail's width
+
+Drag the rail's right edge to resize it; letting go saves the width
+(`chrome.sidebar_width`, 228–408 pt) and it survives a restart. A
+click on the edge still toggles the rail. Two thumbnails across at
+the narrowest, shrinking to fit; three at full size from 336 pt;
+a spread always pairs two to a row. The grid stays centred at
+every width. At the narrowest widths the header gaps compress
+(the details mark rests where it would collide) and the
+switcher shows icons without their labels.
+
 ## Picking
 
 - **Long-press** a page (0.45 s, held still) to pick it. Letting go doesn't

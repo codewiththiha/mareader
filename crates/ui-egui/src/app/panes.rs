@@ -30,7 +30,7 @@ impl MareaderApp {
         }
         let floating = !self.ui.sidebar.is_docked();
         let rail = (self.ui.sidebar.offset()).filter(|_| floating);
-        let edge = rail.map(|o| o + crate::sidebar::WIDTH);
+        let edge = rail.map(|o| o + self.ui.sidebar.drawn_width());
         // Docked, the rail ends where the panes begin.
         let left = self
             .ui

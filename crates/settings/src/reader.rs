@@ -41,6 +41,8 @@ pub struct ChromeSettings {
     pub modal_blur: bool,
     /// Which layout the Appearance popover opens in.
     pub appearance_menu: AppearanceMenuStyle,
+    /// The rail's width in points, set by dragging its edge.
+    pub sidebar_width: f32,
 }
 
 impl Default for ChromeSettings {
@@ -53,6 +55,7 @@ impl Default for ChromeSettings {
             glass: true,
             modal_blur: false,
             appearance_menu: AppearanceMenuStyle::DialDeck,
+            sidebar_width: 288.0,
         }
     }
 }
@@ -70,6 +73,15 @@ impl Bar {
 }
 
 impl ChromeSettings {
+    /// The rail's bounds: two shrunk thumbnails, three full.
+    pub const SIDEBAR_WIDTH: (f32, f32) = (228.0, 408.0);
+
+    pub fn sanitize(&mut self) {
+        let d = Self::default();
+        let (lo, hi) = Self::SIDEBAR_WIDTH;
+        self.sidebar_width = clamp(self.sidebar_width, lo, hi, d.sidebar_width);
+    }
+
     /// Whether `bar` stays shown rather than hiding until hovered.
     pub fn pinned(&self, bar: Bar) -> bool {
         match bar {
@@ -515,5 +527,29 @@ mod tests {
         let raw = r#"{"appearance_menu":"dial_deck"}"#;
         let c: ChromeSettings = serde_json::from_str(raw).expect("dial deck reads");
         assert_eq!(c.appearance_menu, AppearanceMenuStyle::DialDeck);
+    }
+
+    #[test]
+    fn a_sidebar_width_saved_before_the_field_keeps_the_default() {
+        let old = r#"{"sidebar_overlay":true}"#;
+        let c: ChromeSettings = serde_json::from_str(old).expect("old settings read");
+        assert_eq!(c.sidebar_width, 288.0);
+    }
+
+    #[test]
+    fn the_sidebar_width_clamps_to_two_and_three_thumbnails() {
+        let (lo, hi) = ChromeSettings::SIDEBAR_WIDTH;
+        let mut c = ChromeSettings {
+            sidebar_width: hi + 100.0,
+            ..Default::default()
+        };
+        c.sanitize();
+        assert_eq!(c.sidebar_width, hi);
+        c.sidebar_width = lo - 100.0;
+        c.sanitize();
+        assert_eq!(c.sidebar_width, lo);
+        c.sidebar_width = f32::NAN;
+        c.sanitize();
+        assert_eq!(c.sidebar_width, 288.0);
     }
 }

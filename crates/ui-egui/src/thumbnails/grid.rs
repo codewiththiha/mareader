@@ -7,11 +7,30 @@ use mareader_engine::pane::ViewMode;
 
 use crate::documents::Reading;
 
-/// A cell's page width; two fit the rail with room either side.
+/// A cell's full page width; narrower rails shrink it.
 pub const CELL_W: f32 = 120.0;
-pub(super) const COLUMNS: usize = 2;
+/// The narrowest a cell may shrink to, at the rail's narrowest.
+pub(super) const MIN_CELL_W: f32 = 96.0;
 pub(super) const GAP: f32 = 12.0;
 pub(super) const PAD: f32 = 12.0;
+/// Most columns the rail holds, at its widest.
+pub(super) const MAX_COLUMNS: usize = 3;
+
+/// Columns the rail holds at `width`; spreads always pair up in two.
+pub(super) fn columns_for(width: f32, spread: bool) -> usize {
+    let three = MAX_COLUMNS as f32 * MIN_CELL_W + (MAX_COLUMNS - 1) as f32 * GAP + 2.0 * PAD;
+    if spread || width < three {
+        2
+    } else {
+        MAX_COLUMNS
+    }
+}
+
+/// One cell's width at `width`: shrunk to fit, never past full or narrowest.
+fn cell_width(width: f32, columns: usize) -> f32 {
+    let span = width - 2.0 * PAD - (columns - 1) as f32 * GAP;
+    (span / columns as f32).clamp(MIN_CELL_W, CELL_W)
+}
 /// The page number band under each page.
 pub(super) const BAND: f32 = 22.0;
 const ROW_GAP: f32 = 8.0;
@@ -21,6 +40,8 @@ pub(super) struct Grid {
     left: f32,
     /// The box every page is fitted into.
     pub(super) cell: Vec2,
+    pub(super) columns: usize,
+    cell_w: f32,
     pub(super) pitch: f32,
     pub(super) rows: usize,
     offset: usize,
@@ -33,21 +54,26 @@ impl Grid {
         first: Option<(f32, f32)>,
         count: usize,
         (offset, rtl): (usize, bool),
+        spread: bool,
     ) -> Self {
         // Mixed sizes share the first page's box; 3:4 if it has none.
         let aspect = first
             .map_or(4.0 / 3.0, |(w, h)| h / w.max(1.0))
             .clamp(0.3, 3.0);
-        let cell = vec2(CELL_W, (CELL_W * aspect).round());
-        let span = COLUMNS as f32 * CELL_W + (COLUMNS - 1) as f32 * GAP;
+        let columns = columns_for(width, spread);
+        let cell_w = cell_width(width, columns);
+        let cell = vec2(cell_w, (cell_w * aspect).round());
+        let span = columns as f32 * cell_w + (columns - 1) as f32 * GAP;
         let rows = if count == 0 {
             0
         } else {
-            (count + offset).div_ceil(COLUMNS)
+            (count + offset).div_ceil(columns)
         };
         Self {
             left: ((width - span) / 2.0).max(PAD),
             cell,
+            columns,
+            cell_w,
             pitch: cell.y + BAND + ROW_GAP,
             rows,
             offset,
@@ -62,14 +88,14 @@ impl Grid {
     /// The cell of `page`, page box and band, from the content's top left.
     pub(super) fn cell(&self, page: usize) -> Rect {
         let slot = page + self.offset;
-        let (row, raw_col) = (slot / COLUMNS, slot % COLUMNS);
+        let (row, raw_col) = (slot / self.columns, slot % self.columns);
         let col = if self.rtl {
-            COLUMNS - 1 - raw_col
+            self.columns - 1 - raw_col
         } else {
             raw_col
         };
         let min = pos2(
-            self.left + col as f32 * (CELL_W + GAP),
+            self.left + col as f32 * (self.cell_w + GAP),
             PAD + row as f32 * self.pitch,
         );
         Rect::from_min_size(min, self.cell + vec2(0.0, BAND))
@@ -83,8 +109,10 @@ impl Grid {
 
     /// Pages whose cells fall in `rows`.
     pub(super) fn pages(&self, rows: Range<usize>, count: usize) -> Range<usize> {
-        let start = (rows.start * COLUMNS).saturating_sub(self.offset);
-        let end = (rows.end * COLUMNS).saturating_sub(self.offset).min(count);
+        let start = (rows.start * self.columns).saturating_sub(self.offset);
+        let end = (rows.end * self.columns)
+            .saturating_sub(self.offset)
+            .min(count);
         start.min(end)..end
     }
 
@@ -97,12 +125,14 @@ impl Grid {
 }
 
 /// Leading blank slot and column order so spreads pair on one row.
-pub(super) fn spread_align(reading: &Reading) -> (usize, bool) {
+///
+/// The flag marks spread mode, where the grid always pairs in two.
+pub(super) fn spread_align(reading: &Reading) -> (usize, bool, bool) {
     if reading.mode != ViewMode::Spread {
-        return (0, false);
+        return (0, false, false);
     }
     let lead = usize::from(reading.document.lead() == 1);
-    (lead, reading.document.right_to_left())
+    (lead, reading.document.right_to_left(), true)
 }
 
 /// The pages currently shown in the reader: one, or the active spread pair.
@@ -159,7 +189,7 @@ mod tests {
 
     #[test]
     fn spread_grid_pairs_led_and_rtl_pages_and_unites_their_span() {
-        let ltr = Grid::new(288.0, Some((100.0, 100.0)), 6, (1, false));
+        let ltr = Grid::new(288.0, Some((100.0, 100.0)), 6, (1, false), true);
         assert_eq!(ltr.rows, 4);
         assert_eq!(ltr.pages(0..1, 6), 0..1);
         assert_eq!(ltr.pages(1..2, 6), 1..3);
@@ -168,9 +198,43 @@ mod tests {
         assert_eq!(ltr.cell(1).top(), ltr.cell(2).top());
         assert_eq!(ltr.span(0..0), None);
         assert_eq!(ltr.span(1..3), Some(ltr.cell(1).union(ltr.cell(2))));
-        let rtl = Grid::new(288.0, Some((100.0, 100.0)), 6, (1, true));
+        let rtl = Grid::new(288.0, Some((100.0, 100.0)), 6, (1, true), true);
         assert!(rtl.cell(0).left() < rtl.cell(1).left());
         assert_eq!(rtl.cell(1).top(), rtl.cell(2).top());
         assert!(rtl.cell(2).left() < rtl.cell(1).left());
+    }
+
+    #[test]
+    fn columns_shrink_then_grow_with_the_rail() {
+        let (lo, hi) = mareader_settings::ChromeSettings::SIDEBAR_WIDTH;
+        // The persisted bounds are two narrowest and three fullest cells.
+        assert_eq!(2.0 * MIN_CELL_W + GAP + 2.0 * PAD, lo);
+        assert_eq!(MAX_COLUMNS as f32 * CELL_W + 2.0 * GAP + 2.0 * PAD, hi);
+        let page = Some((612.0, 792.0));
+        // Narrowest: two shrunk cells fill the rail.
+        let narrow = Grid::new(lo, page, 6, (0, false), false);
+        assert_eq!(narrow.columns, 2);
+        assert_eq!(narrow.cell.x, MIN_CELL_W);
+        assert_eq!(narrow.cell(0).left(), PAD);
+        assert_eq!(narrow.cell(1).right(), lo - PAD);
+        // The default rail: two full cells centred.
+        let mid = Grid::new(288.0, page, 6, (0, false), false);
+        assert_eq!(mid.columns, 2);
+        assert_eq!(mid.cell.x, CELL_W);
+        assert_eq!(mid.cell(0).left(), 18.0);
+        // Wider still two, until three fit at their narrowest.
+        let under = Grid::new(335.0, page, 6, (0, false), false);
+        assert_eq!(under.columns, 2);
+        assert_eq!(under.cell.x, CELL_W);
+        // Widest: three full cells, two rows for six pages.
+        let wide = Grid::new(hi, page, 6, (0, false), false);
+        assert_eq!(wide.columns, 3);
+        assert_eq!(wide.cell.x, CELL_W);
+        assert_eq!(wide.rows, 2);
+        assert_eq!(wide.cell(2).right(), hi - PAD);
+        // A spread at the widest rail still pairs two to a row.
+        let spread = Grid::new(hi, page, 6, (1, false), true);
+        assert_eq!(spread.columns, 2);
+        assert_eq!(spread.cell(1).top(), spread.cell(2).top());
     }
 }

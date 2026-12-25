@@ -29,6 +29,7 @@ impl MareaderApp {
             can_go_forward: self.session.can_go_forward(),
             book: self.session.book_in(self.active()),
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
+            width: self.settings().chrome.sidebar_width,
         };
         let sidebar_drawn =
             route.has_rail() && (self.ui.sidebar.is_open() || self.ui.sidebar.offset().is_some());
