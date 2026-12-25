@@ -54,6 +54,16 @@ impl Session {
                 self.pronunciation_act(action);
                 Done::changed()
             }
+            Command::RestoreShortcuts { slots, adds } => {
+                let chrome = &mut self.settings.chrome;
+                if chrome.shortcuts != slots || chrome.shortcut_adds != adds {
+                    chrome.shortcuts = slots;
+                    chrome.shortcut_adds = adds;
+                    self.settings.sanitize();
+                    self.save.touch();
+                }
+                Done::changed()
+            }
             Command::SetSettings(settings) => {
                 let mut settings = *settings;
                 settings.sanitize();

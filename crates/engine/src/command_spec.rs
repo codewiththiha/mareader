@@ -136,6 +136,7 @@ impl Command {
             Command::ReadAloud { .. } => "read.start",
             Command::ReadAloudAct(..) => "read.act",
             Command::RemoveRecentSession(..) => "session.remove-recent",
+            Command::RestoreShortcuts { .. } => "settings.shortcuts-restore",
             Command::RevealVoice(..) => "voice.reveal",
             Command::SavePreset { .. } => "settings.preset-save",
             Command::SayWord(..) => "word.say",

@@ -35,6 +35,8 @@ mod read_aloud;
 mod search;
 mod shared;
 mod shortcuts;
+
+pub(crate) use shortcuts::reveal_row;
 #[cfg(not(target_arch = "wasm32"))]
 mod skills;
 mod space;
@@ -187,7 +189,7 @@ impl SettingsWindow {
                             search::conditional_note(ui);
                         }
                         if tab == Tab::Shortcuts && self.query.trim().is_empty() {
-                            shortcuts::controls(ui, &mut draft.chrome, services.platform);
+                            shortcuts::controls(ui, &mut draft.chrome, services.platform, out);
                         }
                         // Short of the rounded corner, fade and all.
                         let room = ui.available_height() - FOOT_H;
@@ -452,7 +454,7 @@ fn tab_body(
         Tab::Space => space::tab(ui, s),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
-        Tab::Shortcuts => shortcuts::tab(ui, &mut s.chrome, cx, live.platform),
+        Tab::Shortcuts => shortcuts::tab(ui, &mut s.chrome, cx, live.platform, out),
         #[cfg(debug_assertions)]
         Tab::Debug => debug::tab(ui),
     }

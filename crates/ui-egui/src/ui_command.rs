@@ -138,6 +138,8 @@ pub enum UiCommand {
     OpenSidebar(Option<Panel>),
     /// Sets a page task's continuous default without starting a run.
     PageContinuous(mareader_settings::PageTask, bool),
+    /// Opens Settings at Shortcuts and lights one action's row.
+    RevealShortcut(String),
     /// Opens the Appearance popover (the keymap's route to it).
     ShowAppearance,
     /// The Dictionary page, or back to where it was opened from.
@@ -208,6 +210,7 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         // Settings, menus and pages open over any page.
         U::ShowSettings
         | U::ShowShortcuts
+        | U::RevealShortcut(_)
         | U::ShowPalette
         | U::ShowAppearance
         | U::ShowViewMenu

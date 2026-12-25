@@ -255,6 +255,13 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         acts::read_act,
     ),
     row(
+        "settings.shortcuts-restore",
+        "Puts shortcut rows and adds back whole: a toast's Undo.",
+        keys::SHORTCUTS,
+        anywhere,
+        keeps::restore_shortcuts,
+    ),
+    row(
         "voice.reveal",
         "Settings at a model's voices in `language`, opened and lit.",
         keys::MODEL_LANGUAGE,

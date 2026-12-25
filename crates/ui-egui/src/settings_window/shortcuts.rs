@@ -3,10 +3,12 @@
 use std::time::Duration;
 
 use egui::{
-    Align, Align2, Button, CornerRadius, CursorIcon, Event, Frame, Id, Key, KeyboardShortcut,
-    Layout, Margin, Modifiers, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
+    Align, Align2, CornerRadius, CursorIcon, Event, Frame, Id, Key, KeyboardShortcut, Layout,
+    Margin, Modifiers, Rect, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
 };
+use mareader_engine::command::Command;
 use mareader_engine::scope::Scope;
+use mareader_engine::toast::Toast;
 use mareader_settings::{ChromeSettings, KeyCombo, ShortcutAdd, ShortcutRow};
 
 use super::search;
@@ -15,7 +17,7 @@ use crate::keymap::{self, Action, Binding, CaptureTarget};
 use crate::platform::Platform;
 use crate::shared;
 use crate::theme::{self, Tokens};
-use crate::z_order::Tier;
+use crate::ui_command::{Commands, Sent, UiCommand};
 
 const PAD_TOP: f32 = 9.0;
 const LABEL_H: f32 = 18.0;
@@ -24,11 +26,16 @@ const CHIP_H: f32 = 26.0;
 const CHIP_GAP: f32 = 6.0;
 const CLEAR_W: f32 = 24.0;
 const HEADER_H: f32 = 36.0;
-const NOTICE_SECS: f64 = 6.0;
 const GO_SECS: f64 = 1.5;
 
-pub(super) fn tab(ui: &mut Ui, chrome: &mut ChromeSettings, _cx: &Scope, platform: Platform) {
-    capture(ui.ctx(), chrome, platform);
+pub(super) fn tab(
+    ui: &mut Ui,
+    chrome: &mut ChromeSettings,
+    _cx: &Scope,
+    platform: Platform,
+    out: &mut Commands,
+) {
+    capture(ui.ctx(), chrome, platform, out);
     let ctx = ui.ctx().clone();
     let go = live_go(&ctx);
     if let Some(go) = &go {
@@ -65,7 +72,7 @@ pub(super) fn tab(ui: &mut Ui, chrome: &mut ChromeSettings, _cx: &Scope, platfor
                         super::divider(ui);
                     }
                     let row_go = go.as_ref().filter(|g| g.label == action.label);
-                    action_row(ui, chrome, platform, action, row_go);
+                    action_row(ui, chrome, platform, action, row_go, out);
                 }
             }
         });
@@ -93,7 +100,12 @@ pub(super) fn tab(ui: &mut Ui, chrome: &mut ChromeSettings, _cx: &Scope, platfor
     }
 }
 
-pub(super) fn controls(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platform) {
+pub(super) fn controls(
+    ui: &mut Ui,
+    chrome: &mut ChromeSettings,
+    platform: Platform,
+    out: &mut Commands,
+) {
     Frame::new()
         .inner_margin(Margin {
             left: 24,
@@ -104,7 +116,7 @@ pub(super) fn controls(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platf
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 let mut value = stored_query(ui.ctx());
-                let out = shared::input(&mut value)
+                let typed = shared::input(&mut value)
                     .id(Id::unique("shortcuts-search"))
                     .icon(Icon::Search)
                     .hint("Search shortcuts…")
@@ -113,7 +125,7 @@ pub(super) fn controls(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platf
                     .compact()
                     .width(250.0)
                     .show(ui);
-                if out.changed() {
+                if typed.changed() {
                     store_query(ui.ctx(), &value);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -124,11 +136,9 @@ pub(super) fn controls(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platf
                         chrome.shortcuts.clear();
                         chrome.shortcut_adds.clear();
                         keymap::end_capture(ui.ctx());
-                        set_notice(
-                            ui.ctx(),
-                            "Restored defaults".to_owned(),
-                            Some(previous),
-                            None,
+                        notify(
+                            out,
+                            Toast::info("Restored defaults").undo(undo_command(previous)),
                         );
                     }
                 });
@@ -147,9 +157,7 @@ pub(super) fn controls(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platf
                 });
             }
         });
-    notice(ui, chrome);
 }
-
 fn restore_button(ui: &mut Ui, enabled: bool) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let font = theme::medium(t.text_small);
@@ -300,6 +308,7 @@ fn action_row(
     platform: Platform,
     action: &Action,
     go: Option<&GoTo>,
+    out: &mut Commands,
 ) {
     let t = Tokens::get(ui.ctx());
     let ctx = ui.ctx().clone();
@@ -502,11 +511,9 @@ fn action_row(
         }
         let label = action.label.to_owned();
         chrome.shortcut_adds.retain(|a| a.action != label);
-        set_notice(
-            &ctx,
-            format!("Reset “{}”", action.label),
-            Some(previous),
-            None,
+        notify(
+            out,
+            Toast::info(format!("Reset “{}”", action.label)).undo(undo_command(previous)),
         );
     }
     drop(buttons);
@@ -784,6 +791,19 @@ fn snapshot(chrome: &ChromeSettings) -> Snapshot {
     }
 }
 
+/// What a toast's Undo sends to put rows and adds back.
+fn undo_command(previous: Snapshot) -> Command {
+    Command::RestoreShortcuts {
+        slots: previous.slots,
+        adds: previous.adds,
+    }
+}
+
+/// Shows `toast` over everything, like any other note.
+fn notify(out: &mut Commands, toast: Toast) {
+    out.push(Sent::Ui(UiCommand::Notify(toast)));
+}
+
 fn target_label(platform: Platform, chrome: &ChromeSettings, target: CaptureTarget) -> String {
     match target {
         CaptureTarget::Slot(slot) => keymap::bindings(platform)[slot].label.to_owned(),
@@ -796,13 +816,13 @@ fn target_label(platform: Platform, chrome: &ChromeSettings, target: CaptureTarg
 }
 
 fn steal(
-    ctx: &egui::Context,
     chrome: &mut ChromeSettings,
     platform: Platform,
     want: &KeyboardShortcut,
     target: CaptureTarget,
     own_label: &str,
     previous: Snapshot,
+    out: &mut Commands,
 ) {
     let mut stolen: Vec<String> = Vec::new();
     let table = keymap::bindings(platform);
@@ -843,12 +863,15 @@ fn steal(
             .map(|l| format!("“{l}”"))
             .collect::<Vec<_>>()
             .join(", ");
-        set_notice(
-            ctx,
-            format!("Moved {} from {}", keymap::text(platform, want), from),
-            Some(previous),
-            Some(stolen[0].clone()),
-        );
+        out.push(Sent::Ui(UiCommand::NotifyJump(
+            Toast::info(format!(
+                "Moved {} from {} — tap to go there",
+                keymap::text(platform, want),
+                from
+            ))
+            .undo(undo_command(previous)),
+            Box::new(UiCommand::RevealShortcut(stolen[0].clone())),
+        )));
     }
 }
 
@@ -877,11 +900,11 @@ fn action_has(
 }
 
 fn apply_capture(
-    ctx: &egui::Context,
     chrome: &mut ChromeSettings,
     platform: Platform,
     target: CaptureTarget,
     combo: KeyCombo,
+    out: &mut Commands,
 ) {
     let Some(want) = keymap::shortcut_of(&combo) else {
         return;
@@ -891,26 +914,27 @@ fn apply_capture(
     match target {
         CaptureTarget::NewAdd(label) => {
             if action_has(platform, chrome, label, &want) {
-                set_notice(
-                    ctx,
-                    format!("“{label}” already has {}", keymap::text(platform, &want)),
-                    None,
-                    None,
+                notify(
+                    out,
+                    Toast::info(format!(
+                        "“{label}” already has {}",
+                        keymap::text(platform, &want)
+                    )),
                 );
                 return;
             }
-            steal(ctx, chrome, platform, &want, target, &own_label, previous);
+            steal(chrome, platform, &want, target, &own_label, previous, out);
             chrome.shortcut_adds.push(ShortcutAdd {
                 action: label.to_owned(),
                 combo,
             });
         }
         CaptureTarget::Slot(slot) => {
-            steal(ctx, chrome, platform, &want, target, &own_label, previous);
+            steal(chrome, platform, &want, target, &own_label, previous, out);
             put(chrome, slot, Some(ShortcutRow::Set(combo)));
         }
         CaptureTarget::AddChip(j) => {
-            steal(ctx, chrome, platform, &want, target, &own_label, previous);
+            steal(chrome, platform, &want, target, &own_label, previous, out);
             if let Some(add) = chrome.shortcut_adds.get_mut(j) {
                 add.combo = combo;
             }
@@ -918,7 +942,12 @@ fn apply_capture(
     }
 }
 
-fn capture(ctx: &egui::Context, chrome: &mut ChromeSettings, platform: Platform) {
+fn capture(
+    ctx: &egui::Context,
+    chrome: &mut ChromeSettings,
+    platform: Platform,
+    out: &mut Commands,
+) {
     let Some(target) = keymap::capturing(ctx) else {
         return;
     };
@@ -965,11 +994,11 @@ fn capture(ctx: &egui::Context, chrome: &mut ChromeSettings, platform: Platform)
         | Key::Fn => {}
         _ => {
             apply_capture(
-                ctx,
                 chrome,
                 platform,
                 target,
                 keymap::combo_from(modifiers, key),
+                out,
             );
             keymap::end_capture(ctx);
         }
@@ -1064,127 +1093,7 @@ fn mark_scrolled(ctx: &egui::Context, label: &str) {
     }
 }
 
-#[derive(Clone)]
-struct Notice {
-    text: String,
-    previous: Option<Snapshot>,
-    go_to: Option<String>,
-    until: f64,
-}
-
-fn notice_id() -> Id {
-    Id::unique("shortcuts-notice")
-}
-
-fn set_notice(
-    ctx: &egui::Context,
-    text: String,
-    previous: Option<Snapshot>,
-    go_to: Option<String>,
-) {
-    let until = ctx.input(|i| i.time) + NOTICE_SECS;
-    ctx.data_mut(|d| {
-        d.insert_temp(
-            notice_id(),
-            Some(Notice {
-                text,
-                previous,
-                go_to,
-                until,
-            }),
-        )
-    });
-    ctx.request_repaint_after(Duration::from_secs(1));
-}
-
-fn notice(ui: &mut Ui, chrome: &mut ChromeSettings) {
-    let ctx = ui.ctx().clone();
-    let Some(current) = ctx
-        .data(|d| d.get_temp::<Option<Notice>>(notice_id()))
-        .flatten()
-    else {
-        return;
-    };
-    if ctx.input(|i| i.time) >= current.until {
-        ctx.data_mut(|d| d.insert_temp(notice_id(), None::<Notice>));
-        return;
-    }
-    ctx.request_repaint_after(Duration::from_secs(1));
-    let t = Tokens::get(&ctx);
-    let tw = ui
-        .painter()
-        .layout_no_wrap(current.text.clone(), theme::medium(t.text_small), t.ink)
-        .size()
-        .x;
-    let extra = match (&current.previous, &current.go_to) {
-        (Some(_), Some(_)) => 118.0,
-        (Some(_), None) | (None, Some(_)) => 62.0,
-        (None, None) => 24.0,
-    };
-    let width = tw + extra;
-    let room = ui.max_rect();
-    let pos = pos2(room.center().x - width / 2.0, room.bottom() - 42.0);
-    let mut undo = false;
-    let mut go = false;
-    crate::z_order::area(
-        &ctx,
-        Tier::Notification,
-        Id::unique("shortcuts-notice-area"),
-    )
-    .fixed_pos(pos)
-    .show(&ctx, |ui| {
-        Frame::new()
-            .fill(t.surface)
-            .stroke(Stroke::new(1.0, t.line))
-            .corner_radius(8)
-            .inner_margin(Margin::symmetric(12, 7))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(current.text.as_str())
-                            .size(t.text_small)
-                            .color(t.ink),
-                    );
-                    if current.go_to.is_some() {
-                        ui.add_space(10.0);
-                        let button = Button::new(
-                            RichText::new("Go to")
-                                .font(theme::semibold(t.text_small))
-                                .color(t.accent),
-                        )
-                        .frame(false);
-                        if ui.add(button).clicked() {
-                            go = true;
-                        }
-                    }
-                    if current.previous.is_some() {
-                        ui.add_space(10.0);
-                        let button = Button::new(
-                            RichText::new("Undo")
-                                .font(theme::semibold(t.text_small))
-                                .color(t.accent),
-                        )
-                        .frame(false);
-                        if ui.add(button).clicked() {
-                            undo = true;
-                        }
-                    }
-                });
-            });
-    });
-    if undo {
-        if let Some(previous) = &current.previous {
-            chrome.shortcuts = previous.slots.clone();
-            chrome.shortcut_adds = previous.adds.clone();
-        }
-        ctx.data_mut(|d| d.insert_temp(notice_id(), None::<Notice>));
-        ctx.request_repaint();
-    }
-    if go {
-        if let Some(label) = &current.go_to {
-            set_go(&ctx, label);
-        }
-        ctx.data_mut(|d| d.insert_temp(notice_id(), None::<Notice>));
-        ctx.request_repaint();
-    }
+/// A toast's tap asks: open the section and light `label`'s row.
+pub(crate) fn reveal_row(ctx: &egui::Context, label: &str) {
+    set_go(ctx, label);
 }

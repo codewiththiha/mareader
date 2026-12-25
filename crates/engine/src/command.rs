@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use mareader_appearance::{Appearance, Rgb};
 use mareader_library::{BookId, Pen, View};
-use mareader_settings::{DictionarySettings, Settings};
+use mareader_settings::{DictionarySettings, Settings, ShortcutAdd, ShortcutRow};
 use mareader_speech::{Model, Spot};
 use mareader_workspace::{Bounds, DividerPath, Edge, PaneId, SplitAxis};
 
@@ -151,6 +151,11 @@ pub enum Command {
     ReadAloudAct(crate::read_aloud::player::Act),
     /// Removes a recent reading session by 0-based MRU index.
     RemoveRecentSession(usize),
+    /// Puts shortcut rows and adds back whole: a toast's Undo.
+    RestoreShortcuts {
+        slots: Vec<Option<ShortcutRow>>,
+        adds: Vec<ShortcutAdd>,
+    },
     /// Settings at a model's voices in `language`, opened and lit.
     RevealVoice(&'static Model, &'static str),
     /// Keeps `look` as a preset, in a section when `group` names one.

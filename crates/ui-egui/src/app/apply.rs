@@ -316,6 +316,10 @@ impl MareaderApp {
             UiCommand::NotifyJump(toast, jump) => {
                 self.ui.toasts.push_clicking(toast.clone(), *jump)
             }
+            UiCommand::RevealShortcut(label) => {
+                self.open_settings(Some(mareader_engine::settings::Tab::Shortcuts));
+                crate::settings_window::reveal_row(ctx, &label);
+            }
             UiCommand::FocusCatalogStatus => {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::unique("catalog-status-focus"), true));
             }

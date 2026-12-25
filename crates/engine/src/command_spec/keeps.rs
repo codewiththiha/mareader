@@ -42,6 +42,16 @@ pub(crate) fn set_field(_at: &Session, params: &Value) -> Result<Command, String
     Ok(Command::SetField { path, value })
 }
 
+/// `settings.shortcuts-restore`: rows and adds, whole.
+pub(crate) fn restore_shortcuts(_at: &Session, params: &Value) -> Result<Command, String> {
+    let slots = json::held(params, "slots")?;
+    let adds = json::held(params, "adds")?;
+    Ok(Command::RestoreShortcuts {
+        slots: serde_json::from_value(slots.clone()).map_err(|e| e.to_string())?,
+        adds: serde_json::from_value(adds.clone()).map_err(|e| e.to_string())?,
+    })
+}
+
 /// `settings.appearance`: the look, in the shape the popover sends.
 pub(crate) fn appearance(_at: &Session, params: &Value) -> Result<Command, String> {
     let look = json::shape(params, "look", LOOK)?;

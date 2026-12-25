@@ -150,6 +150,9 @@ pub(crate) const TAB: &[(&str, &str)] = &[
 /// A whole set of choices.
 pub(crate) const SETTINGS: &[(&str, &str)] = &[("settings", "object")];
 
+/// Shortcut rows and adds, whole: an Undo's payload.
+pub(crate) const SHORTCUTS: &[(&str, &str)] = &[("slots", "any"), ("adds", "any")];
+
 /// One setting by its dotted path, to any JSON value.
 pub(crate) const PATH_VALUE: &[(&str, &str)] = &[("path", "str"), ("value", "any")];
 

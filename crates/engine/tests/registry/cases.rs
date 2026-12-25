@@ -562,6 +562,10 @@ pub(super) fn unscripted_variants() -> Vec<Command> {
         Command::StopVoiceTry,
         Command::Batch(Vec::new()),
         Command::SetSettings(Box::default()),
+        Command::RestoreShortcuts {
+            slots: Vec::new(),
+            adds: Vec::new(),
+        },
         Command::SetAppearance(Appearance::default()),
         Command::SavePreset {
             name: String::new(),

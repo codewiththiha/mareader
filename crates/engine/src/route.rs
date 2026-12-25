@@ -64,7 +64,10 @@ impl Route {
             I::PlaceReadMarker { .. } => true,
             // Settings, voices and cards open over any page.
             I::ReadAloudAct(_) => false,
-            I::OpenSettings(_) | I::SetSettings(_) | I::SetField { .. } => false,
+            I::OpenSettings(_)
+            | I::SetSettings(_)
+            | I::RestoreShortcuts { .. }
+            | I::SetField { .. } => false,
             I::TryVoice | I::TryVoiceOf(_) | I::StopVoiceTry | I::VoiceModel(..) => false,
             I::SayWord(_) | I::SayWordWith { .. } | I::StopSaying => false,
             I::RevealVoice(..) | I::Study(_) | I::Pronunciation(_) => false,
