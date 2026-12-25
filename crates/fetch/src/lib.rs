@@ -15,6 +15,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -93,6 +94,38 @@ impl Halt {
             1 => Self::Pause,
             2 => Self::Cancel,
             _ => Self::Go,
+        }
+    }
+}
+
+/// Sends one request, abandoning the wait when told to halt.
+pub(crate) fn send_halt(
+    request: reqwest::blocking::RequestBuilder,
+    halt: &AtomicU8,
+) -> Result<reqwest::blocking::Response, Stopped> {
+    match Halt::read(halt) {
+        Halt::Go => {}
+        told => return Err(Stopped::Halted(told)),
+    }
+    let (tx, rx) = mpsc::channel();
+    // A halted wait leaves its sender to drop the late answer.
+    std::thread::Builder::new()
+        .name("fetch-send".to_owned())
+        .spawn(move || {
+            let _ = tx.send(request.send().map_err(|e| e.to_string()));
+        })
+        .map_err(|e| Stopped::Failed(e.to_string()))?;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(50)) {
+            Ok(Ok(response)) => return Ok(response),
+            Ok(Err(why)) => return Err(Stopped::Failed(why)),
+            Err(mpsc::RecvTimeoutError::Timeout) => match Halt::read(halt) {
+                Halt::Go => {}
+                told => return Err(Stopped::Halted(told)),
+            },
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(Stopped::Failed("the download stopped".to_owned()));
+            }
         }
     }
 }
@@ -234,7 +267,7 @@ fn one(
     if have > 0 {
         request = request.header(RANGE, format!("bytes={have}-"));
     }
-    let mut response = request.send().map_err(|e| failed(&e))?;
+    let mut response = send_halt(request, halt)?;
     let status = response.status();
     let (mut got, total) = match status {
         StatusCode::PARTIAL_CONTENT if starts_at(&response) == Some(have) => {
@@ -420,8 +453,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let part = dir.path().join("p.part");
         let urls = [format!("{base}/pack")];
-        let pause = AtomicU8::new(Halt::Pause as u8);
-        let err = fetch(&urls, &part, Kind::Parquet, &pause, &mut |_, _| {});
+        let pause = AtomicU8::new(0);
+        let err = fetch(&urls, &part, Kind::Parquet, &pause, &mut |got, _| {
+            if got > 0 {
+                pause.store(Halt::Pause as u8, Ordering::Relaxed);
+            }
+        });
         assert_eq!(err, Err(Stopped::Halted(Halt::Pause)));
         assert!(part.exists());
         let cancel = AtomicU8::new(Halt::Cancel as u8);

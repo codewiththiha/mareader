@@ -125,7 +125,7 @@ pub fn download_to_file(
     for (k, v) in headers {
         req = req.header(*k, *v);
     }
-    let mut response = req.send().map_err(|e| Stopped::Failed(e.to_string()))?;
+    let mut response = crate::send_halt(req, halt)?;
     let final_url = response.url().to_string();
     let status = response.status();
     if !status.is_success() {
@@ -221,10 +221,7 @@ pub fn download_verified(
         .user_agent(concat!("mareader2/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|e| Stopped::Failed(e.to_string()))?;
-    let mut response = client
-        .get(url)
-        .send()
-        .map_err(|e| Stopped::Failed(e.to_string()))?;
+    let mut response = crate::send_halt(client.get(url), halt)?;
     let status = response.status();
     if !status.is_success() {
         return Err(Stopped::Failed(format!(
@@ -331,6 +328,43 @@ mod tests {
             let _ = stream.write_all(&body);
         });
         format!("http://{addr}/asset")
+    }
+
+    /// A halt lands while the server still withholds its answer.
+    #[test]
+    fn a_halt_interrupts_a_silent_server() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut line = String::new();
+            while reader.read_line(&mut line).unwrap_or(0) > 0 {
+                if line == "\r\n" || line == "\n" {
+                    break;
+                }
+                line.clear();
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        });
+        let halt = std::sync::Arc::new(AtomicU8::new(0));
+        let told = halt.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            told.store(2, std::sync::atomic::Ordering::Relaxed);
+        });
+        let url = format!("http://{addr}/asset");
+        let dest = std::env::temp_dir().join("mareader-cancel-hanging.part");
+        let start = std::time::Instant::now();
+        let outcome = download_to_file(&url, &[], &dest, 1024, &halt, &mut |_, _| {});
+        assert_eq!(outcome, Err(Stopped::Halted(Halt::Cancel)));
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "halt waited {:?}",
+            start.elapsed()
+        );
     }
 
     /// A 401 names the sign-in it wants, not just the status.
