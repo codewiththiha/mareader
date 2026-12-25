@@ -78,7 +78,12 @@ pub fn paint(ui: &Ui, rect: Rect, color: Color32) {
         ui.painter()
             .circle_filled(centre, r, color.gamma_multiply(alpha));
     }
-    ctx.request_repaint();
+    // Paced: a lap reads fine at 30 fps; the reduced breath steps slower.
+    if reduced {
+        motion::frame_within(ctx, 1.0 / 10.0);
+    } else {
+        motion::frame_within(ctx, 1.0 / 30.0);
+    }
 }
 
 const OPENING_MARK: f32 = 48.0;
@@ -143,6 +148,34 @@ mod tests {
             let at = f64::from(q) * LAP / 4.0;
             assert_eq!(moved(at + 0.01, at + 0.2), 1, "quarter {q}");
         }
+    }
+
+    #[test]
+    fn the_mark_paces_its_repaints_instead_of_demanding_them() {
+        use egui_kittest::Harness;
+
+        fn step(reduced: bool) -> std::time::Duration {
+            let mut harness = Harness::new_ui(move |ui| {
+                motion::set(
+                    ui.ctx(),
+                    &mareader_settings::MotionSettings::default(),
+                    reduced,
+                );
+                paint(
+                    ui,
+                    Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::splat(24.0)),
+                    Color32::BLACK,
+                );
+            });
+            harness.run_steps(3);
+            harness
+                .output()
+                .viewport_output
+                .get(&egui::ViewportId::ROOT)
+                .map_or(std::time::Duration::MAX, |view| view.repaint_delay)
+        }
+        assert!(step(false) >= std::time::Duration::from_millis(25));
+        assert!(step(true) >= std::time::Duration::from_millis(90));
     }
 
     #[test]

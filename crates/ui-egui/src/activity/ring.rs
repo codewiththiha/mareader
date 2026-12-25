@@ -52,7 +52,7 @@ pub fn pulse(ctx: &Context) -> f32 {
     if motion::reduced(ctx) || !motion::enabled(ctx) {
         return 0.6;
     }
-    ctx.request_repaint();
+    motion::frame_within(ctx, 1.0 / 30.0);
     let now = ctx.input(|i| i.time);
     (0.5 - 0.5 * (now * std::f64::consts::TAU / BREATH).cos()) as f32
 }
@@ -160,14 +160,14 @@ pub fn halo(ctx: &Context, painter: &Painter, cell: Rect, alpha: f32) {
 fn rainbow(ctx: &Context, painter: &Painter, (c, r, width): (Pos2, f32, f32), alpha: f32) {
     let t = Tokens::get(ctx);
     let steps = 48;
-    let at = |i: usize| c + r * Vec2::angled(std::f32::consts::TAU * i as f32 / steps as f32);
+    let at = |i: usize| c + r * motion::unit(std::f32::consts::TAU * i as f32 / steps as f32);
     for i in 0..steps {
         let share = (i as f32 + 0.5) / steps as f32;
         let hue = glow::tint(ctx, &t, share).gamma_multiply(alpha);
         painter.line_segment([at(i), at(i + 1)], Stroke::new(width, hue));
     }
-    if !motion::reduced(ctx) {
-        ctx.request_repaint_after_secs(1.0 / 30.0);
+    if motion::enabled(ctx) {
+        motion::frame_within(ctx, 1.0 / 30.0);
     }
 }
 
@@ -175,7 +175,9 @@ fn rainbow(ctx: &Context, painter: &Painter, (c, r, width): (Pos2, f32, f32), al
 fn tick(painter: &Painter, (c, k): (Pos2, f32), ink: Color32) {
     let marks = [vec2(-3.5, 0.0), vec2(-1.0, 2.5), vec2(3.5, -2.5)];
     let points = marks.map(|v| c + v * k);
-    painter.line(points.to_vec(), Stroke::new(2.0 * k, ink));
+    let stroke = Stroke::new(2.0 * k, ink);
+    painter.line_segment([points[0], points[1]], stroke);
+    painter.line_segment([points[1], points[2]], stroke);
 }
 
 /// How far round a ring of unknown share is, 0 to 1.
@@ -183,7 +185,7 @@ fn turn(ctx: &Context) -> f32 {
     if motion::reduced(ctx) || !motion::enabled(ctx) {
         return 0.0;
     }
-    ctx.request_repaint();
+    motion::frame_within(ctx, 1.0 / 30.0);
     let now = ctx.input(|i| i.time);
     ((now / TURN).fract()) as f32
 }
@@ -191,10 +193,48 @@ fn turn(ctx: &Context) -> f32 {
 /// An arc of `span` radians from `from`, starting at the top.
 fn arc(painter: &Painter, (c, r): (Pos2, f32), (from, span): (f32, f32), stroke: Stroke) {
     let steps = 40;
-    let at = |i: usize| {
+    let mut points = Vec::with_capacity(steps + 1);
+    for i in 0..=steps {
         let a = from - std::f32::consts::FRAC_PI_2 + span * i as f32 / steps as f32;
-        c + r * Vec2::angled(a)
-    };
-    let points: Vec<_> = (0..=steps).map(at).collect();
+        points.push(c + r * motion::unit(a));
+    }
     painter.add(Shape::line(points, stroke));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    fn pulsed(reduced: bool) -> (f32, std::time::Duration) {
+        let value = Rc::new(Cell::new(0.0));
+        let seen = value.clone();
+        let mut harness = Harness::new_ui(move |ui| {
+            motion::set(ui.ctx(), &mareader_settings::MotionSettings::default(), reduced);
+            seen.set(pulse(ui.ctx()));
+        });
+        harness.run_steps(3);
+        let delay = harness
+            .output()
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(std::time::Duration::MAX, |view| view.repaint_delay);
+        (value.get(), delay)
+    }
+
+    #[test]
+    fn the_pulse_rests_when_motion_is_reduced() {
+        let (value, delay) = pulsed(true);
+        assert_eq!(value, 0.6);
+        assert_eq!(delay, std::time::Duration::MAX, "no frame is demanded");
+    }
+
+    #[test]
+    fn the_pulse_paces_its_frames_when_motion_is_on() {
+        let (_, delay) = pulsed(false);
+        assert!(delay >= std::time::Duration::from_millis(25), "{delay:?}");
+        assert!(delay < std::time::Duration::from_secs(1), "{delay:?}");
+    }
 }

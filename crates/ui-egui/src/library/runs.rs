@@ -8,6 +8,7 @@ use egui::{
 };
 
 use crate::icons::Icon;
+use crate::motion;
 use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent};
@@ -63,8 +64,8 @@ pub fn show(
     let still = runs.iter().all(Run::paused);
     match waiting {
         true => ctx.request_repaint_after(soon),
-        false if still => {}
-        false => ctx.request_repaint(),
+        false if still || !motion::enabled(ctx) => {}
+        false => motion::frame_within(ctx, 1.0 / 30.0),
     }
 }
 
@@ -142,19 +143,53 @@ fn ring(ui: &Ui, centre: Pos2, fraction: Option<f32>, now: f64, t: &Tokens) {
     painter.circle_stroke(centre, r, Stroke::new(3.0, t.line));
     let (from, sweep) = match fraction {
         Some(f) => (-TAU / 4.0, f * TAU),
-        None => (((now * 1.4).fract() as f32) * TAU, TAU / 4.0),
+        None if motion::enabled(ui.ctx()) => (((now * 1.4).fract() as f32) * TAU, TAU / 4.0),
+        None => (-TAU / 4.0, TAU / 4.0),
     };
     if sweep > 0.0 {
         let steps = ((sweep / TAU) * 48.0).ceil().max(2.0) as usize;
-        let points = (0..=steps)
-            .map(|i| from + sweep * i as f32 / steps as f32)
-            .map(|a| centre + vec2(a.cos(), a.sin()) * r)
-            .collect();
+        let mut points = Vec::with_capacity(steps + 1);
+        for i in 0..=steps {
+            let a = from + sweep * i as f32 / steps as f32;
+            points.push(centre + motion::unit(a) * r);
+        }
         painter.add(Shape::line(points, Stroke::new(3.0, t.accent)));
     }
     if let Some(f) = fraction {
-        let percent = format!("{}", (f * 100.0).round() as u32);
+        let (digits, len) = percent(f);
+        let text = std::str::from_utf8(&digits[..len]).unwrap_or("");
         let font = FontId::proportional(9.5);
-        painter.text(centre, Align2::CENTER_CENTER, percent, font, t.ink);
+        painter.text(centre, Align2::CENTER_CENTER, text, font, t.ink);
+    }
+}
+
+/// `f` as a whole percent, written into a stack buffer: no heap per frame.
+fn percent(f: f32) -> ([u8; 3], usize) {
+    let n = (f.clamp(0.0, 1.0) * 100.0).round() as u32;
+    if n < 10 {
+        ([b'0' + n as u8, 0, 0], 1)
+    } else if n < 100 {
+        ([b'0' + (n / 10) as u8, b'0' + (n % 10) as u8, 0], 2)
+    } else {
+        (*b"100", 3)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent;
+
+    fn shown(f: f32) -> String {
+        let (digits, len) = percent(f);
+        std::str::from_utf8(&digits[..len]).unwrap_or("").to_owned()
+    }
+
+    #[test]
+    fn percents_write_whole_without_a_string() {
+        assert_eq!(shown(0.0), "0");
+        assert_eq!(shown(0.05), "5");
+        assert_eq!(shown(0.126), "13");
+        assert_eq!(shown(0.999), "100");
+        assert_eq!(shown(1.7), "100");
     }
 }

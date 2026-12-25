@@ -93,6 +93,19 @@ pub fn smoothstep(value: f32) -> f32 {
     mareader_choreo::Ease::Smooth.eval(value)
 }
 
+/// The unit direction at `angle`, from a table built once.
+///
+/// Half-degree steps: a ring's points snap by under a tenth of a point.
+pub fn unit(angle: f32) -> egui::Vec2 {
+    const STEPS: usize = 720;
+    static DIRS: std::sync::OnceLock<[egui::Vec2; STEPS]> = std::sync::OnceLock::new();
+    let dirs = DIRS.get_or_init(|| {
+        std::array::from_fn(|i| egui::Vec2::angled(std::f32::consts::TAU * i as f32 / STEPS as f32))
+    });
+    let turn = (angle / std::f32::consts::TAU).rem_euclid(1.0);
+    dirs[(turn * STEPS as f32).round() as usize % STEPS]
+}
+
 /// Fast out, gentle landing over `0..=1`.
 pub fn ease_out(value: f32) -> f32 {
     mareader_choreo::Ease::Out.eval(value)
@@ -165,6 +178,16 @@ mod tests {
         });
         full.textures_delta.clear();
         out
+    }
+
+    #[test]
+    fn unit_points_east_south_and_round_again() {
+        let east = unit(0.0);
+        assert!((east - egui::vec2(1.0, 0.0)).length() < 1e-4, "{east:?}");
+        let south = unit(std::f32::consts::FRAC_PI_2);
+        assert!((south - egui::vec2(0.0, 1.0)).length() < 1e-3, "{south:?}");
+        assert!((unit(std::f32::consts::TAU) - east).length() < 1e-4);
+        assert!((unit(-std::f32::consts::FRAC_PI_2) - egui::vec2(0.0, -1.0)).length() < 1e-3);
     }
 
     #[test]
