@@ -17,7 +17,8 @@ cd apps/mareader && cargo packager --release
 ```
 
 Each platform gets its default formats: `.app` and `.dmg` on macOS, NSIS
-and MSI on Windows, `.deb`, AppImage and pacman on Linux. Each one
+and MSI on Windows, `.deb`, AppImage, pacman and a Fedora `.rpm` on
+Linux. Each one
 registers `.pdf` (`application/pdf`) with Mareader as a viewer, as in
 mareader's `tauri.conf.json`. EPUB joins the list when it can be read (M6).
 
@@ -139,8 +140,8 @@ platform, then installs it, launches it with a book, and removes it:
 
 | Runner | Installers | Checked |
 | --- | --- | --- |
-| `ubuntu-22.04` (x86_64) | `.deb`, AppImage, pacman (`.tar.gz` and `PKGBUILD`) | the `.deb`, `PKGBUILD` and binary match x86_64; the desktop entry's four types and `%F`; `apt` installs it with its dependencies; every linked library resolves; both the `.deb` and the AppImage launch; `apt` removes it |
-| `ubuntu-22.04-arm` (ARM64) | `.deb`, AppImage, pacman (`.tar.gz` and `PKGBUILD`) | the same checks for `aarch64` / `arm64`; `tools/merge-pkgbuild.py` combines both Linux runners' `PKGBUILD` files into one multi-arch `PKGBUILD` on release |
+| `ubuntu-22.04` (x86_64) | `.deb`, AppImage, pacman (`.tar.gz` and `PKGBUILD`), `.rpm` | the `.deb`, `PKGBUILD`, `.rpm` and binary match x86_64; the `.rpm` holds the binary and desktop entry; the desktop entry's four types and `%F`; `apt` installs it with its dependencies; every linked library resolves; both the `.deb` and the AppImage launch; `apt` removes it |
+| `ubuntu-22.04-arm` (ARM64) | `.deb`, AppImage, pacman (`.tar.gz` and `PKGBUILD`), `.rpm` | the same checks for `aarch64` / `arm64`; `tools/merge-pkgbuild.py` combines both Linux runners' `PKGBUILD` files into one multi-arch `PKGBUILD` on release |
 | `macos-26` (Apple Silicon) | `.app` in a `.dmg` | `Info.plist` lists the four types and macOS 11; the signature verifies; the binary is arm64 and links only system libraries; the Apple Intelligence helper is inside; the `.dmg`'s checksums hold, an ad hoc build's `.dmg` is unsigned, and it mounts with the signed app and an Applications link; it launches |
 | `macos-26-intel` | `.app` in a `.dmg` | the same, x86_64, without the helper |
 | `windows-latest` (x64) | NSIS `-setup.exe`, MSI | each installs silently, verifies x64 PE target and icon resource, registers `.pdf`, `.epub`, `.txt` and `.md`, launches and uninstalls silently |
@@ -196,7 +197,9 @@ Signing:
 The Linux `.deb` declares what Mareader loads at run time, which `dpkg`
 can't see in the binary: fontconfig, xkbcommon (with its X11 part), and
 Vulkan or EGL. The pacman package's `PKGBUILD` names the Arch packages
-for the same (with `libglvnd` for EGL). The AppImage expects them from the
+for the same (with `libglvnd` for EGL). The Fedora package declares the
+Fedora names and lets `cargo-generate-rpm` add the binary's own library
+needs. The AppImage expects them from the
 system. It is built
 on Ubuntu 22.04, so it needs glibc 2.35 or newer.
 

@@ -30,7 +30,7 @@ one() { # the single file matching a glob, or nothing
 manifest() {
   : >"$report/manifest.txt"
   for f in "$out"/*.deb "$out"/*.AppImage "$out"/*.tar.gz "$out"/*.dmg \
-           "$out"/*-setup.exe "$out"/*.msi; do
+           "$out"/*.rpm "$out"/*-setup.exe "$out"/*.msi; do
     [ -f "$f" ] || continue
     local sum
     sum=$( (sha256sum "$f" 2>/dev/null || shasum -a 256 "$f") | cut -d' ' -f1)
@@ -77,10 +77,11 @@ shot() { # best effort: proof the window drew
 }
 
 linux() {
-  local deb appimage pacman_tar want_arch want_deb want_elf
+  local deb appimage pacman_tar rpm_file want_arch want_deb want_elf
   deb=$(one "$out"/*.deb) || { bad "one .deb"; return; }
   appimage=$(one "$out"/*.AppImage) || { bad "one AppImage"; return; }
   pacman_tar=$(one "$out"/*.tar.gz) || { bad "one pacman .tar.gz"; return; }
+  rpm_file=$(one "$out"/*.rpm) || { bad "one .rpm"; return; }
   case ${CARGO_BUILD_TARGET:-$(uname -m)} in
     aarch64* | arm64*) want_arch=aarch64; want_deb=arm64; want_elf="ARM aarch64" ;;
     *) want_arch=x86_64; want_deb=amd64; want_elf="x86-64" ;;
@@ -92,6 +93,22 @@ linux() {
   check "PKGBUILD names the archive" \
     grep -qF "source=(\"$(basename "$pacman_tar")\")" "$out/PKGBUILD"
   check "PKGBUILD names its libraries" grep -q "^depends=(fontconfig" "$out/PKGBUILD"
+  check ".rpm targets $want_arch" \
+    bash -c "file '$rpm_file' | grep -q '$want_arch'"
+  check ".rpm holds /usr/bin/mareader" \
+    bash -c "rpm2cpio '$rpm_file' | cpio -t 2>/dev/null | grep -qE '(^|/)usr/bin/mareader$'"
+  # The .rpm paths may or may not start with ./, so match either.
+  if rpm2cpio "$rpm_file" 2>/dev/null | cpio -i -D "$report" --quiet \
+      '*usr/share/applications/mareader.desktop' 2>/dev/null; then
+    for mime in application/pdf application/epub+zip text/plain text/markdown; do
+      check "rpm desktop entry opens $mime" \
+        grep -q "^MimeType=.*$mime" "$report/usr/share/applications/mareader.desktop"
+    done
+    check "rpm desktop entry passes files" \
+      grep -q '^Exec=mareader %F' "$report/usr/share/applications/mareader.desktop"
+  else
+    bad ".rpm has mareader.desktop"
+  fi
   check ".deb targets $want_deb" \
     bash -c "[ \"\$(dpkg-deb -f '$deb' Architecture)\" = '$want_deb' ]"
   check ".deb holds /usr/bin/mareader" \

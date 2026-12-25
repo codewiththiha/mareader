@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mareader
+Comment=Mareader, the desktop reader (egui)
+Exec=mareader %F
+Icon=mareader
+Terminal=false
+Categories=Productivity;
+MimeType=application/pdf;application/epub+zip;application/vnd.comicbook+zip;application/x-cb7;application/vnd.comicbook-rar;text/plain;text/markdown;

@@ -134,3 +134,24 @@ depends = ["libfontconfig1", "libxkbcommon0", "libxkbcommon-x11-0", "libvulkan1 
 # The same for Arch; libglvnd gives EGL where Vulkan is missing.
 [package.metadata.packager.pacman]
 depends = ["fontconfig", "libxkbcommon", "libxkbcommon-x11", "libglvnd", "alsa-lib", "speech-dispatcher"]
+
+# Fedora packages via cargo-generate-rpm in the installers workflow.
+[package.metadata.generate-rpm]
+release = "1"
+assets = [
+    { source = "target/release/mareader", dest = "/usr/bin/mareader", mode = "755" },
+    { source = "mareader.desktop", dest = "/usr/share/applications/mareader.desktop", mode = "644" },
+    { source = "icons/32x32.png", dest = "/usr/share/icons/hicolor/32x32/apps/mareader.png", mode = "644" },
+    { source = "icons/128x128.png", dest = "/usr/share/icons/hicolor/128x128/apps/mareader.png", mode = "644" },
+    { source = "icons/128x128@2x.png", dest = "/usr/share/icons/hicolor/256x256/apps/mareader.png", mode = "644" },
+]
+
+# The deb libraries under their Fedora names.
+[package.metadata.generate-rpm.requires]
+alsa-lib = "*"
+fontconfig = "*"
+libxkbcommon = "*"
+libxkbcommon-x11 = "*"
+mesa-libEGL = "*"
+speech-dispatcher = "*"
+vulkan-loader = "*"

@@ -25,6 +25,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   PACKAGER_VERSION: 0.11.8
+  GENERATE_RPM_VERSION: 0.21.1
 
 jobs:
   package:
@@ -150,6 +151,14 @@ jobs:
           cd apps/mareader
           cargo packager --release --target "$CARGO_BUILD_TARGET" \
             --formats "${{ matrix.formats }}"
+      # cargo-packager has no rpm format; generate-rpm writes it directly.
+      - name: Fedora rpm
+        if: runner.os == 'Linux'
+        run: |
+          cargo generate-rpm --version 2>/dev/null | grep -q "$GENERATE_RPM_VERSION" ||
+            cargo install cargo-generate-rpm --locked --version "$GENERATE_RPM_VERSION"
+          cargo generate-rpm --package apps/mareader --target "$CARGO_BUILD_TARGET" \
+            -o "$GITHUB_WORKSPACE/target/$CARGO_BUILD_TARGET/release"
       # An ad hoc signed .dmg is refused before it opens; see the tool.
       - name: Unsign the .dmg
         if: runner.os == 'macOS'
@@ -160,7 +169,7 @@ jobs:
           python3 tools/unsign-dmg.py target/"$CARGO_BUILD_TARGET"/release/*.dmg
       - name: Linux check tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers imagemagick file
+        run: sudo apt-get update && sudo apt-get install -y xvfb mesa-vulkan-drivers imagemagick file rpm2cpio cpio
       - name: Install, launch, remove
         run: |
           out="target/$CARGO_BUILD_TARGET/release"
@@ -182,7 +191,7 @@ jobs:
         run: |
           mkdir -p dist
           out="target/$CARGO_BUILD_TARGET/release"
-          for f in "$out"/*.deb "$out"/*.AppImage "$out"/*.tar.gz \
+          for f in "$out"/*.deb "$out"/*.AppImage "$out"/*.tar.gz "$out"/*.rpm \
                    "$out"/*.dmg "$out"/*-setup.exe "$out"/*.msi; do
             if [ -f "$f" ]; then cp "$f" dist/; fi
           done
