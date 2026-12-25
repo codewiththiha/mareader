@@ -45,7 +45,7 @@ fn backdrop_quad(
     blend_paper: Option<Rgb>,
     t: &Tokens,
 ) -> Option<Quad> {
-    // Reflow keeps its own paper; paint it across the whole sheet in every mode.
+    // Reflow keeps its own paper across the sheet.
     let white = Rgb(255, 255, 255);
     let paper = match reflow {
         true => Some(white),
