@@ -192,6 +192,15 @@ impl SettingsWindow {
                         // Short of the rounded corner, fade and all.
                         let room = ui.available_height() - FOOT_H;
                         let scroll = search::scroll(tab, &self.query, room, search_changed);
+                        let (idle, hovered) = {
+                            let w = &ui.visuals().widgets;
+                            (w.inactive.bg_fill, w.hovered.bg_fill)
+                        };
+                        {
+                            let v = ui.visuals_mut();
+                            v.widgets.inactive.bg_fill = t.muted.gamma_multiply(0.45);
+                            v.widgets.hovered.bg_fill = t.muted.gamma_multiply(0.75);
+                        }
                         let body = scroll.show(ui, |ui| {
                             let margin = Margin {
                                 left: 24,
@@ -208,6 +217,11 @@ impl SettingsWindow {
                                 }
                             });
                         });
+                        {
+                            let v = ui.visuals_mut();
+                            v.widgets.inactive.bg_fill = idle;
+                            v.widgets.hovered.bg_fill = hovered;
+                        }
                         crate::shared::scroll_fades(ui, &body, t.surface);
                     });
                 });

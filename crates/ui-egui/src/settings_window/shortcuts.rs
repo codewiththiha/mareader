@@ -22,7 +22,7 @@ use crate::z_order::Tier;
 const ROW_H: f32 = 36.0;
 const CHIP_H: f32 = 26.0;
 const CLEAR_W: f32 = 24.0;
-const GUTTER: f32 = 24.0;
+const GUTTER: f32 = 18.0;
 const NOTICE_SECS: f64 = 6.0;
 
 pub(super) fn tab(ui: &mut Ui, chrome: &mut ChromeSettings, _cx: &Scope, platform: Platform) {
@@ -232,10 +232,9 @@ fn action_row(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platform, acti
     });
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
     let p = ui.painter();
-    let mut x = rect.left() + 2.0;
+    let x = rect.left() + 2.0;
     if modified {
-        p.circle_filled(pos2(x + 3.0, rect.center().y), 2.5, t.accent);
-        x += 10.0;
+        p.circle_filled(pos2(rect.left() - 6.0, rect.center().y), 2.5, t.accent);
     }
     let font = egui::FontId::proportional(t.text);
     p.text(
@@ -254,13 +253,13 @@ fn action_row(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platform, acti
             pos2(x + w + 8.0, rect.center().y),
             Align2::LEFT_CENTER,
             "when not typing",
-            egui::FontId::proportional(11.0),
-            t.muted,
+            egui::FontId::proportional(10.0),
+            t.muted.gamma_multiply(0.72),
         );
     }
     let zone = Rect::from_min_max(
         pos2(rect.left(), rect.top()),
-        pos2(rect.right() - 10.0, rect.bottom()),
+        pos2(rect.right() - 2.0, rect.bottom()),
     );
     let builder = UiBuilder::new()
         .max_rect(zone)
@@ -268,13 +267,7 @@ fn action_row(ui: &mut Ui, chrome: &mut ChromeSettings, platform: Platform, acti
     let mut right = ui.new_child(builder);
     right.spacing_mut().item_spacing.x = 6.0;
     if modified {
-        if shared::small_icon_button(
-            &mut right,
-            Icon::Restore,
-            &format!("Reset {}", action.label),
-        )
-        .clicked()
-        {
+        if gutter_reset(&mut right, action.label) {
             let previous = chrome.shortcuts.clone();
             for &slot in &action.slots {
                 put(chrome, slot, None);
@@ -437,6 +430,26 @@ fn slot_chip(
         clear = Some(r);
     }
     (main, clear)
+}
+
+fn gutter_reset(ui: &mut Ui, label: &str) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let name = format!("Reset {label}");
+    let (rect, resp) = ui.allocate_exact_size(vec2(GUTTER, GUTTER), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+    shared::tip(&resp, &name, None);
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(5), t.hover.gamma_multiply(0.6));
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let ink = if resp.hovered() { t.ink } else { t.muted };
+    Icon::Restore.paint(
+        ui,
+        Rect::from_center_size(rect.center(), vec2(13.0, 13.0)),
+        ink,
+    );
+    resp.clicked()
 }
 
 fn slot_changed(platform: Platform, chrome: &ChromeSettings, slot: usize) -> bool {
@@ -635,7 +648,7 @@ fn notice(ui: &mut Ui, chrome: &mut ChromeSettings) {
         .x;
     let width = tw + 120.0;
     let room = ui.max_rect();
-    let pos = pos2(room.center().x - width / 2.0, ui.cursor().min.y + 8.0);
+    let pos = pos2(room.center().x - width / 2.0, room.bottom() - 42.0);
     let mut undo = false;
     crate::z_order::area(
         &ctx,
