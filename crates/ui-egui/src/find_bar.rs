@@ -4,8 +4,8 @@ use crate::shared::drag_gate::DragGate;
 mod snippet;
 
 use egui::{
-    Align, Context, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
+    Align, Align2, Context, CornerRadius, CursorIcon, FontId, Frame, Id, Key, Layout, Margin, Rect,
+    Response, RichText, Sense, Stroke, TextEdit, Ui, UiBuilder, pos2, vec2,
 };
 use mareader_search::{Hit, from_page, step};
 use mareader_workspace::PaneId;
@@ -18,10 +18,12 @@ use crate::z_order::{self, Tier};
 use crate::{loading_mark, shared};
 use mareader_engine::search::Found;
 
-pub const PLACEHOLDER: &str = "Search in document…";
-const WIDTH: f32 = 490.0;
+pub const PLACEHOLDER: &str = "Search…";
+const WIDTH: f32 = 420.0;
 /// The capsule's height; its ends are half of it round.
-const BAR_H: f32 = 44.0;
+const BAR_H: f32 = 40.0;
+/// The tally pill's floor width, so its neighbours never jump as it changes.
+const TALLY_MIN_W: f32 = 64.0;
 /// A round button in the capsule.
 const KNOB: f32 = 28.0;
 /// Seconds the bar takes to rise into place, and how far it rises.
@@ -266,14 +268,15 @@ impl FindBar {
             .stroke(Stroke::new(1.0, edge))
             .corner_radius(round)
             .shadow(ui.ctx().global_style().visuals.window_shadow)
+            // Glyph insets match: each knob centres its glyph in KNOB.
             .inner_margin(Margin {
-                left: 14,
-                right: 8,
+                left: 12,
+                right: 6,
                 top: 0,
                 bottom: 0,
             });
         let mut close = false;
-        let shown = frame.show(ui, |ui| {
+        frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_height(BAR_H - 2.0);
             ui.horizontal_centered(|ui| {
@@ -281,14 +284,14 @@ impl FindBar {
                 self.mark(ui, t, found, focused);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    close = knob(ui, t, Icon::Close, "Close search", false).clicked();
+                    close = knob(ui, t, Icon::Close, "Close search", false, true).clicked();
                     divider(ui, t);
                     let name = if self.list {
                         "Hide results"
                     } else {
                         "Show results"
                     };
-                    if knob(ui, t, Icon::List, name, self.list).clicked() {
+                    if knob(ui, t, Icon::List, name, self.list, true).clicked() {
                         self.list = !self.list;
                         self.reveal = self.list;
                     }
@@ -298,9 +301,10 @@ impl FindBar {
                         self.seek = None;
                         self.typed = None;
                     }
-                    let (back, next) = steps(ui, t);
-                    if let Some(text) = self.tally(found) {
-                        chip(ui, t, &text);
+                    let live = found.is_some_and(|f| !f.hits.is_empty());
+                    let (back, next) = steps(ui, t, live);
+                    if let Some((text, hits)) = self.tally(found) {
+                        chip(ui, t, &text, hits);
                     }
                     let enter = self.field(ui, t, field_id, now, found);
                     let shift = ui.input(|i| i.modifiers.shift);
@@ -311,14 +315,6 @@ impl FindBar {
                 });
             });
         });
-        if focused {
-            // A soft halo round the capsule, in place of a field's box.
-            let halo = Stroke::new(3.0, t.accent.gamma_multiply(0.18));
-            let r = shown.response.rect.expand(1.5);
-            let round = CornerRadius::same((r.height() / 2.0) as u8);
-            ui.painter()
-                .rect_stroke(r, round, halo, StrokeKind::Outside);
-        }
         close
     }
 
@@ -342,12 +338,16 @@ impl FindBar {
             && self.typed.is_none()
             && found.is_some_and(|f| f.done() && f.hits.is_empty());
         let before = self.query.clone();
-        let hint = RichText::new(PLACEHOLDER).color(t.muted.gamma_multiply(0.8));
+        let size = FontId::proportional(t.text + 1.0);
+        let hint = RichText::new(PLACEHOLDER)
+            .font(size.clone())
+            .color(t.muted.gamma_multiply(0.8));
         let field = TextEdit::singleline(&mut self.query)
             .id(id)
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
-            .font(FontId::proportional(t.text + 1.0))
+            .align(Align2::LEFT_CENTER)
+            .font(size)
             .text_color(if missing { t.danger } else { t.ink })
             .hint_text(hint)
             .desired_width(f32::INFINITY);
@@ -364,8 +364,10 @@ impl FindBar {
         enter
     }
 
-    /// "3 of 57", "57 found" before a step; "…" while reading.
-    fn tally(&self, found: Option<&Found>) -> Option<String> {
+    /// "3 of 57" after a step, "57 found" before; "0 of 0" when none.
+    ///
+    /// The flag marks a tally with hits, drawn accented rather than muted.
+    fn tally(&self, found: Option<&Found>) -> Option<(String, bool)> {
         if self.query.trim().is_empty() {
             return None;
         }
@@ -374,9 +376,10 @@ impl FindBar {
         let more = if f.more { "+" } else { "" };
         let still = if f.done() { "" } else { "…" };
         Some(match self.active.filter(|&i| i < n) {
+            _ if n == 0 && f.done() => ("0 of 0".to_owned(), false),
             _ if n == 0 => return None,
-            Some(i) => format!("{} of {n}{more}{still}", i + 1),
-            None => format!("{n}{more}{still} found"),
+            Some(i) => (format!("{} of {n}{more}{still}", i + 1), true),
+            None => (format!("{n}{more}{still} found"), true),
         })
     }
 
@@ -472,22 +475,54 @@ fn hint(ui: &mut Ui, t: &Tokens) {
     });
 }
 
-/// A compact case switch, with the current mode available to assistive tools.
+/// A compact case switch, drawn like [`knob`] so every control shares one size.
+///
+/// The current mode is available to assistive tools.
 fn case_button(ui: &mut Ui, t: &Tokens, on: bool) -> bool {
-    let ink = if on { t.accent } else { t.ink };
-    let button = egui::Button::new(RichText::new("Aa").strong().color(ink))
-        .selected(on)
-        .min_size(vec2(KNOB, KNOB));
-    let response = ui.add(button);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Match case"));
-    response.on_hover_text("Match case").clicked()
+    let (rect, r) = ui.allocate_exact_size(vec2(KNOB, KNOB), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Match case"));
+    let fill = match (on, r.pointer_down_primary(), r.hovered()) {
+        (true, ..) => Some(t.selected),
+        (false, true, _) => Some(t.pressed),
+        (false, false, true) => Some(t.hover),
+        _ => None,
+    };
+    let painter = ui.painter();
+    if let Some(fill) = fill {
+        painter.circle_filled(rect.center(), KNOB / 2.0, fill);
+    }
+    if r.has_focus() {
+        let ring = Stroke::new(1.5, t.accent);
+        painter.circle_stroke(rect.center(), KNOB / 2.0 - 0.5, ring);
+    }
+    let ink = if on {
+        t.accent
+    } else {
+        t.ink.gamma_multiply(0.8)
+    };
+    let words = painter.layout_no_wrap("Aa".to_owned(), theme::medium(t.text + 1.0), ink);
+    painter.galley(rect.center() - words.size() / 2.0, words, ink);
+    r.on_hover_text("Match case")
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .clicked()
 }
 
 /// A round, borderless button: washed on hover, accented while `on`.
-fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(KNOB, KNOB), Sense::click());
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
-    let fill = match (on, r.pointer_down_primary(), r.hovered()) {
+///
+/// Disabled, it takes no clicks and its glyph fades to muted.
+fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool, enabled: bool) -> Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, r) = ui.allocate_exact_size(vec2(KNOB, KNOB), sense);
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, enabled, on, label));
+    let fill = match (
+        on,
+        enabled && r.pointer_down_primary(),
+        enabled && r.hovered(),
+    ) {
         (true, ..) => Some(t.selected),
         (false, true, _) => Some(t.pressed),
         (false, false, true) => Some(t.hover),
@@ -503,17 +538,25 @@ fn knob(ui: &mut Ui, t: &Tokens, icon: Icon, label: &str, on: bool) -> Response 
     }
     let tint = if on {
         t.accent
-    } else {
+    } else if enabled {
         t.ink.gamma_multiply(0.8)
+    } else {
+        t.muted.gamma_multiply(0.6)
     };
     let glyph = Rect::from_center_size(rect.center(), vec2(15.0, 15.0));
     icon.image(ui, 15.0).tint(tint).paint_at(ui, glyph);
     shared::tip(&r, label, None);
-    r
+    if enabled {
+        r.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        r
+    }
 }
 
 /// Back and on, joined in one pill; laid right to left, so on first.
-fn steps(ui: &mut Ui, t: &Tokens) -> (Response, Response) {
+///
+/// Both rest, quiet and unclickable, while there is nothing to step to.
+fn steps(ui: &mut Ui, t: &Tokens, enabled: bool) -> (Response, Response) {
     let (rect, _) = ui.allocate_exact_size(vec2(KNOB * 2.0 + 2.0, KNOB + 2.0), Sense::hover());
     let round = CornerRadius::same(255);
     ui.painter()
@@ -523,8 +566,8 @@ fn steps(ui: &mut Ui, t: &Tokens) -> (Response, Response) {
         .layout(Layout::right_to_left(Align::Center));
     ui.scope_builder(inner, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        let next = knob(ui, t, Icon::ChevronDown, "Next match", false);
-        let back = knob(ui, t, Icon::ChevronUp, "Previous match", false);
+        let next = knob(ui, t, Icon::ChevronDown, "Next match", false, enabled);
+        let back = knob(ui, t, Icon::ChevronUp, "Previous match", false, enabled);
         (back, next)
     })
     .inner
@@ -532,18 +575,25 @@ fn steps(ui: &mut Ui, t: &Tokens) -> (Response, Response) {
 
 /// A hairline between the steps and the bar's own buttons.
 fn divider(ui: &mut Ui, t: &Tokens) {
-    let (rect, _) = ui.allocate_exact_size(vec2(1.0, 18.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(1.0, 20.0), Sense::hover());
     ui.painter()
         .vline(rect.center().x, rect.y_range(), Stroke::new(1.0, t.line));
 }
 
-/// The count in a pill: accented, or warm when nothing is found.
-fn chip(ui: &mut Ui, t: &Tokens, text: &str) {
-    let (fill, ink) = (t.accent_soft, t.accent);
+/// The count in a steady pill: accented with hits, muted without.
+fn chip(ui: &mut Ui, t: &Tokens, text: &str, hits: bool) {
+    let (fill, ink) = if hits {
+        (t.accent_soft, t.accent)
+    } else {
+        (t.hover, t.muted)
+    };
     let words = ui
         .painter()
         .layout_no_wrap(text.to_owned(), theme::medium(t.text_small), ink);
-    let size = words.size() + vec2(20.0, 8.0);
+    let size = vec2(
+        (words.size().x + 20.0).max(TALLY_MIN_W),
+        words.size().y + 8.0,
+    );
     let (rect, r) = ui.allocate_exact_size(size, Sense::hover());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     ui.painter()
