@@ -1526,6 +1526,178 @@ fn a_landing_book_says_saving() {
     );
 }
 
+/// Taken, but no held copy resolves: the download is offered again.
+#[test]
+fn a_taken_book_with_no_copy_offers_download_again() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: "https://example.org/opds".to_owned(),
+        ..Catalog::default()
+    };
+    {
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs = vec![catalog.clone()];
+        app.set_settings(settings);
+        app.seed_opds_feed(
+            &catalog,
+            "https://example.org/opds",
+            Feed {
+                title: "Project Gutenberg".to_owned(),
+                publications: vec![Publication {
+                    id: "urn:example:1".to_owned(),
+                    title: "A Book".to_owned(),
+                    updated: "2024-05-01".to_owned(),
+                    links: vec![Link {
+                        href: "https://example.org/get/1.epub".to_owned(),
+                        rels: vec![ACQ_REL.to_owned()],
+                        kind: "application/epub+zip".to_owned(),
+                        title: String::new(),
+                        templated: false,
+                    }],
+                    ..Publication::default()
+                }],
+                ..Feed::default()
+            },
+        );
+        app.seed_opds_taken("one", "urn:example:1", "2024-05-01");
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+            "one".to_owned(),
+        ))));
+    }
+    h.run_steps(8);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
+            key: "urn:example:1".to_owned(),
+        })));
+    h.run_steps(12);
+    h.get_by_label("Download EPUB");
+    assert!(
+        h.query_by_label("In library").is_none(),
+        "no dead button for a copy that cannot be shown"
+    );
+}
+
+/// Seeds one catalog holding one publication and opens its page.
+fn open_one_book(
+    h: &mut Harness<'static, MareaderApp>,
+    pub_: Publication,
+    placed: Option<mareader_library::BookId>,
+) {
+    let catalog = Catalog {
+        id: "one".to_owned(),
+        name: "Project Gutenberg".to_owned(),
+        url: "https://example.org/opds".to_owned(),
+        ..Catalog::default()
+    };
+    let key = mareader_engine::opds::entry_key(&pub_);
+    {
+        let app = h.state_mut();
+        let mut settings = app.settings().clone();
+        settings.opds.catalogs = vec![catalog.clone()];
+        app.set_settings(settings);
+        app.seed_opds_feed(
+            &catalog,
+            "https://example.org/opds",
+            Feed {
+                title: "Project Gutenberg".to_owned(),
+                publications: vec![pub_],
+                ..Feed::default()
+            },
+        );
+        if let Some(book) = placed {
+            app.seed_opds_placed("one", &key, book);
+        }
+        app.queue(Sent::Engine(Command::Opds(OpdsAction::Browse(
+            "one".to_owned(),
+        ))));
+    }
+    h.run_steps(8);
+    h.state_mut()
+        .queue(Sent::Engine(Command::Opds(OpdsAction::OpenPublication {
+            key,
+        })));
+    h.run_steps(12);
+}
+
+/// One publication, as a feed of one book advertises it.
+fn one_pub(title: &str, author: &str) -> Publication {
+    Publication {
+        id: "urn:example:1".to_owned(),
+        title: title.to_owned(),
+        authors: vec![author.to_owned()],
+        updated: "2024-05-01".to_owned(),
+        links: vec![Link {
+            href: "https://example.org/get/1.epub".to_owned(),
+            rels: vec![ACQ_REL.to_owned()],
+            kind: "application/epub+zip".to_owned(),
+            title: String::new(),
+            templated: false,
+        }],
+        ..Publication::default()
+    }
+}
+
+/// Placed, but never marked taken: the copy is still shown.
+#[test]
+fn a_placed_copy_shows_without_being_taken() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    open_one_book(
+        &mut h,
+        one_pub("A Book", "An Author"),
+        Some(mareader_library::BookId(7)),
+    );
+    h.get_by_label("Show in library");
+    assert!(
+        h.query_by_label("Download EPUB").is_none(),
+        "a held copy is shown, not offered again"
+    );
+}
+
+/// Held by title and author alone: shown on the shelf it sits on.
+#[test]
+fn a_held_copy_shows_on_its_shelf_without_a_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Shelf");
+    let path = put(&root, "raven.epub", &raven_bytes());
+    let mut h = crate::common::reader_kept(dir.path(), &[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 800.0));
+    act(&mut h, read_in(root));
+    let placed = library(&h).book_at(&path).unwrap();
+    act(&mut h, Action::CloseSheet);
+    let kept = new_shelf(&mut h, "Kept");
+    shelve(&mut h, file(&[placed], None, Some(kept), false));
+    // The book lives in its folder: leaving it asks, and copying answers.
+    act(
+        &mut h,
+        Action::Shelf(ShelfAction::Copy(
+            mareader_engine::library::CopyAnswer::Copy,
+        )),
+    );
+    h.run_steps(8);
+    let book = placed;
+    let shelves: Vec<ShelfId> = library(&h).shelves_of(book).into_iter().collect();
+    for shelf in shelves {
+        if shelf != kept {
+            shelve(&mut h, file(&[book], Some(shelf), Some(kept), false));
+        }
+    }
+    h.run_steps(4);
+    open_one_book(&mut h, one_pub("the raven", "Poe, Edgar Allan"), None);
+    h.get_by_label("Show in library").click();
+    h.run_steps(2);
+    assert_eq!(
+        h.state().library_state().revealed(),
+        Some(Pick::Book(book)),
+        "the held copy lights, never opens"
+    );
+    assert_eq!(open_shelf(&h), Some(kept), "the shelf it sits on, not home");
+}
+
 #[test]
 fn the_pill_cross_cancels_the_download() {
     let mut h = open_downloading_detail(false, true);

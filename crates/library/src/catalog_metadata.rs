@@ -34,6 +34,8 @@ pub struct CatalogMetadata {
     pub published: Option<String>,
     pub isbn: Option<String>,
     pub identifier: Option<String>,
+    /// Catalog entry key this book was taken from, when known.
+    pub catalog_entry: Option<String>,
     pub subjects: Vec<String>,
     pub tags: Vec<String>,
     pub description: Option<String>,
@@ -72,6 +74,7 @@ impl CatalogMetadata {
             && self.published.is_none()
             && self.isbn.is_none()
             && self.identifier.is_none()
+            && self.catalog_entry.is_none()
             && self.subjects.is_empty()
             && self.tags.is_empty()
             && self.description.is_none()

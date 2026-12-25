@@ -178,6 +178,7 @@ impl State {
                 language: Some("en".into()),
                 isbn: Some("978-0-306-40615-7".into()),
                 identifier: Some("urn:penguin:the-raven".into()),
+                catalog_entry: None,
                 subjects: vec![
                     "Poetry".into(),
                     "American literature".into(),

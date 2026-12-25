@@ -822,14 +822,13 @@ fn detail(
     out: &mut Commands,
 ) {
     let key = entry_key(pub_);
-    let taken = library.opds.taken(&catalog.id, &key, &pub_.updated);
     let taking = library.opds.taking(&catalog.id, &key);
     let landing = library.opds.landing(&catalog.id, &key);
     let percent = library.opds.download_percent(&catalog.id, &key);
     let placed = library
         .opds
         .placed_book(&catalog.id, &key)
-        .or_else(|| held_book(model, pub_));
+        .or_else(|| held_book(model, &catalog.id, pub_));
     let formats = pub_.formats();
     let back = Button::new(Icon::ChevronLeft.image(ui, 16.0).tint(t.muted))
         .corner_radius(CornerRadius::same(15))
@@ -911,7 +910,7 @@ fn detail(
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 download_row(
-                    ui, pub_, &formats, taken, taking, landing, percent, placed, catalog, t, out,
+                    ui, pub_, &formats, taking, landing, percent, placed, catalog, t, out,
                 );
                 if let Some(link) = pub_.catalog_link() {
                     ui.add_space(10.0);
@@ -933,7 +932,6 @@ fn download_row(
     ui: &mut Ui,
     pub_: &Publication,
     formats: &[&Link],
-    taken: bool,
     taking: bool,
     landing: bool,
     percent: Option<u32>,
@@ -946,20 +944,8 @@ fn download_row(
         ui.label(small("No downloadable file is offered here.", t));
         return;
     };
-    match (taken, taking) {
+    match (taking, placed) {
         (true, _) => {
-            if let Some(book) = placed {
-                placed_row(ui, pub_, book, t, out);
-            } else {
-                ui.add_enabled(
-                    false,
-                    Button::new(RichText::new("In library").color(t.muted))
-                        .corner_radius(t.radius)
-                        .min_size(vec2(120.0, 34.0)),
-                );
-            }
-        }
-        (_, true) => {
             // Fill, shimmer if unreported; cross stops the stream.
             let stage = if landing { "Saving" } else { "Downloading" };
             ui.horizontal(|ui| {
@@ -975,7 +961,10 @@ fn download_row(
                 }
             });
         }
-        _ => {
+        (false, Some(book)) => {
+            placed_row(ui, pub_, book, t, out);
+        }
+        (false, None) => {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 let ink = theme::ink_on(t.accent);
@@ -1255,27 +1244,71 @@ pub(super) fn reveal_book(out: &mut Commands, book: BookId) {
     ))));
 }
 
-/// The held copy of a feed entry, found by identifier or title and author.
-fn held_book(model: &mareader_library::Library, pub_: &Publication) -> Option<BookId> {
-    let ident = pub_.identifier.trim();
-    let title = display_title(pub_);
-    let author = pub_.authors.first().map(|a| a.trim()).unwrap_or_default();
-    model.books().find_map(|book| {
-        let by_id = !ident.is_empty()
-            && book
-                .catalog_metadata()
-                .identifier
-                .as_deref()
-                .is_some_and(|held| held.trim() == ident);
-        let by_title = book.title.value.trim() == title
-            && (author.is_empty()
-                || book
-                    .author
-                    .value
-                    .as_deref()
-                    .is_some_and(|held| held.contains(author)));
-        (by_id || by_title).then_some(book.id)
-    })
+/// The held copy of a feed entry, by entry, identifier, or title and author.
+fn held_book(
+    model: &mareader_library::Library,
+    catalog_id: &str,
+    pub_: &Publication,
+) -> Option<BookId> {
+    let entry = format!("{catalog_id}\n{}", entry_key(pub_));
+    let by_entry = model
+        .books()
+        .find(|book| book.catalog_metadata().catalog_entry.as_deref() == Some(entry.as_str()));
+    if let Some(book) = by_entry {
+        return Some(book.id);
+    }
+    let wanted: Vec<&str> = [pub_.identifier.trim(), pub_.id.trim()]
+        .into_iter()
+        .filter(|value| !value.is_empty())
+        .collect();
+    let by_identifier = model.books().find(|book| {
+        let meta = book.catalog_metadata();
+        let held: Vec<&str> = [meta.identifier.as_deref(), meta.isbn.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .collect();
+        held.iter().any(|value| wanted.contains(value))
+    });
+    if let Some(book) = by_identifier {
+        return Some(book.id);
+    }
+    let title = folded_words(&display_title(pub_));
+    let authors: Vec<String> = pub_
+        .authors
+        .iter()
+        .map(|author| folded_words(author))
+        .filter(|author| !author.is_empty())
+        .collect();
+    model
+        .books()
+        .find(|book| {
+            folded_words(&book.title.value) == title
+                && (authors.is_empty()
+                    || book.author.value.as_deref().is_some_and(|held| {
+                        let held = folded_words(held);
+                        authors.iter().any(|author| same_author(author, &held))
+                    }))
+        })
+        .map(|book| book.id)
+}
+
+/// Words folded for matching: case, spacing, and punctuation ignored.
+fn folded_words(text: &str) -> String {
+    text.split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| word.to_lowercase())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Author names match when one's words sit inside the other's.
+fn same_author(a: &str, b: &str) -> bool {
+    let mine: Vec<&str> = a.split_whitespace().collect();
+    let held: Vec<&str> = b.split_whitespace().collect();
+    let inside =
+        |words: &[&str], haystack: &[&str]| words.iter().all(|word| haystack.contains(word));
+    !mine.is_empty() && !held.is_empty() && (inside(&mine, &held) || inside(&held, &mine))
 }
 
 /// Queues one format's download to the library.

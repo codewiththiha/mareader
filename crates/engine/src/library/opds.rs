@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use mareader_library::{CatalogMetadata, Copied, series_index_text};
+use mareader_library::screen::Why;
+use mareader_library::{CatalogMetadata, Copied, Entry, series_index_text};
 use mareader_settings::Catalog;
 
 use super::{
@@ -64,6 +65,23 @@ fn feed_meta(held: &CatalogMetadata, meta: &crate::opds::PublicationMeta) -> Cat
     }
     if !meta.cover.trim().is_empty() && next.cover_image_url.is_none() {
         next.cover_image_url = Some(meta.cover.trim().to_owned());
+    }
+    next
+}
+
+/// The entry identity a landed book keeps, so it can be found again.
+fn stamped_entry(
+    held: &CatalogMetadata,
+    catalog_id: &str,
+    key: &str,
+    identifier: &str,
+) -> CatalogMetadata {
+    let mut next = held.clone();
+    if !key.trim().is_empty() {
+        next.catalog_entry = Some(format!("{catalog_id}\n{key}"));
+    }
+    if next.identifier.is_none() && !identifier.trim().is_empty() {
+        next.identifier = Some(identifier.trim().to_owned());
     }
     next
 }
@@ -215,7 +233,15 @@ impl State {
             if screened.asks.is_empty() {
                 self.opds_failed(&lot, out, None);
             } else {
-                // Already held: a silent success, remembered so it rests.
+                // Already held: a silent success, placed to be shown again.
+                for ask in &screened.asks {
+                    let proven = matches!(ask.why, Why::AlreadyHave | Why::Covered(_));
+                    if proven && let Entry::Book(book) = ask.existing {
+                        self.opds.place(&lot.catalog_id, &lot.key, book);
+                        self.opds_stamp_entry(book, &lot);
+                        break;
+                    }
+                }
                 self.opds
                     .mark_known(&lot.catalog_id, &lot.key, &lot.updated);
                 self.opds_tidy(&lot);
@@ -296,6 +322,21 @@ impl State {
         out.push(Out::Toast(Toast::info(note)));
     }
 
+    /// Stamps a held copy with its entry identity, keeping its own words.
+    fn opds_stamp_entry(&mut self, id: mareader_library::BookId, lot: &OpdsLot) {
+        let Some(book) = self.model.book(id).cloned() else {
+            return;
+        };
+        let held = book.catalog_metadata();
+        let next = stamped_entry(&held, &lot.catalog_id, &lot.key, &lot.meta.identifier);
+        if next != held {
+            let title = book.title.value.clone();
+            let author = book.author.value.clone();
+            self.model
+                .set_catalog_metadata(id, &title, author, next, wall_ms());
+        }
+    }
+
     /// Carries the feed's record into a landed book: the feed wins per field.
     fn opds_apply_meta(&mut self, id: mareader_library::BookId, lot: &OpdsLot) {
         let meta = &lot.meta;
@@ -305,7 +346,12 @@ impl State {
         let held_title = book.title.value.clone();
         let held_author = book.author.value.clone();
         let held = book.catalog_metadata();
-        let next = feed_meta(&held, meta);
+        let next = stamped_entry(
+            &feed_meta(&held, meta),
+            &lot.catalog_id,
+            &lot.key,
+            &meta.identifier,
+        );
         let names: Vec<&str> = meta
             .authors
             .iter()
@@ -503,7 +549,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::feed_meta;
+    use super::{feed_meta, stamped_entry};
     use mareader_library::CatalogMetadata;
 
     #[test]
@@ -553,6 +599,21 @@ mod tests {
             ),
             "mareader-cd57ef7ea38642a9"
         );
+    }
+
+    #[test]
+    fn a_landed_book_keeps_its_entry_identity() {
+        let next = stamped_entry(&CatalogMetadata::default(), "cat", "urn:1", " isbn-1 ");
+        assert_eq!(next.catalog_entry.as_deref(), Some("cat\nurn:1"));
+        assert_eq!(next.identifier.as_deref(), Some("isbn-1"));
+        assert!(!next.is_empty());
+        let held = CatalogMetadata {
+            identifier: Some("kept".to_owned()),
+            ..Default::default()
+        };
+        let next = stamped_entry(&held, "cat", "", "other");
+        assert_eq!(next.identifier.as_deref(), Some("kept"));
+        assert_eq!(next.catalog_entry, None);
     }
 
     #[test]
