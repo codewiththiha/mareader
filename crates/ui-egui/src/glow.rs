@@ -2,7 +2,9 @@
 
 // One small mesh per outline; frames come only as fast as colours move.
 
+use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::Arc;
 
 use egui::{Color32, Context, Id, Painter, Pos2, Rect, Shape, Vec2, pos2};
 
@@ -193,7 +195,8 @@ pub(crate) fn paint_ring(
     if strength <= 0.005 {
         return false;
     }
-    let mesh = Ring::new(rect, radius, None);
+    let outline = ring_for(ctx, rect, radius, None);
+    let mesh = &*outline;
     let lap = (mesh.length / PACE).clamp(LAP.0, LAP.1);
     let phase = (ring.travel / f64::from(lap)).rem_euclid(1.0) as f32;
     let (head, drift) = match motion::enabled(ctx) {
@@ -276,7 +279,7 @@ fn paint_inner(
     };
     let (mesh, length) = match outline.0 {
         OutlineKind::Rect { rect, reach } => {
-            let ring = Ring::new(rect, radius, reach);
+            let ring = ring_for(ctx, rect, radius, reach);
             let look = make_look(ring.length, ctx.input(|i| i.time));
             (ring.mesh(&look), ring.length)
         }
@@ -330,30 +333,42 @@ fn look_at(ctx: &Context, tokens: &Tokens, glow: Glow, length: f32, travel_time:
     .at(t);
     let light = Light::new(&tokens.glow);
     let span = Look::span_of(length, false);
-    match motion::reduced(ctx) {
-        true => Look {
+    if motion::reduced(ctx) {
+        return Look {
             head: 0.125,
             drift: 0.0,
             strength: glow.strength * breath,
             ..Look::new(light, glow, span)
-        },
-        false => Look {
-            head: head(phase),
-            drift: drift(t),
+        };
+    }
+    if !motion::enabled(ctx) {
+        return Look {
+            head: 0.125,
+            drift: 0.0,
+            strength: glow.strength,
             ..Look::new(light, glow, span)
-        },
+        };
+    }
+    Look {
+        head: head(phase),
+        drift: drift(t),
+        ..Look::new(light, glow, span)
     }
 }
 
 fn wake(ctx: &Context, length: f32) {
+    count(ctx);
+    if !motion::enabled(ctx) && !motion::reduced(ctx) {
+        return;
+    }
+    if motion::reduced(ctx) {
+        ctx.request_repaint_after_secs(1.0 / 15.0);
+        return;
+    }
     let lap = (length / PACE).clamp(LAP.0, LAP.1);
     let speed = length / lap * (1.0 + EASE);
-    let wait = match motion::reduced(ctx) {
-        true => 1.0 / 15.0,
-        false => (STEP / speed).clamp(1.0 / 60.0, 1.0 / 24.0),
-    };
+    let wait = (STEP / speed).clamp(1.0 / 60.0, 1.0 / 24.0);
     ctx.request_repaint_after_secs(wait);
-    count(ctx);
 }
 
 /// The arc's middle at `phase` of its lap, quick then slow.
@@ -389,7 +404,7 @@ pub fn tint(ctx: &Context, tokens: &Tokens, share: f32) -> Color32 {
     let light = Light::new(&tokens.glow);
     let t = ctx.input(|i| i.time);
     let phase = (t / f64::from(LAP.0)).rem_euclid(1.0) as f32;
-    let (at, wander) = match motion::reduced(ctx) {
+    let (at, wander) = match motion::reduced(ctx) || !motion::enabled(ctx) {
         true => (0.0, 0.0),
         false => (head(phase), drift(t)),
     };
@@ -528,6 +543,32 @@ impl Light {
         let (a, b) = (self.hues[i], self.hues[(i + 1) % n]);
         [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * f)
     }
+}
+
+/// The cached ring geometry for an outline, shared across frames.
+///
+/// Colours still rebuild each frame; only the outline's points are kept.
+fn ring_for(ctx: &Context, rect: Rect, radius: f32, reach: Option<f32>) -> Arc<Ring> {
+    type Key = (u32, u32, u32, u32, u32, u32);
+    let key: Key = (
+        rect.min.x.to_bits(),
+        rect.min.y.to_bits(),
+        rect.max.x.to_bits(),
+        rect.max.y.to_bits(),
+        radius.to_bits(),
+        reach.map_or(0, f32::to_bits),
+    );
+    ctx.data_mut(|data| {
+        let cache = data
+            .get_temp_mut_or_default::<HashMap<Key, Arc<Ring>>>(Id::unique("ai-glow-ring-cache"));
+        if !cache.contains_key(&key) && cache.len() >= 64 {
+            cache.clear();
+        }
+        cache
+            .entry(key)
+            .or_insert_with(|| Arc::new(Ring::new(rect, radius, reach)))
+            .clone()
+    })
 }
 
 /// An outline's points with their outward normals and shares of the way round.
@@ -731,6 +772,23 @@ mod tests {
             },
         );
         out.textures_delta.clear();
+    }
+
+    #[test]
+    fn rings_are_cached_by_their_outline() {
+        let ctx = Context::default();
+        let rect = Rect::from_min_size(Pos2::ZERO, egui::vec2(40.0, 20.0));
+        let first = ring_for(&ctx, rect, 4.0, None);
+        let again = ring_for(&ctx, rect, 4.0, None);
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "the same outline reuses its ring"
+        );
+        let rounder = ring_for(&ctx, rect, 8.0, None);
+        assert!(
+            !Arc::ptr_eq(&first, &rounder),
+            "a new radius builds its own"
+        );
     }
 
     #[test]
