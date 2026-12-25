@@ -291,7 +291,14 @@ impl Ledger {
             }
         };
         // Never on screen, nothing to fade: its visual showed the whole run.
-        let unseen = row.hidden && matches!(life, Life::Leaving { end: End::Gone, .. });
+        let unseen = row.hidden
+            && matches!(
+                life,
+                Life::Leaving {
+                    end: End::Gone | End::Stopped,
+                    ..
+                }
+            );
         if unseen {
             return;
         }
@@ -625,6 +632,24 @@ mod tests {
         ledger.hold(failed[0].key, 2.8);
         ledger.update(failed, (YES, NO), 3.5);
         assert_eq!(ends(&ledger, 3.5), [End::Failed]);
+    }
+
+    /// Cancelled from its own view: told once, but nothing fades.
+    #[test]
+    fn a_cancel_seen_throughout_never_fades() {
+        let mut ledger = Ledger::default();
+        ledger.update(
+            vec![job(4, Stage::Running(Some(0.5)), true)],
+            (STOPPED, SEEN),
+            0.0,
+        );
+        let news = ledger.update(Vec::new(), (STOPPED, SEEN), 1.0);
+        assert_eq!(
+            news,
+            [News::Stopped(job(4, Stage::Running(Some(0.5)), true))],
+            "the stop is still told"
+        );
+        assert!(ledger.rows(1.1).is_empty(), "never on screen, never a fade");
     }
 
     #[test]
