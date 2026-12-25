@@ -7,27 +7,7 @@ use mareader_settings::Catalog;
 
 use super::*;
 
-/// Wheel `points` over `at`, the way a pointer makes it.
-fn wheel(h: &mut Harness<'static, MareaderApp>, at: egui::Pos2, points: f32) {
-    h.hover_at(at);
-    h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -points),
-        modifiers: egui::Modifiers::NONE,
-        source: egui::MouseWheelSource::Wheel,
-        phase: egui::TouchPhase::Move,
-    });
-    h.run_steps(3);
-}
-
-/// The label is on the page and inside the window's height. A card's
-/// title speaks twice (label and button), so any match counts.
-fn shown(h: &Harness<'static, MareaderApp>, label: &str) -> bool {
-    h.query_all_by_label(label).any(|node| {
-        let rect = node.rect();
-        rect.top() < 790.0 && rect.bottom() > 0.0
-    })
-}
+use crate::common::{shown_in, wheel};
 
 /// The first rect a label paints, for before/after comparisons.
 fn rect_of(h: &Harness<'static, MareaderApp>, label: &str) -> Option<egui::Rect> {
@@ -44,9 +24,12 @@ fn the_library_grid_scrolls_from_both_margins() {
             .expect("the shelf seeds");
     }
     h.run_steps(10);
-    assert!(shown(&h, "Shelf 00"), "the first shelf starts on screen");
     assert!(
-        !shown(&h, "Shelf 29"),
+        shown_in(&h, "Shelf 00", 790.0),
+        "the first shelf starts on screen"
+    );
+    assert!(
+        !shown_in(&h, "Shelf 29", 790.0),
         "the last shelf starts below the fold"
     );
     let first = h.get_by_label("Shelf 00").rect();
@@ -63,13 +46,13 @@ fn the_library_grid_scrolls_from_both_margins() {
     assert!(moved, "the grid scrolled under a wheel in the left margin");
     // The far-right margin carries the page to its end.
     for _ in 0..16 {
-        if shown(&h, "Shelf 29") {
+        if shown_in(&h, "Shelf 29", 790.0) {
             break;
         }
         wheel(&mut h, egui::pos2(1190.0, 400.0), 900.0);
     }
     assert!(
-        shown(&h, "Shelf 29"),
+        shown_in(&h, "Shelf 29", 790.0),
         "the right margin scrolls the page to its last shelf"
     );
 }
@@ -107,8 +90,14 @@ fn the_opds_page_scrolls_from_both_margins_under_a_fixed_header() {
         "one".to_owned(),
     ))));
     h.run_steps(10);
-    assert!(shown(&h, "Book 00"), "the first book starts on screen");
-    assert!(!shown(&h, "Book 39"), "the last book starts below the fold");
+    assert!(
+        shown_in(&h, "Book 00", 790.0),
+        "the first book starts on screen"
+    );
+    assert!(
+        !shown_in(&h, "Book 39", 790.0),
+        "the last book starts below the fold"
+    );
     let header_top = h.get_by_label("All Books").rect().top();
     let first = rect_of(&h, "Book 00").expect("the first book has a rect");
     wheel(
@@ -124,13 +113,13 @@ fn the_opds_page_scrolls_from_both_margins_under_a_fixed_header() {
         "the header stays fixed while the body scrolls"
     );
     for _ in 0..20 {
-        if shown(&h, "Book 39") {
+        if shown_in(&h, "Book 39", 790.0) {
             break;
         }
         wheel(&mut h, egui::pos2(1190.0, 400.0), 1200.0);
     }
     assert!(
-        shown(&h, "Book 39"),
+        shown_in(&h, "Book 39", 790.0),
         "the right margin scrolls the page to its last book"
     );
     assert_eq!(

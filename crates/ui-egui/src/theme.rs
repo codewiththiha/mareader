@@ -299,7 +299,11 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
         s.spacing.interact_size.y = (t.control * 0.75).round();
         s.spacing.menu_margin = Margin::same((t.gap * 0.75) as i8);
         s.spacing.window_margin = Margin::same((t.gap * 2.0) as i8);
-        s.spacing.scroll = egui::style::ScrollStyle::floating();
+        let mut scroll = egui::style::ScrollStyle::floating();
+        scroll.bar_width = 7.0;
+        scroll.dormant_handle_opacity = 0.35;
+        scroll.interact_handle_opacity = 0.85;
+        s.spacing.scroll = scroll;
         s.text_styles
             .insert(egui::TextStyle::Body, FontId::proportional(t.text));
         s.text_styles

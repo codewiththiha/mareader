@@ -21,6 +21,7 @@ pub(super) fn show(
     library: &LibraryState,
     covers: &mut Covers,
     book: BookId,
+    margin: f32,
     t: &Tokens,
     out: &mut Commands,
 ) -> Option<Sent> {
@@ -141,95 +142,132 @@ pub(super) fn show(
     });
     ui.add_space(10.0);
     let scroll = ui.available_height().max(160.0);
+    let inner = ui.max_rect();
+    let below = ui.cursor().min.y.min(inner.bottom());
+    const BAR_GAP: f32 = 2.0;
+    let scroll_rect = egui::Rect::from_min_max(
+        egui::pos2(inner.left() - margin, below),
+        egui::pos2(
+            inner.right() + margin - BAR_GAP,
+            (below + scroll).min(inner.bottom().max(below)),
+        ),
+    );
+    let mut host = ui.new_child(
+        UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
     egui::ScrollArea::vertical()
+        .auto_shrink([false, true])
         .max_height(scroll)
-        .show(ui, |ui| {
-            section(ui, book, "Metadata", |ui| {
-                grid3(
-                    ui,
-                    [
-                        ("Publisher", meta.publisher.clone()),
-                        ("Published", meta.published.clone()),
-                        ("Updated", None),
-                    ],
-                    t,
-                );
-                ui.add_space(10.0);
-                grid3(
-                    ui,
-                    [
-                        ("Added", Some(date(found.added))),
-                        ("Language", meta.language.clone()),
-                        ("Format", Some(format.label().to_owned())),
-                    ],
-                    t,
-                );
-                ui.add_space(10.0);
-                let size = path
-                    .as_deref()
-                    .and_then(|p| std::fs::metadata(p).ok())
-                    .map(|m| bytes(m.len()));
-                grid3(
-                    ui,
-                    [
-                        ("File Size", size),
-                        ("Pages", pages),
-                        ("Identifier", meta.identifier.clone()),
-                    ],
-                    t,
-                );
-                ui.add_space(12.0);
-                full_truncated(ui, "File Path", path.as_deref(), t);
-                ui.add_space(8.0);
-                full(ui, "Subjects", join(&meta.subjects).as_deref(), t);
-                ui.add_space(8.0);
-                full(ui, "Tags", join(&meta.tags).as_deref(), t);
-            });
-            section(ui, book, "Series", |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    let w = (ui.available_width() - 12.0) / 2.0;
-                    cell(ui, w, "Series", meta.series.as_deref(), t);
+        .show(&mut host, |ui| {
+            let top = ui.cursor().min.y;
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(inner.left(), top),
+                egui::pos2(inner.right(), top + scroll_rect.height()),
+            );
+            let mut colui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            colui.set_width(colui.available_width());
+            {
+                let ui = &mut colui;
+                section(ui, book, "Metadata", |ui| {
+                    grid3(
+                        ui,
+                        [
+                            ("Publisher", meta.publisher.clone()),
+                            ("Published", meta.published.clone()),
+                            ("Updated", None),
+                        ],
+                        t,
+                    );
+                    ui.add_space(10.0);
+                    grid3(
+                        ui,
+                        [
+                            ("Added", Some(date(found.added))),
+                            ("Language", meta.language.clone()),
+                            ("Format", Some(format.label().to_owned())),
+                        ],
+                        t,
+                    );
+                    ui.add_space(10.0);
+                    let size = path
+                        .as_deref()
+                        .and_then(|p| std::fs::metadata(p).ok())
+                        .map(|m| bytes(m.len()));
+                    grid3(
+                        ui,
+                        [
+                            ("File Size", size),
+                            ("Pages", pages),
+                            ("Identifier", meta.identifier.clone()),
+                        ],
+                        t,
+                    );
                     ui.add_space(12.0);
-                    cell_right(ui, w, "Series Index", meta.series_index.as_deref(), t);
+                    full_truncated(ui, "File Path", path.as_deref(), t);
+                    ui.add_space(8.0);
+                    full(ui, "Subjects", join(&meta.subjects).as_deref(), t);
+                    ui.add_space(8.0);
+                    full(ui, "Tags", join(&meta.tags).as_deref(), t);
                 });
-            });
-            section(ui, book, "Reading Statistics", |ui| {
-                let last = (found.opened.value > 0).then(|| date(found.opened.value));
-                grid3(
-                    ui,
-                    [
-                        ("Reading Time", None),
-                        ("Pages Read", read),
-                        ("Last Read", last),
-                    ],
-                    t,
-                );
+                section(ui, book, "Series", |ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        let w = (ui.available_width() - 12.0) / 2.0;
+                        cell(ui, w, "Series", meta.series.as_deref(), t);
+                        ui.add_space(12.0);
+                        cell_right(ui, w, "Series Index", meta.series_index.as_deref(), t);
+                    });
+                });
+                section(ui, book, "Reading Statistics", |ui| {
+                    let last = (found.opened.value > 0).then(|| date(found.opened.value));
+                    grid3(
+                        ui,
+                        [
+                            ("Reading Time", None),
+                            ("Pages Read", read),
+                            ("Last Read", last),
+                        ],
+                        t,
+                    );
+                    ui.add_space(8.0);
+                    if ghost_action(ui, "Delete Statistics", t.danger, t).clicked() {
+                        act = Some(Sent::Engine(Command::Library(Action::Book(
+                            mareader_engine::library::BookAction::ForgetProgress { book },
+                        ))));
+                    }
+                    // The action stays with its section; a rule keeps it there.
+                    ui.add_space(6.0);
+                    ui.add(egui::Separator::default());
+                });
+                section(ui, book, "Description", |ui| {
+                    let text = meta
+                        .description
+                        .as_deref()
+                        .filter(|d| !d.trim().is_empty())
+                        .unwrap_or("No description available");
+                    let quiet = text.starts_with("No description");
+                    let body = match quiet {
+                        true => RichText::new(text).color(t.muted),
+                        false => RichText::new(text).color(t.ink),
+                    };
+                    ui.add(egui::Label::new(body).wrap());
+                });
                 ui.add_space(8.0);
-                if ghost_action(ui, "Delete Statistics", t.danger, t).clicked() {
-                    act = Some(Sent::Engine(Command::Library(Action::Book(
-                        mareader_engine::library::BookAction::ForgetProgress { book },
-                    ))));
-                }
-                // The action stays with its section; a rule keeps it there.
-                ui.add_space(6.0);
-                ui.add(egui::Separator::default());
-            });
-            section(ui, book, "Description", |ui| {
-                let text = meta
-                    .description
-                    .as_deref()
-                    .filter(|d| !d.trim().is_empty())
-                    .unwrap_or("No description available");
-                let quiet = text.starts_with("No description");
-                let body = match quiet {
-                    true => RichText::new(text).color(t.muted),
-                    false => RichText::new(text).color(t.ink),
-                };
-                ui.add(egui::Label::new(body).wrap());
-            });
-            ui.add_space(8.0);
+            }
+            let extent = colui.min_rect();
+            ui.advance_cursor_after_rect(extent);
         });
+    let extent = egui::Rect::from_min_max(
+        egui::pos2(inner.left(), below),
+        egui::pos2(inner.right(), scroll_rect.bottom()),
+    );
+    ui.advance_cursor_after_rect(extent);
     act
 }
 

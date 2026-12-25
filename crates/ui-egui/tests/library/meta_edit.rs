@@ -7,7 +7,7 @@ use mareader_engine::library::{Action, CatalogCandidate, CatalogQuery};
 
 use super::support::{hover_cursor, open_editor};
 use super::*;
-use crate::common::shown;
+use crate::common::{shown, wheel};
 
 #[test]
 fn editor_rows_and_toolbar_share_the_exact_same_edges() {
@@ -219,4 +219,37 @@ fn the_editor_saves_its_draft_into_the_library() {
     let now = library(&h).book(book).unwrap().title.value.clone();
     assert!(now.ends_with(" draft"));
     assert_ne!(now, was);
+}
+
+#[test]
+fn the_editor_scroll_spans_the_card_edge() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Shelf");
+    let path = put(&root, "raven.epub", &raven_bytes());
+    let mut h = reader(&[("library", "show")]);
+    act(&mut h, read_in(root));
+    let book = library(&h).book_at(&path).unwrap();
+    act(&mut h, Action::AskMetaEdit(book));
+    shown(&mut h, "Edit Metadata");
+    h.run_steps(30);
+    let row = h
+        .get_by_role_and_label(Role::TextInput, "Subjects value")
+        .rect();
+    let y = h.get_by_label("Edit Metadata").rect().top() + 400.0;
+    let before = row.top();
+    wheel(&mut h, egui::pos2(row.right() + 10.0, y), 120.0);
+    let after_right = h
+        .get_by_role_and_label(Role::TextInput, "Subjects value")
+        .rect()
+        .top();
+    wheel(&mut h, egui::pos2(row.left() - 10.0, y), 120.0);
+    let after_left = h
+        .get_by_role_and_label(Role::TextInput, "Subjects value")
+        .rect()
+        .top();
+    assert!(before > after_right, "the right margin scrolls the editor");
+    assert!(
+        after_right > after_left,
+        "the left margin scrolls the editor"
+    );
 }

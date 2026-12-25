@@ -7,7 +7,7 @@ use egui::epaint::{CornerRadiusF32, RoundedRect};
 use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::{
     Align, CornerRadius, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, RichText,
-    ScrollArea, Sense, Stroke, Ui, pos2, vec2,
+    ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2,
 };
 use mareader_choreo::Ease;
 use mareader_engine::library::State as LibraryState;
@@ -153,6 +153,7 @@ pub(super) fn show(
     ui: &mut Ui,
     library: &LibraryState,
     catalogs: &OpdsSettings,
+    margin: f32,
     t: &Tokens,
     out: &mut Commands,
 ) -> Option<Sent> {
@@ -176,7 +177,7 @@ pub(super) fn show(
     // Take the mode out so a view may hand the next one back.
     match std::mem::take(&mut state.mode) {
         Mode::List => {
-            close = list(ui, &mut state, library, catalogs, t, out);
+            close = list(ui, &mut state, library, catalogs, margin, t, out);
         }
         Mode::Form(mut form) => {
             state.mode = form_view(ui, &mut form, library, t, out).unwrap_or(Mode::Form(form));
@@ -206,12 +207,16 @@ fn browse(out: &mut Commands, id: &str) {
     ))));
 }
 
-/// The lists: my catalogs, then the popular picks.
+/// The lists: my catalogs, then the popular picks. The scroll bleeds
+/// into the dialog margin (bar 2pt inside the card's edge, wheel over
+/// the margins); the column keeps the header's range, clear of the
+/// bar, and the host registers only the height, never the bleed.
 fn list(
     ui: &mut Ui,
     state: &mut SheetUi,
     library: &LibraryState,
     catalogs: &OpdsSettings,
+    margin: f32,
     t: &Tokens,
     out: &mut Commands,
 ) -> bool {
@@ -220,6 +225,21 @@ fn list(
     ui.add_space(12.0);
     // Scrolls at the room cap; shorter lists shrink the card to fit.
     let body_h = (crate::modal::room(ui.ctx()).y - 120.0).max(160.0);
+    let inner = ui.max_rect();
+    let below = ui.cursor().min.y.min(inner.bottom());
+    const BAR_GAP: f32 = 2.0;
+    let scroll_rect = Rect::from_min_max(
+        pos2(inner.left() - margin, below),
+        pos2(
+            inner.right() + margin - BAR_GAP,
+            (below + body_h).min(inner.bottom().max(below)),
+        ),
+    );
+    let mut host = ui.new_child(
+        UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
     // Cards drag to reorder; the wheel and the bar still scroll.
     ScrollArea::vertical()
         .scroll_source(ScrollSource {
@@ -228,85 +248,114 @@ fn list(
         })
         .max_height(body_h)
         .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(section_title("My Catalogs", t));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if secondary(ui, "+ Add Catalog", t).clicked() {
-                        state.mode = Mode::Form(Form::default());
-                    }
-                });
-            });
-            ui.add_space(8.0);
-            if catalogs.catalogs.is_empty() {
-                ui.label(small(
-                    "No catalogs yet. Add one, or pick from the popular list.",
-                    t,
-                ));
-            }
-            state.prev_rects = std::mem::take(&mut state.card_rects);
-            let alive = |id: &str| catalogs.catalogs.iter().any(|saved| saved.id == id);
-            if state.lift.as_ref().is_some_and(|lift| !alive(&lift.id)) {
-                state.lift = None;
-            }
-            if state
-                .settle
-                .as_ref()
-                .is_some_and(|settle| !alive(&settle.id))
-            {
-                state.settle = None;
-            }
-            if state.lift.is_none() && state.settle.is_none() {
-                state.frozen_rows = None;
-            }
-            if state.pressing.as_ref().is_some_and(|(id, _)| !alive(id)) {
-                state.pressing = None;
-            }
-            state.clicked_card = None;
-            track_presses(ui, state, out);
-            state.press_blocks.clear();
-            let (cols, col_w) = grid_cols(ui);
-            let dt = ui.input(|i| i.stable_dt).min(0.1);
-            let shape = ((cols as u64) << 32) | (col_w.round() as u64);
-            state
-                .springs
-                .begin(shape, dt, crate::motion::enabled(ui.ctx()));
-            catalog_grid(ui, state, library, catalogs, t, out);
-            if state.springs.end() {
-                ui.ctx().request_repaint();
-            }
-            ghost(ui, state, catalogs, t);
-            let popular: Vec<_> = POPULAR
-                .iter()
-                .filter(|preset| {
-                    !catalogs
-                        .catalogs
-                        .iter()
-                        .any(|saved| saved.url_key() == mareader_settings::url_key(preset.url))
-                })
-                .collect();
-            if !popular.is_empty() {
-                ui.add_space(14.0);
-                heading(ui, "Popular Catalogs", t);
-                let pop_h: Vec<f32> = popular
-                    .iter()
-                    .map(|preset| {
-                        state
-                            .card_nat
-                            .get(&format!("popular:{}", preset.id))
-                            .copied()
-                            .unwrap_or(0.0)
-                    })
-                    .collect();
-                card_grid(ui, &pop_h, |ui, i, col_w, row_h| {
-                    state.row_h = row_h;
-                    popular_card(ui, popular[i], col_w, state, t, out);
-                });
-            }
-            ui.add_space(14.0);
+        .show(&mut host, |ui| {
+            let top = ui.cursor().min.y;
+            let rect =
+                Rect::from_min_max(pos2(inner.left(), top), pos2(inner.right(), top + body_h));
+            let mut colui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::top_down(Align::Min)),
+            );
+            colui.set_width(colui.available_width());
+            catalog_body(&mut colui, state, library, catalogs, t, out);
+            // Advance it, or scroll sees no content.
+            let extent = colui.min_rect();
+            ui.advance_cursor_after_rect(extent);
         });
+    let extent = Rect::from_min_max(
+        pos2(inner.left(), below),
+        pos2(inner.right(), scroll_rect.bottom()),
+    );
+    ui.advance_cursor_after_rect(extent);
     close
+}
+
+/// Catalogs, then popular picks, in the sheet's column.
+fn catalog_body(
+    ui: &mut Ui,
+    state: &mut SheetUi,
+    library: &LibraryState,
+    catalogs: &OpdsSettings,
+    t: &Tokens,
+    out: &mut Commands,
+) {
+    ui.set_width(ui.available_width());
+    ui.horizontal(|ui| {
+        ui.label(section_title("My Catalogs", t));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if secondary(ui, "+ Add Catalog", t).clicked() {
+                state.mode = Mode::Form(Form::default());
+            }
+        });
+    });
+    ui.add_space(8.0);
+    if catalogs.catalogs.is_empty() {
+        ui.label(small(
+            "No catalogs yet. Add one, or pick from the popular list.",
+            t,
+        ));
+    }
+    state.prev_rects = std::mem::take(&mut state.card_rects);
+    let alive = |id: &str| catalogs.catalogs.iter().any(|saved| saved.id == id);
+    if state.lift.as_ref().is_some_and(|lift| !alive(&lift.id)) {
+        state.lift = None;
+    }
+    if state
+        .settle
+        .as_ref()
+        .is_some_and(|settle| !alive(&settle.id))
+    {
+        state.settle = None;
+    }
+    if state.lift.is_none() && state.settle.is_none() {
+        state.frozen_rows = None;
+    }
+    if state.pressing.as_ref().is_some_and(|(id, _)| !alive(id)) {
+        state.pressing = None;
+    }
+    state.clicked_card = None;
+    track_presses(ui, state, out);
+    state.press_blocks.clear();
+    let (cols, col_w) = grid_cols(ui);
+    let dt = ui.input(|i| i.stable_dt).min(0.1);
+    let shape = ((cols as u64) << 32) | (col_w.round() as u64);
+    state
+        .springs
+        .begin(shape, dt, crate::motion::enabled(ui.ctx()));
+    catalog_grid(ui, state, library, catalogs, t, out);
+    if state.springs.end() {
+        ui.ctx().request_repaint();
+    }
+    ghost(ui, state, catalogs, t);
+    let popular: Vec<_> = POPULAR
+        .iter()
+        .filter(|preset| {
+            !catalogs
+                .catalogs
+                .iter()
+                .any(|saved| saved.url_key() == mareader_settings::url_key(preset.url))
+        })
+        .collect();
+    if !popular.is_empty() {
+        ui.add_space(14.0);
+        heading(ui, "Popular Catalogs", t);
+        let pop_h: Vec<f32> = popular
+            .iter()
+            .map(|preset| {
+                state
+                    .card_nat
+                    .get(&format!("popular:{}", preset.id))
+                    .copied()
+                    .unwrap_or(0.0)
+            })
+            .collect();
+        card_grid(ui, &pop_h, |ui, i, col_w, row_h| {
+            state.row_h = row_h;
+            popular_card(ui, popular[i], col_w, state, t, out);
+        });
+    }
+    ui.add_space(14.0);
 }
 
 /// The narrowest whole catalog card; below two of them, one column.

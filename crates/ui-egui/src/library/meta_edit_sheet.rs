@@ -53,6 +53,7 @@ pub(super) fn show(
     fields: &Fields,
     metadata: &CatalogMetadata,
     lookup: &CatalogLookup,
+    margin: f32,
     t: &Tokens,
     out: &mut Commands,
 ) -> Option<Sent> {
@@ -80,11 +81,41 @@ pub(super) fn show(
     let base = ui
         .data_mut(|d| d.get_persisted::<f32>(scroll_key))
         .unwrap_or(0.0);
-    let mut area = egui::ScrollArea::vertical().max_height(scroll);
+    let mut area = egui::ScrollArea::vertical()
+        .auto_shrink([false, true])
+        .max_height(scroll);
     if let Some(jump) = jump {
         area = area.vertical_scroll_offset((base + jump).max(0.0));
     }
-    let scrolled = area.show(ui, |ui| {
+    let inner = ui.max_rect();
+    let below = ui.cursor().min.y.min(inner.bottom());
+    const BAR_GAP: f32 = 2.0;
+    let scroll_rect = egui::Rect::from_min_max(
+        egui::pos2(inner.left() - margin, below),
+        egui::pos2(
+            inner.right() + margin - BAR_GAP,
+            (below + scroll).min(inner.bottom().max(below)),
+        ),
+    );
+    let mut host = ui.new_child(
+        UiBuilder::new()
+            .max_rect(scroll_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    let scrolled = area.show(&mut host, |ui| {
+        let top = ui.cursor().min.y;
+        let rect = egui::Rect::from_min_max(
+            egui::pos2(inner.left(), top),
+            egui::pos2(inner.right(), top + scroll_rect.height()),
+        );
+        let mut colui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect)
+                .layout(Layout::top_down(Align::Min)),
+        );
+        colui.set_width(colui.available_width());
+        {
+            let ui = &mut colui;
             ui.spacing_mut().item_spacing.y = 8.0;
             // The cover column: picture, its tools, then the cover search.
             ui.horizontal_top(|ui| {
@@ -393,7 +424,15 @@ pub(super) fn show(
             );
             let query = draft_query(&draft);
             lookup_view(ui, key, lookup, &query, &mut draft, out, t);
-        });
+        }
+        let extent = colui.min_rect();
+        ui.advance_cursor_after_rect(extent);
+    });
+    let extent = egui::Rect::from_min_max(
+        egui::pos2(inner.left(), below),
+        egui::pos2(inner.right(), scroll_rect.bottom()),
+    );
+    ui.advance_cursor_after_rect(extent);
     ui.data_mut(|d| d.insert_persisted(scroll_key, scrolled.state.clamped_offset().y));
     ui.add_space(8.0);
     ui.separator();

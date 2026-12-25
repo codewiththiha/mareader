@@ -1814,3 +1814,93 @@ fn searching_the_whole_catalog_shows_the_loader_and_no_toast() {
         "still no toast once results land"
     );
 }
+
+use crate::common::wheel;
+
+#[test]
+fn the_catalogs_scroll_under_a_fixed_title() {
+    let mut h = reader(&[("library", "show")]);
+    h.set_size(egui::vec2(1200.0, 500.0));
+    let app = h.state_mut();
+    let mut settings = app.settings().clone();
+    settings.opds.catalogs = (0..10)
+        .map(|i| Catalog {
+            id: format!("c{i}"),
+            name: format!("Catalog {i:02}"),
+            url: format!("https://example{i}.org/opds"),
+            ..Catalog::default()
+        })
+        .collect();
+    app.set_settings(settings);
+    for i in 0..10 {
+        app.seed_opds_checked(&format!("c{i}"));
+    }
+    app.queue(Sent::Engine(Command::Opds(OpdsAction::ShowCatalogs)));
+    h.run_steps(16);
+    let title_top = h.get_by_label("Online Library").rect().top();
+    // One rect per card row: the switch, rightmost of label and switch.
+    let switches = |h: &Harness<'static, MareaderApp>| {
+        let mut rects: Vec<egui::Rect> = h
+            .get_all_by_label("Auto-download")
+            .map(|node| node.rect())
+            .collect();
+        rects.sort_by(|a, b| a.center().y.total_cmp(&b.center().y));
+        let mut rows: Vec<egui::Rect> = Vec::new();
+        for rect in rects {
+            match rows.last_mut() {
+                Some(last) if (last.center().y - rect.center().y).abs() < 12.0 => {
+                    if rect.right() > last.right() {
+                        *last = rect;
+                    }
+                }
+                _ => rows.push(rect),
+            }
+        }
+        rows
+    };
+    // The column's edges: where the margins beside it begin.
+    let inner_left =
+        |h: &Harness<'static, MareaderApp>| h.get_by_label("My Catalogs").rect().left();
+    let inner_right =
+        |h: &Harness<'static, MareaderApp>| h.get_by_label("Close sheet").rect().right();
+    let at_start = switches(&h);
+    assert_eq!(at_start.len(), 5, "ten catalogs, two per row");
+    assert!(
+        at_start[0].top() < 500.0,
+        "the first catalog starts on screen"
+    );
+    assert!(
+        at_start[4].top() >= 500.0,
+        "the last catalog starts below the fold"
+    );
+    let first = at_start[0];
+    // The margins beside the column scroll too: the bar rides the card edge.
+    let right_margin = egui::pos2(inner_right(&h) + 22.0, 260.0);
+    wheel(&mut h, right_margin, 120.0);
+    assert!(
+        switches(&h)[0].top() < at_start[0].top(),
+        "the right margin scrolls the sheet"
+    );
+    let after_right = switches(&h)[0].top();
+    let left_margin = egui::pos2(inner_left(&h) - 22.0, 260.0);
+    wheel(&mut h, left_margin, 120.0);
+    assert!(
+        switches(&h)[0].top() < after_right,
+        "the left margin scrolls the sheet"
+    );
+    for _ in 0..16 {
+        if switches(&h)[4].top() < 500.0 {
+            break;
+        }
+        wheel(&mut h, egui::pos2(first.center().x, 260.0), 900.0);
+    }
+    assert!(
+        switches(&h)[4].top() < 500.0,
+        "the sheet scrolls to its last catalog"
+    );
+    assert_eq!(
+        h.get_by_label("Online Library").rect().top(),
+        title_top,
+        "the title stays fixed while the catalogs scroll"
+    );
+}

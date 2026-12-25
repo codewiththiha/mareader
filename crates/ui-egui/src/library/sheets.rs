@@ -101,7 +101,7 @@ pub fn show(
             Sheet::Copy(work) => super::copying::show(ui, model, work, &t).map(lib),
             Sheet::Import(root) => super::import_sheet::show(ui, library, root, &t),
             Sheet::BookDetails { book } => {
-                super::details_sheet::show(ui, library, covers, *book, &t, out)
+                super::details_sheet::show(ui, library, covers, *book, f32::from(margin), &t, out)
             }
             Sheet::MetaEdit {
                 book,
@@ -120,10 +120,13 @@ pub fn show(
                 fields,
                 metadata,
                 lookup,
+                f32::from(margin),
                 &t,
                 out,
             ),
-            Sheet::OnlineLibrary => super::online_sheet::show(ui, library, catalogs, &t, out),
+            Sheet::OnlineLibrary => {
+                super::online_sheet::show(ui, library, catalogs, f32::from(margin), &t, out)
+            }
             Sheet::Backup { books, to } => super::backup_sheet::show(ui, library, books, to, &t),
             Sheet::BackupClashes {
                 books,

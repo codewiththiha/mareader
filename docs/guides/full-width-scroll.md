@@ -93,6 +93,26 @@ parent.advance_cursor_after_rect(extent);
 (Or, when the contents call is a single function: render, then
 `let extent = colui.min_rect(); ui.advance_cursor_after_rect(extent);`.)
 
+## Measured containers: registration feeds back
+
+Window pages cannot be resized by a remembered scroll rect. Dialogs
+can: `Frame`/`Area` size and centre the card from content `min_rect()`
+each frame. A `scope_builder` bleed is remembered into that measure,
+so the allocation shifts next frame and the bar still looks inset,
+although its hit rect is correct. (Not clip clamping: the bar followed
+its rect; the measured frame moved.) Wheel tests alone cannot catch
+this — measure the card span and bar edge in a screenshot.
+
+Use an unregistered host; register only height at inner width:
+
+```rust
+let mut host = ui.new_child(UiBuilder::new().max_rect(bled_scroll_rect));
+ScrollArea::vertical().show(&mut host, |ui| { /* column child inside */ });
+let extent = Rect::from_min_max(
+    pos2(inner.left(), below), pos2(inner.right(), scroll_rect.bottom()));
+ui.advance_cursor_after_rect(extent);
+```
+
 ## Reference implementations
 
 - **OPDS page** (`crates/ui-egui/src/app/opds.rs`, `opds_page`): header
@@ -100,12 +120,9 @@ parent.advance_cursor_after_rect(extent);
   column child → `contents`. `scroll_fades` is applied on the outer
   scope ui with the scroll output.
 - **Library page** (`crates/ui-egui/src/library/view.rs`): same shape;
-  `grid::show` / `tree::list` receive the full-width scroll ui plus the
-  column rect, and create the column child inside their `show_rows`
-  closures (`library/view/grid.rs`, `library/view/tree.rs`).
-  `centred()` scroll-to still works: it measures against the scroll
-  ui's `available_height()`, which is now the outer scroll's viewport —
-  same value as before.
+  `grid::show`/`tree::list` get the full-width scroll ui and column
+  rect, creating the child in `show_rows` (`library/view/grid.rs`,
+  `tree.rs`). `centred()` measures the outer viewport as before.
 
 ## Adopting this on a new page — checklist
 
@@ -124,6 +141,7 @@ parent.advance_cursor_after_rect(extent);
    events need the pointer inside the *window* — clamp test points to
    the window rect.
 
-Small scroll regions that are *not* pages (the catalog sheet's list,
-menus, drawers) keep their own local `ScrollArea` — this pattern is for
-pages, where the margin is part of the window.
+Small scroll regions that are *not* pages (menus, drawers) keep their
+own local `ScrollArea`. The library sheets follow the anatomy within
+their dialogs: fixed header, outer-width scroll bleeding into the
+margin, column child inside on the header's range, bar at the edge.

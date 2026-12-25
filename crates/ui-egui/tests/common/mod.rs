@@ -141,6 +141,27 @@ pub(crate) fn shown_role(h: &mut Harness<'static, MareaderApp>, role: egui::acce
     until(h, |h| h.query_by_role(role).is_some());
 }
 
+/// Whether `label` paints inside the window's height, `bottom` its fold.
+pub(crate) fn shown_in(h: &Harness<'static, MareaderApp>, label: &str, bottom: f32) -> bool {
+    h.query_all_by_label(label).any(|node| {
+        let rect = node.rect();
+        rect.top() < bottom && rect.bottom() > 0.0
+    })
+}
+
+/// Wheel `points` over `at`, the way a pointer makes it.
+pub(crate) fn wheel(h: &mut Harness<'static, MareaderApp>, at: egui::Pos2, points: f32) {
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -points),
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
+        phase: egui::TouchPhase::Move,
+    });
+    h.run_steps(3);
+}
+
 pub(crate) fn select_text(h: &mut Harness<'static, MareaderApp>, text: &str) {
     let pane = h.state().active_pane();
     h.state_mut().queue(Sent::Engine(Command::SelectText {

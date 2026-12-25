@@ -246,7 +246,7 @@ impl SpaceUi {
         };
     }
 
-    /// The words page: its rail, then its column.
+    /// The words page: rail, fixed deck, then its column in the page scroll.
     fn words(
         &mut self,
         ui: &mut Ui,
@@ -275,10 +275,68 @@ impl SpaceUi {
         let filter = &mut self.filter;
         let main = rail(ui, page, t, |ui| rail::show(ui, &view, filter, t));
         let col = column(page, main, MAX_W);
+        let narrow = main == page;
+        let mut export = false;
+        let mut picked = None;
+        let mut below = col.bottom();
+        // Fixed deck in the column; the scroll under it spans the page.
         ui.scope_builder(down(col), |ui| {
-            self.word_column(ui, lib, &view, main == page, t, out)
-        })
-        .inner
+            export = self.command_deck(ui, &view, narrow, t);
+            self.selection.toolbar(ui, self.filter.scope, t);
+            below = ui.cursor().min.y.min(col.bottom());
+        });
+        let scroll_rect = Rect::from_min_max(
+            pos2(main.left(), below),
+            pos2(main.right(), main.bottom().max(below)),
+        );
+        let height = scroll_rect.height();
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(scroll_rect)
+                .layout(Layout::top_down(Align::Min)),
+            |ui| {
+                let body = egui::ScrollArea::vertical()
+                    .id_salt("space-page")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let top = ui.cursor().min.y;
+                        let rect = Rect::from_min_max(
+                            pos2(col.left(), top),
+                            pos2(col.right(), top + height),
+                        );
+                        let mut colui = ui.new_child(
+                            UiBuilder::new()
+                                .max_rect(rect)
+                                .layout(Layout::top_down(Align::Min)),
+                        );
+                        colui.set_width(colui.available_width());
+                        let shown = rows::Shown {
+                            cards: self.cards,
+                            columns: None,
+                            open: &mut self.open,
+                            picked: &mut picked,
+                            selection: &mut self.selection,
+                            scope: self.filter.scope,
+                            reveal: &mut self.reveal,
+                        };
+                        rows::show(&mut colui, &view, shown, t, out);
+                        colui.add_space(12.0);
+                        // Advance it, or scroll sees no content.
+                        let extent = colui.min_rect();
+                        ui.advance_cursor_after_rect(extent);
+                    });
+                crate::shared::scroll_fades(ui, &body, t.paper);
+            },
+        );
+        if let Some((row, _rect)) = picked {
+            let row = space::detail_row(lib, row);
+            let history = space::history(lib, &row);
+            let detail = detail::Detail::new(row, history);
+            self.lookup = Some(detail.word().to_owned());
+            self.detail = Some(detail);
+            ui.ctx().request_repaint();
+        }
+        export.then(|| Ask::Export(space::csv(&view)))
     }
 
     /// The notes page: the books down the rail, then its column.
@@ -390,47 +448,6 @@ impl SpaceUi {
             });
         }
         export
-    }
-
-    /// Pinned command deck over the one scrolling vocabulary canvas.
-    fn word_column(
-        &mut self,
-        ui: &mut Ui,
-        lib: &Library,
-        view: &View,
-        narrow: bool,
-        t: &Tokens,
-        out: &mut Commands,
-    ) -> Option<Ask> {
-        let export = self.command_deck(ui, view, narrow, t);
-        self.selection.toolbar(ui, self.filter.scope, t);
-        let scroll = egui::ScrollArea::vertical()
-            .id_salt("space-page")
-            .auto_shrink([false, false]);
-        let mut picked = None;
-        let scrolled = scroll.show(ui, |ui| {
-            let shown = rows::Shown {
-                cards: self.cards,
-                columns: None,
-                open: &mut self.open,
-                picked: &mut picked,
-                selection: &mut self.selection,
-                scope: self.filter.scope,
-                reveal: &mut self.reveal,
-            };
-            rows::show(ui, view, shown, t, out);
-            ui.add_space(12.0);
-        });
-        crate::shared::scroll_fades(ui, &scrolled, t.paper);
-        if let Some((row, _rect)) = picked {
-            let row = space::detail_row(lib, row);
-            let history = space::history(lib, &row);
-            let detail = detail::Detail::new(row, history);
-            self.lookup = Some(detail.word().to_owned());
-            self.detail = Some(detail);
-            ui.ctx().request_repaint();
-        }
-        export.then(|| Ask::Export(space::csv(view)))
     }
 }
 
