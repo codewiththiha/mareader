@@ -740,47 +740,42 @@ fn popular_card(
     let key = format!("popular:{}", preset.id);
     let prev_nat = state.card_nat.get(&key).copied().unwrap_or(0.0);
     let spacer = (state.row_h - prev_nat).max(0.0);
-    let frame = Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(t.radius)
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
+    let frame = shared::card_frame(t, t.radius, Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(inner_w);
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let _ = trunc(
+                ui,
+                RichText::new(preset.name)
+                    .font(theme::medium(14.0))
+                    .color(t.ink),
+            );
             ui.vertical(|ui| {
-                ui.set_width(inner_w);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                let _ = trunc(
-                    ui,
-                    RichText::new(preset.name)
-                        .font(theme::medium(14.0))
-                        .color(t.ink),
-                );
-                ui.vertical(|ui| {
-                    ui.set_min_height(small_h * 2.0 + 2.0);
-                    ui.label(small(preset.blurb, t));
-                });
-                ui.add_space(4.0);
-                ui.separator();
-                ui.add_space(4.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    // First in sits rightmost: Browse keeps Add company.
-                    if quiet(ui, "Browse \u{203a}", t).clicked() {
-                        state.pending_browse = Some(mareader_settings::url_key(preset.url));
-                        out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
-                            preset.id.to_owned(),
-                        ))));
-                    }
-                    if primary(ui, "+ Add", t.accent, t).clicked() {
-                        out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
-                            preset.id.to_owned(),
-                        ))));
-                    }
-                });
-                if spacer > 0.0 {
-                    ui.add_space(spacer);
+                ui.set_min_height(small_h * 2.0 + 2.0);
+                ui.label(small(preset.blurb, t));
+            });
+            ui.add_space(4.0);
+            ui.separator();
+            ui.add_space(4.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // First in sits rightmost: Browse keeps Add company.
+                if quiet(ui, "Browse \u{203a}", t).clicked() {
+                    state.pending_browse = Some(mareader_settings::url_key(preset.url));
+                    out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
+                        preset.id.to_owned(),
+                    ))));
+                }
+                if primary(ui, "+ Add", t.accent, t).clicked() {
+                    out.push(Sent::Engine(Command::Opds(OpdsAction::AddPopular(
+                        preset.id.to_owned(),
+                    ))));
                 }
             });
+            if spacer > 0.0 {
+                ui.add_space(spacer);
+            }
         });
+    });
     state
         .card_h
         .insert(key.clone(), frame.response.rect.height());

@@ -1,4 +1,4 @@
-//! Shared egui popup frames, context menus, and cascading submenus.
+//! Shared egui popup and card frames, context menus, and cascading submenus.
 
 use egui::{Color32, Frame, Margin, Rect, Response, Sense, Shadow, Stroke, Ui, Vec2, pos2, vec2};
 
@@ -45,6 +45,17 @@ pub fn bubble_frame(t: &Tokens, margin: Margin, shadow: Color32) -> Frame {
             spread: 0,
             color: shadow,
         })
+}
+
+/// A flat card's chrome: card fill and hairline edge at the caller's corners.
+///
+/// Callers pass the radius and padding their surface uses.
+pub fn card_frame(t: &Tokens, radius: f32, margin: Margin) -> Frame {
+    Frame::new()
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(radius)
+        .inner_margin(margin)
 }
 
 /// The pointer, unless a modal, card or menu other than `own` lies over it.

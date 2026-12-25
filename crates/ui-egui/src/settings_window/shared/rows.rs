@@ -1,8 +1,7 @@
 //! Shared Settings sections, bordered groups, and row layouts.
 
 use egui::{
-    Align, Color32, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, UiBuilder, Vec2,
-    pos2, vec2,
+    Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use mareader_engine::scope::{Applies, Scope};
 
@@ -83,16 +82,11 @@ pub(in crate::settings_window) fn section_help(ui: &mut Ui, title: &str, help: &
 
 pub(in crate::settings_window) fn group(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let t = Tokens::get(ui.ctx());
-    Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(t.radius_lg)
-        .inner_margin(Margin::symmetric(14, 0))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            add(ui);
-        });
+    shared::card_frame(&t, t.radius_lg, Margin::symmetric(14, 0)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui);
+    });
 }
 
 pub(in crate::settings_window) fn divider(ui: &mut Ui) {

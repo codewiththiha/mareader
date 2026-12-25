@@ -639,41 +639,36 @@ fn nav_card(
     out: &mut Commands,
 ) {
     let title = label_or(&item.title, &item.href);
-    let frame = Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(t.radius_lg)
-        .inner_margin(Margin::same(14))
-        .show(ui, |ui| {
-            let inner_w = (width - 28.0).max(60.0);
-            ui.set_width(inner_w);
-            ui.set_min_height(98.0);
-            ui.horizontal_top(|ui| {
-                if cover_art(ui, covers, library, item.cover.as_deref(), "", 44.0, t) {
-                    ui.add_space(10.0);
+    let frame = shared::card_frame(t, t.radius_lg, Margin::same(14)).show(ui, |ui| {
+        let inner_w = (width - 28.0).max(60.0);
+        ui.set_width(inner_w);
+        ui.set_min_height(98.0);
+        ui.horizontal_top(|ui| {
+            if cover_art(ui, covers, library, item.cover.as_deref(), "", 44.0, t) {
+                ui.add_space(10.0);
+            }
+            ui.vertical(|ui| {
+                let text_w = (inner_w - 92.0).max(40.0);
+                ui.set_width(text_w);
+                let ink = if off_shelf(item) { t.muted } else { t.ink };
+                ui.add(clamped_label(&title, theme::medium(14.0), ink, 2, text_w));
+                if !item.summary.trim().is_empty() {
+                    let words = downloads_line(&item.summary)
+                        .unwrap_or_else(|| item.summary.trim().to_owned());
+                    ui.add(clamped_label(
+                        &words,
+                        egui::FontId::proportional(t.text_small),
+                        t.muted,
+                        2,
+                        text_w,
+                    ));
                 }
-                ui.vertical(|ui| {
-                    let text_w = (inner_w - 92.0).max(40.0);
-                    ui.set_width(text_w);
-                    let ink = if off_shelf(item) { t.muted } else { t.ink };
-                    ui.add(clamped_label(&title, theme::medium(14.0), ink, 2, text_w));
-                    if !item.summary.trim().is_empty() {
-                        let words = downloads_line(&item.summary)
-                            .unwrap_or_else(|| item.summary.trim().to_owned());
-                        ui.add(clamped_label(
-                            &words,
-                            egui::FontId::proportional(t.text_small),
-                            t.muted,
-                            2,
-                            text_w,
-                        ));
-                    }
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(Icon::ChevronRight.image(ui, 16.0).tint(t.muted));
-                });
+            });
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add(Icon::ChevronRight.image(ui, 16.0).tint(t.muted));
             });
         });
+    });
     let rect = frame.response.rect;
     let r = ui.interact(
         rect,
@@ -750,50 +745,45 @@ fn pub_cell(
     let title = placed_title(pub_);
     let key = entry_key(pub_);
     let inner_w = (width - 20.0).max(60.0);
-    let frame = Frame::new()
-        .fill(t.card)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(t.radius_lg)
-        .inner_margin(Margin::same(10))
-        .show(ui, |ui| {
-            ui.vertical(|ui| {
-                ui.set_width(inner_w);
-                ui.set_min_height(inner_w * 1.45 + 96.0);
-                let drew = cover_art(
-                    ui,
-                    covers,
-                    library,
-                    pub_.cover.as_deref(),
-                    &pub_.updated,
-                    inner_w,
-                    t,
-                );
-                if !drew {
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(inner_w, inner_w * 1.45), Sense::hover());
-                    ui.painter()
-                        .rect_filled(rect, CornerRadius::same(6), t.accent_soft);
-                }
-                ui.add_space(8.0);
+    let frame = shared::card_frame(t, t.radius_lg, Margin::same(10)).show(ui, |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(inner_w);
+            ui.set_min_height(inner_w * 1.45 + 96.0);
+            let drew = cover_art(
+                ui,
+                covers,
+                library,
+                pub_.cover.as_deref(),
+                &pub_.updated,
+                inner_w,
+                t,
+            );
+            if !drew {
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(inner_w, inner_w * 1.45), Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, CornerRadius::same(6), t.accent_soft);
+            }
+            ui.add_space(8.0);
+            ui.add(clamped_label(
+                &title,
+                theme::medium(13.5),
+                t.ink,
+                2,
+                inner_w,
+            ));
+            let meta = meta_line(pub_);
+            if !meta.is_empty() {
                 ui.add(clamped_label(
-                    &title,
-                    theme::medium(13.5),
-                    t.ink,
-                    2,
+                    &meta,
+                    egui::FontId::proportional(t.text_small),
+                    t.muted,
+                    1,
                     inner_w,
                 ));
-                let meta = meta_line(pub_);
-                if !meta.is_empty() {
-                    ui.add(clamped_label(
-                        &meta,
-                        egui::FontId::proportional(t.text_small),
-                        t.muted,
-                        1,
-                        inner_w,
-                    ));
-                }
-            });
+            }
         });
+    });
     let rect = frame.response.rect;
     let r = ui.interact(
         rect,
