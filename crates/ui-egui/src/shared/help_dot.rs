@@ -4,7 +4,7 @@
 
 use egui::{
     Align2, CursorIcon, FontId, Frame, Margin, Popup, PopupCloseBehavior, RectAlign, Response,
-    RichText, Sense, Shadow, Stroke, Tooltip, Ui, vec2,
+    RichText, Sense, Stroke, Tooltip, Ui, vec2,
 };
 
 use crate::theme::{self, Tokens};
@@ -60,17 +60,7 @@ pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
 
 /// The card's look: the app's tooltip chip, roomier.
 fn card(t: &Tokens) -> Frame {
-    Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(12, 10))
-        .shadow(Shadow {
-            offset: [0, 4],
-            blur: 14,
-            spread: 0,
-            color: t.shadow,
-        })
+    super::popovers::bubble_frame(t, Margin::symmetric(12, 10), t.shadow)
 }
 
 /// The heading, then each paragraph wrapped to the card's width.

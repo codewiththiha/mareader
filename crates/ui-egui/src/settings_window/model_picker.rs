@@ -2,8 +2,8 @@
 
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    CornerRadius, CursorIcon, Frame, Id, Key, Margin, Modifiers, Rect, Response, RichText,
-    ScrollArea, Sense, Shadow, Stroke, Ui, WidgetInfo, pos2, vec2,
+    CornerRadius, CursorIcon, Id, Key, Margin, Modifiers, Rect, Response, RichText, ScrollArea,
+    Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
 };
 use mareader_assist::{Board, Job, Load};
 use mareader_engine::command::Command;
@@ -336,18 +336,29 @@ fn show_picker_popup(
     }
 }
 
-fn popup_frame(t: &Tokens) -> Frame {
-    Frame::new()
-        .fill(t.surface)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(Margin::same(4))
-        .shadow(Shadow {
-            offset: [0, 4],
-            blur: 14,
-            spread: 0,
-            color: t.shadow.gamma_multiply(0.55),
+/// The picker surface under the field: a floating card at the field width.
+fn picker_popup(
+    ui: &Ui,
+    open_id: Id,
+    anchor: Rect,
+    width: f32,
+    body: impl FnOnce(&mut Ui),
+) -> Rect {
+    let t = Tokens::get(ui.ctx());
+    z_order::area(ui.ctx(), Tier::ModalPopover, open_id.with("popup"))
+        .fixed_pos(pos2(anchor.left(), anchor.bottom() + 4.0))
+        .constrain(true)
+        .show(ui.ctx(), |ui| {
+            shared::bubble_frame(&t, Margin::same(4), t.shadow.gamma_multiply(0.55)).show(
+                ui,
+                |ui| {
+                    ui.set_width(width - 8.0);
+                    body(ui);
+                },
+            );
         })
+        .response
+        .rect
 }
 
 fn draw_status_popup(
@@ -360,33 +371,26 @@ fn draw_status_popup(
 ) -> Rect {
     let t = Tokens::get(ui.ctx());
     let width = anchor.width().max(FIELD_W);
-    let area = z_order::area(ui.ctx(), Tier::ModalPopover, open_id.with("popup"))
-        .fixed_pos(pos2(anchor.left(), anchor.bottom() + 4.0))
-        .constrain(true)
-        .show(ui.ctx(), |ui| {
-            popup_frame(&t).show(ui, |ui| {
-                ui.set_width(width - 8.0);
-                ui.spacing_mut().item_spacing.y = 6.0;
-                match models {
-                    Load::Idle | Load::Busy => {
-                        ui.horizontal(|ui| {
-                            crate::shared::loading_mark::slot(ui, 14.0, t.accent);
-                            ui.label(RichText::new("Loading models…").color(t.muted));
-                        });
-                    }
-                    Load::Failed(f) => {
-                        failure(ui, f);
-                        if ui.button("Try again").clicked() {
-                            out.push(Sent::Engine(Command::Ai(Job::Models(server))));
-                        }
-                    }
-                    Load::Ready(_) => {
-                        ui.label(RichText::new("The server lists no models.").color(t.muted));
-                    }
+    picker_popup(ui, open_id, anchor, width, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        match models {
+            Load::Idle | Load::Busy => {
+                ui.horizontal(|ui| {
+                    crate::shared::loading_mark::slot(ui, 14.0, t.accent);
+                    ui.label(RichText::new("Loading models…").color(t.muted));
+                });
+            }
+            Load::Failed(f) => {
+                failure(ui, f);
+                if ui.button("Try again").clicked() {
+                    out.push(Sent::Engine(Command::Ai(Job::Models(server))));
                 }
-            });
-        });
-    area.response.rect
+            }
+            Load::Ready(_) => {
+                ui.label(RichText::new("The server lists no models.").color(t.muted));
+            }
+        }
+    })
 }
 
 fn draw_suggestions_popup(
@@ -402,42 +406,36 @@ fn draw_suggestions_popup(
     let cap = (ui.ctx().content_rect().height() * 0.45).clamp(220.0, 360.0);
     let want_h = (visible as f32 * ROW_ITEM_H + 8.0).clamp(32.0, cap);
     let mut picked: Option<String> = None;
-    let area = z_order::area(ui.ctx(), Tier::ModalPopover, open_id.with("popup"))
-        .fixed_pos(pos2(anchor.left(), anchor.bottom() + 4.0))
-        .constrain(true)
-        .show(ui.ctx(), |ui| {
-            popup_frame(&t).show(ui, |ui| {
-                ui.set_width(width - 8.0);
-                ScrollArea::vertical()
-                    .id_salt(open_id.with("scroll"))
-                    .max_height(cap)
-                    .min_scrolled_height(want_h)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        for (idx, &id) in matches.iter().take(SUGGEST_MAX).enumerate() {
-                            let active = idx == selected;
-                            let current = same(model, id);
-                            let resp = suggestion_row(ui, id, active, current, &t);
-                            if active && moved {
-                                resp.scroll_to_me(None);
-                            }
-                            if resp.clicked() {
-                                picked = Some(id.to_owned());
-                            }
-                        }
-                        if matches.len() > SUGGEST_MAX {
-                            let more = matches.len() - SUGGEST_MAX;
-                            ui.label(
-                                RichText::new(format!("+{more} more — keep typing to narrow"))
-                                    .size(t.text_small)
-                                    .color(t.muted),
-                            );
-                        }
-                    });
+    let rect = picker_popup(ui, open_id, anchor, width, |ui| {
+        ScrollArea::vertical()
+            .id_salt(open_id.with("scroll"))
+            .max_height(cap)
+            .min_scrolled_height(want_h)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                for (idx, &id) in matches.iter().take(SUGGEST_MAX).enumerate() {
+                    let active = idx == selected;
+                    let current = same(model, id);
+                    let resp = suggestion_row(ui, id, active, current, &t);
+                    if active && moved {
+                        resp.scroll_to_me(None);
+                    }
+                    if resp.clicked() {
+                        picked = Some(id.to_owned());
+                    }
+                }
+                if matches.len() > SUGGEST_MAX {
+                    let more = matches.len() - SUGGEST_MAX;
+                    ui.label(
+                        RichText::new(format!("+{more} more — keep typing to narrow"))
+                            .size(t.text_small)
+                            .color(t.muted),
+                    );
+                }
             });
-        });
-    (picked, area.response.rect)
+    });
+    (picked, rect)
 }
 
 fn suggestion_row(ui: &mut Ui, id: &str, active: bool, current: bool, t: &Tokens) -> Response {

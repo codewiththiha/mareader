@@ -62,7 +62,7 @@ pub use pickers::{
     picker_option_with, select, select_with,
 };
 pub use popovers::{
-    GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, close_on_key, context_menu,
+    GROUPED_MENU_W, MENU_W, POPUP_SENSE, bare_pointer, bubble_frame, close_on_key, context_menu,
     context_menu_sized, menu_style, submenu_row,
 };
 pub use scroll::{

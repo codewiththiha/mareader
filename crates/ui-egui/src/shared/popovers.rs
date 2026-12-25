@@ -1,6 +1,6 @@
 //! Shared egui popup frames, context menus, and cascading submenus.
 
-use egui::{Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Color32, Frame, Margin, Rect, Response, Sense, Shadow, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::icons::Icon;
 use crate::icons::anim::{self, Act};
@@ -28,6 +28,23 @@ pub fn menu_style(ui: &mut Ui, width: f32) {
     ui.set_width(width);
     ui.spacing_mut().item_spacing.y = 2.0;
     ui.spacing_mut().button_padding = vec2(MENU_PAD_X, 4.0);
+}
+
+/// A floating card's chrome: surface fill, hairline edge, soft drop shadow.
+///
+/// Callers pass the shadow they want: the full token shadow, or tempered.
+pub fn bubble_frame(t: &Tokens, margin: Margin, shadow: Color32) -> Frame {
+    Frame::new()
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(8)
+        .inner_margin(margin)
+        .shadow(Shadow {
+            offset: [0, 4],
+            blur: 14,
+            spread: 0,
+            color: shadow,
+        })
 }
 
 /// The pointer, unless a modal, card or menu other than `own` lies over it.
