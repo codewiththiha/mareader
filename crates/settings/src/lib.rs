@@ -46,7 +46,7 @@ pub use opds::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR, PopularCatalog, 
 pub use reader::{
     AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, KeyCombo,
     LayoutSettings, MotionSettings, PageIndicatorStyle, PaperArea, PaperSettings, Pass, Player,
-    ReadAloudSettings, ShortcutRow, Skip, Skips, StartupFit,
+    ReadAloudSettings, ShortcutAdd, ShortcutRow, Skip, Skips, StartupFit,
 };
 pub use skills::{CustomSkill, Skill, SkillId, Skills};
 pub use space::SpaceSettings;

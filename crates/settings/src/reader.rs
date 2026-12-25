@@ -40,6 +40,13 @@ pub enum ShortcutRow {
     Set(KeyCombo),
 }
 
+/// An extra shortcut the user added to an action, beyond its defaults.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShortcutAdd {
+    pub action: String,
+    pub combo: KeyCombo,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChromeSettings {
@@ -59,6 +66,8 @@ pub struct ChromeSettings {
     pub sidebar_width: f32,
     /// Saved shortcut rows; a missing row keeps its default.
     pub shortcuts: Vec<Option<ShortcutRow>>,
+    /// Extra shortcuts added to actions, by the action's label.
+    pub shortcut_adds: Vec<ShortcutAdd>,
 }
 
 impl Default for ChromeSettings {
@@ -73,6 +82,7 @@ impl Default for ChromeSettings {
             appearance_menu: AppearanceMenuStyle::DialDeck,
             sidebar_width: 288.0,
             shortcuts: Vec::new(),
+            shortcut_adds: Vec::new(),
         }
     }
 }
@@ -96,6 +106,9 @@ impl ChromeSettings {
     /// Most saved shortcut rows kept; the table itself is the UI's.
     pub const SHORTCUT_ROWS: usize = 64;
 
+    /// Most added shortcuts kept.
+    pub const SHORTCUT_ADDS: usize = 32;
+
     pub fn sanitize(&mut self) {
         let d = Self::default();
         let (lo, hi) = Self::SIDEBAR_WIDTH;
@@ -106,6 +119,12 @@ impl ChromeSettings {
                 combo.mods &= 0x1F;
                 combo.key.truncate(20);
             }
+        }
+        self.shortcut_adds.truncate(Self::SHORTCUT_ADDS);
+        for add in &mut self.shortcut_adds {
+            add.action.truncate(40);
+            add.combo.mods &= 0x1F;
+            add.combo.key.truncate(20);
         }
     }
 
@@ -582,7 +601,7 @@ mod tests {
 
     #[test]
     fn saved_shortcut_rows_round_trip_and_sanitize() {
-        let raw = r#"{"shortcuts":[null,"Cleared",{"Set":{"mods":9,"key":"F5"}}]}"#;
+        let raw = r#"{"shortcuts":[null,"Cleared",{"Set":{"mods":9,"key":"F5"}}],"shortcut_adds":[{"action":"Zoom in","combo":{"mods":255,"key":"F6"}}]}"#;
         let mut c: ChromeSettings = serde_json::from_str(raw).expect("saved rows read");
         assert_eq!(
             c.shortcuts[2],
@@ -605,7 +624,10 @@ mod tests {
                 key: "ArrowLeftWithExtra".into()
             }))
         );
+        assert_eq!(c.shortcut_adds[0].action, "Zoom in");
+        assert_eq!(c.shortcut_adds[0].combo.mods, 0x1F);
         let legacy: ChromeSettings = serde_json::from_str("{}").expect("empty settings read");
         assert!(legacy.shortcuts.is_empty());
+        assert!(legacy.shortcut_adds.is_empty());
     }
 }

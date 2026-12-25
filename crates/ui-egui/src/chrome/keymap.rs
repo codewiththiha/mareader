@@ -10,7 +10,7 @@ use mareader_engine::documents::Placement;
 use mareader_engine::pane::{Arrow, ViewMode};
 use mareader_engine::pane::{Fit, Step, ZoomCommand};
 use mareader_engine::route::Route;
-use mareader_settings::{KeyCombo, ShortcutRow};
+use mareader_settings::{KeyCombo, ShortcutAdd, ShortcutRow};
 
 pub struct Binding {
     pub label: &'static str,
@@ -268,13 +268,27 @@ pub fn rows(platform: Platform, saved: &[Option<ShortcutRow>]) -> Vec<Option<Bin
         .collect()
 }
 
-/// The table as saved rows leave it: retaken, removed, or default.
-pub fn effective(platform: Platform, saved: &[Option<ShortcutRow>]) -> Vec<Binding> {
-    rows(platform, saved).into_iter().flatten().collect()
+/// The table as saved rows and adds leave it: retaken, removed, or default.
+pub fn effective(
+    platform: Platform,
+    saved: &[Option<ShortcutRow>],
+    adds: &[ShortcutAdd],
+) -> Vec<Binding> {
+    let mut table: Vec<Binding> = rows(platform, saved).into_iter().flatten().collect();
+    table.extend(adds.iter().filter_map(|add| added_binding(platform, add)));
+    table
 }
 
-/// Whether any row differs from its default.
-pub fn customized(platform: Platform, saved: &[Option<ShortcutRow>]) -> bool {
+fn added_binding(platform: Platform, add: &ShortcutAdd) -> Option<Binding> {
+    let base = bindings(platform)
+        .into_iter()
+        .find(|b| b.label == add.action)?;
+    let shortcut = shortcut_of(&add.combo)?;
+    Some(Binding { shortcut, ..base })
+}
+
+/// Whether any row differs from its default, or an add stands.
+pub fn customized(platform: Platform, saved: &[Option<ShortcutRow>], adds: &[ShortcutAdd]) -> bool {
     rows(platform, saved)
         .iter()
         .zip(bindings(platform))
@@ -282,6 +296,7 @@ pub fn customized(platform: Platform, saved: &[Option<ShortcutRow>]) -> bool {
             None => true,
             Some(b) => !same_key(&b.shortcut, &d.shortcut),
         })
+        || adds.iter().any(|a| added_binding(platform, a).is_some())
 }
 
 fn saved_id() -> egui::Id {
@@ -293,13 +308,33 @@ pub fn stored(ctx: &Context) -> Vec<Option<ShortcutRow>> {
     ctx.data(|d| d.get_temp(saved_id())).unwrap_or_default()
 }
 
-pub fn remember(ctx: &Context, saved: &[Option<ShortcutRow>]) {
-    ctx.data_mut(|d| d.insert_temp(saved_id(), saved.to_vec()));
+fn adds_id() -> egui::Id {
+    egui::Id::unique("keymap-adds")
+}
+
+/// The added shortcuts, as last remembered alongside the saved rows.
+pub fn stored_adds(ctx: &Context) -> Vec<ShortcutAdd> {
+    ctx.data(|d| d.get_temp(adds_id())).unwrap_or_default()
+}
+
+pub fn remember(ctx: &Context, saved: &[Option<ShortcutRow>], adds: &[ShortcutAdd]) {
+    ctx.data_mut(|d| {
+        d.insert_temp(saved_id(), saved.to_vec());
+        d.insert_temp(adds_id(), adds.to_vec());
+    });
+}
+
+/// What a capture is listening for: a row, an added chip, or a new add.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureTarget {
+    Slot(usize),
+    AddChip(usize),
+    NewAdd(&'static str),
 }
 
 #[derive(Clone, Copy)]
 struct Capture {
-    row: usize,
+    target: CaptureTarget,
     seen: f64,
 }
 
@@ -307,30 +342,30 @@ fn capture_id() -> egui::Id {
     egui::Id::unique("keymap-capture")
 }
 
-/// Starts listening for the keys that retake `row`.
-pub fn begin_capture(ctx: &Context, row: usize) {
+/// Starts listening for the keys that retake `target`.
+pub fn begin_capture(ctx: &Context, target: CaptureTarget) {
     let seen = ctx.input(|i| i.time);
-    ctx.data_mut(|d| d.insert_temp(capture_id(), Some(Capture { row, seen })));
+    ctx.data_mut(|d| d.insert_temp(capture_id(), Some(Capture { target, seen })));
 }
 
 pub fn end_capture(ctx: &Context) {
     ctx.data_mut(|d| d.insert_temp(capture_id(), None::<Capture>));
 }
 
-/// The row being retaken, while its page still draws it.
-pub fn capturing(ctx: &Context) -> Option<usize> {
+/// The target being retaken, while its page still draws it.
+pub fn capturing(ctx: &Context) -> Option<CaptureTarget> {
     let state = ctx
         .data(|d| d.get_temp::<Option<Capture>>(capture_id()))
         .flatten()?;
     let now = ctx.input(|i| i.time);
-    (now - state.seen < 1.0).then_some(state.row)
+    (now - state.seen < 1.0).then_some(state.target)
 }
 
 /// Keeps a capture alive while its page draws.
 pub fn touch_capture(ctx: &Context) {
-    if let Some(row) = capturing(ctx) {
+    if let Some(target) = capturing(ctx) {
         let seen = ctx.input(|i| i.time);
-        ctx.data_mut(|d| d.insert_temp(capture_id(), Some(Capture { row, seen })));
+        ctx.data_mut(|d| d.insert_temp(capture_id(), Some(Capture { target, seen })));
     }
 }
 
@@ -452,9 +487,14 @@ fn steers(b: &Binding) -> bool {
 }
 
 /// Whether a key that sends `arrow` is still held down.
-pub fn held(input: &egui::InputState, arrow: Arrow, saved: &[Option<ShortcutRow>]) -> bool {
+pub fn held(
+    input: &egui::InputState,
+    arrow: Arrow,
+    saved: &[Option<ShortcutRow>],
+    adds: &[ShortcutAdd],
+) -> bool {
     let want = Sent::Engine(Command::Arrow(arrow));
-    effective(Platform::current(), saved)
+    effective(Platform::current(), saved, adds)
         .iter()
         .any(|b| b.command == want && input.key_down(b.shortcut.logical_key))
 }
@@ -473,9 +513,10 @@ pub fn read(
     platform: Platform,
     route: Route,
     saved: &[Option<ShortcutRow>],
+    adds: &[ShortcutAdd],
     out: &mut Commands,
 ) {
-    remember(ctx, saved);
+    remember(ctx, saved, adds);
     // A settings row being retaken takes every key until it settles.
     if capturing(ctx).is_some() || crate::image_viewer::is_open(ctx) {
         return;
@@ -490,7 +531,7 @@ pub fn read(
         || egui::Popup::is_any_open(ctx)
         || crate::side_list::holds_escape(ctx);
     // Keys the route ignores stay unconsumed, for the page's own widgets.
-    for b in effective(platform, saved)
+    for b in effective(platform, saved, adds)
         .into_iter()
         .filter(|b| route.allows(&b.command))
         .filter(|b| !sheet || b.command == Sent::Ui(UiCommand::ShowShortcuts))
@@ -527,7 +568,7 @@ pub fn text(platform: Platform, shortcut: &KeyboardShortcut) -> String {
 
 /// The shortcut that sends `command`, for its tooltip or menu row.
 pub fn hint(ctx: &Context, platform: Platform, command: &Sent) -> Option<String> {
-    effective(platform, &stored(ctx))
+    effective(platform, &stored(ctx), &stored_adds(ctx))
         .iter()
         .find(|b| b.command == *command)
         .map(|b| text(platform, &b.shortcut))
@@ -585,17 +626,10 @@ pub fn sheet(ctx: &Context, platform: Platform) -> Vec<Section> {
             entries: Vec::new(),
         })
         .collect();
-    for (i, row) in rows(platform, &saved).into_iter().enumerate() {
-        let Some(b) = row else {
-            continue;
-        };
-        // `=` is the unshifted `+`: listed once, unless retaken by hand.
-        if b.shortcut.logical_key == Key::Equals && !matches!(saved.get(i), Some(Some(_))) {
-            continue;
-        }
+    let mut listed = |b: &Binding| {
         let name = section_of(&b.command);
         let Some(section) = sections.iter_mut().find(|s| s.name == name) else {
-            continue;
+            return;
         };
         let keys = text(platform, &b.shortcut);
         match section.entries.iter_mut().find(|e| e.label == b.label) {
@@ -605,6 +639,21 @@ pub fn sheet(ctx: &Context, platform: Platform) -> Vec<Section> {
                 label: b.label,
                 keys: vec![keys],
             }),
+        }
+    };
+    for (i, row) in rows(platform, &saved).into_iter().enumerate() {
+        let Some(b) = row else {
+            continue;
+        };
+        // `=` is the unshifted `+`: listed once, unless retaken by hand.
+        if b.shortcut.logical_key == Key::Equals && !matches!(saved.get(i), Some(Some(_))) {
+            continue;
+        }
+        listed(&b);
+    }
+    for add in stored_adds(ctx) {
+        if let Some(b) = added_binding(platform, &add) {
+            listed(&b);
         }
     }
     if let Some(controls) = sections.iter_mut().find(|s| s.name == CONTROLS) {
@@ -715,24 +764,60 @@ mod tests {
             mods: MOD_COMMAND | MOD_MAC_CMD,
             key: "F5".to_owned(),
         }));
-        let table = effective(Platform::Mac, &saved);
+        let table = effective(Platform::Mac, &saved, &[]);
         let taken = table.iter().find(|b| b.command == find).expect("find kept");
         assert!(same_key(
             &taken.shortcut,
             &KeyboardShortcut::new(Modifiers::COMMAND, Key::F5)
         ));
-        remember(&ctx, &saved);
+        remember(&ctx, &saved, &[]);
         assert_eq!(hint(&ctx, Platform::Mac, &find).as_deref(), Some("⌘F5"));
-        assert!(customized(Platform::Mac, &saved));
+        assert!(customized(Platform::Mac, &saved, &[]));
         saved[row] = Some(ShortcutRow::Cleared);
         assert!(
-            effective(Platform::Mac, &saved)
+            effective(Platform::Mac, &saved, &[])
                 .iter()
                 .all(|b| b.command != find)
         );
-        remember(&ctx, &saved);
+        remember(&ctx, &saved, &[]);
         assert_eq!(hint(&ctx, Platform::Mac, &find), None);
-        assert!(!customized(Platform::Mac, &[]));
+        assert!(!customized(Platform::Mac, &[], &[]));
+    }
+
+    #[test]
+    fn added_shortcuts_join_the_table_and_the_sheet() {
+        let adds = vec![ShortcutAdd {
+            action: "Zoom in".to_owned(),
+            combo: KeyCombo {
+                mods: MOD_COMMAND | MOD_MAC_CMD,
+                key: "F6".to_owned(),
+            },
+        }];
+        let ctx = Context::default();
+        remember(&ctx, &[], &adds);
+        assert!(customized(Platform::Mac, &[], &adds));
+        let zoom = Sent::Engine(Command::Zoom(ZOOM_IN));
+        let f6 = KeyboardShortcut::new(Modifiers::COMMAND, Key::F6);
+        assert!(
+            effective(Platform::Mac, &[], &adds)
+                .iter()
+                .any(|b| b.command == zoom && same_key(&b.shortcut, &f6))
+        );
+        let sheet = sheet(&ctx, Platform::Mac);
+        let entry = sheet
+            .iter()
+            .flat_map(|s| &s.entries)
+            .find(|e| e.label == "Zoom in")
+            .expect("zoom listed");
+        assert!(entry.keys.iter().any(|k| k == "⌘F6"), "sheet lists the add");
+        let bogus = vec![ShortcutAdd {
+            action: "No such action".to_owned(),
+            combo: KeyCombo {
+                mods: MOD_COMMAND,
+                key: "F6".to_owned(),
+            },
+        }];
+        assert!(!customized(Platform::Mac, &[], &bogus));
     }
 
     #[test]

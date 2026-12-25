@@ -442,8 +442,7 @@ fn stealing_a_shortcut_names_what_it_cleared() {
         "the old owner was cleared: {rows:?}"
     );
     assert!(
-        h.query_by_label("Reassigned H from “Previous page” to “Find”")
-            .is_some(),
+        h.query_by_label("Moved H from “Previous page”").is_some(),
         "the notice names both sides"
     );
     h.get_by_label("Undo").click();
@@ -505,5 +504,97 @@ fn the_shortcuts_search_filters_by_name() {
     assert!(
         h.query_by_label("Find shortcut").is_none(),
         "find is filtered out"
+    );
+}
+
+fn add_to_find(h: &mut App, key: Key, modifiers: Modifiers) {
+    use egui_kittest::kittest::Queryable as _;
+    open_shortcuts_tab(h);
+    for _ in 0..12 {
+        h.get_by_label("Add shortcut to Find").scroll_to_me();
+        h.run_steps(2);
+        h.get_by_label("Add shortcut to Find").click();
+        h.run_steps(2);
+        if mareader_ui_egui::keymap::capturing(&h.ctx).is_some() {
+            break;
+        }
+    }
+    combo(h, key, modifiers);
+    h.run_steps(3);
+}
+
+#[test]
+fn an_added_shortcut_joins_its_row_once() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    add_to_find(&mut h, Key::F5, Modifiers::COMMAND);
+    let adds = &h.state().settings().chrome.shortcut_adds;
+    assert!(
+        adds.iter()
+            .any(|a| a.action == "Find" && a.combo.key == "F5"),
+        "the add is saved: {adds:?}"
+    );
+    assert!(
+        h.query_by_label("Find shortcut 2").is_some(),
+        "the added chip shows"
+    );
+    add_to_find(&mut h, Key::F5, Modifiers::COMMAND);
+    let adds = &h.state().settings().chrome.shortcut_adds;
+    assert_eq!(
+        adds.iter().filter(|a| a.action == "Find").count(),
+        1,
+        "a duplicate is not added twice: {adds:?}"
+    );
+    assert!(
+        h.query_by_label("“Find” already has ⌘F5").is_some(),
+        "the duplicate is named"
+    );
+}
+
+#[test]
+fn folding_a_section_hides_its_rows() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    open_shortcuts_tab(&mut h);
+    h.get_by_label("Moving around").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label("Moving around").click();
+    h.run_steps(3);
+    assert!(
+        h.query_by_label("Back shortcut 1").is_none(),
+        "folded rows are gone"
+    );
+    assert!(
+        h.query_by_label("Zoom in shortcut 1").is_some(),
+        "other sections stay"
+    );
+}
+
+#[test]
+fn go_to_expands_the_section_that_lost_its_key() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    open_shortcuts_tab(&mut h);
+    h.get_by_label("Moving around").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label("Moving around").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Previous page shortcut 1").is_none());
+    retake_binding(&mut h, Key::H, Modifiers::NONE);
+    assert!(
+        h.query_by_label("Moved H from “Previous page”").is_some(),
+        "the toast names the loser"
+    );
+    h.get_by_label("Go to").click();
+    h.run_steps(6);
+    for _ in 0..6 {
+        if h.query_by_label("Previous page shortcut 1").is_some() {
+            break;
+        }
+        h.run_steps(2);
+    }
+    assert!(
+        h.query_by_label("Previous page shortcut 1").is_some(),
+        "go to expanded and scrolled to the row"
     );
 }

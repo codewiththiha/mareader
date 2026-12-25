@@ -90,6 +90,7 @@ impl MareaderApp {
             self.ui.platform,
             route,
             &self.settings().chrome.shortcuts,
+            &self.settings().chrome.shortcut_adds,
             &mut commands,
         );
         // The shortcut gives an idle open window the keys before closing it.
