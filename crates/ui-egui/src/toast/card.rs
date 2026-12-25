@@ -1,42 +1,60 @@
 //! One toast's card: measured first, so a stack can place it, then drawn.
+//!
+//! The surface is always the theme's frosted glass with a hairline edge;
+//! the tone lives only in the small mark at the card's left.
 
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Button, Color32, Context, CornerRadius, CursorIcon, FontId, Galley, Mesh, Painter, Rect,
+    Button, Color32, Context, CornerRadius, CursorIcon, FontId, Galley, Painter, Pos2, Rect,
     Stroke, StrokeKind, Ui, Vec2, pos2,
 };
 
 use super::Live;
 use crate::icons::Icon;
-use crate::shared;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use mareader_engine::toast::Tone;
 
-const PAD_X: f32 = 8.0;
-/// Fixed card height so one-line and two-line toasts share a steady silhouette.
-const HEIGHT: f32 = super::SPOT_H;
-/// From the card's left edge to its words: the tone's colour says the rest.
-const LEAD: f32 = 12.0;
-const CLOSE: f32 = 24.0;
+const PAD_X: f32 = 12.0;
+/// The words' inset from the card's top and bottom edges.
+const PAD_Y: f32 = 11.0;
+/// The shortest card: one line of words with air above and below.
+const ONE_H: f32 = 38.0;
+/// From the card's left edge to the mark, and from the mark to the words.
+const ICON: f32 = 18.0;
+const ICON_GAP: f32 = 8.0;
+/// The words' right inset, with nothing after them.
+const RIGHT_PAD: f32 = 12.0;
+/// The action always keeps this much air from the words, wrapped or not.
+const ACTION_GAP: f32 = 10.0;
+/// The gentle corner of a two-line card between capsule and rectangle.
+const WRAP_R: f32 = 18.0;
 /// The player's tab: its height and its words' inset.
 pub(super) const ISLAND_H: f32 = 28.0;
 pub(super) const ISLAND_PAD: f32 = 16.0;
 const ACTION_H: f32 = 26.0;
 const ARROW_W: f32 = 32.0;
-/// How soft the countdown's edge is, in points.
-const FEATHER: f32 = 64.0;
-/// The countdown's columns are this far apart, in points.
-const COLUMN: f32 = 3.0;
 
 /// A card laid out for one width.
 pub(super) struct Card {
     galley: Arc<Galley>,
+    /// Hugging the words: the mark, the words and any action.
+    pub width: f32,
     pub height: f32,
     /// The action button's width, nothing without one.
     action: f32,
+}
+
+impl Card {
+    /// A capsule for one line, a gentle rectangle for two.
+    pub(super) fn radius(&self) -> CornerRadius {
+        match self.galley.rows.len() {
+            1 => CornerRadius::from(self.height / 2.0),
+            _ => CornerRadius::from(WRAP_R),
+        }
+    }
 }
 
 /// The medium face at `size`, the regular one where it is missing.
@@ -52,27 +70,32 @@ fn action_job(ctx: &Context, live: &Live, mark: Color32) -> LayoutJob {
     let mut job = LayoutJob::default();
     let label_font = medium(ctx, 11.5);
     job.append(live.toast.label, 0.0, TextFormat::simple(label_font, mark));
-    if live.toast.label == "Undo" {
-        let platform = ctx
-            .data(|d| d.get_temp::<crate::platform::Platform>(egui::Id::unique("toast-platform")))
-            .unwrap_or_else(crate::platform::Platform::current);
-        let key = if platform == crate::platform::Platform::Mac {
-            "  ⌘Z"
-        } else {
-            "  Ctrl+Z"
-        };
-        let hint = mark.gamma_multiply(0.65);
-        job.append(
-            key,
-            0.0,
-            TextFormat::simple(FontId::proportional(10.0), hint),
-        );
+    job
+}
+
+/// The Undo shortcut as a quiet hover tip, never crammed beside the word.
+fn undo_tip(ctx: &Context) -> &'static str {
+    let platform = ctx
+        .data(|d| d.get_temp::<crate::platform::Platform>(egui::Id::unique("toast-platform")))
+        .unwrap_or_else(crate::platform::Platform::current);
+    match platform == crate::platform::Platform::Mac {
+        true => "⌘Z",
+        false => "Ctrl+Z",
+    }
+}
+
+/// The words of `live`, with its repeat count in the tone.
+fn message_job(live: &Live, font: FontId, ink: Color32, small: FontId, mark: Color32) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    job.append(&live.toast.message, 0.0, TextFormat::simple(font, ink));
+    if live.times > 1 {
+        let count = format!("  ×{}", live.times);
+        job.append(&count, 0.0, TextFormat::simple(small, mark));
     }
     job
 }
 
-pub(super) fn measure(ctx: &Context, live: &Live, width: f32, t: &Tokens) -> Card {
-    let font = FontId::proportional(12.5);
+pub(super) fn measure(ctx: &Context, live: &Live, max_width: f32, t: &Tokens) -> Card {
     let swatch = look(live.toast.tone, t);
     let action = match live.toast.undo {
         Some(_) if live.toast.label == mareader_engine::study_mode::OPEN_CARDS => ARROW_W,
@@ -83,35 +106,51 @@ pub(super) fn measure(ctx: &Context, live: &Live, width: f32, t: &Tokens) -> Car
         }
         None => 0.0,
     };
-    let wrap = width - LEAD - PAD_X - action - CLOSE - 6.0;
-    let mut job = LayoutJob::default();
-    job.append(&live.toast.message, 0.0, TextFormat::simple(font, t.ink));
-    if live.times > 1 {
-        // In the tone, so a repeat reads at a glance.
-        let count = format!("  ×{}", live.times);
-        let small = medium(ctx, t.text_small);
-        job.append(&count, 0.0, TextFormat::simple(small, swatch.mark));
-    }
-    job.wrap.max_width = wrap.max(80.0);
-    job.wrap.max_rows = 2;
-    let galley = ctx.fonts_mut(|f| f.layout_job(job));
+    let gap = match action > 0.0 {
+        true => ACTION_GAP,
+        false => 0.0,
+    };
+    let chrome = PAD_X + ICON + ICON_GAP + gap + action + RIGHT_PAD;
+    let room = (max_width - chrome).max(80.0);
+    let font = medium(ctx, 12.5);
+    let small = medium(ctx, t.text_small);
+    // One line laid out whole: if it fits the room, the card hugs it.
+    let mut whole = message_job(live, font.clone(), t.ink, small.clone(), swatch.mark);
+    whole.wrap.max_width = f32::INFINITY;
+    let whole = ctx.fonts_mut(|f| f.layout_job(whole));
+    let (galley, words) = match whole.size().x <= room {
+        true => {
+            let words = whole.size().x;
+            (whole, words)
+        }
+        false => {
+            let mut job = message_job(live, font, t.ink, small, swatch.mark);
+            job.wrap.max_width = room;
+            job.wrap.max_rows = 2;
+            let galley = ctx.fonts_mut(|f| f.layout_job(job));
+            let words = galley
+                .rows
+                .iter()
+                .map(|row| row.rect().width())
+                .fold(0.0f32, f32::max);
+            (galley, words)
+        }
+    };
+    let height = (galley.size().y + 2.0 * PAD_Y).max(ONE_H);
     Card {
         galley,
-        height: HEIGHT,
+        width: chrome + words,
+        height,
         action,
     }
 }
 
-/// Theme-inflected semantic colours for one toast card.
+/// The tone's theme-harmonised semantic colours: green, amber or red.
 pub(super) struct Swatch {
     pub mark: Color32,
-    pub listed: Color32,
-    pub edge: Color32,
     pub soft: Color32,
-    pub block: Color32,
 }
 
-/// The tone's theme-harmonised semantic swatch: green, amber or red.
 pub(super) fn look(tone: Tone, t: &Tokens) -> Swatch {
     let raw = match tone {
         Tone::Info => t.toast.info,
@@ -120,10 +159,7 @@ pub(super) fn look(tone: Tone, t: &Tokens) -> Swatch {
     };
     Swatch {
         mark: theme::color(raw.mark),
-        listed: theme::color(raw.listed),
-        edge: theme::color(raw.edge),
         soft: theme::color(raw.soft),
-        block: theme::color(raw.block),
     }
 }
 
@@ -132,22 +168,51 @@ pub(super) fn look(tone: Tone, t: &Tokens) -> Swatch {
 pub(super) enum Body {
     /// In front, floating over the page.
     Front,
-    /// Peeking out behind: plain paper a shade toward the ink, so the pile
-    /// reads as layers rather than slivers of other colours.
+    /// Peeking out behind: the same glass a shade toward the ink.
     Behind,
     /// In the opened list, flat on the panel with no edge of its own.
     Listed,
 }
 
-/// The card's body alone, as a toast behind the front one shows: the
-/// theme's paper in front, its tone's block of time drawn over it; in the
-/// list, its tone drains into the paper as its time `left` runs out.
-pub(super) fn shell(ui: &Ui, rect: Rect, (tone, left): (Tone, f32), body: Body, t: &Tokens) {
-    let radius = CornerRadius::from(t.radius_lg);
+/// A body's fill and edge: glass in front, quieter behind, nothing listed.
+fn paint_of(body: Body, t: &Tokens) -> (Color32, Color32) {
+    match body {
+        Body::Front => (t.glass, t.line),
+        Body::Behind => (
+            t.glass.lerp_to_gamma(t.ink, 0.05),
+            t.line.gamma_multiply(0.6),
+        ),
+        Body::Listed => (Color32::TRANSPARENT, Color32::TRANSPARENT),
+    }
+}
+
+/// Two shadows for one card: a wide ambient wash under a tight contact.
+fn layered(t: &Tokens) -> [egui::epaint::Shadow; 2] {
+    [
+        egui::epaint::Shadow {
+            offset: [0, 6],
+            blur: 18,
+            spread: 2,
+            color: t.shadow.gamma_multiply(0.45),
+        },
+        egui::epaint::Shadow {
+            offset: [0, 1],
+            blur: 4,
+            spread: 0,
+            color: t.shadow.gamma_multiply(0.75),
+        },
+    ]
+}
+
+/// The card's body alone at `rect`, glass and hairline, layered shadow
+/// only where it floats in front.
+pub(super) fn shell(ui: &Ui, rect: Rect, radius: CornerRadius, body: Body, t: &Tokens) {
     let painter = ui.painter();
-    let (fill, edge) = paint_of(&look(tone, t), body, left, t);
+    let (fill, edge) = paint_of(body, t);
     if body == Body::Front {
-        painter.add(ui.style().visuals.popup_shadow.as_shape(rect, radius));
+        for shadow in layered(t) {
+            painter.add(shadow.as_shape(rect, radius));
+        }
     }
     painter.rect(
         rect,
@@ -158,118 +223,110 @@ pub(super) fn shell(ui: &Ui, rect: Rect, (tone, left): (Tone, f32), body: Body, 
     );
 }
 
-/// A body's fill and edge, `left` of its time to go.
-fn paint_of(swatch: &Swatch, body: Body, left: f32, t: &Tokens) -> (Color32, Color32) {
-    let toned = |paper: Color32, tint: Color32| paper.lerp_to_gamma(tint, left.clamp(0.0, 1.0));
-    match body {
-        Body::Front => (t.surface, swatch.edge),
-        Body::Behind => (t.surface.lerp_to_gamma(t.ink, 0.06), t.line),
-        Body::Listed => {
-            let paper = t.surface.lerp_to_gamma(t.ink, 0.04);
-            (toned(paper, swatch.listed), Color32::TRANSPARENT)
+/// The tone's small mark: all the colour a card ever shows lives here.
+fn tone_icon(painter: &Painter, center: Pos2, tone: Tone, has_action: bool, t: &Tokens) {
+    let r = ICON / 2.0;
+    let white = Stroke::new(2.2, Color32::WHITE);
+    let disc = |color: Color32| painter.circle_filled(center, r, color);
+    let bang = |h: f32, drop: f32| {
+        let bar = Rect::from_center_size(center + egui::vec2(0.0, -drop), egui::vec2(2.6, h));
+        painter.rect_filled(bar, 0.0, Color32::WHITE);
+        painter.circle_filled(
+            center + egui::vec2(0.0, h / 2.0 - drop + 3.4),
+            1.5,
+            Color32::WHITE,
+        );
+    };
+    match tone {
+        Tone::Error => {
+            disc(look(Tone::Error, t).mark);
+            bang(6.0, 1.2);
+        }
+        Tone::Warning => {
+            let amber = look(Tone::Warning, t).mark;
+            let points = vec![
+                center + egui::vec2(0.0, -9.0),
+                center + egui::vec2(8.4, 6.8),
+                center + egui::vec2(-8.4, 6.8),
+            ];
+            painter.add(egui::epaint::PathShape::convex_polygon(
+                points,
+                amber,
+                Stroke::new(3.0, amber),
+            ));
+            bang(5.0, 0.4);
+        }
+        Tone::Info if has_action => {
+            disc(t.accent);
+            painter.circle_filled(center + egui::vec2(0.0, -3.6), 1.5, Color32::WHITE);
+            let stem = Rect::from_center_size(center + egui::vec2(0.0, 1.8), egui::vec2(2.6, 5.4));
+            painter.rect_filled(stem, 0.0, Color32::WHITE);
+        }
+        Tone::Info => {
+            disc(look(Tone::Info, t).mark);
+            let at = |dx: f32, dy: f32| center + egui::vec2(dx, dy);
+            for (a, b) in [
+                (at(-4.4, 0.2), at(-1.4, 3.4)),
+                (at(-1.4, 3.4), at(4.4, -3.4)),
+            ] {
+                painter.line_segment([a, b], white);
+                painter.circle_filled(b, 1.1, Color32::WHITE);
+            }
         }
     }
 }
 
-/// The close button's place on a card at `rect`, centred like the mark.
-fn close_at(rect: Rect) -> Rect {
-    let row = rect.center().y;
-    let x = rect.right() - 10.0 - CLOSE / 2.0;
-    Rect::from_center_size(pos2(x, row), Vec2::splat(CLOSE))
-}
-
-/// The action button's place, left of the close button.
+/// The action button's place: right inset, centred on the words' row.
 fn action_at(rect: Rect, card: &Card) -> Rect {
-    let close = close_at(rect);
-    let row = close.center().y;
+    let row = rect.center().y;
     Rect::from_min_max(
-        pos2(close.left() - 6.0 - card.action, row - ACTION_H / 2.0),
-        pos2(close.left() - 6.0, row + ACTION_H / 2.0),
+        pos2(rect.right() - RIGHT_PAD - card.action, row - ACTION_H / 2.0),
+        pos2(rect.right() - RIGHT_PAD, row + ACTION_H / 2.0),
     )
 }
 
 /// Where a card's buttons sit: presses there never drag the card.
 pub(super) fn controls(rect: Rect, card: &Card) -> Rect {
-    let close = close_at(rect);
     match card.action > 0.0 {
-        true => close.union(action_at(rect, card)),
-        false => close,
+        true => action_at(rect, card),
+        false => Rect::NOTHING,
     }
 }
 
-/// The time left as a block of the tone, its edge feathered away.
-fn countdown(painter: &Painter, rect: Rect, radius: f32, tint: Color32, left: f32) {
-    let edge = rect.left() - FEATHER / 2.0 + (rect.width() + FEATHER) * left;
-    let end = (edge + FEATHER / 2.0).min(rect.right());
-    if end <= rect.left() {
-        return;
-    }
-    // Eased both ways, so the edge has no visible start or stop.
-    let alpha = |x: f32| {
-        let p = ((edge + FEATHER / 2.0 - x) / FEATHER).clamp(0.0, 1.0);
-        p * p * p * (p * (p * 6.0 - 15.0) + 10.0)
-    };
-    let r = radius.min(rect.height() / 2.0).min(rect.width() / 2.0);
-    // The card's top and bottom at `x`, its corners rounded.
-    let span = |x: f32| {
-        let dx = (rect.left() + r - x).max(x - (rect.right() - r)).max(0.0);
-        let inset = r - (r * r - dx * dx).max(0.0).sqrt();
-        (rect.top() + inset, rect.bottom() - inset)
-    };
-    let mut mesh = Mesh::default();
-    let mut x = rect.left();
-    loop {
-        let (top, bottom) = span(x);
-        let colour = tint.gamma_multiply(alpha(x));
-        let at = mesh.vertices.len() as u32;
-        mesh.colored_vertex(pos2(x, top), colour);
-        mesh.colored_vertex(pos2(x, bottom), colour);
-        if at >= 2 {
-            mesh.add_triangle(at - 2, at - 1, at);
-            mesh.add_triangle(at - 1, at, at + 1);
-        }
-        if x >= end {
-            break;
-        }
-        x = (x + COLUMN).min(end);
-    }
-    painter.add(mesh);
-}
-
-/// The time left, the words and the buttons.
+/// The mark, the words and the button. Nothing closes a card but time,
+/// a swipe, or the button's own answer.
 pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &mut Commands) {
     let t = Tokens::get(ui.ctx());
-    let swatch = look(live.toast.tone, &t);
     let painter = ui.painter().clone();
-    let left = live.remaining();
-    if left > 0.0 && !live.listed {
-        let inner = rect.shrink(1.0);
-        let radius = t.radius_lg - 1.0;
-        countdown(&painter, inner, radius, swatch.block, left);
-    }
-    // The words and buttons share the card's middle, however many lines.
+    let icon = pos2(rect.left() + PAD_X + ICON / 2.0, rect.center().y);
+    tone_icon(
+        &painter,
+        icon,
+        live.toast.tone,
+        live.toast.undo.is_some(),
+        &t,
+    );
     let middle = rect.center().y;
     let words = card.galley.size().y;
-    let text = pos2(rect.left() + LEAD, (middle - words / 2.0).round());
+    let text = pos2(
+        rect.left() + PAD_X + ICON + ICON_GAP,
+        (middle - words / 2.0).round(),
+    );
     painter.galley(text, card.galley.clone(), t.ink);
     if live.going() {
         return;
-    }
-    let dismiss = |ui: &mut Ui| shared::small_icon_button(ui, Icon::Close, "Dismiss");
-    let dismissed = ui.put(close_at(rect), dismiss);
-    if dismissed
-        .on_hover_cursor(CursorIcon::PointingHand)
-        .clicked()
-    {
-        out.push(Sent::Ui(UiCommand::CloseToast(live.id)));
     }
     let Some(command) = &live.toast.undo else {
         return;
     };
     let at = action_at(rect, card);
-    let pressed = action_button(ui, at, live, swatch.mark);
+    let pressed = action_button(ui, at, live, look(live.toast.tone, &t).mark);
     pressed.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, live.toast.label));
-    let pressed = pressed.on_hover_text(live.toast.label);
+    let tip = match live.toast.label == "Undo" {
+        true => undo_tip(ui.ctx()),
+        false => live.toast.label,
+    };
+    let pressed = pressed.on_hover_text(tip);
     if pressed.clicked() {
         out.push(Sent::Engine((**command).clone()));
         out.push(Sent::Ui(UiCommand::CloseToast(live.id)));
@@ -285,8 +342,8 @@ fn action_button(ui: &mut Ui, at: Rect, live: &Live, mark: Color32) -> egui::Res
     };
     let button = button
         .fill(look(live.toast.tone, &Tokens::get(ui.ctx())).soft)
-        .stroke(Stroke::new(1.0, mark.gamma_multiply(0.35)))
-        .corner_radius(7);
+        .stroke(Stroke::new(1.0, mark.gamma_multiply(0.3)))
+        .corner_radius(ACTION_H / 2.0);
     ui.scope(|ui| {
         ui.spacing_mut().button_padding = Vec2::new(8.0, 2.0);
         ui.spacing_mut().interact_size.y = 0.0;
@@ -301,24 +358,8 @@ mod tests {
     use super::*;
     use mareader_appearance::{Appearance, BaseMode};
 
-    fn old_undo_width(ctx: &Context, t: &Tokens) -> f32 {
-        let mut job = LayoutJob::default();
-        job.append("Undo", 0.0, TextFormat::simple(medium(ctx, 12.5), t.ink));
-        let key = if cfg!(target_os = "macos") {
-            "  ⌘Z"
-        } else {
-            "  Ctrl+Z"
-        };
-        job.append(
-            key,
-            0.0,
-            TextFormat::simple(FontId::proportional(10.5), t.ink),
-        );
-        ctx.fonts_mut(|f| f.layout_job(job)).size().x + 22.0
-    }
-
     #[test]
-    fn compact_cards_preserve_one_line_messages() {
+    fn compact_cards_hug_short_messages() {
         let ctx = Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let t = Tokens::new(&Appearance::default());
@@ -340,32 +381,34 @@ mod tests {
                     toasts.push(toast);
                     let live = toasts.live.last().unwrap();
                     let card = measure(ui.ctx(), live, super::super::WIDTH, &t);
-                    let mut old = LayoutJob::simple_singleline(
-                        message.to_owned(),
-                        FontId::proportional(14.0),
-                        t.ink,
-                    );
-                    old.wrap.max_width = 298.0
-                        - if undo {
-                            old_undo_width(ui.ctx(), &t)
-                        } else {
-                            0.0
-                        };
-                    old.wrap.max_rows = 2;
-                    let old = ui.ctx().fonts_mut(|f| f.layout_job(old));
-                    if old.rows.len() == 1 {
-                        assert_eq!(card.galley.rows.len(), 1, "{message}, undo={undo}");
-                    }
-                    assert_eq!(card.height, 44.0);
+                    assert_eq!(card.galley.rows.len(), 1, "{message}, undo={undo}");
+                    assert!(card.height < 44.0, "{message}: sleek, not tall");
+                    assert!(card.width <= super::super::WIDTH, "{message}: hugs");
                 }
             }
+            // A short note hugs tight; a long one wraps and grows taller.
+            toasts.push(mareader_engine::toast::Toast::info("Copied"));
+            let short = measure(
+                ui.ctx(),
+                toasts.live.last().unwrap(),
+                super::super::WIDTH,
+                &t,
+            );
+            assert!(short.width < 200.0, "Copied hugs: {}", short.width);
+            toasts.push(mareader_engine::toast::Toast::info(
+                "Removed the highlight from the second paragraph of chapter four of the book",
+            ));
+            let long = measure(
+                ui.ctx(),
+                toasts.live.last().unwrap(),
+                super::super::WIDTH,
+                &t,
+            );
+            assert_eq!(long.galley.rows.len(), 2);
+            assert!(long.height > short.height, "two lines stand taller");
+            assert!(long.width <= super::super::WIDTH);
         });
         output.textures_delta.clear();
-        let area = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(900.0, 700.0));
-        let bed = super::super::bed(area, 0.0);
-        assert_eq!(bed.top() - area.top(), crate::page_bar::COUNTER_INSET);
-        assert_eq!(bed.width(), 320.0);
-        assert_eq!(bed.height(), 44.0);
     }
 
     #[test]
@@ -381,7 +424,7 @@ mod tests {
                     .push(mareader_engine::toast::Toast::info("A message").action(label, command));
                 let live = toasts.live.last().unwrap();
                 let card = measure(ui.ctx(), live, super::super::WIDTH, &t);
-                let rect = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(320.0, HEIGHT));
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(card.width, card.height));
                 let target = action_at(rect, &card);
                 if label == mareader_engine::study_mode::OPEN_CARDS {
                     assert_eq!(card.action, ARROW_W);
@@ -404,7 +447,7 @@ mod tests {
     }
 
     #[test]
-    fn tones_use_distinct_theme_inflected_swatches() {
+    fn tones_keep_distinct_marks_on_one_neutral_paper() {
         let light = Tokens::new(&Appearance::default());
         let sepia = Tokens::new(&Appearance {
             tint_hue: 34,
@@ -418,52 +461,24 @@ mod tests {
         let info = look(Tone::Info, &light);
         let warn = look(Tone::Warning, &light);
         let err = look(Tone::Error, &light);
-        assert_ne!(info.mark, light.accent);
-        assert_ne!(info.listed, light.surface);
         assert_ne!(info.mark, warn.mark);
         assert_ne!(warn.mark, err.mark);
         assert_ne!(info.mark, err.mark);
-        assert_ne!(info.listed, look(Tone::Info, &sepia).listed);
+        assert_ne!(info.mark, light.accent);
+        assert_ne!(info.mark, look(Tone::Info, &sepia).mark);
         let mid = light.toward(&dark, 0.5);
         assert_ne!(mid.toast, light.toast);
         assert_ne!(mid.toast, dark.toast);
-    }
-
-    /// How far apart two colours are, channel by channel.
-    fn apart(a: Color32, b: Color32) -> i32 {
-        let d = |x: u8, y: u8| (i32::from(x) - i32::from(y)).abs();
-        d(a.r(), b.r()) + d(a.g(), b.g()) + d(a.b(), b.b())
-    }
-
-    #[test]
-    fn a_card_s_time_is_a_bold_block_over_the_theme_s_paper() {
-        let t = Tokens::new(&Appearance::default());
-        let err = look(Tone::Error, &t);
-        let fresh = paint_of(&err, Body::Front, 1.0, &t);
-        let spent = paint_of(&err, Body::Front, 0.0, &t);
-        assert_eq!(fresh, (t.surface, err.edge), "paper behind the block");
-        assert_eq!(fresh, spent, "the paper itself never changes");
-        let bold = err.block;
-        let shade = apart(bold, t.surface);
-        let old = theme::color(t.toast.error.fill);
-        let bolder = shade > apart(old, t.surface) * 2;
-        assert!(bolder, "bolder than the old tone: {shade}");
-        assert!(apart(bold, t.ink) > 200, "the words still read on it");
-        let dark = Tokens::new(&Appearance {
-            base: BaseMode::Dark,
-            ..Appearance::default()
-        });
-        let night = look(Tone::Warning, &dark).block;
-        assert!(apart(night, dark.ink) > 200, "and on a dark theme");
-    }
-
-    #[test]
-    fn a_listed_card_drains_from_its_tone_into_the_theme() {
-        let t = Tokens::new(&Appearance::default());
-        let err = look(Tone::Error, &t);
-        let fresh = paint_of(&err, Body::Listed, 1.0, &t);
-        let spent = paint_of(&err, Body::Listed, 0.0, &t);
-        assert_eq!(fresh.0, err.listed, "arrives in its tone");
-        assert_ne!(fresh, spent, "and drains");
+        // The paper never takes the tone: glass in front, clear in the list.
+        assert_eq!(paint_of(Body::Front, &light), (light.glass, light.line));
+        assert_eq!(
+            paint_of(Body::Front, &dark),
+            (dark.glass, dark.line),
+            "and on a dark theme"
+        );
+        assert_eq!(
+            paint_of(Body::Listed, &light),
+            (Color32::TRANSPARENT, Color32::TRANSPARENT)
+        );
     }
 }

@@ -442,8 +442,7 @@ fn stealing_a_shortcut_names_what_it_cleared() {
         "the old owner was cleared: {rows:?}"
     );
     assert!(
-        h.query_by_label("Moved H from “Previous page” — tap to go there")
-            .is_some(),
+        h.query_by_label("Moved H from “Previous page”").is_some(),
         "the notice names both sides"
     );
     h.get_by_label("Undo").click();
@@ -583,12 +582,10 @@ fn go_to_expands_the_section_that_lost_its_key() {
     assert!(h.query_by_label("Previous page shortcut 1").is_none());
     retake_binding(&mut h, Key::H, Modifiers::NONE);
     assert!(
-        h.query_by_label("Moved H from “Previous page” — tap to go there")
-            .is_some(),
+        h.query_by_label("Moved H from “Previous page”").is_some(),
         "the toast names the loser"
     );
-    h.get_by_label("Moved H from “Previous page” — tap to go there")
-        .click();
+    h.get_by_label("Moved H from “Previous page”").click();
     h.run_steps(6);
     for _ in 0..6 {
         if h.query_by_label("Previous page shortcut 1").is_some() {

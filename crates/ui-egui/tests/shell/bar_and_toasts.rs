@@ -272,9 +272,11 @@ fn reading_a_toast_keeps_it_up() {
 }
 
 #[test]
-fn a_toast_closes_from_its_button() {
+fn a_toast_throws_away_by_drag() {
     let mut h = with(&[("toast", "error:Could not open the file")]);
-    h.get_by_label("Dismiss").click();
+    let rest = h.get_by_label("Could not open the file").rect();
+    swipe(&mut h, "Could not open the file", 160.0);
+    h.drop_at(rest.center() + egui::vec2(160.0, 0.0));
     wait(&mut h, 0.5);
     assert!(h.state().toast().is_none());
 }
@@ -339,7 +341,7 @@ fn toasts_stack_newest_in_front_and_clear_all_empties_it() {
         h.query_by_label("Saved notes").is_none(),
         "the ones behind peek"
     );
-    h.get_by_label("Exported list").hover();
+    h.get_by_label("Exported list").click();
     h.run_steps(3);
     h.get_by_label("Clear all").click();
     wait(&mut h, 0.5);
@@ -371,18 +373,21 @@ fn a_toast_swiped_away_goes_and_a_short_pull_springs_back() {
 }
 
 #[test]
-fn hovering_a_stack_fans_out_the_other_notifications() {
+fn hovering_a_stack_keeps_the_ones_behind_peeking() {
     let mut h = with(&[("toast", "Saved notes"), ("toast", "Copied link")]);
     assert!(h.query_by_label("Saved notes").is_none());
+    let front = h.get_by_label("Copied link").rect();
     h.get_by_label("Copied link").hover();
     h.run_steps(20);
-    let back = h.get_by_label("Saved notes").rect();
-    let front = h.get_by_label("Copied link").rect();
     assert!(
-        front.bottom() <= back.top(),
-        "the cards fan apart: {back:?}, {front:?}"
+        h.query_by_label("Saved notes").is_none(),
+        "behind stays tucked underneath"
     );
-    assert!(h.query_by_label("Clear all").is_some());
+    let held = h.get_by_label("Copied link").rect();
+    assert!(
+        (held.top() - front.top()).abs() < 1.0,
+        "hover does not rearrange the pile"
+    );
 }
 
 #[test]
@@ -393,15 +398,15 @@ fn clicking_a_stack_opens_a_list_of_every_toast() {
     assert!(h.state().toasts().1, "the click opens it");
     assert!(h.query_by_label("Notifications").is_some());
     assert!(h.query_by_label("Saved notes").is_some());
-    assert_eq!(h.query_all_by_label("Dismiss").count(), 2);
+    assert!(h.query_by_label("Copied link").is_some());
     h.get_by_label("Show less").click();
     h.run_steps(3);
     assert!(!h.state().toasts().1);
     h.hover_at(egui::pos2(300.0, 300.0));
     h.run_steps(3);
-    h.get_by_label("Show all notifications").click();
+    h.get_by_label("Copied link").click();
     h.run_steps(3);
-    assert!(h.state().toasts().1, "the strip opens it too");
+    assert!(h.state().toasts().1, "the pile opens it too");
     let away = egui::pos2(300.0, 300.0);
     h.drag_at(away);
     h.run_steps(1);

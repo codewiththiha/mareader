@@ -38,8 +38,8 @@ impl Place {
 
 /// Cards that peek out behind the front one.
 const BEHIND: f32 = 2.0;
-/// Each card behind shows this much above the one before it,
-const PEEK: f32 = 8.0;
+/// Each card behind shows this much below the one before it.
+const PEEK: f32 = 6.0;
 /// and is this much narrower at each side.
 const NARROW: f32 = 10.0;
 /// A drag this far, or a flick this fast, throws a card away.
@@ -47,12 +47,11 @@ const THROW: f32 = 96.0;
 const FLICK: f32 = 700.0;
 /// A drag the wrong way moves the card this share of the pointer.
 const RESIST: f32 = 0.3;
-const STRIP_H: f32 = 24.0;
 const SPACE: f32 = 6.0;
 /// The opened list never takes more than this share of the room.
 const LIST_SHARE: f32 = 0.6;
 const LIST_MAX: f32 = 420.0;
-const PANEL_PAD: f32 = 8.0;
+const PANEL_PAD: f32 = 10.0;
 /// How long a card takes to settle into a new place in the pile.
 const SETTLE: f32 = 0.22;
 /// How much of a stack shows while a drag passes under it.
@@ -83,21 +82,24 @@ fn progress(now: f64, at: f64, fade: f64) -> f32 {
     }
 }
 
-/// A card's shift and opacity as it comes or goes.
-fn travel(live: &Live, place: &Place) -> (Vec2, f32) {
+/// A card's shift, opacity and scale as it comes or goes: a small rise
+/// and growth from slightly smaller, as if settling into the light.
+fn travel(live: &Live, place: &Place) -> (Vec2, f32, f32) {
     let born = live.born.unwrap_or(place.now);
     let came = crate::motion::ease_out(progress(place.now, born, place.fade));
-    let mut shift = vec2(0.0, -(1.0 - came) * 14.0);
+    let mut shift = vec2(0.0, -(1.0 - came) * 8.0);
     let mut alpha = came;
+    let mut scale = 0.96 + 0.04 * came;
     if let Some((at, exit)) = live.gone {
         let p = crate::motion::ease_out(progress(place.now, at, place.fade));
         alpha *= 1.0 - p;
+        scale *= 1.0 - 0.04 * p;
         match exit {
             Exit::Fade => shift.y -= p * 6.0,
             Exit::Swipe(from) => shift.x = from + p * place.width * 0.8,
         }
     }
-    (shift, alpha)
+    (shift, alpha, scale)
 }
 
 /// Follows a drag, springs back when let go short, throws it when let go far.
@@ -161,8 +163,16 @@ fn grab(ui: &Ui, live: &mut Live, (rect, card): (Rect, &Card), now: f64) -> Grab
 }
 
 /// Draws `live` at `rect` with `alpha`; `content` fades its insides.
-fn paint(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, look: (f32, f32), out: &mut Commands) {
-    let (alpha, content) = look;
+fn paint(
+    ui: &mut Ui,
+    rect: Rect,
+    live: &Live,
+    card: &Card,
+    look: (f32, f32, f32),
+    out: &mut Commands,
+) {
+    let (alpha, content, scale) = look;
+    let rect = Rect::from_center_size(rect.center(), rect.size() * scale);
     let t = Tokens::get(ui.ctx());
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
     let alpha = alpha * ui.opacity();
@@ -172,15 +182,14 @@ fn paint(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, look: (f32, f32), ou
         (false, true) => Body::Front,
         (false, false) => Body::Behind,
     };
-    let tone = (live.toast.tone, live.remaining());
-    card::shell(&child, rect, tone, body, &t);
+    card::shell(&child, rect, card.radius(), body, &t);
     if content > 0.0 {
         child.set_opacity(alpha * content);
         card::content(&mut child, rect, live, card, out);
     }
 }
 
-/// The pile: the newest in front, two more peeking out above it.
+/// The pile: the newest in front, two more peeking out below it.
 pub(super) fn closed(
     ctx: &Context,
     toasts: &mut Toasts,
@@ -210,34 +219,20 @@ pub(super) fn closed(
             let live = toasts.live.get(at)?;
             let shown =
                 engine::follow_linear(ctx, Id::unique(("toast-depth", live.id)), deep, SETTLE);
-            Some((at, shown, card::measure(ctx, live, place.width, &t)))
+            Some((at, shown, card::measure(ctx, live, super::WIDTH, &t)))
         })
         .collect();
     let front = laid
         .iter()
         .find(|(at, _, _)| toasts.live.get(*at).is_some_and(|l| !l.going()))
-        .or(laid.first())
-        .map_or(0.0, |(_, _, c)| c.height);
+        .or(laid.first());
+    let front_h = front.map_or(38.0, |(_, _, c)| c.height);
+    let front_w = front.map_or(place.width, |(_, _, c)| c.width);
     let behind = (up.saturating_sub(1) as f32).min(BEHIND);
-    let badge_top = place.corner.y + front + PEEK * behind + SPACE - 1.0;
-    let badge = Rect::from_min_size(pos2(place.corner.x - 22.0, badge_top), vec2(22.0, 22.0));
-    let over_badge = ctx.pointer_hover_pos().is_some_and(|p| badge.contains(p));
-    let fan = toasts.hovered && up > 1 && !over_badge;
-    let fan_k = engine::follow_bool(
-        ctx,
-        Id::unique("toast-fan"),
-        fan,
-        crate::motion::secs(ctx, SETTLE),
-    );
-    let step = egui::lerp(PEEK..=front + SPACE, fan_k);
-    let bottom = place.corner.y + front + step * behind;
-    let strip = Rect::from_min_max(
-        pos2(place.corner.x - place.width, bottom + SPACE),
-        pos2(place.corner.x, bottom + SPACE + STRIP_H),
-    );
+    let bottom = place.corner.y + front_h + PEEK * behind;
     // Room above for a card coming in, within the window's inset.
     let ceil = place.corner + vec2(0.0, 2.0 - super::INSET);
-    let tail = if fan { strip.bottom() } else { bottom + 12.0 };
+    let tail = bottom + 12.0;
     let bounds = Rect::from_two_pos(
         pos2(place.corner.x - place.width, ceil.y),
         pos2(place.corner.x, tail),
@@ -245,6 +240,7 @@ pub(super) fn closed(
     let seen = Rect::from_min_max(pos2(bounds.min.x, place.corner.y), bounds.max);
     toasts.seen = Some(seen);
     let aside = place.aside(Some(seen));
+    let cx = place.corner.x - place.width / 2.0;
     // Placed exactly: kept on screen, it would creep up and grow.
     let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts"))
         .constrain(false)
@@ -263,18 +259,19 @@ pub(super) fn closed(
                     continue;
                 };
                 let blend = deep.min(1.0);
-                let height = card.height + (front - card.height) * blend;
-                let seat = place.corner.y + step * deep;
-                let inset = NARROW * deep * (1.0 - fan_k);
-                let mut rect = Rect::from_min_max(
-                    pos2(place.corner.x - place.width + inset, seat),
-                    pos2(place.corner.x - inset, seat + height),
-                );
-                let (shift, mut alpha) = travel(live, place);
-                alpha *= (1.0 - 0.3 * deep * (1.0 - fan_k)).max(0.0);
+                let height = card.height + (front_h - card.height) * blend;
+                let seat = place.corner.y + PEEK * deep;
+                let width = match *deep < 0.5 {
+                    true => card.width,
+                    false => (front_w - 2.0 * NARROW * deep).max(40.0).min(front_w),
+                };
+                let mut rect =
+                    Rect::from_min_size(pos2(cx - width / 2.0, seat), vec2(width, height));
+                let (shift, mut alpha, scale) = travel(live, place);
+                alpha *= (1.0 - 0.3 * deep).max(0.0);
                 let leads = *deep < 0.5 && !live.going();
                 let mut pulled = 0.0;
-                if leads || (fan && !live.going()) {
+                if leads {
                     let g = grab(ui, live, (rect, card), place.now);
                     let resp = g.resp;
                     pulled = g.shown;
@@ -301,73 +298,14 @@ pub(super) fn closed(
                 }
                 rect = rect.translate(shift + vec2(pulled, 0.0));
                 let faded = alpha * (1.0 - (pulled.abs() / place.width).min(0.6));
-                let content = (1.0 - deep * (1.0 - fan_k)).clamp(0.0, 1.0);
+                let content = (1.0 - deep).clamp(0.0, 1.0);
                 if let Some(live) = toasts.live.get(*at) {
-                    paint(ui, rect, live, card, (faded, content), out);
-                }
-            }
-            if up > 1 {
-                if !fan {
-                    let badge_strip = Rect::from_min_max(
-                        pos2(place.corner.x - place.width, badge_top + 23.0),
-                        pos2(place.corner.x, badge_top + 23.0 + STRIP_H),
-                    );
-                    count_badge(ui, badge_strip, up, toasts, &t);
-                }
-                if fan {
-                    let mut row = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(strip)
-                            .layout(Layout::right_to_left(Align::Center)),
-                    );
-                    if row
-                        .add(
-                            Button::new(
-                                RichText::new("Clear all")
-                                    .size(t.text_small)
-                                    .color(t.accent),
-                            )
-                            .frame_when_inactive(false),
-                        )
-                        .clicked()
-                    {
-                        out.push(Sent::Ui(UiCommand::ClearToasts));
-                    }
-                    row.label(
-                        RichText::new(format!("{up} notifications · paused"))
-                            .size(t.text_small)
-                            .color(t.muted),
-                    );
+                    paint(ui, rect, live, card, (faded, content, scale), out);
                 }
             }
             hover
         });
     area.inner
-}
-
-fn count_badge(ui: &mut Ui, strip: Rect, up: usize, toasts: &mut Toasts, t: &Tokens) {
-    let rect = Rect::from_min_size(
-        pos2(strip.right() - 22.0, strip.top() - 23.0),
-        vec2(22.0, 22.0),
-    );
-    let all = ui.interact(
-        rect,
-        ui.scope_id().with("toast-count"),
-        egui::Sense::click(),
-    );
-    all.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Show all notifications"));
-    if all.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    // Neutral, so it never reads as a fourth tone beside green, amber, red.
-    ui.painter().circle_filled(rect.center(), 11.0, t.ink);
-    let font = egui::FontId::proportional(t.text_small);
-    let galley = ui.painter().layout_no_wrap(up.to_string(), font, t.surface);
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, t.surface);
-    if all.clicked() {
-        toasts.open = true;
-    }
 }
 
 /// The stack opened: a short list, newest on top, scrolling past its cap.
@@ -385,33 +323,36 @@ pub(super) fn open(
     for live in toasts.live.iter_mut() {
         live.listed = true;
     }
-    let inner = place.width - 2.0 * PANEL_PAD;
+    let panel_w = place.width.clamp(320.0, super::WIDTH);
+    let inner = panel_w - 2.0 * PANEL_PAD;
     let cards: Vec<Card> = toasts
         .live
         .iter()
         .rev()
         .map(|live| card::measure(ctx, live, inner, &t))
         .collect();
-    let up = toasts.live.iter().filter(|l| !l.going()).count();
     let tall = (place.room * LIST_SHARE).clamp(120.0, LIST_MAX);
     let rise = (1.0 - shown) * 10.0;
     let last = ctx.memory(|m| m.area_rect(Id::unique("toasts-open")));
     let aside = place.aside(last);
     let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts-open"))
         .interactable(takes_pointer(ctx, toasts, aside, last))
-        .pivot(Align2::RIGHT_TOP)
-        .fixed_pos(place.corner + vec2(0.0, -rise))
+        .pivot(Align2::CENTER_TOP)
+        .fixed_pos(pos2(
+            place.corner.x - place.width / 2.0,
+            place.corner.y - rise,
+        ))
         .show(ctx, |ui| {
             ui.set_opacity(shown * faint(ctx, Id::unique("toasts-open"), aside));
             Frame::new()
-                .fill(t.surface)
+                .fill(t.glass)
                 .stroke(Stroke::new(1.0, t.line))
-                .corner_radius(CornerRadius::from(t.radius_lg + 4.0))
+                .corner_radius(CornerRadius::from(18.0))
                 .shadow(ui.style().visuals.popup_shadow)
                 .inner_margin(Margin::same(PANEL_PAD as i8))
                 .show(ui, |ui| {
                     ui.set_width(inner);
-                    header(ui, up, toasts, &t, out);
+                    header(ui, toasts, &t, out);
                     ui.add_space(SPACE);
                     ScrollArea::vertical()
                         .max_height(tall)
@@ -427,7 +368,7 @@ pub(super) fn open(
     area.response.contains_pointer() || toasts.open
 }
 
-fn header(ui: &mut Ui, up: usize, toasts: &mut Toasts, t: &Tokens, out: &mut Commands) {
+fn header(ui: &mut Ui, toasts: &mut Toasts, t: &Tokens, out: &mut Commands) {
     ui.horizontal(|ui| {
         ui.add_space(4.0);
         ui.label(
@@ -436,13 +377,8 @@ fn header(ui: &mut Ui, up: usize, toasts: &mut Toasts, t: &Tokens, out: &mut Com
                 .strong()
                 .color(t.ink),
         );
-        ui.label(
-            RichText::new(up.to_string())
-                .size(t.text_small)
-                .color(t.muted),
-        );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if shared::small_icon_button(ui, Icon::ChevronDown, "Show less").clicked() {
+            if shared::small_icon_button(ui, Icon::ChevronUp, "Show less").clicked() {
                 toasts.open = false;
             }
             let clear = Button::new(
@@ -459,8 +395,10 @@ fn header(ui: &mut Ui, up: usize, toasts: &mut Toasts, t: &Tokens, out: &mut Com
 }
 
 fn list(ui: &mut Ui, toasts: &mut Toasts, cards: &[Card], place: &Place, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.y = SPACE;
     let count = toasts.live.len();
+    let rows = cards.len();
     for (n, card) in cards.iter().enumerate() {
         let Some(live) = count
             .checked_sub(n + 1)
@@ -470,7 +408,7 @@ fn list(ui: &mut Ui, toasts: &mut Toasts, cards: &[Card], place: &Place, out: &m
         };
         let (rect, _) =
             ui.allocate_exact_size(vec2(ui.available_width(), card.height), Sense::hover());
-        let (shift, alpha) = travel(live, place);
+        let (shift, alpha, scale) = travel(live, place);
         let pulled = match live.going() {
             true => 0.0,
             false => {
@@ -488,6 +426,14 @@ fn list(ui: &mut Ui, toasts: &mut Toasts, cards: &[Card], place: &Place, out: &m
         };
         let moved = rect.translate(vec2(shift.x + pulled, 0.0));
         let faded = alpha * (1.0 - (pulled.abs() / place.width).min(0.6));
-        paint(ui, moved, live, card, (faded, 1.0), out);
+        paint(ui, moved, live, card, (faded, 1.0, scale), out);
+        if n + 1 < rows {
+            let y = rect.bottom() + SPACE / 2.0;
+            ui.painter().hline(
+                (rect.left() + 10.0)..=(rect.right() - 10.0),
+                y,
+                Stroke::new(1.0, t.line.gamma_multiply(0.55)),
+            );
+        }
     }
 }

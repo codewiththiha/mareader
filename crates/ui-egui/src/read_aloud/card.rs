@@ -68,7 +68,7 @@ pub(super) fn frame(ui: &Ui, rect: Rect, k: f32, note: Option<&IslandNote>) {
     if let Some((at, _)) = tab {
         super::tab::shadow(ui.painter(), at, shadow);
     }
-    ui.painter().rect_filled(rect, round, t.surface);
+    ui.painter().rect_filled(rect, round, t.glass);
     let edge = Stroke::new(1.0, t.line);
     (ui.painter()).rect_stroke(rect, round, edge, egui::StrokeKind::Inside);
     if let Some((at, note)) = tab {

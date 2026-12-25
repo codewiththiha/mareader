@@ -865,7 +865,7 @@ fn steal(
             .join(", ");
         out.push(Sent::Ui(UiCommand::NotifyJump(
             Toast::info(format!(
-                "Moved {} from {} — tap to go there",
+                "Moved {} from {}",
                 keymap::text(platform, want),
                 from
             ))

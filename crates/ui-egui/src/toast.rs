@@ -20,7 +20,8 @@ pub const FADE: f32 = 0.2;
 const KEEP: usize = 12;
 /// Clear of the window's edges.
 pub(crate) const INSET: f32 = crate::page_bar::COUNTER_INSET;
-pub(crate) const WIDTH: f32 = 320.0;
+/// The widest a card may hug its words before they wrap.
+pub(crate) const WIDTH: f32 = 400.0;
 /// Fixed card height, shared by one-line and two-line toasts alike.
 const SPOT_H: f32 = 44.0;
 
@@ -74,12 +75,6 @@ struct Live {
 impl Live {
     fn going(&self) -> bool {
         self.gone.is_some()
-    }
-
-    /// The share of its time still to run, for its line.
-    fn remaining(&self) -> f32 {
-        let left = self.left.unwrap_or_else(|| self.toast.lasts());
-        (left / self.toast.lasts()).clamp(0.0, 1.0) as f32
     }
 }
 
@@ -410,7 +405,16 @@ impl Toasts {
     ) {
         let now = ctx.input(|i| i.time);
         let fade = f64::from(crate::motion::secs(ctx, FADE));
-        let width = WIDTH.min(area.width() - 2.0 * INSET).max(200.0);
+        let t = crate::theme::Tokens::get(ctx);
+        let widest = self
+            .live
+            .iter()
+            .filter(|l| !l.going())
+            .map(|l| card::measure(ctx, l, WIDTH, &t).width)
+            .fold(0.0f32, f32::max);
+        let width = widest
+            .clamp(160.0, WIDTH)
+            .min((area.width() - 2.0 * INSET).max(200.0));
         let keep = kept(ctx);
         // The pile hangs from the top edge; a lone toast at least.
         let head = area.top() + INSET;
@@ -608,8 +612,11 @@ mod tests {
         let expected = bed(SCREEN, 0.0);
         let shown = toasts.covers().expect("toasts have a bounding box");
         assert!((shown.top() - expected.top()).abs() < 1.0);
-        assert!((shown.right() - expected.right()).abs() < 1.0);
-        assert!((shown.left() - expected.left()).abs() < 1.0);
+        assert!(
+            (shown.center().x - expected.center().x).abs() < 1.0,
+            "centred in the bed, narrower than it: {shown:?}"
+        );
+        assert!(shown.width() <= expected.width());
         assert!(
             shown.bottom() - expected.bottom() <= 14.0,
             "{shown:?} vs {expected:?}"
@@ -640,7 +647,7 @@ mod tests {
     }
 
     #[test]
-    fn one_line_and_two_line_toasts_keep_a_fixed_card_size() {
+    fn cards_hug_their_words_and_wrap_at_the_cap() {
         let ctx = Context::default();
         let t = crate::theme::Tokens::get(&ctx);
         let mut short = Toasts::default();
@@ -659,9 +666,20 @@ mod tests {
         let long_card = card::measure(&ctx, &long.live[0], WIDTH, &t);
         let long_box = long.covers().expect("long toast");
 
-        assert_eq!(short_card.height, SPOT_H);
-        assert_eq!(long_card.height, SPOT_H);
-        assert_eq!(short_box.size(), long_box.size());
-        assert_eq!(short_box.width(), WIDTH);
+        assert!(
+            short_card.height < long_card.height,
+            "two lines stand taller"
+        );
+        assert!(
+            short_card.width < WIDTH,
+            "one line hugs: {}",
+            short_card.width
+        );
+        assert!(long_card.width <= WIDTH, "wrapped at the cap");
+        assert!(short_box.width() < WIDTH, "the bed hugs too: {short_box:?}");
+        assert!(
+            long_box.width() > short_box.width(),
+            "the long card takes more room: {long_box:?} vs {short_box:?}"
+        );
     }
 }

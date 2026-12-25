@@ -440,11 +440,9 @@ fn user_dragging_dictionary_window_into_toast_clears_it() {
     h.run_steps(4);
     assert_eq!(h.state().toasts().0.len(), 1, "toast is up");
     let at = h.state().dict().window_rect().expect("a drawn window");
-    drag(
-        &mut h,
-        at.left_top() + egui::vec2(60.0, 18.0),
-        egui::vec2(250.0, 250.0),
-    );
+    let toast = h.get_by_label("Exported").rect();
+    let grab_at = at.left_top() + egui::vec2(60.0, 18.0);
+    drag(&mut h, grab_at, toast.center() - grab_at);
     h.run_steps(4);
     assert_eq!(
         h.state().toasts().0.len(),

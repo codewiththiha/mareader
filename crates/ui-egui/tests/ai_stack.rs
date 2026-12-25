@@ -215,8 +215,11 @@ fn progress_and_toast_share_the_page_counter_inset() {
         (toast.center().x - pane.center().x).abs() < 1.0,
         "{toast:?}"
     );
-    assert!((toast.width() - 320.0).abs() < 1.0, "{toast:?}");
-    assert!((toast.height() - 44.0).abs() < 1.0, "{toast:?}");
+    assert!(toast.width() < 320.0, "hugs its words: {toast:?}");
+    assert!(
+        toast.height() < 44.0,
+        "sleeker than the old pill: {toast:?}"
+    );
     assert!(!toast.intersects(stack));
 }
 
