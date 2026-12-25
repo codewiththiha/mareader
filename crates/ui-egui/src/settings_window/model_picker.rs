@@ -181,10 +181,9 @@ pub(super) fn matching<'a>(list: &'a [String], query: &str) -> Vec<&'a str> {
     let mut prefix = Vec::new();
     let mut contains = Vec::new();
     for id in list {
-        let lower = id.to_ascii_lowercase();
-        if lower.starts_with(&q) {
+        if starts_with_folded(id, &q) {
             prefix.push(id.as_str());
-        } else if lower.contains(&q) {
+        } else if contains_folded(id, &q) {
             contains.push(id.as_str());
         }
     }
@@ -193,6 +192,28 @@ pub(super) fn matching<'a>(list: &'a [String], query: &str) -> Vec<&'a str> {
         prefix.clear();
     }
     prefix
+}
+
+/// Whether `text` starts with `lower`, ignoring ASCII case in `text`.
+fn starts_with_folded(text: &str, lower: &str) -> bool {
+    text.as_bytes()
+        .get(..lower.len())
+        .is_some_and(|head| folded_eq(head, lower.as_bytes()))
+}
+
+/// Whether `text` contains `lower`, ignoring ASCII case in `text`.
+fn contains_folded(text: &str, lower: &str) -> bool {
+    let needle = lower.as_bytes();
+    !needle.is_empty()
+        && text
+            .as_bytes()
+            .windows(needle.len())
+            .any(|w| folded_eq(w, needle))
+}
+
+/// Byte-wise equality, ignoring ASCII case.
+fn folded_eq(a: &[u8], b: &[u8]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.eq_ignore_ascii_case(y))
 }
 
 /// Coordinates Choose click, focus/typing, keyboard selection, and popup draw.

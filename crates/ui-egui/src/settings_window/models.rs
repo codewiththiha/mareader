@@ -984,6 +984,7 @@ mod tests {
         .map(str::to_owned)
         .collect();
         assert_eq!(model_picker::matching(&list, "gemma"), vec!["gemma-3-27b"]);
+        assert_eq!(model_picker::matching(&list, "GEMMA"), vec!["gemma-3-27b"]);
         assert!(model_picker::matching(&list, "gemma-3-27b").is_empty());
         let flash = model_picker::matching(&list, "flash");
         assert!(flash.contains(&"gemini-2.5-flash"));
