@@ -44,9 +44,9 @@ pub use language::{effective_language, language_tag};
 pub use load::{Loaded, load, to_json};
 pub use opds::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR, PopularCatalog, popular, url_key};
 pub use reader::{
-    AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, LayoutSettings,
-    MotionSettings, PageIndicatorStyle, PaperArea, PaperSettings, Pass, Player, ReadAloudSettings,
-    Skip, Skips, StartupFit,
+    AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, KeyCombo,
+    LayoutSettings, MotionSettings, PageIndicatorStyle, PaperArea, PaperSettings, Pass, Player,
+    ReadAloudSettings, ShortcutRow, Skip, Skips, StartupFit,
 };
 pub use skills::{CustomSkill, Skill, SkillId, Skills};
 pub use space::SpaceSettings;

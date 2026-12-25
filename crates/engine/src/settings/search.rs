@@ -60,6 +60,7 @@ fn parse(line: &'static str) -> Option<Entry> {
         "Panes" => Tab::Panes,
         "Motion" => Tab::Motion,
         "Updates" => Tab::Updates,
+        "Shortcuts" => Tab::Shortcuts,
         _ => return None,
     };
     let section = fields.next()?;

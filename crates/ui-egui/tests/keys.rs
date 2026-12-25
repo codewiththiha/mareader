@@ -1,13 +1,14 @@
 //! Keys and glides: arrows, page keys, holds and page jumps, headless.
 
-use egui::Key;
+use egui::{Event, Key, Modifiers};
 use egui_kittest::Harness;
 use mareader_engine::command::Command;
 use mareader_engine::pane::ViewMode;
 use mareader_engine::pane::{Step, ZoomCommand};
+use mareader_settings::ShortcutRow;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::pdf_view::{line_step, screen_step};
-use mareader_ui_egui::ui_command::Sent;
+use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
 const HEIGHT: f32 = 700.0;
 
@@ -319,4 +320,101 @@ fn opening_a_menu_closes_the_find_bar() {
     assert!(h.state().find().is_open());
     let menu = egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER);
     assert!(!egui::Popup::is_id_open(&h.ctx, menu));
+}
+
+type App = Harness<'static, MareaderApp>;
+
+fn combo(h: &mut App, key: Key, modifiers: Modifiers) {
+    for pressed in [true, false] {
+        h.event(Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        });
+        h.run();
+    }
+}
+
+fn open_shortcuts_tab(h: &mut App) {
+    use egui_kittest::kittest::Queryable as _;
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowSettings));
+    h.run_steps(6);
+    for _ in 0..12 {
+        h.get_by_label("Shortcuts").scroll_to_me();
+        h.run_steps(2);
+        h.get_by_label("Shortcuts").click();
+        h.run_steps(3);
+        if h.query_by_label("Find shortcut").is_some() {
+            return;
+        }
+    }
+}
+
+fn retake_find(h: &mut App) {
+    use egui_kittest::kittest::Queryable as _;
+    open_shortcuts_tab(h);
+    for _ in 0..12 {
+        h.get_by_label("Find shortcut").scroll_to_me();
+        h.run_steps(2);
+        h.get_by_label("Find shortcut").click();
+        h.run_steps(2);
+        if mareader_ui_egui::keymap::capturing(&h.ctx).is_some() {
+            break;
+        }
+    }
+    combo(h, Key::F5, Modifiers::COMMAND);
+    h.run_steps(3);
+}
+
+#[test]
+fn a_retaken_shortcut_replaces_the_default() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    retake_find(&mut h);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .any(|r| matches!(r, ShortcutRow::Set(c) if c.key == "F5")),
+        "the retaken row is saved: {rows:?}"
+    );
+    h.state_mut().queue(Sent::Ui(UiCommand::CloseSettings));
+    h.run_steps(2);
+    combo(&mut h, Key::F5, Modifiers::COMMAND);
+    h.run_steps(2);
+    assert!(h.state().find().is_open(), "F5 opens find now");
+    h.get_by_label("Close search").click();
+    h.run_steps(2);
+    assert!(!h.state().find().is_open());
+    combo(&mut h, Key::F, Modifiers::COMMAND);
+    h.run_steps(2);
+    assert!(!h.state().find().is_open(), "the old key stays silent");
+}
+
+#[test]
+fn a_removed_shortcut_stays_removed() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut h = reader(&[("pdf", "sample:5")]);
+    retake_find(&mut h);
+    h.get_by_label("Clear Find shortcut").scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label("Clear Find shortcut").click();
+    h.run_steps(3);
+    let rows = &h.state().settings().chrome.shortcuts;
+    assert!(
+        rows.iter()
+            .flatten()
+            .all(|r| !matches!(r, ShortcutRow::Set(c) if c.key == "F5")),
+        "the retaken key is gone: {rows:?}"
+    );
+    h.state_mut().queue(Sent::Ui(UiCommand::CloseSettings));
+    h.run_steps(2);
+    combo(&mut h, Key::F5, Modifiers::COMMAND);
+    h.run_steps(2);
+    assert!(
+        !h.state().find().is_open(),
+        "a removed shortcut does nothing"
+    );
 }

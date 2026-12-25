@@ -390,7 +390,7 @@ impl Sidebar {
                 ),
                 (side_icon, side_label, true, side_command),
             ] {
-                let keys = crate::keymap::hint(cx.platform, &command);
+                let keys = crate::keymap::hint(ui.ctx(), cx.platform, &command);
                 let r = shared::icon_button_on_press(ui, icon, label, enabled, keys.as_deref());
                 if r.clicked() {
                     out.push(command);
@@ -401,7 +401,7 @@ impl Sidebar {
             {
                 // The details mark waits at the row's far end.
                 let command = Sent::Engine(Command::Library(Action::AskBookDetails(book)));
-                let keys = crate::keymap::hint(cx.platform, &command);
+                let keys = crate::keymap::hint(ui.ctx(), cx.platform, &command);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let r = shared::icon_button_on_press(
                         ui,

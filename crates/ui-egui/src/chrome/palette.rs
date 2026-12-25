@@ -93,7 +93,7 @@ pub fn show(ctx: &Context, session: &Session, platform: Platform, out: &mut Comm
     let mut state: State = ctx
         .data(|d| d.get_temp::<State>(state_id))
         .unwrap_or_default();
-    let entries = matching_entries(session, platform, &state.query);
+    let entries = matching_entries(ctx, session, platform, &state.query);
     if entries.is_empty() {
         state.selected = 0;
     } else if state.selected >= entries.len() {
@@ -168,7 +168,7 @@ fn step_selection(ctx: &Context, state: &mut State, count: usize) -> Option<usiz
 fn header(ui: &mut Ui, platform: Platform) -> bool {
     crate::modal::header_bar(ui, None, "Command Palette", "Close palette", |ui| {
         let show = Sent::Ui(crate::ui_command::UiCommand::ShowPalette);
-        if let Some(keys) = keymap::hint(platform, &show) {
+        if let Some(keys) = keymap::hint(ui.ctx(), platform, &show) {
             shared::keycap_pill(ui, &keys, false);
         }
     })
@@ -295,7 +295,12 @@ fn footer(ui: &mut Ui, count: usize) {
     });
 }
 
-fn matching_entries(session: &Session, platform: Platform, query: &str) -> Vec<Entry> {
+fn matching_entries(
+    ctx: &Context,
+    session: &Session,
+    platform: Platform,
+    query: &str,
+) -> Vec<Entry> {
     let q = query.trim().to_lowercase();
     let route = session.route();
     let mut entries = Vec::new();
@@ -313,7 +318,7 @@ fn matching_entries(session: &Session, platform: Platform, query: &str) -> Vec<E
         };
         let shortcut = parse_ui_command(meta.id)
             .ok()
-            .and_then(|cmd| keymap::hint(platform, &Sent::Ui(cmd)))
+            .and_then(|cmd| keymap::hint(ctx, platform, &Sent::Ui(cmd)))
             .or_else(|| meta.shortcut.map(str::to_owned));
         entries.push(Entry {
             id: meta.id,
@@ -338,7 +343,7 @@ fn matching_entries(session: &Session, platform: Platform, query: &str) -> Vec<E
             .is_empty()
             .then(|| (spec.parse)(session, &Value::Object(Map::new())).ok())
             .flatten()
-            .and_then(|cmd| keymap::hint(platform, &Sent::Engine(cmd)))
+            .and_then(|cmd| keymap::hint(ctx, platform, &Sent::Engine(cmd)))
             .or_else(|| spec.shortcut.map(str::to_owned));
         entries.push(Entry {
             id: spec.id,

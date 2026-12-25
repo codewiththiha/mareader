@@ -138,7 +138,8 @@ fn steered(view: &mut PdfView, at: &Place, ctx: &egui::Context, len: f32, now: f
     let Some(mut hold) = view.hold else {
         return keyed;
     };
-    if !ctx.input(|i| keymap::held(i, hold.arrow)) {
+    let saved = keymap::stored(ctx);
+    if !ctx.input(|i| keymap::held(i, hold.arrow, &saved)) {
         view.hold = None;
         return keyed;
     }

@@ -26,6 +26,20 @@ impl AppearanceMenuStyle {
     }
 }
 
+/// Modifier bits (ctrl, alt, shift, command, mac_cmd) and a key name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyCombo {
+    pub mods: u8,
+    pub key: String,
+}
+
+/// A shortcut row retaken or removed by hand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ShortcutRow {
+    Cleared,
+    Set(KeyCombo),
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChromeSettings {
@@ -43,6 +57,8 @@ pub struct ChromeSettings {
     pub appearance_menu: AppearanceMenuStyle,
     /// The rail's width in points, set by dragging its edge.
     pub sidebar_width: f32,
+    /// Saved shortcut rows; a missing row keeps its default.
+    pub shortcuts: Vec<Option<ShortcutRow>>,
 }
 
 impl Default for ChromeSettings {
@@ -56,6 +72,7 @@ impl Default for ChromeSettings {
             modal_blur: false,
             appearance_menu: AppearanceMenuStyle::DialDeck,
             sidebar_width: 288.0,
+            shortcuts: Vec::new(),
         }
     }
 }
@@ -76,10 +93,20 @@ impl ChromeSettings {
     /// The rail's bounds: two shrunk thumbnails, three full.
     pub const SIDEBAR_WIDTH: (f32, f32) = (228.0, 408.0);
 
+    /// Most saved shortcut rows kept; the table itself is the UI's.
+    pub const SHORTCUT_ROWS: usize = 64;
+
     pub fn sanitize(&mut self) {
         let d = Self::default();
         let (lo, hi) = Self::SIDEBAR_WIDTH;
         self.sidebar_width = clamp(self.sidebar_width, lo, hi, d.sidebar_width);
+        self.shortcuts.truncate(Self::SHORTCUT_ROWS);
+        for row in self.shortcuts.iter_mut().flatten() {
+            if let ShortcutRow::Set(combo) = row {
+                combo.mods &= 0x1F;
+                combo.key.truncate(20);
+            }
+        }
     }
 
     /// Whether `bar` stays shown rather than hiding until hovered.
@@ -551,5 +578,34 @@ mod tests {
         c.sidebar_width = f32::NAN;
         c.sanitize();
         assert_eq!(c.sidebar_width, 288.0);
+    }
+
+    #[test]
+    fn saved_shortcut_rows_round_trip_and_sanitize() {
+        let raw = r#"{"shortcuts":[null,"Cleared",{"Set":{"mods":9,"key":"F5"}}]}"#;
+        let mut c: ChromeSettings = serde_json::from_str(raw).expect("saved rows read");
+        assert_eq!(
+            c.shortcuts[2],
+            Some(ShortcutRow::Set(KeyCombo {
+                mods: 9,
+                key: "F5".to_owned()
+            }))
+        );
+        c.shortcuts[2] = Some(ShortcutRow::Set(KeyCombo {
+            mods: 0xFF,
+            key: "ArrowLeftWithExtra".into(),
+        }));
+        c.shortcuts.resize(ChromeSettings::SHORTCUT_ROWS + 5, None);
+        c.sanitize();
+        assert_eq!(c.shortcuts.len(), ChromeSettings::SHORTCUT_ROWS);
+        assert_eq!(
+            c.shortcuts[2],
+            Some(ShortcutRow::Set(KeyCombo {
+                mods: 0x1F,
+                key: "ArrowLeftWithExtra".into()
+            }))
+        );
+        let legacy: ChromeSettings = serde_json::from_str("{}").expect("empty settings read");
+        assert!(legacy.shortcuts.is_empty());
     }
 }

@@ -294,7 +294,7 @@ fn contents(
         "Bookmark this page"
     };
     let platform = crate::platform::Platform::current();
-    let keys = crate::keymap::hint(platform, &Sent::Engine(Command::Bookmark(None)));
+    let keys = crate::keymap::hint(ui.ctx(), platform, &Sent::Engine(Command::Bookmark(None)));
     let r = shared::icon_button_tagged(
         ui,
         Icon::Bookmark,

@@ -76,13 +76,13 @@ fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     } else {
         (Icon::Fullscreen, "Full screen")
     };
-    let keys = keymap::hint(cx.platform, &full);
+    let keys = keymap::hint(ui.ctx(), cx.platform, &full);
     if shared::menu_row(ui, icon, label, keys.as_deref(), false).clicked() {
         out.push(full);
         ui.close();
     }
     // The bar it sits on hides too, so it only ever turns it on.
-    let keys = keymap::hint(cx.platform, &Sent::Ui(UiCommand::Chromeless));
+    let keys = keymap::hint(ui.ctx(), cx.platform, &Sent::Ui(UiCommand::Chromeless));
     let label = "Distraction-free";
     let mut chromeless = false;
     if shared::menu_switch_keyed(
@@ -101,7 +101,7 @@ fn contents(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     palette_row(ui, cx.platform, out);
     shared::menu_rule(ui);
     for tool in cx.folded {
-        let keys = keymap::hint(cx.platform, &tool.command);
+        let keys = keymap::hint(ui.ctx(), cx.platform, &tool.command);
         if shared::menu_row(ui, tool.icon, tool.label, keys.as_deref(), false).clicked() {
             out.push(tool.command.clone());
             ui.close();
@@ -128,7 +128,7 @@ fn palette_row(ui: &mut Ui, platform: Platform, out: &mut Commands) {
     let label = crate::ui_command::ui_spec("ui.palette")
         .map(|spec| spec.title)
         .unwrap_or("Command Palette");
-    let keys = keymap::hint(platform, &command);
+    let keys = keymap::hint(ui.ctx(), platform, &command);
     if shared::menu_row(ui, Icon::Search, label, keys.as_deref(), false).clicked() {
         out.push(command);
         ui.close();
@@ -158,7 +158,7 @@ fn footer_actions(ui: &mut Ui, platform: Platform, out: &mut Commands) {
                 Sent::Ui(UiCommand::ShowShortcuts),
             ),
         ] {
-            let keys = keymap::hint(platform, &command);
+            let keys = keymap::hint(ui.ctx(), platform, &command);
             let label = RichText::new(text).size(12.0);
             let response = ui
                 .push_id(("view-menu-footer", name), |ui| {
@@ -199,7 +199,7 @@ fn footer_icon_rect(button: Rect, pad: f32, size: f32) -> Rect {
 
 /// Auto-scroll's switch, dimmed in the paged modes, as in mareader.
 fn auto_scroll_row(ui: &mut Ui, on: bool, can: bool, platform: Platform, out: &mut Commands) {
-    let keys = keymap::hint(platform, &Sent::Engine(Command::AutoScroll));
+    let keys = keymap::hint(ui.ctx(), platform, &Sent::Engine(Command::AutoScroll));
     ui.add_enabled_ui(can, |ui| {
         let row = shared::menu_row(ui, Icon::AutoScroll, "Auto-scroll", keys.as_deref(), on);
         if row.clicked() {
@@ -211,7 +211,7 @@ fn auto_scroll_row(ui: &mut Ui, on: bool, can: bool, platform: Platform, out: &m
 
 /// Starts reading the book aloud, or stops it.
 fn read_aloud_row(ui: &mut Ui, on: bool, platform: Platform, out: &mut Commands) {
-    let keys = keymap::hint(platform, &Sent::Engine(Command::ToggleReadAloud));
+    let keys = keymap::hint(ui.ctx(), platform, &Sent::Engine(Command::ToggleReadAloud));
     let (label, command) = match on {
         true => ("Stop reading aloud", Sent::Engine(Command::StopReadAloud)),
         false => ("Read aloud", Sent::Engine(Command::ToggleReadAloud)),
@@ -253,7 +253,7 @@ fn view_row(ui: &mut Ui, current: ViewMode, platform: Platform, out: &mut Comman
         let mark = Rect::from_center_size(cell.center() - vec2(0.0, 8.0), egui::Vec2::splat(16.0));
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
         let command = Sent::Engine(Command::View(mode));
-        let keys = keymap::hint(platform, &command);
+        let keys = keymap::hint(ui.ctx(), platform, &command);
         shared::tip(&r, label, keys.as_deref());
         let fill = if on {
             t.selected
@@ -293,7 +293,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
                 ui.add_sized([52.0, 28.0], egui::Label::new(percent));
             }
             let command = Sent::Engine(Command::Zoom(ZoomCommand::Step(step)));
-            let keys = keymap::hint(platform, &command);
+            let keys = keymap::hint(ui.ctx(), platform, &command);
             let r = ui.add_enabled_ui(zoom.can_step(step), |ui| {
                 shared::icon_button_keyed(ui, icon, label, false, keys.as_deref())
             });
@@ -309,7 +309,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
             ];
             for (fit, icon, label) in fits {
                 let command = Sent::Engine(Command::Zoom(ZoomCommand::Fit(fit)));
-                let keys = keymap::hint(platform, &command);
+                let keys = keymap::hint(ui.ctx(), platform, &command);
                 let on = zoom.fit == Some(fit);
                 if shared::icon_button_keyed(ui, icon, label, on, keys.as_deref()).clicked() {
                     out.push(command);
@@ -321,7 +321,7 @@ fn zoom_row(ui: &mut Ui, zoom: ZoomState, platform: Platform, out: &mut Commands
 
 /// Opens the cheat sheet in the middle of the window; both menus offer it.
 pub fn shortcuts_row(ui: &mut Ui, platform: Platform, out: &mut Commands) {
-    let keys = keymap::hint(platform, &Sent::Ui(UiCommand::ShowShortcuts));
+    let keys = keymap::hint(ui.ctx(), platform, &Sent::Ui(UiCommand::ShowShortcuts));
     let label = "Keyboard shortcuts";
     if shared::menu_row(ui, Icon::Keyboard, label, keys.as_deref(), false).clicked() {
         out.push(Sent::Ui(UiCommand::ShowShortcuts));

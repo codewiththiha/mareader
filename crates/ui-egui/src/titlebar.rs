@@ -397,7 +397,7 @@ fn leading(
     let mut out = Commands::new();
     if !matches!(&bar.page, BarPage::Reader(reader) if reader.rail_open) {
         // Chevrons act on press, not hover.
-        let back_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateBack));
+        let back_keys = keymap::hint(ui.ctx(), bar.platform, &Sent::Engine(Command::NavigateBack));
         let r = shared::icon_button_on_press(
             ui,
             Icon::ChevronLeft,
@@ -406,7 +406,11 @@ fn leading(
             back_keys.as_deref(),
         );
         out.extend(clicked(r, Sent::Engine(Command::NavigateBack)));
-        let fwd_keys = keymap::hint(bar.platform, &Sent::Engine(Command::NavigateForward));
+        let fwd_keys = keymap::hint(
+            ui.ctx(),
+            bar.platform,
+            &Sent::Engine(Command::NavigateForward),
+        );
         let r = shared::icon_button_on_press(
             ui,
             Icon::ChevronRight,
@@ -416,7 +420,7 @@ fn leading(
         );
         out.extend(clicked(r, Sent::Engine(Command::NavigateForward)));
     }
-    let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowDictionary));
+    let keys = keymap::hint(ui.ctx(), bar.platform, &Sent::Ui(UiCommand::ShowDictionary));
     let dictionary = |ui: &mut egui::Ui, label: &str, on: bool| {
         let r = shared::icon_button_keyed(ui, Icon::Dictionary, label, on, keys.as_deref());
         clicked(r, Sent::Ui(UiCommand::ShowDictionary))
@@ -524,13 +528,13 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     appearance_button(ui, bar, &mut out);
     if !matches!(bar.page, BarPage::Reader(_)) {
         // The reader's sits in its menu; these pages have no other way.
-        let keys = keymap::hint(bar.platform, &Sent::Ui(UiCommand::ShowSettings));
+        let keys = keymap::hint(ui.ctx(), bar.platform, &Sent::Ui(UiCommand::ShowSettings));
         let r = shared::icon_button_keyed(ui, Icon::Settings, "Settings", false, keys.as_deref());
         out.extend(clicked(r, Sent::Ui(UiCommand::ShowSettings)));
         return (ui.min_rect().left(), out);
     }
     for tool in shown {
-        let keys = keymap::hint(bar.platform, &tool.command);
+        let keys = keymap::hint(ui.ctx(), bar.platform, &tool.command);
         let r = shared::icon_button_keyed(ui, tool.icon, tool.label, false, keys.as_deref());
         out.extend(clicked(r, tool.command.clone()));
     }

@@ -167,3 +167,8 @@ Updates|Version|Version|app software update|
 Updates|Project|Mareader on GitHub|github commits star source repository|
 Ai|Get started|No AI models yet|add configure models|
 Skills|Your skills|Model|custom skill model|conditional
+Shortcuts|Moving around|Moving around|back forward page arrows home end keys|
+Shortcuts|View|View|zoom fit width single vertical scroll full screen distraction keys|
+Shortcuts|Find|Find|find search next previous match keys|
+Shortcuts|General|General|open file settings dictionary bookmark read aloud palette pane keys|
+Shortcuts|Panes|Panes|pane next previous cycle keys|

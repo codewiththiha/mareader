@@ -32,6 +32,7 @@ pub enum Tab {
     Motion,
     /// Software update checks, auto-update, and version status.
     Updates,
+    Shortcuts,
     /// Live popup-animation tuning; debug builds, unlocked by a flag.
     #[cfg(debug_assertions)]
     Debug,
@@ -40,7 +41,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 15] = [
+    pub const ALL: [Tab; 16] = [
         Tab::Appearance,
         Tab::Layout,
         Tab::ReadAloud,
@@ -56,6 +57,7 @@ impl Tab {
         Tab::Panes,
         Tab::Motion,
         Tab::Updates,
+        Tab::Shortcuts,
     ];
 
     pub fn label(self) -> &'static str {
@@ -75,6 +77,7 @@ impl Tab {
             Tab::Panes => "Panes",
             Tab::Motion => "Motion",
             Tab::Updates => "Updates",
+            Tab::Shortcuts => "Shortcuts",
             #[cfg(debug_assertions)]
             Tab::Debug => "Debug",
             Tab::Model(m) => m.name,
@@ -94,6 +97,7 @@ impl Tab {
             "update" | "updates" => Some(Tab::Updates),
             "study" | "study_mode" | "study-mode" => Some(Tab::Study),
             "vocab" | "space" | "tries" => Some(Tab::Space),
+            "keys" | "keyboard" => Some(Tab::Shortcuts),
             "skill" | "selection_ai" => Some(Tab::Skills),
             #[cfg(debug_assertions)]
             "debug" | "animation-debug" => Some(Tab::Debug),
@@ -110,7 +114,7 @@ impl Tab {
             Tab::Highlights | Tab::Vocabulary | Tab::Dictionary | Tab::Languages => "Study",
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
             Tab::Space => "Space",
-            Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates => "App",
+            Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates | Tab::Shortcuts => "App",
             #[cfg(debug_assertions)]
             Tab::Debug => "App",
         }
@@ -128,7 +132,12 @@ impl Tab {
         if self == T::Debug {
             return true;
         }
-        study || voices || matches!(self, T::Ai | T::Skills | T::Models | T::Updates | T::Space)
+        study
+            || voices
+            || matches!(
+                self,
+                T::Ai | T::Skills | T::Models | T::Updates | T::Space | T::Shortcuts
+            )
     }
 
     /// Every tab always shows, so the list never shifts under the pointer.

@@ -82,7 +82,7 @@ pub fn show(ctx: &Context, platform: Platform) {
         if std::mem::take(&mut typed.focus) {
             field.request_focus();
         }
-        let sections = matching(keymap::sheet(platform), &typed.text);
+        let sections = matching(keymap::sheet(ui.ctx(), platform), &typed.text);
         let body = ScrollArea::vertical()
             .max_height(body_height)
             .auto_shrink([false, true])
@@ -112,7 +112,9 @@ fn header(ui: &mut Ui, platform: Platform) -> bool {
         "Keyboard shortcuts",
         "Close keyboard shortcuts",
         |ui| {
-            if let Some(keys) = keymap::hint(platform, &Sent::Ui(UiCommand::ShowShortcuts)) {
+            if let Some(keys) =
+                keymap::hint(ui.ctx(), platform, &Sent::Ui(UiCommand::ShowShortcuts))
+            {
                 let hint = format!("{keys} opens this anywhere");
                 ui.label(RichText::new(hint).size(t.text_small).color(t.muted));
             }
@@ -264,24 +266,26 @@ mod tests {
 
     #[test]
     fn the_filter_keeps_matching_actions_and_named_groups() {
-        let all = keymap::sheet(Platform::Gnome);
+        let ctx = Context::default();
+        let all = keymap::sheet(&ctx, Platform::Gnome);
         let count = |s: &[Section]| s.iter().map(|s| s.entries.len()).sum::<usize>();
         let full = count(&all);
-        let panes = matching(keymap::sheet(Platform::Gnome), "pane");
+        let panes = matching(keymap::sheet(&ctx, Platform::Gnome), "pane");
         assert!(panes.iter().all(|s| s.name == "Panes"), "only pane actions");
-        let find = matching(keymap::sheet(Platform::Gnome), "find");
+        let find = matching(keymap::sheet(&ctx, Platform::Gnome), "find");
         assert!(
             find.iter()
                 .any(|s| s.name == "Find" && s.entries.len() == 3)
         );
-        let f11 = matching(keymap::sheet(Platform::Gnome), "f11");
+        let f11 = matching(keymap::sheet(&ctx, Platform::Gnome), "f11");
         assert_eq!(count(&f11), 1, "a key finds its action");
         assert_eq!(count(&matching(all, "  ")), full);
     }
 
     #[test]
     fn the_columns_split_where_their_rows_run_closest() {
-        let sheet = keymap::sheet(Platform::Gnome);
+        let ctx = Context::default();
+        let sheet = keymap::sheet(&ctx, Platform::Gnome);
         let cuts = breaks(&sheet, 2);
         let names: Vec<_> = sheet[..cuts[0]].iter().map(|s| s.name).collect();
         assert_eq!(names, ["Moving around", "View"]);

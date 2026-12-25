@@ -310,7 +310,7 @@ impl MareaderApp {
             UiCommand::ShowOpenDialog(placement) => self.ui.files.pick(ctx, placement),
             UiCommand::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
             UiCommand::LibraryDialog(dialog) => self.library_dialog(ctx, dialog),
-            UiCommand::Chromeless => self.toggle_chromeless(),
+            UiCommand::Chromeless => self.toggle_chromeless(ctx),
             UiCommand::Window(w) => ctx.send_viewport_cmd(w.viewport(ctx)),
             UiCommand::Notify(toast) => self.ui.toasts.push(toast),
             UiCommand::NotifyJump(toast, jump) => {
@@ -470,11 +470,11 @@ impl MareaderApp {
         self.apply(ctx, Sent::Engine(Command::OpenBook(book)));
     }
 
-    fn toggle_chromeless(&mut self) {
+    fn toggle_chromeless(&mut self, ctx: &Context) {
         self.ui.chromeless = !self.ui.chromeless;
         if self.ui.chromeless {
             self.ui.sidebar.close();
-            let keys = keymap::hint(self.ui.platform, &Sent::Ui(UiCommand::Chromeless));
+            let keys = keymap::hint(ctx, self.ui.platform, &Sent::Ui(UiCommand::Chromeless));
             let keys = keys.map_or(String::new(), |k| format!(" or {k}"));
             let how = format!("Distraction-free. Press Esc{keys} to leave.");
             self.ui.toasts.push(Toast::info(how));

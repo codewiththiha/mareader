@@ -45,8 +45,12 @@ pub fn tab(ui: &mut Ui, s: &mut ReadAloudSettings, v: &Voices<'_>, out: &mut Com
     engine(ui, s, v, out);
     voice(ui, s, &shown, v.booth, out);
     sound(ui, &shown, s, v.booth);
-    let keys =
-        keymap::hint(v.platform, &Sent::Engine(Command::ToggleReadAloud)).unwrap_or_default();
+    let keys = keymap::hint(
+        ui.ctx(),
+        v.platform,
+        &Sent::Engine(Command::ToggleReadAloud),
+    )
+    .unwrap_or_default();
     let tip =
         format!("Start or pause reading with {keys}, or right-click a page to read from there.");
     reading(ui, s, &tip);

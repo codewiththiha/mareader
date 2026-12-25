@@ -34,6 +34,7 @@ mod provider_card;
 mod read_aloud;
 mod search;
 mod shared;
+mod shortcuts;
 #[cfg(not(target_arch = "wasm32"))]
 mod skills;
 mod space;
@@ -78,6 +79,7 @@ pub struct Services<'a> {
     pub vocab: &'a mareader_engine::vocab::Vocab,
     pub voices: &'a Voices<'a>,
     pub updates: &'a mareader_engine::updates::State,
+    pub platform: crate::platform::Platform,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -433,6 +435,7 @@ fn tab_body(
         Tab::Space => space::tab(ui, s),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
+        Tab::Shortcuts => shortcuts::tab(ui, &mut s.chrome, cx, live.platform),
         #[cfg(debug_assertions)]
         Tab::Debug => debug::tab(ui),
     }

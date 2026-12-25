@@ -248,6 +248,7 @@ impl MareaderApp {
                 vocab: self.session.vocab(),
                 voices: &voices,
                 updates: self.session.updates(),
+                platform: self.ui.platform,
             },
             commands,
         );
