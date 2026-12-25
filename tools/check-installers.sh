@@ -97,15 +97,19 @@ linux() {
     bash -c "file '$rpm_file' | grep -q '$want_arch'"
   check ".rpm holds /usr/bin/mareader" \
     bash -c "rpm2cpio '$rpm_file' | cpio -t 2>/dev/null | grep -qE '(^|/)usr/bin/mareader$'"
-  # The .rpm paths may or may not start with ./, so match either.
-  if rpm2cpio "$rpm_file" 2>/dev/null | cpio -i -D "$report" --quiet \
-      '*usr/share/applications/mareader.desktop' 2>/dev/null; then
+  # The .rpm paths may or may not start with ./; extract and find it.
+  local rpm_abs desktop
+  rpm_abs="$(cd "$(dirname "$rpm_file")" && pwd)/$(basename "$rpm_file")"
+  mkdir -p "$report/rpm-root"
+  desktop=""
+  if (cd "$report/rpm-root" && rpm2cpio "$rpm_abs" 2>/dev/null | cpio -idm --quiet 2>/dev/null); then
+    desktop=$(find "$report/rpm-root" -name mareader.desktop -print -quit)
+  fi
+  if [ -n "$desktop" ]; then
     for mime in application/pdf application/epub+zip text/plain text/markdown; do
-      check "rpm desktop entry opens $mime" \
-        grep -q "^MimeType=.*$mime" "$report/usr/share/applications/mareader.desktop"
+      check "rpm desktop entry opens $mime" grep -q "^MimeType=.*$mime" "$desktop"
     done
-    check "rpm desktop entry passes files" \
-      grep -q '^Exec=mareader %F' "$report/usr/share/applications/mareader.desktop"
+    check "rpm desktop entry passes files" grep -q '^Exec=mareader %F' "$desktop"
   else
     bad ".rpm has mareader.desktop"
   fi
