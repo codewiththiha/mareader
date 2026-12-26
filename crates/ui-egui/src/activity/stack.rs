@@ -96,8 +96,10 @@ impl Button {
 enum Ink {
     /// The accent: *View*, *Continue*.
     Go,
-    /// Muted, warming toward danger under the pointer: a stop.
+    /// Muted at rest, darkening under the pointer: a stop.
     Stop,
+    /// Muted at rest, warming to danger only under the pointer: stopping all.
+    All,
 }
 
 /// One job's line, as the stack shows it.
@@ -239,7 +241,8 @@ struct Painted {
 pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
     let id = at.id;
     let spot = spot(at.rect, at.bar, at.taken);
-    let folded = glide(ctx, id, spot);
+    let target = Rect::from_min_size(spot.min, vec2(badge_w(ctx, lines.len()), SIDE));
+    let folded = glide(ctx, id, target);
     let room = (at.rect.right() - folded.left() - INSET).max(SIDE);
     let (laid, width, row_h, cancellable) = measure(ctx, lines, room);
     let height = HEAD_H + row_h * lines.len() as f32 + 6.0;
@@ -416,6 +419,15 @@ pub fn tally(lines: &[Line]) -> (Mood, usize) {
     (mood, lines.len())
 }
 
+/// How wide the folded badge stands for `n` jobs: a circle at one digit,
+/// a capsule past it, its label with air to spare.
+fn badge_w(ctx: &Context, n: usize) -> f32 {
+    let font = island_font(ctx, 11.0);
+    let label = ring::badge_label(n);
+    let galley = ctx.fonts_mut(|f| f.layout_no_wrap(label, font, egui::Color32::WHITE));
+    (galley.rect.width() + 22.0).max(SIDE)
+}
+
 /// Each line's words, cut to the room their buttons leave; plus how wide
 /// the card stands (hugging its widest row or its header), how tall each
 /// row stands, and how many lines may be cancelled at once.
@@ -470,7 +482,7 @@ fn header_w(ctx: &Context, n: usize, cancellable: usize) -> f32 {
             egui::Color32::WHITE,
         )
     });
-    let mut w = 2.0 * PAD_X + words.rect.width() + 8.0 + count.rect.width() + 12.0;
+    let mut w = 2.0 * PAD_X + words.rect.width() + 8.0 + count.rect.width() + 14.0;
     if cancellable >= 2 {
         w += 16.0 + button_width(ctx, CANCEL_ALL);
     }
@@ -574,11 +586,11 @@ fn paint_card(
     });
     let chip = Rect::from_min_size(
         pos2(card.left() + PAD_X + name_w + 8.0, head_mid - 8.0),
-        vec2(count.rect.width() + 12.0, 16.0),
+        vec2(count.rect.width() + 14.0, 16.0),
     );
     ui.painter()
         .rect_filled(chip, 8.0, t.hover.gamma_multiply(alpha));
-    let at = chip.min + vec2(6.0, (16.0 - count.rect.height()) / 2.0);
+    let at = chip.min + vec2(7.0, (16.0 - count.rect.height()) / 2.0);
     ui.painter()
         .galley_with_override_text_color(at, count, t.muted.gamma_multiply(alpha));
     let mut painted = Painted::default();
@@ -588,18 +600,28 @@ fn paint_card(
             pos2(card.right() - PAD_X - w, head_mid - 12.0),
             pos2(card.right() - PAD_X, head_mid + 12.0),
         );
-        let (clicked, _) = press_btn(ui, at, id.with("cancel-all"), CANCEL_ALL, Ink::Stop, alpha);
+        let (clicked, _) = press_btn(ui, at, id.with("cancel-all"), CANCEL_ALL, Ink::All, alpha);
         painted.cancel_all = clicked;
     }
-    hairline(
-        ui.painter(),
-        card.left() + PAD_X,
-        card.right() - PAD_X,
-        card.top() + HEAD_H,
-        alpha,
-        &t,
-    );
     let pointer = ctx.input(|i| i.pointer.hover_pos());
+    let hovered_row = pointer.and_then(|p| {
+        let rel = ((p.y - (card.top() + HEAD_H)) / row_h).floor();
+        match rel >= 0.0 && (rel as usize) < lines.len() && p.x >= card.left() && p.x < card.right()
+        {
+            true => Some(rel as usize),
+            false => None,
+        }
+    });
+    if hovered_row != Some(0) {
+        hairline(
+            ui.painter(),
+            card.left() + PAD_X,
+            card.right() - PAD_X,
+            card.top() + HEAD_H,
+            alpha,
+            &t,
+        );
+    }
     for (i, (line, l)) in lines.iter().zip(laid).enumerate() {
         let top = card.top() + HEAD_H + row_h * i as f32;
         let row = Rect::from_min_max(pos2(card.left(), top), pos2(card.right(), top + row_h));
@@ -607,15 +629,23 @@ fn paint_card(
         if a <= 0.003 {
             continue;
         }
-        if alpha > 0.6 && pointer.is_some_and(|p| row.contains(p)) {
+        if alpha > 0.6 && hovered_row == Some(i) {
+            let top_in = match i == 0 {
+                true => 3.0,
+                false => 1.5,
+            };
+            let bot_in = match i + 1 == n {
+                true => 3.0,
+                false => 1.5,
+            };
             let tint = Rect::from_min_max(
-                pos2(row.left() + 6.0, row.top() + 1.5),
-                pos2(row.right() - 6.0, row.bottom() - 1.5),
+                pos2(row.left() + 6.0, row.top() + top_in),
+                pos2(row.right() - 6.0, row.bottom() - bot_in),
             );
             ui.painter()
-                .rect_filled(tint, 8.0, t.hover.gamma_multiply(a));
+                .rect_filled(tint, 8.0, t.hover.gamma_multiply(a * 0.7));
         }
-        if i > 0 {
+        if i > 0 && hovered_row != Some(i) && hovered_row != Some(i - 1) {
             hairline(
                 ui.painter(),
                 row.left() + PAD_X,
@@ -678,7 +708,7 @@ fn shell(painter: &Painter, rect: Rect, radius: f32, alpha: f32, tight: bool, t:
     let fade = |c: egui::Color32, k: f32| c.gamma_multiply(alpha * k);
     let (wide, near) = match tight {
         true => (([0, 2], 10, 1, 0.32), ([0, 1], 3, 0, 0.5)),
-        false => (([0, 6], 18, 2, 0.45), ([0, 1], 4, 0, 0.75)),
+        false => (([0, 6], 18, 1, 0.38), ([0, 1], 4, 0, 0.75)),
     };
     for (offset, blur, spread, k) in [wide, near] {
         let shadow = egui::Shadow {
@@ -689,7 +719,11 @@ fn shell(painter: &Painter, rect: Rect, radius: f32, alpha: f32, tight: bool, t:
         };
         painter.add(shadow.as_shape(rect, radius));
     }
-    painter.rect_filled(rect, radius, fade(t.glass, 1.0));
+    let glass = match t.dark {
+        true => t.glass.lerp_to_gamma(t.surface, 0.3),
+        false => t.glass,
+    };
+    painter.rect_filled(rect, radius, fade(glass, 1.0));
     let edge = Stroke::new(1.0, fade(t.line, 1.0));
     painter.rect_stroke(rect, radius, edge, egui::StrokeKind::Inside);
 }
@@ -714,10 +748,11 @@ fn press_btn(ui: &mut Ui, at: Rect, id: Id, label: &str, ink: Ink, alpha: f32) -
     }
     let base = match ink {
         Ink::Go => t.accent,
-        Ink::Stop => t.muted,
+        Ink::Stop | Ink::All => t.muted,
     };
     let ink = match (ink, hov) {
-        (Ink::Stop, true) => t.danger,
+        (Ink::Stop, true) => t.ink,
+        (Ink::All, true) => t.danger,
         _ => base,
     }
     .gamma_multiply(alpha);
@@ -779,7 +814,8 @@ fn spot(pane: Rect, bar: bool, taken: Option<Rect>) -> Rect {
 fn glide(ctx: &Context, id: Id, to: Rect) -> Rect {
     let secs = motion::secs(ctx, OPEN);
     let ease = |key: &str, to: f32| engine::follow_linear(ctx, id.with(key), to, secs);
-    Rect::from_min_size(pos2(ease("x", to.left()), ease("y", to.top())), to.size())
+    let size = vec2(ease("w", to.width()), to.height());
+    Rect::from_min_size(pos2(ease("x", to.left()), ease("y", to.top())), size)
 }
 
 #[cfg(test)]

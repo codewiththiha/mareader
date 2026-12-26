@@ -1216,9 +1216,23 @@ fn read_at_visible(harness: &Harness<'_, MareaderApp>, target: mareader_speech::
 
 /// Stands downloads mid-flight: `demo` is every kind, else one by name.
 fn seed_activity(app: &mut MareaderApp, what: &str) -> Result<(), String> {
+    let many = what
+        .strip_prefix("many")
+        .and_then(|n| n.parse::<usize>().ok());
     match what {
         "demo" | "import" | "book" | "dict" | "voice" | "sounds" | "vocab" => {}
-        _ => return Err("activity=demo, import, book, dict, voice, sounds or vocab".into()),
+        _ if many.is_some() => {}
+        _ => {
+            return Err("activity=demo, import, book, dict, voice, sounds, vocab or many12".into());
+        }
+    }
+    if let Some(n) = many {
+        for i in 0..n {
+            let key = format!("Book {i}");
+            app.seed_opds_downloading("Many Catalog", &key);
+            app.seed_opds_progress("Many Catalog", &key, 50, 100);
+        }
+        return Ok(());
     }
     let each = |kind: &str| what == "demo" || what == kind;
     if each("import") {

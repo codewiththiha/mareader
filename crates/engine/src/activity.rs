@@ -519,7 +519,11 @@ pub fn of_imports(library: &library::State, now: f64) -> Vec<Activity> {
     runs.map(|run| {
         download(
             Key::Import { run: run.id },
-            format!("{} · {}", run.headline(), run.detail()),
+            format!(
+                "{} · {}",
+                run.headline().trim_end_matches('\u{2026}'),
+                run.detail()
+            ),
             run.label.clone(),
             Stage::Running(run.fraction()),
             Target::Library,
