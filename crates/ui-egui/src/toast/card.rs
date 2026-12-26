@@ -25,6 +25,9 @@ const ONE_H: f32 = 38.0;
 /// From the card's left edge to the mark, and from the mark to the words.
 const ICON: f32 = 18.0;
 const ICON_GAP: f32 = 8.0;
+/// The countdown ring hugging the mark: its radius and stroke.
+const RING_R: f32 = 12.5;
+const RING_W: f32 = 1.5;
 /// The words' right inset, with nothing after them.
 const RIGHT_PAD: f32 = 12.0;
 /// The action always keeps this much air from the words, wrapped or not.
@@ -163,6 +166,26 @@ pub(super) fn look(tone: Tone, t: &Tokens) -> Swatch {
     }
 }
 
+/// The mark's colour: accent for info with an action, tone otherwise.
+fn icon_color(tone: Tone, has_action: bool, t: &Tokens) -> Color32 {
+    match tone {
+        Tone::Info if has_action => t.accent,
+        _ => look(tone, t).mark,
+    }
+}
+
+/// The action pill in the mark's own colour: the accent soft for info,
+/// the tone's soft fill otherwise.
+fn action_tints(tone: Tone, has_action: bool, t: &Tokens) -> (Color32, Color32) {
+    match tone {
+        Tone::Info if has_action => (t.accent, t.accent_soft),
+        _ => {
+            let s = look(tone, t);
+            (s.mark, s.soft)
+        }
+    }
+}
+
 /// How a card's body is drawn where it sits.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Body {
@@ -237,13 +260,14 @@ fn tone_icon(painter: &Painter, center: Pos2, tone: Tone, has_action: bool, t: &
             Color32::WHITE,
         );
     };
+    let color = icon_color(tone, has_action, t);
     match tone {
         Tone::Error => {
-            disc(look(Tone::Error, t).mark);
+            disc(color);
             bang(6.0, 1.2);
         }
         Tone::Warning => {
-            let amber = look(Tone::Warning, t).mark;
+            let amber = color;
             let points = vec![
                 center + egui::vec2(0.0, -9.0),
                 center + egui::vec2(8.4, 6.8),
@@ -257,13 +281,13 @@ fn tone_icon(painter: &Painter, center: Pos2, tone: Tone, has_action: bool, t: &
             bang(5.0, 0.4);
         }
         Tone::Info if has_action => {
-            disc(t.accent);
+            disc(color);
             painter.circle_filled(center + egui::vec2(0.0, -3.6), 1.5, Color32::WHITE);
             let stem = Rect::from_center_size(center + egui::vec2(0.0, 1.8), egui::vec2(2.6, 5.4));
             painter.rect_filled(stem, 0.0, Color32::WHITE);
         }
         Tone::Info => {
-            disc(look(Tone::Info, t).mark);
+            disc(color);
             let at = |dx: f32, dy: f32| center + egui::vec2(dx, dy);
             for (a, b) in [
                 (at(-4.4, 0.2), at(-1.4, 3.4)),
@@ -274,6 +298,27 @@ fn tone_icon(painter: &Painter, center: Pos2, tone: Tone, has_action: bool, t: &
             }
         }
     }
+}
+
+/// The clock as a whisper-thin arc around the mark, draining clockwise
+/// from the top; a held clock stands still, so the arc does too.
+fn countdown_ring(painter: &Painter, center: Pos2, fraction: f32, color: Color32) {
+    let span = std::f32::consts::TAU * fraction.clamp(0.0, 1.0);
+    if span <= 0.0 {
+        return;
+    }
+    let steps = ((span / 0.1).ceil() as usize).max(2);
+    let start = -std::f32::consts::FRAC_PI_2;
+    let points: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let a = start + span * i as f32 / steps as f32;
+            center + egui::vec2(a.cos(), a.sin()) * RING_R
+        })
+        .collect();
+    painter.add(egui::epaint::PathShape::line(
+        points,
+        Stroke::new(RING_W, color),
+    ));
 }
 
 /// The action button's place: right inset, centred on the words' row.
@@ -299,6 +344,15 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
     let t = Tokens::get(ui.ctx());
     let painter = ui.painter().clone();
     let icon = pos2(rect.left() + PAD_X + ICON / 2.0, rect.center().y);
+    if !live.listed && !live.going() {
+        let tint = icon_color(live.toast.tone, live.toast.undo.is_some(), &t);
+        countdown_ring(
+            &painter,
+            icon,
+            live.remaining().unwrap_or(1.0),
+            tint.gamma_multiply(0.5),
+        );
+    }
     tone_icon(
         &painter,
         icon,
@@ -320,7 +374,7 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
         return;
     };
     let at = action_at(rect, card);
-    let pressed = action_button(ui, at, live, look(live.toast.tone, &t).mark);
+    let pressed = action_button(ui, at, live);
     pressed.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, live.toast.label));
     let tip = match live.toast.label == "Undo" {
         true => undo_tip(ui.ctx()),
@@ -334,14 +388,16 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
 }
 
 /// A compact action, confined to the toast's control rectangle.
-fn action_button(ui: &mut Ui, at: Rect, live: &Live, mark: Color32) -> egui::Response {
+fn action_button(ui: &mut Ui, at: Rect, live: &Live) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let (mark, soft) = action_tints(live.toast.tone, live.toast.undo.is_some(), &t);
     let button = if live.toast.label == mareader_engine::study_mode::OPEN_CARDS {
         Button::image(Icon::ChevronRight.image(ui, 14.0).tint(mark))
     } else {
         Button::new(action_job(ui.ctx(), live, mark)).wrap_mode(egui::TextWrapMode::Extend)
     };
     let button = button
-        .fill(look(live.toast.tone, &Tokens::get(ui.ctx())).soft)
+        .fill(soft)
         .stroke(Stroke::new(1.0, mark.gamma_multiply(0.3)))
         .corner_radius(ACTION_H / 2.0);
     ui.scope(|ui| {
@@ -431,7 +487,7 @@ mod tests {
                 } else {
                     assert!(card.action > ARROW_W, "{label} should keep its text");
                 }
-                let shown = action_button(ui, target, live, t.ink).rect;
+                let shown = action_button(ui, target, live).rect;
                 assert!(
                     target.contains_rect(shown),
                     "{label}: {shown:?} exceeds {target:?}"
@@ -469,6 +525,21 @@ mod tests {
         let mid = light.toward(&dark, 0.5);
         assert_ne!(mid.toast, light.toast);
         assert_ne!(mid.toast, dark.toast);
+        // The action pill wears the mark's colour, softly filled.
+        assert_eq!(icon_color(Tone::Info, true, &light), light.accent);
+        assert_eq!(icon_color(Tone::Info, false, &light), info.mark);
+        assert_eq!(
+            action_tints(Tone::Info, true, &light),
+            (light.accent, light.accent_soft)
+        );
+        assert_eq!(
+            action_tints(Tone::Warning, true, &light),
+            (warn.mark, warn.soft)
+        );
+        assert_eq!(
+            action_tints(Tone::Error, true, &dark).1,
+            look(Tone::Error, &dark).soft
+        );
         // The paper never takes the tone: glass in front, clear in the list.
         assert_eq!(paint_of(Body::Front, &light), (light.glass, light.line));
         assert_eq!(

@@ -76,6 +76,15 @@ impl Live {
     fn going(&self) -> bool {
         self.gone.is_some()
     }
+
+    /// How much of its time is left, 1 fresh to 0 spent: the ring's arc.
+    fn remaining(&self) -> Option<f32> {
+        let left = self.left?;
+        match self.toast.lasts() > 0.0 {
+            true => Some((left / self.toast.lasts()).clamp(0.0, 1.0) as f32),
+            false => None,
+        }
+    }
 }
 
 /// Where the open menu sits, if one is open.
@@ -589,6 +598,24 @@ mod tests {
         frame(&ctx, &mut toasts, None, 0.4);
         frame(&ctx, &mut toasts, None, 0.5);
         assert_eq!((up(&toasts), toasts.waiting()), (1, 0));
+    }
+
+    #[test]
+    fn its_arc_drains_with_the_clock_and_refills_on_a_repeat() {
+        let (ctx, mut toasts) = (Context::default(), Toasts::default());
+        toasts.push(Toast::info("Copied"));
+        frame(&ctx, &mut toasts, None, 0.0);
+        frame(&ctx, &mut toasts, None, 0.1);
+        let fresh = toasts.live[0].remaining().expect("clock started");
+        assert!(fresh < 1.0 && fresh > 0.9, "{fresh}");
+        frame(&ctx, &mut toasts, None, 1.1);
+        let later = toasts.live[0].remaining().expect("still up");
+        assert!(later < fresh - 0.2, "{later} after {fresh}");
+        // The same words again refill the clock.
+        toasts.push(Toast::info("Copied"));
+        frame(&ctx, &mut toasts, None, 1.2);
+        let refilled = toasts.live[0].remaining().expect("clock restarted");
+        assert!(refilled > later, "{refilled} over {later}");
     }
 
     #[test]
