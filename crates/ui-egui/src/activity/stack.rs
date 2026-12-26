@@ -38,7 +38,7 @@ const KEEP: f32 = 2.0;
 /// How far round the stack's column the page bar's edge waits for a rest.
 const COLUMN: f32 = 12.0;
 /// Seconds to fan out and to fold.
-const OPEN: f32 = 0.17;
+const OPEN: f32 = 0.19;
 /// Seconds a line takes to fade: the ledger's own outro, so every way out of
 /// the stack — a line's time up, seen, dismissed, stopped — fades alike.
 const FADE: f64 = mareader_engine::activity::OUTRO;
@@ -256,9 +256,8 @@ pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
         true => 0.0,
         false => open,
     };
-    let dy = (1.0 - open) * 6.0;
     let bounds = match open > 0.0 {
-        true => folded.union(card).union(card.translate(vec2(0.0, dy))),
+        true => folded.union(card),
         false => folded,
     };
     let shown = z_order::area(ctx, Tier::PageCard, id)
@@ -267,18 +266,7 @@ pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
         .show(ctx, |ui| {
             let (_, resp) = ui.allocate_exact_size(bounds.size(), Sense::hover());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STACK));
-            paint(
-                ui,
-                id,
-                lines,
-                &laid,
-                card,
-                folded,
-                row_h,
-                cancellable,
-                open,
-                dy,
-            )
+            paint(ui, id, lines, &laid, card, folded, row_h, cancellable, open)
         });
     let painted = shown.inner;
     ctx.data_mut(|d| {
@@ -508,8 +496,23 @@ fn actions_w(ctx: &Context, line: &Line) -> f32 {
     w
 }
 
-/// The folded ring under the card, and the card while it opens: what was
-/// pressed, whether all was asked to stop, and whether a button is hovered.
+/// `a` eased toward `b` by `f`, corner to corner.
+fn lerp_rect(a: Rect, b: Rect, f: f32) -> Rect {
+    let mid = |x: f32, y: f32| x + (y - x) * f;
+    Rect::from_min_max(
+        pos2(mid(a.min.x, b.min.x), mid(a.min.y, b.min.y)),
+        pos2(mid(a.max.x, b.max.x), mid(a.max.y, b.max.y)),
+    )
+}
+
+/// 0 before `lo`, 1 after `hi`, smooth between: when a morphing part joins in.
+fn ramp(now: f32, lo: f32, hi: f32) -> f32 {
+    let f = ((now - lo) / (hi - lo)).clamp(0.0, 1.0);
+    f * f * (3.0 - 2.0 * f)
+}
+
+/// The folded pill, and the card morphing out of it while it opens: what
+/// was pressed, whether all was asked to stop, and whether a button is hovered.
 #[allow(clippy::too_many_arguments)]
 fn paint(
     ui: &mut Ui,
@@ -521,61 +524,72 @@ fn paint(
     row_h: f32,
     cancellable: usize,
     open: f32,
-    dy: f32,
 ) -> Painted {
     let t = Tokens::get(ui.ctx());
     // The folded ring fades only once every line does.
     let whole = lines.iter().map(|l| l.alpha).fold(0.0, f32::max);
-    let pill_alpha = whole * (1.0 - open);
-    if pill_alpha > 0.0 {
-        shell(
-            ui.painter(),
-            folded,
-            folded.height() / 2.0,
-            pill_alpha,
-            true,
-            &t,
-        );
-        ring::tally(ui.ctx(), ui.painter(), folded, tally(lines), pill_alpha);
+    if open <= 0.0 {
+        if whole > 0.0 {
+            shell(ui.painter(), folded, folded.height() / 2.0, whole, true, &t);
+            ring::tally(ui.ctx(), ui.painter(), folded, tally(lines), whole);
+        }
+        return Painted::default();
     }
-    match open > 0.0 {
-        true => paint_card(
-            ui,
-            id,
-            card.translate(vec2(0.0, dy)),
-            lines,
-            laid,
-            row_h,
-            cancellable,
-            open,
-        ),
-        false => Painted::default(),
-    }
+    // The pill grows into the card, pinned at their corner; words follow.
+    let grown = lerp_rect(folded, card, open);
+    let half = folded.height() / 2.0;
+    let radius = half + (CARD_R - half) * open;
+    shell(
+        ui.painter(),
+        grown,
+        radius,
+        (open * 2.2).clamp(0.0, 1.0),
+        false,
+        &t,
+    );
+    let fade = ramp(open, 0.35, 0.85);
+    paint_card(
+        ui,
+        id,
+        card,
+        grown,
+        lines,
+        laid,
+        row_h,
+        cancellable,
+        fade,
+        open,
+        folded.center(),
+    )
 }
 
-/// The open card: its header, then one row per job behind a hairline.
+/// The open card's contents, clipped to the surface as it grows: its
+/// header, then one row per job behind a hairline. The newest ring
+/// glides from `origin`, the folded ring's place, into its row.
 #[allow(clippy::too_many_arguments)]
 fn paint_card(
     ui: &mut Ui,
     id: Id,
     card: Rect,
+    clip: Rect,
     lines: &[Line],
     laid: &[Laid],
     row_h: f32,
     cancellable: usize,
     alpha: f32,
+    grow: f32,
+    origin: Pos2,
 ) -> Painted {
     let ctx = ui.ctx().clone();
     let t = Tokens::get(&ctx);
+    let painter = ui.painter().with_clip_rect(clip);
     let head_mid = card.top() + HEAD_H / 2.0;
-    shell(ui.painter(), card, CARD_R, alpha, false, &t);
     // The header: the stack's name, its count, and stopping it all.
     let font = island_font(&ctx, 12.5);
     let name = ctx.fonts_mut(|f| f.layout_no_wrap(STACK.to_owned(), font, egui::Color32::WHITE));
     let name_w = name.rect.width();
     let at = pos2(card.left() + PAD_X, head_mid - name.rect.height() / 2.0);
-    ui.painter()
-        .galley_with_override_text_color(at, name, t.ink.gamma_multiply(alpha));
+    painter.galley_with_override_text_color(at, name, t.ink.gamma_multiply(alpha));
     let n = lines.len();
     let count = ctx.fonts_mut(|f| {
         f.layout_no_wrap(
@@ -588,19 +602,25 @@ fn paint_card(
         pos2(card.left() + PAD_X + name_w + 8.0, head_mid - 8.0),
         vec2(count.rect.width() + 14.0, 16.0),
     );
-    ui.painter()
-        .rect_filled(chip, 8.0, t.hover.gamma_multiply(alpha));
+    painter.rect_filled(chip, 8.0, t.hover.gamma_multiply(alpha));
     let at = chip.min + vec2(7.0, (16.0 - count.rect.height()) / 2.0);
-    ui.painter()
-        .galley_with_override_text_color(at, count, t.muted.gamma_multiply(alpha));
+    painter.galley_with_override_text_color(at, count, t.muted.gamma_multiply(alpha));
     let mut painted = Painted::default();
-    if cancellable >= 2 {
+    if cancellable >= 2 && alpha > 0.02 {
         let w = button_width(&ctx, CANCEL_ALL);
         let at = Rect::from_min_max(
             pos2(card.right() - PAD_X - w, head_mid - 12.0),
             pos2(card.right() - PAD_X, head_mid + 12.0),
         );
-        let (clicked, _) = press_btn(ui, at, id.with("cancel-all"), CANCEL_ALL, Ink::All, alpha);
+        let (clicked, _) = press_btn(
+            ui,
+            &painter,
+            at,
+            id.with("cancel-all"),
+            CANCEL_ALL,
+            Ink::All,
+            alpha,
+        );
         painted.cancel_all = clicked;
     }
     let pointer = ctx.input(|i| i.pointer.hover_pos());
@@ -614,7 +634,7 @@ fn paint_card(
     });
     if hovered_row != Some(0) {
         hairline(
-            ui.painter(),
+            &painter,
             card.left() + PAD_X,
             card.right() - PAD_X,
             card.top() + HEAD_H,
@@ -626,7 +646,8 @@ fn paint_card(
         let top = card.top() + HEAD_H + row_h * i as f32;
         let row = Rect::from_min_max(pos2(card.left(), top), pos2(card.right(), top + row_h));
         let a = alpha * line.alpha;
-        if a <= 0.003 {
+        let newest = i + 1 == n;
+        if a <= 0.003 && !newest {
             continue;
         }
         if alpha > 0.6 && hovered_row == Some(i) {
@@ -642,12 +663,11 @@ fn paint_card(
                 pos2(row.left() + 6.0, row.top() + top_in),
                 pos2(row.right() - 6.0, row.bottom() - bot_in),
             );
-            ui.painter()
-                .rect_filled(tint, 8.0, t.hover.gamma_multiply(a * 0.7));
+            painter.rect_filled(tint, 8.0, t.hover.gamma_multiply(a * 0.7));
         }
         if i > 0 && hovered_row != Some(i) && hovered_row != Some(i - 1) {
             hairline(
-                ui.painter(),
+                &painter,
                 row.left() + PAD_X,
                 row.right() - PAD_X,
                 row.top(),
@@ -661,7 +681,27 @@ fn paint_card(
             Vec2::splat(SIDE),
         );
         let ring_id = id.with(("made", line.key));
-        ring::paint(&ctx, ui.painter(), (cell, ring_id), line.look, a, line.ai);
+        match newest {
+            true => {
+                let f = ramp(grow, 0.1, 0.8);
+                let c = cell.center();
+                let glided = pos2(
+                    origin.x + (c.x - origin.x) * f,
+                    origin.y + (c.y - origin.y) * f,
+                );
+                let cell = Rect::from_center_size(glided, cell.size());
+                let ring_alpha = line.alpha * (grow * 1.4).clamp(0.0, 1.0);
+                ring::paint(
+                    &ctx,
+                    &painter,
+                    (cell, ring_id),
+                    line.look,
+                    ring_alpha,
+                    line.ai,
+                );
+            }
+            false => ring::paint(&ctx, &painter, (cell, ring_id), line.look, a, line.ai),
+        }
         // The words: what it does, then the quieter rest beneath.
         let text_x = card.left() + PAD_X + SIDE + 10.0;
         let rest = match l.under.rect.width() <= 0.0 {
@@ -669,7 +709,6 @@ fn paint_card(
             false => 2.0 + l.under.rect.height(),
         };
         let y = mid - (l.title.rect.height() + rest) / 2.0;
-        let painter = ui.painter();
         painter.galley_with_override_text_color(
             pos2(text_x, y),
             l.title.clone(),
@@ -683,17 +722,20 @@ fn paint_card(
             );
         }
         // Its buttons, right-aligned with every other row's.
-        let mut right = card.right() - PAD_X;
-        for &button in line.buttons.iter().rev() {
-            let w = button_width(&ctx, button.label(line));
-            let at = Rect::from_min_max(pos2(right - w, mid - 12.0), pos2(right, mid + 12.0));
-            let bid = id.with((line.key, button.label(line)));
-            let (clicked, hov) = press_btn(ui, at, bid, button.label(line), button.ink(), a);
-            painted.on_button |= hov;
-            if clicked {
-                painted.pressed = Some((button, line.clone()));
+        if a > 0.02 {
+            let mut right = card.right() - PAD_X;
+            for &button in line.buttons.iter().rev() {
+                let w = button_width(&ctx, button.label(line));
+                let at = Rect::from_min_max(pos2(right - w, mid - 12.0), pos2(right, mid + 12.0));
+                let bid = id.with((line.key, button.label(line)));
+                let (clicked, hov) =
+                    press_btn(ui, &painter, at, bid, button.label(line), button.ink(), a);
+                painted.on_button |= hov;
+                if clicked {
+                    painted.pressed = Some((button, line.clone()));
+                }
+                right -= w + 2.0;
             }
-            right -= w + 2.0;
         }
         let resp = ui.interact(row, id.with(line.key), Sense::hover());
         let said = line.said.clone();
@@ -735,14 +777,21 @@ fn hairline(painter: &Painter, x0: f32, x1: f32, y: f32, alpha: f32, t: &Tokens)
 }
 
 /// A quiet button in `at`: whether it was clicked, and whether hovered.
-fn press_btn(ui: &mut Ui, at: Rect, id: Id, label: &str, ink: Ink, alpha: f32) -> (bool, bool) {
+fn press_btn(
+    ui: &mut Ui,
+    painter: &Painter,
+    at: Rect,
+    id: Id,
+    label: &str,
+    ink: Ink,
+    alpha: f32,
+) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
     let resp = ui
         .interact(at, id, Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let hov = resp.hovered();
-    let painter = ui.painter();
     if hov {
         painter.rect_filled(at, at.height() / 2.0, t.hover.gamma_multiply(alpha));
     }
