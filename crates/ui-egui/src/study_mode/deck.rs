@@ -39,6 +39,11 @@ const LEFT_TIP: &str = "The cards close for these pages once it runs out";
 const WIDTH: f32 = 440.0;
 /// A deck narrower than this is always compact: its roomy rows overflow.
 const NARROW: f32 = 300.0;
+
+/// Whether a deck in `width` points is cramped to its compact form.
+pub fn cramped(width: f32) -> bool {
+    width < NARROW
+}
 /// A card's height to its width.
 const ASPECT: f32 = 0.68;
 /// The compact footer's gap, the room kept for the pane's corner marks,
@@ -174,7 +179,7 @@ fn plan(ui: &Ui, pane: &Pane<'_>, open: &Open, (room, width): (f32, f32)) -> Fit
         .fold(normal, f32::max);
     let chrome = tight::chrome(ui.ctx(), pane.id);
     let card = need.min(tight::TALLEST).max(normal);
-    tight::plan(room - tight::FOOT, card, chrome, width < NARROW)
+    tight::plan(room - tight::FOOT, card, chrome, cramped(width))
 }
 
 /// The open deck, header to footer, laid out by `fit`; keeps what it took.
@@ -495,7 +500,7 @@ fn fill<'a>(ui: &Ui, start: Chip<'a>, before: &[Chip<'_>]) -> Chip<'a> {
 mod tests {
     use egui::Key;
 
-    use super::{Press, clock, say};
+    use super::{NARROW, Press, clock, cramped, say};
     use crate::ui_command::{Commands, Sent};
     use mareader_engine::command::Command;
 
@@ -518,6 +523,12 @@ mod tests {
         assert_eq!(clock(72.0), "1:12");
         assert_eq!(clock(-4.0), "0:00");
         assert_eq!(clock(f64::NAN), "0:00");
+    }
+
+    #[test]
+    fn a_deck_is_cramped_below_narrow() {
+        assert!(cramped(NARROW - 1.0));
+        assert!(!cramped(NARROW));
     }
 
     #[test]

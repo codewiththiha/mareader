@@ -183,6 +183,8 @@ pub struct Pane<'a> {
     pub bar: bool,
     /// The pane is the whole reading area: its ground may take the bars too.
     pub wide: bool,
+    /// The whole reading area the panes sit in, for a cramped deck's sprawl.
+    pub area: Rect,
     /// How the deck's words sound, and which one is saying.
     pub heard: Heard<'a>,
 }
@@ -195,6 +197,15 @@ pub(super) fn ground_tier(wide: bool) -> Tier {
     match wide {
         true => Tier::PageCard,
         false => Tier::PaneMark,
+    }
+}
+
+/// The rect a deck covers, and whether its ground takes the bars.
+fn deck_rect(rect: Rect, area: Rect, wide: bool) -> (Rect, bool) {
+    // A cramped deck spreads over every pane, as the chooser does.
+    match deck::cramped(rect.width()) && area != rect {
+        true => (area, true),
+        false => (rect, wide),
     }
 }
 
@@ -369,7 +380,8 @@ impl StudyModeUi {
             flip_card::scroll(ctx, card, y);
         }
         let mut ask = None;
-        gate::cover(ctx, pane.id, pane.rect, pane.wide, |ui| {
+        let (rect, wide) = deck_rect(pane.rect, pane.area, pane.wide);
+        gate::cover(ctx, pane.id, rect, wide, |ui| {
             deck::show(ui, pane, cursor, &mut ask, out);
         });
         if let Some(ask) = ask {
@@ -407,7 +419,7 @@ impl StudyModeUi {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cursor, ground_tier};
+    use super::{Cursor, deck_rect, ground_tier};
     use crate::z_order::Tier;
 
     #[test]
@@ -447,5 +459,15 @@ mod tests {
     fn a_ground_takes_the_bars_only_over_every_pane() {
         assert_eq!(ground_tier(true), Tier::PageCard, "over all of them");
         assert_eq!(ground_tier(false), Tier::PaneMark, "over one of them");
+    }
+
+    #[test]
+    fn a_cramped_deck_spreads_over_every_pane() {
+        let cramped = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(200.0, 400.0));
+        let roomy = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(400.0, 400.0));
+        let area = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 400.0));
+        assert_eq!(deck_rect(cramped, area, false), (area, true), "cramped");
+        assert_eq!(deck_rect(roomy, area, false), (roomy, false), "roomy");
+        assert_eq!(deck_rect(cramped, cramped, true), (cramped, true), "alone");
     }
 }
