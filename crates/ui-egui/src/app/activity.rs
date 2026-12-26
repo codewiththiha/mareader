@@ -106,6 +106,11 @@ impl MareaderApp {
         if let Some((button, line)) = shown.pressed {
             self.press_activity(button, &line, ctx, now, out);
         }
+        if shown.cancel_all {
+            for line in lines.iter().filter(|l| l.buttons.contains(&Button::Cancel)) {
+                self.press_activity(Button::Cancel, line, ctx, now, out);
+            }
+        }
     }
 
     /// Whether `pane`'s page bar is up, which the stack rises over.

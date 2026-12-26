@@ -1,12 +1,15 @@
 //! Renders a pane's activity stack and its job controls.
 //!
-//! The folded ring aggregates status; hovering expands job rows. The stack
-//! lifts above page bars and decks while remaining below toasts.
+//! Folded, one ring in the corner; hovered, a single frosted card of job
+//! rows that stays open near the pointer and folds gently once it leaves.
 
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Context, FontId, Galley, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{
+    Align2, Context, CursorIcon, FontId, Galley, Id, Painter, PointerButton, Pos2, Rect, Sense,
+    Stroke, Ui, Vec2, pos2, vec2,
+};
 use mareader_engine::activity::{End, Key, Row, Stage, Target};
 use mareader_workspace::PaneId;
 
@@ -14,6 +17,7 @@ use super::ring::{self, Look, Mood, SIDE};
 use crate::motion;
 use crate::shared::engine;
 use crate::theme::Tokens;
+use crate::toast::island_font;
 use crate::z_order::{self, Tier};
 
 /// The folded stack's name, and its buttons', for screen readers and tests.
@@ -24,20 +28,38 @@ pub const CANCEL: &str = "Cancel";
 pub const DISMISS: &str = "Dismiss";
 /// A continuous run's, when it asks whether to carry on here.
 pub const CONTINUE: &str = "Continue";
-/// The stack's room from the pane's side; above the page bar.
+/// Stopping every cancellable job at once, from the card's header.
+const CANCEL_ALL: &str = "Cancel all";
+/// The folded stack's room from the pane's side; above the page bar.
 const INSET: f32 = 12.0;
 const LIFT: f32 = 12.0;
 /// The least room kept between the stack and the deck.
 const KEEP: f32 = 2.0;
-/// Room between open lines.
-const GAP: f32 = 6.0;
 /// How far round the stack's column the page bar's edge waits for a rest.
 const COLUMN: f32 = 12.0;
 /// Seconds to fan out and to fold.
-const OPEN: f32 = 0.2;
+const OPEN: f32 = 0.17;
 /// Seconds a line takes to fade: the ledger's own outro, so every way out of
 /// the stack — a line's time up, seen, dismissed, stopped — fades alike.
 const FADE: f64 = mareader_engine::activity::OUTRO;
+/// The card's side inset, the toast card's own.
+const PAD_X: f32 = 12.0;
+/// The card's corner.
+const CARD_R: f32 = 14.0;
+/// The header's height, its words centred within.
+const HEAD_H: f32 = 34.0;
+/// A row's height with its second line, and with one line only.
+const ROW2: f32 = 48.0;
+const ROW1: f32 = 36.0;
+/// Room kept clear all round the open card, so a diagonal dash for a row
+/// never crosses out of hover.
+const SAFE: f32 = 14.0;
+/// Seconds the card waits, pointer gone beyond the safe room, before it
+/// folds: short enough to feel responsive, long enough to forgive a
+/// stray step. Re-entering cancels it; a press in flight suspends it.
+const GRACE_OUT: f64 = 0.26;
+/// Seconds parked in the safe margin alone before the card folds.
+const GRACE_PAD: f64 = 0.7;
 
 /// A button on a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +80,24 @@ impl Button {
             Self::Continue => CONTINUE,
         }
     }
+
+    /// How its ink stands: the accent for going somewhere, quiet for a
+    /// stop, with danger reserved for a stop under the pointer.
+    fn ink(self) -> Ink {
+        match self {
+            Self::View | Self::Continue => Ink::Go,
+            Self::Cancel | Self::Dismiss => Ink::Stop,
+        }
+    }
+}
+
+/// How a button's ink stands until it is hovered.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ink {
+    /// The accent: *View*, *Continue*.
+    Go,
+    /// Muted, warming toward danger under the pointer: a stop.
+    Stop,
 }
 
 /// One job's line, as the stack shows it.
@@ -69,6 +109,10 @@ pub struct Line {
     /// Where *View* goes once landed; only downloads carry one.
     pub target: Option<Target>,
     pub said: String,
+    /// `said`'s first words: what the job does.
+    pub title: String,
+    /// The quieter rest: its range, and how far it has got.
+    pub under: String,
     pub look: Look,
     pub buttons: &'static [Button],
     pub alpha: f32,
@@ -99,16 +143,39 @@ impl Line {
         let alpha = row
             .left(now)
             .map_or(1.0, |left| (left / FADE).clamp(0.0, 1.0));
+        let (title, under) = split(&a.said, look);
         Self {
             key: a.key,
             ai: a.key.kind().ai(),
             target: a.target.clone(),
             said: a.said.clone(),
+            title,
+            under,
             look,
             buttons,
             alpha: alpha as f32,
         }
     }
+}
+
+/// `said` as two lines: what it does, then the quieter rest — its range,
+/// and how far it has got when that is known.
+fn split(said: &str, look: Look) -> (String, String) {
+    let (head, tail) = match said.split_once(" · ") {
+        Some((h, t)) => (h, t),
+        None => (said, ""),
+    };
+    let far = match look {
+        Look::Busy(Some(f)) | Look::Paused(Some(f)) => Some((f * 100.0).round() as i32),
+        _ => None,
+    };
+    let under = match (tail.is_empty(), far) {
+        (true, Some(p)) => format!("{p}%"),
+        (true, None) => String::new(),
+        (false, Some(p)) => format!("{tail} · {p}%"),
+        (false, None) => tail.to_owned(),
+    };
+    (head.to_owned(), under)
 }
 
 fn going(stage: Stage) -> Look {
@@ -132,51 +199,146 @@ pub struct At {
     pub taken: Option<Rect>,
 }
 
-/// What a frame's stack did: a button pressed, and whether it is hovered.
+/// What a frame's stack did: a button pressed, every cancellable job
+/// asked to stop at once, and whether the pointer is with the stack.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Out {
     pub pressed: Option<(Button, Line)>,
+    pub cancel_all: bool,
     pub hovered: bool,
 }
 
-/// A laid out line: its words and its full width.
-struct Laid {
-    galley: Arc<Galley>,
-    width: f32,
+/// The open card's hover across frames: whether it wants to stand, when
+/// the pointer was last in the margin or gone entirely, and whether it
+/// stood on a button a frame ago.
+#[derive(Clone, Default)]
+struct Hover {
+    want: bool,
+    pad_since: Option<f64>,
+    out_since: Option<f64>,
+    on_button: bool,
 }
 
-/// The stack of `lines`, oldest first, in `at`'s corner.
+/// One line laid out: its two lines of words, and how wide they reach.
+struct Laid {
+    title: Arc<Galley>,
+    under: Arc<Galley>,
+    text_w: f32,
+}
+
+/// What painting the stack did this frame.
+#[derive(Default)]
+struct Painted {
+    pressed: Option<(Button, Line)>,
+    cancel_all: bool,
+    on_button: bool,
+}
+
+/// The stack of `lines`, oldest first, in `at`'s corner: folded to its
+/// ring, or open into its card while the pointer keeps it so.
 pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
     let id = at.id;
-    let hovered = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    let open = motion::slide(ctx, id.with("open"), f32::from(u8::from(hovered)), OPEN);
     let spot = spot(at.rect, at.bar, at.taken);
     let folded = glide(ctx, id, spot);
     let room = (at.rect.right() - folded.left() - INSET).max(SIDE);
-    let laid: Vec<Laid> = lines.iter().map(|l| lay(ctx, l, room)).collect();
-    let widths: Vec<f32> = laid.iter().map(|l| l.width).collect();
-    let rects = place(folded, open, &widths);
-    let bounds = rects.iter().fold(folded, |all, r| all.union(*r));
+    let (laid, width, row_h, cancellable) = measure(ctx, lines, room);
+    let height = HEAD_H + row_h * lines.len() as f32 + 6.0;
+    let card = Rect::from_min_max(
+        pos2(folded.left(), folded.bottom() - height),
+        pos2(folded.left() + width, folded.bottom()),
+    );
+    // A spot without lines still stands and names itself, drawing nothing.
+    let (open, hovered) = hover(ctx, id, folded, card);
+    let open = match lines.is_empty() {
+        true => 0.0,
+        false => open,
+    };
+    let dy = (1.0 - open) * 6.0;
+    let bounds = match open > 0.0 {
+        true => folded.union(card).union(card.translate(vec2(0.0, dy))),
+        false => folded,
+    };
     let shown = z_order::area(ctx, Tier::PageCard, id)
         .fixed_pos(bounds.min)
         .constrain(false)
         .show(ctx, |ui| {
             let (_, resp) = ui.allocate_exact_size(bounds.size(), Sense::hover());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STACK));
-            let pressed = paint(ui, id, (lines, &laid, &rects), open);
-            Out {
-                pressed,
-                hovered: resp.contains_pointer(),
-            }
+            paint(
+                ui,
+                id,
+                lines,
+                &laid,
+                card,
+                folded,
+                row_h,
+                cancellable,
+                open,
+                dy,
+            )
         });
-    let out = shown.inner;
-    ctx.data_mut(|d| d.insert_temp(id, out.hovered));
+    let painted = shown.inner;
+    ctx.data_mut(|d| {
+        let st = d.get_temp_mut_or_default::<Hover>(id.with("hover"));
+        st.on_button = painted.on_button;
+    });
     if open > 0.0 && open < 1.0 {
         ctx.request_repaint();
     }
     stand(ctx, shown.response.rect);
     crate::hover_guard::protect(ctx, shown.response.rect, true, true);
-    out
+    Out {
+        pressed: painted.pressed,
+        cancel_all: painted.cancel_all,
+        hovered,
+    }
+}
+
+/// Whether the card stands open, and how far: held open while the pointer
+/// is on the card, in its safe margin, or still within a press upon it;
+/// folded only once the pointer has been gone past its grace, which
+/// coming back cancels. Returns the slide and the stack's hover.
+fn hover(ctx: &Context, id: Id, folded: Rect, card: Rect) -> (f32, bool) {
+    let now = ctx.input(|i| i.time);
+    let pointer = ctx.input(|i| i.pointer.hover_pos());
+    let mut st: Hover = ctx.data(|d| d.get_temp(id.with("hover")).unwrap_or_default());
+    let in_card = pointer.is_some_and(|p| card.contains(p));
+    let in_safe = pointer.is_some_and(|p| card.expand(SAFE).contains(p));
+    let in_folded = pointer.is_some_and(|p| folded.expand(4.0).contains(p));
+    let pressing =
+        st.on_button || (in_card && ctx.input(|i| i.pointer.button_down(PointerButton::Primary)));
+    if in_card || in_folded || pressing {
+        st.want = true;
+        st.pad_since = None;
+        st.out_since = None;
+    } else if in_safe {
+        // In the margin only: a long grace, but not forever.
+        st.out_since = None;
+        let since = *st.pad_since.get_or_insert(now);
+        if st.want && now - since > GRACE_PAD {
+            st.want = false;
+            st.pad_since = None;
+        }
+    } else if st.want {
+        // Gone entirely: a short grace, cancelled by any return.
+        let since = *st.out_since.get_or_insert(now);
+        if now - since > GRACE_OUT {
+            st.want = false;
+            st.out_since = None;
+        }
+    } else {
+        st.pad_since = None;
+    }
+    // A grace running out asks for the frame that ends it.
+    for (since, grace) in [(st.out_since, GRACE_OUT), (st.pad_since, GRACE_PAD)] {
+        if let Some(since) = since {
+            let left = (grace - (now - since)).clamp(0.002, 1.0);
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
+    }
+    let open = motion::slide(ctx, id.with("open"), f32::from(u8::from(st.want)), OPEN);
+    ctx.data_mut(|d| d.insert_temp(id.with("hover"), st));
+    (open, in_safe || in_folded || pressing)
 }
 
 fn standing_id() -> Id {
@@ -254,118 +416,323 @@ pub fn tally(lines: &[Line]) -> (Mood, usize) {
     (mood, lines.len())
 }
 
-/// Each line's place, oldest first: all in the corner, or fanned out
-/// away from it by `open`, the newest staying.
-fn place(folded: Rect, open: f32, widths: &[f32]) -> Vec<Rect> {
-    let n = widths.len();
-    let step = (SIDE + GAP) * open;
-    let rect = |(i, full): (usize, &f32)| {
-        let back = n.saturating_sub(i + 1) as f32;
-        let width = SIDE + (full - SIDE) * open;
-        let y = folded.top() - back * step;
-        Rect::from_min_size(pos2(folded.left(), y), vec2(width, SIDE))
+/// Each line's words, cut to the room their buttons leave; plus how wide
+/// the card stands (hugging its widest row or its header), how tall each
+/// row stands, and how many lines may be cancelled at once.
+fn measure(ctx: &Context, lines: &[Line], room: f32) -> (Vec<Laid>, f32, f32, usize) {
+    let t = Tokens::get(ctx);
+    let widths: Vec<f32> = lines.iter().map(|l| actions_w(ctx, l)).collect();
+    let column = widths.iter().copied().fold(0.0, f32::max);
+    let gap = match column > 0.0 {
+        true => 12.0,
+        false => 0.0,
     };
-    widths.iter().enumerate().map(rect).collect()
+    let text_room = (room - 2.0 * PAD_X - SIDE - 10.0 - gap - column).max(70.0);
+    let title_font = island_font(ctx, 12.5);
+    let under_font = FontId::proportional(t.text_small);
+    let laid: Vec<Laid> = lines
+        .iter()
+        .map(|l| {
+            let title = cut(ctx, &l.title, title_font.clone(), text_room);
+            let under = cut(ctx, &l.under, under_font.clone(), text_room);
+            let text_w = title.rect.width().max(under.rect.width());
+            Laid {
+                title,
+                under,
+                text_w,
+            }
+        })
+        .collect();
+    let wide = laid.iter().map(|l| l.text_w).fold(0.0, f32::max);
+    let cancellable = lines
+        .iter()
+        .filter(|l| l.buttons.contains(&Button::Cancel))
+        .count();
+    let card_w = (2.0 * PAD_X + SIDE + 10.0 + gap + column + wide)
+        .max(header_w(ctx, lines.len(), cancellable))
+        .min(room.max(SIDE + 2.0 * PAD_X));
+    let row_h = match laid.iter().any(|l| l.under.rect.width() > 0.0) {
+        true => ROW2,
+        false => ROW1,
+    };
+    (laid, card_w, row_h, cancellable)
 }
 
-/// The lines, back to front; the button pressed, if any.
+/// The card's least width for its header alone: its name, its count, and
+/// *Cancel all* when enough lines may stop.
+fn header_w(ctx: &Context, n: usize, cancellable: usize) -> f32 {
+    let font = island_font(ctx, 12.5);
+    let words = ctx.fonts_mut(|f| f.layout_no_wrap(STACK.to_owned(), font, egui::Color32::WHITE));
+    let count = ctx.fonts_mut(|f| {
+        f.layout_no_wrap(
+            n.to_string(),
+            FontId::proportional(11.0),
+            egui::Color32::WHITE,
+        )
+    });
+    let mut w = 2.0 * PAD_X + words.rect.width() + 8.0 + count.rect.width() + 12.0;
+    if cancellable >= 2 {
+        w += 16.0 + button_width(ctx, CANCEL_ALL);
+    }
+    w
+}
+
+/// `text` in `font`, cut with an ellipsis to `width`.
+fn cut(ctx: &Context, text: &str, font: FontId, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, egui::Color32::WHITE);
+    job.wrap = TextWrapping::truncate_at_width(width);
+    ctx.fonts_mut(|f| f.layout_job(job))
+}
+
+/// How wide `line`'s buttons stand together.
+fn actions_w(ctx: &Context, line: &Line) -> f32 {
+    let mut w = 0.0;
+    for &b in line.buttons {
+        if w > 0.0 {
+            w += 2.0;
+        }
+        w += button_width(ctx, b.label(line));
+    }
+    w
+}
+
+/// The folded ring under the card, and the card while it opens: what was
+/// pressed, whether all was asked to stop, and whether a button is hovered.
+#[allow(clippy::too_many_arguments)]
 fn paint(
     ui: &mut Ui,
     id: Id,
-    (lines, laid, rects): (&[Line], &[Laid], &[Rect]),
+    lines: &[Line],
+    laid: &[Laid],
+    card: Rect,
+    folded: Rect,
+    row_h: f32,
+    cancellable: usize,
     open: f32,
-) -> Option<(Button, Line)> {
+    dy: f32,
+) -> Painted {
     let t = Tokens::get(ui.ctx());
-    let n = lines.len();
     // The folded ring fades only once every line does.
     let whole = lines.iter().map(|l| l.alpha).fold(0.0, f32::max);
-    // AI lines wear a rainbow halo when downloads share the stack.
-    let mixed = lines.iter().any(|l| l.ai) && lines.iter().any(|l| !l.ai);
-    let mut pressed = None;
-    for (i, ((line, l), rect)) in lines.iter().zip(laid).zip(rects).enumerate() {
-        let newest = i + 1 == n;
-        let alpha = match newest {
-            true => whole + (line.alpha - whole) * open,
-            false => line.alpha * open,
-        };
-        if alpha <= 0.0 {
+    let pill_alpha = whole * (1.0 - open);
+    if pill_alpha > 0.0 {
+        shell(
+            ui.painter(),
+            folded,
+            folded.height() / 2.0,
+            pill_alpha,
+            true,
+            &t,
+        );
+        ring::tally(ui.ctx(), ui.painter(), folded, tally(lines), pill_alpha);
+    }
+    match open > 0.0 {
+        true => paint_card(
+            ui,
+            id,
+            card.translate(vec2(0.0, dy)),
+            lines,
+            laid,
+            row_h,
+            cancellable,
+            open,
+        ),
+        false => Painted::default(),
+    }
+}
+
+/// The open card: its header, then one row per job behind a hairline.
+#[allow(clippy::too_many_arguments)]
+fn paint_card(
+    ui: &mut Ui,
+    id: Id,
+    card: Rect,
+    lines: &[Line],
+    laid: &[Laid],
+    row_h: f32,
+    cancellable: usize,
+    alpha: f32,
+) -> Painted {
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    let head_mid = card.top() + HEAD_H / 2.0;
+    shell(ui.painter(), card, CARD_R, alpha, false, &t);
+    // The header: the stack's name, its count, and stopping it all.
+    let font = island_font(&ctx, 12.5);
+    let name = ctx.fonts_mut(|f| f.layout_no_wrap(STACK.to_owned(), font, egui::Color32::WHITE));
+    let name_w = name.rect.width();
+    let at = pos2(card.left() + PAD_X, head_mid - name.rect.height() / 2.0);
+    ui.painter()
+        .galley_with_override_text_color(at, name, t.ink.gamma_multiply(alpha));
+    let n = lines.len();
+    let count = ctx.fonts_mut(|f| {
+        f.layout_no_wrap(
+            n.to_string(),
+            FontId::proportional(11.0),
+            egui::Color32::WHITE,
+        )
+    });
+    let chip = Rect::from_min_size(
+        pos2(card.left() + PAD_X + name_w + 8.0, head_mid - 8.0),
+        vec2(count.rect.width() + 12.0, 16.0),
+    );
+    ui.painter()
+        .rect_filled(chip, 8.0, t.hover.gamma_multiply(alpha));
+    let at = chip.min + vec2(6.0, (16.0 - count.rect.height()) / 2.0);
+    ui.painter()
+        .galley_with_override_text_color(at, count, t.muted.gamma_multiply(alpha));
+    let mut painted = Painted::default();
+    if cancellable >= 2 {
+        let w = button_width(&ctx, CANCEL_ALL);
+        let at = Rect::from_min_max(
+            pos2(card.right() - PAD_X - w, head_mid - 12.0),
+            pos2(card.right() - PAD_X, head_mid + 12.0),
+        );
+        let (clicked, _) = press_btn(ui, at, id.with("cancel-all"), CANCEL_ALL, Ink::Stop, alpha);
+        painted.cancel_all = clicked;
+    }
+    hairline(
+        ui.painter(),
+        card.left() + PAD_X,
+        card.right() - PAD_X,
+        card.top() + HEAD_H,
+        alpha,
+        &t,
+    );
+    let pointer = ctx.input(|i| i.pointer.hover_pos());
+    for (i, (line, l)) in lines.iter().zip(laid).enumerate() {
+        let top = card.top() + HEAD_H + row_h * i as f32;
+        let row = Rect::from_min_max(pos2(card.left(), top), pos2(card.right(), top + row_h));
+        let a = alpha * line.alpha;
+        if a <= 0.003 {
             continue;
         }
-        ring::paper(ui.painter(), *rect, &t, alpha);
-        let cell = Rect::from_min_size(rect.min, Vec2::splat(SIDE));
-        if newest && open < 1.0 {
-            let folded = whole * (1.0 - open);
-            ring::tally(ui.ctx(), ui.painter(), cell, tally(lines), folded);
+        if alpha > 0.6 && pointer.is_some_and(|p| row.contains(p)) {
+            let tint = Rect::from_min_max(
+                pos2(row.left() + 6.0, row.top() + 1.5),
+                pos2(row.right() - 6.0, row.bottom() - 1.5),
+            );
+            ui.painter()
+                .rect_filled(tint, 8.0, t.hover.gamma_multiply(a));
         }
-        let ring_id = id.with(("made", line.key));
-        let shown = line.alpha * open;
-        if shown > 0.0 {
-            ring::paint(ui.ctx(), ui.painter(), (cell, ring_id), line.look, shown);
-            if mixed && line.ai {
-                ring::halo(ui.ctx(), ui.painter(), cell, shown * 0.5);
-            }
+        if i > 0 {
+            hairline(
+                ui.painter(),
+                row.left() + PAD_X,
+                row.right() - PAD_X,
+                row.top(),
+                a,
+                &t,
+            );
         }
-        if open > 0.0 {
-            let row = (*rect, id.with(line.key));
-            pressed = words(ui, row, (line, l), open * alpha).or(pressed);
-        }
-    }
-    pressed
-}
-
-/// A fanned line's words and buttons, left to right from its ring.
-fn words(
-    ui: &mut Ui,
-    (rect, id): (Rect, Id),
-    (line, l): (&Line, &Laid),
-    alpha: f32,
-) -> Option<(Button, Line)> {
-    let t = Tokens::get(ui.ctx());
-    let size = l.galley.rect.size();
-    let top = pos2(rect.left() + SIDE + 4.0, rect.center().y - size.y / 2.0);
-    let mut left = top.x + size.x + 8.0;
-    let mut pressed = None;
-    for &button in line.buttons {
-        let width = button_width(ui.ctx(), button.label(line));
-        let at = Rect::from_min_max(
-            pos2(left, rect.top() + 4.0),
-            pos2(left + width, rect.bottom() - 4.0),
+        let mid = row.center().y;
+        let cell = Rect::from_center_size(
+            pos2(card.left() + PAD_X + SIDE / 2.0, mid),
+            Vec2::splat(SIDE),
         );
-        left += width + 2.0;
-        if press(ui, (at, id.with(button.label(line))), (button, line), alpha) {
-            pressed = Some((button, line.clone()));
+        let ring_id = id.with(("made", line.key));
+        ring::paint(&ctx, ui.painter(), (cell, ring_id), line.look, a, line.ai);
+        // The words: what it does, then the quieter rest beneath.
+        let text_x = card.left() + PAD_X + SIDE + 10.0;
+        let rest = match l.under.rect.width() <= 0.0 {
+            true => 0.0,
+            false => 2.0 + l.under.rect.height(),
+        };
+        let y = mid - (l.title.rect.height() + rest) / 2.0;
+        let painter = ui.painter();
+        painter.galley_with_override_text_color(
+            pos2(text_x, y),
+            l.title.clone(),
+            t.ink.gamma_multiply(a),
+        );
+        if l.under.rect.width() > 0.0 {
+            painter.galley_with_override_text_color(
+                pos2(text_x, y + l.title.rect.height() + 2.0),
+                l.under.clone(),
+                t.muted.gamma_multiply(a),
+            );
         }
+        // Its buttons, right-aligned with every other row's.
+        let mut right = card.right() - PAD_X;
+        for &button in line.buttons.iter().rev() {
+            let w = button_width(&ctx, button.label(line));
+            let at = Rect::from_min_max(pos2(right - w, mid - 12.0), pos2(right, mid + 12.0));
+            let bid = id.with((line.key, button.label(line)));
+            let (clicked, hov) = press_btn(ui, at, bid, button.label(line), button.ink(), a);
+            painted.on_button |= hov;
+            if clicked {
+                painted.pressed = Some((button, line.clone()));
+            }
+            right -= w + 2.0;
+        }
+        let resp = ui.interact(row, id.with(line.key), Sense::hover());
+        let said = line.said.clone();
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
     }
-    let painter = ui.painter_at(rect.shrink(1.0));
-    painter.galley_with_override_text_color(top, l.galley.clone(), t.ink.gamma_multiply(alpha));
-    let row = ui.interact(rect, id, Sense::hover());
-    let said = line.said.clone();
-    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
-    pressed
+    painted
 }
 
-/// A quiet button in `at`; true once clicked.
-fn press(ui: &mut Ui, (at, id): (Rect, Id), (button, line): (Button, &Line), alpha: f32) -> bool {
+/// A frosted body at `rect`: glass, a hairline edge and the toast card's
+/// layered shadow — tightened for the small folded ring.
+fn shell(painter: &Painter, rect: Rect, radius: f32, alpha: f32, tight: bool, t: &Tokens) {
+    let fade = |c: egui::Color32, k: f32| c.gamma_multiply(alpha * k);
+    let (wide, near) = match tight {
+        true => (([0, 2], 10, 1, 0.32), ([0, 1], 3, 0, 0.5)),
+        false => (([0, 6], 18, 2, 0.45), ([0, 1], 4, 0, 0.75)),
+    };
+    for (offset, blur, spread, k) in [wide, near] {
+        let shadow = egui::Shadow {
+            offset,
+            blur,
+            spread,
+            color: fade(t.shadow, k),
+        };
+        painter.add(shadow.as_shape(rect, radius));
+    }
+    painter.rect_filled(rect, radius, fade(t.glass, 1.0));
+    let edge = Stroke::new(1.0, fade(t.line, 1.0));
+    painter.rect_stroke(rect, radius, edge, egui::StrokeKind::Inside);
+}
+
+/// A whisper hairline from `x0` to `x1` at height `y`.
+fn hairline(painter: &Painter, x0: f32, x1: f32, y: f32, alpha: f32, t: &Tokens) {
+    let edge = Stroke::new(1.0, t.line.gamma_multiply(0.55 * alpha));
+    painter.line_segment([pos2(x0, y), pos2(x1, y)], edge);
+}
+
+/// A quiet button in `at`: whether it was clicked, and whether hovered.
+fn press_btn(ui: &mut Ui, at: Rect, id: Id, label: &str, ink: Ink, alpha: f32) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
-    let resp = ui.interact(at, id, Sense::click());
-    let label = button.label(line);
+    let resp = ui
+        .interact(at, id, Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let hov = resp.hovered();
     let painter = ui.painter();
-    if resp.hovered() {
+    if hov {
         painter.rect_filled(at, at.height() / 2.0, t.hover.gamma_multiply(alpha));
     }
-    let ink = match button {
-        Button::View | Button::Continue => t.accent,
-        Button::Cancel | Button::Dismiss => t.muted,
+    let base = match ink {
+        Ink::Go => t.accent,
+        Ink::Stop => t.muted,
+    };
+    let ink = match (ink, hov) {
+        (Ink::Stop, true) => t.danger,
+        _ => base,
     }
     .gamma_multiply(alpha);
-    if button == Button::Dismiss {
+    if label == DISMISS {
         cross(painter, at.center(), Stroke::new(1.5, ink));
     } else {
-        let font = FontId::proportional(t.text_small);
-        painter.text(at.center(), egui::Align2::CENTER_CENTER, label, font, ink);
+        painter.text(
+            at.center(),
+            Align2::CENTER_CENTER,
+            label,
+            label_font(ui.ctx()),
+            ink,
+        );
     }
-    resp.clicked()
+    (resp.clicked(), hov)
 }
 
 /// The × of Dismiss, centred at `c`.
@@ -375,30 +742,18 @@ fn cross(painter: &egui::Painter, c: Pos2, stroke: Stroke) {
     painter.line_segment([c + vec2(-r, r), c + vec2(r, -r)], stroke);
 }
 
+/// The face of a line's buttons.
+fn label_font(ctx: &Context) -> FontId {
+    island_font(ctx, Tokens::get(ctx).text_small)
+}
+
 fn button_width(ctx: &Context, label: &str) -> f32 {
     if label == DISMISS {
         return 22.0;
     }
-    let font = FontId::proportional(Tokens::get(ctx).text_small);
+    let font = label_font(ctx);
     let galley = ctx.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font, egui::Color32::WHITE));
     galley.rect.width() + 14.0
-}
-
-/// `line`'s words, cut to fit `room` with its ring and buttons.
-fn lay(ctx: &Context, line: &Line, room: f32) -> Laid {
-    let t = Tokens::get(ctx);
-    let buttons: f32 = line
-        .buttons
-        .iter()
-        .map(|&b| button_width(ctx, b.label(line)) + 2.0)
-        .sum();
-    let left = (room - SIDE - buttons - 16.0).max(0.0);
-    let font = FontId::proportional(t.text_small);
-    let mut job = LayoutJob::simple_singleline(line.said.clone(), font, t.ink);
-    job.wrap = TextWrapping::truncate_at_width(left);
-    let galley = ctx.fonts_mut(|f| f.layout_job(job));
-    let width = SIDE + buttons + galley.rect.width() + 16.0;
-    Laid { galley, width }
 }
 
 /// The stack's name in `pane`'s corner, which the workspace's borrows.
@@ -459,6 +814,8 @@ mod tests {
             ai: true,
             target: None,
             said: String::new(),
+            title: String::new(),
+            under: String::new(),
             look,
             buttons: &[],
             alpha: 1.0,
@@ -494,7 +851,7 @@ mod tests {
     }
 
     /// A background line says what became of the work and offers nothing to
-    /// press: there is no view of its own to open.
+    /// open: there is no view of its own to open.
     #[test]
     fn a_background_line_offers_nothing_to_open() {
         let row = |keeps| {
@@ -519,6 +876,8 @@ mod tests {
         };
         let helper = Line::of(&row(false), 1.0);
         assert_eq!(helper.said, "Card written · “quick”", "its status, said");
+        assert_eq!(helper.title, "Card written", "what it did");
+        assert_eq!(helper.under, "“quick”", "the quieter rest");
         assert!(
             helper.buttons.is_empty(),
             "no View: nothing of its own opens"
@@ -528,21 +887,30 @@ mod tests {
     }
 
     #[test]
-    fn folded_lines_hide_behind_the_newest_and_open_ones_fan_away() {
-        let corner = Rect::from_min_size(pos2(100.0, 200.0), Vec2::splat(SIDE));
-        let lines = [120.0, 80.0];
-        let folded = place(corner, 0.0, &lines);
+    fn said_splits_into_what_it_does_and_the_quiet_rest() {
+        let shown = |said: &str, look: Look| split(said, look);
         assert_eq!(
-            folded.get(1).copied(),
-            Some(corner),
-            "the newest in the corner"
+            shown("Checking your answer · “this”", Look::Busy(None)),
+            ("Checking your answer".to_owned(), "“this”".to_owned()),
+            "the range beneath the doing"
         );
-        let behind = folded.first().copied();
-        assert_eq!(behind, Some(corner), "the rest hide behind it");
-        let open = place(corner, 1.0, &lines);
-        let first = open.first().copied().unwrap_or(Rect::NOTHING);
-        assert_eq!(first.top(), 200.0 - SIDE - GAP, "fanned upwards");
-        assert_eq!(first.width(), 120.0);
-        assert_eq!(first.left(), corner.left(), "lined up at the left");
+        assert_eq!(
+            shown("Downloading word data", Look::Busy(Some(0.5))),
+            ("Downloading word data".to_owned(), "50%".to_owned()),
+            "how far, where there is no range"
+        );
+        assert_eq!(
+            shown("Writing cards 3 of 8 · pages 4–6", Look::Busy(Some(0.38))),
+            (
+                "Writing cards 3 of 8".to_owned(),
+                "pages 4–6 · 38%".to_owned()
+            ),
+            "the range, then how far"
+        );
+        assert_eq!(
+            shown("Downloaded word data", Look::Done),
+            ("Downloaded word data".to_owned(), String::new()),
+            "done has nothing quieter to add"
+        );
     }
 }

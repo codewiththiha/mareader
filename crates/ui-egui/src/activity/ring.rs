@@ -57,24 +57,17 @@ pub fn pulse(ctx: &Context) -> f32 {
     (0.5 - 0.5 * (now * std::f64::consts::TAU / BREATH).cos()) as f32
 }
 
-/// The rounded paper under a stack's line, with its shadow.
-pub fn paper(painter: &Painter, rect: Rect, t: &Tokens, alpha: f32) {
-    let fade = |c: egui::Color32| c.gamma_multiply(alpha);
-    let round = rect.height() / 2.0;
-    let shadow = egui::Shadow {
-        offset: [0, 4],
-        blur: 14,
-        spread: 0,
-        color: fade(t.shadow),
-    };
-    painter.add(shadow.as_shape(rect, round));
-    painter.rect_filled(rect, round, fade(t.surface));
-    let edge = Stroke::new(1.0, fade(t.line));
-    painter.rect_stroke(rect, round, edge, egui::StrokeKind::Inside);
-}
-
-/// The ring centred in `cell`, a square; `id` keeps its fill easing.
-pub fn paint(ctx: &Context, painter: &Painter, (cell, id): (Rect, Id), look: Look, alpha: f32) {
+/// The ring centred in `cell`, a square; `id` keeps its fill easing. An
+/// AI job wears the glow's gradient as its one ring; a download, the
+/// theme colour. Never both at once.
+pub fn paint(
+    ctx: &Context,
+    painter: &Painter,
+    (cell, id): (Rect, Id),
+    look: Look,
+    alpha: f32,
+    ai: bool,
+) {
     let t = Tokens::get(ctx);
     let fade = |c: egui::Color32| c.gamma_multiply(alpha);
     let k = cell.height() / SIDE;
@@ -85,20 +78,42 @@ pub fn paint(ctx: &Context, painter: &Painter, (cell, id): (Rect, Id), look: Loo
         return;
     }
     painter.circle_stroke(c, r, Stroke::new(line.width, fade(t.track)));
-    let glow = |at: Pos2| {
-        let soft = fade(t.accent).gamma_multiply(0.35 + 0.65 * pulse(ctx));
+    let glow = |at: Pos2, share: f32| {
+        let head = match ai {
+            true => glow::tint(ctx, &t, share),
+            false => t.accent,
+        };
+        let soft = head
+            .gamma_multiply(alpha)
+            .gamma_multiply(0.35 + 0.65 * pulse(ctx));
         painter.circle_filled(at, line.width * 0.9, soft);
     };
     match look {
-        Look::Queued => glow(c - vec2(0.0, r)),
+        Look::Queued => glow(c - vec2(0.0, r), 0.0),
         Look::Busy(Some(made)) => {
             let span = eased(ctx, id, made) * std::f32::consts::TAU;
-            arc(painter, (c, r), (0.0, span), line);
-            glow(c + r * Vec2::angled(span - std::f32::consts::FRAC_PI_2));
+            match ai {
+                true => arc_grad(ctx, painter, (c, r), (0.0, span), line.width, alpha),
+                false => arc(painter, (c, r), (0.0, span), line),
+            }
+            glow(
+                c + r * Vec2::angled(span - std::f32::consts::FRAC_PI_2),
+                span / std::f32::consts::TAU,
+            );
         }
         Look::Busy(None) => {
             let from = turn(ctx) * std::f32::consts::TAU;
-            arc(painter, (c, r), (from, std::f32::consts::FRAC_PI_2), line);
+            match ai {
+                true => arc_grad(
+                    ctx,
+                    painter,
+                    (c, r),
+                    (from, std::f32::consts::FRAC_PI_2),
+                    line.width,
+                    alpha,
+                ),
+                false => arc(painter, (c, r), (from, std::f32::consts::FRAC_PI_2), line),
+            }
         }
         Look::Paused(made) => {
             if let Some(made) = made {
@@ -116,10 +131,23 @@ pub fn paint(ctx: &Context, painter: &Painter, (cell, id): (Rect, Id), look: Loo
             bar(-2.2);
             bar(2.2);
         }
-        Look::Done => {
-            arc(painter, (c, r), (0.0, std::f32::consts::TAU), line);
-            tick(painter, (c, k), fade(t.accent));
-        }
+        Look::Done => match ai {
+            true => {
+                arc_grad(
+                    ctx,
+                    painter,
+                    (c, r),
+                    (0.0, std::f32::consts::TAU),
+                    line.width,
+                    alpha,
+                );
+                tick(painter, (c, k), fade(t.ink));
+            }
+            false => {
+                arc(painter, (c, r), (0.0, std::f32::consts::TAU), line);
+                tick(painter, (c, k), fade(t.accent));
+            }
+        },
         Look::Failed => {}
     }
 }
@@ -130,7 +158,7 @@ pub fn tally(ctx: &Context, painter: &Painter, cell: Rect, (mood, n): (Mood, usi
     let t = Tokens::get(ctx);
     let fade = |c: Color32| c.gamma_multiply(alpha);
     let k = cell.height() / SIDE;
-    let (c, r, width) = (cell.center(), 9.5 * k, 2.0 * k);
+    let (c, r, width) = (cell.center(), 9.0 * k, 1.6 * k);
     let ink = match mood {
         Mood::Working => t.ink,
         Mood::Downloading => t.accent,
@@ -150,12 +178,6 @@ pub fn tally(ctx: &Context, painter: &Painter, cell: Rect, (mood, n): (Mood, usi
     painter.text(c, Align2::CENTER_CENTER, n.to_string(), font, fade(ink));
 }
 
-/// A faint rainbow round `cell`, so an AI line reads apart from downloads.
-pub fn halo(ctx: &Context, painter: &Painter, cell: Rect, alpha: f32) {
-    let k = cell.height() / SIDE;
-    rainbow(ctx, painter, (cell.center(), 11.5 * k, 1.2 * k), alpha);
-}
-
 /// A ring round `c` in the glow's colours, turning as a pane's does.
 fn rainbow(ctx: &Context, painter: &Painter, (c, r, width): (Pos2, f32, f32), alpha: f32) {
     let t = Tokens::get(ctx);
@@ -165,6 +187,32 @@ fn rainbow(ctx: &Context, painter: &Painter, (c, r, width): (Pos2, f32, f32), al
         let share = (i as f32 + 0.5) / steps as f32;
         let hue = glow::tint(ctx, &t, share).gamma_multiply(alpha);
         painter.line_segment([at(i), at(i + 1)], Stroke::new(width, hue));
+    }
+    if motion::enabled(ctx) {
+        motion::frame_within(ctx, 1.0 / 30.0);
+    }
+}
+
+/// An arc of the glow's gradient, each step in the hue of its place round
+/// the ring, so it stands with the folded ring's colours.
+fn arc_grad(
+    ctx: &Context,
+    painter: &Painter,
+    (c, r): (Pos2, f32),
+    (from, span): (f32, f32),
+    width: f32,
+    alpha: f32,
+) {
+    let t = Tokens::get(ctx);
+    let steps = ((span / std::f32::consts::TAU) * 48.0).ceil().max(1.0) as usize;
+    let at = |a: f32| c + r * motion::unit(a - std::f32::consts::FRAC_PI_2);
+    for i in 0..steps {
+        let a0 = from + span * i as f32 / steps as f32;
+        let a1 = from + span * (i as f32 + 1.0) / steps as f32;
+        let mid = (a0 + a1) / 2.0 - std::f32::consts::FRAC_PI_2;
+        let share = mid.rem_euclid(std::f32::consts::TAU) / std::f32::consts::TAU;
+        let hue = glow::tint(ctx, &t, share).gamma_multiply(alpha);
+        painter.line_segment([at(a0), at(a1)], Stroke::new(width, hue));
     }
     if motion::enabled(ctx) {
         motion::frame_within(ctx, 1.0 / 30.0);
