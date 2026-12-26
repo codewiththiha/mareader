@@ -60,8 +60,8 @@ pub(super) fn clean(text: &str) -> String {
     for (i, c) in chars.iter().enumerate() {
         let star = *c == '*'
             && !(i > 0
-                && chars[i - 1].is_alphanumeric()
-                && chars.get(i + 1).is_some_and(|n| n.is_alphanumeric()));
+                && chars[i - 1].is_ascii_digit()
+                && chars.get(i + 1).is_some_and(|n| n.is_ascii_digit()));
         if !star {
             out.push(*c);
         }

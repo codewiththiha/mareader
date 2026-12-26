@@ -143,6 +143,7 @@ impl MareaderApp {
             Route::Space => {
                 let room = self.session.room();
                 let space = SpaceBar {
+                    hub: room == mareader_engine::space::Room::Hub,
                     open: self.ui.sidebar.is_open() || self.ui.sidebar.is_docked(),
                     filtered: self.ui.space.rail_filtered(room),
                 };

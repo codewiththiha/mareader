@@ -17,8 +17,11 @@ pub fn pack<T>(
         let column = heights
             .iter()
             .enumerate()
-            .min_by(|(_, a), (_, b)| a.total_cmp(b))
-            .map_or(0, |(column, _)| column);
+            .zip(&packed)
+            .min_by(|((_, ha), ca), ((_, hb), cb)| {
+                ha.total_cmp(hb).then_with(|| ca.len().cmp(&cb.len()))
+            })
+            .map_or(0, |((column, _), _)| column);
         if let (Some(items), Some(total)) = (packed.get_mut(column), heights.get_mut(column)) {
             if !items.is_empty() {
                 *total += gap;

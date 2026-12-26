@@ -36,7 +36,7 @@ fn the_notes_card_opens_every_highlight_note_and_bookmark() {
     assert!(h.query_by_label("Highlights 7").is_some());
     assert!(h.query_by_label("Notes 4").is_some());
     assert!(h.query_by_label("Bookmarks 2").is_some());
-    assert!(h.query_by_label("AI selection results 0").is_some());
+    assert!(h.query_by_label("AI results 0").is_some());
     assert!(
         h.query_by_label("Open The mind is its own place.")
             .is_some()
@@ -128,8 +128,8 @@ fn ai_selection_answers_can_be_selected_and_deleted() {
     let mut h = reader(&[("books", "3"), ("ai_notes", "demo"), ("space", "notes")]);
     h.set_size(egui::vec2(1100.0, 900.0));
     h.run_steps(10);
-    assert!(h.query_by_label("AI selection results 1").is_some());
-    h.get_by_label("AI selection results 1").click();
+    assert!(h.query_by_label("AI results 1").is_some());
+    h.get_by_label("AI results 1").click();
     h.run_steps(4);
     let answer = h.get_by_label("A selected passage");
     answer.click_secondary();
@@ -142,9 +142,9 @@ fn ai_selection_answers_can_be_selected_and_deleted() {
     h.run_steps(4);
     h.get_by_label("Are you sure?").click();
     h.run_steps(6);
-    assert!(h.query_by_label("AI selection results 0").is_some());
+    assert!(h.query_by_label("AI results 0").is_some());
     assert!(h.query_by_label("A selected passage").is_none());
-    assert!(h.query_by_label("No AI selection results yet").is_some());
+    assert!(h.query_by_label("No AI results yet").is_some());
 }
 
 #[test]
@@ -195,13 +195,13 @@ fn ai_tab_filters_marks_and_all_keeps_both_kinds() {
     ]);
     h.set_size(egui::vec2(1280.0, 900.0));
     h.run_steps(10);
-    assert!(h.query_by_label("AI selection results 1").is_some());
+    assert!(h.query_by_label("AI results 1").is_some());
     assert!(h.query_by_label("A selected passage").is_some());
     assert!(
         h.query_by_label("Open The mind is its own place.")
             .is_some()
     );
-    h.get_by_label("AI selection results 1").click();
+    h.get_by_label("AI results 1").click();
     h.run_steps(5);
     assert!(h.query_by_label("A selected passage").is_some());
     assert!(
@@ -256,10 +256,10 @@ fn narrow_notes_expose_all_five_tabs() {
     h.run_steps(8);
     h.get_by_label("All 10").click();
     h.run_steps(3);
-    h.get_by_label("AI selection results 1").click();
+    h.get_by_label("AI results 1").click();
     h.run_steps(5);
     assert!(h.query_by_label("A selected passage").is_some());
-    h.get_by_label("AI selection results 1").click();
+    h.get_by_label("AI results 1").click();
     h.run_steps(3);
     h.get_by_label("Highlights 7").click();
     h.run_steps(5);
@@ -361,7 +361,7 @@ fn saved_ai_selection_opens_and_returns_to_its_tab() -> Result<(), Box<dyn std::
     h.state_mut()
         .queue(Sent::Engine(Command::ShowSpace(Room::Notes)));
     h.run_steps(15);
-    h.get_by_label("AI selection results 1").click();
+    h.get_by_label("AI results 1").click();
     h.run_steps(5);
     h.get_by_label(&source).click();
     h.run_steps(3);

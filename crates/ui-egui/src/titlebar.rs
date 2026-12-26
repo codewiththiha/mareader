@@ -91,6 +91,8 @@ pub enum BarPage<'a> {
 
 /// What Space's bar carries: its rail's state and filter state.
 pub struct SpaceBar {
+    /// The hub has no rail, so no toggle.
+    pub hub: bool,
     /// The sidebar stands beside the bar: open, or kept open.
     pub open: bool,
     /// A non-default filter narrows the room.
@@ -468,7 +470,7 @@ fn leading(
             opds_crumbs(ui, opds, &mut out);
         }
         BarPage::Space(space) => {
-            if !space.open {
+            if !space.open && !space.hub {
                 let r = shared::icon_button(ui, Icon::Sidebar, "Toggle sidebar", false);
                 if space.filtered {
                     let t = Tokens::get(ui.ctx());

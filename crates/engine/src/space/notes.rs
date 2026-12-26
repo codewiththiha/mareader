@@ -36,7 +36,7 @@ impl Kept {
             Kept::Highlights => "Highlights",
             Kept::Notes => "Notes",
             Kept::Bookmarks => "Bookmarks",
-            Kept::Ai => "AI selection results",
+            Kept::Ai => "AI results",
         }
     }
 

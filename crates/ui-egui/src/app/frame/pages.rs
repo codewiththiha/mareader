@@ -33,7 +33,11 @@ impl MareaderApp {
             can_go_forward: self.session.can_go_forward(),
             book,
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
-            width: self.settings().chrome.sidebar_width,
+            // The Space rail stays slim beside its pages.
+            width: match route {
+                Route::Space => self.settings().chrome.sidebar_width.min(256.0),
+                _ => self.settings().chrome.sidebar_width,
+            },
             switcher: route != Route::Space,
         };
         let sidebar_drawn =
@@ -98,7 +102,10 @@ impl MareaderApp {
                     }),
                 }
             };
-            match (route.has_rail(), overlay) {
+            // The Space hub has no rail; its cards fill the window.
+            let has_rail = route.has_rail()
+                && !(route == Route::Space && room == mareader_engine::space::Room::Hub);
+            match (has_rail, overlay) {
                 (false, _) => 0.0,
                 (true, true) => ui_state
                     .sidebar

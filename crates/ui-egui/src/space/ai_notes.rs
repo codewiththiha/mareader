@@ -7,7 +7,7 @@ use super::{
 use crate::theme::{self, Tokens};
 use crate::ui_command::Commands;
 use egui::{Frame, Margin, RichText, Sense, Stroke, Ui, pos2, vec2};
-use mareader_engine::space::AiNoteGroup;
+use mareader_engine::space::{AiNoteGroup, day};
 use mareader_library::{AiSelection, Spot};
 
 const CARD_INSET: f32 = 14.0;
@@ -95,7 +95,7 @@ fn list_row(
             },
         );
     }
-    let meta = page(row.spot).map_or(String::new(), |page| format!("p. {}", page + 1));
+    let meta = meta(row);
     let meta_galley = ui
         .painter()
         .layout_no_wrap(meta, theme::medium(t.text_small), t.muted);
@@ -130,7 +130,7 @@ fn list_row(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_card(
+pub(super) fn draw_card(
     ui: &mut Ui,
     book: mareader_library::BookId,
     row: &AiSelection,
@@ -220,13 +220,7 @@ fn content(
         );
         let (rect, _) = ui.allocate_exact_size(vec2(inner, answer.size().y), Sense::hover());
         ui.painter().galley(rect.min, answer, t.ink);
-        if let Some(page) = page(row.spot) {
-            ui.label(
-                RichText::new(format!("p. {}", page + 1))
-                    .size(t.text_small)
-                    .color(t.muted),
-            );
-        }
+        ui.label(RichText::new(meta(row)).size(t.text_small).color(t.muted));
     });
 }
 
@@ -308,7 +302,7 @@ fn clamped(
     ui.painter().layout_job(job)
 }
 
-fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
+pub(super) fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
     let text_width = (width - CARD_INSET * 2.0 - 2.0).max(1.0);
     let line = |text: &str, font| {
         ui.painter()
@@ -343,6 +337,16 @@ fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
         0.0
     };
     CARD_INSET * 2.0 + title + source + result + footer + GAP * 2.0 + 18.0
+}
+
+/// Page and day, as marks show them.
+fn meta(row: &AiSelection) -> String {
+    let mut meta = page(row.spot).map_or_else(String::new, |page| format!("p. {}", page + 1));
+    if !meta.is_empty() {
+        meta.push_str(" · ");
+    }
+    meta.push_str(&day(row.added));
+    meta
 }
 
 fn page(spot: Spot) -> Option<usize> {

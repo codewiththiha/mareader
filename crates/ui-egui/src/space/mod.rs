@@ -20,7 +20,7 @@ mod sentence;
 mod shared;
 mod top;
 
-use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2};
+use egui::{Align, Align2, FontId, Layout, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 use mareader_engine::space::{self, Filter, NotesFilter, Room, View};
 use mareader_library::{BookId, Library};
 use mareader_settings::HighlightSettings;
@@ -89,7 +89,7 @@ impl SpaceUi {
         match from.room {
             Room::Hub => {
                 let col = column(page, page, HUB_W);
-                let rect = Rect::from_min_max(pos2(page.left(), page.top() + 12.0), page.max);
+                let rect = Rect::from_min_max(pos2(page.left(), page.top() + 30.0), page.max);
                 crate::shared::page_scroll(ui, rect, "space-hub", col, t.paper, |ui| {
                     hub::show(ui, from.lib, &t, out);
                 });
@@ -413,26 +413,41 @@ impl SpaceUi {
     /// The shared sidebar's body: this room's rail in its own scroll.
     pub fn rail_body(&mut self, ui: &mut Ui, lib: &Library, room: Room) -> bool {
         let t = Tokens::get(ui.ctx());
-        egui::ScrollArea::vertical()
-            .id_salt("space-rail")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                // Content stops short of the floating scroll bar.
-                ui.set_max_width((ui.available_width() - 10.0).max(0.0));
-                match room {
-                    Room::Notes => {
-                        let view = space::notes(lib, &self.notes);
-                        notes_rail(ui, &view, &mut self.notes, &t);
+        match room {
+            Room::Hub => false,
+            Room::Notes => {
+                egui::ScrollArea::vertical()
+                    .id_salt("space-rail")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        padded(ui, 14.0, |ui| {
+                            let view = space::notes(lib, &self.notes);
+                            notes_rail(ui, &view, &mut self.notes, &t);
+                        });
+                    });
+                true
+            }
+            Room::Words => {
+                let view = space::view(lib, &self.filter);
+                egui::ScrollArea::vertical()
+                    .id_salt("space-rail")
+                    .auto_shrink([false, false])
+                    .max_height((ui.available_height() - EXPORT_FOOTER).max(0.0))
+                    .show(ui, |ui| {
+                        padded(ui, 14.0, |ui| rail::show(ui, &view, &mut self.filter, &t));
+                    });
+                padded(ui, 0.0, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    rail::rule(ui, &t);
+                    ui.add_space(10.0);
+                    if rail::export(ui, &t) {
+                        self.pending_csv = Some(space::csv(&view));
                     }
-                    _ => {
-                        let view = space::view(lib, &self.filter);
-                        if rail::show(ui, &view, &mut self.filter, &t) {
-                            self.pending_csv = Some(space::csv(&view));
-                        }
-                    }
-                }
-            });
-        true
+                    ui.add_space(16.0);
+                });
+                true
+            }
+        }
     }
 
     /// A CSV the rail asked to save, once.
@@ -570,48 +585,76 @@ fn notes_pills(ui: &mut Ui, filter: &mut NotesFilter, view: &space::NotesView, t
 }
 
 /// The notes room's rail: books, type, sort, and grouping.
-fn notes_rail(ui: &mut Ui, view: &space::NotesView, filter: &mut space::NotesFilter, t: &Tokens) {
+fn notes_rail(ui: &mut Ui, view: &space::NotesView, filter: &mut NotesFilter, t: &Tokens) {
     ui.spacing_mut().item_spacing.y = 10.0;
     look::caption(ui, "Books", t);
     rail::books(ui, (&view.books, view.total), &mut filter.book, t);
-    ui.add_space(14.0);
-    look::caption(ui, "Type", t);
-    let width = ui.available_width();
-    let types: Vec<_> = space::Kept::ALL
-        .iter()
-        .map(|k| (*k, k.label().to_owned()))
-        .collect();
-    crate::dropdown::select(
-        ui,
-        egui::Id::unique("space-notes-kept"),
-        filter.kept.label(),
-        width,
-        &mut filter.kept,
-        &types,
-    )
-    .accessible_name("Note type");
-    ui.add_space(14.0);
-    look::caption(ui, "Sort", t);
-    let sorts: Vec<_> = space::NotesSort::ALL
-        .iter()
-        .map(|s| (*s, s.label().to_owned()))
-        .collect();
-    crate::dropdown::select(
-        ui,
-        egui::Id::unique("space-notes-sort"),
-        filter.sort.label(),
-        width,
-        &mut filter.sort,
-        &sorts,
-    )
-    .accessible_name("Notes sort");
-    ui.add_space(14.0);
-    look::caption(ui, "Display", t);
+    rail::rule(ui, t);
+    look::caption(ui, "View", t);
+    rail::field_row(ui, "Type", t, |ui| {
+        let width = ui.available_width();
+        let types: Vec<_> = space::Kept::ALL
+            .iter()
+            .map(|k| (*k, k.label().to_owned()))
+            .collect();
+        crate::dropdown::select(
+            ui,
+            egui::Id::unique("space-notes-kept"),
+            filter.kept.label(),
+            width,
+            &mut filter.kept,
+            &types,
+        )
+        .accessible_name("Note type");
+    });
+    rail::field_row(ui, "Sort", t, |ui| {
+        let width = ui.available_width();
+        let sorts: Vec<_> = space::NotesSort::ALL
+            .iter()
+            .map(|s| (*s, s.label().to_owned()))
+            .collect();
+        crate::dropdown::select(
+            ui,
+            egui::Id::unique("space-notes-sort"),
+            filter.sort.label(),
+            width,
+            &mut filter.sort,
+            &sorts,
+        )
+        .accessible_name("Notes sort");
+    });
     ui.horizontal(|ui| {
-        crate::shared::switch(ui, &mut filter.grouped, "Group by book");
-        look::quiet(ui, "Group by book", t.text_small + 1.0, t);
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(96.0, 34.0), Sense::hover());
+        ui.painter().text(
+            rect.left_center(),
+            Align2::LEFT_CENTER,
+            "Group by book",
+            FontId::proportional(t.text_small),
+            t.muted,
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            crate::shared::switch(ui, &mut filter.grouped, "Group by book");
+        });
+    });
+    ui.add_space(16.0);
+}
+
+/// `body` inset 14px from both rail edges, `top` from its top.
+fn padded(ui: &mut Ui, top: f32, body: impl FnOnce(&mut Ui)) {
+    ui.add_space(top);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(14.0);
+        ui.vertical(|ui| {
+            ui.set_max_width((ui.available_width() - 14.0).max(0.0));
+            body(ui);
+        });
     });
 }
+
+/// The pinned Export footer's height: rule, gap, button, bottom pad.
+const EXPORT_FOOTER: f32 = 13.0 + 10.0 + 38.0 + 16.0 + 12.0;
 
 /// A column at most `max` wide, centred in `main`, from below `page`'s top.
 fn column(page: Rect, main: Rect, max: f32) -> Rect {

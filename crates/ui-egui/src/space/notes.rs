@@ -103,7 +103,7 @@ pub(super) fn column(
     if view.shown == 0 {
         let (title, hint) = if filter.kept == Kept::Ai && view.counts[Kept::Ai as usize] == 0 {
             (
-                "No AI selection results yet",
+                "No AI results yet",
                 "Save an AI answer on a selection while reading.",
             )
         } else if filter.kept == Kept::Ai {
@@ -128,18 +128,23 @@ pub(super) fn column(
     for group in &view.groups {
         let ai = view.ai_groups.iter().find(|ai| ai.book == group.book);
         heading(ui, group, ai.map_or(0, |ai| ai.rows.len()), t);
-        cards(ui, group, (look, cards_mode), selection, reveal, t, out);
-        if let Some(ai) = ai {
-            super::ai_notes::show(
-                ui,
-                std::slice::from_ref(ai),
-                false,
-                cards_mode,
-                selection,
-                reveal,
-                t,
-                out,
-            );
+        match (cards_mode, ai) {
+            (true, Some(ai)) => combined(ui, group, ai, look, selection, reveal, t, out),
+            _ => {
+                cards(ui, group, (look, cards_mode), selection, reveal, t, out);
+                if let Some(ai) = ai {
+                    super::ai_notes::show(
+                        ui,
+                        std::slice::from_ref(ai),
+                        false,
+                        cards_mode,
+                        selection,
+                        reveal,
+                        t,
+                        out,
+                    );
+                }
+            }
         }
         ui.add_space(8.0);
     }
@@ -237,6 +242,58 @@ fn cards(
                 }
                 ui.add_space(GAP * 0.5);
             });
+        },
+    );
+}
+
+/// A book's marks and AI answers packed into one masonry.
+#[allow(clippy::too_many_arguments)]
+fn combined(
+    ui: &mut Ui,
+    group: &NoteGroup,
+    ai: &space::AiNoteGroup,
+    look: &HighlightSettings,
+    selection: &mut Selection,
+    reveal: &mut Option<(u128, bool, f64)>,
+    t: &Tokens,
+    out: &mut Commands,
+) {
+    enum Entry<'a> {
+        Mark(&'a NoteRow),
+        Ai(&'a mareader_library::AiSelection),
+    }
+    let entries: Vec<Entry> = group
+        .rows
+        .iter()
+        .map(Entry::Mark)
+        .chain(ai.rows.iter().map(Entry::Ai))
+        .collect();
+    let width = ui.available_width();
+    ui.set_max_width(width);
+    card_grid::show(
+        ui,
+        width,
+        &entries,
+        |ui, entry, card_width| match entry {
+            Entry::Mark(row) => mark_height(ui, row, card_width, t),
+            Entry::Ai(row) => super::ai_notes::height(ui, row, card_width, t),
+        },
+        |column, entry, card_width| match entry {
+            Entry::Mark(row) => {
+                column.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(GAP * 0.5);
+                    if line(ui, row, (look, card_width), selection, reveal, t, out) {
+                        selection.ask_open(Item::Mark(row.id), row.book);
+                    }
+                    ui.add_space(GAP * 0.5);
+                });
+            }
+            Entry::Ai(row) => {
+                super::ai_notes::draw_card(
+                    column, ai.book, row, card_width, selection, reveal, t, out,
+                );
+            }
         },
     );
 }
