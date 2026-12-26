@@ -305,6 +305,16 @@ fn choice(
     let t = Tokens::get(ui.ctx());
     let cell = grid.cell((i % grid.cols) as f32, (i / grid.cols) as f32);
     let resp = ui.interact(cell, base.with(("segment", i, label)), Sense::click());
+    if let Some(p) = ui.ctx().pointer_hover_pos()
+        && cell.contains(p)
+    {
+        eprintln!(
+            "CHOICEDBG label={label} cell={cell:?} clip={:?} hovered={} contains={}",
+            ui.clip_rect(),
+            resp.hovered(),
+            resp.contains_pointer()
+        );
+    }
     if resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }

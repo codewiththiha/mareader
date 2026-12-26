@@ -17,7 +17,7 @@ use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use interact::{pick, row_hit};
 
-const CARD_W: f32 = 236.0;
+const CARD_W: f32 = 220.0;
 /// A card's margins and stroke on both sides, around its `CARD_W`.
 const CARD_EDGES: f32 = 22.0;
 const GAP: f32 = 12.0;
@@ -31,6 +31,9 @@ const NONE_MATCH: &str = "Clear a filter, or study some pages to add more.";
 pub(super) struct Shown<'a> {
     pub cards: bool,
     pub columns: Option<u8>,
+    pub filter: &'a mut space::Filter,
+    /// The column's width; later sections are offered more.
+    pub width: f32,
     pub open: &'a mut Option<u128>,
     pub picked: &'a mut Option<(Row, egui::Rect)>,
     pub selection: &'a mut Selection,
@@ -40,23 +43,29 @@ pub(super) struct Shown<'a> {
 
 /// Every section, under its heading; an empty page says why.
 pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: &mut Commands) {
-    if view.rows().next().is_none() {
-        let (title, hint) = match view.total {
-            0 => ("No words yet", NONE_YET),
-            _ => ("No words match", NONE_MATCH),
-        };
-        shared::panel_empty(ui, Some(Icon::Vocabulary), title, hint);
-        return;
-    }
     let Shown {
         cards,
         columns,
+        width,
+        filter,
         open,
         picked,
         selection,
         scope,
         reveal,
     } = shown;
+    if view.rows().next().is_none() {
+        let (title, hint) = match view.total {
+            0 => ("No words yet", NONE_YET),
+            _ => ("No words match", NONE_MATCH),
+        };
+        if view.total > 0 {
+            empty_with_reset(ui, title, hint, t, filter);
+        } else {
+            shared::panel_empty(ui, Some(Icon::Vocabulary), title, hint);
+        }
+        return;
+    }
     selection.begin();
     ui.spacing_mut().item_spacing.y = 10.0;
     for section in &view.sections {
@@ -72,6 +81,7 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
                 t,
                 out,
                 columns,
+                width,
             ),
             false => sheet(
                 ui,
@@ -88,6 +98,17 @@ pub(super) fn show(ui: &mut Ui, view: &View, shown: Shown<'_>, t: &Tokens, out: 
         ui.add_space(8.0);
     }
     selection.finish();
+}
+
+/// A calm empty panel with one way back: clear whatever emptied it.
+fn empty_with_reset(ui: &mut Ui, title: &str, hint: &str, t: &Tokens, filter: &mut space::Filter) {
+    if look::empty_reset(ui, Icon::Vocabulary, title, hint, t) {
+        let tab = filter.tab;
+        *filter = space::Filter {
+            tab,
+            ..space::Filter::default()
+        };
+    }
 }
 
 /// A section's name and its count in a soft pill.
@@ -167,7 +188,7 @@ fn line(
     let narrow = width < 480.0;
     let compact = width < 1200.0;
     let hit = row_hit(ui, row, vec2(width, if compact { 84.0 } else { 52.0 }));
-    let (fill, stroke) = selection_feedback(selection.is_selected(row), t);
+    let (fill, stroke) = selection_feedback(selection.is_selected(row), hit.hovered(), t);
     let frame = Frame::new()
         .fill(fill)
         .stroke(stroke)
@@ -185,10 +206,18 @@ fn line(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     if !compact {
-                        actions(ui, row, out, t, selection, scope);
+                        cell(ui, 172.0, |ui| actions(ui, row, out, t, selection, scope));
                     }
-                    badges(ui, row, t);
-                    look::quiet(ui, &space::day(row.seen), t.text_small + 1.0, t);
+                    cell(ui, 96.0, |ui| status(ui, row, t));
+                    cell(ui, 96.0, |ui| via(ui, row, t));
+                    cell(ui, 76.0, |ui| {
+                        if row.first_try {
+                            look::tag(ui, "first try", look::swatch(t.toast.info), 6.0);
+                        }
+                    });
+                    cell(ui, 76.0, |ui| {
+                        look::quiet(ui, &space::day(row.seen), t.text_small + 1.0, t);
+                    });
                     ui.add_space(8.0);
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         if chevron(ui, is_open, &row.lemma) {
@@ -223,9 +252,11 @@ fn line(
     );
 }
 
-fn selection_feedback(selected: bool, t: &Tokens) -> (egui::Color32, Stroke) {
+fn selection_feedback(selected: bool, hovered: bool, t: &Tokens) -> (egui::Color32, Stroke) {
     let fill = if selected {
         t.accent_soft
+    } else if hovered {
+        t.hover
     } else {
         egui::Color32::TRANSPARENT
     };
@@ -253,13 +284,16 @@ fn word(ui: &mut Ui, row: &Row, t: &Tokens) {
     look::level(ui, row.band, t);
 }
 
-/// From the right: a first try, how it was learned, then its status.
-fn badges(ui: &mut Ui, row: &Row, t: &Tokens) {
-    if row.first_try {
-        look::tag(ui, "first try", look::swatch(t.toast.info), 6.0);
-    }
-    via(ui, row, t);
-    status(ui, row, t);
+/// A right-aligned slice of the row's meta columns, fixed for every row.
+fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        vec2(width, 24.0),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            add(ui);
+        },
+    );
 }
 
 fn status(ui: &mut Ui, row: &Row, t: &Tokens) {

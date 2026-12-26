@@ -11,8 +11,8 @@ use mareader_engine::space::AiNoteGroup;
 use mareader_library::{AiSelection, Spot};
 
 const CARD_INSET: f32 = 14.0;
-const SOURCE_MAX_H: f32 = 90.0;
-const ANSWER_MAX_H: f32 = 240.0;
+const SOURCE_ROWS: usize = 3;
+const ANSWER_ROWS: usize = 5;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn show(
@@ -29,7 +29,11 @@ pub(super) fn show(
         if show_book_heading {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                ui.label(RichText::new(&group.title).strong().color(t.ink));
+                ui.label(
+                    RichText::new(super::look::title(&group.title))
+                        .strong()
+                        .color(t.ink),
+                );
                 super::look::tag(
                     ui,
                     &group.rows.len().to_string(),
@@ -107,7 +111,7 @@ fn list_row(
             t.muted,
         );
     }
-    let text = format!("{}  ·  {}", row.name, row.source);
+    let text = format!("{} · {}", row.name, super::look::clean(&row.source));
     let mut job = egui::text::LayoutJob::simple(
         text,
         theme::medium(t.text),
@@ -122,7 +126,7 @@ fn list_row(
         galley,
         t.ink,
     );
-    interact(ui, rect, book, row.id, selection, reveal, t, out);
+    interact(ui, rect, book, row, selection, reveal, t, out);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -155,7 +159,7 @@ fn draw_card(
             ui,
             frame.response.rect,
             book,
-            row.id,
+            row,
             selection,
             reveal,
             t,
@@ -175,33 +179,50 @@ fn content(
     ui.set_width(width - CARD_INSET * 2.0 - 2.0);
     ui.spacing_mut().item_spacing.y = 8.0;
     ui.vertical(|ui| {
-        ui.label(RichText::new(&row.name).strong().color(t.ink));
-        let source = egui::Button::new(RichText::new(&row.source).color(t.accent))
-            .frame(false)
-            .wrap();
-        egui::ScrollArea::vertical()
-            .id_salt(("space-ai-source", row.id.0))
-            .max_height(SOURCE_MAX_H)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                if ui
-                    .add(source)
-                    .on_hover_text("Show this selection in the book")
-                    .clicked()
-                {
-                    selection.ask_open(Item::Ai(row.id), book);
-                }
-            });
-        egui::ScrollArea::vertical()
-            .id_salt(("space-ai-answer", row.id.0))
-            .max_height(ANSWER_MAX_H)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                ui.add(egui::Label::new(&row.result).wrap().selectable(true));
-            });
+        super::look::tag(ui, &row.name, (t.accent, t.accent_soft), 10.0);
+        let inner = ui.available_width();
+        let clean_source = super::look::clean(&row.source);
+        let source = clamped(
+            ui,
+            &clean_source,
+            theme::medium(t.text),
+            t.ink.gamma_multiply(0.82),
+            inner - 12.0,
+            SOURCE_ROWS,
+        );
+        let (rect, hit) = ui.allocate_exact_size(vec2(inner, source.size().y), Sense::click());
+        hit.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, clean_source.as_str())
+        });
+        ui.painter().rect_filled(
+            egui::Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
+            1.5,
+            t.accent,
+        );
+        ui.painter()
+            .galley(pos2(rect.left() + 10.0, rect.top()), source, t.ink);
+        if hit.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if hit
+            .on_hover_text("Show this selection in the book")
+            .clicked()
+        {
+            selection.ask_open(Item::Ai(row.id), book);
+        }
+        let answer = clamped(
+            ui,
+            &super::look::clean(&row.result),
+            egui::FontId::proportional(t.text),
+            t.ink,
+            inner,
+            ANSWER_ROWS,
+        );
+        let (rect, _) = ui.allocate_exact_size(vec2(inner, answer.size().y), Sense::hover());
+        ui.painter().galley(rect.min, answer, t.ink);
         if let Some(page) = page(row.spot) {
             ui.label(
-                RichText::new(format!("Page {}", page + 1))
+                RichText::new(format!("p. {}", page + 1))
                     .size(t.text_small)
                     .color(t.muted),
             );
@@ -214,12 +235,13 @@ fn interact(
     ui: &mut Ui,
     rect: egui::Rect,
     book: mareader_library::BookId,
-    id: mareader_library::AiSelectionId,
+    row: &AiSelection,
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
     t: &Tokens,
     out: &mut Commands,
 ) {
+    let id = row.id;
     let item = Item::Ai(id);
     let hit = ui.interact(
         rect,
@@ -230,7 +252,7 @@ fn interact(
         egui::WidgetInfo::labeled(
             egui::Role::Button,
             true,
-            format!("Open saved AI answer: {}", id.0),
+            format!("Open saved AI answer: {}", row.name),
         )
     });
     let press = super::press::long_press(ui, &hit, item);
@@ -243,16 +265,14 @@ fn interact(
     }
     selection.menu(&hit, item, book, out);
     let selected = selection.selected(item);
-    if selected || hit.hovered() {
-        let (width, color) = if selected {
-            (2.5, t.accent)
-        } else {
-            (1.5, t.accent.gamma_multiply(0.8))
-        };
+    if hit.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if selected {
         ui.painter().rect_stroke(
             rect,
             12.0,
-            Stroke::new(width, color),
+            Stroke::new(2.5, t.accent),
             egui::StrokeKind::Inside,
         );
     }
@@ -273,6 +293,21 @@ fn interact(
     super::locateglow::draw(ui, rect, id.0, reveal, t);
 }
 
+/// Wrapped text cut at `rows`, ending in an ellipsis when clipped.
+fn clamped(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: egui::Color32,
+    width: f32,
+    rows: usize,
+) -> std::sync::Arc<egui::epaint::text::Galley> {
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width.max(1.0));
+    job.wrap.max_rows = rows;
+    job.wrap.overflow_character = Some('…');
+    ui.painter().layout_job(job)
+}
+
 fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
     let text_width = (width - CARD_INSET * 2.0 - 2.0).max(1.0);
     let line = |text: &str, font| {
@@ -282,8 +317,26 @@ fn height(ui: &Ui, row: &AiSelection, width: f32, t: &Tokens) -> f32 {
             .y
     };
     let title = line(&row.name, theme::semibold(t.text));
-    let source = line(&row.source, theme::medium(t.text)).clamp(22.0, SOURCE_MAX_H);
-    let result = line(&row.result, egui::FontId::proportional(t.text)).clamp(22.0, ANSWER_MAX_H);
+    let source = clamped(
+        ui,
+        &row.source,
+        theme::medium(t.text),
+        t.ink,
+        text_width - 12.0,
+        SOURCE_ROWS,
+    )
+    .size()
+    .y;
+    let result = clamped(
+        ui,
+        &row.result,
+        egui::FontId::proportional(t.text),
+        t.ink,
+        text_width,
+        ANSWER_ROWS,
+    )
+    .size()
+    .y;
     let footer = if page(row.spot).is_some() {
         t.text_small + 8.0
     } else {

@@ -33,6 +33,17 @@ fn words() -> H {
     reader(&[("books", "3"), ("words", "demo"), ("space", "words")])
 }
 
+/// Scope: Merged, opening the rail first when it is folded away.
+fn merged(h: &mut H) {
+    h.run_steps(24);
+    if h.query_by_label("Merged").is_none() {
+        h.get_by_label("Toggle sidebar").click();
+        h.run_steps(24);
+    }
+    h.get_by_label("Merged").click();
+    h.run();
+}
+
 fn status(h: &H, lemma: &str) -> Option<WordStatus> {
     let lib = h.state().session().library_model();
     let found = lib.words().find(|w| w.lemma == lemma);
@@ -54,7 +65,7 @@ fn the_library_bar_opens_the_hub_and_its_card_every_sighting() {
     assert!(h.query_by_label("All 10").is_some());
     assert!(h.query_by_label("Memorized 4").is_some());
     assert!(h.query_by_label("Missed 2").is_some());
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     assert!(h.query_by_label("All 8").is_some(), "a row per word");
 }
@@ -241,7 +252,7 @@ fn synonyms_reclaim_the_width_below_a_short_recall_card() {
 #[test]
 fn word_detail_footer_stays_put_when_long_recall_scrolls() -> Out {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
@@ -264,7 +275,7 @@ fn word_detail_footer_stays_put_when_long_recall_scrolls() -> Out {
 #[test]
 fn word_detail_wraps_synonyms_and_keeps_footer_after_content() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.set_size(egui::vec2(600.0, 850.0));
     h.run();
@@ -309,7 +320,7 @@ fn narrow_word_details_scroll_without_moving_the_header() {
 #[test]
 fn recall_scrolls_independently_of_the_word_and_header() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
@@ -345,7 +356,7 @@ fn recall_scrolls_independently_of_the_word_and_header() {
 #[test]
 fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
@@ -393,7 +404,7 @@ fn narrow_recall_keeps_room_for_multiple_attempts_after_scrolling() {
 #[test]
 fn long_context_scrolls_without_moving_recall() -> Out {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);
@@ -430,7 +441,7 @@ fn long_context_scrolls_without_moving_recall() -> Out {
 #[test]
 fn long_book_title_line_scrolls_without_moving_close() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     h.get_by_label("Details for gaunt").click();
     h.run_steps(30);

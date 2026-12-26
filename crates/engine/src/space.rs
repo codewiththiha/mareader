@@ -16,7 +16,7 @@ mod tally;
 use mareader_library::{BookId, Format, LearnedBy, MeaningBy, RecallAnswer, WordId, WordStatus};
 
 pub use csv::{CSV_NAME, csv};
-pub use notes::{AiNoteGroup, Kept, NoteGroup, NoteRow, NotesFilter, NotesView, notes};
+pub use notes::{AiNoteGroup, Kept, NoteGroup, NoteRow, NotesFilter, NotesSort, NotesView, notes};
 pub use query::{date, day, detail_row, history, view};
 pub use room::Room;
 pub(crate) use seed::{seed, seed_masonry};

@@ -1,11 +1,14 @@
 //! The rail down Space's left side: the books, levels, learner, who wrote
 //! the meaning and word class that narrow the rows.
 
-use egui::{Align2, Color32, CursorIcon, FontId, Rect, Sense, Ui, WidgetInfo, vec2};
-use mareader_engine::space::{BANDS, Filter, Shelf as Book, View};
+use egui::{
+    Align2, Button, Color32, CursorIcon, FontId, Rect, RichText, Sense, Stroke, Ui, WidgetInfo,
+    vec2,
+};
+use mareader_engine::space::{BANDS, Filter, Group, Scope, Shelf as Book, Sort, View};
 use mareader_library::{BookId, LearnedBy, MeaningBy};
 
-use super::look;
+use super::{EXPORT, look};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::{self, Tokens};
@@ -21,11 +24,22 @@ const CHIP: egui::Vec2 = vec2(46.0, 32.0);
 /// A book's title is cut to this many letters in the rail.
 const TITLE_CHARS: usize = 22;
 
-/// Draws the rail; each choice narrows `filter`.
-pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
+/// Draws the rail; each choice narrows `filter`. True exports the words.
+pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) -> bool {
     ui.spacing_mut().item_spacing.y = 10.0;
     look::caption(ui, "Books", t);
     books(ui, (&view.books, view.total), &mut filter.book, t);
+    ui.add_space(14.0);
+    look::caption(ui, "Display & sort", t);
+    look::quiet(ui, "View scope", t.text_small, t);
+    shared::segments_of(ui, 34.0, &mut filter.scope, &Scope::ALL, 2, |s| {
+        (None, s.label())
+    });
+    ui.add_space(8.0);
+    look::quiet(ui, "Group by", t.text_small, t);
+    group(ui, filter);
+    look::quiet(ui, "Sort by", t.text_small, t);
+    sort(ui, filter);
     ui.add_space(14.0);
     look::caption(ui, "Level", t);
     let width = ui.available_width();
@@ -50,6 +64,71 @@ pub(super) fn show(ui: &mut Ui, view: &View, filter: &mut Filter, t: &Tokens) {
     ui.add_space(14.0);
     look::caption(ui, "Part of speech", t);
     class(ui, &view.poses, &mut filter.pos);
+    ui.add_space(14.0);
+    look::caption(ui, "Data", t);
+    export_button(ui, t)
+}
+
+/// A merged row has many books, so it is never grouped by one.
+const MERGED_GROUPS: [Group; 5] = [
+    Group::None,
+    Group::Level,
+    Group::Day,
+    Group::Month,
+    Group::Status,
+];
+
+/// Group by, as a dropdown of the scope's choices.
+fn group(ui: &mut Ui, filter: &mut Filter) {
+    let groups: &[Group] = match filter.scope {
+        Scope::Merged => &MERGED_GROUPS,
+        Scope::Books => &Group::ALL,
+    };
+    let shown = match groups.contains(&filter.group) {
+        true => filter.group.label(),
+        false => groups.first().map_or("", |g| g.label()),
+    };
+    let items: Vec<_> = groups.iter().map(|g| (*g, g.label().to_owned())).collect();
+    let width = ui.available_width();
+    crate::dropdown::select(
+        ui,
+        egui::Id::unique("space-group"),
+        shown,
+        width,
+        &mut filter.group,
+        &items,
+    )
+    .accessible_name("Group by");
+}
+
+/// Sort by, as a dropdown of every sort.
+fn sort(ui: &mut Ui, filter: &mut Filter) {
+    let items: Vec<_> = Sort::ALL
+        .iter()
+        .map(|s| (*s, Sort::label(*s).to_owned()))
+        .collect();
+    let width = ui.available_width();
+    crate::dropdown::select(
+        ui,
+        egui::Id::unique("space-sort"),
+        Sort::label(filter.sort),
+        width,
+        &mut filter.sort,
+        &items,
+    )
+    .accessible_name("Sort by");
+}
+
+/// Export CSV as a quiet outlined button; true when clicked.
+fn export_button(ui: &mut Ui, t: &Tokens) -> bool {
+    let mark = Icon::Download.image(ui, 16.0).tint(t.ink);
+    let words = RichText::new(EXPORT).size(t.text + 1.0).color(t.ink);
+    let button = Button::image_and_text(mark, words)
+        .fill(t.card)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(10.0)
+        .min_size(vec2(0.0, 38.0));
+    ui.add(button).clicked()
 }
 
 /// All books, counting `total`, then each of `shelves`.
@@ -69,7 +148,7 @@ pub(super) fn books(
         *book = None;
     }
     for s in shelves {
-        let title = cut(&s.title);
+        let title = cut(&look::title(&s.title));
         let row = Shelf {
             title: &title,
             kind: s.format.label(),
@@ -92,6 +171,17 @@ struct Shelf<'a> {
 /// One book's row; true when clicked.
 fn shelf(ui: &mut Ui, on: bool, row: Shelf<'_>, t: &Tokens) -> bool {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+    if let Some(p) = ui.ctx().pointer_hover_pos()
+        && rect.contains(p)
+    {
+        eprintln!(
+            "SHELFDBG title={} rect={rect:?} clip={:?} hovered={} contains={}",
+            row.title,
+            ui.clip_rect(),
+            r.hovered(),
+            r.contains_pointer()
+        );
+    }
     let fill = match (on, r.hovered()) {
         (true, _) => t.selected,
         (false, true) => t.hover,

@@ -22,14 +22,19 @@ impl MareaderApp {
         commands: &mut Commands,
     ) -> (f32, bool) {
         let overlay = !self.ui.sidebar.is_docked();
+        let book = match route {
+            Route::Space => None,
+            _ => self.session.book_in(self.active()),
+        };
         let rail = RailContext {
             slide: self.settings().motion.sidebar_slide,
             platform: self.ui.platform,
             can_go_back: self.session.can_go_back(),
             can_go_forward: self.session.can_go_forward(),
-            book: self.session.book_in(self.active()),
+            book,
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
             width: self.settings().chrome.sidebar_width,
+            switcher: route != Route::Space,
         };
         let sidebar_drawn =
             route.has_rail() && (self.ui.sidebar.is_open() || self.ui.sidebar.offset().is_some());
@@ -49,6 +54,7 @@ impl MareaderApp {
         let thumb_look = PageLook::new(&self.settings().layout, self.session.text(active));
         let click = self.settings().workspace.library_click;
         let home = self.settings().library.home;
+        let room = self.session.room();
         let ui_state = &mut self.ui;
         let inset = self.session.with_rail(|lib_state, texts| {
             let paused = lib_state
@@ -70,8 +76,13 @@ impl MareaderApp {
             let documents = &mut ui_state.documents;
             let shelf_tree = &mut ui_state.shelf_tree;
             let (outline, thumbs) = (&mut ui_state.outline, &mut ui_state.thumbs);
-            let mut body =
-                |ui: &mut egui::Ui, panel: Panel, recentre: bool, out: &mut Commands| match panel {
+            let space = &mut ui_state.space;
+            let lib = lib_state.model();
+            let mut body = |ui: &mut egui::Ui, panel: Panel, recentre: bool, out: &mut Commands| {
+                if route == Route::Space {
+                    return space.rail_body(ui, lib, room);
+                }
+                match panel {
                     Panel::Outline => reading.as_ref().is_some_and(|r| {
                         outline_panel::show(ui, r, outline, recentre, out);
                         true
@@ -85,7 +96,8 @@ impl MareaderApp {
                         notes_panel::show(ui, r, &notes, &ai_notes, out);
                         true
                     }),
-                };
+                }
+            };
             match (route.has_rail(), overlay) {
                 (false, _) => 0.0,
                 (true, true) => ui_state

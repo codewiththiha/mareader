@@ -187,7 +187,12 @@ impl Allows for Route {
     fn allows(self, command: &Sent) -> bool {
         match command {
             Sent::Engine(intent) => self.takes(intent),
-            Sent::Ui(ui) => self == Route::Reader || !chrome_reads(ui),
+            Sent::Ui(ui) => {
+                self == Route::Reader
+                    || !chrome_reads(ui)
+                    || (self == Route::Space
+                        && matches!(ui, UiCommand::ToggleSidebar | UiCommand::CloseSidebar))
+            }
         }
     }
 }
@@ -480,6 +485,8 @@ mod tests {
         assert!(lib.allows(&Sent::Ui(UiCommand::ShowViewMenu)));
         assert!(lib.allows(&Sent::Ui(UiCommand::Window(WindowCommand::Close))));
         assert!(Route::Reader.allows(&Sent::Ui(UiCommand::ToggleSidebar)));
+        assert!(Route::Space.allows(&Sent::Ui(UiCommand::ToggleSidebar)));
+        assert!(Route::Space.allows(&Sent::Ui(UiCommand::CloseSidebar)));
     }
 
     #[test]

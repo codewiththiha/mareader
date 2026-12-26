@@ -14,10 +14,9 @@ pub(super) fn grid(
     t: &Tokens,
     out: &mut Commands,
     columns: Option<u8>,
+    given: f32,
 ) {
-    let outer = ui.max_rect();
-    let visible_width = (ui.clip_rect().right() - outer.left()).max(0.0);
-    let width = ui.available_width().min(visible_width);
+    let width = given.max(0.0);
     let max_fit = (width / (CARD_W + CARD_EDGES + GAP)).floor().max(1.0) as u8;
     let across = usize::from(
         columns
@@ -29,30 +28,44 @@ pub(super) fn grid(
     let packed = mareader_engine::layout::masonry::pack(source_rows, across, GAP, |row| {
         card_height(ui, row, card_width, t)
     });
-    ui.set_max_width(width);
-    ui.spacing_mut().item_spacing.x = 0.0;
-    ui.columns(across, |columns| {
-        for (column, rows) in columns.iter_mut().zip(&packed) {
-            column.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            for (index, row_index) in rows.iter().enumerate() {
-                if index > 0 {
-                    column.add_space(GAP);
-                }
-                if let Some(row) = source_rows.get(*row_index) {
-                    column.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.add_space(GAP * 0.5);
-                        ui.push_id(row.key, |ui| {
-                            card(
-                                ui, row, picked, selection, scope, reveal, t, out, card_width,
-                            )
-                        });
-                        ui.add_space(GAP * 0.5);
+    // Columns get own rects: the parent ui's offered width grows.
+    let outer = ui.max_rect();
+    let top = ui.cursor().min.y;
+    let mut bottom = top;
+    for (index, rows) in packed.iter().enumerate() {
+        let x = outer.left() + index as f32 * cell_width;
+        let lane =
+            egui::Rect::from_min_size(egui::pos2(x, top), vec2(cell_width, ui.available_height()));
+        let mut column = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(lane)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        column.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        for (place, row_index) in rows.iter().enumerate() {
+            if place > 0 {
+                column.add_space(GAP);
+            }
+            if let Some(row) = source_rows.get(*row_index) {
+                column.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(GAP * 0.5);
+                    ui.push_id(row.key, |ui| {
+                        card(
+                            ui, row, picked, selection, scope, reveal, t, out, card_width,
+                        )
                     });
-                }
+                    ui.add_space(GAP * 0.5);
+                });
             }
         }
-    });
+        bottom = bottom.max(column.min_rect().bottom());
+    }
+    let done = egui::Rect::from_min_max(
+        egui::pos2(outer.left(), top),
+        egui::pos2(outer.left() + width, bottom),
+    );
+    ui.advance_cursor_after_rect(done);
 }
 
 /// A measured height, or a wrapped-meaning estimate at the current width.
@@ -127,6 +140,7 @@ fn card(
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 5.0;
                 ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 7.0;
                     card_word(ui, row, t);
                     super::status(ui, row, t);
                 });
@@ -138,18 +152,13 @@ fn card(
     let height = frame.response.rect.height();
     ui.ctx()
         .data_mut(|data| data.insert_temp(height_id(row, card_width, t), height));
-    super::super::locateglow::draw(ui, frame.response.rect, row.key, reveal, t);
-    pick(
-        ui,
-        row,
-        frame.response.rect,
-        hit,
-        picked,
-        selection,
-        scope,
-        reveal,
-        out,
+    // The frame may outgrow its cell; the card keeps the allocated size.
+    let rect = egui::Rect::from_min_size(
+        frame.response.rect.min,
+        vec2(card_width + CARD_EDGES, height),
     );
+    super::super::locateglow::draw(ui, rect, row.key, reveal, t);
+    pick(ui, row, rect, hit, picked, selection, scope, reveal, out);
 }
 
 /// The lemma, class and level as independently wrappable heading pieces.
@@ -163,8 +172,7 @@ fn card_word(ui: &mut Ui, row: &Row, t: &Tokens) {
     look::level(ui, row.band, t);
 }
 
-/// Keeps metadata and actions together when they fit, and gives them separate
-/// lines on narrower cards.
+/// Every card ends the same: facts above, forget left, memorize right.
 #[allow(clippy::too_many_arguments)] // Shares the card's command and selection state.
 fn footer(
     ui: &mut Ui,
@@ -174,38 +182,22 @@ fn footer(
     selection: &mut Selection,
     scope: space::Scope,
 ) {
-    if ui.available_width() < 420.0 && row.first_try {
-        ui.horizontal_wrapped(|ui| metadata(ui, row, t));
-        actions(ui, row, out, t, selection, scope);
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            metadata(ui, row, t);
-            ui.add_space(8.0);
-            actions(ui, row, out, t, selection, scope);
-        });
-    }
-}
-
-fn actions(
-    ui: &mut Ui,
-    row: &Row,
-    out: &mut Commands,
-    t: &Tokens,
-    selection: &mut Selection,
-    scope: space::Scope,
-) {
+    metadata(ui, row, t);
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
         super::forget(ui, row, selection, scope);
-        super::memorize(ui, row, out, t);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            super::memorize(ui, row, out, t);
+        });
     });
 }
 
 fn metadata(ui: &mut Ui, row: &Row, t: &Tokens) {
-    ui.spacing_mut().item_spacing.x = 8.0;
-    look::quiet(ui, &space::day(row.seen), t.text_small, t);
-    via(ui, row, t);
-    if row.first_try {
-        look::tag(ui, "first", look::swatch(t.toast.info), 6.0);
-    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        look::quiet(ui, &space::day(row.seen), t.text_small, t);
+        via(ui, row, t);
+        if row.first_try {
+            look::tag(ui, "first try", look::swatch(t.toast.info), 6.0);
+        }
+    });
 }

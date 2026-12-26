@@ -28,9 +28,9 @@ impl Route {
         }
     }
 
-    /// The rail serves reading; the library has none.
+    /// The rail serves reading and Space; the library has none.
     pub fn has_rail(self) -> bool {
-        self == Route::Reader
+        self == Route::Reader || self == Route::Space
     }
 }
 
@@ -116,7 +116,7 @@ mod tests {
         assert!(Route::Space.takes(&forget));
         assert!(Route::Reader.takes(&forget));
         assert!(!Route::Space.takes(&Command::FirstPage));
-        assert!(!Route::Space.has_rail());
+        assert!(Route::Space.has_rail());
         assert_eq!(Route::Space.bar(), Bar::Library);
     }
 

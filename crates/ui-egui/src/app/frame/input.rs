@@ -165,6 +165,9 @@ impl MareaderApp {
         // Space clears its delete prompt, picks, notes or card. Escape never moves between rooms.
         if free && route == Route::Space {
             self.ui.space.escape(ctx, self.session.room());
+            if self.ui.sidebar.is_open() && !self.ui.sidebar.is_docked() {
+                self.ui.sidebar.close();
+            }
             free = false;
         }
         // The dictionary clears its search. Escape never navigates back by itself.

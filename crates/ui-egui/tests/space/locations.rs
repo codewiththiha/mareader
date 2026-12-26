@@ -162,7 +162,7 @@ fn anchored_word_opens_its_exact_page_without_find_and_glows() -> Out {
     h.state_mut()
         .queue(Sent::Engine(Command::ShowSpace(Room::Words)));
     h.run_steps(15);
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run_steps(10);
     let title = h
         .state()

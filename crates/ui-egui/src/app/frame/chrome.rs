@@ -140,11 +140,18 @@ impl MareaderApp {
                 self.settings().appearance,
                 BarPage::Dictionary,
             ),
-            Route::Space => (
-                self.space_title(),
-                self.settings().appearance,
-                BarPage::Space,
-            ),
+            Route::Space => {
+                let room = self.session.room();
+                let space = SpaceBar {
+                    open: self.ui.sidebar.is_open() || self.ui.sidebar.is_docked(),
+                    filtered: self.ui.space.rail_filtered(room),
+                };
+                (
+                    self.space_title(),
+                    self.settings().appearance,
+                    BarPage::Space(space),
+                )
+            }
             Route::Opds => (
                 opds_name.as_str(),
                 self.settings().appearance,

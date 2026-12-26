@@ -84,9 +84,17 @@ pub enum BarPage<'a> {
     Library(LibraryBar<'a>),
     Dictionary,
     /// Space's bar: the library, the dictionary, and Space itself.
-    Space,
+    Space(SpaceBar),
     /// One online catalog's shelves.
     Opds(OpdsBar),
+}
+
+/// What Space's bar carries: its rail's state and filter state.
+pub struct SpaceBar {
+    /// The sidebar stands beside the bar: open, or kept open.
+    pub open: bool,
+    /// A non-default filter narrows the room.
+    pub filtered: bool,
 }
 
 /// What the Opds bar carries: its trail, its catalog, and its search.
@@ -372,7 +380,7 @@ impl TitleBar {
                     title(ui, bar.title, lead_end, trail_start, mid)
                 }
             }
-            BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space => {
+            BarPage::Reader(_) | BarPage::Dictionary | BarPage::Space(_) => {
                 title(ui, bar.title, lead_end, trail_start, mid)
             }
         }
@@ -395,7 +403,12 @@ fn leading(
 ) -> (f32, Commands) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut out = Commands::new();
-    if !matches!(&bar.page, BarPage::Reader(reader) if reader.rail_open) {
+    let rail_open = match &bar.page {
+        BarPage::Reader(reader) => reader.rail_open,
+        BarPage::Space(space) => space.open,
+        _ => false,
+    };
+    if !rail_open {
         // Chevrons act on press, not hover.
         let back_keys = keymap::hint(ui.ctx(), bar.platform, &Sent::Engine(Command::NavigateBack));
         let r = shared::icon_button_on_press(
@@ -448,7 +461,19 @@ fn leading(
             out.extend(dictionary(ui, "Dictionary", false));
             opds_crumbs(ui, opds, &mut out);
         }
-        BarPage::Space => {
+        BarPage::Space(space) => {
+            if !space.open {
+                let r = shared::icon_button(ui, Icon::Sidebar, "Toggle sidebar", false);
+                if space.filtered {
+                    let t = Tokens::get(ui.ctx());
+                    ui.painter().circle_filled(
+                        egui::pos2(r.rect.right() - 5.0, r.rect.top() + 5.0),
+                        3.0,
+                        t.accent,
+                    );
+                }
+                out.extend(clicked(r, Sent::Ui(UiCommand::ToggleSidebar)));
+            }
             let r = shared::icon_button(ui, Icon::Library, "Library", false);
             out.extend(clicked(r, Sent::Ui(UiCommand::ShowLibrary)));
             out.extend(dictionary(ui, "Dictionary", false));
@@ -495,7 +520,9 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
     };
     let (dictionary, fit) = match &bar.page {
         BarPage::Reader(reader) => fitting(bar, reader, width),
-        BarPage::Library(_) | BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => (true, 0),
+        BarPage::Library(_) | BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
+            (true, 0)
+        }
     };
     let (shown, folded) = tools.split_at(fit.min(tools.len()));
     let mut folded = folded.to_vec();
@@ -521,7 +548,7 @@ fn trailing(ui: &mut egui::Ui, bar: &BarContext<'_>, pinned: bool, width: f32) -
             library_menu::button(ui, library, pinned, bar.platform, &mut out);
         }
         // The page's own choices sit on it; the menu keeps the pin.
-        BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => {
+        BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
             page_menu::show(ui, bar, &mut out)
         }
     }
@@ -572,7 +599,9 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
-            BarPage::Library(_) | BarPage::Dictionary | BarPage::Space | BarPage::Opds(_) => None,
+            BarPage::Library(_) | BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
+                None
+            }
         };
         let cx = crate::appearance_menu::MenuContext {
             current: bar.appearance,

@@ -19,6 +19,27 @@ fn confirm_delete(h: &mut H) {
 }
 
 #[test]
+fn probe_space_rail() {
+    let mut h = words();
+    h.set_size(egui::vec2(1500.0, 1200.0));
+    h.run_steps(24);
+    h.get_by_label("Toggle sidebar").click();
+    h.run_steps(60);
+    let mc = h.get_by_label("Merged").rect().center();
+    h.hover_at(mc);
+    h.run_steps(3);
+    let rc = h
+        .query_all_by_label("The Raven")
+        .max_by(|a, b| a.rect().width().partial_cmp(&b.rect().width()).unwrap())
+        .expect("raven")
+        .rect()
+        .center();
+    h.hover_at(rc);
+    h.run_steps(3);
+    panic!("PROBE hovered merged@({:.0},{:.0}) raven@({:.0},{:.0})", mc.x, mc.y, rc.x, rc.y);
+}
+
+#[test]
 fn context_delete_one_book_and_merged_delete_all_books() {
     let mut h = words();
     h.set_size(egui::vec2(1200.0, 1400.0));
@@ -46,7 +67,7 @@ fn context_delete_one_book_and_merged_delete_all_books() {
     assert!(h.state().session().library_model().word(id).is_some());
 
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     let id = h
         .state()
@@ -79,7 +100,7 @@ fn cards_and_list_have_context_selection() {
             ("space", "words"),
             ("space_view", if cards { "cards" } else { "list" }),
         ]);
-        h.get_by_label("Merged").click();
+        merged(&mut h);
         h.run();
         let before = h.get_by_label("Details for gaunt").rect();
         h.hover_at(before.center());
@@ -140,7 +161,7 @@ fn context_navigation_can_return_to_its_word() -> Out {
 #[test]
 fn select_all_targets_only_visible_rows() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run();
     right_click(&mut h, "Details for gaunt");
     h.get_by_label("Select all visible").click();
@@ -184,7 +205,7 @@ fn ai_dictionary_deletion_requires_opt_in() {
             ("space", "words"),
             ("dictionaries", path),
         ]);
-        h.get_by_label("Merged").click();
+        merged(&mut h);
         h.run();
         right_click(&mut h, "Details for gaunt");
         h.get_by_label("Delete…").click();
@@ -210,7 +231,7 @@ fn ai_dictionary_deletion_requires_opt_in() {
 #[test]
 fn vocab_cards_tile_automatically_without_a_column_stepper() {
     let mut h = words();
-    h.get_by_label("Merged").click();
+    merged(&mut h);
     h.run_steps(5);
     h.query_all_by_label("Cards").last().unwrap().click();
     h.run_steps(5);
@@ -227,7 +248,7 @@ fn masonry_keeps_the_same_horizontal_gutter_at_every_width() {
         let mut h = words();
         h.set_size(egui::vec2(width, 1200.0));
         h.state_mut().set_option("space_view", "cards").ok();
-        h.run_steps(5);
+        h.run_steps(25);
 
         let mut rects: Vec<_> = [
             "lintel",

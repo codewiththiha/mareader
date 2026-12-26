@@ -20,11 +20,12 @@ mod sentence;
 mod shared;
 mod top;
 
-use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2, vec2};
+use egui::{Align, Layout, Rect, Ui, UiBuilder, pos2};
 use mareader_engine::space::{self, Filter, NotesFilter, Room, View};
 use mareader_library::{BookId, Library};
 use mareader_settings::HighlightSettings;
 
+use crate::icons::Icon;
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
 
@@ -36,10 +37,9 @@ pub use rows::{open_book, open_sentence};
 pub const TITLE: &str = "Vocabs";
 /// The Export CSV button's label.
 pub const EXPORT: &str = "Export CSV";
-/// The rail runs down the page's left side from this window width on.
-const RAIL_FROM: f32 = 1150.0;
-const RAIL_W: f32 = 264.0;
-const MARGIN: f32 = 12.0;
+/// Notes list view's centred column cap.
+const LIST_W: f32 = 1040.0;
+const MARGIN: f32 = 20.0;
 const MAX_W: f32 = 4096.0;
 /// The hub's cards keep to this width.
 const HUB_W: f32 = 980.0;
@@ -58,6 +58,8 @@ pub struct SpaceUi {
     /// The row opened to its sentence, by its key.
     open: Option<u128>,
     detail: Option<detail::Detail>,
+    /// A CSV export the rail asked for this frame.
+    pending_csv: Option<String>,
     lookup: Option<String>,
     selection: selection::Selection,
     selection_filter: Option<(Filter, bool)>,
@@ -68,47 +70,33 @@ pub struct SpaceUi {
     delete_error: Option<String>,
 }
 
-/// What the page asks of the window this frame.
-pub enum Ask {
-    /// Save these rows as CSV.
-    Export(String),
-}
-
 /// What a page draws from: the library, the room, the reader's colours.
 pub struct Source<'a> {
     pub lib: &'a Library,
     pub room: Room,
     pub look: &'a HighlightSettings,
+    /// The shared sidebar stands docked beside the page.
+    pub docked: bool,
 }
 
 impl SpaceUi {
     /// Draws `from`'s room below `top`, filling `ui`.
-    pub fn show(
-        &mut self,
-        ui: &mut Ui,
-        from: Source<'_>,
-        top: f32,
-        out: &mut Commands,
-    ) -> Option<Ask> {
+    pub fn show(&mut self, ui: &mut Ui, from: Source<'_>, top: f32, out: &mut Commands) {
         let t = Tokens::get(ui.ctx());
         let full = ui.max_rect();
         ui.painter().rect_filled(full, 0.0, t.paper);
         let page = Rect::from_min_max(pos2(full.left(), top), full.max);
-        let asked = match from.room {
+        match from.room {
             Room::Hub => {
                 let col = column(page, page, HUB_W);
                 let rect = Rect::from_min_max(pos2(page.left(), page.top() + 12.0), page.max);
                 crate::shared::page_scroll(ui, rect, "space-hub", col, t.paper, |ui| {
                     hub::show(ui, from.lib, &t, out);
                 });
-                None
             }
-            Room::Words => self.words(ui, from.lib, page, &t, out),
-            Room::Notes => {
-                self.notes(ui, &from, page, &t, out);
-                None
-            }
-        };
+            Room::Words => self.words(ui, from.lib, page, from.docked, &t, out),
+            Room::Notes => self.notes(ui, &from, page, &t, out),
+        }
         if from.room != Room::Words {
             self.detail = None;
             self.lookup = None;
@@ -122,7 +110,6 @@ impl SpaceUi {
         if let Some(words) = self.selection.dialog(ui.ctx(), from.lib, &t, out) {
             self.delete_ai = Some(words);
         }
-        asked
     }
 
     pub fn take_delete_ai(&mut self) -> Option<Vec<(String, Option<String>)>> {
@@ -182,19 +169,49 @@ impl SpaceUi {
             .map(|r| (r, true, now + 5.0));
     }
 
+    /// Whether a non-default filter or sort narrows `room`'s list.
+    pub fn rail_filtered(&self, room: Room) -> bool {
+        let f = &self.filter;
+        match room {
+            Room::Words => {
+                f.book.is_some()
+                    || !f.text.is_empty()
+                    || !f.levels.is_empty()
+                    || f.by.is_some()
+                    || f.meaning_by.is_some()
+                    || f.pos.is_some()
+                    || f.tab != Default::default()
+                    || f.scope != Default::default()
+                    || f.group != Default::default()
+                    || f.sort != Default::default()
+            }
+            Room::Notes => {
+                let n = &self.notes;
+                n.book.is_some()
+                    || !n.text.is_empty()
+                    || n.kept != Default::default()
+                    || n.sort != Default::default()
+                    || !n.grouped
+            }
+            Room::Hub => false,
+        }
+    }
+
     pub fn escape(&mut self, _ctx: &egui::Context, room: Room) -> bool {
         if room == Room::Notes {
-            return self.notes_selection.escape();
+            if self.notes_selection.escape() {
+                return true;
+            }
+            return false;
         }
         if self.selection.deleting() {
             return self.selection.escape();
         }
         if let Some(detail) = &mut self.detail {
             detail.close();
-            true
-        } else {
-            self.selection.escape()
+            return true;
         }
+        self.selection.escape()
     }
 
     pub fn take_lookup(&mut self) -> Option<String> {
@@ -252,9 +269,10 @@ impl SpaceUi {
         ui: &mut Ui,
         lib: &Library,
         page: Rect,
+        docked: bool,
         t: &Tokens,
         out: &mut Commands,
-    ) -> Option<Ask> {
+    ) {
         let key = (self.filter.clone(), self.cards);
         if self
             .selection_filter
@@ -272,22 +290,18 @@ impl SpaceUi {
             self.reveal = None;
         }
         let view = space::view(lib, &self.filter);
-        let filter = &mut self.filter;
-        let main = rail(ui, page, t, |ui| rail::show(ui, &view, filter, t));
-        let col = column(page, main, MAX_W);
-        let narrow = main == page;
-        let mut export = false;
+        let col = column(page, page, MAX_W);
         let mut picked = None;
         let mut below = col.bottom();
         // Fixed deck in the column; the scroll under it spans the page.
         ui.scope_builder(down(col), |ui| {
-            export = self.command_deck(ui, &view, narrow, t);
+            self.command_deck(ui, &view, !docked, t);
             self.selection.toolbar(ui, self.filter.scope, t);
             below = ui.cursor().min.y.min(col.bottom());
         });
         let scroll_rect = Rect::from_min_max(
-            pos2(main.left(), below),
-            pos2(main.right(), main.bottom().max(below)),
+            pos2(page.left(), below),
+            pos2(page.right(), page.bottom().max(below)),
         );
         let height = scroll_rect.height();
         ui.scope_builder(
@@ -310,13 +324,16 @@ impl SpaceUi {
                                 .layout(Layout::top_down(Align::Min)),
                         );
                         colui.set_width(colui.available_width());
+                        let scope = self.filter.scope;
                         let shown = rows::Shown {
                             cards: self.cards,
                             columns: None,
+                            width: col.width(),
+                            filter: &mut self.filter,
                             open: &mut self.open,
                             picked: &mut picked,
                             selection: &mut self.selection,
-                            scope: self.filter.scope,
+                            scope,
                             reveal: &mut self.reveal,
                         };
                         rows::show(&mut colui, &view, shown, t, out);
@@ -336,7 +353,6 @@ impl SpaceUi {
             self.detail = Some(detail);
             ui.ctx().request_repaint();
         }
-        export.then(|| Ask::Export(space::csv(&view)))
     }
 
     /// The notes page: the books down the rail, then its column.
@@ -360,24 +376,25 @@ impl SpaceUi {
             self.note_reveal = None;
         }
         let view = space::notes(from.lib, &self.notes);
-        let book = &mut self.notes.book;
-        let main = rail(ui, page, t, |ui| {
-            ui.spacing_mut().item_spacing.y = 10.0;
-            look::caption(ui, "Books", t);
-            rail::books(ui, (&view.books, view.total), book, t);
-        });
-        let narrow = main == page;
-        let col = column(page, main, MAX_W);
+        let filtered = self.rail_filtered(Room::Notes);
         let cards_mode = self.notes_cards.get_or_insert(true);
+        let cap = match *cards_mode {
+            true => MAX_W,
+            false => LIST_W,
+        };
+        let col = column(page, page, cap);
         let mut below = col.bottom();
         ui.scope_builder(down(col), |ui| {
-            notes::controls(ui, &view, &mut self.notes, narrow, cards_mode, t);
+            notes::controls(ui, &view, &mut self.notes, cards_mode, t);
+            if !from.docked && filtered {
+                notes_pills(ui, &mut self.notes, &view, t);
+            }
             ui.add_space(4.0);
             below = ui.cursor().min.y.min(col.bottom());
         });
         let rect = Rect::from_min_max(
-            pos2(main.left(), below),
-            pos2(main.right(), main.bottom().max(below)),
+            pos2(page.left(), below),
+            pos2(page.right(), page.bottom().max(below)),
         );
         crate::shared::page_scroll(ui, rect, "space-notes", col, t.paper, |ui| {
             notes::column(
@@ -393,80 +410,207 @@ impl SpaceUi {
         });
     }
 
-    fn command_deck(&mut self, ui: &mut Ui, view: &View, narrow: bool, t: &Tokens) -> bool {
-        let mut export = false;
+    /// The shared sidebar's body: this room's rail in its own scroll.
+    pub fn rail_body(&mut self, ui: &mut Ui, lib: &Library, room: Room) -> bool {
+        let t = Tokens::get(ui.ctx());
+        egui::ScrollArea::vertical()
+            .id_salt("space-rail")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                // Content stops short of the floating scroll bar.
+                ui.set_max_width((ui.available_width() - 10.0).max(0.0));
+                match room {
+                    Room::Notes => {
+                        let view = space::notes(lib, &self.notes);
+                        notes_rail(ui, &view, &mut self.notes, &t);
+                    }
+                    _ => {
+                        let view = space::view(lib, &self.filter);
+                        if rail::show(ui, &view, &mut self.filter, &t) {
+                            self.pending_csv = Some(space::csv(&view));
+                        }
+                    }
+                }
+            });
+        true
+    }
+
+    /// A CSV the rail asked to save, once.
+    pub fn take_pending_csv(&mut self) -> Option<String> {
+        self.pending_csv.take()
+    }
+
+    fn command_deck(&mut self, ui: &mut Ui, view: &View, folded: bool, t: &Tokens) {
         ui.add_space(8.0);
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            if top::compact_header(ui, &mut self.filter, narrow, t) {
-                export = true;
+            top::search(ui, &mut self.filter);
+            top::view_switch(ui, &mut self.cards);
+        });
+        ui.horizontal(|ui| {
+            top::tabs(ui, view, &mut self.filter, t);
+            if view.stats.answered > 0 {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    look::quiet(
+                        ui,
+                        &format!("First try {}%", view.stats.first_try_percent()),
+                        t.text_small,
+                        t,
+                    );
+                });
             }
         });
-        let compact = ui.available_width() < 760.0;
-        if compact {
-            ui.horizontal(|ui| top::tabs(ui, view, &mut self.filter, t));
-            top::compact_controls(ui, view, &mut self.filter, &mut self.cards, t);
-            let c = view.counts;
-            let s = view.stats;
-            look::quiet(
-                ui,
-                &format!(
-                    "{} words · {}/{} · Recall {}%",
-                    c.all,
-                    c.memorized,
-                    c.all,
-                    s.first_try_percent()
-                ),
-                t.text_small,
-                t,
-            );
-        } else {
-            top::tabs_and_toolbar(ui, view, &mut self.filter, &mut self.cards, t);
-            let c = view.counts;
-            let s = view.stats;
-            ui.horizontal(|ui| {
-                look::quiet(
-                    ui,
-                    &format!(
-                        "{} words · {} memorized · {} learning · {} missed",
-                        c.all, c.memorized, c.learning, c.missed
-                    ),
-                    t.text_small,
-                    t,
-                );
-                ui.add_space(8.0);
-                look::quiet(
-                    ui,
-                    &format!(
-                        "Recall {}% ({}/{})",
-                        s.first_try_percent(),
-                        s.first_try,
-                        s.answered
-                    ),
-                    t.text_small,
-                    t,
-                );
-            });
+        if folded && self.rail_filtered(Room::Words) {
+            words_pills(ui, &mut self.filter, view, t);
         }
-        export
     }
 }
 
-/// The rail down `page`'s left when wide enough; what remains of the page.
-fn rail(ui: &mut Ui, page: Rect, t: &Tokens, draw: impl FnOnce(&mut Ui)) -> Rect {
-    if ui.max_rect().width() < RAIL_FROM {
-        return page;
-    }
-    let rail = Rect::from_min_max(page.min, pos2(page.left() + RAIL_W, page.bottom()));
-    ui.painter().rect_filled(rail, 0.0, t.card);
-    let inner = rail.shrink2(vec2(20.0, 24.0));
-    let scroll = egui::ScrollArea::vertical()
-        .id_salt("space-rail")
-        .auto_shrink([false, false]);
-    ui.scope_builder(down(inner), |ui| {
-        scroll.show(ui, draw);
+/// One removable filter chip; true when its × is clicked.
+fn pill(ui: &mut Ui, label: &str, t: &Tokens) -> bool {
+    ui.horizontal(|ui| {
+        look::tag(ui, label, (t.ink, t.card), 10.0);
+        crate::shared::small_icon_button(ui, Icon::Close, &format!("Clear filter {label}"))
+            .clicked()
+    })
+    .inner
+}
+
+/// The words page's active filters as chips, while its rail is folded.
+fn words_pills(ui: &mut Ui, filter: &mut Filter, view: &View, t: &Tokens) {
+    use mareader_library::{LearnedBy, MeaningBy};
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if !filter.text.is_empty() && pill(ui, &format!("“{}”", filter.text), t) {
+            filter.text.clear();
+        }
+        if let Some(book) = filter.book {
+            let name = view
+                .books
+                .iter()
+                .find(|s| s.id == book)
+                .map_or_else(|| "One book".to_owned(), |s| look::title(&s.title));
+            if pill(ui, &name, t) {
+                filter.book = None;
+            }
+        }
+        for level in filter.levels.clone() {
+            if pill(ui, mareader_cefr::label(level), t) {
+                filter.levels.retain(|b| *b != level);
+            }
+        }
+        if let Some(pos) = filter.pos.clone()
+            && pill(ui, &pos, t)
+        {
+            filter.pos = None;
+        }
+        if let Some(by) = filter.by
+            && pill(
+                ui,
+                match by {
+                    LearnedBy::Proactive => "Cards",
+                    LearnedBy::Reactive => "Recall",
+                },
+                t,
+            )
+        {
+            filter.by = None;
+        }
+        if let Some(by) = filter.meaning_by
+            && pill(
+                ui,
+                match by {
+                    MeaningBy::Dictionary => "Dictionary",
+                    MeaningBy::Ai => "AI",
+                },
+                t,
+            )
+        {
+            filter.meaning_by = None;
+        }
+        if filter.scope != space::Scope::Books && pill(ui, filter.scope.label(), t) {
+            filter.scope = space::Scope::Books;
+        }
+        if filter.group != space::Group::Book && pill(ui, filter.group.label(), t) {
+            filter.group = space::Group::Book;
+        }
+        if filter.sort != space::Sort::Recent && pill(ui, space::Sort::label(filter.sort), t) {
+            filter.sort = space::Sort::Recent;
+        }
     });
-    page.with_min_x(rail.right())
+}
+
+/// The notes page's active filters as chips, while its rail is folded.
+fn notes_pills(ui: &mut Ui, filter: &mut NotesFilter, view: &space::NotesView, t: &Tokens) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        if !filter.text.is_empty() && pill(ui, &format!("“{}”", filter.text), t) {
+            filter.text.clear();
+        }
+        if let Some(book) = filter.book {
+            let name = view
+                .books
+                .iter()
+                .find(|s| s.id == book)
+                .map_or_else(|| "One book".to_owned(), |s| look::title(&s.title));
+            if pill(ui, &name, t) {
+                filter.book = None;
+            }
+        }
+        if filter.kept != space::Kept::All && pill(ui, filter.kept.label(), t) {
+            filter.kept = space::Kept::All;
+        }
+        if filter.sort != space::NotesSort::Newest && pill(ui, filter.sort.label(), t) {
+            filter.sort = space::NotesSort::Newest;
+        }
+        if !filter.grouped && pill(ui, "Ungrouped", t) {
+            filter.grouped = true;
+        }
+    });
+}
+
+/// The notes room's rail: books, type, sort, and grouping.
+fn notes_rail(ui: &mut Ui, view: &space::NotesView, filter: &mut space::NotesFilter, t: &Tokens) {
+    ui.spacing_mut().item_spacing.y = 10.0;
+    look::caption(ui, "Books", t);
+    rail::books(ui, (&view.books, view.total), &mut filter.book, t);
+    ui.add_space(14.0);
+    look::caption(ui, "Type", t);
+    let width = ui.available_width();
+    let types: Vec<_> = space::Kept::ALL
+        .iter()
+        .map(|k| (*k, k.label().to_owned()))
+        .collect();
+    crate::dropdown::select(
+        ui,
+        egui::Id::unique("space-notes-kept"),
+        filter.kept.label(),
+        width,
+        &mut filter.kept,
+        &types,
+    )
+    .accessible_name("Note type");
+    ui.add_space(14.0);
+    look::caption(ui, "Sort", t);
+    let sorts: Vec<_> = space::NotesSort::ALL
+        .iter()
+        .map(|s| (*s, s.label().to_owned()))
+        .collect();
+    crate::dropdown::select(
+        ui,
+        egui::Id::unique("space-notes-sort"),
+        filter.sort.label(),
+        width,
+        &mut filter.sort,
+        &sorts,
+    )
+    .accessible_name("Notes sort");
+    ui.add_space(14.0);
+    look::caption(ui, "Display", t);
+    ui.horizontal(|ui| {
+        crate::shared::switch(ui, &mut filter.grouped, "Group by book");
+        look::quiet(ui, "Group by book", t.text_small + 1.0, t);
+    });
 }
 
 /// A column at most `max` wide, centred in `main`, from below `page`'s top.

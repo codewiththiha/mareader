@@ -111,6 +111,8 @@ pub struct RailContext {
     pub bar_bottom: f32,
     /// The persisted rail width, before any drag in progress.
     pub width: f32,
+    /// Whether the panel switcher rides below the panel.
+    pub switcher: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -320,7 +322,11 @@ impl Sidebar {
         ui.painter()
             .rect_filled(rail, CornerRadius::ZERO, t.surface);
         let (header, rest) = rail.split_top_bottom_at_y(rail.top() + TITLE_BAR_H);
-        let (panel, switcher) = rest.split_top_bottom_at_y(rest.bottom() - SWITCHER_H);
+        let pair = match cx.switcher {
+            true => rest.split_top_bottom_at_y(rest.bottom() - SWITCHER_H),
+            false => (rest, rest),
+        };
+        let (panel, switcher) = pair;
         self.header(ui, header, cx, out);
         let recentre = std::mem::take(&mut self.recentre);
         let builder = UiBuilder::new()
@@ -337,9 +343,11 @@ impl Sidebar {
             self.recentre |= recentre;
             placeholder(ui, panel, self.panel);
         }
-        ui.painter()
-            .hline(switcher.x_range(), switcher.top(), Stroke::new(1.0, t.line));
-        self.switcher(ui, switcher);
+        if cx.switcher {
+            ui.painter()
+                .hline(switcher.x_range(), switcher.top(), Stroke::new(1.0, t.line));
+            self.switcher(ui, switcher);
+        }
     }
 
     fn header(&self, ui: &mut Ui, rect: Rect, cx: &RailContext, out: &mut Commands) {
@@ -549,6 +557,7 @@ mod tests {
             book: None,
             bar_bottom: 0.0,
             width,
+            switcher: true,
         };
         let mut s = Sidebar::default();
         assert_eq!(s.full_width(&rail(288.0)), 288.0);

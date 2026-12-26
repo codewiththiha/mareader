@@ -31,10 +31,10 @@ pub(super) fn list_line(
     paint_row(ui, rect, height, row, look, selected, response.hovered(), t);
     let meta_width = list_meta(ui, rect, row, t);
     let right = rect.right() - 10.0;
-    let mut text = row.quote.clone();
+    let mut text = super::look::clean(&row.quote);
     if let Some(note) = row.note.as_deref().filter(|note| !note.trim().is_empty()) {
-        text.push_str("  ·  ");
-        text.push_str(note);
+        text.push_str(" · ");
+        text.push_str(&super::look::clean(note));
     }
     let mut job = LayoutJob::simple(
         text,
@@ -65,7 +65,7 @@ pub(super) fn list_line(
     }
     super::locateglow::draw(ui, rect, row.id.0, reveal, t);
     selection.menu(&response, Item::Mark(row.id), row.book, out);
-    outline(ui, rect, selected, response.hovered(), t);
+    outline(ui, rect, selected, t);
     if response.clicked() && !press.consume_click && selection.active() {
         selection.toggle(Item::Mark(row.id));
         false
@@ -102,17 +102,12 @@ fn paint_row(
     ui.painter().rect_filled(stripe, 2.0, color);
 }
 
-fn outline(ui: &Ui, rect: Rect, selected: bool, hovered: bool, t: &Tokens) {
-    if selected || hovered {
-        let (width, color) = if selected {
-            (2.5, t.accent)
-        } else {
-            (1.5, t.accent.gamma_multiply(0.8))
-        };
+fn outline(ui: &Ui, rect: Rect, selected: bool, t: &Tokens) {
+    if selected {
         ui.painter().rect_stroke(
             rect,
             CornerRadius::same(super::look::ROUND as u8),
-            egui::Stroke::new(width, color),
+            egui::Stroke::new(2.5, t.accent),
             egui::StrokeKind::Inside,
         );
     }
@@ -125,7 +120,7 @@ fn list_meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) -> f32 {
     let meta = if page.is_empty() {
         space::day(row.added)
     } else {
-        format!("{page}  ·  {}", space::day(row.added))
+        format!("{page} · {}", space::day(row.added))
     };
     let galley = ui
         .painter()

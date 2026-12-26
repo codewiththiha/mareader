@@ -41,7 +41,6 @@ pub(super) fn controls(
     ui: &mut Ui,
     view: &NotesView,
     filter: &mut NotesFilter,
-    narrow: bool,
     cards_mode: &mut bool,
     t: &Tokens,
 ) {
@@ -89,15 +88,12 @@ pub(super) fn controls(
             view_toggle(ui, cards_mode);
         });
     }
-    if narrow {
-        books(ui, view, filter);
-    }
 }
 
 /// Scrollable saved material; the command area remains fixed above it.
 pub(super) fn column(
     ui: &mut Ui,
-    (view, filter): (&NotesView, &NotesFilter),
+    (view, filter): (&NotesView, &mut NotesFilter),
     (look, cards_mode): (&HighlightSettings, bool),
     selection: &mut Selection,
     reveal: &mut Option<(u128, bool, f64)>,
@@ -117,7 +113,13 @@ pub(super) fn column(
         } else {
             ("No notes match", NONE_MATCH)
         };
-        shared::panel_empty(ui, Some(Icon::Note), title, hint);
+        if view.total > 0 || view.counts[Kept::Ai as usize] > 0 {
+            if look::empty_reset(ui, Icon::Note, title, hint, t) {
+                *filter = NotesFilter::default();
+            }
+        } else {
+            shared::panel_empty(ui, Some(Icon::Note), title, hint);
+        }
         return;
     }
     selection.toolbar(ui, t);
@@ -188,29 +190,12 @@ fn search(ui: &mut Ui, filter: &mut NotesFilter) {
         .show(ui);
 }
 
-/// The books as a menu, for a page too narrow for the rail.
-fn books(ui: &mut Ui, view: &NotesView, filter: &mut NotesFilter) {
-    let picked = view.books.iter().find(|s| Some(s.id) == filter.book);
-    let shown = picked.map_or("All books", |s| s.title.as_str());
-    let mut items = vec![(None, "All books".to_owned())];
-    items.extend(view.books.iter().map(|s| (Some(s.id), s.title.clone())));
-    let width = ui.available_width().min(320.0);
-    crate::dropdown::select(
-        ui,
-        egui::Id::unique("space-notes-book"),
-        shown,
-        width,
-        &mut filter.book,
-        &items,
-    )
-    .accessible_name("Notes book");
-}
-
 /// A book's title and its count in a soft pill.
 fn heading(ui: &mut Ui, group: &NoteGroup, extra: usize, t: &Tokens) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        let name = egui::RichText::new(&group.title).font(theme::semibold(t.text + 2.0));
+        let name =
+            egui::RichText::new(look::title(&group.title)).font(theme::semibold(t.text + 2.0));
         ui.add(egui::Label::new(name.color(t.ink)).selectable(false));
         let n = (group.rows.len() + extra).to_string();
         look::tag(ui, &n, (t.muted, t.ink.gamma_multiply(0.07)), 10.0);
@@ -298,10 +283,7 @@ fn line(
     paint_mark_background(ui, rect, round, selected, r.hovered(), t);
     let painter = ui.painter();
     let ink = ink(row, look, t);
-    let rule = Rect::from_min_size(
-        rect.min + vec2(PAD_X, PAD_Y),
-        vec2(RULE_W, tall - 2.0 * PAD_Y),
-    );
+    let rule = Rect::from_min_size(rect.min + vec2(PAD_X, PAD_Y), vec2(RULE_W, quote.size().y));
     painter.rect_filled(rule, 2.0, ink);
     let mut y = rect.top() + PAD_Y;
     let quote_h = quote.size().y;
@@ -328,7 +310,7 @@ fn line(
     }
     super::locateglow::draw(ui, rect, row.id.0, reveal, t);
     selection.menu(&r, Item::Mark(row.id), row.book, out);
-    paint_mark_outline(ui, rect, round, selected, r.hovered(), t);
+    paint_mark_outline(ui, rect, round, selected, t);
     if r.clicked() && !press.consume_click && selection.active() {
         selection.toggle(Item::Mark(row.id));
         false
@@ -360,22 +342,10 @@ fn paint_mark_background(
     }
 }
 
-fn paint_mark_outline(
-    ui: &Ui,
-    rect: Rect,
-    round: CornerRadius,
-    selected: bool,
-    hovered: bool,
-    t: &Tokens,
-) {
-    if selected || hovered {
-        let (width, color) = if selected {
-            (2.5, t.accent)
-        } else {
-            (1.5, t.accent.gamma_multiply(0.8))
-        };
+fn paint_mark_outline(ui: &Ui, rect: Rect, round: CornerRadius, selected: bool, t: &Tokens) {
+    if selected {
         ui.painter()
-            .rect_stroke(rect, round, Stroke::new(width, color), StrokeKind::Inside);
+            .rect_stroke(rect, round, Stroke::new(2.5, t.accent), StrokeKind::Inside);
     }
 }
 
@@ -390,9 +360,9 @@ fn ink(row: &NoteRow, look: &HighlightSettings, t: &Tokens) -> Color32 {
 /// The marked words in quotes, or a bookmark's name.
 fn quote(ui: &Ui, row: &NoteRow, width: f32, t: &Tokens) -> Arc<Galley> {
     let (text, font) = match row.bookmark {
-        true => (row.quote.clone(), theme::medium(t.text + 1.0)),
+        true => (look::clean(&row.quote), theme::medium(t.text + 1.0)),
         false => (
-            format!("“{}”", row.quote),
+            format!("“{}”", look::clean(&row.quote)),
             FontId::proportional(t.text + 1.5),
         ),
     };
@@ -404,7 +374,7 @@ fn note(ui: &Ui, text: &str, width: f32, t: &Tokens) -> Arc<Galley> {
     let font = FontId::proportional(t.text);
     wrapped(
         ui,
-        text.to_owned(),
+        look::clean(text),
         font,
         t.ink.gamma_multiply(0.82),
         (width, NOTE_ROWS),
@@ -424,12 +394,10 @@ fn wrapped(
     ui.painter().layout_job(job)
 }
 
-/// Bookmark/page at the left, date at the right of a card's footer.
+/// The bookmark word, then page and date joined, at a card footer's left.
 fn meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) {
     let painter = ui.painter();
     let y = rect.bottom() - PAD_Y - t.text_small;
-    let right = rect.right() - PAD_X;
-    let small = FontId::proportional(t.text_small);
     let mut x = rect.left() + PAD_X + RULE_W + 14.0;
     if row.bookmark {
         let mark = painter.text(
@@ -441,20 +409,19 @@ fn meta(ui: &Ui, rect: Rect, row: &NoteRow, t: &Tokens) {
         );
         x = mark.right() + 10.0;
     }
+    let mut meta = String::new();
     if let Some(page) = row.page {
-        painter.text(
-            pos2(x, y),
-            Align2::LEFT_TOP,
-            format!("Page {}", page + 1),
-            theme::medium(t.text_small),
-            t.ink,
-        );
+        meta = format!("p. {}", page + 1);
     }
+    if !meta.is_empty() {
+        meta.push_str(" · ");
+    }
+    meta.push_str(&space::day(row.added));
     painter.text(
-        pos2(right, y),
-        Align2::RIGHT_TOP,
-        space::day(row.added),
-        small,
-        t.muted,
+        pos2(x, y),
+        Align2::LEFT_TOP,
+        meta,
+        theme::medium(t.text_small),
+        t.ink,
     );
 }

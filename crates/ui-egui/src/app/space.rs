@@ -2,7 +2,7 @@
 //! window's file dialog, and the keys a shot shows it by.
 
 use super::*;
-use crate::space::{Ask, Source};
+use crate::space::Source;
 use mareader_engine::space::{CSV_NAME, Room};
 
 impl MareaderApp {
@@ -18,8 +18,9 @@ impl MareaderApp {
             lib: self.session.library_model(),
             room: self.session.room(),
             look: &self.session.settings().study.highlights,
+            docked: self.ui.sidebar.is_docked(),
         };
-        let asked = self.ui.space.show(ui, from, top, out);
+        self.ui.space.show(ui, from, top, out);
         let stop = self.ui.space.to_stop(self.session.room());
         self.session.sync_space_stop(stop);
         if let Some(word) = self.ui.space.take_lookup() {
@@ -32,7 +33,7 @@ impl MareaderApp {
                 .dict_ask(mareader_dict::Query::ForgetWords { words });
             self.ui.space.set_delete_ticket(ticket);
         }
-        if let Some(Ask::Export(csv)) = asked {
+        if let Some(csv) = self.ui.space.take_pending_csv() {
             let name = (crate::space::EXPORT, CSV_NAME.to_owned());
             let bytes = csv.into_bytes();
             self.ui.files.save_as(ctx, name, ("CSV", "csv"), bytes);
@@ -53,6 +54,28 @@ pub(super) fn own_key(app: &mut MareaderApp, key: &str, value: &str) -> Option<R
         ("space_view", "cards" | "list") => {
             app.ui.space.cards = value == "cards";
             app.ui.space.notes_cards = Some(value == "cards");
+            return Some(Ok(()));
+        }
+        ("space_rail", "open" | "closed") => {
+            if value == "open" {
+                app.ui.sidebar.open(None);
+            } else {
+                app.ui.sidebar.close();
+            }
+            return Some(Ok(()));
+        }
+        ("space_filter", "text") => {
+            app.ui.space.filter.text = "the".into();
+            app.ui.space.notes.text = "the".into();
+            return Some(Ok(()));
+        }
+        ("space_filter", "nomatch") => {
+            app.ui.space.filter.text = "zzzz".into();
+            app.ui.space.notes.text = "zzzz".into();
+            return Some(Ok(()));
+        }
+        ("space_filter", "level") => {
+            app.ui.space.filter.levels = vec![3];
             return Some(Ok(()));
         }
         ("route", _) => {

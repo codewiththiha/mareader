@@ -31,7 +31,7 @@ pub(super) fn show(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) 
     let id = Id::unique(DICTIONARY_MENU);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let label = match bar.page {
-        BarPage::Space => "Space options",
+        BarPage::Space(_) => "Space options",
         BarPage::Opds(_) => "Online Library options",
         _ => "Dictionary options",
     };

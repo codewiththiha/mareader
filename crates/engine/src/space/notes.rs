@@ -51,13 +51,50 @@ impl Kept {
     }
 }
 
+/// The order the notes stand in, newest written first by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NotesSort {
+    #[default]
+    Newest,
+    Oldest,
+    BookPage,
+}
+
+impl NotesSort {
+    pub const ALL: [NotesSort; 3] = [NotesSort::Newest, NotesSort::Oldest, NotesSort::BookPage];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            NotesSort::Newest => "Newest first",
+            NotesSort::Oldest => "Oldest first",
+            NotesSort::BookPage => "Book & page order",
+        }
+    }
+}
+
 /// Which notes show; the window keeps it while the page is away.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct NotesFilter {
     pub text: String,
     pub book: Option<BookId>,
     pub kept: Kept,
+    pub sort: NotesSort,
+    /// A heading per book; off lays every note in one list.
+    pub grouped: bool,
+}
+
+impl Default for NotesFilter {
+    fn default() -> Self {
+        Self {
+            text: String::new(),
+            book: None,
+            kept: Kept::All,
+            sort: NotesSort::Newest,
+            grouped: true,
+        }
+    }
 }
 
 /// One highlight, note or bookmark, ready to draw.
@@ -176,7 +213,7 @@ pub fn notes(lib: &Library, filter: &NotesFilter) -> NotesView {
     let ai_shown: usize = ai_groups.iter().map(|g| g.rows.len()).sum();
     NotesView {
         shown: rows.len() + ai_shown,
-        groups: groups(lib, rows),
+        groups: groups(lib, rows, filter),
         ai_groups,
         total: marks.len() + saved.len(),
         books,
@@ -184,28 +221,84 @@ pub fn notes(lib: &Library, filter: &NotesFilter) -> NotesView {
     }
 }
 
-/// A group per book, the latest written in first, rows in reading order.
-fn groups(lib: &Library, rows: Vec<&Mark>) -> Vec<NoteGroup> {
+/// The rows in `sort` order, book by book or in one list.
+fn groups(lib: &Library, rows: Vec<&Mark>, filter: &NotesFilter) -> Vec<NoteGroup> {
+    fn order(marks: &mut [&Mark], sort: NotesSort) {
+        match sort {
+            NotesSort::Newest => marks.sort_by_key(|a| std::cmp::Reverse(a.added)),
+            NotesSort::Oldest => marks.sort_by_key(|a| a.added),
+            NotesSort::BookPage => {
+                marks.sort_by_key(|m| (reading_order(&m.spot), m.added));
+            }
+        }
+    }
+    if !filter.grouped {
+        let mut marks: Vec<&Mark> = rows;
+        match filter.sort {
+            NotesSort::BookPage => {
+                marks.sort_by(|a, b| {
+                    let title = |m: &Mark| {
+                        lib.book(m.book.value)
+                            .map_or("", |bk| bk.title.value.as_str())
+                    };
+                    title(a)
+                        .cmp(title(b))
+                        .then(reading_order(&a.spot).cmp(&reading_order(&b.spot)))
+                        .then(a.added.cmp(&b.added))
+                });
+            }
+            sort => order(&mut marks, sort),
+        }
+        let mut books: Vec<BookId> = Vec::new();
+        for m in &marks {
+            if !books.contains(&m.book.value) {
+                books.push(m.book.value);
+            }
+        }
+        let title = match books.as_slice() {
+            [only] => lib
+                .book(*only)
+                .map_or_else(String::new, |b| b.title.value.clone()),
+            _ => String::new(),
+        };
+        let book = books.first().copied().unwrap_or(BookId(0));
+        return vec![NoteGroup {
+            book,
+            title,
+            rows: marks.into_iter().map(row).collect(),
+        }];
+    }
     let mut by: BTreeMap<BookId, Vec<&Mark>> = BTreeMap::new();
     for m in rows {
         by.entry(m.book.value).or_default().push(m);
     }
-    let mut out: Vec<(u64, NoteGroup)> = by
+    let mut out: Vec<(u64, u64, NoteGroup)> = by
         .into_iter()
         .map(|(book, mut marks)| {
-            marks.sort_by_key(|m| (reading_order(&m.spot), m.added));
-            let latest = marks.iter().map(|m| m.added).max().unwrap_or(0);
+            order(&mut marks, filter.sort);
+            let first = marks.iter().map(|m| m.added).min().unwrap_or(0);
+            let last = marks.iter().map(|m| m.added).max().unwrap_or(0);
             let title = lib.book(book).map(|b| b.title.value.clone());
             let group = NoteGroup {
                 book,
                 title: title.unwrap_or_default(),
                 rows: marks.into_iter().map(row).collect(),
             };
-            (latest, group)
+            (first, last, group)
         })
         .collect();
-    out.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.title.cmp(&b.1.title)));
-    out.into_iter().map(|(_, g)| g).collect()
+    match filter.sort {
+        NotesSort::Newest => {
+            out.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.title.cmp(&b.2.title)));
+        }
+        NotesSort::Oldest => {
+            out.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.title.cmp(&b.2.title)));
+        }
+        NotesSort::BookPage => {
+            out.sort_by(|a, b| a.2.title.cmp(&b.2.title).then(a.2.book.cmp(&b.2.book)));
+        }
+    }
+    out.into_iter().map(|(_, _, g)| g).collect()
 }
 
 fn row(m: &Mark) -> NoteRow {

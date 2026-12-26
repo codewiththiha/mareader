@@ -35,6 +35,66 @@ pub(super) fn tag(ui: &mut Ui, text: &str, colors: (Color32, Color32), round: f3
     crate::shared::pill_tag(ui, text, colors, round)
 }
 
+/// A book title as readers see it: escapes undone, stray stars gone.
+pub(super) fn title(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            }
+            '*' => {}
+            _ => out.push(c),
+        }
+    }
+    out.replace("( ", "(").replace(" )", ")").trim().to_owned()
+}
+
+/// Quoted matter with stray stars dropped; multiplication stars stay.
+pub(super) fn clean(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in chars.iter().enumerate() {
+        let star = *c == '*'
+            && !(i > 0
+                && chars[i - 1].is_alphanumeric()
+                && chars.get(i + 1).is_some_and(|n| n.is_alphanumeric()));
+        if !star {
+            out.push(*c);
+        }
+    }
+    out
+}
+
+/// A calm empty panel with a Clear filters button under it; true on click.
+pub(super) fn empty_reset(ui: &mut Ui, icon: Icon, title: &str, hint: &str, t: &Tokens) -> bool {
+    let area = ui.available_rect_before_wrap();
+    let top = Rect::from_min_max(
+        area.min,
+        egui::pos2(area.max.x, area.min.y + area.height() * 0.62),
+    );
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(top)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+        |ui| {
+            crate::shared::panel_empty(ui, Some(icon), title, hint);
+        },
+    );
+    let mut clicked = false;
+    ui.vertical_centered(|ui| {
+        let button = egui::Button::new(egui::RichText::new("Clear filters").color(t.ink))
+            .fill(t.card)
+            .stroke(Stroke::new(1.0, t.line))
+            .corner_radius(10.0);
+        clicked = ui.add(button).clicked();
+    });
+    clicked
+}
+
 /// A word's level, in a quiet square tag.
 pub(super) fn level(ui: &mut Ui, band: u8, t: &Tokens) -> Response {
     let colors = (t.ink.gamma_multiply(0.8), t.ink.gamma_multiply(0.07));
