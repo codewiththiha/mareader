@@ -226,6 +226,17 @@ fn room_of(pane: PaneId, panes: &[(PaneId, Rect)], whole: Rect) -> Rect {
         .map_or(whole, |(_, room)| *room)
 }
 
+/// Whether the chooser takes the whole reading area, its pair not fitting.
+pub fn over_all(
+    choice: Choosing,
+    panes: &[(PaneId, Rect)],
+    area: Option<Rect>,
+    whole: Rect,
+) -> bool {
+    let room = room_of(choice.pane(), panes, whole);
+    !fits(room) && area.unwrap_or(whole) != room
+}
+
 /// The part of the reading ground a pane calls its own: out to the window's
 /// edge where nothing stands between, else halfway to the pane beside it.
 /// A pane's rect is drawn a gutter inside its cell, so a ground that stopped
@@ -624,5 +635,20 @@ mod tests {
         engine::leave_reversed(&ctx, first, mareader_choreo::Reverse::new());
         assert!(engine::leaving(&ctx, first), "it is on its way out");
         assert!(!cards_gone(&ctx, choosing), "the second card has not gone");
+    }
+
+    #[test]
+    fn the_chooser_takes_every_pane_only_when_its_pair_cannot_fit() {
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 400.0));
+        let narrow = Rect::from_min_max(pos2(0.0, 0.0), pos2(200.0, 400.0));
+        let roomy = Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 400.0));
+        let beside = Rect::from_min_max(pos2(600.0, 0.0), pos2(800.0, 400.0));
+        let choice = Choosing::Mode(PaneId(1));
+        let split = [(PaneId(1), narrow), (PaneId(2), beside)];
+        assert!(over_all(choice, &split, Some(whole), whole), "cramped");
+        let split = [(PaneId(1), roomy), (PaneId(2), beside)];
+        assert!(!over_all(choice, &split, Some(whole), whole), "roomy");
+        let alone = [(PaneId(1), whole)];
+        assert!(!over_all(choice, &alone, Some(whole), whole), "alone");
     }
 }

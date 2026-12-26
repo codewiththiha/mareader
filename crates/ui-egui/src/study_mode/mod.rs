@@ -29,10 +29,11 @@ use mareader_study::mode::Batch;
 use mareader_workspace::PaneId;
 
 use crate::selection::Sheet;
+use crate::shared::wash;
 use crate::thumbnails::StudyMarks;
 use crate::ui_command::Commands;
 use crate::vocab::{Settled, Skips};
-use crate::z_order::Tier;
+use crate::z_order::{self, Tier};
 
 /// The page's shading while `pane` studies: kept only with hints on.
 ///
@@ -209,12 +210,38 @@ fn deck_rect(rect: Rect, area: Rect, wide: bool) -> (Rect, bool) {
     }
 }
 
+/// Seconds a left spread ground flickers on its pane.
+const FLICKER_SECS: f64 = 0.9;
+/// The flicker's strongest wash, of `wash::DEEP`.
+const FLICKER_PEAK: f32 = 0.5;
+
+/// A gone spread deck's pane flicker, `age` seconds after: one breath.
+fn flicker_alpha(age: f64, reduced: bool) -> Option<f32> {
+    let t = (age / FLICKER_SECS) as f32;
+    if !(0.0..1.0).contains(&t) {
+        return None;
+    }
+    let breath = match reduced {
+        true => 1.0 - t,
+        false => (std::f32::consts::PI * t).sin(),
+    };
+    Some(FLICKER_PEAK * breath)
+}
+
 /// The window's half of study mode: each deck's cursor and the keys' pane.
 #[derive(Default)]
 pub struct StudyModeUi {
     cursors: HashMap<PaneId, Cursor>,
     /// The panes whose open deck showed last frame.
     showing: HashSet<PaneId>,
+    /// Panes whose deck covers every pane, last frame it showed.
+    spread: HashSet<PaneId>,
+    /// Panes spread over every pane this frame, while `show` runs.
+    grounded: HashSet<PaneId>,
+    /// When a spread deck or chooser left each pane; it flickers out.
+    flickers: HashMap<PaneId, f64>,
+    /// The chooser's pane, while it covers every pane.
+    choosing_spread: Option<PaneId>,
     /// The question a deck asks before it acts, and its pane.
     asking: Option<(PaneId, confirm::Ask)>,
     /// The chooser the page menu opened while the settings say ask.
@@ -262,14 +289,34 @@ impl StudyModeUi {
         out: &mut Commands,
     ) {
         if let Some(choice) = self.choosing {
+            let pane = choice.pane();
+            let over = choosing::over_all(choice, panes, area, ctx.content_rect());
+            self.choosing_spread = match over {
+                true => Some(pane),
+                false => None,
+            };
             self.choosing = choosing::show(ctx, choice, session, panes, area, out);
+            if self.choosing.is_none()
+                && let Some(gone) = self.choosing_spread.take()
+            {
+                self.flickers.insert(gone, ctx.input(|i| i.time));
+            }
         }
     }
 
     /// Keeps the decks of the panes in `studying` and forgets the rest.
-    pub fn begin(&mut self, studying: &[PaneId]) {
+    pub fn begin(&mut self, studying: &[PaneId], now: f64) {
         self.cursors.retain(|pane, _| studying.contains(pane));
         self.showing.retain(|pane| studying.contains(pane));
+        let gone: Vec<PaneId> = self
+            .spread
+            .iter()
+            .copied()
+            .filter(|pane| !studying.contains(pane))
+            .collect();
+        for pane in gone {
+            self.vanish(pane, now);
+        }
         let gone = |(p, _): &(PaneId, confirm::Ask)| !studying.contains(p);
         if self.asking.as_ref().is_some_and(gone) {
             self.asking = None;
@@ -308,9 +355,54 @@ impl StudyModeUi {
         }
     }
 
+    /// A spread ground left `pane` at `now`: its pane flickers out.
+    fn vanish(&mut self, pane: PaneId, now: f64) {
+        if self.spread.remove(&pane) {
+            self.flickers.insert(pane, now);
+        }
+    }
+
+    /// The flicker on `rect` of a spread ground that left its pane.
+    pub fn flicker(&mut self, ctx: &Context, pane: PaneId, rect: Rect) {
+        let now = ctx.input(|i| i.time);
+        self.flickers.retain(|_, at| now - *at < FLICKER_SECS);
+        let Some(at) = self.flickers.get(&pane).copied() else {
+            return;
+        };
+        let reduced = crate::shared::motion::reduced(ctx);
+        let Some(alpha) = flicker_alpha(now - at, reduced) else {
+            return;
+        };
+        ctx.request_repaint();
+        let id = egui::Id::unique(("study-flicker", pane));
+        z_order::keep_under(ctx, Tier::PaneMark, id);
+        z_order::area(ctx, Tier::PaneMark, id)
+            .fixed_pos(rect.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                ui.set_clip_rect(rect);
+                let (shown, _) = ui.allocate_exact_size(rect.size(), egui::Sense::hover());
+                wash::paint(ui, shown, wash::DEEP * alpha);
+            });
+    }
+
     /// The veil past `pane`'s gate, or its deck once the gate is in view.
     pub fn show(&mut self, ctx: &Context, pane: &Pane<'_>, out: &mut Commands) {
+        let before = self.spread.contains(&pane.id);
+        self.grounded.remove(&pane.id);
         let shown = self.deck_or_veil(ctx, pane, out);
+        let now = self.grounded.contains(&pane.id);
+        match now {
+            true => {
+                self.spread.insert(pane.id);
+            }
+            false => {
+                self.spread.remove(&pane.id);
+            }
+        }
+        if before && !now && !shown {
+            self.flickers.insert(pane.id, pane.now);
+        }
         let floor = pane.run.floor(pane.lock);
         let frost = gate::frost(pane.sheets, pane.rect, floor, pane.mode);
         if let Some(rect) = frost.filter(|_| !shown) {
@@ -381,6 +473,9 @@ impl StudyModeUi {
         }
         let mut ask = None;
         let (rect, wide) = deck_rect(pane.rect, pane.area, pane.wide);
+        if rect == pane.area && pane.area != pane.rect {
+            self.grounded.insert(pane.id);
+        }
         gate::cover(ctx, pane.id, rect, wide, |ui| {
             deck::show(ui, pane, cursor, &mut ask, out);
         });
@@ -419,7 +514,7 @@ impl StudyModeUi {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cursor, deck_rect, ground_tier};
+    use super::{Cursor, FLICKER_PEAK, FLICKER_SECS, deck_rect, flicker_alpha, ground_tier};
     use crate::z_order::Tier;
 
     #[test]
@@ -469,5 +564,21 @@ mod tests {
         assert_eq!(deck_rect(cramped, area, false), (area, true), "cramped");
         assert_eq!(deck_rect(roomy, area, false), (roomy, false), "roomy");
         assert_eq!(deck_rect(cramped, cramped, true), (cramped, true), "alone");
+    }
+
+    #[test]
+    fn a_left_pane_breathes_once_then_is_still() {
+        let near =
+            |got: Option<f32>, want: f32| got.is_some_and(|alpha| (alpha - want).abs() < 0.001);
+        assert!(near(flicker_alpha(0.0, false), 0.0), "still");
+        assert!(
+            near(flicker_alpha(FLICKER_SECS / 2.0, false), FLICKER_PEAK),
+            "peak"
+        );
+        assert!(
+            near(flicker_alpha(FLICKER_SECS / 2.0, true), FLICKER_PEAK / 2.0),
+            "fade"
+        );
+        assert_eq!(flicker_alpha(FLICKER_SECS, false), None, "done");
     }
 }

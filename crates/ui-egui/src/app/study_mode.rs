@@ -26,7 +26,7 @@ impl MareaderApp {
         };
         let state = self.session.study_mode();
         let studying: Vec<PaneId> = panes.into_iter().filter(|&p| state.on(p)).collect();
-        self.ui.study_mode.begin(&studying);
+        self.ui.study_mode.begin(&studying, now);
         let active = self.active();
         let lock = self.session.settings().study.mode.lock;
         let marks = self.ui.study_mode.marks(&self.session, active);
@@ -34,6 +34,7 @@ impl MareaderApp {
         let docs = self.ui.documents.as_view(self.session.documents());
         for &(id, rect) in &self.ui.pane_rects {
             let (Some(run), Some(reading)) = (state.run(id), docs.reading(id)) else {
+                self.ui.study_mode.flicker(ctx, id, rect);
                 continue;
             };
             let pane = Pane {
@@ -53,6 +54,7 @@ impl MareaderApp {
                 heard,
             };
             self.ui.study_mode.show(ctx, &pane, out);
+            self.ui.study_mode.flicker(ctx, id, rect);
             // A check speaks in its field, a closed field in the corner.
             let word_at = |recalling: &Recalling| {
                 let word = [(recalling.word.page, recalling.word.chars.clone())];
