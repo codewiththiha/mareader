@@ -14,10 +14,12 @@ impl MareaderApp {
         let bar = Route::Space.bar();
         let pinned = self.settings().chrome.pinned(bar);
         let top = self.ui.titlebar.page_top(ctx, bar, pinned);
-        let docked = self.ui.sidebar.is_docked();
+        let room = self.session.room();
+        // The hub has no rail; only a room's rail insets the page.
+        let docked = self.ui.sidebar.is_docked() && room != Room::Hub;
         let from = Source {
             lib: self.session.library_model(),
-            room: self.session.room(),
+            room,
             look: &self.session.settings().study.highlights,
             docked,
         };

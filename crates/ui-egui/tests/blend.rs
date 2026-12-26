@@ -222,6 +222,24 @@ fn a_recoloured_pdf_shares_no_paper_with_its_book() -> Out {
 }
 
 #[test]
+fn a_recoloured_pdf_never_reads_paper_on_any_page() -> Out {
+    let mut h = reader(&[
+        ("pdf", "scan:8"),
+        ("blend", "true"),
+        ("pdf_mode", "recolour"),
+    ]);
+    for _ in 0..30 {
+        assert_eq!(
+            paper(&h, PaperArea::Edges),
+            None,
+            "recolour reads no paper on any page"
+        );
+        scroll(&mut h, 280.0);
+    }
+    Ok(())
+}
+
+#[test]
 fn blend_mode_click_lands_at_once_and_fades_smoothly() -> Out {
     use egui_kittest::kittest::Queryable as _;
     use mareader_engine::command::Command;
