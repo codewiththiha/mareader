@@ -109,7 +109,7 @@ impl MareaderApp {
     /// Blend's raw paper: each pane's own, or else shared by every pane.
     pub fn blend_paper(&self, pane: PaneId) -> Option<Rgb> {
         let paper = &self.settings().paper;
-        if !paper.blend {
+        if !paper.blend || paper.mode == PaperMode::Recolour {
             return None;
         }
         let docs = self.documents();
@@ -122,8 +122,11 @@ impl MareaderApp {
             .find_map(|&p| docs.paper(p, paper.area))
     }
 
-    /// The latest focused pane showing a PDF: shared blend reads its paper.
+    /// The latest focused PDF pane that blend reads paper from.
     pub(super) fn paper_source(&self) -> Option<PaneId> {
+        if self.settings().paper.mode == PaperMode::Recolour {
+            return None;
+        }
         let d = self.session.documents();
         self.recent()
             .iter()
@@ -205,8 +208,11 @@ impl MareaderApp {
                 window
             };
             let paper = self.blend_paper(id);
-            // A book's pane takes its page's paper, as mareader's text panes.
-            let plain = match self.session.documents().reflowable(id) {
+            // A book or recoloured PDF pane takes its page's paper.
+            let docs = self.session.documents();
+            let bookish = docs.reflowable(id)
+                || (docs.is_pdf(id) && self.settings().paper.mode == PaperMode::Recolour);
+            let plain = match bookish {
                 true => theme::color(Rgb::from_unit(target_tokens.book.paper)),
                 false => target_tokens.paper,
             };

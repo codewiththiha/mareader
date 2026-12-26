@@ -349,7 +349,7 @@ Post-implementation refinements to EPUB layout, pictures and per-pane typography
   (light .98/.15, dark .24/.92, dim .22/.12 OKLCH lightness, chroma growing
   with the tint). The whole sheet, including gaps around paged spreads, carries
   the same paper and texture as the page. With a blend colour, a PDF's dominant
-  paper is shared across panes as before.
+  paper is shared across panes; recoloured, it uses the book palette.
   Colour emoji (COLR, CBDT, sbix or SVG glyphs) are drawn again untoned like
   pictures; Settings › Fonts › Theme emoji tints them instead (off by
   default).
@@ -358,11 +358,10 @@ Post-implementation refinements to EPUB layout, pictures and per-pane typography
   dictionary segmenters (about 5 MB of data in the binary). Without them
   ICU4X printed "No segmentation model for complex script" on every
   layout and broke lines only at spaces.
-- **Blend beside a PDF.** As mareader's shared paper, every pane shows the
-  paper of the most recently focused pane that has one. A book has none, so
-  focusing it keeps the last PDF's paper on it and on its neighbours; only
-  when no PDF is open does a book show its own text paper. With independent
-  themes each PDF keeps its own paper and each book its text paper.
+- **Blend beside a PDF.** Every pane shows the most recently focused
+  pane's paper; a book has none, so it keeps the last PDF's beside it,
+  and only with no PDF open does it show its own text paper. Independent
+  themes keep each pane's own. A recoloured PDF shares none at all.
 - **Column Width.** mareader's dial, 60 to 140 %. The owner moved it from
   Layout to Settings › Fonts › Layout (2026-10-15), so it is a text setting
   and follows "Independent text for each pane"; settings v2 carry the old

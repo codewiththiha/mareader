@@ -1,5 +1,6 @@
 use super::*;
 use crate::study_mode;
+use mareader_settings::PaperMode;
 
 struct PageContext {
     view: PaneView,
@@ -226,7 +227,7 @@ impl MareaderApp {
         let every = self.routing().colour();
         let source = self.paper_source();
         let corner = view.corner(self.tree().len() > 1, &tokens);
-        let blend = self.settings().paper.blend;
+        let blend = self.settings().paper.blend && self.settings().paper.mode == PaperMode::Blend;
         let pinned_bottom = if self.settings().chrome.pinned(self.route().bar()) {
             view.chrome_bottom
         } else {

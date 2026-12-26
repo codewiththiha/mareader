@@ -73,3 +73,8 @@ and ink directly, as a book's text is mapped: the page's white becomes
 the theme paper and its black the theme ink, with hues muted to fit
 and no colour detected. Recolour suits text pages; pictures and
 coloured layouts lose their real colours, so comics keep Blend.
+
+In multi-pane, Blend shares the detected paper across panes: a book
+beside a PDF takes the PDF's paper. A recoloured PDF shares none —
+beside a book both panes keep the book palette, so they match
+without any detected colour being blended between them.

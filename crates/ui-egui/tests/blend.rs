@@ -186,6 +186,42 @@ fn a_book_focused_beside_a_pdf_keeps_the_pdf_s_paper() -> Out {
 }
 
 #[test]
+fn a_recoloured_pdf_shares_no_paper_with_its_book() -> Out {
+    let mut h = reader(&[
+        ("panes", "2"),
+        ("focus", "1"),
+        ("pdf", "scan:6"),
+        ("focus", "2"),
+        ("epub", "sample:3"),
+        ("blend", "true"),
+        ("blend_area", "edges"),
+        ("pdf_mode", "recolour"),
+    ]);
+    h.run_steps(3);
+    let panes = h.state().panes();
+    let (Some(&pdf), Some(&book)) = (panes.first(), panes.last()) else {
+        return Err("two panes".into());
+    };
+    let app = h.state();
+    assert_eq!(app.active_pane(), book, "the book is focused");
+    // Recolour reads no paper, so neither pane has one to share.
+    assert_eq!(app.blend_paper(book), None);
+    assert_eq!(app.blend_paper(pdf), None);
+    assert_eq!(
+        app.documents().paper(pdf, PaperArea::Edges),
+        None,
+        "nothing is read"
+    );
+    // Back to Blend: sampling resumes and the book takes the PDF's paper.
+    h.state_mut().set_option("pdf_mode", "blend")?;
+    h.run();
+    let raw = h.state().documents().paper(pdf, PaperArea::Edges);
+    assert!(raw.is_some(), "the scan's paper was read again");
+    assert_eq!(h.state().blend_paper(book), raw);
+    Ok(())
+}
+
+#[test]
 fn blend_mode_click_lands_at_once_and_fades_smoothly() -> Out {
     use egui_kittest::kittest::Queryable as _;
     use mareader_engine::command::Command;

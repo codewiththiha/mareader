@@ -182,6 +182,14 @@ impl State {
         entry.is_some_and(|e| e.doc.is_reflowable())
     }
 
+    pub fn is_pdf(&self, pane: PaneId) -> bool {
+        let Some(place) = self.place(pane) else {
+            return false;
+        };
+        let entry = self.session.as_ref().and_then(|s| s.get(place.doc));
+        entry.is_some_and(|e| e.doc.is_pdf())
+    }
+
     pub fn page_count(&self, pane: PaneId) -> Option<usize> {
         let place = self.place(pane)?;
         Some(self.session.as_ref()?.get(place.doc)?.doc.page_count())

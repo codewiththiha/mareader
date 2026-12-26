@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use egui::{Context, Rect};
 use mareader_appearance::{Appearance, FilmGrain, Rgb, Routing};
-use mareader_settings::{DictionaryOpens, MotionSettings, Settings, TextSettings};
+use mareader_settings::{DictionaryOpens, MotionSettings, PaperMode, Settings, TextSettings};
 use mareader_workspace::{Bounds, LiftTarget, MAX_PANES, PaneId};
 
 use crate::backdrop::Backdrop;
