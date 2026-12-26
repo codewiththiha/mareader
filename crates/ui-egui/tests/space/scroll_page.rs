@@ -28,7 +28,7 @@ fn label_of(h: &H, lemma: &str) -> String {
 fn the_words_page_scrolls_from_both_margins() {
     let mut h = words();
     h.set_size(egui::vec2(1200.0, 440.0));
-    h.run_steps(10);
+    merged(&mut h);
     let rects: Vec<(String, egui::Rect)> = LEMMAS
         .iter()
         .filter_map(|lemma| {

@@ -14,13 +14,35 @@ impl MareaderApp {
         let bar = Route::Space.bar();
         let pinned = self.settings().chrome.pinned(bar);
         let top = self.ui.titlebar.page_top(ctx, bar, pinned);
+        let docked = self.ui.sidebar.is_docked();
         let from = Source {
             lib: self.session.library_model(),
             room: self.session.room(),
             look: &self.session.settings().study.highlights,
-            docked: self.ui.sidebar.is_docked(),
+            docked,
         };
-        self.ui.space.show(ui, from, top, out);
+        // The page starts right of the docked rail.
+        let inset = match docked {
+            true => self
+                .ui
+                .sidebar
+                .offset()
+                .map(|o| (o + self.ui.sidebar.drawn_width()).max(0.0))
+                .unwrap_or(0.0),
+            false => 0.0,
+        };
+        let full = ui.max_rect();
+        let space = &mut self.ui.space;
+        match inset > 0.0 && inset < full.width() {
+            true => {
+                let rect =
+                    egui::Rect::from_min_max(egui::pos2(full.left() + inset, full.top()), full.max);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    space.show(ui, from, top, out)
+                });
+            }
+            false => space.show(ui, from, top, out),
+        }
         let stop = self.ui.space.to_stop(self.session.room());
         self.session.sync_space_stop(stop);
         if let Some(word) = self.ui.space.take_lookup() {

@@ -19,27 +19,6 @@ fn confirm_delete(h: &mut H) {
 }
 
 #[test]
-fn probe_space_rail() {
-    let mut h = words();
-    h.set_size(egui::vec2(1500.0, 1200.0));
-    h.run_steps(24);
-    h.get_by_label("Toggle sidebar").click();
-    h.run_steps(60);
-    let mc = h.get_by_label("Merged").rect().center();
-    h.hover_at(mc);
-    h.run_steps(3);
-    let rc = h
-        .query_all_by_label("The Raven")
-        .max_by(|a, b| a.rect().width().partial_cmp(&b.rect().width()).unwrap())
-        .expect("raven")
-        .rect()
-        .center();
-    h.hover_at(rc);
-    h.run_steps(3);
-    panic!("PROBE hovered merged@({:.0},{:.0}) raven@({:.0},{:.0})", mc.x, mc.y, rc.x, rc.y);
-}
-
-#[test]
 fn context_delete_one_book_and_merged_delete_all_books() {
     let mut h = words();
     h.set_size(egui::vec2(1200.0, 1400.0));

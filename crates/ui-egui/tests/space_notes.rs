@@ -55,6 +55,11 @@ fn a_chip_and_a_book_narrow_the_rows() {
     );
     h.get_by_label("All 9").click();
     h.run();
+    // The rail's book row, opening the rail first when it is folded away.
+    if !h.state().sidebar().is_open() {
+        h.get_by_label("Toggle sidebar").click();
+        h.run_steps(60);
+    }
     let (title, held) = {
         let lib = h.state().session().library_model();
         let first = lib

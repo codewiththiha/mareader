@@ -171,17 +171,6 @@ struct Shelf<'a> {
 /// One book's row; true when clicked.
 fn shelf(ui: &mut Ui, on: bool, row: Shelf<'_>, t: &Tokens) -> bool {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-    if let Some(p) = ui.ctx().pointer_hover_pos()
-        && rect.contains(p)
-    {
-        eprintln!(
-            "SHELFDBG title={} rect={rect:?} clip={:?} hovered={} contains={}",
-            row.title,
-            ui.clip_rect(),
-            r.hovered(),
-            r.contains_pointer()
-        );
-    }
     let fill = match (on, r.hovered()) {
         (true, _) => t.selected,
         (false, true) => t.hover,

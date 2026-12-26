@@ -276,10 +276,15 @@ impl TitleBar {
             return;
         }
         let screen = ctx.content_rect();
+        // A window narrower than the rail leaves the bar no room.
+        let left = (screen.left() + bar.left_inset).min(screen.right());
         let band = Rect::from_min_max(
-            pos2(screen.left() + bar.left_inset, screen.top()),
+            pos2(left, screen.top()),
             pos2(screen.right(), screen.top() + TITLE_BAR_H),
         );
+        if band.width() <= 0.0 {
+            return;
+        }
         self.update_hover(ctx, band);
         let visible = self.visible(bar.pinned);
         let fade = engine::follow_bool(
@@ -329,6 +334,7 @@ impl TitleBar {
                 if captions(bar) != Some(CaptionStyle::Windows) {
                     row.max.x -= 8.0;
                 }
+                row.max.x = row.max.x.max(row.min.x);
                 let builder = UiBuilder::new()
                     .max_rect(row)
                     .layout(Layout::left_to_right(Align::Center));
