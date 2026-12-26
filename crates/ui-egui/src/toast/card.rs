@@ -302,23 +302,100 @@ fn tone_icon(painter: &Painter, center: Pos2, tone: Tone, has_action: bool, t: &
 
 /// The clock as a whisper-thin arc around the mark, draining clockwise
 /// from the top; a held clock stands still, so the arc does too.
-fn countdown_ring(painter: &Painter, center: Pos2, fraction: f32, color: Color32) {
-    let span = std::f32::consts::TAU * fraction.clamp(0.0, 1.0);
-    if span <= 0.0 {
+fn countdown_ring(painter: &Painter, center: Pos2, tone: Tone, fraction: f32, color: Color32) {
+    let points = drained(&ring_loop(center, tone), fraction);
+    if points.len() < 2 {
         return;
     }
-    let steps = ((span / 0.1).ceil() as usize).max(2);
-    let start = -std::f32::consts::FRAC_PI_2;
-    let points: Vec<Pos2> = (0..=steps)
-        .map(|i| {
-            let a = start + span * i as f32 / steps as f32;
-            center + egui::vec2(a.cos(), a.sin()) * RING_R
-        })
-        .collect();
     painter.add(egui::epaint::PathShape::line(
         points,
         Stroke::new(RING_W, color),
     ));
+}
+
+/// The ring's full loop from its top: a circle, or for the warning
+/// triangle a rounded copy of its own silhouette, apex first.
+fn ring_loop(center: Pos2, tone: Tone) -> Vec<Pos2> {
+    match tone {
+        Tone::Warning => triangle_loop(center),
+        _ => (0..72)
+            .map(|i| {
+                let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / 72.0;
+                center + egui::vec2(a.cos(), a.sin()) * RING_R
+            })
+            .collect(),
+    }
+}
+
+/// A rounded triangle outside the warning mark's, its loop starting
+/// at the apex and running clockwise: apex, lower right, lower left.
+fn triangle_loop(center: Pos2) -> Vec<Pos2> {
+    let raw = [
+        egui::vec2(0.0, -9.0),
+        egui::vec2(8.4, 6.8),
+        egui::vec2(-8.4, 6.8),
+    ];
+    let centroid = egui::vec2(0.0, 1.6);
+    let verts: Vec<egui::Vec2> = raw
+        .iter()
+        .map(|v| *v + (*v - centroid).normalized() * 6.5)
+        .collect();
+    let mut pts = Vec::new();
+    for i in 0..3 {
+        let prev = verts[(i + 2) % 3];
+        let curr = verts[i];
+        let next = verts[(i + 1) % 3];
+        let p_in = curr - (curr - prev).normalized() * 3.4;
+        let p_out = curr + (next - curr).normalized() * 3.4;
+        for s in 0..6 {
+            let t = s as f32 / 6.0;
+            let q = (1.0 - t) * (1.0 - t) * p_in + 2.0 * (1.0 - t) * t * curr + t * t * p_out;
+            pts.push(center + q);
+        }
+    }
+    let apex = center + verts[0];
+    let at = pts
+        .iter()
+        .enumerate()
+        .min_by(|a, b| {
+            (*a.1 - apex)
+                .length_sq()
+                .total_cmp(&(*b.1 - apex).length_sq())
+        })
+        .map_or(0, |(i, _)| i);
+    pts.rotate_left(at);
+    pts
+}
+
+/// The first `fraction` of a loop, measured along it; 1 closes it.
+fn drained(loop_pts: &[Pos2], fraction: f32) -> Vec<Pos2> {
+    let span = fraction.clamp(0.0, 1.0);
+    if span <= 0.0 || loop_pts.is_empty() {
+        return Vec::new();
+    }
+    if span >= 1.0 {
+        let mut out = loop_pts.to_vec();
+        out.push(loop_pts[0]);
+        return out;
+    }
+    let total: f32 = (0..loop_pts.len())
+        .map(|i| loop_pts[i].distance(loop_pts[(i + 1) % loop_pts.len()]))
+        .sum();
+    let mut left = total * span;
+    let mut out = vec![loop_pts[0]];
+    for i in 0..loop_pts.len() {
+        let (a, b) = (loop_pts[i], loop_pts[(i + 1) % loop_pts.len()]);
+        let len = a.distance(b);
+        if left < len {
+            if left > 0.0 {
+                out.push(a + (b - a) * (left / len));
+            }
+            break;
+        }
+        left -= len;
+        out.push(b);
+    }
+    out
 }
 
 /// The action button's place: right inset, centred on the words' row.
@@ -349,6 +426,7 @@ pub(super) fn content(ui: &mut Ui, rect: Rect, live: &Live, card: &Card, out: &m
         countdown_ring(
             &painter,
             icon,
+            live.toast.tone,
             live.remaining().unwrap_or(1.0),
             tint.gamma_multiply(0.5),
         );
@@ -500,6 +578,33 @@ mod tests {
             }
         });
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn the_warning_ring_traces_the_triangle_and_the_rest_stay_round() {
+        let c = pos2(100.0, 100.0);
+        let tri = triangle_loop(c);
+        assert!(tri.len() > 12, "rounded corners sampled: {}", tri.len());
+        // The loop starts at the apex, above where the mark's tip sits.
+        assert!(tri[0].y < c.y - 9.0, "{:?}", tri[0]);
+        assert!(drained(&tri, 0.0).is_empty());
+        let full = drained(&tri, 1.0);
+        assert_eq!(full.first(), full.last(), "a spent clock closes the loop");
+        let half = drained(&tri, 0.5);
+        assert!(half.len() > 2 && half.len() < full.len(), "halfway round");
+        // Halfway round is along the bottom edge, not back up the left.
+        let end = half.last().expect("half drawn");
+        assert!(end.y > c.y, "bottom edge by half time: {end:?}");
+        assert!((end.x - c.x).abs() < 9.0, "near the base's middle: {end:?}");
+        // The other tones keep the circle.
+        for tone in [Tone::Info, Tone::Error] {
+            let circ = ring_loop(c, tone);
+            assert!(
+                circ.iter()
+                    .all(|pt| ((*pt - c).length() - RING_R).abs() < 0.05),
+                "{tone:?} stays round"
+            );
+        }
     }
 
     #[test]
