@@ -15,7 +15,9 @@ use mareader_library::MarkId;
 use mareader_pdf::{Bounds, LinkTarget, web_address};
 use mareader_search::reveal;
 use mareader_session::{Band, DocId, Document, PageKey, PageSize, Part, Scale, Tiling, Want};
-use mareader_settings::{ColumnAlign, HighlightSettings, LayoutSettings, StartupFit, TextSettings};
+use mareader_settings::{
+    ColumnAlign, HighlightSettings, LayoutSettings, PaperMode, StartupFit, TextSettings,
+};
 
 use crate::gpu::{Anchor, PagePass, PagesCallback, Quad};
 use crate::layout::{self, GAP, Inputs, Layout, MARGIN};
@@ -318,10 +320,12 @@ pub struct PageLook {
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
     pub theme_emojis: bool,
+    /// A PDF's page tone: blend the raster, or recolour like a book.
+    pub pdf_mode: PaperMode,
 }
 
 impl PageLook {
-    pub fn new(layout: &LayoutSettings, text: &TextSettings) -> Self {
+    pub fn new(layout: &LayoutSettings, text: &TextSettings, pdf_mode: PaperMode) -> Self {
         Self {
             gap: if layout.no_gap { 0.0 } else { GAP },
             margin: layout.page_margin,
@@ -340,13 +344,25 @@ impl PageLook {
             adaptive_ink_standalone: text.adaptive_ink_standalone,
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
+            pdf_mode,
         }
+    }
+}
+
+impl PageLook {
+    /// Whether a PDF takes the book tone directly.
+    pub fn pdf_direct(self, pdf: bool) -> bool {
+        pdf && self.pdf_mode == PaperMode::Recolour
     }
 }
 
 impl Default for PageLook {
     fn default() -> Self {
-        Self::new(&LayoutSettings::default(), &TextSettings::default())
+        Self::new(
+            &LayoutSettings::default(),
+            &TextSettings::default(),
+            PaperMode::default(),
+        )
     }
 }
 
@@ -409,6 +425,8 @@ pub(super) struct InputState {
     /// The artwork/PDF page tone kept for fixed-layout EPUB pages.
     fixed_tone: PageTone,
     reflow: bool,
+    /// A book, or a PDF recoloured like one: theme paper, no detection.
+    direct: bool,
     picture_tone: PageTone,
     emoji_tone: PageTone,
     fade: Option<FadeTones>,

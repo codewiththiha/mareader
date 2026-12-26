@@ -247,10 +247,22 @@ pub enum PaperArea {
     Edges,
 }
 
-/// The backdrop takes the PDF page's own paper colour, themed.
+/// How a PDF page's colours are themed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaperMode {
+    /// The filter chain blends the raster over the theme paper.
+    #[default]
+    Blend,
+    /// Paper and ink map directly, as a book's text does.
+    Recolour,
+}
+
+/// How PDF pages are themed, and the backdrop's paper in Blend.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PaperSettings {
+    pub mode: PaperMode,
     pub blend: bool,
     pub area: PaperArea,
 }
@@ -258,6 +270,7 @@ pub struct PaperSettings {
 impl Default for PaperSettings {
     fn default() -> Self {
         Self {
+            mode: PaperMode::default(),
             blend: true,
             area: PaperArea::default(),
         }

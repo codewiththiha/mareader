@@ -140,7 +140,12 @@ pub fn show(
     let active = shown_pages(reading, count);
     let goal = follow(state, reading, &active, recentre, now, &ctx);
     let reflow = reading.document.is_reflowable();
-    let tones = thumb_tokens(Tokens::get(&ctx), reflow, page_look);
+    let tones = thumb_tokens(
+        Tokens::get(&ctx),
+        reflow,
+        reading.document.is_pdf(),
+        page_look,
+    );
     let t = tones.t;
     state.picks.follow(reading);
     if state.picks.active() {
@@ -252,17 +257,19 @@ struct ThumbTones {
     emoji: PageTone,
 }
 
-fn thumb_tokens(mut t: Tokens, reflow: bool, look: PageLook) -> ThumbTones {
+fn thumb_tokens(mut t: Tokens, reflow: bool, pdf: bool, look: PageLook) -> ThumbTones {
     t.page.pattern = Pattern::NONE;
     let mut fixed = t;
     let (mut picture, mut emoji) = (PageTone::NONE, PageTone::NONE);
-    if reflow {
+    if reflow || look.pdf_direct(pdf) {
         let mut text = t.book.inked(look.ink);
         text.pattern = Pattern::NONE;
-        let themed = t.page.for_pictures(&text);
-        let pick = |on: bool| if on { themed } else { PageTone::NONE };
-        (picture, emoji) = (pick(look.theme_pictures), pick(look.theme_emojis));
-        fixed.page = picture;
+        if reflow {
+            let themed = t.page.for_pictures(&text);
+            let pick = |on: bool| if on { themed } else { PageTone::NONE };
+            (picture, emoji) = (pick(look.theme_pictures), pick(look.theme_emojis));
+            fixed.page = picture;
+        }
         t.page = text;
     }
     ThumbTones {
@@ -281,7 +288,7 @@ pub(crate) fn small(
     (rect, width): (Rect, f32),
     (look, t, page_look): (Lookup, Tokens, PageLook),
 ) -> Vec<Quad> {
-    let tones = thumb_tokens(t, document.is_reflowable(), page_look);
+    let tones = thumb_tokens(t, document.is_reflowable(), document.is_pdf(), page_look);
     let mut quads = Vec::new();
     paint_thumb(
         ui,

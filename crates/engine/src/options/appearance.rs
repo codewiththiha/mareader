@@ -5,7 +5,7 @@
 use mareader_appearance::{BaseMode, NoiseMode, TextureMode, builtin_presets};
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
-    PaperArea,
+    PaperArea, PaperMode,
 };
 
 use super::{field, flag, named, number};
@@ -24,6 +24,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
+        "pdf_mode" => pdf_mode(value),
         "design" => design(value),
         "column" => column(value),
         "corners" => corners(value),
@@ -144,6 +145,19 @@ fn blend_area(value: &str) -> Result<Vec<Command>, String> {
         hint,
     )
     .and_then(|a| field("paper.area", a))
+}
+
+fn pdf_mode(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "pdf_mode: blend or recolour";
+    named(
+        value,
+        &[
+            ("blend", PaperMode::Blend),
+            ("recolour", PaperMode::Recolour),
+        ],
+        hint,
+    )
+    .and_then(|m| field("paper.mode", m))
 }
 
 fn design(value: &str) -> Result<Vec<Command>, String> {

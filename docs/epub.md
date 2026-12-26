@@ -339,10 +339,10 @@ Post-implementation refinements to EPUB layout, pictures and per-pane typography
   estimate is gone. What stays per block is its text and line boxes, about
   300 bytes for a one-word paragraph (`docs/memory.md`), so a book of more
   than 1,048,576 blocks (`MAX_BLOCKS`) is refused as too large.
-- **Pictures keep their colours.** In every theme a book's pictures are
-  drawn again over their boxes untoned, as mareader leaves them. Settings ›
-  Fonts › Theme pictures tints them with the page instead (the ink dial
-  still leaves them at full strength). PDF pages are themed whole, as before.
+- **Pictures keep their colours.** A book's pictures are drawn again over
+  their boxes untoned, as mareader leaves them. Settings › Fonts › Theme
+  pictures tints them with the page instead (the ink dial still leaves
+  them full strength). PDFs are themed whole, unless Paper recolours them.
 - **A book's own paper and ink.** As mareader's text pages, a book is not
   filtered like a PDF: its page is drawn clear and the page pass paints the
   theme's text palette under it and recolours the black text to its ink

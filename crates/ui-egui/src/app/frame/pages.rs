@@ -55,7 +55,11 @@ impl MareaderApp {
         let ai_notes = self.rail_ai_notes(active);
         self.thumbs_news(active, sidebar_drawn);
         let reading = self.documents().reading(active);
-        let thumb_look = PageLook::new(&self.settings().layout, self.session.text(active));
+        let thumb_look = PageLook::new(
+            &self.settings().layout,
+            self.session.text(active),
+            self.settings().paper.mode,
+        );
         let click = self.settings().workspace.library_click;
         let home = self.settings().library.home;
         let room = self.session.room();
@@ -329,6 +333,7 @@ impl MareaderApp {
     ) {
         let view = &context.view;
         let layout = self.settings().layout.clone();
+        let pdf_mode = self.settings().paper.mode;
         let (window, library_look) = (self.settings().text.clone(), self.settings().library);
         let highlight_look = self.settings().study.highlights.clone();
         let dictionary_look = self.settings().dictionary.clone();
@@ -391,7 +396,7 @@ impl MareaderApp {
                     lift,
                     tokens,
                     top_inset: (context.pinned_bottom - ui.max_rect().top()).max(0.0),
-                    page: PageLook::new(layout, pane_text),
+                    page: PageLook::new(layout, pane_text, pdf_mode),
                     paper: style.and_then(|s| s.paper),
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

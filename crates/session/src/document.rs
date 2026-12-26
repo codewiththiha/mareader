@@ -457,6 +457,11 @@ impl Document {
         matches!(self, Self::Comic(_))
     }
 
+    /// Whether the document is a fixed-layout PDF.
+    pub fn is_pdf(&self) -> bool {
+        matches!(self, Self::Pdf(_))
+    }
+
     /// Whether `page` is a fixed-layout EPUB page drawn in native colour.
     pub fn is_fixed_page(&self, page: usize) -> bool {
         matches!(self, Self::Epub { book, .. } if book.fixed(page))

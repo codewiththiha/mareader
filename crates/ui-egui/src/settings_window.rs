@@ -6,7 +6,7 @@ use egui::{
 use mareader_appearance::Rgb;
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
-    LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, Settings, StartupFit, Swatch,
+    LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
 };
 
 use crate::icons::Icon;
@@ -670,12 +670,28 @@ fn appearance(ui: &mut Ui, s: &mut Settings, cx: &Scope, out: &mut Commands) {
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
-        let hint = "The background takes the page's own paper colour";
-        switch_row(ui, "Blend mode", hint, &mut p.blend);
+        let hint = "Blend themes the raster; Recolour maps paper and ink \
+                    like a book";
+        row(ui, "PDF colours", hint, |ui| {
+            // Right to left: the last option is drawn first.
+            let modes = [
+                (PaperMode::Recolour, "Recolour"),
+                (PaperMode::Blend, "Blend"),
+            ];
+            for (mode, label) in modes {
+                ui.selectable_value(&mut p.mode, mode, label);
+            }
+        });
+    });
+    r.always(|ui| {
+        ui.add_enabled_ui(p.mode == PaperMode::Blend, |ui| {
+            let hint = "The background takes the page's own paper colour";
+            switch_row(ui, "Blend mode", hint, &mut p.blend);
+        });
     });
     r.always(|ui| {
         row(ui, "Detection", "Where the paper colour is read", |ui| {
-            ui.add_enabled_ui(p.blend, |ui| {
+            ui.add_enabled_ui(p.blend && p.mode == PaperMode::Blend, |ui| {
                 // Right to left: the last option is drawn first.
                 let options = [
                     (PaperArea::Edges, "Edges"),

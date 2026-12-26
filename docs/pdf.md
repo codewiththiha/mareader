@@ -62,3 +62,14 @@ no table-wide gaps, and its first word would not have fit at the end of the
 line above (a line ending in a hyphen always goes on). Copied text and read
 aloud join such lines with a space, none in scripts written without spaces;
 other line ends stay line breaks, and a voice stops at them.
+
+## Page colours
+
+Settings › Appearance › Paper offers two modes. **Blend** (the
+default) themes the whole raster with the filter chain over the theme
+paper, and the backdrop takes the page's own detected paper colour —
+read over the whole page or just its edges. **Recolour** maps paper
+and ink directly, as a book's text is mapped: the page's white becomes
+the theme paper and its black the theme ink, with hues muted to fit
+and no colour detected. Recolour suits text pages; pictures and
+coloured layouts lose their real colours, so comics keep Blend.

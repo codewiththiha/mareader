@@ -16,7 +16,7 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     };
     let frame = cx.frame;
     let has_bands = cx.bands.is_some();
-    let reflow = input.reflow;
+    let direct = input.direct;
     let drawn = &mut *cx.drawn;
     // One sheet under every page, so patterns run across seams.
     let anchor = Anchor {
@@ -25,7 +25,7 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     };
     let rect = (frame, view_cx.corner);
     let make =
-        |paper: Option<Rgb>, t: &Tokens| backdrop_quad(rect, anchor, (reflow, has_bands), paper, t);
+        |paper: Option<Rgb>, t: &Tokens| backdrop_quad(rect, anchor, (direct, has_bands), paper, t);
     let to = make(view_cx.paper, &input.t);
     let quads = match input.fade {
         None => to.into_iter().collect(),
@@ -41,13 +41,13 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
 fn backdrop_quad(
     (frame, corner): (Rect, f32),
     anchor: Anchor,
-    (reflow, has_bands): (bool, bool),
+    (direct, has_bands): (bool, bool),
     blend_paper: Option<Rgb>,
     t: &Tokens,
 ) -> Option<Quad> {
-    // Reflow keeps its own paper across the sheet.
+    // A book or recoloured PDF keeps its own paper across the sheet.
     let white = Rgb(255, 255, 255);
-    let paper = match reflow {
+    let paper = match direct {
         true => Some(white),
         false => blend_paper.or(has_bands.then_some(white)),
     }?;
