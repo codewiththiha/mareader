@@ -16,8 +16,10 @@ pub const HOVER_GRACE: f64 = 1.5;
 /// How often a running time line is redrawn.
 const LINE_STEP: f32 = 1.0 / 30.0;
 pub const FADE: f32 = 0.2;
-/// How long the pile takes to glide between its anchors.
-const GLIDE: f32 = 0.35;
+/// How long an anchor flip fades out, then in at the new anchor.
+const HOP_OUT: f32 = 0.14;
+/// How long the pile fades in after an anchor flip.
+const HOP_IN: f32 = 0.18;
 /// At most this many are kept; the oldest goes without a fade.
 const KEEP: usize = 12;
 /// Clear of the window's edges.
@@ -52,6 +54,15 @@ enum Exit {
     Fade,
     /// Thrown sideways from where it was let go.
     Swipe(f32),
+}
+
+/// An anchor flip in flight: out at the old anchor, in at the new.
+#[derive(Clone, Copy)]
+enum Hop {
+    /// Fading out from this much opacity.
+    Out { at: f64, from: f32 },
+    /// Fading in from this much opacity.
+    In { at: f64, from: f32 },
 }
 
 /// A toast on screen; its clock starts on its first frame.
@@ -181,12 +192,40 @@ pub struct Toasts {
     blocked: bool,
     /// The anchor the pile last drew at: low down, or high up top.
     low: Option<bool>,
-    /// Where the pile last drew, so a flip can glide from there.
+    /// Where the pile last drew, so a fade-out stays put there.
     corner: Option<Pos2>,
-    /// A glide in flight: from where, which anchor, since when.
-    glide: Option<(Pos2, bool, f64)>,
+    /// An anchor flip in flight: fading out, or back in.
+    hop: Option<Hop>,
     /// Toasts that came while blocked, and since when they wait.
     waiting: Vec<(Toast, Option<f64>, Option<UiCommand>)>,
+}
+
+/// Opacity while a hop fades out, from `from` over its share of time.
+fn hop_out_alpha(now: f64, at: f64, from: f32, secs: f64) -> f32 {
+    let span = secs * f64::from(from.max(0.0));
+    match span > 0.0 {
+        true => {
+            let p = ((now - at) / span).clamp(0.0, 1.0) as f32;
+            from * (1.0 - crate::motion::ease_out(p))
+        }
+        false => 0.0,
+    }
+}
+
+/// Whether a hop's fade-out has landed, its opacity spent.
+fn hop_out_done(now: f64, at: f64, from: f32, secs: f64) -> bool {
+    now - at >= secs * f64::from(from.max(0.0))
+}
+
+/// Opacity while a hop fades in, from `from` up to full.
+fn hop_in_alpha(now: f64, at: f64, from: f32, secs: f64) -> f32 {
+    match secs > 0.0 {
+        true => {
+            let p = ((now - at) / secs).clamp(0.0, 1.0) as f32;
+            from + (1.0 - from) * crate::motion::ease_out(p)
+        }
+        false => 1.0,
+    }
 }
 
 impl Toasts {
@@ -499,7 +538,7 @@ impl Toasts {
             self.seen = None;
             self.low = None;
             self.corner = None;
-            self.glide = None;
+            self.hop = None;
             return;
         }
         if let Some(rect) = self.island_rect(ctx, area, player, dict) {
@@ -511,7 +550,7 @@ impl Toasts {
             true => pos2(area.right() - INSET, area.bottom() - INSET - lift),
             false => pos2(area.center().x + width / 2.0, area.top() + INSET),
         };
-        let (corner, low) = self.corner_at(ctx, now, target, low);
+        let (corner, low, anchor_fade) = self.corner_at(ctx, now, target, low);
         // A drag from the page passes over the toasts, once it nears them.
         let ours = self.live.iter().any(|l| l.dragging);
         let page = ctx.dragged_id().is_some() && !ours;
@@ -519,6 +558,7 @@ impl Toasts {
         let place = stack::Place {
             corner,
             low,
+            anchor_fade,
             width,
             room: area.height() - 2.0 * INSET,
             now,
@@ -533,30 +573,84 @@ impl Toasts {
         self.repaint(ctx, now, fade);
     }
 
-    /// The corner to draw at, gliding over when the anchor flips.
-    fn corner_at(&mut self, ctx: &Context, now: f64, target: Pos2, low: bool) -> (Pos2, bool) {
-        if self.low != Some(low) {
-            self.glide = self.corner.map(|from| (from, self.low.unwrap_or(low), now));
-            self.low = Some(low);
-        }
-        let Some((from, was_low, at)) = self.glide else {
-            self.corner = Some(target);
-            return (target, low);
+    /// The corner to draw at; an anchor flip fades out, snaps, fades in.
+    fn corner_at(&mut self, ctx: &Context, now: f64, target: Pos2, low: bool) -> (Pos2, bool, f32) {
+        let out_secs = f64::from(crate::motion::secs(ctx, HOP_OUT));
+        let in_secs = f64::from(crate::motion::secs(ctx, HOP_IN));
+        let shown_low = match self.low {
+            Some(shown) => shown,
+            None => {
+                self.low = Some(low);
+                self.corner = Some(target);
+                return (target, low, 1.0);
+            }
         };
-        let p = ((now - at) / f64::from(GLIDE)).clamp(0.0, 1.0) as f32;
-        if p >= 1.0 {
-            self.glide = None;
-            self.corner = Some(target);
-            return (target, low);
+        if self.hop.is_none() && shown_low != low {
+            // Fade out where the pile sits; never travel between anchors.
+            self.hop = Some(Hop::Out { at: now, from: 1.0 });
         }
-        ctx.request_repaint();
-        let step = crate::motion::ease_out(p);
-        let corner = pos2(
-            from.x + (target.x - from.x) * step,
-            from.y + (target.y - from.y) * step,
-        );
-        self.corner = Some(corner);
-        (corner, if p < 0.5 { was_low } else { low })
+        match self.hop {
+            Some(Hop::Out { at, from }) if low == shown_low => {
+                // Flipped back while fading out: fade back in here.
+                let alpha = hop_out_alpha(now, at, from, out_secs);
+                self.hop = Some(Hop::In {
+                    at: now,
+                    from: alpha,
+                });
+                self.corner = Some(target);
+                (target, low, alpha)
+            }
+            Some(Hop::Out { at, from }) => {
+                let here = self.corner.unwrap_or(target);
+                match hop_out_done(now, at, from, out_secs) {
+                    // Snap to the new anchor; drags and hover stay behind.
+                    true => {
+                        self.low = Some(low);
+                        self.corner = Some(target);
+                        self.reset_transient();
+                        self.hop = Some(Hop::In { at: now, from: 0.0 });
+                        (target, low, 0.0)
+                    }
+                    false => {
+                        ctx.request_repaint();
+                        (here, shown_low, hop_out_alpha(now, at, from, out_secs))
+                    }
+                }
+            }
+            Some(Hop::In { at, from }) if low != shown_low => {
+                // Flipped again while fading in: fade out from here.
+                let alpha = hop_in_alpha(now, at, from, in_secs);
+                let here = self.corner.unwrap_or(target);
+                self.hop = Some(Hop::Out {
+                    at: now,
+                    from: alpha,
+                });
+                (here, shown_low, alpha)
+            }
+            Some(Hop::In { at, from }) => {
+                let alpha = hop_in_alpha(now, at, from, in_secs);
+                match alpha >= 1.0 {
+                    true => self.hop = None,
+                    false => ctx.request_repaint(),
+                }
+                self.corner = Some(target);
+                (target, low, alpha)
+            }
+            None => {
+                self.corner = Some(target);
+                (target, low, 1.0)
+            }
+        }
+    }
+
+    /// A snap leaves the old anchor's drags and hover behind.
+    fn reset_transient(&mut self) {
+        self.hovered = false;
+        for live in &mut self.live {
+            live.drag = 0.0;
+            live.dragging = false;
+            live.offset = 0.0;
+        }
     }
 
     fn show_island(&mut self, ctx: &Context, rect: Rect, now: f64, fade: f64) {
@@ -772,5 +866,48 @@ mod tests {
             long_box.width() > short_box.width(),
             "the long card takes more room: {long_box:?} vs {short_box:?}"
         );
+    }
+
+    /// An anchor flip fades out, snaps, and fades in — never travels.
+    #[test]
+    fn an_anchor_flip_fades_out_snaps_and_fades_in() {
+        let ctx = Context::default();
+        let mut toasts = Toasts::default();
+        let below = pos2(1180.0, 780.0);
+        let above = pos2(600.0, 20.0);
+        let (corner, _, alpha) = toasts.corner_at(&ctx, 0.0, below, true);
+        assert_eq!((corner, alpha), (below, 1.0));
+        // Up top wants it: it fades where it sits, corner unchanged.
+        let (corner, low, alpha) = toasts.corner_at(&ctx, 0.05, above, false);
+        assert_eq!((corner, low, alpha), (below, true, 1.0));
+        let (corner, low, alpha) = toasts.corner_at(&ctx, 0.1, above, false);
+        assert_eq!((corner, low), (below, true));
+        assert!(alpha < 1.0 && alpha > 0.0, "fading out: {alpha}");
+        // Faded out: snapped to the top, fading back in there.
+        let (corner, low, alpha) = toasts.corner_at(&ctx, 0.21, above, false);
+        assert_eq!((corner, low, alpha), (above, false, 0.0));
+        let (corner, _, alpha) = toasts.corner_at(&ctx, 0.3, above, false);
+        assert_eq!(corner, above);
+        assert!(alpha > 0.0 && alpha < 1.0, "fading in: {alpha}");
+        let (_, _, alpha) = toasts.corner_at(&ctx, 0.45, above, false);
+        assert_eq!(alpha, 1.0);
+        assert!(toasts.hop.is_none());
+    }
+
+    /// Flipping back mid-fade-out cancels the hop where it sits.
+    #[test]
+    fn flipping_back_mid_fade_out_stays_put() {
+        let ctx = Context::default();
+        let mut toasts = Toasts::default();
+        let below = pos2(1180.0, 780.0);
+        let above = pos2(600.0, 20.0);
+        toasts.corner_at(&ctx, 0.0, below, true);
+        toasts.corner_at(&ctx, 0.05, above, false);
+        let (corner, low, alpha) = toasts.corner_at(&ctx, 0.1, below, true);
+        assert_eq!((corner, low), (below, true));
+        assert!(alpha > 0.0 && alpha < 1.0, "fading back in: {alpha}");
+        let (corner, _, alpha) = toasts.corner_at(&ctx, 0.4, below, true);
+        assert_eq!((corner, alpha), (below, 1.0));
+        assert!(toasts.hop.is_none());
     }
 }

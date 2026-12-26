@@ -21,6 +21,8 @@ pub(super) struct Place {
     pub corner: Pos2,
     /// Anchored to the bottom: the pile grows up from the corner.
     pub low: bool,
+    /// Anchor-swap fade: 0 mid-hop, 1 settled.
+    pub anchor_fade: f32,
     pub width: f32,
     /// The height the stack may grow to.
     pub room: f32,
@@ -97,9 +99,11 @@ fn travel(live: &Live, place: &Place) -> (Vec2, f32, f32) {
         let p = crate::motion::ease_out(progress(place.now, at, place.fade));
         alpha *= 1.0 - p;
         scale *= 1.0 - 0.04 * p;
+        // Bottom outros slide right; top ones drift up.
         match exit {
+            Exit::Fade if place.low => shift.x += p * 18.0,
             Exit::Fade => shift.y -= p * 6.0,
-            Exit::Swipe(from) => shift.x = from + p * place.width * 0.8,
+            Exit::Swipe(from) => shift = vec2(from + p * place.width * 0.8, 0.0),
         }
     }
     (shift, alpha, scale)
@@ -266,7 +270,7 @@ pub(super) fn closed(
         .fixed_pos(bounds.min)
         .show(ctx, |ui| {
             ui.set_clip_rect(ctx.content_rect());
-            ui.set_opacity(faint(ctx, Id::unique("toasts"), aside));
+            ui.set_opacity(faint(ctx, Id::unique("toasts"), aside) * place.anchor_fade);
             let mut hover = ui.allocate_rect(bounds, Sense::hover()).contains_pointer()
                 || ctx.pointer_hover_pos().is_some_and(|p| seen.contains(p));
             // The deepest is drawn first; a leaving card above its heir.
@@ -373,7 +377,9 @@ pub(super) fn open(
         .pivot(pivot)
         .fixed_pos(pos2(centre, anchor_y))
         .show(ctx, |ui| {
-            ui.set_opacity(shown * faint(ctx, Id::unique("toasts-open"), aside));
+            ui.set_opacity(
+                shown * faint(ctx, Id::unique("toasts-open"), aside) * place.anchor_fade,
+            );
             Frame::new()
                 .fill(t.glass)
                 .stroke(Stroke::new(1.0, t.line))
@@ -465,5 +471,69 @@ fn list(ui: &mut Ui, toasts: &mut Toasts, cards: &[Card], place: &Place, out: &m
                 Stroke::new(1.0, t.line.gamma_multiply(0.55)),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mareader_engine::toast::Toast;
+
+    fn live(born: f64, gone: Option<(f64, Exit)>) -> Live {
+        Live {
+            id: 1,
+            toast: Toast::info("Copied"),
+            times: 1,
+            born: Some(born),
+            left: Some(2.0),
+            gone,
+            drag: 0.0,
+            dragging: false,
+            offset: 0.0,
+            listed: false,
+            click: None,
+        }
+    }
+
+    fn place(low: bool, now: f64) -> Place {
+        Place {
+            corner: pos2(1180.0, 780.0),
+            low,
+            anchor_fade: 1.0,
+            width: 300.0,
+            room: 600.0,
+            now,
+            fade: 0.2,
+            drag: None,
+        }
+    }
+
+    /// A bottom fade outro slides right, with no upward drift.
+    #[test]
+    fn bottom_fade_outro_slides_right_not_up() {
+        let live = live(0.0, Some((9.9, Exit::Fade)));
+        let (shift, alpha, _) = travel(&live, &place(true, 10.0));
+        assert_eq!(shift.y, 0.0);
+        assert!(shift.x > 0.0, "slides right while fading: {shift:?}");
+        assert!(alpha < 0.2, "mostly faded: {alpha}");
+    }
+
+    /// A top fade outro keeps its upward drift.
+    #[test]
+    fn top_fade_outro_drifts_up() {
+        let live = live(0.0, Some((9.9, Exit::Fade)));
+        let (shift, _, _) = travel(&live, &place(false, 10.0));
+        assert_eq!(shift.x, 0.0);
+        assert!(shift.y < 0.0, "drifts up while fading: {shift:?}");
+    }
+
+    /// A swipe outro flies purely right, no vertical settle left in it.
+    #[test]
+    fn swipe_outro_flies_straight_right() {
+        // Born just now, so the entering settle still offsets it.
+        let live = live(9.95, Some((9.98, Exit::Swipe(40.0))));
+        let (shift, _, _) = travel(&live, &place(true, 10.08));
+        assert_eq!(shift.y, 0.0);
+        assert!(shift.x > 40.0, "thrown right from the drag: {shift:?}");
     }
 }
