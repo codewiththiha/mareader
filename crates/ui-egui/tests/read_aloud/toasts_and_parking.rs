@@ -44,7 +44,7 @@ fn changing_speed_sends_a_player_confirmation() {
 }
 
 #[test]
-fn player_keeps_wide_while_toasts_sit_at_the_top() {
+fn player_makes_room_for_toasts_in_the_corner() {
     let mut h = reader(3);
     h.dial(|s| s.read_aloud.player_width = Some(720.0));
     start(&mut h, ReadFrom::default());
@@ -60,13 +60,14 @@ fn player_keeps_wide_while_toasts_sit_at_the_top() {
         .ctx
         .memory(|m| m.area_rect(egui::Id::unique("read-aloud-bar")))
         .unwrap();
+    let toast = h.get_by_label("Saved").rect();
     assert!(
-        (with_toast.width() - bar.width()).abs() < 2.0,
-        "the top bed leaves the player alone: {with_toast:?} vs {bar:?}"
+        !with_toast.intersects(toast),
+        "the player makes room: {with_toast:?} vs {toast:?}"
     );
     assert!(
-        h.get_by_label("Saved").rect().bottom() < bar.top(),
-        "the toast sits clear above the player"
+        with_toast.width() < bar.width(),
+        "it narrows for the corner toast: {with_toast:?} vs {bar:?}"
     );
     h.state_mut().queue(Sent::Ui(UiCommand::ClearToasts));
     h.run_steps(30);

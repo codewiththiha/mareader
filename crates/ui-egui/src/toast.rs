@@ -8,7 +8,7 @@ pub(crate) use card::medium as island_font;
 use crate::shared::engine;
 use crate::ui_command::{Commands, Sent, UiCommand};
 use crate::z_order::{self, Tier};
-use egui::{Context, Id, Rect, pos2};
+use egui::{Context, Id, Pos2, Rect, pos2};
 use mareader_engine::toast::{Toast, Tone};
 
 /// At least this long is left once a held stack is let go.
@@ -16,6 +16,8 @@ pub const HOVER_GRACE: f64 = 1.5;
 /// How often a running time line is redrawn.
 const LINE_STEP: f32 = 1.0 / 30.0;
 pub const FADE: f32 = 0.2;
+/// How long the pile takes to glide between its anchors.
+const GLIDE: f32 = 0.35;
 /// At most this many are kept; the oldest goes without a fade.
 const KEEP: usize = 12;
 /// Clear of the window's edges.
@@ -144,13 +146,23 @@ pub fn kept_clear(ctx: &Context) -> Vec<Rect> {
     })
 }
 
-/// Where toasts show by default at the window's top-center.
-pub fn bed(area: Rect, _lift: f32) -> Rect {
+/// Where toasts show by default in `area`: the bottom-right corner,
+/// or top-center while a modal is open.
+pub fn bed(area: Rect, lift: f32, low: bool) -> Rect {
     let width = WIDTH.min(area.width() - 2.0 * INSET).max(200.0);
-    Rect::from_min_max(
-        pos2(area.center().x - width / 2.0, area.top() + INSET),
-        pos2(area.center().x + width / 2.0, area.top() + INSET + SPOT_H),
-    )
+    match low {
+        true => Rect::from_min_max(
+            pos2(
+                area.right() - INSET - width,
+                area.bottom() - INSET - lift - SPOT_H,
+            ),
+            pos2(area.right() - INSET, area.bottom() - INSET - lift),
+        ),
+        false => Rect::from_min_max(
+            pos2(area.center().x - width / 2.0, area.top() + INSET),
+            pos2(area.center().x + width / 2.0, area.top() + INSET + SPOT_H),
+        ),
+    }
 }
 
 /// The stack, oldest first.
@@ -167,6 +179,12 @@ pub struct Toasts {
     seen: Option<Rect>,
     /// Something summoned sat where the stack goes, last frame.
     blocked: bool,
+    /// The anchor the pile last drew at: low down, or high up top.
+    low: Option<bool>,
+    /// Where the pile last drew, so a flip can glide from there.
+    corner: Option<Pos2>,
+    /// A glide in flight: from where, which anchor, since when.
+    glide: Option<(Pos2, bool, f64)>,
     /// Toasts that came while blocked, and since when they wait.
     waiting: Vec<(Toast, Option<f64>, Option<UiCommand>)>,
 }
@@ -290,11 +308,11 @@ impl Toasts {
     }
 
     /// Where toasts sit in `area`, if any are active.
-    pub fn active_bed(&self, area: Rect, lift: f32) -> Option<Rect> {
+    pub fn active_bed(&self, area: Rect, lift: f32, low: bool) -> Option<Rect> {
         if !self.active() {
             return None;
         }
-        Some(self.covers().unwrap_or_else(|| bed(area, lift)))
+        Some(self.covers().unwrap_or_else(|| bed(area, lift, low)))
     }
 
     /// Opened into its list.
@@ -394,11 +412,11 @@ impl Toasts {
         if self.island_rect(ctx, area, player, dict).is_some() {
             None
         } else {
-            self.active_bed(area, lift)
+            self.active_bed(area, lift, !z_order::modal_open(ctx))
         }
     }
 
-    /// Draws the stack at `area`'s top-center, clear of the modal's controls.
+    /// Draws the stack in its corner, or top-center under a modal.
     pub fn show(&mut self, ctx: &Context, area: Rect, lift: f32, out: &mut Commands) {
         self.show_with_player(ctx, area, lift, None, None, out);
     }
@@ -407,7 +425,7 @@ impl Toasts {
         &mut self,
         ctx: &Context,
         area: Rect,
-        _lift: f32,
+        lift: f32,
         player: Option<Rect>,
         dict: Option<Rect>,
         out: &mut Commands,
@@ -425,13 +443,22 @@ impl Toasts {
             .clamp(160.0, WIDTH)
             .min((area.width() - 2.0 * INSET).max(200.0));
         let keep = kept(ctx);
-        // The pile hangs from the top edge; a lone toast at least.
-        let head = area.top() + INSET;
+        // Down in the corner, or up top while a modal is open.
+        let low = !z_order::modal_open(ctx);
         let tall = self.seen.map_or(SPOT_H, |r| r.height().max(SPOT_H));
-        let column = Rect::from_min_max(
-            pos2(area.center().x - width / 2.0, head),
-            pos2(area.center().x + width / 2.0, head + tall),
-        );
+        let column = match low {
+            true => Rect::from_min_max(
+                pos2(
+                    area.right() - INSET - width,
+                    area.bottom() - INSET - lift - tall,
+                ),
+                pos2(area.right() - INSET, area.bottom() - INSET - lift),
+            ),
+            false => Rect::from_min_max(
+                pos2(area.center().x - width / 2.0, area.top() + INSET),
+                pos2(area.center().x + width / 2.0, area.top() + INSET + tall),
+            ),
+        };
         let island = self.island_rect(ctx, area, player, dict);
         let spot =
             island.unwrap_or_else(|| self.seen.filter(|r| r.intersects(column)).unwrap_or(column));
@@ -470,6 +497,9 @@ impl Toasts {
         if self.live.is_empty() {
             self.hovered = false;
             self.seen = None;
+            self.low = None;
+            self.corner = None;
+            self.glide = None;
             return;
         }
         if let Some(rect) = self.island_rect(ctx, area, player, dict) {
@@ -477,13 +507,18 @@ impl Toasts {
             self.repaint(ctx, now, fade);
             return;
         }
-        let corner = pos2(area.center().x + width / 2.0, head);
+        let target = match low {
+            true => pos2(area.right() - INSET, area.bottom() - INSET - lift),
+            false => pos2(area.center().x + width / 2.0, area.top() + INSET),
+        };
+        let (corner, low) = self.corner_at(ctx, now, target, low);
         // A drag from the page passes over the toasts, once it nears them.
         let ours = self.live.iter().any(|l| l.dragging);
         let page = ctx.dragged_id().is_some() && !ours;
         let drag = ctx.pointer_latest_pos().filter(|_| page);
         let place = stack::Place {
             corner,
+            low,
             width,
             room: area.height() - 2.0 * INSET,
             now,
@@ -496,6 +531,32 @@ impl Toasts {
             stack::closed(ctx, self, &place, out)
         };
         self.repaint(ctx, now, fade);
+    }
+
+    /// The corner to draw at, gliding over when the anchor flips.
+    fn corner_at(&mut self, ctx: &Context, now: f64, target: Pos2, low: bool) -> (Pos2, bool) {
+        if self.low != Some(low) {
+            self.glide = self.corner.map(|from| (from, self.low.unwrap_or(low), now));
+            self.low = Some(low);
+        }
+        let Some((from, was_low, at)) = self.glide else {
+            self.corner = Some(target);
+            return (target, low);
+        };
+        let p = ((now - at) / f64::from(GLIDE)).clamp(0.0, 1.0) as f32;
+        if p >= 1.0 {
+            self.glide = None;
+            self.corner = Some(target);
+            return (target, low);
+        }
+        ctx.request_repaint();
+        let step = crate::motion::ease_out(p);
+        let corner = pos2(
+            from.x + (target.x - from.x) * step,
+            from.y + (target.y - from.y) * step,
+        );
+        self.corner = Some(corner);
+        (corner, if p < 0.5 { was_low } else { low })
     }
 
     fn show_island(&mut self, ctx: &Context, rect: Rect, now: f64, fade: f64) {
@@ -585,8 +646,12 @@ mod tests {
         frame(&ctx, &mut toasts, None, 0.0);
         frame(&ctx, &mut toasts, None, 0.1);
         assert_eq!(up(&toasts), 1);
-        // A bar along the top, reaching under the bed.
-        let bar = Rect::from_min_max(pos2(500.0, 20.0), pos2(1000.0, 66.0));
+        // A bar across the corner, reaching under the bed.
+        let bed = bed(SCREEN, 0.0, true);
+        let bar = Rect::from_min_max(
+            pos2(bed.left() - 300.0, bed.top() - 5.0),
+            pos2(bed.right() + 50.0, bed.bottom() + 5.0),
+        );
         frame(&ctx, &mut toasts, Some(bar), 0.2);
         assert_eq!(up(&toasts), 0, "it leaves long before its time");
         // Words that come meanwhile wait for the bar to go.
@@ -636,31 +701,30 @@ mod tests {
         toasts.push(Toast::info("Copied"));
         frame(&ctx, &mut toasts, None, 0.0);
         frame(&ctx, &mut toasts, None, 0.5);
-        let expected = bed(SCREEN, 0.0);
+        let expected = bed(SCREEN, 0.0, true);
         let shown = toasts.covers().expect("toasts have a bounding box");
-        assert!((shown.top() - expected.top()).abs() < 1.0);
         assert!(
-            (shown.center().x - expected.center().x).abs() < 1.0,
-            "centred in the bed, narrower than it: {shown:?}"
+            (shown.bottom() - expected.bottom()).abs() < 1.0,
+            "seated on the bed's foot: {shown:?}"
+        );
+        assert!(
+            (shown.right() - expected.right()).abs() < 1.0,
+            "flush with the bed's right side: {shown:?}"
         );
         assert!(shown.width() <= expected.width());
-        assert!(
-            shown.bottom() - expected.bottom() <= 14.0,
-            "{shown:?} vs {expected:?}"
-        );
         assert!(toasts.active());
     }
 
     #[test]
     fn active_bed_reports_area_only_while_active() {
         let (ctx, mut toasts) = (Context::default(), Toasts::default());
-        assert_eq!(toasts.active_bed(SCREEN, 0.0), None);
+        assert_eq!(toasts.active_bed(SCREEN, 0.0, true), None);
         toasts.push(Toast::info("Copied"));
-        assert!(toasts.active_bed(SCREEN, 0.0).is_some());
+        assert!(toasts.active_bed(SCREEN, 0.0, true).is_some());
         frame(&ctx, &mut toasts, None, 0.0);
         toasts.clear(0.1);
         frame(&ctx, &mut toasts, None, 0.5);
-        assert_eq!(toasts.active_bed(SCREEN, 0.0), None);
+        assert_eq!(toasts.active_bed(SCREEN, 0.0, true), None);
     }
 
     #[test]

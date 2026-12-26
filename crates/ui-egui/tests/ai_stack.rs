@@ -207,14 +207,14 @@ fn progress_and_toast_share_the_page_counter_inset() {
     let toast = h.get_by_label("Highlights saved").rect();
     let foot = pane.bottom() - mareader_ui_egui::page_bar::COUNTER_INSET;
     assert!((stack.bottom() - foot).abs() < 1.0, "{stack:?} {pane:?}");
+    let lifted = foot - toast.bottom();
     assert!(
-        (toast.top() - pane.top() - mareader_ui_egui::page_bar::COUNTER_INSET).abs() < 1.0,
-        "{toast:?} {pane:?}"
+        lifted.abs() < 2.0 || (lifted - mareader_ui_egui::page_bar::BAR_H).abs() < 2.0,
+        "seated, or lifted over the page bar: {toast:?} {pane:?}"
     );
-    assert!(
-        (toast.center().x - pane.center().x).abs() < 1.0,
-        "{toast:?}"
-    );
+    let column = toast.width().max(160.0);
+    let centre = pane.right() - mareader_ui_egui::page_bar::COUNTER_INSET - column / 2.0;
+    assert!((toast.center().x - centre).abs() < 2.0, "{toast:?}");
     assert!(toast.width() < 320.0, "hugs its words: {toast:?}");
     assert!(
         toast.height() < 44.0,

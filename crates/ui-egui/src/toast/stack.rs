@@ -19,6 +19,8 @@ use crate::z_order::{self, Tier};
 /// Where the stack sits and the clock it runs on.
 pub(super) struct Place {
     pub corner: Pos2,
+    /// Anchored to the bottom: the pile grows up from the corner.
+    pub low: bool,
     pub width: f32,
     /// The height the stack may grow to.
     pub room: f32,
@@ -82,12 +84,13 @@ fn progress(now: f64, at: f64, fade: f64) -> f32 {
     }
 }
 
-/// A card's shift, opacity and scale as it comes or goes: a small rise
-/// and growth from slightly smaller, as if settling into the light.
+/// A card's shift, opacity and scale as it comes or goes: a small settle
+/// and growth from slightly smaller, as if into the light.
 fn travel(live: &Live, place: &Place) -> (Vec2, f32, f32) {
     let born = live.born.unwrap_or(place.now);
     let came = crate::motion::ease_out(progress(place.now, born, place.fade));
-    let mut shift = vec2(0.0, -(1.0 - came) * 8.0);
+    let dir = if place.low { 1.0 } else { -1.0 };
+    let mut shift = vec2(0.0, dir * (1.0 - came) * 8.0);
     let mut alpha = came;
     let mut scale = 0.96 + 0.04 * came;
     if let Some((at, exit)) = live.gone {
@@ -229,15 +232,30 @@ pub(super) fn closed(
     let front_h = front.map_or(38.0, |(_, _, c)| c.height);
     let front_w = front.map_or(place.width, |(_, _, c)| c.width);
     let behind = (up.saturating_sub(1) as f32).min(BEHIND);
-    let bottom = place.corner.y + front_h + PEEK * behind;
-    // Room above for a card coming in, within the window's inset.
-    let ceil = place.corner + vec2(0.0, 2.0 - super::INSET);
-    let tail = bottom + 12.0;
-    let bounds = Rect::from_two_pos(
-        pos2(place.corner.x - place.width, ceil.y),
-        pos2(place.corner.x, tail),
-    );
-    let seen = Rect::from_min_max(pos2(bounds.min.x, place.corner.y), bounds.max);
+    let span = front_h + PEEK * behind;
+    // Room past the corner for a card coming in, within the window's inset.
+    let (bounds, seen) = match place.low {
+        true => {
+            let foot = place.corner.y + super::INSET - 2.0;
+            let head = place.corner.y - span - 12.0;
+            let bounds = Rect::from_two_pos(
+                pos2(place.corner.x - place.width, head),
+                pos2(place.corner.x, foot),
+            );
+            let seen = Rect::from_min_max(bounds.min, pos2(place.corner.x, place.corner.y));
+            (bounds, seen)
+        }
+        false => {
+            let ceil = place.corner.y + 2.0 - super::INSET;
+            let tail = place.corner.y + span + 12.0;
+            let bounds = Rect::from_two_pos(
+                pos2(place.corner.x - place.width, ceil),
+                pos2(place.corner.x, tail),
+            );
+            let seen = Rect::from_min_max(pos2(bounds.min.x, place.corner.y), bounds.max);
+            (bounds, seen)
+        }
+    };
     toasts.seen = Some(seen);
     let aside = place.aside(Some(seen));
     let cx = place.corner.x - place.width / 2.0;
@@ -260,7 +278,10 @@ pub(super) fn closed(
                 };
                 let blend = deep.min(1.0);
                 let height = card.height + (front_h - card.height) * blend;
-                let seat = place.corner.y + PEEK * deep;
+                let seat = match place.low {
+                    true => place.corner.y - PEEK * deep - height,
+                    false => place.corner.y + PEEK * deep,
+                };
                 let width = match *deep < 0.5 {
                     true => card.width,
                     false => (front_w - 2.0 * NARROW * deep).max(40.0).min(front_w),
@@ -335,13 +356,22 @@ pub(super) fn open(
     let rise = (1.0 - shown) * 10.0;
     let last = ctx.memory(|m| m.area_rect(Id::unique("toasts-open")));
     let aside = place.aside(last);
+    let pivot = match place.low {
+        true => Align2::CENTER_BOTTOM,
+        false => Align2::CENTER_TOP,
+    };
+    let centre = match place.low {
+        true => place.corner.x - panel_w / 2.0,
+        false => place.corner.x - place.width / 2.0,
+    };
+    let anchor_y = match place.low {
+        true => place.corner.y + rise,
+        false => place.corner.y - rise,
+    };
     let area = z_order::area(ctx, Tier::Notification, Id::unique("toasts-open"))
         .interactable(takes_pointer(ctx, toasts, aside, last))
-        .pivot(Align2::CENTER_TOP)
-        .fixed_pos(pos2(
-            place.corner.x - place.width / 2.0,
-            place.corner.y - rise,
-        ))
+        .pivot(pivot)
+        .fixed_pos(pos2(centre, anchor_y))
         .show(ctx, |ui| {
             ui.set_opacity(shown * faint(ctx, Id::unique("toasts-open"), aside));
             Frame::new()

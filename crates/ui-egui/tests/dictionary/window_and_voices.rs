@@ -406,7 +406,7 @@ fn dictionary_window_parked_on_the_bed_keeps_clear_of_a_toast() {
     h.run();
     let at = h.state().dict().window_rect().expect("a drawn window");
     let stage = h.state().pane_rects()[0].1;
-    let bed = mareader_ui_egui::toast::bed(stage, 0.0);
+    let bed = mareader_ui_egui::toast::bed(stage, 0.0, true);
     // Park the window across the toast bed so one must move aside.
     drag(
         &mut h,

@@ -282,11 +282,11 @@ fn a_toast_throws_away_by_drag() {
 }
 
 #[test]
-fn a_toast_sits_in_the_top_center_bed() {
+fn a_toast_sits_in_the_bottom_right_bed() {
     let h = with(&[("toast", "Copied")]);
     let card = h.get_by_label("Copied").rect();
-    assert!((card.center().x - 600.0).abs() < 2.0, "{card:?}");
-    assert!((card.top() - 12.0).abs() < 1.0, "{card:?}");
+    assert!((card.center().x - 1108.0).abs() < 2.0, "{card:?}");
+    assert!((card.bottom() - 788.0).abs() < 1.0, "{card:?}");
 }
 
 #[test]
@@ -324,7 +324,7 @@ fn the_newest_undo_toast_has_a_working_shortcut() {
 fn a_stack_never_takes_more_than_its_bed() {
     let h = with(&[("toast", "Saved notes"), ("toast", "Copied link")]);
     let layer = h.ctx.memory(|m| m.area_rect(egui::Id::unique("toasts")));
-    let band = egui::Rect::from_min_max(egui::pos2(420.0, 0.0), egui::pos2(780.0, 160.0));
+    let band = egui::Rect::from_min_max(egui::pos2(1000.0, 700.0), egui::pos2(1200.0, 800.0));
     assert!(layer.is_some_and(|r| band.contains_rect(r)), "{layer:?}");
 }
 

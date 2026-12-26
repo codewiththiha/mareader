@@ -114,6 +114,8 @@ struct Registry {
     known: HashMap<LayerId, Tier>,
     /// Tier assigned to each open `egui::Popup` when it first appeared.
     popup_tiers: HashMap<Id, Tier>,
+    /// The pass in which a modal was last drawn.
+    modal_pass: Option<u64>,
 }
 
 fn registry_id() -> Id {
@@ -147,6 +149,9 @@ pub fn register(ctx: &Context, tier: Tier, layer: LayerId) {
         }
         reg.this_pass.insert(layer, tier);
         reg.known.insert(layer, tier);
+        if tier == Tier::Modal {
+            reg.modal_pass = Some(pass);
+        }
     });
 }
 
@@ -170,7 +175,22 @@ pub fn register_popup(ctx: &Context, layer: LayerId) {
         });
         reg.this_pass.insert(layer, tier);
         reg.known.insert(layer, tier);
+        if modal_open {
+            reg.modal_pass = Some(pass);
+        }
     });
+}
+
+/// Whether a modal was drawn this pass or the one before it.
+///
+/// Toasts draw before windows, so they read last pass's stamp.
+pub fn modal_open(ctx: &Context) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|d| {
+        d.get_temp::<Registry>(registry_id())
+            .and_then(|reg| reg.modal_pass)
+            .is_some_and(|at| at + 1 >= pass)
+    })
 }
 
 /// Creates a floating [`Area`] at `tier` and registers it for enforcement.
@@ -537,6 +557,23 @@ mod tests {
         assert!(is_above(&ctx, pop, tool));
         assert!(is_above(&ctx, modal, pop));
         assert_eq!(ctx.layer_id_at(rect.center()), Some(modal));
+    }
+
+    #[test]
+    fn modal_open_reads_the_last_pass_stamp() {
+        let ctx = Context::default();
+        assert!(!modal_open(&ctx));
+        run_pass(&ctx, plain_input(), |ctx| {
+            register(ctx, Tier::Modal, layer(Tier::Modal, Id::unique("modal")));
+            assert!(modal_open(ctx));
+        });
+        // Toasts draw before windows: last pass's stamp still reads true.
+        run_pass(&ctx, plain_input(), |ctx| {
+            assert!(modal_open(ctx));
+        });
+        run_pass(&ctx, plain_input(), |ctx| {
+            assert!(!modal_open(ctx));
+        });
     }
 
     #[test]

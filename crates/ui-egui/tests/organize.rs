@@ -102,6 +102,8 @@ fn the_plan_applies_and_undo_puts_everything_back() {
         said.starts_with("Filed 3 books on 3 shelves, 3 new"),
         "{said}"
     );
+    // Let the toast settle in its corner before clicking Undo.
+    h.run_steps(30);
     h.get_by_label("Undo").click();
     h.run_steps(4);
     assert_eq!(shelved(&h), 0);
