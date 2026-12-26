@@ -73,6 +73,7 @@ pub struct Dialog {
     id: Id,
     margin: i8,
     width: Option<f32>,
+    instant: bool,
 }
 
 impl Dialog {
@@ -81,6 +82,7 @@ impl Dialog {
             id: Id::unique(id),
             margin: 16,
             width: None,
+            instant: false,
         }
     }
 
@@ -93,6 +95,12 @@ impl Dialog {
     /// Limits the card's inner width; the height fits the content.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
+        self
+    }
+
+    /// Shows at the fitted height at once, with no grow morph.
+    pub fn instant(mut self) -> Self {
+        self.instant = true;
         self
     }
 
@@ -152,15 +160,19 @@ impl Dialog {
                     ui.allocate_ui_with_layout(vec2(inner_w, cap), *ui.layout(), |ui| add(ui));
                 let natural = inner.response.rect.height();
                 let target = if natural < cap - 0.5 { natural } else { room_h };
-                let glide =
-                    shared::popup_tuning::grow(ui.ctx(), shared::popup_tuning::Grow::SHIPPED);
-                shown = shared::choreo::grow_with(
-                    ui.ctx(),
-                    self.id.with("h"),
-                    target,
-                    glide.secs,
-                    glide.ease,
-                );
+                shown = if self.instant {
+                    target
+                } else {
+                    let glide =
+                        shared::popup_tuning::grow(ui.ctx(), shared::popup_tuning::Grow::SHIPPED);
+                    shared::choreo::grow_with(
+                        ui.ctx(),
+                        self.id.with("h"),
+                        target,
+                        glide.secs,
+                        glide.ease,
+                    )
+                };
                 ui.data_mut(|data| data.insert_temp(self.id.with("shown-h"), shown));
                 inner.inner
             })

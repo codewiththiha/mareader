@@ -113,7 +113,7 @@ pub fn page_scroll<R>(
 }
 
 /// A measured dialog's bleed scroll: the bar rides in the dialog margin,
-/// the column keeps the header's range, and only height registers.
+/// the column keeps the header's range, and only the taken height registers.
 pub fn dialog_bleed_scroll<R>(
     ui: &mut Ui,
     area: ScrollArea,
@@ -153,10 +153,10 @@ pub fn dialog_bleed_scroll<R>(
         ui.advance_cursor_after_rect(extent);
         shown
     });
-    let extent = Rect::from_min_max(
-        pos2(inner.left(), below),
-        pos2(inner.right(), scroll_rect.bottom()),
-    );
+    // Taken height: content capped at the budget rect.
+    let taken = out.inner_rect.height().min(out.content_size.y);
+    let bottom = (below + taken).min(scroll_rect.bottom());
+    let extent = Rect::from_min_max(pos2(inner.left(), below), pos2(inner.right(), bottom));
     ui.advance_cursor_after_rect(extent);
     out
 }

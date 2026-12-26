@@ -2,19 +2,17 @@
 
 mod content;
 
-use egui::{Align, Color32, Context, Id, Layout, Rect, Sense, Stroke, UiBuilder, vec2};
+use egui::Context;
 use mareader_dict::{Entry, Reply, Ticket};
 use mareader_engine::space::{History, Row};
 
 use crate::theme::Tokens;
 use crate::ui_command::Commands;
-use crate::z_order::{self, Tier};
 
 pub(super) struct Detail {
     row: Row,
     history: Vec<History>,
     closing: bool,
-    content_height: Option<f32>,
     ticket: Option<Ticket>,
     entries: Option<Vec<Entry>>,
     failure: Option<String>,
@@ -26,7 +24,6 @@ impl Detail {
             row,
             history,
             closing: false,
-            content_height: None,
             ticket: None,
             entries: None,
             failure: None,
@@ -61,65 +58,29 @@ impl Detail {
         self.closing = true;
     }
 
-    /// Draws at its final size; dismissals are immediate, with no morph.
+    /// The measured dialog: height hugs content, scrolling at the limit.
     pub fn show(&mut self, ctx: &Context, t: &Tokens, out: &mut Commands) -> bool {
         if self.closing {
             return false;
         }
-        let screen = ctx.content_rect();
-        let limit = vec2(
-            (screen.width() - 32.0).clamp(0.0, 680.0),
-            (screen.height() - 32.0).max(0.0),
-        );
-        let size = vec2(limit.x, self.content_height.unwrap_or(limit.y).min(limit.y));
-        let rect = Rect::from_center_size(screen.center(), size);
-        let area =
-            z_order::area(ctx, Tier::Modal, Id::unique("space-word-detail")).fixed_pos(screen.min);
-        ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
+        let margin: i8 = if ctx.content_rect().width() < 500.0 {
+            12
+        } else {
+            20
+        };
         let mut close = false;
-        area.show(ctx, |ui| {
-            let (back, response) = ui.allocate_exact_size(screen.size(), Sense::click());
-            let alpha = if t.dark { 90 } else { 48 };
-            ui.painter()
-                .rect_filled(back, 0.0, Color32::from_black_alpha(alpha));
-            if response.clicked()
-                && !rect.contains(response.interact_pointer_pos().unwrap_or_default())
-            {
-                close = true;
-            }
-            ui.painter().rect_filled(rect, t.radius_lg, t.card);
-            ui.painter().rect_stroke(
-                rect,
-                t.radius_lg,
-                Stroke::new(1.0, t.line),
-                egui::StrokeKind::Inside,
-            );
-            if rect.width() > 40.0 && rect.height() > 40.0 {
-                let margin = if screen.width() < 500.0 { 12.0 } else { 20.0 };
-                let bottom_margin = if screen.width() < 500.0 { 10.0 } else { 14.0 };
-                let inner = Rect::from_min_max(
-                    rect.min + vec2(margin, margin),
-                    rect.max - vec2(margin, bottom_margin),
-                );
-                ui.scope_builder(
-                    UiBuilder::new()
-                        .max_rect(inner)
-                        .layout(Layout::top_down(Align::Min)),
-                    |ui| {
-                        ui.set_clip_rect(inner);
-                        let height_limit = (limit.y - margin - bottom_margin).max(0.0);
-                        let shown = content::show(ui, self, t, inner.height(), height_limit, out);
-                        close |= shown.close;
-                        self.content_height =
-                            Some((shown.height + margin + bottom_margin).min(limit.y));
-                    },
-                );
-            }
-        });
+        let modal = crate::modal::Dialog::new("space-word-detail")
+            .margin(margin)
+            .instant()
+            .width(640.0)
+            .show(ctx, |ui| {
+                close = content::show(ui, self, t, f32::from(margin), out);
+            });
+        close |= modal.should_close();
         if close {
             self.close();
         }
-        true
+        !self.closing
     }
 }
 
