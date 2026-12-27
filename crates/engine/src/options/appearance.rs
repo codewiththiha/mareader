@@ -3,7 +3,7 @@
 //! Options that save derived values read the current session.
 
 use mareader_appearance::{
-    BackdropChoice, BaseMode, NoiseMode, OverlayMode, ShadowTint, builtin_presets,
+    BackdropChoice, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Rgb, builtin_presets,
 };
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
@@ -26,8 +26,18 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "texture" => overlay(value),
         "backdrop" => backdrop(value),
         "backdrop_ui" => field("appearance.backdrop_ui", flag(value)),
-        "backdrop_shadow" => field("appearance.backdrop_shadow", flag(value)),
-        "backdrop_shadow_color" => shadow_color(value),
+        "backdrop_shadow" => field(
+            "appearance.backdrop_readability",
+            if flag(value) {
+                BackdropReadability::Shadow
+            } else {
+                BackdropReadability::Repaint
+            },
+        ),
+        "backdrop_readability" => readability(value),
+        "backdrop_shadow_color" => backdrop_colour(value, "appearance.backdrop_shadow_color"),
+        "backdrop_stroke_color" => backdrop_colour(value, "appearance.backdrop_stroke_color"),
+        "backdrop_stroke_size" => stroke_size(value),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
@@ -130,15 +140,36 @@ fn backdrop(value: &str) -> Result<Vec<Command>, String> {
     field("appearance.backdrop", choice)
 }
 
-/// A shadow shade by name, for backdrop text.
-fn shadow_color(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "backdrop_shadow_color: black or white";
+/// A readability mode by name, for backdrop text.
+fn readability(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "backdrop_readability: none, repaint, shadow or stroke";
     named(
         value,
-        &[("black", ShadowTint::Black), ("white", ShadowTint::White)],
+        &[
+            ("none", BackdropReadability::None),
+            ("repaint", BackdropReadability::Repaint),
+            ("shadow", BackdropReadability::Shadow),
+            ("stroke", BackdropReadability::Stroke),
+        ],
         hint,
     )
-    .and_then(|c| field("appearance.backdrop_shadow_color", c))
+    .and_then(|m| field("appearance.backdrop_readability", m))
+}
+
+/// A backdrop shade by name or `#rrggbb`, for shadow and stroke alike.
+fn backdrop_colour(value: &str, path: &str) -> Result<Vec<Command>, String> {
+    let rgb = match value.to_ascii_lowercase().as_str() {
+        "black" => Rgb(0, 0, 0),
+        "white" => Rgb(255, 255, 255),
+        other => Rgb::from_hex(other).ok_or_else(|| format!("{path}: #rrggbb"))?,
+    };
+    field(path, rgb)
+}
+
+/// The stroke's width in pixels.
+fn stroke_size(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "backdrop_stroke_size: pixels";
+    number::<u8>(value, hint).and_then(|n| field("appearance.backdrop_stroke_size", n))
 }
 
 fn grain(value: &str) -> Result<Vec<Command>, String> {

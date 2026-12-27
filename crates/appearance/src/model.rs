@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::Rgb;
+
 /// The strength at which the tint is whole; more adds nothing.
 pub const FULL_TINT: u8 = 50;
 
@@ -141,36 +143,65 @@ pub struct Appearance {
     /// The chosen picture also sits behind the interface's own surfaces.
     #[serde(default)]
     pub backdrop_ui: bool,
-    /// A soft shadow under glyphs over the picture; off repaints the ink.
+    /// How glyphs stay readable over a backdrop picture.
     #[serde(default)]
-    pub backdrop_shadow: bool,
-    /// The shadow's shade over the picture; black suits light ink.
+    pub backdrop_readability: BackdropReadability,
+    /// The shadow's shade under glyphs, `#rrggbb`.
     #[serde(default)]
-    pub backdrop_shadow_color: ShadowTint,
+    pub backdrop_shadow_color: Rgb,
+    /// The stroke's shade around glyphs, `#rrggbb`.
+    #[serde(default)]
+    pub backdrop_stroke_color: Rgb,
+    /// The stroke's width over the picture, in pixels.
+    #[serde(default = "default_stroke_size")]
+    pub backdrop_stroke_size: u8,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
 }
 
-/// The shade of the backdrop text shadow; black suits light ink.
+/// How glyphs stay readable over a backdrop picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum ShadowTint {
-    /// Soft black under the glyphs.
+pub enum BackdropReadability {
+    /// Ink as-is; the picture may fight it.
+    None,
+    /// Ink recoloured per pixel to pass on the picture.
     #[default]
-    Black,
-    /// Pale white: a halo that carries dark ink.
-    White,
+    Repaint,
+    /// Themed ink over a soft shadow.
+    Shadow,
+    /// Themed ink inside a coloured outline.
+    Stroke,
 }
 
-impl ShadowTint {
-    /// The shade as sRGB floats, 0..1.
-    pub fn rgb(self) -> [f32; 3] {
+impl BackdropReadability {
+    /// Every mode, in chooser order.
+    pub const ALL: [Self; 4] = [Self::None, Self::Repaint, Self::Shadow, Self::Stroke];
+
+    /// The knock sentinel band: repaint 0, shadow 1, stroke 2, none 3.
+    pub fn band(self) -> f32 {
         match self {
-            Self::Black => [0.0; 3],
-            Self::White => [1.0; 3],
+            Self::Repaint => 0.0,
+            Self::Shadow => 1.0,
+            Self::Stroke => 2.0,
+            Self::None => 3.0,
         }
     }
+
+    /// The chooser's name for this mode.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Repaint => "Repaint",
+            Self::Shadow => "Shadow",
+            Self::Stroke => "Stroke",
+        }
+    }
+}
+
+fn default_stroke_size() -> u8 {
+    2
 }
 
 impl Default for Appearance {
@@ -184,8 +215,10 @@ impl Default for Appearance {
             overlay_scale: 100,
             backdrop: BackdropChoice::None,
             backdrop_ui: false,
-            backdrop_shadow: false,
-            backdrop_shadow_color: ShadowTint::Black,
+            backdrop_readability: BackdropReadability::Repaint,
+            backdrop_shadow_color: Rgb(0, 0, 0),
+            backdrop_stroke_color: Rgb(0, 0, 0),
+            backdrop_stroke_size: 2,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }
@@ -199,6 +232,7 @@ impl Appearance {
         self.tint_strength = self.tint_strength.min(100);
         self.overlay_opacity = self.overlay_opacity.min(100);
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
+        self.backdrop_stroke_size = self.backdrop_stroke_size.clamp(1, 8);
         self.noise_intensity = self.noise_intensity.min(100);
         if let BackdropChoice::Builtin(i) = self.backdrop
             && usize::from(i) >= crate::backdrop::BUILTINS.len()

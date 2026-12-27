@@ -252,7 +252,7 @@ pub(super) fn preview(ui: &mut Ui, pen: Pen, color: Rgb, opacity: f32) {
 }
 
 /// The palette as dots, laid right to left; kept ones can't be picked.
-fn palette(
+pub(super) fn palette(
     ui: &mut Ui,
     name: &str,
     kept: impl Fn(Rgb) -> String,

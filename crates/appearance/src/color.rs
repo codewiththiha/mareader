@@ -1,7 +1,7 @@
 //! sRGB and OKLCH, without a colour library.
 
 /// An 8-bit sRGB colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 /// An OKLCH colour: lightness 0..1, chroma ≥ 0, hue in degrees.
