@@ -261,7 +261,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
-        // PDFs and comics knock out; books render alpha over the sheet.
+        // Backdrops knock out; plain books render alpha.
         match (knock_doc, fixed_page) {
             (true, _) => {
                 attach_knock(
@@ -272,7 +272,10 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
-            _ => attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
+            _ => {
+                attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop);
+                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+            }
         }
     }
     if let Some(fade) = fade {

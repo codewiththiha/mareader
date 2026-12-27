@@ -346,18 +346,18 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
         let pl = ground_luma(cover_uv(page_uv, page_aspect));
         let need = halo_need(dot(ink, luma), pl);
-        // The widest ink coverage nearby forms the halo's ring.
+        // Mean nearby ink coverage softens the halo past the edge.
         let px = vec2<f32>(1.0) / dim;
-        let r = clamp(2.0 / max(min(span.x, span.y), 1e-4), 1.0, 6.0);
-        var dil = a;
+        let r = clamp(2.5 / max(min(span.x, span.y), 1e-4), 1.0, 7.0);
+        var near = 0.0;
         for (var k = 0; k < 8; k++) {
             let ang = f32(k) * 0.7853982;
             let dir = vec2<f32>(cos(ang), sin(ang));
             let tp = textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0);
             let traw = tp.rgb / max(tp.a, 1e-4);
-            dil = max(dil, knock_cov(traw, bg, tol));
+            near += knock_cov(traw, bg, tol);
         }
-        let ring = clamp(dil - a, 0.0, 1.0) * need * 0.9;
+        let ring = clamp(near * 0.1875 - a, 0.0, 1.0) * need * 0.62;
         let halo = halo_tint(pl) * ring * (1.0 - a);
         return vec4<f32>(ink * a + halo, a + ring * (1.0 - a));
     }
@@ -368,15 +368,14 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let need = halo_need(dot(s, luma), pl);
         let dim = vec2<f32>(textureDimensions(page));
         let px = vec2<f32>(1.0) / dim;
-        let r = clamp(2.0 / max(min(span.x, span.y), 1e-4), 1.0, 6.0);
-        var dil = c.a;
+        let r = clamp(2.5 / max(min(span.x, span.y), 1e-4), 1.0, 7.0);
+        var near = 0.0;
         for (var k = 0; k < 8; k++) {
             let ang = f32(k) * 0.7853982;
             let dir = vec2<f32>(cos(ang), sin(ang));
-            let ta = textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0).a;
-            dil = max(dil, ta);
+            near += textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0).a;
         }
-        let ring = clamp(dil - c.a, 0.0, 1.0) * need * 0.9;
+        let ring = clamp(near * 0.1875 - c.a, 0.0, 1.0) * need * 0.62;
         let halo = halo_tint(pl) * ring * (1.0 - c.a);
         return vec4<f32>(rgb * c.a + halo, c.a + ring * (1.0 - c.a));
     }
