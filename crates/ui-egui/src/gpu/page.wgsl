@@ -307,8 +307,8 @@ fn shadow_field(
     let dim = vec2<f32>(textureDimensions(page));
     let px = vec2<f32>(1.0) / max(dim, vec2<f32>(1.0));
     let unit = 1.0 / max(min(span.x, span.y), 1e-4);
-    let ctr = tile_uv - vec2<f32>(1.2, 1.7) * unit * px;
-    let rad = clamp(1.8 * unit, 0.8, 6.0);
+    let ctr = tile_uv - vec2<f32>(1.5, 2.1) * unit * px;
+    let rad = clamp(2.8 * unit, 1.0, 9.0);
     var near = 0.0;
     for (var k = 0; k < 8; k++) {
         let ang = f32(k) * 0.7853982;
@@ -374,7 +374,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         if (shadow) {
             // Themed ink stays; a soft shadow carries it over the picture.
             let field = shadow_field(tile_uv, span, bg, tol, true);
-            let sa = clamp(field * 1.35 - a, 0.0, 1.0) * 0.62;
+            let sa = clamp(field * 1.6 - a, 0.0, 1.0) * 0.85;
             return vec4<f32>(ink * a, a + sa * (1.0 - a));
         }
         // Ink repaints off the smooth picture behind the glyph.
@@ -385,7 +385,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (knock.w == -3.0) {
         // Alpha glyphs shadow the same way; their ink stays themed.
         let field = shadow_field(tile_uv, span, vec3<f32>(0.0), 0.0, false);
-        let sa = clamp(field * 1.35 - c.a, 0.0, 1.0) * 0.62;
+        let sa = clamp(field * 1.6 - c.a, 0.0, 1.0) * 0.85;
         return vec4<f32>(rgb * c.a, c.a + sa * (1.0 - c.a));
     }
     return vec4<f32>(rgb * c.a, c.a);
