@@ -144,9 +144,33 @@ pub struct Appearance {
     /// A soft shadow under glyphs over the picture; off repaints the ink.
     #[serde(default)]
     pub backdrop_shadow: bool,
+    /// The shadow's shade over the picture; black suits light ink.
+    #[serde(default)]
+    pub backdrop_shadow_color: ShadowTint,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
+}
+
+/// The shade of the backdrop text shadow; black suits light ink.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShadowTint {
+    /// Soft black under the glyphs.
+    #[default]
+    Black,
+    /// Pale white: a halo that carries dark ink.
+    White,
+}
+
+impl ShadowTint {
+    /// The shade as sRGB floats, 0..1.
+    pub fn rgb(self) -> [f32; 3] {
+        match self {
+            Self::Black => [0.0; 3],
+            Self::White => [1.0; 3],
+        }
+    }
 }
 
 impl Default for Appearance {
@@ -161,6 +185,7 @@ impl Default for Appearance {
             backdrop: BackdropChoice::None,
             backdrop_ui: false,
             backdrop_shadow: false,
+            backdrop_shadow_color: ShadowTint::Black,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }

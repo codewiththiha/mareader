@@ -59,13 +59,21 @@ fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
 
 /// Knocks a page's whites to transparent; the picture sits on the sheet,
 /// and rides each page quad so ink can read the pixel behind its glyph.
-fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4]) {
+fn attach_knock(
+    quads: &mut [Quad],
+    image: &Option<Arc<GpuPage>>,
+    knock: [f32; 4],
+    shadow: [f32; 3],
+) {
     for quad in quads {
         if !quad.tone.backdrop {
             continue;
         }
         match image {
-            Some(image) => quad.backdrop = Some(Arc::clone(image)),
+            Some(image) => {
+                quad.backdrop = Some(Arc::clone(image));
+                quad.tone.shadow = shadow;
+            }
             None => {
                 quad.tone.backdrop = false;
                 continue;
@@ -81,7 +89,12 @@ fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4
 }
 
 /// Lets a book page's own alpha through over the sheet, picture unsampled.
-fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, shadow: bool) {
+fn attach_alpha(
+    quads: &mut [Quad],
+    image: &Option<Arc<GpuPage>>,
+    shadow: bool,
+    shadow_color: [f32; 3],
+) {
     for quad in quads {
         if !quad.tone.backdrop {
             continue;
@@ -91,6 +104,7 @@ fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, shadow: bool) 
             Some(image) => {
                 quad.knock = [1.0, 1.0, 1.0, if shadow { -3.0 } else { -1.0 }];
                 quad.backdrop = Some(Arc::clone(image));
+                quad.tone.shadow = shadow_color;
             }
             None => quad.tone.backdrop = false,
         }
@@ -273,6 +287,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                     &mut cx.paint.quads[first..before_card],
                     &view_cx.backdrop,
                     knock,
+                    view_cx.backdrop_shadow_color,
                 );
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
@@ -282,6 +297,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                     &mut cx.paint.quads[first..before_card],
                     &view_cx.backdrop,
                     view_cx.backdrop_shadow,
+                    view_cx.backdrop_shadow_color,
                 );
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
