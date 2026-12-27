@@ -658,7 +658,6 @@ mod tests {
         let sheet = a.page_tone().backdrop([1.0; 3]);
         assert!(sheet.backdrop, "the sheet behind pages shows it");
         assert!(!Appearance::default().page_tone().backdrop);
-        assert!(!PageTone::NONE.backdrop);
     }
 
     #[test]

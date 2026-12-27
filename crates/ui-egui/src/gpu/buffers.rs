@@ -8,8 +8,8 @@ use super::page_pass::Quad;
 
 /// Bytes of one tone in the shader's `Tone` struct.
 pub(super) const TONE_BYTES: u64 = (MAX_FILTER_OPS as u64 * 3 + 5) * 16;
-/// Per instance: a clip-space rect, tint, overlay, shape and round rect.
-pub(super) const INSTANCE: u64 = 20 * 4;
+/// Per instance: rect, tint, overlay, shape, round, page uv and knock.
+pub(super) const INSTANCE: u64 = 28 * 4;
 
 /// Grow-only vertex and uniform buffers reused across frames.
 #[derive(Default)]
@@ -211,7 +211,12 @@ fn append_instances(quads: &[Quad], area: Rect, bytes: &mut Vec<u8>) {
         let (lo, hi) = (q.round.min - r.min, q.round.max - r.min);
         let round = [lo.x, lo.y, hi.x, hi.y];
         let all = floats.into_iter().chain(tint).chain(overlay);
-        for f in all.chain(shape).chain(round) {
+        for f in all
+            .chain(shape)
+            .chain(round)
+            .chain(q.page_uv)
+            .chain(q.knock)
+        {
             bytes.extend_from_slice(&f.to_ne_bytes());
         }
     }
@@ -244,7 +249,8 @@ fn write_tone(tone: &PageTone, out: &mut [u8]) {
     for f in tone.paper {
         put(f.to_ne_bytes());
     }
-    put(1.0f32.to_ne_bytes());
+    // The shader reads paper.w as "a backdrop picture replaces the paper".
+    put(f32::from(tone.backdrop).to_ne_bytes());
     let blend = match (tone.blend, tone.ink) {
         (None, _) => 0u32,
         (Some(_), Some(_)) => 4,

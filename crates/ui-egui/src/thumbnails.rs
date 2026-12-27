@@ -259,11 +259,13 @@ struct ThumbTones {
 
 fn thumb_tokens(mut t: Tokens, reflow: bool, pdf: bool, look: PageLook) -> ThumbTones {
     t.page.overlay = OverlayPattern::NONE;
+    t.page.backdrop = false;
     let mut fixed = t;
     let (mut picture, mut emoji) = (PageTone::NONE, PageTone::NONE);
     if reflow || look.pdf_direct(pdf) {
         let mut text = t.book.inked(look.ink);
         text.overlay = OverlayPattern::NONE;
+        text.backdrop = false;
         if reflow {
             let themed = t.page.for_pictures(&text);
             let pick = |on: bool| if on { themed } else { PageTone::NONE };

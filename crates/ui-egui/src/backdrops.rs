@@ -1,0 +1,324 @@
+//! Backdrop pictures: bundled bytes and the user's imported ones.
+//!
+//! Customs live as `<id>-<slug>.jpg` in `<state>/backdrops/`; the folder
+//! listing is the registry, so a picture chosen once stays chosen.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use egui::{ColorImage, Context, TextureHandle, TextureOptions};
+use mareader_appearance::{BUILTINS, BackdropChoice};
+
+use crate::gpu::{Gpu, GpuPage};
+
+/// Longest side kept for a backdrop texture, in pixels.
+const MAX_SIDE: u32 = 1600;
+/// Smallest picture accepted on import, in pixels per side.
+const MIN_SIDE: u32 = 32;
+/// Largest picture accepted on import, in pixels per side.
+const LIMIT_SIDE: u32 = 8192;
+
+/// One imported picture, as the picker lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Custom {
+    pub id: u32,
+    pub title: String,
+    pub file: PathBuf,
+}
+
+/// A decoded picture in straight RGBA8, ready for either texture kind.
+pub struct Pic {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+/// The store behind every backdrop choice this launch has decoded.
+#[derive(Default)]
+pub struct Store {
+    dir: Option<PathBuf>,
+    customs: Vec<Custom>,
+    listed: bool,
+    pics: HashMap<BackdropChoice, Arc<Pic>>,
+    egui: HashMap<BackdropChoice, TextureHandle>,
+    gpu: HashMap<BackdropChoice, Arc<GpuPage>>,
+}
+
+impl Store {
+    /// Points the store at the state folder; first call there lists customs.
+    pub fn attach(&mut self, state: Option<&Path>) {
+        let dir = state.map(|s| s.join("backdrops"));
+        if self.dir != dir {
+            self.dir = dir;
+            self.listed = false;
+        }
+        if !self.listed {
+            self.listed = true;
+            self.customs = scan(self.dir.as_deref());
+        }
+    }
+
+    /// The imported pictures, by id.
+    pub fn customs(&self) -> &[Custom] {
+        &self.customs
+    }
+
+    /// The picture for `choice`, decoded once and kept.
+    pub fn pic(&mut self, choice: BackdropChoice) -> Option<Arc<Pic>> {
+        if let Some(p) = self.pics.get(&choice) {
+            return Some(Arc::clone(p));
+        }
+        let bytes: Vec<u8> = match choice {
+            BackdropChoice::None => return None,
+            BackdropChoice::Builtin(i) => BUILTINS.get(usize::from(i))?.bytes.to_vec(),
+            BackdropChoice::Custom(id) => {
+                let file = self.customs.iter().find(|c| c.id == id)?.file.clone();
+                std::fs::read(file).ok()?
+            }
+        };
+        let pic = Arc::new(decode(&bytes)?);
+        self.pics.insert(choice, Arc::clone(&pic));
+        Some(pic)
+    }
+
+    /// The choice's frame texture for picker thumbnails and interface art.
+    pub fn egui(&mut self, ctx: &Context, choice: BackdropChoice) -> Option<TextureHandle> {
+        if let Some(handle) = self.egui.get(&choice) {
+            return Some(handle.clone());
+        }
+        let pic = Arc::clone(&self.pic(choice)?);
+        let image = ColorImage::from_rgba_unmultiplied(
+            [pic.width as usize, pic.height as usize],
+            &pic.pixels,
+        );
+        let handle = ctx.load_texture("backdrop", image, TextureOptions::LINEAR);
+        self.egui.insert(choice, handle.clone());
+        Some(handle)
+    }
+
+    /// The choice uploaded for the page pass; none without a GPU.
+    pub fn gpu(&mut self, gpu: &Gpu, choice: BackdropChoice) -> Option<Arc<GpuPage>> {
+        if let Some(page) = self.gpu.get(&choice) {
+            return Some(Arc::clone(page));
+        }
+        let pic = Arc::clone(&self.pic(choice)?);
+        let page = gpu.upload_px(pic.width, pic.height, &pic.pixels)?;
+        self.gpu.insert(choice, Arc::clone(&page));
+        Some(page)
+    }
+
+    /// Validates and keeps a picked picture; returns its registry entry.
+    pub fn import(&mut self, path: &Path) -> Result<Custom, String> {
+        let Some(dir) = self.dir.clone() else {
+            return Err("Backdrops need a state folder.".to_owned());
+        };
+        let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read it: {e}"))?;
+        let decoded = decode_limited(&bytes)?;
+        let dyn_img = image::DynamicImage::ImageRgba8(decoded);
+        let dyn_img = fit(dyn_img);
+        let mut jpg = Vec::new();
+        dyn_img
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpg),
+                image::ImageFormat::Jpeg,
+            )
+            .map_err(|e| format!("Couldn't keep it as a picture: {e}"))?;
+        let id = self.customs.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+        let slug = slug_of(path);
+        let file = dir.join(format!("{id}-{slug}.jpg"));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't keep it: {e}"))?;
+        mareader_library::disk::write_atomic(&file, &jpg)
+            .map_err(|e| format!("Couldn't keep it: {e}"))?;
+        let entry = Custom {
+            id,
+            title: title_of(&slug),
+            file,
+        };
+        self.customs.push(entry.clone());
+        self.customs.sort_by_key(|c| c.id);
+        Ok(entry)
+    }
+
+    /// Forgets a picture: file, decodes and uploads alike.
+    pub fn delete(&mut self, id: u32) {
+        let choice = BackdropChoice::Custom(id);
+        self.pics.remove(&choice);
+        self.egui.remove(&choice);
+        self.gpu.remove(&choice);
+        if let Some(at) = self.customs.iter().position(|c| c.id == id) {
+            let entry = self.customs.remove(at);
+            let _ = std::fs::remove_file(entry.file);
+        }
+    }
+}
+
+/// A stored picture's file name: `<id>-<slug>.jpg`.
+fn scan(dir: Option<&Path>) -> Vec<Custom> {
+    let Some(dir) = dir else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut customs: Vec<Custom> = Vec::new();
+    for entry in entries.flatten() {
+        let file = entry.path();
+        if file.extension().is_none_or(|e| e != "jpg") {
+            continue;
+        }
+        let Some(stem) = file.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Some((id, slug)) = stem.split_once('-') else {
+            continue;
+        };
+        let Ok(id) = id.parse::<u32>() else { continue };
+        customs.push(Custom {
+            id,
+            title: title_of(slug),
+            file,
+        });
+    }
+    customs.sort_by_key(|c| c.id);
+    customs
+}
+
+/// Decodes bytes to straight RGBA8 with the longest side capped.
+fn decode(bytes: &[u8]) -> Option<Pic> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let img = fit(img);
+    let rgba = img.to_rgba8();
+    let (width, height) = (rgba.width(), rgba.height());
+    Some(Pic {
+        width,
+        height,
+        pixels: rgba.into_raw(),
+    })
+}
+
+/// Decodes an import, refusing unreadable and unreasonable pictures.
+fn decode_limited(bytes: &[u8]) -> Result<image::RgbaImage, String> {
+    let img = image::load_from_memory(bytes)
+        .map_err(|_| "That file is not a readable picture.".to_owned())?;
+    let (w, h) = (img.width(), img.height());
+    if w < MIN_SIDE || h < MIN_SIDE {
+        return Err("That picture is too small to sit behind pages.".to_owned());
+    }
+    if w > LIMIT_SIDE || h > LIMIT_SIDE {
+        return Err("That picture is too large to sit behind pages.".to_owned());
+    }
+    Ok(img.to_rgba8())
+}
+
+/// Caps the longest side, keeping the aspect.
+fn fit(img: image::DynamicImage) -> image::DynamicImage {
+    let long = img.width().max(img.height());
+    if long <= MAX_SIDE {
+        return img;
+    }
+    let scale = f64::from(MAX_SIDE) / f64::from(long);
+    let w = (f64::from(img.width()) * scale).max(1.0) as u32;
+    let h = (f64::from(img.height()) * scale).max(1.0) as u32;
+    img.resize_exact(w, h, image::imageops::FilterType::Triangle)
+}
+
+/// A file-name safe slug from a picked path's stem.
+fn slug_of(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("picture");
+    let slug: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let slug = slug.trim_matches('-');
+    slug.split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Picker title from a slug: words spaced, first letter capitalised.
+fn title_of(slug: &str) -> String {
+    let mut title = slug.replace('-', " ");
+    if let Some(first) = title.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    if title.is_empty() {
+        "My picture".to_owned()
+    } else {
+        title
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn png_bytes(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(w, h, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
+        let mut out = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    fn temp_store() -> Result<(Store, tempfile::TempDir, PathBuf), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let state = dir.path().join("state");
+        let mut store = Store::default();
+        store.attach(Some(&state));
+        Ok((store, dir, state))
+    }
+
+    #[test]
+    fn an_imported_picture_persists_and_deletes() -> Result<(), String> {
+        let (mut store, dir, state) = temp_store()?;
+        let src = dir.path().join("My Lake Photo.png");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        assert_eq!(entry.id, 1);
+        assert_eq!(entry.title, "My lake photo");
+        assert!(entry.file.is_file(), "kept under the state folder");
+        assert_eq!(entry.file.parent(), Some(state.join("backdrops").as_path()));
+        // A fresh store over the same folder lists it again.
+        let mut again = Store::default();
+        again.attach(Some(&state));
+        assert_eq!(again.customs(), store.customs());
+        let pic = again.pic(BackdropChoice::Custom(1)).ok_or("decodes")?;
+        assert_eq!((pic.width, pic.height), (64, 48));
+        again.delete(1);
+        assert!(again.customs().is_empty());
+        assert!(!entry.file.exists(), "file goes with the entry");
+        Ok(())
+    }
+
+    #[test]
+    fn imports_refuse_bad_and_tiny_files() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let bad = dir.path().join("notes.txt");
+        let mut f = std::fs::File::create(&bad).map_err(|e| e.to_string())?;
+        f.write_all(b"not a picture").map_err(|e| e.to_string())?;
+        assert!(store.import(&bad).is_err(), "unreadable refused");
+        let tiny = dir.path().join("tiny.png");
+        std::fs::write(&tiny, png_bytes(8, 8, [0, 0, 0])).map_err(|e| e.to_string())?;
+        assert!(store.import(&tiny).is_err(), "tiny refused");
+        assert!(store.customs().is_empty(), "nothing kept");
+        Ok(())
+    }
+
+    #[test]
+    fn slugs_and_titles_are_plain() {
+        assert_eq!(slug_of(Path::new("/x/My Lake (2).JPG")), "my-lake-2");
+        assert_eq!(slug_of(Path::new("/x/---.png")), "");
+        assert_eq!(title_of("my-lake-2"), "My lake 2");
+        assert_eq!(title_of(""), "My picture");
+    }
+}
