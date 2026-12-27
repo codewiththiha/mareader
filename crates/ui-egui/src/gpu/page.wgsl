@@ -286,17 +286,10 @@ fn ground_luma(uv: vec2<f32>) -> f32 {
 fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
     let il = dot(ink, luma);
-    let lo = (pl + 0.05) / 4.5 - 0.05;
-    let hi = 4.5 * (pl + 0.05) - 0.05;
-    var want = il;
-    if (il > lo && il < hi) {
-        let d_down = min(select(il - lo, 1.0, lo < 0.0), 1.0);
-        let d_up = min(select(hi - il, 1.0, hi > 1.0), 1.0);
-        let w = smoothstep(-0.1, 0.1, d_down - d_up);
-        let down_t = select(max(lo, 0.0), il, lo < 0.0);
-        let up_t = select(hi, il, hi > 1.0);
-        want = mix(down_t, up_t, w);
-    }
+    // Separation from the ground, faded across the mid seam.
+    let up = max(il, min(pl + 0.45, 1.0));
+    let down = min(il, max(pl - 0.45, 0.0));
+    let want = mix(up, down, smoothstep(0.44, 0.56, pl));
     var out = ink;
     if (want < il) {
         out = ink * (want / max(il, 1e-4));
