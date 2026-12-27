@@ -245,25 +245,30 @@ fn knock_found(local: vec3<f32>, raw: vec3<f32>) -> bool {
     return max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
 }
 
-// Ink coverage: how much of the pixel is ink over its local ground.
-fn knock_coverage(raw: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> f32 {
+// The pixel's ground: nearby paper-like brightness, else the known paper.
+fn knock_bg(raw0: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> vec3<f32> {
     // A negative tolerance means the page's paper is not known yet.
     let known = tol_in > 0.0;
     let tol = abs(tol_in);
     let unit = 1.0 / max(vec2<f32>(textureDimensions(page)), vec2<f32>(1.0));
     let local = knock_ring(uv, unit * KNOCK_RING);
     // No ground found: the known paper, or the pixel itself (no ink).
-    var bg = select(raw, paper, known);
-    if (knock_found(local, raw) && (!known || knock_diff(local, paper) <= tol)) {
+    var bg = select(raw0, paper, known);
+    if (knock_found(local, raw0) && (!known || knock_diff(local, paper) <= tol)) {
         bg = local;
     } else {
         // A farther ring, when the near one finds no paper-like ground.
         let far = knock_ring(uv, unit * KNOCK_RING_FAR);
-        if (knock_found(far, raw) && (!known || knock_diff(far, paper) <= tol)) {
+        if (knock_found(far, raw0) && (!known || knock_diff(far, paper) <= tol)) {
             bg = far;
         }
     }
-    let d = clamp((bg - raw) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+    return bg;
+}
+
+// Ink coverage of a centre colour over a ground, dead zone applied.
+fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
+    let d = clamp((bg - centre) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
     var a = max(max(d.x, d.y), d.z);
     // Paper grain inside the dead zone counts as paper, not ink.
     let dead = tol * 0.35;
@@ -271,8 +276,8 @@ fn knock_coverage(raw: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) 
 }
 
 // The page filtered, blended over its paper, then textured.
-fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
-    if (tone.mode.y == 0u) {
+fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
+    if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
         return c;
     }
     var paper = tone.paper.rgb;
@@ -293,9 +298,19 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         return vec4<f32>(rgb, 1.0);
     }
     if (knock.w != 0.0) {
-        // Unmultiply: coverage from the raw raster, ink from the themed page.
-        let a = knock_coverage(raw, tile_uv, knock.rgb, knock.w) * c.a;
-        let ink = clamp((rgb - paper * (1.0 - a)) / max(a, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Unmultiply: sharp coverage at level 0, softened by the mip centre.
+        let p0 = textureSampleLevel(page, filtered, tile_uv, 0.0);
+        let raw0 = p0.rgb / max(p0.a, 1e-4);
+        let bg = knock_bg(raw0, tile_uv, knock.rgb, knock.w);
+        let tol = abs(knock.w);
+        let sharp = knock_cov(raw0, bg, tol);
+        let soft = knock_cov(raw, bg, tol) * c.a;
+        let dim = vec2<f32>(textureDimensions(page));
+        let mag = max(span.x / max(dim.x, 1.0), span.y / max(dim.y, 1.0));
+        // A magnified coarse raster melts glyphs into bars; push mids down there.
+        let knee = smoothstep(0.28, 0.85, min(sharp, soft));
+        let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
+        let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
         return vec4<f32>(ink * a, a);
     }
     return vec4<f32>(rgb * c.a, c.a);
@@ -335,7 +350,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let fw = fwidth(in.at);
     let ps = page_space(in);
     let raw = textureSample(page, filtered, in.uv);
-    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.knock) * in.tint;
+    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
 
@@ -352,6 +367,6 @@ fn fs_strip(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     let ps = page_space(in);
-    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.knock) * in.tint;
+    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
