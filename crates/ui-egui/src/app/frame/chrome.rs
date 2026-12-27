@@ -159,6 +159,10 @@ impl MareaderApp {
                 BarPage::Opds(self.opds_bar()),
             ),
         };
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        let pics = self.ui.backdrops.menu(ctx);
         let bar = BarContext {
             title,
             pinned: self.settings().chrome.pinned(route.bar()),
@@ -174,6 +178,7 @@ impl MareaderApp {
             user_presets: &user_presets,
             gpu: self.ui.documents.gpu(),
             backdrop,
+            pics: &pics,
             can_go_back: self.session.can_go_back(),
             can_go_forward: self.session.can_go_forward(),
             page,
@@ -246,6 +251,10 @@ impl MareaderApp {
             sounds: self.session.sounds(),
             english: self.english_voice(),
         };
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        let pics = self.ui.backdrops.menu(ctx);
         self.ui.settings_window.show(
             ctx,
             &settings,
@@ -257,6 +266,7 @@ impl MareaderApp {
                 voices: &voices,
                 updates: self.session.updates(),
                 platform: self.ui.platform,
+                pics: &pics,
             },
             commands,
         );

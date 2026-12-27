@@ -7,10 +7,17 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use egui::{ColorImage, Context, TextureHandle, TextureOptions};
+use egui::{
+    Align2, Color32, ColorImage, Context, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind,
+    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
+};
 use mareader_appearance::{BUILTINS, BackdropChoice};
 
 use crate::gpu::{Gpu, GpuPage};
+use crate::icons::Icon;
+use crate::shared;
+use crate::theme::Tokens;
+use crate::ui_command::{Commands, Sent, UiCommand};
 
 /// Longest side kept for a backdrop texture, in pixels.
 const MAX_SIDE: u32 = 1600;
@@ -151,6 +158,185 @@ impl Store {
             let _ = std::fs::remove_file(entry.file);
         }
     }
+}
+
+/// One picker entry: a bundled picture, or a custom with its delete id.
+pub struct MenuPic {
+    pub choice: BackdropChoice,
+    pub title: String,
+    pub texture: Option<TextureHandle>,
+    pub custom: Option<u32>,
+}
+
+impl Store {
+    /// Every pickable picture this frame, thumbs loaded for the menus.
+    pub fn menu(&mut self, ctx: &Context) -> Vec<MenuPic> {
+        let mut pics: Vec<MenuPic> = Vec::new();
+        for (i, builtin) in BUILTINS.iter().enumerate() {
+            let choice = BackdropChoice::Builtin(i as u16);
+            pics.push(MenuPic {
+                choice,
+                title: builtin.title.to_owned(),
+                texture: self.egui(ctx, choice),
+                custom: None,
+            });
+        }
+        for custom in self.customs.clone() {
+            let choice = BackdropChoice::Custom(custom.id);
+            pics.push(MenuPic {
+                choice,
+                title: custom.title.clone(),
+                texture: self.egui(ctx, choice),
+                custom: Some(custom.id),
+            });
+        }
+        pics
+    }
+}
+
+/// A picker's name for a choice: the bundled title, or the custom's own.
+pub fn title(choice: BackdropChoice, pics: &[MenuPic]) -> String {
+    match choice {
+        BackdropChoice::None => "None".to_owned(),
+        BackdropChoice::Builtin(i) => BUILTINS
+            .get(usize::from(i))
+            .map_or_else(|| "None".to_owned(), |b| b.title.to_owned()),
+        BackdropChoice::Custom(id) => pics
+            .iter()
+            .find(|p| p.custom == Some(id))
+            .map_or_else(|| "My picture".to_owned(), |p| p.title.clone()),
+    }
+}
+
+/// The picture grid: none first, then every pic; customs carry a delete.
+pub fn picker(
+    ui: &mut Ui,
+    pics: &[MenuPic],
+    choice: &mut BackdropChoice,
+    out: &mut Commands,
+    cols: usize,
+) {
+    let gap = 6.0;
+    let tile_w = ((ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32).max(40.0);
+    let tile_h = tile_w * 0.62;
+    let none = MenuPic {
+        choice: BackdropChoice::None,
+        title: "None".to_owned(),
+        texture: None,
+        custom: None,
+    };
+    let items: Vec<&MenuPic> = std::iter::once(&none).chain(pics.iter()).collect();
+    for chunk in items.chunks(cols.max(1)) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for pic in chunk {
+                let (picked, removed) = tile(ui, pic, *choice == pic.choice, tile_w, tile_h);
+                if picked {
+                    *choice = pic.choice;
+                }
+                if let (true, Some(id)) = (removed, pic.custom) {
+                    out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
+                    if *choice == pic.choice {
+                        *choice = BackdropChoice::None;
+                    }
+                }
+            }
+        });
+        ui.add_space(gap);
+    }
+    if ui.add(egui::Button::new("Add your picture…")).clicked() {
+        out.push(Sent::Ui(UiCommand::BackdropAskImport));
+    }
+}
+
+/// One grid cell: the picture, its name, and a custom's remove button.
+fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool, bool) {
+    let t = Tokens::get(ui.ctx());
+    let mut picked = false;
+    let mut removed = false;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+        picked = resp.clicked();
+        resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &pic.title));
+        let hover = resp.on_hover_text(&pic.title).hovered();
+        let painter = ui.painter();
+        match &pic.texture {
+            Some(texture) => {
+                let res = texture.resolution();
+                let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), rect.size());
+                painter.image(texture.id(), rect, uv, Color32::WHITE);
+            }
+            None => {
+                painter.rect_filled(rect, CornerRadius::same(4), t.card);
+                let font = FontId::proportional(t.text_small);
+                painter.text(rect.center(), Align2::CENTER_CENTER, "None", font, t.muted);
+            }
+        }
+        let (stroke_w, ring) = if on {
+            (2.0, t.accent)
+        } else if hover {
+            (1.5, t.line)
+        } else {
+            (1.0, t.line)
+        };
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(stroke_w, ring),
+            StrokeKind::Outside,
+        );
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let ink = if on { t.ink } else { t.muted };
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&pic.title)
+                        .font(FontId::proportional(t.text_small))
+                        .color(ink),
+                )
+                .truncate(),
+            );
+            if pic.custom.is_some() {
+                removed |= shared::small_icon_button(ui, Icon::Close, "Remove picture").clicked();
+            }
+        });
+    });
+    (picked, removed)
+}
+
+/// The uv rect that cover-crops a `size` texture into a `rect` box.
+fn cover_uv(size: Vec2, rect: Vec2) -> Rect {
+    let img_aspect = size.x / size.y.max(1.0);
+    let rect_aspect = rect.x / rect.y.max(1.0);
+    if img_aspect > rect_aspect {
+        let k = rect_aspect / img_aspect;
+        Rect::from_min_max(pos2((1.0 - k) * 0.5, 0.0), pos2(1.0 - (1.0 - k) * 0.5, 1.0))
+    } else {
+        let k = img_aspect / rect_aspect;
+        Rect::from_min_max(pos2(0.0, (1.0 - k) * 0.5), pos2(1.0, 1.0 - (1.0 - k) * 0.5))
+    }
+}
+
+/// The `backdrop_ui` wash, the tint's strength over the picture.
+pub const UI_TINT: f32 = 0.72;
+
+/// Fills the screen with `choice`'s picture under a translucent wash.
+///
+/// Painted behind everything, clipped to the screen; callers paint first.
+pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, wash: Color32) {
+    if !choice.is_some() {
+        return;
+    }
+    let Some(texture) = store.egui(ctx, choice) else {
+        return;
+    };
+    let screen = ctx.content_rect();
+    let res = texture.resolution();
+    let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
+    let painter = crate::z_order::canvas_painter(ctx);
+    painter.image(texture.id(), screen, uv, Color32::WHITE);
+    painter.rect_filled(screen, CornerRadius::ZERO, wash);
 }
 
 /// A stored picture's file name: `<id>-<slug>.jpg`.
@@ -311,6 +497,27 @@ mod tests {
         std::fs::write(&tiny, png_bytes(8, 8, [0, 0, 0])).map_err(|e| e.to_string())?;
         assert!(store.import(&tiny).is_err(), "tiny refused");
         assert!(store.customs().is_empty(), "nothing kept");
+        Ok(())
+    }
+
+    #[test]
+    fn a_menus_titles_are_every_pic() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("lake.jpg");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        store.import(&src)?;
+        let ctx = Context::default();
+        let pics = store.menu(&ctx);
+        assert_eq!(pics.len(), BUILTINS.len() + 1, "bundled plus customs");
+        assert_eq!(pics[0].choice, BackdropChoice::Builtin(0));
+        assert_eq!(pics[0].title, BUILTINS[0].title);
+        let last = pics.last().unwrap();
+        assert_eq!(last.choice, BackdropChoice::Custom(1));
+        assert_eq!(last.custom, Some(1));
+        assert!(last.texture.is_some());
+        assert_eq!(title(BackdropChoice::None, &pics), "None");
+        assert_eq!(title(BackdropChoice::Custom(1), &pics), "Lake");
+        assert_eq!(title(BackdropChoice::Builtin(99), &pics), "None");
         Ok(())
     }
 

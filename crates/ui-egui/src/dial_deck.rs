@@ -80,7 +80,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                         text_tab(ui, q, &t);
                     }
                 }
-                DeckTab::Surface => surface_tab(ui, cx.overlay, &mut a, &t),
+                DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
                 DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
             }
 
@@ -548,7 +548,14 @@ fn text_tab(ui: &mut Ui, q: &mut QuickText, t: &Tokens) {
     );
 }
 
-fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
+fn surface_tab(
+    ui: &mut Ui,
+    cx: &MenuContext<'_>,
+    a: &mut Appearance,
+    out: &mut Commands,
+    t: &Tokens,
+) {
+    let has_texture = cx.overlay;
     if has_texture {
         let overlay_summary = match a.overlay {
             OverlayMode::None => "None".to_owned(),
@@ -558,6 +565,20 @@ fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
         ui.add_space(5.0);
         shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
             (None, m.label())
+        });
+        ui.add_space(10.0);
+        let summary = crate::backdrops::title(a.backdrop, cx.pics);
+        section_caption(ui, "Backdrop", &summary, t);
+        ui.add_space(5.0);
+        crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
+        ui.add_space(4.0);
+        ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
+            switch_line(
+                ui,
+                "Picture behind the interface",
+                "The picture also sits behind bars and panels",
+                &mut a.backdrop_ui,
+            );
         });
         ui.add_space(10.0);
     }

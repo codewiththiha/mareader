@@ -84,6 +84,12 @@ impl From<UiCommand> for Sent {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum UiCommand {
+    /// Deletes an imported backdrop picture by its registry id.
+    BackdropDelete(u32),
+    /// Asks for a picture file to import as a backdrop.
+    BackdropAskImport,
+    /// A picked picture file to import as a backdrop.
+    BackdropPicked(std::path::PathBuf),
     /// Distraction-free reading: every bar hidden until asked back.
     Chromeless,
     /// Closes every toast.
@@ -231,6 +237,9 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         | U::StudyChoose(_)
         | U::ShowOpenDialog(_)
         | U::LibraryDialog(_)
+        | U::BackdropDelete(_)
+        | U::BackdropAskImport
+        | U::BackdropPicked(_)
         | U::Window(_)
         | U::EditAi(_)
         | U::CloseSettings => false,

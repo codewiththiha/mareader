@@ -67,6 +67,8 @@ pub struct MenuContext<'a> {
     pub overlay: bool,
     /// A book's quick text dials while one is active; none hides them.
     pub text: Option<QuickText>,
+    /// Backdrop pictures to offer: bundled first, then the user's own.
+    pub pics: &'a [crate::backdrops::MenuPic],
 }
 
 use mareader_engine::appearance_menu::{
@@ -109,6 +111,8 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             if cx.overlay {
                 ui.separator();
                 texture_group(ui, &mut a);
+                ui.separator();
+                backdrop_group(ui, cx, &mut a, out);
             }
             ui.separator();
             grain_group(ui, &mut a);
@@ -240,6 +244,24 @@ fn texture_group(ui: &mut Ui, a: &mut Appearance) {
         slider(ui, "Opacity", &mut a.overlay_opacity, 0..=100);
         slider(ui, "Scale", &mut a.overlay_scale, 25..=400);
     }
+}
+
+/// The backdrop picture; its fold starts shut (only sometimes wanted).
+fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Commands) {
+    let id = fold_id("backdrop");
+    ui.ctx().data_mut(|d| {
+        d.get_persisted_mut_or(id, false);
+    });
+    let summary = crate::backdrops::title(a.backdrop, cx.pics);
+    if !fold(ui, "backdrop", "Backdrop", &summary, 0.0, |_| {}) {
+        return;
+    }
+    crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
+    ui.add_space(2.0);
+    ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
+        let hint = "The picture also sits behind bars and panels";
+        pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
+    });
 }
 
 /// Film grain; its intensity shows once the grain is on.
