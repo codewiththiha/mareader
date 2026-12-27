@@ -122,6 +122,59 @@ impl MareaderApp {
             .find_map(|&p| docs.paper(p, paper.area))
     }
 
+    /// `backdrop_ui`: the active pane's picture behind the whole interface.
+    pub(super) fn backdrop_ui(&mut self, ctx: &Context) {
+        let look = self.look(self.active());
+        if !look.backdrop_ui || !look.backdrop.is_some() {
+            return;
+        }
+        let t = theme::Tokens::get(ctx);
+        let wash = t.surface.gamma_multiply(crate::backdrops::UI_TINT);
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        crate::backdrops::behind_ui(ctx, &mut self.ui.backdrops, look.backdrop, wash);
+    }
+
+    /// Imports a picked picture and puts it behind the active pane's pages.
+    pub(super) fn backdrop_picked(&mut self, path: PathBuf) {
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        match self.ui.backdrops.import(&path) {
+            Ok(entry) => {
+                let mut look = self.look(self.session.active());
+                look.backdrop = BackdropChoice::Custom(entry.id);
+                self.send(Command::SetAppearance(look));
+            }
+            Err(why) => self
+                .ui
+                .toasts
+                .push(mareader_engine::toast::Toast::error(why)),
+        }
+    }
+
+    /// Deletes a custom picture; looks using it fall back to none.
+    pub(super) fn backdrop_deleted(&mut self, id: u32) {
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        self.ui.backdrops.delete(id);
+        let gone = BackdropChoice::Custom(id);
+        let active = self.look(self.session.active());
+        let window = self.settings().appearance;
+        if active.backdrop == gone {
+            let mut look = active;
+            look.backdrop = BackdropChoice::None;
+            self.send(Command::SetAppearance(look));
+        }
+        if window.backdrop == gone && window != active {
+            let mut look = window;
+            look.backdrop = BackdropChoice::None;
+            self.send(Command::SetAppearance(look));
+        }
+    }
+
     /// The latest focused PDF pane that blend reads paper from.
     pub(super) fn paper_source(&self) -> Option<PaneId> {
         if self.settings().paper.mode == PaperMode::Recolour {

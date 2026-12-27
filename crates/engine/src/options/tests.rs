@@ -88,6 +88,33 @@ fn a_theme_and_a_preset_both_land() -> Result<(), String> {
 }
 
 #[test]
+fn a_backdrop_key_names_the_picture_it_takes() -> Result<(), String> {
+    use mareader_appearance::BackdropChoice;
+    let session = written("backdrop", "quiet-pier")?;
+    assert_eq!(
+        session.settings().appearance.backdrop,
+        BackdropChoice::Builtin(2)
+    );
+    let session = written("backdrop", "custom:7")?;
+    assert_eq!(
+        session.settings().appearance.backdrop,
+        BackdropChoice::Custom(7)
+    );
+    let session = written("backdrop", "none")?;
+    assert_eq!(session.settings().appearance.backdrop, BackdropChoice::None);
+    let session = written("backdrop_ui", "true")?;
+    assert!(session.settings().appearance.backdrop_ui);
+    for bad in ["custom:x", "nope"] {
+        let why = parsed("backdrop", bad).err();
+        assert!(
+            why.is_some_and(|w| w.contains("backdrop:")),
+            "{bad}: {why:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn any_setting_by_its_path_is_one_key() -> Result<(), String> {
     let session = written("set", "layout.page_indicator:false")?;
     assert!(!session.settings().layout.page_indicator);

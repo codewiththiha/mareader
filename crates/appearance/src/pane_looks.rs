@@ -5,7 +5,6 @@ use crate::{Appearance, OverlayMode};
 /// A pane's own colour starts this strong when the window is untinted.
 pub const PANE_TINT_STRENGTH: u8 = 35;
 
-/// Which families a pane owns: the workspace settings and the split.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Routing {
     /// Independent themes: colour and texture are each pane's own.
@@ -32,6 +31,11 @@ impl Routing {
     /// Whether any pane may differ from the window.
     pub fn any(self) -> bool {
         self.overlay()
+    }
+
+    /// Whether the backdrop picture is each pane's own.
+    pub fn backdrop(self) -> bool {
+        self.colour()
     }
 
     fn overlays(self) -> bool {
@@ -76,6 +80,9 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         if !r.overlay() {
             copy_overlay(&mut look, global);
         }
+        if !r.backdrop() {
+            copy_backdrop(&mut look, global);
+        }
         look.noise = global.noise;
         look.noise_intensity = global.noise_intensity;
         look
@@ -97,6 +104,11 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
             copy_overlay(&mut look, &after);
         } else {
             copy_overlay(global, &after);
+        }
+        if r.backdrop() {
+            copy_backdrop(&mut look, &after);
+        } else {
+            copy_backdrop(global, &after);
         }
         global.noise = after.noise;
         global.noise_intensity = after.noise_intensity;
@@ -318,6 +330,11 @@ fn copy_overlay(dst: &mut Appearance, src: &Appearance) {
     dst.overlay_scale = src.overlay_scale;
 }
 
+fn copy_backdrop(dst: &mut Appearance, src: &Appearance) {
+    dst.backdrop = src.backdrop;
+    dst.backdrop_ui = src.backdrop_ui;
+}
+
 /// A hue in the middle half of the widest gap between `taken` hues.
 fn distinct_hue(taken: &[u16], random: f64) -> u16 {
     let random = random.clamp(0.0, 1.0);
@@ -383,6 +400,66 @@ mod tests {
         looks.reconcile((one, one), (&[1], 1), global, &mut fixed(0.5));
         looks.reconcile((one, r), (&[1, 2], 2), global, &mut fixed(0.5));
         looks
+    }
+
+    #[test]
+    fn a_backdrop_follows_the_themes_routing() {
+        let r = Routing {
+            split: true,
+            ..SPLIT
+        };
+        assert!(r.backdrop());
+        let off = Routing {
+            split: true,
+            themes: false,
+            overlays: true,
+            shared_base: false,
+        };
+        assert!(!off.backdrop());
+
+        let global = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(1),
+            backdrop_ui: true,
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        looks.set(
+            3,
+            Appearance {
+                backdrop: crate::BackdropChoice::Builtin(2),
+                backdrop_ui: false,
+                ..Appearance::default()
+            },
+        );
+        let shared = looks.shown(3, &global, off);
+        assert_eq!(shared.backdrop, crate::BackdropChoice::Builtin(1));
+        assert!(shared.backdrop_ui);
+        let own = looks.shown(3, &global, r);
+        assert_eq!(own.backdrop, crate::BackdropChoice::Builtin(2));
+        assert!(!own.backdrop_ui);
+
+        // Edits land where the family is owned.
+        let mut global = global;
+        let edited = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(3),
+            ..Appearance::default()
+        };
+        looks.edit(3, &mut global, off, edited);
+        assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(3));
+        assert_eq!(
+            looks.shown(3, &global, off).backdrop,
+            crate::BackdropChoice::Builtin(3)
+        );
+        let edited = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(0),
+            ..Appearance::default()
+        };
+        looks.edit(3, &mut global, r, edited);
+        assert_eq!(
+            looks.shown(3, &global, r).backdrop,
+            crate::BackdropChoice::Builtin(0)
+        );
+        assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(3));
     }
 
     #[test]
