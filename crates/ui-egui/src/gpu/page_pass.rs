@@ -15,6 +15,7 @@ pub struct GpuPage {
     /// The same texture bound as a backdrop picture (group 2).
     pub(super) backdrop_group: wgpu::BindGroup,
     _texture: wgpu::Texture,
+    _ground: Option<wgpu::Texture>,
 }
 
 /// One quad: a page, or a flat fill when `texture` is none.
@@ -208,6 +209,16 @@ impl PagePass {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -264,6 +275,7 @@ impl PagePass {
             (&layout, &backdrop_layout, &sampler),
             [1, 1],
             &[255u8; 4],
+            None,
         );
         Self {
             screen: pipeline("fs", wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
@@ -293,13 +305,17 @@ impl PagePass {
         width: u32,
         height: u32,
         pixels: &[u8],
+        ground: Option<([u32; 2], &[u8])>,
     ) -> Option<GpuPage> {
         let row = width.checked_mul(TEXEL)?;
         if width == 0 || height == 0 || pixels.len() != (row as usize) * (height as usize) {
             return None;
         }
+        let ground = ground.filter(|([gw, gh], bytes)| {
+            *gw > 0 && *gh > 0 && bytes.len() == (*gw as usize) * (*gh as usize) * (TEXEL as usize)
+        });
         let bind = (&self.layout, &self.backdrop_layout, &self.sampler);
-        Some(upload(device, queue, bind, [width, height], pixels))
+        Some(upload(device, queue, bind, [width, height], pixels, ground))
     }
 
     /// Draws `quads` from instance `first` with per-quad tone `offsets`.
@@ -365,6 +381,7 @@ fn upload(
     ),
     [width, height]: [u32; 2],
     pixels: &[u8],
+    ground: Option<([u32; 2], &[u8])>,
 ) -> GpuPage {
     let size = wgpu::Extent3d {
         width,
@@ -397,6 +414,43 @@ fn upload(
         size,
     );
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let (ground_texture, ground_view) = match ground {
+        Some(([gw, gh], bytes)) => {
+            let gsize = wgpu::Extent3d {
+                width: gw,
+                height: gh,
+                depth_or_array_layers: 1,
+            };
+            let gt = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("page ground"),
+                size: gsize,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &gt,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(gw * TEXEL),
+                    rows_per_image: Some(gh),
+                },
+                gsize,
+            );
+            let gv = gt.create_view(&wgpu::TextureViewDescriptor::default());
+            (Some(gt), gv)
+        }
+        None => (None, view.clone()),
+    };
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("page"),
         layout,
@@ -423,12 +477,17 @@ fn upload(
                 binding: 1,
                 resource: wgpu::BindingResource::Sampler(sampler),
             },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(&ground_view),
+            },
         ],
     });
     GpuPage {
         bind_group,
         backdrop_group,
         _texture: texture,
+        _ground: ground_texture,
     }
 }
 

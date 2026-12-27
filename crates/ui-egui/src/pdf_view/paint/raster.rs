@@ -57,15 +57,19 @@ fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
     }
 }
 
-/// Knocks a page's whites to transparent; one picture sits on the sheet.
+/// Knocks a page's whites to transparent; the picture sits on the sheet,
+/// and rides each page quad so ink can read the pixel behind its glyph.
 fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4]) {
     for quad in quads {
         if !quad.tone.backdrop {
             continue;
         }
-        if image.is_none() {
-            quad.tone.backdrop = false;
-            continue;
+        match image {
+            Some(image) => quad.backdrop = Some(Arc::clone(image)),
+            None => {
+                quad.tone.backdrop = false;
+                continue;
+            }
         }
         // A blank page's raw is white; a raster's is its detected paper.
         quad.knock = if quad.texture.is_some() {
@@ -83,8 +87,11 @@ fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
             continue;
         }
         match image {
-            // The -1 knock: themed over theme paper, alpha kept as drawn.
-            Some(_) => quad.knock = [1.0, 1.0, 1.0, -1.0],
+            // Alpha kept; the picture rides along for glyph repaint.
+            Some(image) => {
+                quad.knock = [1.0, 1.0, 1.0, -1.0];
+                quad.backdrop = Some(Arc::clone(image));
+            }
             None => quad.tone.backdrop = false,
         }
     }
@@ -94,6 +101,22 @@ fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
 fn detach_backdrop(quads: &mut [Quad]) {
     for quad in quads {
         quad.tone.backdrop = false;
+    }
+}
+
+/// Frames a quad's uv on the pane, so the shader samples the sheet behind it.
+fn pane_uv(quads: &mut [Quad], frame: Rect) {
+    let (w, h) = (frame.width(), frame.height());
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    for quad in quads {
+        quad.page_uv = [
+            (quad.rect.min.x - frame.min.x) / w,
+            (quad.rect.min.y - frame.min.y) / h,
+            (quad.rect.max.x - frame.min.x) / w,
+            (quad.rect.max.y - frame.min.y) / h,
+        ];
     }
 }
 
@@ -203,7 +226,8 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
-    let knock_doc = doc.is_pdf() || doc.is_comic();
+    // Backdrops knock out every format alike.
+    let knock_doc = doc.is_pdf() || doc.is_comic() || (fixed_page && view_cx.backdrop.is_some());
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
@@ -237,15 +261,21 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
-        // PDFs and comics knock out; books render alpha over the sheet.
+        // Backdrops knock out; plain books render alpha.
         match (knock_doc, fixed_page) {
-            (true, _) => attach_knock(
-                &mut cx.paint.quads[first..before_card],
-                &view_cx.backdrop,
-                knock,
-            ),
+            (true, _) => {
+                attach_knock(
+                    &mut cx.paint.quads[first..before_card],
+                    &view_cx.backdrop,
+                    knock,
+                );
+                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+            }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
-            _ => attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
+            _ => {
+                attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop);
+                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+            }
         }
     }
     if let Some(fade) = fade {

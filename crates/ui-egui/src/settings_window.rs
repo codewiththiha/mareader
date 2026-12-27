@@ -662,7 +662,14 @@ fn appearance(
         });
     }
     if book {
-        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out);
+        fonts::tab(
+            ui,
+            &mut s.text,
+            &mut s.chrome.appearance_menu,
+            s.appearance.backdrop.is_some(),
+            cx,
+            out,
+        );
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {
