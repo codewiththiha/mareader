@@ -205,12 +205,12 @@ fn append_instances(quads: &[Quad], area: Rect, bytes: &mut Vec<u8>) {
         let lo = sheet(r.min - a.origin, a.zoom * p.scale);
         let size = r.size() / (a.zoom * p.scale).max(1e-3);
         let (x, y) = (lo[0], lo[1]);
-        let pattern = [x, y, x + size.x, y + size.y, p.line_width(a.zoom)];
+        let overlay = [x, y, x + size.x, y + size.y, p.line_width(a.zoom)];
         let shape = [r.width(), r.height(), q.radius];
         // The round rect in the quad's own points.
         let (lo, hi) = (q.round.min - r.min, q.round.max - r.min);
         let round = [lo.x, lo.y, hi.x, hi.y];
-        let all = floats.into_iter().chain(tint).chain(pattern);
+        let all = floats.into_iter().chain(tint).chain(overlay);
         for f in all.chain(shape).chain(round) {
             bytes.extend_from_slice(&f.to_ne_bytes());
         }

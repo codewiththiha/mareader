@@ -33,7 +33,7 @@ pub use grain::{CRAWL, CRAWL_SECS, FilmGrain, NOISE_FREQUENCY, NOISE_TILE, crawl
 pub use mark::{MARK_CONTRAST, MarkFill};
 pub use model::{Appearance, BaseMode, FULL_TINT, NoiseMode, OverlayMode};
 pub use pane_looks::{PANE_TINT_STRENGTH, PaneLooks, Routing};
-pub use pattern::{
+pub use overlay::{
     DOT_PITCH, GRAIN_ALPHA, GRAIN_FREQUENCY, GRAIN_TILE, LINE_PITCH, OVERLAY_PERIOD, OverlayPattern,
 };
 pub use presets::{

@@ -24,8 +24,8 @@ impl Routing {
         self.split && self.themes
     }
 
-    /// Whether texture and its dials are each pane's.
-    pub fn texture(self) -> bool {
+    /// Whether overlay and its dials are each pane's.
+    pub fn overlay(self) -> bool {
         self.split && (self.themes || self.overlays)
     }
 
@@ -34,7 +34,7 @@ impl Routing {
         self.overlay()
     }
 
-    fn patterns(self) -> bool {
+    fn overlays(self) -> bool {
         self.split && self.overlays
     }
 }

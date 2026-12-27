@@ -59,7 +59,7 @@ pub fn builtin_presets() -> Vec<Preset> {
             Appearance {
                 tint_hue: 40,
                 tint_strength: 28,
-                texture: OverlayMode::Paper,
+                overlay: OverlayMode::Paper,
                 overlay_opacity: 85,
                 overlay_scale: 110,
                 noise: NoiseMode::Static,
