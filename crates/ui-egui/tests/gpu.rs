@@ -362,7 +362,7 @@ fn lined_paper_rules_the_page_in_page_units() -> Out {
     let image = h.render()?;
     let ppp = image.width() as f32 / SIZE.x;
     let tone = h.state().settings().appearance.page_tone();
-    let p = tone.pattern;
+    let p = tone.overlay;
     let to_u8 = |c: [f32; 3]| c.map(|c| (c * 255.0).round() as i32);
     let blank = to_u8(tone.blank());
     let lines = margin_lines(&image, ppp, blank[1]);
@@ -398,7 +398,7 @@ fn real_paper_grains_the_page_around_the_reference() -> Out {
     let image = h.render()?;
     let ppp = image.width() as f32 / SIZE.x;
     let p = h.state().settings().appearance.page_tone();
-    let mean = p.pattern.over(p.blank(), p.pattern.grain_layer(0.5, 0.5));
+    let mean = p.overlay.over(p.blank(), p.overlay.grain_layer(0.5, 0.5));
     let want = (mean[1] * 255.0).round() as f64;
     let (x0, y0) = ((20.0 * ppp) as u32, (200.0 * ppp) as u32);
     let block: Vec<f64> = (y0..y0 + 60)
