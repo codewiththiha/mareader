@@ -74,6 +74,56 @@ license_file = "assets/fonts/OFL-STIXTwo.txt"
 sha256 = "6603695aa7db45ad9ef17affca76841bc5ff36e33f3c36d052a136506a5fa4f0"
 usage = "MathML formulas in EPUB text (crates/epub/src/math)"
 
+[[asset]]
+path = "assets/backdrops/misty-pine.jpg"
+title = "Foggy pine (Unsplash), resized to 1280px"
+author = "Vadim Sherbakov"
+source = "https://commons.wikimedia.org/wiki/File:Foggy_pine_(Unsplash).jpg"
+license = "CC0-1.0"
+license_file = "assets/backdrops/CC0-1.0.txt"
+sha256 = "4984bf4ca9f031d52c706b73cd4e3076bfab239788d497254e3956ee69293018"
+usage = "Built-in backdrop picture: Misty Pine, embedded in the binary"
+
+[[asset]]
+path = "assets/backdrops/lake-sunrise.jpg"
+title = "Mystic sunrise at Lake Šobec, resized to 1280px"
+author = "Dreamy Pixel"
+source = "https://commons.wikimedia.org/wiki/File:Mystic_sunrise_at_Lake_%C5%A0obec.jpg"
+license = "CC-BY-4.0"
+license_file = "assets/backdrops/CC-BY-4.0.txt"
+sha256 = "5a158c41ebadd6a501214d4aa48f16a5152d891762a40a1ce9332a68775a4a0b"
+usage = "Built-in backdrop picture: Lake Sunrise, embedded in the binary"
+
+[[asset]]
+path = "assets/backdrops/quiet-pier.jpg"
+title = "Silent misty morning on the lake, resized to 1280px"
+author = "th_norge"
+source = "https://commons.wikimedia.org/wiki/File:Silent_misty_morning_on_the_lake.jpg"
+license = "CC-BY-4.0"
+license_file = "assets/backdrops/CC-BY-4.0.txt"
+sha256 = "5dce28cb4c3c24f02a065a886435934b872958688b327ab82763e654e60d3fc3"
+usage = "Built-in backdrop picture: Quiet Pier, embedded in the binary"
+
+[[asset]]
+path = "assets/backdrops/mountain-mist.jpg"
+title = "Cloug gusts in mountain, resized to 1280px"
+author = "Amolmore8999"
+source = "https://commons.wikimedia.org/wiki/File:Cloug_gusts_in_mountain.jpg"
+license = "CC0-1.0"
+license_file = "assets/backdrops/CC0-1.0.txt"
+sha256 = "72b7f88cd678a1aa5f6d33899d5ddef5c73ef1517fc93c44f2776a8b6ed47bde"
+usage = "Built-in backdrop picture: Mountain Mist, embedded in the binary"
+
+[[asset]]
+path = "assets/backdrops/valley-village.jpg"
+title = "Foggy mountain village (Unsplash), resized to 1280px"
+author = "Christian Bruno"
+source = "https://commons.wikimedia.org/wiki/File:Foggy_mountain_village_(Unsplash).jpg"
+license = "CC0-1.0"
+license_file = "assets/backdrops/CC0-1.0.txt"
+sha256 = "c50ad03204c106096a58d4de64823cfd147f0da6fdcd80e10fd80af78f0ca914"
+usage = "Built-in backdrop picture: Valley Village, embedded in the binary"
+
 [[bundled]]
 name = "Lucide icons 1.34.0"
 via = "build-only declarations compiled into typed geometry"
