@@ -82,6 +82,42 @@ pub enum NoiseMode {
     Animated,
 }
 
+/// The backdrop picture behind a pane's pages: none, bundled, or the user's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackdropChoice {
+    #[default]
+    None,
+    /// An index into [`crate::backdrop::BUILTINS`].
+    Builtin(u16),
+    /// A picture imported into the state folder's `backdrops` (see ui-egui).
+    Custom(u32),
+}
+
+impl BackdropChoice {
+    pub fn is_some(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    /// The bundled picture's slug, for options and shot harnesses.
+    pub fn slug(self) -> Option<&'static str> {
+        match self {
+            Self::Builtin(i) => crate::backdrop::BUILTINS
+                .get(usize::from(i))
+                .map(|b| b.slug),
+            _ => None,
+        }
+    }
+
+    /// The bundled picture named `slug`, as a choice.
+    pub fn builtin_by_slug(slug: &str) -> Option<Self> {
+        crate::backdrop::BUILTINS
+            .iter()
+            .position(|b| b.slug == slug)
+            .map(|i| Self::Builtin(i as u16))
+    }
+}
+
 /// A complete look: what a preset stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -99,6 +135,12 @@ pub struct Appearance {
     /// Percent of the natural pitch, 25..=400.
     #[serde(alias = "texture_scale")]
     pub overlay_scale: u16,
+    /// The picture behind the pages; overlays still draw over it.
+    #[serde(default)]
+    pub backdrop: BackdropChoice,
+    /// The chosen picture also sits behind the interface's own surfaces.
+    #[serde(default)]
+    pub backdrop_ui: bool,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
@@ -113,6 +155,8 @@ impl Default for Appearance {
             overlay: OverlayMode::None,
             overlay_opacity: 90,
             overlay_scale: 100,
+            backdrop: BackdropChoice::None,
+            backdrop_ui: false,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }
@@ -127,6 +171,11 @@ impl Appearance {
         self.overlay_opacity = self.overlay_opacity.min(100);
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
         self.noise_intensity = self.noise_intensity.min(100);
+        if let BackdropChoice::Builtin(i) = self.backdrop
+            && usize::from(i) >= crate::backdrop::BUILTINS.len()
+        {
+            self.backdrop = BackdropChoice::None;
+        }
     }
 
     pub fn has_tint(&self) -> bool {
@@ -144,6 +193,7 @@ impl Appearance {
         let tinted = self.has_tint() && to.has_tint();
         self.base != to.base
             || self.overlay != to.overlay
+            || self.backdrop != to.backdrop
             || self.noise != to.noise
             || self.tint_strength.abs_diff(to.tint_strength) >= LEAP_STRENGTH
             || (tinted && hue.min(360 - hue) >= LEAP_HUE)
@@ -222,6 +272,40 @@ mod tests {
         let black: Appearance = serde_json::from_str(r#"{"base":"black"}"#).unwrap();
         assert_eq!(black.base, BaseMode::Black);
         assert!(black.base.is_dark());
+    }
+
+    #[test]
+    fn backdrop_choices_round_trip_and_sanitize() {
+        for (choice, json) in [
+            (BackdropChoice::None, "\"none\""),
+            (BackdropChoice::Builtin(2), "{\"builtin\":2}"),
+            (BackdropChoice::Custom(7), "{\"custom\":7}"),
+        ] {
+            let a = Appearance {
+                backdrop: choice,
+                ..Appearance::default()
+            };
+            let text = serde_json::to_string(&a).unwrap();
+            assert!(text.contains(&format!("\"backdrop\":{json}")), "{text}");
+            let back: Appearance = serde_json::from_str(&text).unwrap();
+            assert_eq!(back.backdrop, choice);
+            assert!(!Appearance::default().backdrop_ui);
+        }
+        let mut stale = Appearance {
+            backdrop: BackdropChoice::Builtin(999),
+            ..Appearance::default()
+        };
+        stale.sanitize();
+        assert_eq!(stale.backdrop, BackdropChoice::None);
+        assert_eq!(
+            BackdropChoice::builtin_by_slug("quiet-pier"),
+            Some(BackdropChoice::Builtin(2))
+        );
+        assert_eq!(BackdropChoice::Builtin(2).slug(), Some("quiet-pier"));
+        assert_eq!(BackdropChoice::Custom(1).slug(), None);
+        // Looks saved before backdrops existed load with none chosen.
+        let old: Appearance = serde_json::from_str(r#"{"base":"dark"}"#).unwrap();
+        assert_eq!(old.backdrop, BackdropChoice::None);
     }
 
     #[test]
