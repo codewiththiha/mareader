@@ -393,12 +393,12 @@ fn decode(bytes: &[u8]) -> Option<Pic> {
 /// Box-downscaled copy of a picture, sampled as ink ground in the shader.
 fn blurred(pic: &Pic) -> ([u32; 2], Vec<u8>) {
     let (w, h) = (pic.width.max(1), pic.height.max(1));
-    let tw = w.min(192).max(1);
+    let tw = w.clamp(1, 192);
     let th = ((u64::from(h) * u64::from(tw) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
     let cells = (tw as usize).saturating_mul(th as usize);
     let mut sums = vec![(0u64, 0u64, 0u64); cells];
     let mut counts = vec![0u64; cells];
-    for (i, px) in pic.pixels.chunks_exact(4).enumerate() {
+    for (i, px) in pic.pixels.as_chunks::<4>().0.iter().enumerate() {
         let x = (i as u64 % u64::from(w)) as u32;
         let y = (i as u64 / u64::from(w)) as u32;
         if let [r, g, b, _] = px {
