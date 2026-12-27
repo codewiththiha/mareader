@@ -226,7 +226,7 @@ fn slider_values_never_widen_the_appearance_popover() {
 
 #[test]
 fn the_popover_offers_pane_modes_only_while_split() {
-    let modes = ["Theme per pane", "Texture per pane"];
+    let modes = ["Theme per pane", "Separate overlay per pane"];
     let mut h = with(&[]);
     open_appearance(&mut h);
     for label in modes {

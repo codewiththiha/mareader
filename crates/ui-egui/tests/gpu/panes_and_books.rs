@@ -164,7 +164,7 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
     h.state_mut()
         .queue(Sent::Engine(Command::OpenSettings(Tab::Panes)));
     h.run();
-    let switch = "Independent page texture for each pane";
+    let switch = "Independent overlays for each pane";
     h.get_by_role_and_label(egui::accesskit::Role::CheckBox, switch)
         .scroll_to_me();
     h.run();
@@ -200,10 +200,10 @@ fn the_palette_s_texture_for_each_patterns_every_open_pane() -> Out {
     let mut h = reader(&options);
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run();
-    let switch = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Texture per pane");
+    let switch = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Separate overlay per pane");
     switch.scroll_to_me();
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Texture per pane")
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Separate overlay per pane")
         .click();
     h.run();
     h.run_steps(4);

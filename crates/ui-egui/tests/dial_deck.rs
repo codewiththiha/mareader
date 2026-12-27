@@ -197,7 +197,7 @@ fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
             .is_some()
     );
     assert!(
-        h.query_by_role_and_label(Role::CheckBox, "Texture per pane")
+        h.query_by_role_and_label(Role::CheckBox, "Separate overlay per pane")
             .is_some()
     );
 

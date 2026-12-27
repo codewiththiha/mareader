@@ -702,8 +702,8 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
         ui.add_space(5.0);
         switch_line(
             ui,
-            "Texture per pane",
-            "Each pane keeps its own texture and dials.",
+            "Separate overlay per pane",
+            "Each pane keeps its own overlay and dials.",
             &mut i.overlays,
         );
     }
