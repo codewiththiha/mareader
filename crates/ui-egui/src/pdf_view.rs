@@ -265,6 +265,8 @@ pub struct ViewContext {
     pub backdrop: Option<Arc<GpuPage>>,
     /// Sampled grounds of that picture, for backdrop-adaptive ink.
     pub backdrop_grounds: Option<Arc<[Rgb]>>,
+    /// Shadow under glyphs over the picture, instead of repainting ink.
+    pub backdrop_shadow: bool,
     /// The paper knock-out reads against; none means plain white.
     pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.

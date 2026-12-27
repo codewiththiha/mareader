@@ -261,6 +261,8 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
+        let hint = "Soft shadow under glyphs over the picture";
+        pane_switch(ui, "Shadow under text", hint, &mut a.backdrop_shadow);
     });
 }
 

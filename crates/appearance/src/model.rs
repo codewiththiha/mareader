@@ -141,6 +141,9 @@ pub struct Appearance {
     /// The chosen picture also sits behind the interface's own surfaces.
     #[serde(default)]
     pub backdrop_ui: bool,
+    /// A soft shadow under glyphs over the picture; off repaints the ink.
+    #[serde(default)]
+    pub backdrop_shadow: bool,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
@@ -157,6 +160,7 @@ impl Default for Appearance {
             overlay_scale: 100,
             backdrop: BackdropChoice::None,
             backdrop_ui: false,
+            backdrop_shadow: false,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }

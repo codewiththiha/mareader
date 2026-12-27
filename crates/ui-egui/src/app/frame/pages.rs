@@ -394,7 +394,8 @@ impl MareaderApp {
                     &rings,
                     reveal_for_pane(highlight_reveal, id),
                 );
-                let choice = session.look(id).backdrop;
+                let pane_look = session.look(id);
+                let choice = pane_look.backdrop;
                 let backdrop = match (choice.is_some(), documents.gpu().cloned()) {
                     (true, Some(gpu)) => backdrops.gpu(&gpu, choice),
                     _ => None,
@@ -415,6 +416,7 @@ impl MareaderApp {
                     paper: style.and_then(|s| s.paper),
                     backdrop,
                     backdrop_grounds,
+                    backdrop_shadow: pane_look.backdrop_shadow,
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

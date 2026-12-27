@@ -24,6 +24,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "texture" => overlay(value),
         "backdrop" => backdrop(value),
         "backdrop_ui" => field("appearance.backdrop_ui", flag(value)),
+        "backdrop_shadow" => field("appearance.backdrop_shadow", flag(value)),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
