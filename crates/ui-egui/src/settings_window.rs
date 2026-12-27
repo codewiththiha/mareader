@@ -3,7 +3,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
-use mareader_appearance::{BackdropReadability, Rgb};
+use mareader_appearance::{BackdropCutout, BackdropReadability, Rgb};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
     LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
@@ -734,6 +734,26 @@ fn appearance(
                 }
             });
         }
+        if s.appearance.backdrop.is_some() {
+            divider(ui);
+            row(
+                ui,
+                "Text cutout",
+                "How PDF text lifts off the picture",
+                |ui| {
+                    let cutout_on = s.paper.mode != PaperMode::Transparent;
+                    ui.add_enabled_ui(cutout_on, |ui| {
+                        for cutout in BackdropCutout::ALL {
+                            ui.selectable_value(
+                                &mut s.appearance.backdrop_cutout,
+                                cutout,
+                                cutout.label(),
+                            );
+                        }
+                    });
+                },
+            );
+        }
     });
     note(
         ui,
@@ -745,10 +765,11 @@ fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
         let hint = "Blend themes the raster; Recolour maps paper and ink \
-                    like a book";
+                    like a book; Transparent paints no paper";
         row(ui, "PDF colours", hint, |ui| {
             // Right to left: the last option is drawn first.
             let modes = [
+                (PaperMode::Transparent, "Transparent"),
                 (PaperMode::Recolour, "Recolour"),
                 (PaperMode::Blend, "Blend"),
             ];

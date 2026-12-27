@@ -420,6 +420,7 @@ impl MareaderApp {
                     backdrop_shadow_color: pane_look.backdrop_shadow_color.to_unit(),
                     backdrop_stroke_color: pane_look.backdrop_stroke_color.to_unit(),
                     backdrop_stroke_size: f32::from(pane_look.backdrop_stroke_size),
+                    backdrop_cutout: pane_look.backdrop_cutout,
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

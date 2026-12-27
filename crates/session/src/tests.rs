@@ -3,7 +3,7 @@ mod epub;
 
 use std::time::{Duration, Instant};
 
-use mareader_pdf::{LinkTarget, sample};
+use mareader_pdf::{Clear, LinkTarget, sample};
 
 use super::*;
 
@@ -58,6 +58,7 @@ fn key(doc: DocId, page: usize) -> PageKey {
         page,
         scale: Scale::covering(0.25),
         part: Part::Whole,
+        clear: false,
     }
 }
 
@@ -373,12 +374,12 @@ fn an_epub_opens_by_its_bytes_and_draws_its_pages() -> Out {
     ];
     assert_eq!(outline, listed);
     let size = entry.doc.page_sizes().first().copied().ok_or("no pages")?;
-    let raster = entry.doc.render(0, 0.5)?;
+    let raster = entry.doc.render(0, 0.5, Clear::Opaque)?;
     assert_eq!(
         (raster.width, raster.height),
         ((size.width * 0.5) as u32, (size.height * 0.5) as u32)
     );
-    let tile = entry.doc.render_tile(0, 4.0, 1, 1)?;
+    let tile = entry.doc.render_tile(0, 4.0, 1, 1, Clear::Opaque)?;
     assert!(tile.width > 0 && tile.height > 0);
     // The cover is a picture and no text; the chapter reads back.
     assert_eq!(entry.doc.text_layer(0)?, TextLayer::default());

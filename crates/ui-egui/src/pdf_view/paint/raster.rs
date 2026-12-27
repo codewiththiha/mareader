@@ -1,4 +1,5 @@
 use egui::{Rect, Ui, Vec2};
+use mareader_appearance::BackdropCutout;
 
 use super::*;
 
@@ -244,8 +245,11 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
-    // Backdrops knock out every format alike.
-    let knock_doc = doc.is_pdf() || doc.is_comic() || (fixed_page && view_cx.backdrop.is_some());
+    // hayro-cut PDFs keep their alpha; comics then stay solid slabs.
+    let hayro_cut = view_cx.backdrop.is_some() && view_cx.backdrop_cutout == BackdropCutout::Hayro;
+    let knock_doc = (doc.is_pdf() && !view_cx.pdf_clear(doc.is_pdf()))
+        || (doc.is_comic() && !hayro_cut)
+        || (fixed_page && view_cx.backdrop.is_some());
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
@@ -287,7 +291,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             view_cx.backdrop_stroke_size,
         ];
         // Backdrops knock out; plain books render alpha.
-        match (knock_doc, fixed_page) {
+        match (knock_doc, fixed_page || (doc.is_comic() && hayro_cut)) {
             (true, _) => {
                 attach_knock(
                     &mut cx.paint.quads[first..before_card],
@@ -343,6 +347,7 @@ fn plan(cx: &ShowContext<'_>, page: usize) -> Option<Plan> {
         page,
         scale,
         part: Part::Whole,
+        clear: cx.view_cx.pdf_clear(doc.is_pdf()),
     };
     if wanted <= cap {
         return Some(Plan::Whole(whole(wanted)));

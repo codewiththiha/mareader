@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 
 use mareader_comic::{OpenComic, OpenStep as ComicStep};
 use mareader_epub::{OpenBook, OpenStep, OpenTarget};
-use mareader_pdf::RenderSession;
+use mareader_pdf::{Clear, RenderSession};
 use mareader_reflow::Typography;
 
 use super::Shared;
 use super::types::{BgJob, Job, OpenResume, Output, Primed, RetypesetTask};
 use crate::document::TextFile;
-use crate::key::{Part, Want};
+use crate::key::{PageKey, Part, Want};
 use crate::{Document, OpenError, Prime, Source};
 
 /// Consecutive jobs served by one PDF render cache before rebuilding it.
@@ -180,15 +180,23 @@ fn work_pdf(shared: &Shared, doc: Arc<Document>, first: Want) -> Option<Job> {
     }
 }
 
+fn clear_of(key: PageKey) -> Clear {
+    if key.clear {
+        Clear::Transparent
+    } else {
+        Clear::Opaque
+    }
+}
+
 fn run_pdf(session: &mut RenderSession<'_>, want: Want) -> Output {
     match want {
         Want::Raster(key) => Output::Rendered {
             key,
             result: match key.part {
-                Part::Whole => session.render(key.page, key.scale.value()),
+                Part::Whole => session.render(key.page, key.scale.value(), clear_of(key)),
                 Part::Tile { col, row } => {
                     let (col, row) = (u32::from(col), u32::from(row));
-                    session.render_tile(key.page, key.scale.value(), col, row)
+                    session.render_tile(key.page, key.scale.value(), col, row, clear_of(key))
                 }
             },
         },
@@ -236,10 +244,10 @@ pub(super) fn finish(shared: &Shared, job: Job) {
         } => Some(Output::Rendered {
             key,
             result: match key.part {
-                Part::Whole => doc.render(key.page, key.scale.value()),
+                Part::Whole => doc.render(key.page, key.scale.value(), clear_of(key)),
                 Part::Tile { col, row } => {
                     let (col, row) = (u32::from(col), u32::from(row));
-                    doc.render_tile(key.page, key.scale.value(), col, row)
+                    doc.render_tile(key.page, key.scale.value(), col, row, clear_of(key))
                 }
             },
         }),
@@ -346,7 +354,7 @@ fn prime_pages(
         if cancel.load(Ordering::Relaxed) {
             return None;
         }
-        let raster = doc.render(page, prime.scale.value());
+        let raster = doc.render(page, prime.scale.value(), Clear::Opaque);
         if cancel.load(Ordering::Relaxed) {
             return None;
         }

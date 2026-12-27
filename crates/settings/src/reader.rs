@@ -256,6 +256,8 @@ pub enum PaperMode {
     Blend,
     /// Paper and ink map directly, as a book's text does.
     Recolour,
+    /// hayro paints no paper; the sheet's colour shows through.
+    Transparent,
 }
 
 /// How PDF pages are themed, and the backdrop's paper in Blend.

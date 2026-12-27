@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use mareader_appearance::Rgb;
 
-use crate::document::{Document, Raster, RenderError};
+use crate::document::{Clear, Document, Raster, RenderError};
 
 /// A sample's longest side, in pixels: plenty to find the paper.
 pub const SAMPLE_SIDE: f32 = 96.0;
@@ -31,7 +31,10 @@ impl Paper {
         let edge = EDGE.clamp(1, (w.min(h) / 4).max(1));
         let (mut whole, mut edges) = (Histogram::default(), Histogram::default());
         let (pixels, _) = raster.pixels.as_chunks::<4>();
-        for (i, &[r, g, b, _]) in pixels.iter().take(w * h).enumerate() {
+        for (i, &[r, g, b, a]) in pixels.iter().take(w * h).enumerate() {
+            if a < 128 {
+                continue;
+            }
             let (x, y) = (i % w, i / w);
             whole.add(r, g, b);
             if x < edge || y < edge || x >= w - edge || y >= h - edge {
@@ -53,7 +56,7 @@ impl Document {
             .get(page)
             .ok_or(RenderError::NoPage(page))?;
         let scale = SAMPLE_SIDE / size.width.max(size.height);
-        Ok(Paper::detect(&self.render(page, scale)?))
+        Ok(Paper::detect(&self.render(page, scale, Clear::Opaque)?))
     }
 }
 
@@ -167,6 +170,24 @@ mod tests {
             height: h,
             pixels,
         }
+    }
+
+    #[test]
+    fn transparent_pixels_are_not_paper() {
+        let mut pixels = Vec::new();
+        for _ in 0..1200 {
+            pixels.extend([0, 0, 0, 0]);
+        }
+        for _ in 0..400 {
+            pixels.extend([CREAM.0, CREAM.1, CREAM.2, 255]);
+        }
+        let r = Raster {
+            width: 40,
+            height: 40,
+            pixels,
+        };
+        let p = Paper::detect(&r);
+        assert_eq!(p.whole, Some(CREAM));
     }
 
     #[test]

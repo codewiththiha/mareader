@@ -374,6 +374,7 @@ mod tests {
             page,
             scale: Scale::covering(scale),
             part: Part::Whole,
+            clear: false,
         }
     }
 

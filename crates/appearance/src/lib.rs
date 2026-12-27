@@ -34,7 +34,8 @@ pub use glow::GlowPalette;
 pub use grain::{CRAWL, CRAWL_SECS, FilmGrain, NOISE_FREQUENCY, NOISE_TILE, crawl, layer};
 pub use mark::{MARK_CONTRAST, MarkFill};
 pub use model::{
-    Appearance, BackdropChoice, BackdropReadability, BaseMode, FULL_TINT, NoiseMode, OverlayMode,
+    Appearance, BackdropChoice, BackdropCutout, BackdropReadability, BaseMode, FULL_TINT,
+    NoiseMode, OverlayMode,
 };
 pub use overlay::{
     DOT_PITCH, GRAIN_ALPHA, GRAIN_FREQUENCY, GRAIN_TILE, LINE_PITCH, OVERLAY_PERIOD, OverlayPattern,

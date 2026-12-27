@@ -88,6 +88,7 @@ fn page_key(doc: DocId, page: usize) -> PageKey {
         page,
         scale: Scale::covering(0.25),
         part: Part::Whole,
+        clear: false,
     }
 }
 

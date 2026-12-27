@@ -3,7 +3,8 @@
 //! Options that save derived values read the current session.
 
 use mareader_appearance::{
-    BackdropChoice, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Rgb, builtin_presets,
+    BackdropChoice, BackdropCutout, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Rgb,
+    builtin_presets,
 };
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
@@ -35,6 +36,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
             },
         ),
         "backdrop_readability" => readability(value),
+        "backdrop_cutout" => cutout(value),
         "backdrop_shadow_color" => backdrop_colour(value, "appearance.backdrop_shadow_color"),
         "backdrop_stroke_color" => backdrop_colour(value, "appearance.backdrop_stroke_color"),
         "backdrop_stroke_size" => stroke_size(value),
@@ -156,6 +158,20 @@ fn readability(value: &str) -> Result<Vec<Command>, String> {
     .and_then(|m| field("appearance.backdrop_readability", m))
 }
 
+/// A backdrop cutout method by name, for PDF pages over the picture.
+fn cutout(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "backdrop_cutout: knockout or hayro";
+    named(
+        value,
+        &[
+            ("knockout", BackdropCutout::Knockout),
+            ("hayro", BackdropCutout::Hayro),
+        ],
+        hint,
+    )
+    .and_then(|m| field("appearance.backdrop_cutout", m))
+}
+
 /// A backdrop shade by name or `#rrggbb`, for shadow and stroke alike.
 fn backdrop_colour(value: &str, path: &str) -> Result<Vec<Command>, String> {
     let rgb = match value.to_ascii_lowercase().as_str() {
@@ -211,12 +227,13 @@ fn blend_area(value: &str) -> Result<Vec<Command>, String> {
 }
 
 fn pdf_mode(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "pdf_mode: blend or recolour";
+    let hint = "pdf_mode: blend, recolour or transparent";
     named(
         value,
         &[
             ("blend", PaperMode::Blend),
             ("recolour", PaperMode::Recolour),
+            ("transparent", PaperMode::Transparent),
         ],
         hint,
     )
