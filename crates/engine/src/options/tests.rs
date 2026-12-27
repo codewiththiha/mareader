@@ -106,10 +106,8 @@ fn a_backdrop_key_names_the_picture_it_takes() -> Result<(), String> {
     assert!(session.settings().appearance.backdrop_ui);
     for bad in ["custom:x", "nope"] {
         let why = parsed("backdrop", bad).err();
-        assert!(
-            why.is_some_and(|w| w.contains("backdrop:")),
-            "{bad}: {why:?}"
-        );
+        let ok = why.as_deref().is_some_and(|w| w.contains("backdrop:"));
+        assert!(ok, "{bad}: {why:?}");
     }
     Ok(())
 }
