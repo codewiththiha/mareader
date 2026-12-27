@@ -107,8 +107,8 @@ impl Session {
             Command::SetIndependence(own) => {
                 let themes = serde_json::to_string(&own.themes);
                 self.put("workspace.independent_themes", themes);
-                let textures = serde_json::to_string(&own.textures);
-                self.put("workspace.independent_textures", textures)
+                let overlays = serde_json::to_string(&own.overlays);
+                self.put("workspace.independent_overlays", overlays)
             }
             Command::SavePreset { name, group, look } => {
                 self.settings.save_preset(&name, &group, look);

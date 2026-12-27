@@ -14,7 +14,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, TextureMode};
+use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset};
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
 use mareader_settings::TextSettings;
@@ -68,7 +68,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             ui.set_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 0.0;
 
-            let tab = tab_bar(ui, cx.text.is_some(), cx.texture, &t);
+            let tab = tab_bar(ui, cx.text.is_some(), cx.overlay, &t);
             ui.add_space(8.0);
             bleed_divider(ui, &t);
             ui.add_space(12.0);
@@ -80,7 +80,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                         text_tab(ui, q, &t);
                     }
                 }
-                DeckTab::Surface => surface_tab(ui, cx.texture, &mut a, &t),
+                DeckTab::Surface => surface_tab(ui, cx.overlay, &mut a, &t),
                 DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
             }
 
@@ -88,7 +88,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 ui.add_space(12.0);
                 bleed_divider(ui, &t);
                 ui.add_space(8.0);
-                split_footer(ui, ind, cx.texture, &t);
+                split_footer(ui, ind, cx.overlay, &t);
             }
         });
 
@@ -550,13 +550,13 @@ fn text_tab(ui: &mut Ui, q: &mut QuickText, t: &Tokens) {
 
 fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
     if has_texture {
-        let tex_summary = match a.texture {
-            TextureMode::None => "None".to_owned(),
-            m => format!("{} · {}%", m.label(), a.texture_opacity),
+        let overlay_summary = match a.overlay {
+            OverlayMode::None => "None".to_owned(),
+            m => format!("{} · {}%", m.label(), a.overlay_opacity),
         };
-        section_caption(ui, "Page texture", &tex_summary, t);
+        section_caption(ui, "Overlays", &overlay_summary, t);
         ui.add_space(5.0);
-        shared::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
+        shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
             (None, m.label())
         });
         ui.add_space(10.0);
@@ -592,45 +592,45 @@ fn surface_tab(ui: &mut Ui, has_texture: bool, a: &mut Appearance, t: &Tokens) {
 fn surface_three_knobs(ui: &mut Ui, inner_w: f32, a: &mut Appearance) {
     let gap = 8.0;
     let col_w = (inner_w - gap * 2.0) / 3.0;
-    let tex_on = a.texture != TextureMode::None;
+    let overlay_on = a.overlay != OverlayMode::None;
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
 
-        let mut opacity = f32::from(a.texture_opacity);
+        let mut opacity = f32::from(a.overlay_opacity);
         let op_spec = KnobSpec {
             id: "texture-opacity",
             label: "Opacity",
             range: 0.0..=100.0,
             step: 5.0,
             default: 90.0,
-            enabled: tex_on,
-            shown: if tex_on {
-                format!("{}%", a.texture_opacity)
+            enabled: overlay_on,
+            shown: if overlay_on {
+                format!("{}%", a.overlay_opacity)
             } else {
                 "—".to_owned()
             },
         };
         if rotary_knob(ui, col_w, DIAL_SURFACE, &op_spec, &mut opacity) {
-            a.texture_opacity = opacity.round().clamp(0.0, 100.0) as u8;
+            a.overlay_opacity = opacity.round().clamp(0.0, 100.0) as u8;
         }
 
-        let mut scale = f32::from(a.texture_scale);
+        let mut scale = f32::from(a.overlay_scale);
         let sc_spec = KnobSpec {
             id: "texture-scale",
             label: "Scale",
             range: 25.0..=400.0,
             step: 5.0,
             default: 100.0,
-            enabled: tex_on,
-            shown: if tex_on {
-                format!("{}%", a.texture_scale)
+            enabled: overlay_on,
+            shown: if overlay_on {
+                format!("{}%", a.overlay_scale)
             } else {
                 "—".to_owned()
             },
         };
         if rotary_knob(ui, col_w, DIAL_SURFACE, &sc_spec, &mut scale) {
-            a.texture_scale = scale.round().clamp(25.0, 400.0) as u16;
+            a.overlay_scale = scale.round().clamp(25.0, 400.0) as u16;
         }
 
         grain_knob_column(ui, col_w, "Grain", a);
@@ -702,9 +702,9 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
         ui.add_space(5.0);
         switch_line(
             ui,
-            "Texture per pane",
-            "Each pane keeps its own texture and dials.",
-            &mut i.textures,
+            "Separate overlay per pane",
+            "Each pane keeps its own overlay and dials.",
+            &mut i.overlays,
         );
     }
 }

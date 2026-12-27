@@ -113,7 +113,7 @@ pub struct Session {
     routed: Routing,
     /// Split panes' own text, while text is independent.
     texts: PaneTexts,
-    /// Picks new panes' hues and textures.
+    /// Picks new panes' hues and overlays.
     random: u64,
     /// Run background service work inline when true (for tests/shots).
     inline: bool,

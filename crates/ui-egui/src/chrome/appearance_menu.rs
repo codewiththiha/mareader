@@ -1,10 +1,10 @@
-//! The Appearance popover: presets, mode and colour, texture and grain.
+//! The Appearance popover: presets, mode and colour, overlay and grain.
 
 use egui::{
     Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontId, Id, Layout, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, TextureMode, group_presets};
+use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset, group_presets};
 use mareader_settings::TextSettings;
 
 use crate::dial_deck::{mode_icon, noise_label};
@@ -63,8 +63,8 @@ pub struct MenuContext<'a> {
     pub gpu: Option<&'a Gpu>,
     /// The ink dial's value while a book is active; none hides it.
     pub ink: Option<f32>,
-    /// Offers the page texture; the library has no page.
-    pub texture: bool,
+    /// Offers the page overlay; the library has no page.
+    pub overlay: bool,
     /// A book's quick text dials while one is active; none hides them.
     pub text: Option<QuickText>,
 }
@@ -106,7 +106,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 ui.separator();
                 text_group(ui, q);
             }
-            if cx.texture {
+            if cx.overlay {
                 ui.separator();
                 texture_group(ui, &mut a);
             }
@@ -117,7 +117,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     shared::scroll_fades(ui, &body, t.surface);
     if let Some(i) = &mut split {
         let top = ui.cursor().top();
-        panes(ui, i, cx.texture);
+        panes(ui, i, cx.overlay);
         let height = ui.cursor().top() - top;
         ui.data_mut(|d| d.insert_temp(Id::unique(FOOTER), height));
     }
@@ -224,21 +224,21 @@ fn colour_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut
     }
 }
 
-/// The page texture; its dials show once there is a texture to dial.
+/// The page overlay; its dials show once there is a overlay to dial.
 fn texture_group(ui: &mut Ui, a: &mut Appearance) {
-    let summary = match a.texture {
-        TextureMode::None => "None".to_owned(),
-        m => format!("{} · {}%", m.label(), a.texture_opacity),
+    let summary = match a.overlay {
+        OverlayMode::None => "None".to_owned(),
+        m => format!("{} · {}%", m.label(), a.overlay_opacity),
     };
-    if !fold(ui, "texture", "Page texture", &summary, 0.0, |_| {}) {
+    if !fold(ui, "overlay", "Overlays", &summary, 0.0, |_| {}) {
         return;
     }
-    shared::segments(ui, &mut a.texture, &TextureMode::ALL, 3, |m| {
+    shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
         (None, m.label())
     });
-    if a.texture != TextureMode::None {
-        slider(ui, "Opacity", &mut a.texture_opacity, 0..=100);
-        slider(ui, "Scale", &mut a.texture_scale, 25..=400);
+    if a.overlay != OverlayMode::None {
+        slider(ui, "Opacity", &mut a.overlay_opacity, 0..=100);
+        slider(ui, "Scale", &mut a.overlay_scale, 25..=400);
     }
 }
 
@@ -262,8 +262,8 @@ fn grain_group(ui: &mut Ui, a: &mut Appearance) {
     }
 }
 
-/// While split: each pane's own theme and texture, pinned at the foot.
-fn panes(ui: &mut Ui, i: &mut Independence, texture: bool) {
+/// While split: each pane's own theme and overlay, pinned at the foot.
+fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool) {
     let t = Tokens::get(ui.ctx());
     ui.separator();
     ui.spacing_mut().item_spacing.y = 6.0;
@@ -273,9 +273,9 @@ fn panes(ui: &mut Ui, i: &mut Independence, texture: bool) {
     ui.label(title);
     let hint = "Each pane keeps its own colour; grain stays shared.";
     pane_switch(ui, "Theme per pane", hint, &mut i.themes);
-    if texture {
-        let hint = "Each pane keeps its own texture and dials.";
-        pane_switch(ui, "Texture per pane", hint, &mut i.textures);
+    if overlay {
+        let hint = "Each pane keeps its own overlay and dials.";
+        pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
     }
     let note = RichText::new("Film grain stays shared.").size(t.text_small);
     ui.label(note.color(t.muted));

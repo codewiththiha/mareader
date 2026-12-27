@@ -199,7 +199,7 @@ one pane while keeping the prior split in `RecentSessions` and `RouteHistory`;
 | Title | the search field | Centred search field; focusing an empty query suggests recent books and shelves. |
 | Settings | trailing gear | Opens Settings on non-Reader pages, where no reader overflow menu holds it. |
 | View options | in the ☰ slot | Layout, columns, cover fit, sort, Library scope, Recent sessions stepper, and Pin. |
-| Appearance | kept, without Page texture | Edits the window's look without per-pane ink/texture controls. |
+| Appearance | kept, without Overlays | Edits the window's look without per-pane ink/overlay controls. |
 | Window buttons | kept | Native traffic lights (macOS) or frameless captions (Windows/Linux). |
 
 **Keys in the library.** Zoom, page moves, view modes, the sidebar, and Split

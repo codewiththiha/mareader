@@ -169,7 +169,7 @@ pub(crate) const QUICK_TEXT: &[(&str, &str)] = &[
 ];
 
 /// Whether a split takes its own colour and its own texture.
-pub(crate) const INDEPENDENCE: &[(&str, &str)] = &[("themes", "bool?"), ("textures", "bool?")];
+pub(crate) const INDEPENDENCE: &[(&str, &str)] = &[("themes", "bool?"), ("overlays", "bool?")];
 
 /// The ink dial, 10 to 100.
 pub(crate) const INK: &[(&str, &str)] = &[("ink", "real")];

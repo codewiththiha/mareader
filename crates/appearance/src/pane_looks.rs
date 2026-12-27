@@ -1,6 +1,6 @@
 //! Split panes' looks of their own: colour, texture, or both.
 
-use crate::{Appearance, TextureMode};
+use crate::{Appearance, OverlayMode};
 
 /// A pane's own colour starts this strong when the window is untinted.
 pub const PANE_TINT_STRENGTH: u8 = 35;
@@ -10,8 +10,8 @@ pub const PANE_TINT_STRENGTH: u8 = 35;
 pub struct Routing {
     /// Independent themes: colour and texture are each pane's own.
     pub themes: bool,
-    /// Independent textures: each pane gets a pattern of its own.
-    pub textures: bool,
+    /// Independent overlays: each pane gets a pattern of its own.
+    pub overlays: bool,
     /// Under independent themes, light, dark or dim stays shared.
     pub shared_base: bool,
     /// Both modes serve a split; one pane stands them down.
@@ -24,18 +24,18 @@ impl Routing {
         self.split && self.themes
     }
 
-    /// Whether texture and its dials are each pane's.
-    pub fn texture(self) -> bool {
-        self.split && (self.themes || self.textures)
+    /// Whether overlay and its dials are each pane's.
+    pub fn overlay(self) -> bool {
+        self.split && (self.themes || self.overlays)
     }
 
     /// Whether any pane may differ from the window.
     pub fn any(self) -> bool {
-        self.texture()
+        self.overlay()
     }
 
-    fn patterns(self) -> bool {
-        self.split && self.textures
+    fn overlays(self) -> bool {
+        self.split && self.overlays
     }
 }
 
@@ -73,8 +73,8 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         } else if r.shared_base {
             look.base = global.base;
         }
-        if !r.texture() {
-            copy_texture(&mut look, global);
+        if !r.overlay() {
+            copy_overlay(&mut look, global);
         }
         look.noise = global.noise;
         look.noise_intensity = global.noise_intensity;
@@ -93,10 +93,10 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         } else {
             copy_colour(global, &after);
         }
-        if r.texture() {
-            copy_texture(&mut look, &after);
+        if r.overlay() {
+            copy_overlay(&mut look, &after);
         } else {
-            copy_texture(global, &after);
+            copy_overlay(global, &after);
         }
         global.noise = after.noise;
         global.noise_intensity = after.noise_intensity;
@@ -171,12 +171,12 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
             self.enable_colours(placed, keeper, global, random);
             enabled = true;
         }
-        if now.patterns() && !was.patterns() {
+        if now.overlays() && !was.overlays() {
             self.enable_patterns(placed, keeper, global, random);
             enabled = true;
-        } else if was.patterns() && !now.patterns() {
+        } else if was.overlays() && !now.overlays() {
             for (_, look) in &mut self.looks {
-                copy_texture(look, global);
+                copy_overlay(look, global);
             }
         }
         self.coronate(keeper, global, now);
@@ -246,13 +246,13 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         global: &Appearance,
         random: &mut impl FnMut() -> f64,
     ) {
-        let mut taken = vec![global.texture];
+        let mut taken = vec![global.overlay];
         for &pane in placed {
             let mut look = self.get(pane).unwrap_or(*global);
-            copy_texture(&mut look, global);
-            if pane != keeper || look.texture == TextureMode::None {
-                look.texture = distinct_texture(&taken, random());
-                taken.push(look.texture);
+            copy_overlay(&mut look, global);
+            if pane != keeper || look.overlay == OverlayMode::None {
+                look.overlay = distinct_overlay(&taken, random());
+                taken.push(look.overlay);
             }
             self.set(pane, look);
         }
@@ -271,10 +271,10 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         } else {
             from
         };
-        if r.patterns() {
-            let mut taken: Vec<TextureMode> = self.looks.iter().map(|(_, a)| a.texture).collect();
-            taken.push(global.texture);
-            look.texture = distinct_texture(&taken, random());
+        if r.overlays() {
+            let mut taken: Vec<OverlayMode> = self.looks.iter().map(|(_, a)| a.overlay).collect();
+            taken.push(global.overlay);
+            look.overlay = distinct_overlay(&taken, random());
         }
         look.sanitize();
         look
@@ -312,10 +312,10 @@ fn copy_colour(dst: &mut Appearance, src: &Appearance) {
     dst.tint_strength = src.tint_strength;
 }
 
-fn copy_texture(dst: &mut Appearance, src: &Appearance) {
-    dst.texture = src.texture;
-    dst.texture_opacity = src.texture_opacity;
-    dst.texture_scale = src.texture_scale;
+fn copy_overlay(dst: &mut Appearance, src: &Appearance) {
+    dst.overlay = src.overlay;
+    dst.overlay_opacity = src.overlay_opacity;
+    dst.overlay_scale = src.overlay_scale;
 }
 
 /// A hue in the middle half of the widest gap between `taken` hues.
@@ -340,11 +340,11 @@ fn distinct_hue(taken: &[u16], random: f64) -> u16 {
 }
 
 /// A painted texture not in `taken`, or any painted one if none is left.
-fn distinct_texture(taken: &[TextureMode], random: f64) -> TextureMode {
-    let painted = TextureMode::ALL
+fn distinct_overlay(taken: &[OverlayMode], random: f64) -> OverlayMode {
+    let painted = OverlayMode::ALL
         .into_iter()
-        .filter(|m| *m != TextureMode::None);
-    let free: Vec<TextureMode> = painted.clone().filter(|m| !taken.contains(m)).collect();
+        .filter(|m| *m != OverlayMode::None);
+    let free: Vec<OverlayMode> = painted.clone().filter(|m| !taken.contains(m)).collect();
     let pool = if free.is_empty() {
         painted.collect()
     } else {
@@ -353,7 +353,7 @@ fn distinct_texture(taken: &[TextureMode], random: f64) -> TextureMode {
     let pick = (random.clamp(0.0, 1.0) * pool.len() as f64) as usize;
     pool.get(pick.min(pool.len().saturating_sub(1)))
         .copied()
-        .unwrap_or(TextureMode::Paper)
+        .unwrap_or(OverlayMode::Paper)
 }
 
 #[cfg(test)]
@@ -363,7 +363,7 @@ mod tests {
 
     const SPLIT: Routing = Routing {
         themes: true,
-        textures: false,
+        overlays: false,
         shared_base: false,
         split: true,
     };
@@ -405,13 +405,13 @@ mod tests {
 
     #[test]
     fn a_new_texture_is_painted_and_unlike_the_taken() {
-        let taken = [TextureMode::None, TextureMode::Grid, TextureMode::Paper];
+        let taken = [OverlayMode::None, OverlayMode::Grid, OverlayMode::Paper];
         for r in [0.0, 0.5, 1.0] {
-            let t = distinct_texture(&taken, r);
+            let t = distinct_overlay(&taken, r);
             assert!(!taken.contains(&t), "{t:?} repeats");
         }
-        let all = TextureMode::ALL;
-        assert_ne!(distinct_texture(&all, 1.0), TextureMode::None);
+        let all = OverlayMode::ALL;
+        assert_ne!(distinct_overlay(&all, 1.0), OverlayMode::None);
     }
 
     #[test]
@@ -432,23 +432,23 @@ mod tests {
     fn grain_and_unowned_families_are_the_window_s() {
         let r = Routing {
             themes: false,
-            textures: true,
+            overlays: true,
             ..SPLIT
         };
         let mut global = Appearance::default();
         let mut looks = split(r, &mut global);
         let two = looks.shown(2, &global, r);
-        assert_ne!(two.texture, TextureMode::None, "a pattern of its own");
+        assert_ne!(two.overlay, OverlayMode::None, "a pattern of its own");
         let mut after = two;
         after.base = BaseMode::Dark;
-        after.texture_scale = 200;
+        after.overlay_scale = 200;
         after.noise = NoiseMode::Static;
         looks.edit(2, &mut global, r, after);
         assert_eq!(global.base, BaseMode::Dark, "colour is the window's here");
         assert_eq!(global.noise, NoiseMode::Static, "grain is always shared");
-        assert_eq!(global.texture_scale, 100, "the texture stayed the pane's");
+        assert_eq!(global.overlay_scale, 100, "the texture stayed the pane's");
         assert_eq!(looks.shown(1, &global, r).noise, NoiseMode::Static);
-        assert_eq!(looks.shown(2, &global, r).texture_scale, 200);
+        assert_eq!(looks.shown(2, &global, r).overlay_scale, 200);
     }
 
     #[test]
@@ -572,32 +572,32 @@ mod tests {
     }
 
     #[test]
-    fn enabling_textures_paints_every_pane_unlike_the_others() {
+    fn enabling_overlays_paints_every_pane_unlike_the_others() {
         let r = Routing {
             themes: false,
-            textures: true,
+            overlays: true,
             ..SPLIT
         };
         let off = Routing {
-            textures: false,
+            overlays: false,
             ..r
         };
         let placed = [1, 2, 3];
-        for (window, r0) in [(TextureMode::None, 0.0), (TextureMode::Grid, 0.9)] {
+        for (window, r0) in [(OverlayMode::None, 0.0), (OverlayMode::Grid, 0.9)] {
             let mut global = Appearance {
-                texture: window,
+                overlay: window,
                 ..Appearance::default()
             };
             let mut looks = PaneLooks::default();
             looks.reconcile((off, off), (&placed, 2), &mut global, &mut fixed(r0));
             looks.reconcile((off, r), (&placed, 2), &mut global, &mut fixed(r0));
-            let shown = placed.map(|k| looks.shown(k, &global, r).texture);
-            assert!(!shown.contains(&TextureMode::None), "{window:?}: {shown:?}");
+            let shown = placed.map(|k| looks.shown(k, &global, r).overlay);
+            assert!(!shown.contains(&OverlayMode::None), "{window:?}: {shown:?}");
             let mut unique = shown.to_vec();
             unique.sort_by_key(|m| *m as u8);
             unique.dedup();
             assert_eq!(unique.len(), 3, "{window:?}: {shown:?}");
-            if window != TextureMode::None {
+            if window != OverlayMode::None {
                 assert_eq!(shown.get(1), Some(&window), "the front pane keeps its");
             }
         }

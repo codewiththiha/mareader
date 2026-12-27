@@ -142,7 +142,7 @@ fn with_animations_off_a_mode_click_lands_at_once() -> Out {
 
 #[test]
 fn texture_for_each_patterns_every_open_pane() -> Out {
-    use mareader_appearance::TextureMode;
+    use mareader_appearance::OverlayMode;
     use mareader_engine::settings::Tab;
     let options = [
         ("pdf", "sample"),
@@ -164,7 +164,7 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
     h.state_mut()
         .queue(Sent::Engine(Command::OpenSettings(Tab::Panes)));
     h.run();
-    let switch = "Independent page texture for each pane";
+    let switch = "Independent overlays for each pane";
     h.get_by_role_and_label(egui::accesskit::Role::CheckBox, switch)
         .scroll_to_me();
     h.run();
@@ -175,12 +175,12 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
     h.run();
     h.run_steps(4);
     let app = h.state();
-    let textures: Vec<TextureMode> = app
+    let textures: Vec<OverlayMode> = app
         .panes()
         .into_iter()
-        .map(|p| app.look(p).texture)
+        .map(|p| app.look(p).overlay)
         .collect();
-    assert!(!textures.contains(&TextureMode::None), "{textures:?}");
+    assert!(!textures.contains(&OverlayMode::None), "{textures:?}");
     assert_ne!(textures.first(), textures.last(), "{textures:?}");
     for (lo, hi) in page_spread(&mut h)? {
         assert!(hi - lo >= 6, "a pattern on every page: {lo}..{hi}");
@@ -190,7 +190,7 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
 
 #[test]
 fn the_palette_s_texture_for_each_patterns_every_open_pane() -> Out {
-    use mareader_appearance::TextureMode;
+    use mareader_appearance::OverlayMode;
     let options = [
         ("pdf", "sample"),
         ("panes", "2"),
@@ -200,24 +200,25 @@ fn the_palette_s_texture_for_each_patterns_every_open_pane() -> Out {
     let mut h = reader(&options);
     h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
     h.run();
-    let switch = h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Texture per pane");
+    let switch =
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Separate overlay per pane");
     switch.scroll_to_me();
     h.run();
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Texture per pane")
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Separate overlay per pane")
         .click();
     h.run();
     h.run_steps(4);
     let app = h.state();
     assert!(
-        app.settings().workspace.independent_textures,
+        app.settings().workspace.independent_overlays,
         "the switch took"
     );
-    let textures: Vec<TextureMode> = app
+    let textures: Vec<OverlayMode> = app
         .panes()
         .into_iter()
-        .map(|p| app.look(p).texture)
+        .map(|p| app.look(p).overlay)
         .collect();
-    assert!(!textures.contains(&TextureMode::None), "{textures:?}");
+    assert!(!textures.contains(&OverlayMode::None), "{textures:?}");
     assert_ne!(textures.first(), textures.last(), "{textures:?}");
     for (lo, hi) in page_spread(&mut h)? {
         assert!(hi - lo >= 6, "a pattern on every page: {lo}..{hi}");

@@ -261,7 +261,7 @@ impl MareaderApp {
             rail_open: self.ui.sidebar.is_open() || self.ui.sidebar.is_docked(),
             independence: routing.split.then_some(Independence {
                 themes: routing.themes,
-                textures: routing.textures,
+                overlays: routing.overlays,
             }),
             zoom: docs.zoom_state(self.active()),
             mode: docs.mode(self.active()),

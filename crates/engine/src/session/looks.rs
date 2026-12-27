@@ -134,7 +134,7 @@ fn routing(settings: &Settings, split: bool) -> Routing {
     let w = &settings.workspace;
     Routing {
         themes: w.independent_themes,
-        textures: w.independent_textures,
+        overlays: w.independent_overlays,
         shared_base: w.shared_base_mode,
         split,
     }
