@@ -111,7 +111,8 @@ impl Store {
             return Some(Arc::clone(page));
         }
         let pic = Arc::clone(&self.pic(choice)?);
-        let page = gpu.upload_px(pic.width, pic.height, &pic.pixels)?;
+        let (gsize, ground) = blurred(&pic);
+        let page = gpu.upload_px(pic.width, pic.height, &pic.pixels, Some((gsize, &ground)))?;
         self.gpu.insert(choice, Arc::clone(&page));
         Some(page)
     }
@@ -387,6 +388,44 @@ fn decode(bytes: &[u8]) -> Option<Pic> {
         height,
         pixels: rgba.into_raw(),
     })
+}
+
+/// Box-downscaled copy of a picture, sampled as ink ground in the shader.
+fn blurred(pic: &Pic) -> ([u32; 2], Vec<u8>) {
+    let (w, h) = (pic.width.max(1), pic.height.max(1));
+    let tw = w.min(192).max(1);
+    let th = ((u64::from(h) * u64::from(tw) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
+    let cells = (tw as usize).saturating_mul(th as usize);
+    let mut sums = vec![(0u64, 0u64, 0u64); cells];
+    let mut counts = vec![0u64; cells];
+    for (i, px) in pic.pixels.chunks_exact(4).enumerate() {
+        let x = (i as u64 % u64::from(w)) as u32;
+        let y = (i as u64 / u64::from(w)) as u32;
+        if let [r, g, b, _] = px {
+            let at = ((y * th / h).min(th - 1) as usize).saturating_mul(tw as usize)
+                + (x * tw / w).min(tw - 1) as usize;
+            if let Some(s) = sums.get_mut(at) {
+                *s = (
+                    s.0 + u64::from(*r),
+                    s.1 + u64::from(*g),
+                    s.2 + u64::from(*b),
+                );
+            }
+            if let Some(c) = counts.get_mut(at) {
+                *c += 1;
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(cells.saturating_mul(4));
+    for i in 0..cells {
+        let c = counts.get(i).copied().unwrap_or(0).max(1);
+        let s = sums.get(i).copied().unwrap_or_default();
+        out.push(((s.0 + c / 2) / c) as u8);
+        out.push(((s.1 + c / 2) / c) as u8);
+        out.push(((s.2 + c / 2) / c) as u8);
+        out.push(255);
+    }
+    ([tw, th], out)
 }
 
 /// A picture's ink grounds: overall mean and its luminance quartile means.

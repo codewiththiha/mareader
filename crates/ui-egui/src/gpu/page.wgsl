@@ -47,6 +47,7 @@ fn vs(
 // The backdrop picture under the page whites, when `paper.w` says so.
 @group(2) @binding(0) var backdrop: texture_2d<f32>;
 @group(2) @binding(1) var backdrop_sampler: sampler;
+@group(2) @binding(2) var ground_tex: texture_2d<f32>;
 
 // A `PageTone`. `mode`: op count, blend, texture, grain blend.
 struct Tone {
@@ -275,20 +276,10 @@ fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
     return clamp((a - dead) / max(1.0 - dead, 1e-4), 0.0, 1.0);
 }
 
-// Smooth picture luminance behind a glyph: centre plus compass taps.
+// Smooth picture luminance behind a glyph, from the blurred copy.
 fn ground_luma(uv: vec2<f32>) -> f32 {
-    let dim = vec2<f32>(textureDimensions(backdrop));
-    let step = 5.0 / max(dim, vec2<f32>(1.0));
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-    var sum = 0.0;
-    for (var j = -2; j <= 2; j++) {
-        for (var i = -2; i <= 2; i++) {
-            let off = vec2<f32>(f32(i), f32(j)) * step;
-            sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
-                uv + off, 0.0).rgb, luma);
-        }
-    }
-    return sum / 25.0;
+    return dot(textureSampleLevel(ground_tex, backdrop_sampler, uv, 0.0).rgb, luma);
 }
 
 // Ink moved to a passing luminance, hue kept: scale to black/white.
