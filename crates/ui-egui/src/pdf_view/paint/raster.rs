@@ -215,11 +215,15 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
-        attach_knock(
-            &mut cx.paint.quads[first..before_card],
-            &view_cx.backdrop,
-            knock,
-        );
+        // Fixed-layout books sample the picture; only PDFs knock out.
+        match fixed_page {
+            true => attach_backdrop(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
+            false => attach_knock(
+                &mut cx.paint.quads[first..before_card],
+                &view_cx.backdrop,
+                knock,
+            ),
+        }
     }
     if let Some(fade) = fade {
         let from_page = page_tokens(fade.t, fade.fixed_tone, fixed_page).page;
