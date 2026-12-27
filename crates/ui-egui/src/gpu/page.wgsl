@@ -317,8 +317,8 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
         let il = dot(ink, luma);
         let pl = dot(pic, luma);
-        let target = select(min(il, max(pl - 0.45, 0.0)), max(il, min(pl + 0.45, 1.0)), pl < 0.5);
-        let ink = clamp(ink + vec3<f32>(target - il), vec3<f32>(0.0), vec3<f32>(1.0));
+        let want = select(min(il, max(pl - 0.45, 0.0)), max(il, min(pl + 0.45, 1.0)), pl < 0.5);
+        let ink = clamp(ink + vec3<f32>(want - il), vec3<f32>(0.0), vec3<f32>(1.0));
         return vec4<f32>(ink * a, a);
     }
     return vec4<f32>(rgb * c.a, c.a);
