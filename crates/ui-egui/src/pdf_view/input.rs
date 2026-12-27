@@ -1,9 +1,9 @@
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct AdaptiveInkCache {
-    first: Option<(Rgb, Rgb, Rgb)>,
-    second: Option<(Rgb, Rgb, Rgb)>,
+    first: Option<(Rgb, Vec<Rgb>, Rgb)>,
+    second: Option<(Rgb, Vec<Rgb>, Rgb)>,
     replace_first: bool,
     #[cfg(test)]
     computations: u32,
@@ -11,17 +11,21 @@ pub(super) struct AdaptiveInkCache {
 
 impl AdaptiveInkCache {
     fn corrected(&mut self, ink: Rgb, paper: Rgb) -> Rgb {
-        for (from, ground, result) in [self.first, self.second].into_iter().flatten() {
-            if (from, ground) == (ink, paper) {
-                return result;
+        self.corrected_multi(ink, &[paper])
+    }
+
+    fn corrected_multi(&mut self, ink: Rgb, grounds: &[Rgb]) -> Rgb {
+        for entry in [&self.first, &self.second].into_iter().flatten() {
+            if entry.0 == ink && entry.1.as_slice() == grounds {
+                return entry.2;
             }
         }
-        let result = mareader_appearance::legible(ink, &[paper]);
+        let result = mareader_appearance::legible(ink, grounds);
         #[cfg(test)]
         {
             self.computations += 1;
         }
-        let entry = Some((ink, paper, result));
+        let entry = Some((ink, grounds.to_vec(), result));
         if self.replace_first {
             self.first = entry;
         } else {
@@ -275,14 +279,22 @@ fn finish(cx: &mut ShowContext<'_>) {
     let (t, picture_tone, emoji_tone, fixed_tone) = resolve_tones(
         view_cx.tokens,
         view_cx.paper,
+        view_cx.backdrop_grounds.as_deref(),
         &view_cx.page,
         reflow,
         pdf,
         cache,
     );
     let fade = view_cx.fade.map(|f| {
-        let (t, picture_tone, emoji_tone, fixed_tone) =
-            resolve_tones(f.tokens, f.paper, &view_cx.page, reflow, pdf, cache);
+        let (t, picture_tone, emoji_tone, fixed_tone) = resolve_tones(
+            f.tokens,
+            f.paper,
+            view_cx.backdrop_grounds.as_deref(),
+            &view_cx.page,
+            reflow,
+            pdf,
+            cache,
+        );
         FadeTones {
             t,
             fixed_tone,
@@ -319,13 +331,14 @@ fn finish(cx: &mut ShowContext<'_>) {
 fn resolve_tones(
     mut t: Tokens,
     paper: Option<Rgb>,
+    backdrop: Option<&[Rgb]>,
     page: &PageLook,
     reflow: bool,
     pdf: bool,
     cache: &mut AdaptiveInkCache,
 ) -> (Tokens, PageTone, PageTone, PageTone) {
     // Pictures, emoji and fixed artwork keep their colours unless themed.
-    if !reflow && !page.pdf_direct(pdf) {
+    if !reflow && !page.pdf_direct(pdf) && backdrop.is_none() {
         return (t, PageTone::NONE, PageTone::NONE, PageTone::NONE);
     }
     let mut text = t.book.inked(page.ink);
@@ -334,18 +347,23 @@ fn resolve_tones(
         if let Some(raw) = paper {
             text.paper = t.page.apply(raw.to_unit());
         }
-        // `paper` is the focused PDF's detected colour in shared mode.
-        if let Some(ink) = text
-            .ink
-            .filter(|_| paper.is_some() || page.adaptive_ink_standalone)
-        {
-            let ink = Rgb::from_unit(ink);
-            let ground = Rgb::from_unit(text.paper);
-            text.ink = Some(cache.corrected(ink, ground).to_unit());
-        }
+    }
+    if let Some(ink) = text.ink {
+        let ink = Rgb::from_unit(ink);
+        // A backdrop forces adaptation, in every format.
+        let adapted = match backdrop {
+            Some(grounds) if reflow || page.pdf_direct(pdf) => cache.corrected_multi(ink, grounds),
+            None if reflow && (paper.is_some() || page.adaptive_ink_standalone) => {
+                cache.corrected(ink, Rgb::from_unit(text.paper))
+            }
+            _ => ink,
+        };
+        text.ink = Some(adapted.to_unit());
     }
     let themed = t.page.for_pictures(&text);
-    t.page = text;
+    if reflow || page.pdf_direct(pdf) {
+        t.page = text;
+    }
     if !reflow {
         return (t, PageTone::NONE, PageTone::NONE, PageTone::NONE);
     }
@@ -371,7 +389,7 @@ mod tests {
         let page = PageLook::default();
         let baseline = tokens.book.ink;
         let mut cache = AdaptiveInkCache::default();
-        let (normal, _, _, _) = resolve_tones(tokens, None, &page, true, false, &mut cache);
+        let (normal, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         assert_eq!(normal.page.ink, baseline, "no shared PDF keeps theme ink");
 
         let (shared, _, _, _) = resolve_tones(
@@ -393,13 +411,20 @@ mod tests {
             );
         }
 
-        let (adapted, _, _, _) =
-            resolve_tones(tokens, Some(Rgb(0, 0, 0)), &page, true, false, &mut cache);
+        let (adapted, _, _, _) = resolve_tones(
+            tokens,
+            Some(Rgb(0, 0, 0)),
+            None,
+            &page,
+            true,
+            false,
+            &mut cache,
+        );
         let adapted_ink = adapted.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
         let adapted_paper = Rgb::from_unit(adapted.page.paper);
         assert!(adapted_ink.contrast(adapted_paper) >= 4.5);
 
-        let (restored, _, _, _) = resolve_tones(tokens, None, &page, true, false, &mut cache);
+        let (restored, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         assert_eq!(
             restored.page.ink, baseline,
             "theme ink returns when PDF paper ends"
@@ -451,10 +476,10 @@ mod tests {
         let mut page = PageLook::default();
         let baseline = tokens.book.ink;
         let mut cache = AdaptiveInkCache::default();
-        let (off, _, _, _) = resolve_tones(tokens, None, &page, true, false, &mut cache);
+        let (off, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         assert_eq!(off.page.ink, baseline);
         page.adaptive_ink_standalone = true;
-        let (on, _, _, _) = resolve_tones(tokens, None, &page, true, false, &mut cache);
+        let (on, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         let ink = on.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
         let paper = Rgb::from_unit(on.page.paper);
         assert!(ink.contrast(paper) >= 4.5);
@@ -475,7 +500,7 @@ mod tests {
         let mut cache = AdaptiveInkCache::default();
         let detected = Some(Rgb(250, 244, 232));
         let (direct, picture, emoji, fixed) =
-            resolve_tones(tokens, detected, &page, false, true, &mut cache);
+            resolve_tones(tokens, detected, None, &page, false, true, &mut cache);
         assert_eq!(direct.page.paper, want.paper);
         assert_eq!(direct.page.ink, want.ink);
         assert_eq!(picture, PageTone::NONE);
@@ -489,11 +514,98 @@ mod tests {
         let page = PageLook::default();
         let mut cache = AdaptiveInkCache::default();
         let detected = Some(Rgb(250, 244, 232));
-        let (pdf, ..) = resolve_tones(tokens, detected, &page, false, true, &mut cache);
+        let (pdf, ..) = resolve_tones(tokens, detected, None, &page, false, true, &mut cache);
         assert_eq!(pdf.page, tokens.page);
         let mut look = page;
         look.pdf_mode = PaperMode::Recolour;
-        let (comic, ..) = resolve_tones(tokens, detected, &look, false, false, &mut cache);
+        let (comic, ..) = resolve_tones(tokens, detected, None, &look, false, false, &mut cache);
         assert_eq!(comic.page, tokens.page);
+    }
+
+    #[test]
+    fn backdrop_grounds_force_book_ink_adaptation() {
+        let look = mareader_appearance::Appearance {
+            base: mareader_appearance::BaseMode::Dim,
+            ..Default::default()
+        };
+        let tokens = Tokens::new(&look);
+        let page = PageLook::default();
+        let baseline = tokens.book.ink.map(Rgb::from_unit);
+        let mut cache = AdaptiveInkCache::default();
+        let (plain, ..) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
+        assert_eq!(plain.page.ink, tokens.book.ink);
+        let ground = baseline.unwrap_or(Rgb(128, 128, 128));
+        let (adapted, ..) = resolve_tones(
+            tokens,
+            None,
+            Some(&[ground]),
+            &page,
+            true,
+            false,
+            &mut cache,
+        );
+        let ink = adapted.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
+        assert_ne!(Some(ink), baseline);
+        assert!(
+            ink.contrast(ground) >= 4.5,
+            "contrast {}",
+            ink.contrast(ground)
+        );
+    }
+
+    #[test]
+    fn backdrop_grounds_force_recoloured_pdf_ink_adaptation() {
+        let look = mareader_appearance::Appearance {
+            base: mareader_appearance::BaseMode::Dark,
+            ..Default::default()
+        };
+        let tokens = Tokens::new(&look);
+        let page = PageLook {
+            pdf_mode: PaperMode::Recolour,
+            ..Default::default()
+        };
+        let baseline = tokens
+            .book
+            .ink
+            .map(Rgb::from_unit)
+            .unwrap_or(Rgb(128, 128, 128));
+        let mut cache = AdaptiveInkCache::default();
+        let (direct, ..) = resolve_tones(
+            tokens,
+            None,
+            Some(&[baseline]),
+            &page,
+            false,
+            true,
+            &mut cache,
+        );
+        let ink = direct.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
+        assert_ne!(Some(ink), Some(baseline));
+        assert!(
+            ink.contrast(baseline) >= 4.5,
+            "contrast {}",
+            ink.contrast(baseline)
+        );
+    }
+
+    #[test]
+    fn backdrop_keeps_blended_pdf_filter_tone() {
+        let tokens = Tokens::new(&mareader_appearance::Appearance::default());
+        let page = PageLook::default();
+        let mut cache = AdaptiveInkCache::default();
+        let grounds = [Rgb(30, 30, 30)];
+        let (pdf, ..) = resolve_tones(tokens, None, Some(&grounds), &page, false, true, &mut cache);
+        assert_eq!(pdf.page, tokens.page);
+    }
+
+    #[test]
+    fn corrected_multi_reuses_ground_sets() {
+        let ink = Rgb(18, 18, 18);
+        let grounds = [Rgb(40, 40, 40), Rgb(220, 220, 220)];
+        let mut cache = AdaptiveInkCache::default();
+        let first = cache.corrected_multi(ink, &grounds);
+        assert_eq!(cache.computations, 1);
+        assert_eq!(cache.corrected_multi(ink, &grounds), first);
+        assert_eq!(cache.computations, 1);
     }
 }

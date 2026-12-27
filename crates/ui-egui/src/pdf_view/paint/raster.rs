@@ -97,6 +97,22 @@ fn detach_backdrop(quads: &mut [Quad]) {
     }
 }
 
+/// Frames a quad's uv on the pane, so the shader samples the sheet behind it.
+fn pane_uv(quads: &mut [Quad], frame: Rect) {
+    let (w, h) = (frame.width(), frame.height());
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    for quad in quads {
+        quad.page_uv = [
+            (quad.rect.min.x - frame.min.x) / w,
+            (quad.rect.min.y - frame.min.y) / h,
+            (quad.rect.max.x - frame.min.x) / w,
+            (quad.rect.max.y - frame.min.y) / h,
+        ];
+    }
+}
+
 fn backdrop_quad(
     (frame, corner): (Rect, f32),
     anchor: Anchor,
@@ -239,11 +255,14 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         let knock = [reference[0], reference[1], reference[2], tolerance];
         // PDFs and comics knock out; books render alpha over the sheet.
         match (knock_doc, fixed_page) {
-            (true, _) => attach_knock(
-                &mut cx.paint.quads[first..before_card],
-                &view_cx.backdrop,
-                knock,
-            ),
+            (true, _) => {
+                attach_knock(
+                    &mut cx.paint.quads[first..before_card],
+                    &view_cx.backdrop,
+                    knock,
+                );
+                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+            }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
             _ => attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
         }

@@ -312,6 +312,13 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
+        // Push ink luminance off the picture pixel behind the glyph.
+        let pic = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
+        let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+        let il = dot(ink, luma);
+        let pl = dot(pic, luma);
+        let target = select(min(il, max(pl - 0.45, 0.0)), max(il, min(pl + 0.45, 1.0)), pl < 0.5);
+        let ink = clamp(ink + vec3<f32>(target - il), vec3<f32>(0.0), vec3<f32>(1.0));
         return vec4<f32>(ink * a, a);
     }
     return vec4<f32>(rgb * c.a, c.a);
