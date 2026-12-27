@@ -704,7 +704,7 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
             ui,
             "Texture per pane",
             "Each pane keeps its own texture and dials.",
-            &mut i.textures,
+            &mut i.overlays,
         );
     }
 }
