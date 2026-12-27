@@ -2,7 +2,7 @@
 //!
 //! Options that save derived values read the current session.
 
-use mareader_appearance::{BaseMode, NoiseMode, TextureMode, builtin_presets};
+use mareader_appearance::{BaseMode, NoiseMode, OverlayMode, builtin_presets};
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
     PaperArea, PaperMode,
@@ -20,7 +20,8 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "preset" => preset(value),
         "save_preset" => save_preset(value, at),
         "label" => label(value, at),
-        "texture" => texture(value),
+        "overlay" => overlay(value),
+        "texture" => overlay(value),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
@@ -29,6 +30,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "column" => column(value),
         "corners" => corners(value),
         "body_font" => field("text.default_font", FontChoice::parse(value)),
+        "overlay_scale" => scale(value),
         "texture_scale" => scale(value),
         "grain_intensity" => intensity(value),
         "margin" => measure(value, "layout.page_margin", "margin: points"),
@@ -73,8 +75,8 @@ fn measure(value: &str, path: &str, hint: &str) -> Result<Vec<Command>, String> 
 }
 
 fn scale(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "texture_scale: 25 to 400";
-    number::<u16>(value, hint).and_then(|n| field("appearance.texture_scale", n))
+    let hint = "overlay_scale: 25 to 400";
+    number::<u16>(value, hint).and_then(|n| field("appearance.overlay_scale", n))
 }
 
 fn intensity(value: &str) -> Result<Vec<Command>, String> {
@@ -100,13 +102,13 @@ fn preset(value: &str) -> Result<Vec<Command>, String> {
     field("appearance", found.appearance)
 }
 
-fn texture(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "texture: none, paper, lined, grid, dotted, cross";
-    let mode = TextureMode::ALL
+fn overlay(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "overlay: none, paper, lined, grid, dotted, cross";
+    let mode = OverlayMode::ALL
         .into_iter()
         .find(|m| format!("{m:?}").eq_ignore_ascii_case(value))
         .ok_or(hint)?;
-    field("appearance.texture", mode)
+    field("appearance.overlay", mode)
 }
 
 fn grain(value: &str) -> Result<Vec<Command>, String> {

@@ -1326,8 +1326,8 @@ milestone = "M3"
 status = "shipped"
 command = "settings.appearance"
 evidence = [
-  "crates/appearance/src/pattern.rs::strokes_stay_between_half_a_pixel_and_two_and_a_half",
-  "crates/appearance/src/pattern.rs::grain_tints_light_paper_faintly_darker",
+  "crates/appearance/src/overlay.rs::strokes_stay_between_half_a_pixel_and_two_and_a_half",
+  "crates/appearance/src/overlay.rs::grain_tints_light_paper_faintly_darker",
   "crates/ui-egui/tests/gpu.rs::lined_paper_rules_the_page_in_page_units",
   "crates/ui-egui/tests/gpu.rs::real_paper_grains_the_page_around_the_reference",
   "crates/ui-egui/tests/gpu.rs::rules_run_on_across_touching_pages",

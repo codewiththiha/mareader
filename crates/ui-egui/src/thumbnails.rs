@@ -15,7 +15,7 @@ use egui::{
 use mareader_session::{DocId, Document, PageKey, Part, Scale};
 use mareader_workspace::PaneId;
 
-use mareader_appearance::{PageTone, Pattern};
+use mareader_appearance::{PageTone, OverlayPattern};
 use mareader_pdf::Bounds;
 
 use crate::documents::Reading;
@@ -258,12 +258,12 @@ struct ThumbTones {
 }
 
 fn thumb_tokens(mut t: Tokens, reflow: bool, pdf: bool, look: PageLook) -> ThumbTones {
-    t.page.pattern = Pattern::NONE;
+    t.page.overlay = OverlayPattern::NONE;
     let mut fixed = t;
     let (mut picture, mut emoji) = (PageTone::NONE, PageTone::NONE);
     if reflow || look.pdf_direct(pdf) {
         let mut text = t.book.inked(look.ink);
-        text.pattern = Pattern::NONE;
+        text.overlay = OverlayPattern::NONE;
         if reflow {
             let themed = t.page.for_pictures(&text);
             let pick = |on: bool| if on { themed } else { PageTone::NONE };

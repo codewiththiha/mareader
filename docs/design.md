@@ -123,7 +123,7 @@ used to stop at `#fff7f0` by strength 10). The popover shows strength as a share
 of the full effect, 0–100 % over stored strengths 0–50.
 
 **Appearance popover.** Groups (Presets, each preset section, Mode & colour,
-Page texture, Film grain) fold from their header; a folded header reads out its
+Overlays, Film grain) fold from their header; a folded header reads out its
 setting, and folds persist. Presets are five-across cards with "Save current
 look" as the header's +. Choices are segmented tracks; texture and grain dials
 show only when they act. While split, the per-pane switches sit pinned under

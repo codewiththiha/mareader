@@ -203,14 +203,14 @@ fn slider_values_never_widen_the_appearance_popover() {
         h.ctx.memory(|m| m.area_rect(id)).map_or(0.0, |r| r.width())
     };
     let mut a = h.state().settings().appearance;
-    (a.tint_strength, a.texture_scale, a.noise_intensity) = (0, 25, 0);
+    (a.tint_strength, a.overlay_scale, a.noise_intensity) = (0, 25, 0);
     h.state_mut()
         .queue(mareader_ui_egui::ui_command::Sent::Engine(
             Command::SetAppearance(a),
         ));
     h.run_steps(3);
     let narrow = width(&h);
-    (a.tint_strength, a.texture_scale, a.noise_intensity) = (100, 400, 100);
+    (a.tint_strength, a.overlay_scale, a.noise_intensity) = (100, 400, 100);
     h.state_mut()
         .queue(mareader_ui_egui::ui_command::Sent::Engine(
             Command::SetAppearance(a),

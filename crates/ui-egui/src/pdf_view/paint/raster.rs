@@ -333,12 +333,12 @@ fn blend_quads(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mareader_appearance::{Appearance, TextureMode};
+    use mareader_appearance::{Appearance, OverlayMode};
 
     #[test]
     fn a_standalone_book_paints_its_paper_across_the_sheet() {
         let appearance = Appearance {
-            texture: TextureMode::Paper,
+            texture: OverlayMode::Paper,
             ..Appearance::default()
         };
         let tokens = Tokens::new(&appearance);

@@ -381,7 +381,7 @@ fn lined_paper_rules_the_page_in_page_units() -> Out {
     let mut wide = reader(&[
         ("pdf", "sample:3"),
         ("texture", "lined"),
-        ("texture_scale", "200"),
+        ("overlay_scale", "200"),
     ]);
     let image = wide.render()?;
     let wider = median_gap(&margin_lines(&image, ppp, blank[1]));

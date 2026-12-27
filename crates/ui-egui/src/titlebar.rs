@@ -620,7 +620,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             ink: reader.and_then(|r| r.ink),
             text: reader.and_then(|r| r.text),
             // The shelf has no page to texture.
-            texture: reader.is_some(),
+            overlay: reader.is_some(),
         };
         match bar.appearance_menu {
             AppearanceMenuStyle::Classic => crate::appearance_menu::show(ui, &cx, out),

@@ -4,7 +4,7 @@ use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use mareader_appearance::{BaseMode, NoiseMode, TextureMode};
+use mareader_appearance::{BaseMode, NoiseMode, OverlayMode};
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
 use mareader_settings::AppearanceMenuStyle;
@@ -151,10 +151,10 @@ fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
 
     h.get_by_label("Page").click();
     h.run_steps(2);
-    assert!(h.query_by_label("Page texture").is_some());
+    assert!(h.query_by_label("Overlays").is_some());
     h.get_by_label("Grid").click();
     h.run_steps(2);
-    assert_eq!(h.state().settings().appearance.texture, TextureMode::Grid);
+    assert_eq!(h.state().settings().appearance.overlay, OverlayMode::Grid);
 
     let grain = h.get_by_role_and_label(Role::Slider, "Grain");
     grain.focus();
@@ -173,7 +173,7 @@ fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
     h.get_by_label("Appearance").click();
     h.run_steps(3);
     assert!(h.query_by_label("Page").is_none());
-    assert!(h.query_by_label("Page texture").is_none());
+    assert!(h.query_by_label("Overlays").is_none());
     h.get_by_label("Grain").click();
     h.run_steps(2);
     assert!(
@@ -205,7 +205,7 @@ fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
     h.run_steps(2);
     h.get_by_label("Parchment").click();
     h.run_steps(2);
-    assert_eq!(h.state().settings().appearance.texture, TextureMode::Paper);
+    assert_eq!(h.state().settings().appearance.overlay, OverlayMode::Paper);
 
     h.get_by_label("Save current look as preset").click();
     h.run_steps(2);

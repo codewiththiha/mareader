@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Appearance, BaseMode, NoiseMode, TextureMode};
+use crate::model::{Appearance, BaseMode, NoiseMode, OverlayMode};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preset {
@@ -59,9 +59,9 @@ pub fn builtin_presets() -> Vec<Preset> {
             Appearance {
                 tint_hue: 40,
                 tint_strength: 28,
-                texture: TextureMode::Paper,
-                texture_opacity: 85,
-                texture_scale: 110,
+                texture: OverlayMode::Paper,
+                overlay_opacity: 85,
+                overlay_scale: 110,
                 noise: NoiseMode::Static,
                 noise_intensity: 18,
                 ..d

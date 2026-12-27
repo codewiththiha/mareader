@@ -142,7 +142,7 @@ fn with_animations_off_a_mode_click_lands_at_once() -> Out {
 
 #[test]
 fn texture_for_each_patterns_every_open_pane() -> Out {
-    use mareader_appearance::TextureMode;
+    use mareader_appearance::OverlayMode;
     use mareader_engine::settings::Tab;
     let options = [
         ("pdf", "sample"),
@@ -175,12 +175,12 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
     h.run();
     h.run_steps(4);
     let app = h.state();
-    let textures: Vec<TextureMode> = app
+    let textures: Vec<OverlayMode> = app
         .panes()
         .into_iter()
-        .map(|p| app.look(p).texture)
+        .map(|p| app.look(p).overlay)
         .collect();
-    assert!(!textures.contains(&TextureMode::None), "{textures:?}");
+    assert!(!textures.contains(&OverlayMode::None), "{textures:?}");
     assert_ne!(textures.first(), textures.last(), "{textures:?}");
     for (lo, hi) in page_spread(&mut h)? {
         assert!(hi - lo >= 6, "a pattern on every page: {lo}..{hi}");
@@ -190,7 +190,7 @@ fn texture_for_each_patterns_every_open_pane() -> Out {
 
 #[test]
 fn the_palette_s_texture_for_each_patterns_every_open_pane() -> Out {
-    use mareader_appearance::TextureMode;
+    use mareader_appearance::OverlayMode;
     let options = [
         ("pdf", "sample"),
         ("panes", "2"),
@@ -209,15 +209,15 @@ fn the_palette_s_texture_for_each_patterns_every_open_pane() -> Out {
     h.run_steps(4);
     let app = h.state();
     assert!(
-        app.settings().workspace.independent_textures,
+        app.settings().workspace.independent_overlays,
         "the switch took"
     );
-    let textures: Vec<TextureMode> = app
+    let textures: Vec<OverlayMode> = app
         .panes()
         .into_iter()
-        .map(|p| app.look(p).texture)
+        .map(|p| app.look(p).overlay)
         .collect();
-    assert!(!textures.contains(&TextureMode::None), "{textures:?}");
+    assert!(!textures.contains(&OverlayMode::None), "{textures:?}");
     assert_ne!(textures.first(), textures.last(), "{textures:?}");
     for (lo, hi) in page_spread(&mut h)? {
         assert!(hi - lo >= 6, "a pattern on every page: {lo}..{hi}");

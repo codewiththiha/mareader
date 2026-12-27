@@ -17,7 +17,7 @@ mod grain;
 mod mark;
 mod model;
 mod pane_looks;
-mod pattern;
+mod overlay;
 mod presets;
 mod toast;
 mod tokens;
@@ -31,10 +31,10 @@ pub use filter::{Blend, ColorMatrix, FilterOp, MAX_FILTER_OPS, PageTone, apply_f
 pub use glow::GlowPalette;
 pub use grain::{CRAWL, CRAWL_SECS, FilmGrain, NOISE_FREQUENCY, NOISE_TILE, crawl, layer};
 pub use mark::{MARK_CONTRAST, MarkFill};
-pub use model::{Appearance, BaseMode, FULL_TINT, NoiseMode, TextureMode};
+pub use model::{Appearance, BaseMode, FULL_TINT, NoiseMode, OverlayMode};
 pub use pane_looks::{PANE_TINT_STRENGTH, PaneLooks, Routing};
 pub use pattern::{
-    DOT_PITCH, GRAIN_ALPHA, GRAIN_FREQUENCY, GRAIN_TILE, LINE_PITCH, PATTERN_PERIOD, Pattern,
+    DOT_PITCH, GRAIN_ALPHA, GRAIN_FREQUENCY, GRAIN_TILE, LINE_PITCH, OVERLAY_PERIOD, OverlayPattern,
 };
 pub use presets::{
     Preset, PresetGroup, UNSECTIONED, builtin_presets, group_presets, preset_id, section_names,

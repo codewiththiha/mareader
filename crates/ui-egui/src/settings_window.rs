@@ -622,7 +622,7 @@ fn motion(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
 /// The row that swaps this window for the Appearance popover.
 pub(super) fn colours_row(ui: &mut Ui, out: &mut Commands) {
     let hint = "Opens over the page, so each change shows as you make it";
-    row(ui, "Mode, tint, texture and presets", hint, |ui| {
+    row(ui, "Mode, tint, overlays and presets", hint, |ui| {
         let t = Tokens::get(ui.ctx());
         let text = RichText::new("Open Appearance").color(t.accent);
         if ui.add(Button::new(text).fill(t.accent_soft)).clicked() {
@@ -886,9 +886,9 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
             });
         }
         r.always(|ui| {
-            let hint = "While split, each pane keeps its own texture and dials";
-            let label = "Independent page texture for each pane";
-            switch_row(ui, label, hint, &mut w.independent_textures);
+            let hint = "While split, each pane keeps its own overlay and dials";
+            let label = "Independent overlays for each pane";
+            switch_row(ui, label, hint, &mut w.independent_overlays);
         });
     });
     // Text settings reach books and AI pages; other PDFs don't need it.
