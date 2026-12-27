@@ -208,22 +208,81 @@ fn cover_uv(uv: vec2<f32>, page_aspect: f32) -> vec2<f32> {
     return vec2<f32>(uv.x, mix((1.0 - k) * 0.5, 1.0 - (1.0 - k) * 0.5, uv.y));
 }
 
-// How much of a near-paper pixel stays: nothing at the paper, all far from it.
-fn knock_alpha(raw: vec3<f32>, paper: vec3<f32>, tol: f32) -> f32 {
-    let d0 = abs(raw.x - paper.x);
-    let d1 = abs(raw.y - paper.y);
-    let d2 = abs(raw.z - paper.z);
-    return smoothstep(tol * 0.55, tol, max(max(d0, d1), d2));
+// Texels away at which paper shows around a glyph, for its local ground.
+const KNOCK_RING: f32 = 10.0;
+
+// The far ring, for thick strokes whose cores hide the ground.
+const KNOCK_RING_FAR: f32 = 36.0;
+
+// A tap's colour at a texel offset, for the local ground estimate.
+fn knock_tap(uv: vec2<f32>, off: vec2<f32>) -> vec3<f32> {
+    let p = textureSampleLevel(page, filtered, uv + off, 0.0);
+    return p.rgb / max(p.a, 1e-4);
+}
+
+// The brightest texels on a ring: the pixel's likeliest ground nearby.
+fn knock_ring(uv: vec2<f32>, step: vec2<f32>) -> vec3<f32> {
+    var local = vec3<f32>(0.0);
+    local = max(local, knock_tap(uv, vec2<f32>(step.x, 0.0)));
+    local = max(local, knock_tap(uv, vec2<f32>(-step.x, 0.0)));
+    local = max(local, knock_tap(uv, vec2<f32>(0.0, step.y)));
+    local = max(local, knock_tap(uv, vec2<f32>(0.0, -step.y)));
+    local = max(local, knock_tap(uv, vec2<f32>(step.x, step.y)));
+    local = max(local, knock_tap(uv, vec2<f32>(-step.x, step.y)));
+    local = max(local, knock_tap(uv, vec2<f32>(step.x, -step.y)));
+    local = max(local, knock_tap(uv, vec2<f32>(-step.x, -step.y)));
+    return local;
+}
+
+// How far two colours sit, worst channel: paper-likeness of a ground.
+fn knock_diff(a: vec3<f32>, b: vec3<f32>) -> f32 {
+    let d = abs(a - b);
+    return max(max(d.x, d.y), d.z);
+}
+
+// Whether a ring found brighter ground than the pixel itself.
+fn knock_found(local: vec3<f32>, raw: vec3<f32>) -> bool {
+    return max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
+}
+
+// The pixel's ground: nearby paper-like brightness, else the known paper.
+fn knock_bg(raw0: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> vec3<f32> {
+    // A negative tolerance means the page's paper is not known yet.
+    let known = tol_in > 0.0;
+    let tol = abs(tol_in);
+    let unit = 1.0 / max(vec2<f32>(textureDimensions(page)), vec2<f32>(1.0));
+    let local = knock_ring(uv, unit * KNOCK_RING);
+    // No ground found: the known paper, or the pixel itself (no ink).
+    var bg = select(raw0, paper, known);
+    if (knock_found(local, raw0) && (!known || knock_diff(local, paper) <= tol)) {
+        bg = local;
+    } else {
+        // A farther ring, when the near one finds no paper-like ground.
+        let far = knock_ring(uv, unit * KNOCK_RING_FAR);
+        if (knock_found(far, raw0) && (!known || knock_diff(far, paper) <= tol)) {
+            bg = far;
+        }
+    }
+    return bg;
+}
+
+// Ink coverage of a centre colour over a ground, dead zone applied.
+fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
+    let d = clamp((bg - centre) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+    var a = max(max(d.x, d.y), d.z);
+    // Paper grain inside the dead zone counts as paper, not ink.
+    let dead = tol * 0.35;
+    return clamp((a - dead) / max(1.0 - dead, 1e-4), 0.0, 1.0);
 }
 
 // The page filtered, blended over its paper, then textured.
-fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, knock: vec4<f32>) -> vec4<f32> {
-    if (tone.mode.y == 0u) {
+fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
+    if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
         return c;
     }
     var paper = tone.paper.rgb;
     // Only the sheet samples the picture; pages knock out over it.
-    if (tone.paper.w > 0.5 && knock.w <= 0.0) {
+    if (tone.paper.w > 0.5 && knock.w == 0.0) {
         paper = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
     }
     let raw = c.rgb / max(c.a, 1e-5);
@@ -231,19 +290,31 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
     }
-    let page = mix(paper, s, c.a);
+    let base = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
     let a = layer.a * tone.params.x;
-    let rgb = page * (1.0 - a) + layer.rgb * a;
+    let rgb = base * (1.0 - a) + layer.rgb * a;
     if (tone.paper.w <= 0.5) {
         return vec4<f32>(rgb, 1.0);
     }
-    // With a picture, knocked paper and see-through pixels let it show.
-    var alpha = c.a;
-    if (knock.w > 0.0) {
-        alpha *= knock_alpha(raw, knock.rgb, knock.w);
+    // A -1 knock lets the raster's own alpha through, unknocked.
+    if (knock.w != 0.0 && knock.w > -0.99) {
+        // Unmultiply: sharp coverage at level 0, softened by the mip centre.
+        let p0 = textureSampleLevel(page, filtered, tile_uv, 0.0);
+        let raw0 = p0.rgb / max(p0.a, 1e-4);
+        let bg = knock_bg(raw0, tile_uv, knock.rgb, knock.w);
+        let tol = abs(knock.w);
+        let sharp = knock_cov(raw0, bg, tol);
+        let soft = knock_cov(raw, bg, tol) * c.a;
+        let dim = vec2<f32>(textureDimensions(page));
+        let mag = max(span.x / max(dim.x, 1.0), span.y / max(dim.y, 1.0));
+        // A magnified coarse raster melts glyphs to bars; push mids down.
+        let knee = smoothstep(0.28, 0.85, min(sharp, soft));
+        let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
+        let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
+        return vec4<f32>(ink * a, a);
     }
-    return vec4<f32>(rgb * alpha, alpha);
+    return vec4<f32>(rgb * c.a, c.a);
 }
 
 // Page-space uv and aspect for this fragment's quad.
@@ -280,7 +351,7 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let fw = fwidth(in.at);
     let ps = page_space(in);
     let raw = textureSample(page, filtered, in.uv);
-    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.knock) * in.tint;
+    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
 
@@ -297,6 +368,6 @@ fn fs_strip(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     let ps = page_space(in);
-    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.knock) * in.tint;
+    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }

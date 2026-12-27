@@ -41,7 +41,7 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     }
 }
 
-/// How far from the page's paper a pixel may be and still knock out.
+/// Coverage under this share of tolerance counts as paper grain, not ink.
 const KNOCK_TOLERANCE: f32 = 0.24;
 
 /// Puts the pane's one picture on the sheet quad, under a tone that asks.
@@ -73,6 +73,27 @@ fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4
         } else {
             [1.0, 1.0, 1.0, knock[3]]
         };
+    }
+}
+
+/// Lets a book page's own alpha through over the sheet, picture unsampled.
+fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
+    for quad in quads {
+        if !quad.tone.backdrop {
+            continue;
+        }
+        match image {
+            // The -1 knock: themed over theme paper, alpha kept as drawn.
+            Some(_) => quad.knock = [1.0, 1.0, 1.0, -1.0],
+            None => quad.tone.backdrop = false,
+        }
+    }
+}
+
+/// Takes the picture off page quads: the sheet behind carries it alone.
+fn detach_backdrop(quads: &mut [Quad]) {
+    for quad in quads {
+        quad.tone.backdrop = false;
     }
 }
 
@@ -182,6 +203,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
+    let knock_doc = doc.is_pdf() || doc.is_comic();
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
@@ -209,13 +231,22 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         cx.paint.covered.push(page);
     }
     {
-        let reference = view_cx.knock_paper.unwrap_or(Rgb(255, 255, 255)).to_unit();
-        let knock = [reference[0], reference[1], reference[2], KNOCK_TOLERANCE];
-        attach_knock(
-            &mut cx.paint.quads[first..before_card],
-            &view_cx.backdrop,
-            knock,
-        );
+        // An unread paper knocks by local ground alone (negative tolerance).
+        let (reference, tolerance) = match view_cx.knock_paper {
+            Some(paper) => (paper.to_unit(), KNOCK_TOLERANCE),
+            None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
+        };
+        let knock = [reference[0], reference[1], reference[2], tolerance];
+        // PDFs and comics knock out; books render alpha over the sheet.
+        match (knock_doc, fixed_page) {
+            (true, _) => attach_knock(
+                &mut cx.paint.quads[first..before_card],
+                &view_cx.backdrop,
+                knock,
+            ),
+            (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
+            _ => attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
+        }
     }
     if let Some(fade) = fade {
         let from_page = page_tokens(fade.t, fade.fixed_tone, fixed_page).page;
