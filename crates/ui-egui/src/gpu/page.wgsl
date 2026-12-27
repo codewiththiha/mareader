@@ -275,6 +275,36 @@ fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
     return clamp((a - dead) / max(1.0 - dead, 1e-4), 0.0, 1.0);
 }
 
+// Smooth picture luminance behind a glyph: centre plus compass taps.
+fn ground_luma(uv: vec2<f32>) -> f32 {
+    let dim = vec2<f32>(textureDimensions(backdrop));
+    let step = 8.0 / max(dim, vec2<f32>(1.0));
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    var sum = dot(textureSampleLevel(backdrop, backdrop_sampler, uv, 0.0).rgb, luma);
+    sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
+        uv + vec2<f32>(step.x, 0.0), 0.0).rgb, luma);
+    sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
+        uv - vec2<f32>(step.x, 0.0), 0.0).rgb, luma);
+    sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
+        uv + vec2<f32>(0.0, step.y), 0.0).rgb, luma);
+    sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
+        uv - vec2<f32>(0.0, step.y), 0.0).rgb, luma);
+    return sum / 5.0;
+}
+
+// How far ink luminance sits from passing against a ground, either way.
+fn halo_need(il: f32, pl: f32) -> f32 {
+    let lo = max((pl + 0.05) / 4.5 - 0.05, 0.0);
+    let hi = min(4.5 * (pl + 0.05) - 0.05, 1.0);
+    let miss = select(max(il - lo, 0.0), max(hi - il, 0.0), il < pl);
+    return clamp(miss / 0.18, 0.0, 1.0);
+}
+
+// Halo shade against a ground: light on dark grounds, dark on light.
+fn halo_tint(pl: f32) -> vec3<f32> {
+    return mix(vec3<f32>(1.0), vec3<f32>(0.0), smoothstep(0.35, 0.65, pl));
+}
+
 // The page filtered, blended over its paper, then textured.
 fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
     if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
@@ -312,14 +342,43 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
-        // Push ink luminance off the picture pixel behind the glyph.
-        let pic = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
+        // Themed ink stays; a soft halo on smooth ground carries it.
         let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-        let il = dot(ink, luma);
-        let pl = dot(pic, luma);
-        let want = select(min(il, max(pl - 0.45, 0.0)), max(il, min(pl + 0.45, 1.0)), pl < 0.5);
-        let lifted = clamp(ink + vec3<f32>(want - il), vec3<f32>(0.0), vec3<f32>(1.0));
-        return vec4<f32>(lifted * a, a);
+        let pl = ground_luma(cover_uv(page_uv, page_aspect));
+        let need = halo_need(dot(ink, luma), pl);
+        // The widest ink coverage nearby forms the halo's ring.
+        let px = vec2<f32>(1.0) / dim;
+        let r = clamp(2.0 / max(min(span.x, span.y), 1e-4), 1.0, 6.0);
+        var dil = a;
+        for (var k = 0; k < 8; k++) {
+            let ang = f32(k) * 0.7853982;
+            let dir = vec2<f32>(cos(ang), sin(ang));
+            let tp = textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0);
+            let traw = tp.rgb / max(tp.a, 1e-4);
+            dil = max(dil, knock_cov(traw, bg, tol));
+        }
+        let ring = clamp(dil - a, 0.0, 1.0) * need * 0.9;
+        let halo = halo_tint(pl) * ring * (1.0 - a);
+        return vec4<f32>(ink * a + halo, a + ring * (1.0 - a));
+    }
+    // Alpha glyphs halo the same way over the sheet; ink untouched.
+    if (knock.w < -0.99) {
+        let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+        let pl = ground_luma(cover_uv(page_uv, page_aspect));
+        let need = halo_need(dot(s, luma), pl);
+        let dim = vec2<f32>(textureDimensions(page));
+        let px = vec2<f32>(1.0) / dim;
+        let r = clamp(2.0 / max(min(span.x, span.y), 1e-4), 1.0, 6.0);
+        var dil = c.a;
+        for (var k = 0; k < 8; k++) {
+            let ang = f32(k) * 0.7853982;
+            let dir = vec2<f32>(cos(ang), sin(ang));
+            let ta = textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0).a;
+            dil = max(dil, ta);
+        }
+        let ring = clamp(dil - c.a, 0.0, 1.0) * need * 0.9;
+        let halo = halo_tint(pl) * ring * (1.0 - c.a);
+        return vec4<f32>(rgb * c.a + halo, c.a + ring * (1.0 - c.a));
     }
     return vec4<f32>(rgb * c.a, c.a);
 }

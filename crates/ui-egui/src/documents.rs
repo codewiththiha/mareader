@@ -634,16 +634,19 @@ impl DocumentsUi {
                     sheet_moved = Some(view.sheet());
                 }
                 self.gloss.extend(gloss.into_iter().map(|g| (pane, g)));
-                if cx.sample
-                    || (cx.backdrop.is_some() && (entry.doc.is_pdf() || entry.doc.is_comic()))
-                {
+                if cx.sample || cx.backdrop.is_some() {
                     let count = entry.doc.page_count();
                     for page in papers.wanted(place.doc, place.visible.clone(), count) {
-                        let want = Want::Paper {
-                            doc: place.doc,
-                            page,
-                        };
-                        self.demand.push((Urgency::Paper, want));
+                        let knockable = entry.doc.is_pdf()
+                            || entry.doc.is_comic()
+                            || entry.doc.is_fixed_page(page);
+                        if cx.sample || knockable {
+                            let want = Want::Paper {
+                                doc: place.doc,
+                                page,
+                            };
+                            self.demand.push((Urgency::Paper, want));
+                        }
                     }
                 }
                 true

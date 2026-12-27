@@ -87,8 +87,11 @@ fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
             continue;
         }
         match image {
-            // The -1 knock: themed over theme paper, alpha kept as drawn.
-            Some(_) => quad.knock = [1.0, 1.0, 1.0, -1.0],
+            // Alpha kept; the picture rides along for glyph halos.
+            Some(image) => {
+                quad.knock = [1.0, 1.0, 1.0, -1.0];
+                quad.backdrop = Some(Arc::clone(image));
+            }
             None => quad.tone.backdrop = false,
         }
     }
@@ -223,7 +226,8 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
-    let knock_doc = doc.is_pdf() || doc.is_comic();
+    // Backdrops knock out every format alike.
+    let knock_doc = doc.is_pdf() || doc.is_comic() || (fixed_page && view_cx.backdrop.is_some());
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
