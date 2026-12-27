@@ -278,7 +278,7 @@ fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
 // Smooth picture luminance behind a glyph: centre plus compass taps.
 fn ground_luma(uv: vec2<f32>) -> f32 {
     let dim = vec2<f32>(textureDimensions(backdrop));
-    let step = 8.0 / max(dim, vec2<f32>(1.0));
+    let step = 14.0 / max(dim, vec2<f32>(1.0));
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
     var sum = dot(textureSampleLevel(backdrop, backdrop_sampler, uv, 0.0).rgb, luma);
     sum += dot(textureSampleLevel(backdrop, backdrop_sampler,
@@ -300,9 +300,12 @@ fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
     let hi = 4.5 * (pl + 0.05) - 0.05;
     var want = il;
     if (il > lo && il < hi) {
-        let d_down = select(il - max(lo, 0.0), 1e3, lo < 0.0);
-        let d_up = select(hi - il, 1e3, hi > 1.0);
-        want = select(max(lo, 0.0), hi, d_up < d_down);
+        let d_down = min(select(il - lo, 1.0, lo < 0.0), 1.0);
+        let d_up = min(select(hi - il, 1.0, hi > 1.0), 1.0);
+        let w = smoothstep(-0.06, 0.06, d_down - d_up);
+        let down_t = select(max(lo, 0.0), il, lo < 0.0);
+        let up_t = select(hi, il, hi > 1.0);
+        want = mix(down_t, up_t, w);
     }
     var out = ink;
     if (want < il) {
