@@ -3,7 +3,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
-use mareader_appearance::{Rgb, ShadowTint};
+use mareader_appearance::{BackdropReadability, Rgb};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
     LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
@@ -692,30 +692,48 @@ fn appearance(
             &mut s.appearance.backdrop_ui,
         );
         divider(ui);
-        switch_row(
-            ui,
-            "Shadow under text",
-            "Soft shadow under glyphs over the picture",
-            &mut s.appearance.backdrop_shadow,
-        );
-        divider(ui);
         row(
             ui,
-            "Shadow colour",
-            "Black under light ink, white under dark",
+            "Text readability",
+            "How glyphs stay readable over the picture",
             |ui| {
-                let a = &mut s.appearance;
-                for (tint, fill, name) in [
-                    (ShadowTint::Black, egui::Color32::BLACK, "Black"),
-                    (ShadowTint::White, egui::Color32::WHITE, "White"),
-                ] {
-                    let on = a.backdrop_shadow_color == tint;
-                    if crate::shared::swatch_dot(ui, fill, on, true, name, name) {
-                        a.backdrop_shadow_color = tint;
-                    }
+                for mode in BackdropReadability::ALL {
+                    ui.selectable_value(&mut s.appearance.backdrop_readability, mode, mode.label());
                 }
             },
         );
+        if s.appearance.backdrop_readability == BackdropReadability::Shadow {
+            divider(ui);
+            row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
+                let a = &mut s.appearance;
+                highlights::palette(
+                    ui,
+                    "Shadow",
+                    |_| String::new(),
+                    &mut a.backdrop_shadow_color,
+                    |_| true,
+                );
+            });
+        }
+        if s.appearance.backdrop_readability == BackdropReadability::Stroke {
+            divider(ui);
+            row(ui, "Stroke color", "Any shade around the glyphs", |ui| {
+                let a = &mut s.appearance;
+                highlights::palette(
+                    ui,
+                    "Stroke",
+                    |_| String::new(),
+                    &mut a.backdrop_stroke_color,
+                    |_| true,
+                );
+            });
+            divider(ui);
+            row(ui, "Stroke size", "Outline width in pixels", |ui| {
+                for px in [1u8, 2, 3, 4, 6] {
+                    ui.selectable_value(&mut s.appearance.backdrop_stroke_size, px, px.to_string());
+                }
+            });
+        }
     });
     note(
         ui,
