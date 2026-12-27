@@ -33,7 +33,7 @@ pub struct Quad {
     pub round: Rect,
     /// That rect's corner radius in points; 0 keeps it square.
     pub radius: f32,
-    /// The backdrop picture under this quad's whites, when its tone asks.
+    /// The pane picture on the sheet quad, when its tone asks for one.
     pub backdrop: Option<Arc<GpuPage>>,
     /// This quad's rect in page uv (tiles carry their slice of the page).
     pub page_uv: [f32; 4],

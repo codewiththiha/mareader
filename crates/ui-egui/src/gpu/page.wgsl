@@ -196,7 +196,7 @@ fn recolour(s: vec3<f32>, paper: vec3<f32>) -> vec3<f32> {
     return clamp(base + off * k, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// A picture cover-cropped into page space, by the page's own aspect.
+// The pane picture cover-cropped into the sheet, by its aspect.
 fn cover_uv(uv: vec2<f32>, page_aspect: f32) -> vec2<f32> {
     let dim = vec2<f32>(textureDimensions(backdrop));
     let img_aspect = dim.x / max(dim.y, 1.0);
@@ -222,7 +222,8 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         return c;
     }
     var paper = tone.paper.rgb;
-    if (tone.paper.w > 0.5) {
+    // Only the sheet samples the picture; pages knock out over it.
+    if (tone.paper.w > 0.5 && knock.w <= 0.0) {
         paper = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
     }
     let raw = c.rgb / max(c.a, 1e-5);
