@@ -297,7 +297,8 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (tone.paper.w <= 0.5) {
         return vec4<f32>(rgb, 1.0);
     }
-    if (knock.w != 0.0) {
+    // A -1 knock lets the raster's own alpha through, unknocked.
+    if (knock.w != 0.0 && knock.w > -0.99) {
         // Unmultiply: sharp coverage at level 0, softened by the mip centre.
         let p0 = textureSampleLevel(page, filtered, tile_uv, 0.0);
         let raw0 = p0.rgb / max(p0.a, 1e-4);

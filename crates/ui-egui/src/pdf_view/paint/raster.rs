@@ -76,6 +76,27 @@ fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4
     }
 }
 
+/// Lets a book page's own alpha through over the sheet, picture unsampled.
+fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
+    for quad in quads {
+        if !quad.tone.backdrop {
+            continue;
+        }
+        match image {
+            // The -1 knock: themed over theme paper, alpha kept as drawn.
+            Some(_) => quad.knock = [1.0, 1.0, 1.0, -1.0],
+            None => quad.tone.backdrop = false,
+        }
+    }
+}
+
+/// Takes the picture off page quads: the sheet behind carries it alone.
+fn detach_backdrop(quads: &mut [Quad]) {
+    for quad in quads {
+        quad.tone.backdrop = false;
+    }
+}
+
 fn backdrop_quad(
     (frame, corner): (Rect, f32),
     anchor: Anchor,
@@ -216,14 +237,15 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
-        // PDFs and comics knock out; books sample behind their pages.
-        match knock_doc {
-            false => attach_backdrop(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
-            true => attach_knock(
+        // PDFs and comics knock out; books render alpha over the sheet.
+        match (knock_doc, fixed_page) {
+            (true, _) => attach_knock(
                 &mut cx.paint.quads[first..before_card],
                 &view_cx.backdrop,
                 knock,
             ),
+            (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
+            _ => attach_alpha(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
         }
     }
     if let Some(fade) = fade {
