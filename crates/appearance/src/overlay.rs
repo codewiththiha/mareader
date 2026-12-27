@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn strokes_stay_between_half_a_pixel_and_two_and_a_half() {
-        let p = Appearance::default().pattern();
+        let p = Appearance::default().overlay();
         // At zoom 1 a unit is a point, so the stroke is one point.
         assert!((p.line_width(1.0) - 1.0).abs() < 1e-6);
         // Zoomed far out, a hairline would vanish: half a pixel holds.
@@ -135,10 +135,10 @@ mod tests {
     #[test]
     fn a_stroke_darkens_light_paper_and_lightens_dark_paper() {
         let light = Appearance {
-            texture: OverlayMode::Lined,
+            overlay: OverlayMode::Lined,
             ..Default::default()
         };
-        let p = light.pattern();
+        let p = light.overlay();
         let on = p.over([1.0; 3], p.stroke);
         // 0.16 slate at 0.9 opacity over white.
         let want = [15.0, 23.0, 42.0].map(|c: f32| 1.0 - 0.144 + c / 255.0 * 0.144);
@@ -147,7 +147,7 @@ mod tests {
             base: BaseMode::Dark,
             ..light
         };
-        let p = dark.pattern();
+        let p = dark.overlay();
         let on = p.over([0.1; 3], p.stroke);
         // 0.22 white at 0.9 opacity over 0.1 grey.
         assert!(close(on, [0.1 * (1.0 - 0.198) + 0.198; 3]), "{on:?}");
@@ -155,24 +155,24 @@ mod tests {
 
     #[test]
     fn no_texture_or_no_opacity_leaves_the_page() {
-        let none = Appearance::default().pattern();
+        let none = Appearance::default().overlay();
         assert_eq!(none.mode, OverlayMode::None);
         let clear = Appearance {
-            texture: OverlayMode::Grid,
+            overlay: OverlayMode::Grid,
             overlay_opacity: 0,
             ..Default::default()
         }
-        .pattern();
+        .overlay();
         assert!(close(clear.over([0.3; 3], clear.stroke), [0.3; 3]));
     }
 
     #[test]
     fn grain_tints_light_paper_faintly_darker() {
         let p = Appearance {
-            texture: OverlayMode::Paper,
+            overlay: OverlayMode::Paper,
             ..Default::default()
         }
-        .pattern();
+        .overlay();
         let mid = p.over([1.0; 3], p.grain_layer(0.5, 0.5));
         // A faint slate cast, about 14 levels, bluest in blue.
         assert!(mid.iter().all(|&c| c < 0.96 && c > 0.93), "{mid:?}");
