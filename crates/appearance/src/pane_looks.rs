@@ -585,7 +585,7 @@ mod tests {
         let placed = [1, 2, 3];
         for (window, r0) in [(OverlayMode::None, 0.0), (OverlayMode::Grid, 0.9)] {
             let mut global = Appearance {
-                texture: window,
+                overlay: window,
                 ..Appearance::default()
             };
             let mut looks = PaneLooks::default();

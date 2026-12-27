@@ -29,7 +29,7 @@ use crate::updates::Action as UpdateAction;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Independence {
     pub themes: bool,
-    pub textures: bool,
+    pub overlays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
