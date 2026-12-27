@@ -275,7 +275,7 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool) {
     pane_switch(ui, "Theme per pane", hint, &mut i.themes);
     if overlay {
         let hint = "Each pane keeps its own overlay and dials.";
-        pane_switch(ui, "Texture per pane", hint, &mut i.textures);
+        pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
     }
     let note = RichText::new("Film grain stays shared.").size(t.text_small);
     ui.label(note.color(t.muted));
