@@ -209,8 +209,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         cx.paint.covered.push(page);
     }
     {
-        let reference = view_cx.knock_paper.unwrap_or(Rgb(255, 255, 255)).to_unit();
-        let knock = [reference[0], reference[1], reference[2], KNOCK_TOLERANCE];
+        // An unread paper knocks by local ground alone (negative tolerance).
+        let (reference, tolerance) = match view_cx.knock_paper {
+            Some(paper) => (paper.to_unit(), KNOCK_TOLERANCE),
+            None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
+        };
+        let knock = [reference[0], reference[1], reference[2], tolerance];
         attach_knock(
             &mut cx.paint.quads[first..before_card],
             &view_cx.backdrop,
