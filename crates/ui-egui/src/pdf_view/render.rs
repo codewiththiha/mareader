@@ -51,7 +51,13 @@ impl Tiles {
                 };
                 match pages.lookup_tile(key) {
                     Some(PageTexture::Gpu(page)) => {
-                        let quad = Quad::page((rect, clip), Some(page), tone, self.anchor);
+                        let mut quad = Quad::page((rect, clip), Some(page), tone, self.anchor);
+                        quad.page_uv = [
+                            x as f32 / t.width as f32,
+                            y as f32 / t.height as f32,
+                            (x + w) as f32 / t.width as f32,
+                            (y + h) as f32 / t.height as f32,
+                        ];
                         quads.push(quad);
                     }
                     Some(PageTexture::Egui(h)) => {

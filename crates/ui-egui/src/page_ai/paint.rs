@@ -121,7 +121,9 @@ pub fn card(
             .with_clip_rect(clip)
             .rect_filled(rect, 0.0, paper);
     }
-    let mut ground = Quad::page((rect, clip), None, t.page, anchor);
+    let mut page_tone = t.page;
+    page_tone.backdrop = false;
+    let mut ground = Quad::page((rect, clip), None, page_tone, anchor);
     ground.tint = tint;
     quads.push(ground);
     let room = Rect::from_min_size(rect.min + shown.at * k, shown.room * k).intersect(clip);
@@ -135,7 +137,7 @@ pub fn card(
     match &card.texture {
         PageTexture::Gpu(texture) => {
             let first = quads.len();
-            let mut q = Quad::page((drawn, room), Some(texture.clone()), t.page, anchor);
+            let mut q = Quad::page((drawn, room), Some(texture.clone()), page_tone, anchor);
             q.tint = tint;
             quads.push(q);
             let place = |r: &Rect| Rect::from_min_size(corner + r.min.to_vec2() * k, r.size() * k);

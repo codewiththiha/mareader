@@ -12,6 +12,8 @@ use super::buffers::{FrameStaging, INSTANCE, TONE_BYTES};
 #[derive(Debug)]
 pub struct GpuPage {
     pub(super) bind_group: wgpu::BindGroup,
+    /// The same texture bound as a backdrop picture (group 2).
+    pub(super) backdrop_group: wgpu::BindGroup,
     _texture: wgpu::Texture,
 }
 
@@ -31,6 +33,12 @@ pub struct Quad {
     pub round: Rect,
     /// That rect's corner radius in points; 0 keeps it square.
     pub radius: f32,
+    /// The backdrop picture under this quad's whites, when its tone asks.
+    pub backdrop: Option<Arc<GpuPage>>,
+    /// This quad's rect in page uv (tiles carry their slice of the page).
+    pub page_uv: [f32; 4],
+    /// Knock-out: paper colour and tolerance; zero width disables it.
+    pub knock: [f32; 4],
 }
 
 /// A pattern's origin on screen, and its points per page point.
@@ -64,6 +72,9 @@ impl Quad {
             },
             round: rect,
             radius: 0.0,
+            backdrop: None,
+            page_uv: [0.0, 0.0, 1.0, 1.0],
+            knock: [1.0, 1.0, 1.0, 0.0],
         }
     }
 
@@ -78,6 +89,9 @@ impl Quad {
             anchor,
             round: rect,
             radius,
+            backdrop: None,
+            page_uv: [0.0, 0.0, 1.0, 1.0],
+            knock: [1.0, 1.0, 1.0, 0.0],
         }
     }
 
@@ -97,6 +111,9 @@ impl Quad {
             anchor,
             round: rect,
             radius: 0.0,
+            backdrop: None,
+            page_uv: [0.0, 0.0, 1.0, 1.0],
+            knock: [1.0, 1.0, 1.0, 0.0],
         }
     }
 
@@ -118,9 +135,10 @@ pub struct PagePass {
     lighten: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     pub(super) tone_layout: wgpu::BindGroupLayout,
+    backdrop_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// A white texel: flat fills are white tinted.
-    white: wgpu::BindGroup,
+    white: GpuPage,
     pub format: wgpu::TextureFormat,
 }
 
@@ -171,9 +189,30 @@ impl PagePass {
                 count: None,
             }],
         });
+        let backdrop_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("page backdrop"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("page pass"),
-            bind_group_layouts: &[Some(&layout), Some(&tone_layout)],
+            bind_group_layouts: &[Some(&layout), Some(&tone_layout), Some(&backdrop_layout)],
             immediate_size: 0,
         });
         let pipeline = |entry: &str, blend: wgpu::BlendState| {
@@ -189,7 +228,7 @@ impl PagePass {
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &wgpu::vertex_attr_array![
                             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32,
-                            4 => Float32x3, 5 => Float32x4
+                            4 => Float32x3, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
                         ],
                     })],
                 },
@@ -219,7 +258,13 @@ impl PagePass {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let white = upload(device, queue, (&layout, &sampler), [1, 1], &[255; 4]);
+        let white = upload(
+            device,
+            queue,
+            (&layout, &backdrop_layout, &sampler),
+            [1, 1],
+            &[255u8; 4],
+        );
         Self {
             screen: pipeline("fs", wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             strip: pipeline("fs_strip", wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
@@ -233,8 +278,9 @@ impl PagePass {
             ),
             layout,
             tone_layout,
+            backdrop_layout,
             sampler,
-            white: white.bind_group,
+            white,
             format,
         }
     }
@@ -252,7 +298,7 @@ impl PagePass {
         if width == 0 || height == 0 || pixels.len() != (row as usize) * (height as usize) {
             return None;
         }
-        let bind = (&self.layout, &self.sampler);
+        let bind = (&self.layout, &self.backdrop_layout, &self.sampler);
         Some(upload(device, queue, bind, [width, height], pixels))
     }
 
@@ -275,9 +321,17 @@ impl PagePass {
                 continue;
             };
             pass.set_scissor_rect(x, y, w, h);
-            let group = quad.texture.as_ref().map_or(&self.white, |t| &t.bind_group);
+            let group = quad
+                .texture
+                .as_ref()
+                .map_or(&self.white.bind_group, |t| &t.bind_group);
             pass.set_bind_group(0, group, &[]);
             pass.set_bind_group(1, tones, &[*offset]);
+            let back = quad
+                .backdrop
+                .as_ref()
+                .map_or(&self.white.backdrop_group, |t| &t.backdrop_group);
+            pass.set_bind_group(2, back, &[]);
             pass.draw(0..4, i..i + 1);
         }
     }
@@ -304,7 +358,11 @@ fn under(src: wgpu::BlendFactor, dst: wgpu::BlendFactor) -> wgpu::BlendState {
 fn upload(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    (layout, sampler): (&wgpu::BindGroupLayout, &wgpu::Sampler),
+    (layout, backdrop_layout, sampler): (
+        &wgpu::BindGroupLayout,
+        &wgpu::BindGroupLayout,
+        &wgpu::Sampler,
+    ),
     [width, height]: [u32; 2],
     pixels: &[u8],
 ) -> GpuPage {
@@ -353,8 +411,23 @@ fn upload(
             },
         ],
     });
+    let backdrop_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("page backdrop"),
+        layout: backdrop_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(sampler),
+            },
+        ],
+    });
     GpuPage {
         bind_group,
+        backdrop_group,
         _texture: texture,
     }
 }

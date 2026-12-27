@@ -19,7 +19,7 @@ use mareader_settings::{
     ColumnAlign, HighlightSettings, LayoutSettings, PaperMode, StartupFit, TextSettings,
 };
 
-use crate::gpu::{Anchor, PagePass, PagesCallback, Quad};
+use crate::gpu::{Anchor, GpuPage, PagePass, PagesCallback, Quad};
 use crate::layout::{self, GAP, Inputs, Layout, MARGIN};
 use crate::pages::{Lookup, PageCache, PageTexture};
 use crate::reach::{self, Press, Stop};
@@ -261,6 +261,10 @@ pub struct ViewContext {
     pub page: PageLook,
     /// Blend's paper behind the pages, raw; none draws no backdrop.
     pub paper: Option<Rgb>,
+    /// The pane's backdrop picture, uploaded; none shows solid paper.
+    pub backdrop: Option<Arc<GpuPage>>,
+    /// The paper knock-out reads against; none means plain white.
+    pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.
     pub fade: Option<crate::crossfade::PaneFade>,
     /// The pane's corner radius, which the backdrop keeps.

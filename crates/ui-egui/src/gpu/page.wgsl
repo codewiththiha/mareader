@@ -10,6 +10,8 @@ struct VsOut {
     @location(3) line: f32,
     @location(4) shape: vec3<f32>,
     @location(5) round: vec4<f32>,
+    @location(6) page_rect: vec4<f32>,
+    @location(7) knock: vec4<f32>,
 };
 
 // `rect`: clip corners; `overlay`: in units; `shape`, `round`: the mask.
@@ -22,6 +24,8 @@ fn vs(
     @location(3) line: f32,
     @location(4) shape: vec3<f32>,
     @location(5) round: vec4<f32>,
+    @location(6) page_rect: vec4<f32>,
+    @location(7) knock: vec4<f32>,
 ) -> VsOut {
     let corner = vec2<f32>(f32(i & 1u), f32(i >> 1u));
     var out: VsOut;
@@ -32,11 +36,17 @@ fn vs(
     out.line = line;
     out.shape = shape;
     out.round = round;
+    out.page_rect = page_rect;
+    out.knock = knock;
     return out;
 }
 
 @group(0) @binding(0) var page: texture_2d<f32>;
 @group(0) @binding(1) var filtered: sampler;
+
+// The backdrop picture under the page whites, when `paper.w` says so.
+@group(2) @binding(0) var backdrop: texture_2d<f32>;
+@group(2) @binding(1) var backdrop_sampler: sampler;
 
 // A `PageTone`. `mode`: op count, blend, texture, grain blend.
 struct Tone {
@@ -169,13 +179,13 @@ fn least(v: vec3<f32>) -> f32 {
     return min(min(v.x, v.y), v.z);
 }
 
-// Preserve hue within the book's ink-to-paper greys.
-fn recolour(s: vec3<f32>) -> vec3<f32> {
+// Preserve hue within the ink-to-paper greys; the paper may be a picture pixel.
+fn recolour(s: vec3<f32>, paper: vec3<f32>) -> vec3<f32> {
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
     let g = clamp(dot(s, luma), 0.0, 1.0);
-    let span = abs(dot(tone.paper.rgb - tone.params.yzw, luma));
+    let span = abs(dot(paper - tone.params.yzw, luma));
     let off = (s - vec3<f32>(g)) * clamp(span / FULL_HUE, 0.25, 1.0);
-    var base = mix(tone.params.yzw, tone.paper.rgb, g);
+    var base = mix(tone.params.yzw, paper, g);
     let lo = -least(off + base);
     let hi = least(vec3<f32>(1.0) - off - base);
     base += vec3<f32>(clamp(min(max(0.0, lo), hi), -HUE_SHIFT, HUE_SHIFT));
@@ -186,21 +196,61 @@ fn recolour(s: vec3<f32>) -> vec3<f32> {
     return clamp(base + off * k, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// The page filtered, blended over opaque paper, then textured.
-fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
+// A picture cover-cropped into page space, by the page's own aspect.
+fn cover_uv(uv: vec2<f32>, page_aspect: f32) -> vec2<f32> {
+    let dim = vec2<f32>(textureDimensions(backdrop));
+    let img_aspect = dim.x / max(dim.y, 1.0);
+    if (img_aspect > page_aspect) {
+        let k = page_aspect / img_aspect;
+        return vec2<f32>(mix((1.0 - k) * 0.5, 1.0 - (1.0 - k) * 0.5, uv.x), uv.y);
+    }
+    let k = img_aspect / page_aspect;
+    return vec2<f32>(uv.x, mix((1.0 - k) * 0.5, 1.0 - (1.0 - k) * 0.5, uv.y));
+}
+
+// How much of a near-paper pixel stays: nothing at the paper, all far from it.
+fn knock_alpha(raw: vec3<f32>, paper: vec3<f32>, tol: f32) -> f32 {
+    let d0 = abs(raw.x - paper.x);
+    let d1 = abs(raw.y - paper.y);
+    let d2 = abs(raw.z - paper.z);
+    return smoothstep(tol * 0.55, tol, max(max(d0, d1), d2));
+}
+
+// The page filtered, blended over its paper, then textured.
+fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, knock: vec4<f32>) -> vec4<f32> {
     if (tone.mode.y == 0u) {
         return c;
     }
-    let paper = tone.paper.rgb;
+    var paper = tone.paper.rgb;
+    if (tone.paper.w > 0.5) {
+        paper = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
+    }
     let raw = c.rgb / max(c.a, 1e-5);
-    var s = recolour(raw);
+    var s = recolour(raw, paper);
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
     }
     let page = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
     let a = layer.a * tone.params.x;
-    return vec4<f32>(page * (1.0 - a) + layer.rgb * a, 1.0);
+    let rgb = page * (1.0 - a) + layer.rgb * a;
+    if (tone.paper.w <= 0.5) {
+        return vec4<f32>(rgb, 1.0);
+    }
+    // With a picture, knocked paper and see-through pixels let it show.
+    var alpha = c.a;
+    if (knock.w > 0.0) {
+        alpha *= knock_alpha(raw, knock.rgb, knock.w);
+    }
+    return vec4<f32>(rgb * alpha, alpha);
+}
+
+// Page-space uv and aspect for this fragment's quad.
+fn page_space(in: VsOut) -> vec3<f32> {
+    let uv = mix(in.page_rect.xy, in.page_rect.zw, in.uv);
+    let ext = max(in.page_rect.zw - in.page_rect.xy, vec2<f32>(1e-4));
+    let aspect = (in.shape.x / ext.x) / max(in.shape.y / ext.y, 1e-4);
+    return vec3<f32>(uv, aspect);
 }
 
 // Rasters hold gamma-encoded, premultiplied colour.
@@ -227,7 +277,9 @@ fn cover(uv: vec2<f32>, shape: vec3<f32>, round: vec4<f32>) -> f32 {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let fw = fwidth(in.at);
-    let c = themed(textureSample(page, filtered, in.uv), in.at, fw, in.line) * in.tint;
+    let ps = page_space(in);
+    let raw = textureSample(page, filtered, in.uv);
+    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
 
@@ -243,6 +295,7 @@ fn fs_strip(in: VsOut) -> @location(0) vec4<f32> {
             sum += textureSampleLevel(page, filtered, at, 0.0);
         }
     }
-    let c = themed(sum / 16.0, in.at, fw, in.line) * in.tint;
+    let ps = page_space(in);
+    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }

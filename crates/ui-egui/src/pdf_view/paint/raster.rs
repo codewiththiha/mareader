@@ -31,10 +31,33 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
         None => to.into_iter().collect(),
         Some(fade) => blend_backdrop(make(fade.paper, &fade.t), to, fade.progress),
     };
+    let mut quads = quads;
+    attach_backdrop(&mut quads, &view_cx.backdrop, [1.0, 1.0, 1.0, 0.0]);
     if !quads.is_empty() {
         let shape = PagesCallback::shape(pass.clone(), frame, quads.clone());
         ui.painter().add(shape);
         drawn.extend(quads);
+    }
+}
+
+/// How far from the page's paper a pixel may be and still knock out.
+const KNOCK_TOLERANCE: f32 = 0.24;
+
+/// Puts the pane's picture under quads whose tone asks for one.
+fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4]) {
+    for quad in quads {
+        if !quad.tone.backdrop {
+            continue;
+        }
+        match image {
+            Some(image) => {
+                quad.backdrop = Some(Arc::clone(image));
+                if quad.texture.is_some() {
+                    quad.knock = knock;
+                }
+            }
+            None => quad.tone.backdrop = false,
+        }
     }
 }
 
@@ -162,12 +185,22 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         let tones = (picture_tone, emoji_tone);
         paint_media(doc, page, (rect, width), dest, tones);
     }
+    let before_card = cx.paint.quads.len();
     let overlay = view_cx.ai.overlays.iter().find(|o| o.page == page);
     if let Some(shown) = overlay.and_then(|o| o.card.as_ref()) {
         let tones = (&t, picture_tone, emoji_tone);
         let place = ((rect, clip), anchor);
         page_ai::paint::card(ui, place, shown, tones, &mut cx.paint.quads);
         cx.paint.covered.push(page);
+    }
+    {
+        let reference = view_cx.knock_paper.unwrap_or(Rgb(255, 255, 255)).to_unit();
+        let knock = [reference[0], reference[1], reference[2], KNOCK_TOLERANCE];
+        attach_backdrop(
+            &mut cx.paint.quads[first..before_card],
+            &view_cx.backdrop,
+            knock,
+        );
     }
     if let Some(fade) = fade {
         let from_page = page_tokens(fade.t, fade.fixed_tone, fixed_page).page;

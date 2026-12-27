@@ -209,6 +209,7 @@ impl MareaderApp {
             ui: UiState {
                 titlebar,
                 feed_covers: Default::default(),
+                backdrops: Default::default(),
                 platform: Platform::current(),
                 chromeless: false,
                 menu_shot: false,

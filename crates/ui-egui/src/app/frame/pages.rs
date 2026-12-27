@@ -352,6 +352,8 @@ impl MareaderApp {
         let page_ai = &mut self.ui.page_ai;
         study.begin_frame();
         let host = self.session.host().clone();
+        let backdrops = &mut self.ui.backdrops;
+        backdrops.attach(host.state_dir().as_deref());
         let (layout, session) = (&layout, &mut self.session);
         self.ui.library_rect = None;
         if route == Route::Dictionary {
@@ -392,6 +394,16 @@ impl MareaderApp {
                     &rings,
                     reveal_for_pane(highlight_reveal, id),
                 );
+                let backdrop = {
+                    let choice = session.look(id).backdrop;
+                    match (choice.is_some(), documents.gpu().cloned()) {
+                        (true, Some(gpu)) => backdrops.gpu(&gpu, choice),
+                        _ => None,
+                    }
+                };
+                let knock_paper = documents
+                    .as_view(session.documents())
+                    .paper(id, session.settings().paper.area);
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
@@ -399,6 +411,8 @@ impl MareaderApp {
                     top_inset: (context.pinned_bottom - ui.max_rect().top()).max(0.0),
                     page: PageLook::new(layout, pane_text, pdf_mode),
                     paper: style.and_then(|s| s.paper),
+                    backdrop,
+                    knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,
                     sample: context.blend && (context.every || Some(id) == context.source),
