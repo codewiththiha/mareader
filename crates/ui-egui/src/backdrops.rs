@@ -502,11 +502,10 @@ mod tests {
 
     #[test]
     fn a_menus_titles_are_every_pic() -> Result<(), String> {
-        let dir = std::env::temp_dir().join("mareader-backdrop-menu-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        let mut store = Store::default();
-        store.attach(Some(&dir));
-        store.import(&write_png(&dir, "lake.jpg", 64, 48, [10, 20, 30]))?;
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("lake.jpg");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        store.import(&src)?;
         let ctx = Context::default();
         let pics = store.menu(&ctx);
         assert_eq!(pics.len(), BUILTINS.len() + 1, "bundled plus customs");
@@ -519,7 +518,6 @@ mod tests {
         assert_eq!(title(BackdropChoice::None, &pics), "None");
         assert_eq!(title(BackdropChoice::Custom(1), &pics), "Lake");
         assert_eq!(title(BackdropChoice::Builtin(99), &pics), "None");
-        let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     }
 
