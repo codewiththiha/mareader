@@ -182,6 +182,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
+    let pdf_doc = doc.is_pdf();
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
@@ -215,10 +216,10 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             None => ([1.0, 1.0, 1.0], -KNOCK_TOLERANCE),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
-        // Fixed-layout books sample the picture; only PDFs knock out.
-        match fixed_page {
-            true => attach_backdrop(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
-            false => attach_knock(
+        // Only PDFs knock out; books put the picture behind their pages.
+        match pdf_doc {
+            false => attach_backdrop(&mut cx.paint.quads[first..before_card], &view_cx.backdrop),
+            true => attach_knock(
                 &mut cx.paint.quads[first..before_card],
                 &view_cx.backdrop,
                 knock,

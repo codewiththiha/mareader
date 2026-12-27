@@ -634,7 +634,7 @@ impl DocumentsUi {
                     sheet_moved = Some(view.sheet());
                 }
                 self.gloss.extend(gloss.into_iter().map(|g| (pane, g)));
-                if cx.sample || cx.backdrop.is_some() {
+                if cx.sample || (cx.backdrop.is_some() && entry.doc.is_pdf()) {
                     let count = entry.doc.page_count();
                     for page in papers.wanted(place.doc, place.visible.clone(), count) {
                         let want = Want::Paper {
