@@ -300,6 +300,30 @@ fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
     return clamp(out, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// Blurred glyph coverage at the shadow's offset point, for either path.
+fn shadow_field(
+    tile_uv: vec2<f32>, span: vec2<f32>, bg: vec3<f32>, tol: f32, ink_mode: bool,
+) -> f32 {
+    let dim = vec2<f32>(textureDimensions(page));
+    let px = vec2<f32>(1.0) / max(dim, vec2<f32>(1.0));
+    let unit = 1.0 / max(min(span.x, span.y), 1e-4);
+    let ctr = tile_uv - vec2<f32>(1.5, 2.1) * unit * px;
+    let rad = clamp(2.8 * unit, 1.0, 9.0);
+    var near = 0.0;
+    for (var k = 0; k < 8; k++) {
+        let ang = f32(k) * 0.7853982;
+        let dir = vec2<f32>(cos(ang), sin(ang));
+        let tp = textureSampleLevel(page, filtered, ctr + dir * rad * px, 0.0);
+        if (ink_mode) {
+            let traw = tp.rgb / max(tp.a, 1e-4);
+            near += knock_cov(traw, bg, tol);
+        } else {
+            near += tp.a;
+        }
+    }
+    return near * 0.125;
+}
+
 // The page filtered, blended over its paper, then textured.
 fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
     if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
@@ -315,8 +339,11 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
     }
+    // -1 alpha repaint, -3 alpha shadow; |w| past 3.5 shadows a knock.
+    let alpha_path = knock.w == -1.0 || knock.w == -3.0;
+    let shadow = knock.w == -3.0 || abs(knock.w) > 3.5;
     // Alpha glyphs repaint against the picture behind them.
-    if (knock.w < -0.99) {
+    if (knock.w == -1.0) {
         s = repaint(s, ground_luma(cover_uv(page_uv, page_aspect)));
     }
     let base = mix(paper, s, c.a);
@@ -327,12 +354,15 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         return vec4<f32>(rgb, 1.0);
     }
     // A -1 knock lets the raster's own alpha through, unknocked.
-    if (knock.w != 0.0 && knock.w > -0.99) {
+    if (knock.w != 0.0 && !alpha_path) {
         // Unmultiply: sharp coverage at level 0, softened by the mip centre.
         let p0 = textureSampleLevel(page, filtered, tile_uv, 0.0);
         let raw0 = p0.rgb / max(p0.a, 1e-4);
-        let bg = knock_bg(raw0, tile_uv, knock.rgb, knock.w);
-        let tol = abs(knock.w);
+        // Shadow knocks carry tolerance past 3.5; the sign stays.
+        let kmag = abs(knock.w);
+        let tol = select(kmag, kmag - 4.0, kmag > 3.5);
+        let stol = select(-tol, tol, knock.w > 0.0);
+        let bg = knock_bg(raw0, tile_uv, knock.rgb, stol);
         let sharp = knock_cov(raw0, bg, tol);
         let soft = knock_cov(raw, bg, tol) * c.a;
         let dim = vec2<f32>(textureDimensions(page));
@@ -341,10 +371,22 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
+        if (shadow) {
+            // Themed ink stays; a soft shadow carries it over the picture.
+            let field = shadow_field(tile_uv, span, bg, tol, true);
+            let sa = clamp(field * 1.6 - a, 0.0, 1.0) * 0.85;
+            return vec4<f32>(ink * a, a + sa * (1.0 - a));
+        }
         // Ink repaints off the smooth picture behind the glyph.
         let pl = ground_luma(cover_uv(page_uv, page_aspect));
         let tuned = repaint(ink, pl);
         return vec4<f32>(tuned * a, a);
+    }
+    if (knock.w == -3.0) {
+        // Alpha glyphs shadow the same way; their ink stays themed.
+        let field = shadow_field(tile_uv, span, vec3<f32>(0.0), 0.0, false);
+        let sa = clamp(field * 1.6 - c.a, 0.0, 1.0) * 0.85;
+        return vec4<f32>(rgb * c.a, c.a + sa * (1.0 - c.a));
     }
     return vec4<f32>(rgb * c.a, c.a);
 }

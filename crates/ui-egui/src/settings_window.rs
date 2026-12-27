@@ -691,6 +691,13 @@ fn appearance(
             hint,
             &mut s.appearance.backdrop_ui,
         );
+        divider(ui);
+        switch_row(
+            ui,
+            "Shadow under text",
+            "Soft shadow under glyphs over the picture",
+            &mut s.appearance.backdrop_shadow,
+        );
     });
     note(
         ui,
