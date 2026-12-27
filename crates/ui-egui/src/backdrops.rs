@@ -318,13 +318,10 @@ fn cover_uv(size: Vec2, rect: Vec2) -> Rect {
     }
 }
 
-/// The `backdrop_ui` wash, the tint's strength over the picture.
-pub const UI_TINT: f32 = 0.72;
-
-/// Fills the screen with `choice`'s picture under a translucent wash.
+/// Fills the screen with `choice`'s picture, behind every panel.
 ///
 /// Painted behind everything, clipped to the screen; callers paint first.
-pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, wash: Color32) {
+pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice) {
     if !choice.is_some() {
         return;
     }
@@ -336,7 +333,6 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, wash:
     let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
     let painter = crate::z_order::canvas_painter(ctx);
     painter.image(texture.id(), screen, uv, Color32::WHITE);
-    painter.rect_filled(screen, CornerRadius::ZERO, wash);
 }
 
 /// A stored picture's file name: `<id>-<slug>.jpg`.

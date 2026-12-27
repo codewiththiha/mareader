@@ -128,12 +128,10 @@ impl MareaderApp {
         if !look.backdrop_ui || !look.backdrop.is_some() {
             return;
         }
-        let t = theme::Tokens::get(ctx);
-        let wash = t.surface.gamma_multiply(crate::backdrops::UI_TINT);
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
-        crate::backdrops::behind_ui(ctx, &mut self.ui.backdrops, look.backdrop, wash);
+        crate::backdrops::behind_ui(ctx, &mut self.ui.backdrops, look.backdrop);
     }
 
     /// Imports a picked picture and puts it behind the active pane's pages.
