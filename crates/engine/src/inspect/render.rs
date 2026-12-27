@@ -50,7 +50,7 @@ pub fn render_page(
         1.5
     };
     let raster = doc
-        .render(target, safe_scale)
+        .render(target, safe_scale, mareader_pdf::Clear::Opaque)
         .map_err(|e| format!("render page {target}: {e}"))?;
     Ok(RenderedPage {
         page: target,

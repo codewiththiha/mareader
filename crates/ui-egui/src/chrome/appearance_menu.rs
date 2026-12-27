@@ -5,7 +5,8 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb, group_presets,
+    Appearance, BackdropCutout, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
+    group_presets,
 };
 use mareader_settings::TextSettings;
 
@@ -267,6 +268,12 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             ui.label("Readability");
             for mode in BackdropReadability::ALL {
                 ui.selectable_value(&mut a.backdrop_readability, mode, mode.label());
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Cutout");
+            for cutout in BackdropCutout::ALL {
+                ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
             }
         });
         if a.backdrop_readability == BackdropReadability::Shadow {

@@ -74,6 +74,12 @@ the theme paper and its black the theme ink, with hues muted to fit
 and no colour detected. Recolour suits text pages; pictures and
 coloured layouts lose their real colours, so comics keep Blend.
 
+**Transparent** renders through hayro with no paper painted, so
+the sheet's colour shows through and glyph edges keep their true
+alpha. Scanned pages stay opaque pictures. Over a backdrop
+picture, Appearance's Text cutout chooses this render or the
+shader knock-out; comics and scans never cut out under hayro.
+
 In multi-pane, Blend shares the detected paper across panes: a book
 beside a PDF takes the PDF's paper. A recoloured PDF shares none —
 beside a book both panes keep the book palette, so they match

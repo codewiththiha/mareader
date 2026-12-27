@@ -59,6 +59,8 @@ pub struct PageKey {
     pub page: usize,
     pub scale: Scale,
     pub part: Part,
+    /// Rendered over a transparent clear, not onto white paper.
+    pub clear: bool,
 }
 
 /// The whole page, or one tile of its `Tiling` at the key's scale.

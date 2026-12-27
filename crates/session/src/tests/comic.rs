@@ -36,6 +36,7 @@ fn manga_cbz_and_solid_cb7_open_as_fixed_documents_with_metadata_and_tiles() -> 
             page: 0,
             scale: Scale::covering(8.0),
             part: Part::Tile { col: 0, row: 0 },
+            clear: false,
         }),
         Want::Paper { doc: id1, page: 0 },
         Want::Text { doc: id1, page: 0 },

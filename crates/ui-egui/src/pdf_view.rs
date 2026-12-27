@@ -6,7 +6,7 @@ use egui::emath::GuiRounding as _;
 use egui::scroll_area::{DragScroll, ScrollAreaOutput as ScrollOutput, ScrollSource};
 use egui::style::ScrollAnimation;
 use egui::{Color32, CornerRadius, Pos2, Rect, ScrollArea, Ui, Vec2, pos2, vec2};
-use mareader_appearance::{BackdropReadability, PageTone, Rgb};
+use mareader_appearance::{BackdropCutout, BackdropReadability, PageTone, Rgb};
 use mareader_engine::host::Shared;
 use mareader_engine::pane::{Arrow, Fit, ViewMode, ZoomCommand};
 use mareader_engine::reading::Place;
@@ -273,6 +273,8 @@ pub struct ViewContext {
     pub backdrop_stroke_color: [f32; 3],
     /// The stroke's width over the backdrop picture, in pixels.
     pub backdrop_stroke_size: f32,
+    /// How PDF pages cut out over the backdrop picture.
+    pub backdrop_cutout: BackdropCutout,
     /// The paper knock-out reads against; none means plain white.
     pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.
@@ -366,7 +368,15 @@ impl PageLook {
 impl PageLook {
     /// Whether a PDF takes the book tone directly.
     pub fn pdf_direct(self, pdf: bool) -> bool {
-        pdf && self.pdf_mode == PaperMode::Recolour
+        pdf && matches!(self.pdf_mode, PaperMode::Recolour | PaperMode::Transparent)
+    }
+}
+
+impl ViewContext {
+    /// Whether PDF pages render through a transparent clear.
+    pub fn pdf_clear(&self, pdf: bool) -> bool {
+        pdf && (self.page.pdf_mode == PaperMode::Transparent
+            || (self.backdrop.is_some() && self.backdrop_cutout == BackdropCutout::Hayro))
     }
 }
 

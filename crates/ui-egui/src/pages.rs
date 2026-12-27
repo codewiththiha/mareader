@@ -52,6 +52,7 @@ pub enum Lookup {
 
 struct Slot {
     scale: Scale,
+    clear: bool,
     texture: PageTexture,
     bytes: usize,
     /// The frame it was last drawn in, and last drawn sharp in.
@@ -69,7 +70,7 @@ struct Tile {
 
 /// A slot or a tile to evict, from cold to warm.
 enum Cold {
-    Slot((DocId, usize), Scale),
+    Slot((DocId, usize), Scale, bool),
     Tile(PageKey),
 }
 
@@ -78,7 +79,7 @@ pub struct PageCache {
     tiles: HashMap<PageKey, Tile>,
     /// Pages drawn in tiles this frame, at the tiles' scale.
     tiled: HashSet<(DocId, usize, Scale)>,
-    failed: HashSet<(DocId, usize)>,
+    failed: HashSet<(DocId, usize, bool)>,
     failed_tiles: HashSet<PageKey>,
     bytes: usize,
     cap: usize,
@@ -120,24 +121,28 @@ impl PageCache {
             return;
         }
         let slots = self.pages.entry((key.doc, key.page)).or_default();
-        if let Some(i) = slots.iter().position(|s| s.scale == key.scale) {
+        if let Some(i) = slots
+            .iter()
+            .position(|s| s.scale == key.scale && s.clear == key.clear)
+        {
             self.bytes -= slots.swap_remove(i).bytes;
         }
         self.bytes += bytes;
         slots.push(Slot {
             scale: key.scale,
+            clear: key.clear,
             texture,
             bytes,
             used: self.frame,
             sharp: 0,
             stale: false,
         });
-        self.failed.remove(&(key.doc, key.page));
+        self.failed.remove(&(key.doc, key.page, key.clear));
     }
 
     pub fn fail(&mut self, key: PageKey) {
         if key.part == Part::Whole {
-            self.failed.insert((key.doc, key.page));
+            self.failed.insert((key.doc, key.page, key.clear));
         } else {
             self.failed_tiles.insert(key);
         }
@@ -157,13 +162,16 @@ impl PageCache {
         let Some(slots) = self.pages.get_mut(&(key.doc, key.page)) else {
             return self.missing(key);
         };
-        if let Some(s) = slots.iter_mut().find(|s| s.scale == key.scale && !s.stale) {
+        if let Some(s) = slots
+            .iter_mut()
+            .find(|s| s.scale == key.scale && s.clear == key.clear && !s.stale)
+        {
             (s.used, s.sharp) = (frame, frame);
             return Lookup::Sharp(s.texture.clone());
         }
         let nearest = slots.iter_mut().min_by_key(|s| {
             let away = (i32::from(s.scale.steps()) - i32::from(key.scale.steps())).abs();
-            (away, -i32::from(s.scale.steps()))
+            (s.clear != key.clear, away, -i32::from(s.scale.steps()))
         });
         let Some(slot) = nearest else {
             return self.missing(key);
@@ -173,7 +181,7 @@ impl PageCache {
     }
 
     fn missing(&self, key: PageKey) -> Lookup {
-        match self.failed.contains(&(key.doc, key.page)) {
+        match self.failed.contains(&(key.doc, key.page, key.clear)) {
             true => Lookup::Failed,
             false => Lookup::Missing,
         }
@@ -186,11 +194,13 @@ impl PageCache {
             let tile = self.tiles.get_mut(&key).map(|t| t.used = frame);
             return tile.is_some() || self.failed_tiles.contains(&key);
         }
-        let slot = self
-            .pages
-            .get_mut(&(key.doc, key.page))
-            .and_then(|slots| slots.iter_mut().find(|s| s.scale == key.scale && !s.stale));
-        slot.map(|s| s.used = frame).is_some() || self.failed.contains(&(key.doc, key.page))
+        let slot = self.pages.get_mut(&(key.doc, key.page)).and_then(|slots| {
+            slots
+                .iter_mut()
+                .find(|s| s.scale == key.scale && s.clear == key.clear && !s.stale)
+        });
+        slot.map(|s| s.used = frame).is_some()
+            || self.failed.contains(&(key.doc, key.page, key.clear))
     }
 
     /// Hands `old`'s textures to `new` where `map` yields `(page, stale)`.
@@ -241,7 +251,7 @@ impl PageCache {
             }
             *d != doc
         });
-        self.failed.retain(|(d, _)| *d != doc);
+        self.failed.retain(|(d, _, _)| *d != doc);
         self.tiles.retain(|k, t| {
             if k.doc == doc {
                 self.bytes -= t.bytes;
@@ -304,7 +314,7 @@ impl PageCache {
         let slots = self.pages.iter().flat_map(|(page, slots)| {
             slots
                 .iter()
-                .map(move |s| (s.used, Cold::Slot(*page, s.scale)))
+                .map(move |s| (s.used, Cold::Slot(*page, s.scale, s.clear)))
         });
         let tiles = self.tiles.iter().map(|(k, t)| (t.used, Cold::Tile(*k)));
         let mut cold: Vec<(u64, Cold)> = slots.chain(tiles).filter(|(u, _)| *u < frame).collect();
@@ -314,9 +324,11 @@ impl PageCache {
                 break;
             }
             match item {
-                Cold::Slot(page, scale) => {
+                Cold::Slot(page, scale, clear) => {
                     if let Some(slots) = self.pages.get_mut(&page)
-                        && let Some(i) = slots.iter().position(|s| s.scale == scale)
+                        && let Some(i) = slots
+                            .iter()
+                            .position(|s| s.scale == scale && s.clear == clear)
                     {
                         self.bytes -= slots.swap_remove(i).bytes;
                     }
@@ -374,6 +386,7 @@ mod tests {
             page,
             scale: Scale::covering(scale),
             part: Part::Whole,
+            clear: false,
         }
     }
 
@@ -389,6 +402,32 @@ mod tests {
         assert!(matches!(c.lookup(key(d, 0, 2.0)), Lookup::Sharp(_)));
         c.end_frame();
         assert_eq!((c.len(), c.bytes()), (1, 16 * 16 * 4));
+        Ok(())
+    }
+
+    #[test]
+    fn a_switched_clear_stands_in_until_its_render_lands() -> Out {
+        let ctx = Context::default();
+        let mut c = PageCache::default();
+        let d = doc()?;
+        let opaque = key(d, 0, 1.0);
+        let clear = PageKey {
+            clear: true,
+            ..opaque
+        };
+        put(&mut c, &ctx, opaque, 8);
+        assert!(matches!(c.lookup(opaque), Lookup::Sharp(_)));
+        assert!(
+            matches!(c.lookup(clear), Lookup::Stale(_)),
+            "the other clear is never sharp"
+        );
+        c.end_frame();
+        put(&mut c, &ctx, clear, 8);
+        assert!(matches!(c.lookup(clear), Lookup::Sharp(_)));
+        assert!(
+            matches!(c.lookup(opaque), Lookup::Sharp(_)),
+            "both variants stay cached"
+        );
         Ok(())
     }
 

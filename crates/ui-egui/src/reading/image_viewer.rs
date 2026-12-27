@@ -8,7 +8,7 @@ use egui::{
     Align, Color32, ColorImage, Context, CursorIcon, FontId, Id, Key, Layout, Modifiers, Pos2,
     Rect, Sense, TextureHandle, TextureOptions, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_pdf::Bounds;
+use mareader_pdf::{Bounds, Clear};
 use mareader_reflow::Picture;
 use mareader_session::Document;
 
@@ -80,7 +80,7 @@ impl Viewer {
         let label = format!("Figure on page {}", page + 1);
         let size = vec2(at.x1 - at.x0, at.y1 - at.y0);
         Self::open(ctx, (label, size), move || {
-            let raster = doc.render_region(page, at, side).ok()?;
+            let raster = doc.render_region(page, at, side, Clear::Opaque).ok()?;
             let size = [raster.width as usize, raster.height as usize];
             Some(ColorImage::from_rgba_premultiplied(size, &raster.pixels))
         })

@@ -415,6 +415,7 @@ fn push_primed(doc: DocId, primed: Primed, out: &mut Vec<Event>) {
                 page,
                 scale,
                 part: Part::Whole,
+                clear: false,
             },
             result,
         });
@@ -444,6 +445,7 @@ mod tests {
             page,
             scale: Scale::covering(0.5),
             part: Part::Whole,
+            clear: false,
         }
     }
 

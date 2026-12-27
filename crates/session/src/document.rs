@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use mareader_epub::{Book, Destination, Format, Inserts, OpenTarget, SpinePlace};
-use mareader_pdf::{Bounds, Link, LinkTarget, MAX_DEPTH, Tiling, web_address};
+use mareader_pdf::{Bounds, Clear, Link, LinkTarget, MAX_DEPTH, Tiling, web_address};
 use mareader_pdf::{OutlineEntry, PageSize, PageText, Paper, Raster, RenderError};
 use mareader_pdf::{Passage, PassageRun, TextLayer};
 use mareader_reflow::{Anchor, InteractiveItem, ItemPixmap, PassageKind, Picture, Typography};
@@ -543,9 +543,9 @@ impl Document {
     }
 
     /// Draws page `page` (0-based) at `scale` pixels per point.
-    pub fn render(&self, page: usize, scale: f32) -> Result<Raster, RenderError> {
+    pub fn render(&self, page: usize, scale: f32, clear: Clear) -> Result<Raster, RenderError> {
         let book = match self {
-            Self::Pdf(d) => return d.render(page, scale),
+            Self::Pdf(d) => return d.render(page, scale, clear),
             Self::Comic(c) => return c.render(page, scale),
             Self::Epub { book, .. } => book,
         };
@@ -564,9 +564,10 @@ impl Document {
         scale: f32,
         col: u32,
         row: u32,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
         let book = match self {
-            Self::Pdf(d) => return d.render_tile(page, scale, col, row),
+            Self::Pdf(d) => return d.render_tile(page, scale, col, row, clear),
             Self::Comic(c) => return c.render_tile(page, scale, col, row),
             Self::Epub { book, .. } => book,
         };
@@ -649,9 +650,15 @@ impl Document {
     }
 
     /// Box `at` of a PDF's page drawn large; a book's pictures are its own.
-    pub fn render_region(&self, page: usize, at: Bounds, side: u32) -> Result<Raster, RenderError> {
+    pub fn render_region(
+        &self,
+        page: usize,
+        at: Bounds,
+        side: u32,
+        clear: Clear,
+    ) -> Result<Raster, RenderError> {
         match self {
-            Self::Pdf(d) => d.render_region(page, at, side),
+            Self::Pdf(d) => d.render_region(page, at, side, clear),
             Self::Comic(c) => c.render_region(page, at, side),
             Self::Epub { .. } => Err(RenderError::Failed),
         }
