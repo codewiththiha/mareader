@@ -57,15 +57,19 @@ fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
     }
 }
 
-/// Knocks a page's whites to transparent; one picture sits on the sheet.
+/// Knocks a page's whites to transparent; the picture sits on the sheet,
+/// and rides each page quad so ink can read the pixel behind its glyph.
 fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4]) {
     for quad in quads {
         if !quad.tone.backdrop {
             continue;
         }
-        if image.is_none() {
-            quad.tone.backdrop = false;
-            continue;
+        match image {
+            Some(image) => quad.backdrop = Some(Arc::clone(image)),
+            None => {
+                quad.tone.backdrop = false;
+                continue;
+            }
         }
         // A blank page's raw is white; a raster's is its detected paper.
         quad.knock = if quad.texture.is_some() {
