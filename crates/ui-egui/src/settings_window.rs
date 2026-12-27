@@ -3,7 +3,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
-use mareader_appearance::Rgb;
+use mareader_appearance::{Rgb, ShadowTint};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
     LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
@@ -697,6 +697,24 @@ fn appearance(
             "Shadow under text",
             "Soft shadow under glyphs over the picture",
             &mut s.appearance.backdrop_shadow,
+        );
+        divider(ui);
+        row(
+            ui,
+            "Shadow colour",
+            "Black under light ink, white under dark",
+            |ui| {
+                let a = &mut s.appearance;
+                for (tint, fill, name) in [
+                    (ShadowTint::Black, egui::Color32::BLACK, "Black"),
+                    (ShadowTint::White, egui::Color32::WHITE, "White"),
+                ] {
+                    let on = a.backdrop_shadow_color == tint;
+                    if crate::shared::swatch_dot(ui, fill, on, true, name, name) {
+                        a.backdrop_shadow_color = tint;
+                    }
+                }
+            },
         );
     });
     note(

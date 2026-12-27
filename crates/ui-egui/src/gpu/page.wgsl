@@ -58,6 +58,7 @@ struct Tone {
     grain: vec4<f32>,
     // x: the texture's opacity; yzw: a book's ink.
     params: vec4<f32>,
+    shadow: vec4<f32>,
 };
 @group(1) @binding(0) var<uniform> tone: Tone;
 
@@ -308,7 +309,7 @@ fn shadow_field(
     let px = vec2<f32>(1.0) / max(dim, vec2<f32>(1.0));
     let unit = 1.0 / max(min(span.x, span.y), 1e-4);
     let ctr = tile_uv - vec2<f32>(1.5, 2.1) * unit * px;
-    let rad = clamp(2.8 * unit, 1.0, 9.0);
+    let rad = clamp(3.4 * unit, 1.0, 10.0);
     var near = 0.0;
     for (var k = 0; k < 8; k++) {
         let ang = f32(k) * 0.7853982;
@@ -374,8 +375,8 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         if (shadow) {
             // Themed ink stays; a soft shadow carries it over the picture.
             let field = shadow_field(tile_uv, span, bg, tol, true);
-            let sa = clamp(field * 1.6 - a, 0.0, 1.0) * 0.85;
-            return vec4<f32>(ink * a, a + sa * (1.0 - a));
+            let sa = clamp(field * 1.8 - a, 0.0, 1.0) * 0.95;
+            return vec4<f32>(ink * a + tone.shadow.rgb * sa * (1.0 - a), a + sa * (1.0 - a));
         }
         // Ink repaints off the smooth picture behind the glyph.
         let pl = ground_luma(cover_uv(page_uv, page_aspect));
@@ -385,8 +386,8 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (knock.w == -3.0) {
         // Alpha glyphs shadow the same way; their ink stays themed.
         let field = shadow_field(tile_uv, span, vec3<f32>(0.0), 0.0, false);
-        let sa = clamp(field * 1.6 - c.a, 0.0, 1.0) * 0.85;
-        return vec4<f32>(rgb * c.a, c.a + sa * (1.0 - c.a));
+        let sa = clamp(field * 1.8 - c.a, 0.0, 1.0) * 0.95;
+        return vec4<f32>(rgb * c.a + tone.shadow.rgb * sa * (1.0 - c.a), c.a + sa * (1.0 - c.a));
     }
     return vec4<f32>(rgb * c.a, c.a);
 }

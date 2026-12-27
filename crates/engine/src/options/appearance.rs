@@ -2,7 +2,9 @@
 //!
 //! Options that save derived values read the current session.
 
-use mareader_appearance::{BackdropChoice, BaseMode, NoiseMode, OverlayMode, builtin_presets};
+use mareader_appearance::{
+    BackdropChoice, BaseMode, NoiseMode, OverlayMode, ShadowTint, builtin_presets,
+};
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
     PaperArea, PaperMode,
@@ -25,6 +27,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "backdrop" => backdrop(value),
         "backdrop_ui" => field("appearance.backdrop_ui", flag(value)),
         "backdrop_shadow" => field("appearance.backdrop_shadow", flag(value)),
+        "backdrop_shadow_color" => shadow_color(value),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
@@ -125,6 +128,17 @@ fn backdrop(value: &str) -> Result<Vec<Command>, String> {
         },
     };
     field("appearance.backdrop", choice)
+}
+
+/// A shadow shade by name, for backdrop text.
+fn shadow_color(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "backdrop_shadow_color: black or white";
+    named(
+        value,
+        &[("black", ShadowTint::Black), ("white", ShadowTint::White)],
+        hint,
+    )
+    .and_then(|c| field("appearance.backdrop_shadow_color", c))
 }
 
 fn grain(value: &str) -> Result<Vec<Command>, String> {

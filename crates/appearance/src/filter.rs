@@ -209,6 +209,7 @@ impl Appearance {
             ink: None,
             overlay: self.overlay(),
             backdrop: self.backdrop.is_some(),
+            shadow: [0.0; 3],
         }
     }
 
@@ -325,6 +326,8 @@ pub struct PageTone {
     pub overlay: OverlayPattern,
     /// A backdrop picture replaces the solid paper when blending.
     pub backdrop: bool,
+    /// The backdrop text shadow's shade, sRGB 0..1.
+    pub shadow: [f32; 3],
 }
 
 impl PageTone {
@@ -341,6 +344,7 @@ impl PageTone {
         ink: None,
         overlay: OverlayPattern::NONE,
         backdrop: false,
+        shadow: [0.0; 3],
     };
 
     /// One opaque page colour themed: the oracle for the shader.

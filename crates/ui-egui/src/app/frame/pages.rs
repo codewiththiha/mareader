@@ -417,6 +417,7 @@ impl MareaderApp {
                     backdrop,
                     backdrop_grounds,
                     backdrop_shadow: pane_look.backdrop_shadow,
+                    backdrop_shadow_color: pane_look.backdrop_shadow_color.rgb(),
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,
