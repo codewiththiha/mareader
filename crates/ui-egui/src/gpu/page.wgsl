@@ -290,10 +290,10 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
     }
-    let page = mix(paper, s, c.a);
+    let base = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
     let a = layer.a * tone.params.x;
-    let rgb = page * (1.0 - a) + layer.rgb * a;
+    let rgb = base * (1.0 - a) + layer.rgb * a;
     if (tone.paper.w <= 0.5) {
         return vec4<f32>(rgb, 1.0);
     }
@@ -307,7 +307,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let soft = knock_cov(raw, bg, tol) * c.a;
         let dim = vec2<f32>(textureDimensions(page));
         let mag = max(span.x / max(dim.x, 1.0), span.y / max(dim.y, 1.0));
-        // A magnified coarse raster melts glyphs into bars; push mids down there.
+        // A magnified coarse raster melts glyphs to bars; push mids down.
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
