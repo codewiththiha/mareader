@@ -1,4 +1,4 @@
-//! Paper textures: mareader's five patterns, laid over the themed page.
+//! Overlays: mareader's five patterns, laid over the themed page.
 
 use crate::filter::Blend;
 use crate::model::{Appearance, OverlayMode};

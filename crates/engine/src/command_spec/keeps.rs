@@ -82,11 +82,14 @@ pub(crate) fn quick_text(at: &Session, params: &Value) -> Result<Command, String
     Ok(Command::SetQuickText(dials))
 }
 
-/// `settings.independence`: whether a split takes its own colour and texture.
+/// `settings.independence`: whether a split takes its own colour and overlay.
 pub(crate) fn independence(_at: &Session, params: &Value) -> Result<Command, String> {
     let themes = json::off_unless(params, "themes")?;
-    let textures = json::off_unless(params, "textures")?;
-    Ok(Command::SetIndependence(Independence { themes, textures }))
+    // Scripts named it textures until the overlay rename; both read.
+    let overlays = json::maybe_flag(params, "overlays")?
+        .or(json::maybe_flag(params, "textures")?)
+        .unwrap_or(false);
+    Ok(Command::SetIndependence(Independence { themes, overlays }))
 }
 
 /// `settings.ink`: how dark a book's text stays, 10 to 100.
