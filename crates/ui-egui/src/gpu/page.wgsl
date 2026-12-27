@@ -232,7 +232,9 @@ fn knock_coverage(raw: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol: f32) -> 
     local = max(local, knock_tap(uv, vec2<f32>(-step.x, -step.y)));
     // No brighter ground nearby (inside a thick stroke): the page's paper.
     let found = max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
-    let bg = select(paper, local, found);
+    // Only a ground resembling the page's paper may stand in for it.
+    let alike = max(max(abs(local.x - paper.x), abs(local.y - paper.y)), abs(local.z - paper.z)) <= tol;
+    let bg = select(paper, local, found && alike);
     let d = clamp((bg - raw) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
     var a = max(max(d.x, d.y), d.z);
     // Paper grain inside the dead zone counts as paper, not ink.
