@@ -401,19 +401,18 @@ fn blurred(pic: &Pic) -> ([u32; 2], Vec<u8>) {
     for (i, px) in pic.pixels.as_chunks::<4>().0.iter().enumerate() {
         let x = (i as u64 % u64::from(w)) as u32;
         let y = (i as u64 / u64::from(w)) as u32;
-        if let [r, g, b, _] = px {
-            let at = ((y * th / h).min(th - 1) as usize).saturating_mul(tw as usize)
-                + (x * tw / w).min(tw - 1) as usize;
-            if let Some(s) = sums.get_mut(at) {
-                *s = (
-                    s.0 + u64::from(*r),
-                    s.1 + u64::from(*g),
-                    s.2 + u64::from(*b),
-                );
-            }
-            if let Some(c) = counts.get_mut(at) {
-                *c += 1;
-            }
+        let [r, g, b, _] = px;
+        let at = ((y * th / h).min(th - 1) as usize).saturating_mul(tw as usize)
+            + (x * tw / w).min(tw - 1) as usize;
+        if let Some(s) = sums.get_mut(at) {
+            *s = (
+                s.0 + u64::from(*r),
+                s.1 + u64::from(*g),
+                s.2 + u64::from(*b),
+            );
+        }
+        if let Some(c) = counts.get_mut(at) {
+            *c += 1;
         }
     }
     let mut out = Vec::with_capacity(cells.saturating_mul(4));
