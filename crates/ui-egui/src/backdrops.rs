@@ -334,7 +334,7 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, wash:
     let screen = ctx.content_rect();
     let res = texture.resolution();
     let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
-    let painter = ctx.layer_painter(egui::LayerId::background());
+    let painter = crate::z_order::canvas_painter(ctx);
     painter.image(texture.id(), screen, uv, Color32::WHITE);
     painter.rect_filled(screen, CornerRadius::ZERO, wash);
 }
