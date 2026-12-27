@@ -87,7 +87,7 @@ fn attach_alpha(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
             continue;
         }
         match image {
-            // Alpha kept; the picture rides along for glyph halos.
+            // Alpha kept; the picture rides along for glyph repaint.
             Some(image) => {
                 quad.knock = [1.0, 1.0, 1.0, -1.0];
                 quad.backdrop = Some(Arc::clone(image));

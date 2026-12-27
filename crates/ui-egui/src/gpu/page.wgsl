@@ -292,17 +292,26 @@ fn ground_luma(uv: vec2<f32>) -> f32 {
     return sum / 5.0;
 }
 
-// How far ink luminance sits from passing against a ground, either way.
-fn halo_need(il: f32, pl: f32) -> f32 {
-    let lo = max((pl + 0.05) / 4.5 - 0.05, 0.0);
-    let hi = min(4.5 * (pl + 0.05) - 0.05, 1.0);
-    let miss = select(max(il - lo, 0.0), max(hi - il, 0.0), il < pl);
-    return clamp(miss / 0.18, 0.0, 1.0);
-}
-
-// Halo shade against a ground: light on dark grounds, dark on light.
-fn halo_tint(pl: f32) -> vec3<f32> {
-    return mix(vec3<f32>(1.0), vec3<f32>(0.0), smoothstep(0.35, 0.65, pl));
+// Ink moved to a passing luminance, hue kept: scale to black/white.
+fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let il = dot(ink, luma);
+    let lo = (pl + 0.05) / 4.5 - 0.05;
+    let hi = 4.5 * (pl + 0.05) - 0.05;
+    var want = il;
+    if (il > lo && il < hi) {
+        let d_down = select(il - max(lo, 0.0), 1e3, lo < 0.0);
+        let d_up = select(hi - il, 1e3, hi > 1.0);
+        want = select(max(lo, 0.0), hi, d_up < d_down);
+    }
+    var out = ink;
+    if (want < il) {
+        out = ink * (want / max(il, 1e-4));
+    } else if (want > il) {
+        let k = (1.0 - want) / max(1.0 - il, 1e-4);
+        out = vec3<f32>(1.0) - (vec3<f32>(1.0) - ink) * k;
+    }
+    return clamp(out, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
 // The page filtered, blended over its paper, then textured.
@@ -319,6 +328,10 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     var s = recolour(raw, paper);
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
+    }
+    // Alpha glyphs repaint against the picture behind them.
+    if (knock.w < -0.99) {
+        s = repaint(s, ground_luma(cover_uv(page_uv, page_aspect)));
     }
     let base = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
@@ -342,42 +355,10 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
-        // Themed ink stays; a soft halo on smooth ground carries it.
-        let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+        // Ink repaints off the smooth picture behind the glyph.
         let pl = ground_luma(cover_uv(page_uv, page_aspect));
-        let need = halo_need(dot(ink, luma), pl);
-        // Mean nearby ink coverage softens the halo past the edge.
-        let px = vec2<f32>(1.0) / dim;
-        let r = clamp(2.5 / max(min(span.x, span.y), 1e-4), 1.0, 7.0);
-        var near = 0.0;
-        for (var k = 0; k < 8; k++) {
-            let ang = f32(k) * 0.7853982;
-            let dir = vec2<f32>(cos(ang), sin(ang));
-            let tp = textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0);
-            let traw = tp.rgb / max(tp.a, 1e-4);
-            near += knock_cov(traw, bg, tol);
-        }
-        let ring = clamp(near * 0.1875 - a, 0.0, 1.0) * need * 0.62;
-        let halo = halo_tint(pl) * ring * (1.0 - a);
-        return vec4<f32>(ink * a + halo, a + ring * (1.0 - a));
-    }
-    // Alpha glyphs halo the same way over the sheet; ink untouched.
-    if (knock.w < -0.99) {
-        let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-        let pl = ground_luma(cover_uv(page_uv, page_aspect));
-        let need = halo_need(dot(s, luma), pl);
-        let dim = vec2<f32>(textureDimensions(page));
-        let px = vec2<f32>(1.0) / dim;
-        let r = clamp(2.5 / max(min(span.x, span.y), 1e-4), 1.0, 7.0);
-        var near = 0.0;
-        for (var k = 0; k < 8; k++) {
-            let ang = f32(k) * 0.7853982;
-            let dir = vec2<f32>(cos(ang), sin(ang));
-            near += textureSampleLevel(page, filtered, tile_uv + dir * r * px, 0.0).a;
-        }
-        let ring = clamp(near * 0.1875 - c.a, 0.0, 1.0) * need * 0.62;
-        let halo = halo_tint(pl) * ring * (1.0 - c.a);
-        return vec4<f32>(rgb * c.a + halo, c.a + ring * (1.0 - c.a));
+        let tuned = repaint(ink, pl);
+        return vec4<f32>(tuned * a, a);
     }
     return vec4<f32>(rgb * c.a, c.a);
 }
