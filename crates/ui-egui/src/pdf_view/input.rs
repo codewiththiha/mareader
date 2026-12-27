@@ -395,6 +395,7 @@ mod tests {
         let (shared, _, _, _) = resolve_tones(
             tokens,
             Some(Rgb(255, 255, 255)),
+            None,
             &page,
             true,
             false,
@@ -455,6 +456,7 @@ mod tests {
         let (shared, _, _, _) = resolve_tones(
             tokens,
             Some(Rgb(255, 255, 255)),
+            None,
             &page,
             true,
             false,
