@@ -14,7 +14,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, OverlayMode};
+use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset};
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
 use mareader_settings::TextSettings;

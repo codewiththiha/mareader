@@ -15,7 +15,7 @@ use egui::{
 use mareader_session::{DocId, Document, PageKey, Part, Scale};
 use mareader_workspace::PaneId;
 
-use mareader_appearance::{PageTone, OverlayPattern};
+use mareader_appearance::{OverlayPattern, PageTone};
 use mareader_pdf::Bounds;
 
 use crate::documents::Reading;

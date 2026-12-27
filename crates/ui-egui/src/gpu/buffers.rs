@@ -2,7 +2,7 @@
 
 use eframe::egui_wgpu::wgpu;
 use egui::Rect;
-use mareader_appearance::{Blend, MAX_FILTER_OPS, OVERLAY_PERIOD, PageTone, OverlayMode};
+use mareader_appearance::{Blend, MAX_FILTER_OPS, OVERLAY_PERIOD, OverlayMode, PageTone};
 
 use super::page_pass::Quad;
 

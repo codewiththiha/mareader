@@ -171,10 +171,10 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
             self.enable_colours(placed, keeper, global, random);
             enabled = true;
         }
-        if now.patterns() && !was.patterns() {
+        if now.overlays() && !was.overlays() {
             self.enable_patterns(placed, keeper, global, random);
             enabled = true;
-        } else if was.patterns() && !now.patterns() {
+        } else if was.overlays() && !now.overlays() {
             for (_, look) in &mut self.looks {
                 copy_overlay(look, global);
             }
@@ -271,7 +271,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         } else {
             from
         };
-        if r.patterns() {
+        if r.overlays() {
             let mut taken: Vec<OverlayMode> = self.looks.iter().map(|(_, a)| a.overlay).collect();
             taken.push(global.overlay);
             look.overlay = distinct_overlay(&taken, random());

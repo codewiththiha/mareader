@@ -4,7 +4,7 @@ use egui::{
     Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontId, Id, Layout, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, Preset, OverlayMode, group_presets};
+use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset, group_presets};
 use mareader_settings::TextSettings;
 
 use crate::dial_deck::{mode_icon, noise_label};
