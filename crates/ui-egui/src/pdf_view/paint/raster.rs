@@ -41,7 +41,7 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     }
 }
 
-/// How far from the page's paper a pixel may be and still knock out.
+/// Coverage under this share of tolerance counts as paper grain, not ink.
 const KNOCK_TOLERANCE: f32 = 0.24;
 
 /// Puts the pane's one picture on the sheet quad, under a tone that asks.
