@@ -43,13 +43,13 @@ mod tests {
 
     #[test]
     fn every_builtin_has_a_slug_title_and_bytes() {
-        assert!(BUILTINS.len() >= 4, "at least four bundled pictures");
         for b in BUILTINS {
             assert!(!b.slug.is_empty() && !b.title.is_empty());
             assert!(b.bytes.len() > 10_000, "{}: jpeg bytes", b.slug);
             assert_eq!(&b.bytes[..3], b"\xff\xd8\xff", "{}: jpeg", b.slug);
         }
         let mut slugs: Vec<&str> = BUILTINS.iter().map(|b| b.slug).collect();
+        assert!(slugs.len() >= 4, "at least four bundled pictures");
         slugs.sort_unstable();
         slugs.dedup();
         assert_eq!(slugs.len(), BUILTINS.len(), "slugs are unique");
