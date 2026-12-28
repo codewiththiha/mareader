@@ -471,13 +471,11 @@ fn fold(
         font.clone(),
         ink,
     );
-    // Folded, the row still tells what the group is set to.
-    if !open {
-        let width = (end - named.right() - 12.0).max(0.0);
-        let galley = preset_cards::elided(ui, summary, font, t.muted, width);
-        let size = galley.size();
-        painter.galley(pos2(end - size.x, y - size.y / 2.0), galley, t.muted);
-    }
+    // The row always tells what the group is set to.
+    let width = (end - named.right() - 12.0).max(0.0);
+    let galley = preset_cards::elided(ui, summary, font, t.muted, width);
+    let size = galley.size();
+    painter.galley(pos2(end - size.x, y - size.y / 2.0), galley, t.muted);
     open
 }
 

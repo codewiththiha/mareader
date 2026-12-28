@@ -807,20 +807,26 @@ fn appearance(
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                    ui.horizontal(|ui| {
+                        crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                    });
                 },
             );
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
             row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.spacing_mut().slider_width = 100.0;
-                ui.add(
-                    egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
-                        .step_by(1.0)
-                        .show_value(false),
-                );
-                crate::shared::percent_readout(ui, f64::from(s.appearance.backdrop_dim_strength));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().slider_width = 100.0;
+                    let mut dim = s.appearance.backdrop_dim_strength;
+                    ui.add(
+                        egui::Slider::new(&mut dim, 0..=100)
+                            .step_by(1.0)
+                            .show_value(false),
+                    );
+                    s.appearance.backdrop_dim_strength = dim;
+                    crate::shared::percent_readout(ui, f64::from(dim));
+                });
             });
         });
     });

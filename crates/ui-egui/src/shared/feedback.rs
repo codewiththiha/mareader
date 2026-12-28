@@ -274,6 +274,7 @@ pub fn swatch_dot(
         fill.gamma_multiply(0.3)
     };
     painter.circle_filled(rect.center(), 9.0, shown_fill);
+    painter.circle_stroke(rect.center(), 9.0, Stroke::new(1.0, t.line));
     if selected {
         painter.circle_stroke(rect.center(), 10.5, Stroke::new(1.5, t.ink));
     }
