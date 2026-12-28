@@ -223,8 +223,20 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
-/// The dim scrim choices: curated shades plus the custom picker last.
+/// The dim scrim choices: theme accent, curated shades, then custom picker.
 pub fn dim_swatches(ui: &mut Ui, value: &mut Rgb) {
+    let t = Tokens::get(ui.ctx());
+    let theme = Rgb(t.accent.r(), t.accent.g(), t.accent.b());
+    if swatch_dot(
+        ui,
+        t.accent,
+        *value == theme,
+        true,
+        "Theme",
+        "Global theme accent",
+    ) {
+        *value = theme;
+    }
     for (c, name) in [
         (Rgb(0, 0, 0), "Black"),
         (Rgb(43, 40, 38), "Charcoal"),
