@@ -146,7 +146,7 @@ impl MareaderApp {
             .attach(self.session.host().state_dir().as_deref());
         match self.ui.backdrops.import(&path) {
             Ok(entry) => {
-                let mut look = self.look(self.session.active());
+                let mut look = self.edit_look(self.session.active());
                 look.backdrop = BackdropChoice::Custom(entry.id);
                 self.send(Command::SetAppearance(look));
             }
@@ -164,7 +164,7 @@ impl MareaderApp {
             .attach(self.session.host().state_dir().as_deref());
         self.ui.backdrops.delete(id);
         let gone = BackdropChoice::Custom(id);
-        let active = self.look(self.session.active());
+        let active = self.edit_look(self.session.active());
         let window = self.settings().appearance;
         if active.backdrop == gone {
             let mut look = active;
@@ -236,6 +236,11 @@ impl MareaderApp {
     /// `pane`'s look as drawn: the window's, or its own while split.
     pub fn look(&self, pane: PaneId) -> Appearance {
         self.session.look(pane)
+    }
+
+    /// The pane's editing look, including the window-owned dim selection.
+    pub fn edit_look(&self, pane: PaneId) -> Appearance {
+        self.session.edit_look(pane)
     }
 
     /// Fits the panes' own text to the panes and the focused one.

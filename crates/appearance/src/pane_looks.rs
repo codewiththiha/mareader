@@ -77,8 +77,16 @@ impl<K> Default for PaneLooks<K> {
 }
 
 impl<K: Copy + PartialEq> PaneLooks<K> {
-    /// `pane`'s look as drawn; grain is always the window's.
+    /// `pane`'s look as drawn, with the window's dim resolved.
+    /// Grain is always the window's.
     pub fn shown(&self, pane: K, global: &Appearance, r: Routing) -> Appearance {
+        let mut look = self.shown_edit(pane, global, r);
+        look.backdrop_dim_follow_theme = false;
+        look
+    }
+
+    /// `pane`'s look with the window-owned dim selection intact for editing.
+    pub fn shown_edit(&self, pane: K, global: &Appearance, r: Routing) -> Appearance {
         let mut look = self.get(pane).unwrap_or(*global);
         if !r.colour() {
             copy_colour(&mut look, global);
@@ -102,7 +110,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
 
     /// Lands an edit of `pane`'s look, each family where it is owned.
     pub fn edit(&mut self, pane: K, global: &mut Appearance, r: Routing, after: Appearance) {
-        let mut look = self.shown(pane, global, r);
+        let mut look = self.shown_edit(pane, global, r);
         if r.colour() {
             // A shared base switch is the window's, so every pane follows.
             if r.shared_base {
@@ -134,7 +142,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
             self.set(pane, look);
             // The crowned pane's look is the window's too.
             if self.crown == Some(pane) {
-                *global = self.shown(pane, global, r);
+                *global = self.shown_edit(pane, global, r);
             }
         }
         global.sanitize();
@@ -175,7 +183,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         if was.split && !now.split {
             // The survivor's look becomes the window's.
             if let (true, Some(&survivor)) = (was.any(), placed.first()) {
-                *global = self.shown(survivor, global, was);
+                *global = self.shown_edit(survivor, global, was);
             }
             self.crown = None;
             self.looks.clear();
@@ -220,7 +228,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         if enabled {
             return;
         }
-        let from = self.shown(keeper, global, now);
+        let from = self.shown_edit(keeper, global, now);
         for &pane in placed.iter().filter(|k| !before.contains(k)) {
             let look = self.distinct_look(from, global, now, random);
             self.set(pane, look);
@@ -238,7 +246,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         };
         self.crown = Some(heir);
         // The window, and the interface with it, takes on the heir's look.
-        *global = self.shown(heir, global, r);
+        *global = self.shown_edit(heir, global, r);
     }
 
     fn get(&self, pane: K) -> Option<Appearance> {
@@ -961,16 +969,23 @@ mod tests {
                 ..Appearance::default()
             },
         );
-        let shown = looks.shown(2, &global, PICKS);
-        assert!(shown.backdrop_dim_follow_theme);
-        assert_eq!(shown.backdrop_dim_color, accent);
+        let editing = looks.shown_edit(2, &global, PICKS);
+        assert!(editing.backdrop_dim_follow_theme);
+        assert_eq!(editing.backdrop_dim_color, accent);
 
-        let mut after = shown;
+        let mut after = editing;
         after.select_backdrop_dim_color(crate::Rgb(7, 8, 9));
         looks.edit(2, &mut global, PICKS, after);
         assert!(!global.backdrop_dim_follow_theme);
         assert_eq!(global.backdrop_dim_color, crate::Rgb(7, 8, 9));
-        assert!(!looks.shown(2, &global, PICKS).backdrop_dim_follow_theme);
+        assert!(!looks.shown_edit(2, &global, PICKS).backdrop_dim_follow_theme);
+
+        let mut relinked = looks.shown_edit(2, &global, PICKS);
+        let window_accent = global.ui_tokens().accent;
+        relinked.select_theme_backdrop_dim(window_accent);
+        looks.edit(2, &mut global, PICKS, relinked);
+        assert!(global.backdrop_dim_follow_theme);
+        assert_eq!(global.backdrop_dim_color, window_accent);
     }
 
     #[test]

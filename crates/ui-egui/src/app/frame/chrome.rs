@@ -109,7 +109,7 @@ impl MareaderApp {
                 let active = self.active();
                 let title = self.session.documents().title(active).unwrap_or("Mareader");
                 let page = BarPage::Reader(self.reader_bar());
-                (title, self.look(active), page)
+                (title, self.edit_look(active), page)
             }
             Route::Library => {
                 let rect = self.ui.library_rect.unwrap_or_else(|| ctx.content_rect());
@@ -173,6 +173,7 @@ impl MareaderApp {
             // With no rail beside it, the bar hosts the lights.
             gutter: inset <= 0.0 && !fullscreen,
             appearance: &look,
+            window_accent: self.settings().appearance.ui_tokens().accent,
             appearance_menu: self.settings().chrome.appearance_menu,
             presets: &presets,
             user_presets: &user_presets,
@@ -272,10 +273,11 @@ impl MareaderApp {
                 pics: &pics,
                 formats: self.open_formats(),
                 look: if self.route() == Route::Reader {
-                    self.look(self.active())
+                    self.edit_look(self.active())
                 } else {
                     self.settings().appearance
                 },
+                window_accent: self.settings().appearance.ui_tokens().accent,
             },
             commands,
         );

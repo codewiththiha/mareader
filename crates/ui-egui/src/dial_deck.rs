@@ -650,7 +650,7 @@ fn surface_tab(
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.label("Dim color");
-                    shared::dim_swatches(ui, a);
+                    shared::dim_swatches(ui, a, cx.window_accent);
                 });
                 ui.horizontal(|ui| {
                     ui.label("Dim strength");

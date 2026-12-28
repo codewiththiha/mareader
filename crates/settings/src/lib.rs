@@ -245,6 +245,37 @@ mod tests {
     }
 
     #[test]
+    fn fixed_dim_presets_and_links_survive_save_and_reload() {
+        let fixed = mareader_appearance::Rgb(7, 8, 9);
+        let mut saved = Settings::default();
+        saved.appearance.select_backdrop_dim_color(fixed);
+        saved.appearance.backdrop_dim_strength = 37;
+        saved
+            .save_preset("Fixed custom", "", saved.appearance)
+            .unwrap();
+
+        let back = load(&to_json(&saved)).settings;
+        assert!(!back.appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.appearance.backdrop_dim_color, fixed);
+        assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.user_presets[0].appearance.backdrop_dim_color, fixed);
+
+        let accent = back.appearance.ui_tokens().accent;
+        let mut linked = back;
+        linked.appearance.select_theme_backdrop_dim(accent);
+        linked.appearance.backdrop_dim_strength = 42;
+        let back = load(&to_json(&linked)).settings;
+        assert!(back.appearance.backdrop_dim_follow_theme);
+        assert_eq!(
+            back.appearance.backdrop_dim_color,
+            back.appearance.ui_tokens().accent
+        );
+        assert_eq!(back.appearance.backdrop_dim_strength, 42);
+        assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.user_presets[0].appearance.backdrop_dim_color, fixed);
+    }
+
+    #[test]
     fn a_path_sets_one_field_and_rejects_unknown_ones() {
         let mut s = Settings::default();
         s.set_path("layout.page_indicator", "false").unwrap();

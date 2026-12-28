@@ -223,11 +223,14 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
-/// The dim scrim choices: theme accent, curated shades, then custom picker.
-pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance) {
-    // Use the appearance's own accent: this is also what backdrop_dim() reads.
-    let theme = appearance.ui_tokens().accent;
-    let mut value = appearance.resolved_backdrop_dim_color();
+/// The dim scrim choices: window theme accent, curated shades, then custom.
+/// `theme` is the window's current accent, not the edited pane's.
+pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance, theme: Rgb) {
+    let mut value = if appearance.backdrop_dim_follow_theme {
+        theme
+    } else {
+        appearance.backdrop_dim_color
+    };
     if swatch_dot(
         ui,
         theme::color(theme),

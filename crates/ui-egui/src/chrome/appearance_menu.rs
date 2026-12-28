@@ -55,6 +55,8 @@ const FOOTER: &str = "appearance-footer";
 /// What the popover reads besides the look it edits.
 pub struct MenuContext<'a> {
     pub current: &'a Appearance,
+    /// The window accent for the window-owned dim picker.
+    pub window_accent: Rgb,
     /// The per-pane modes, while the workspace is split.
     pub independence: Option<Independence>,
     /// Every preset, built-ins first.
@@ -268,7 +270,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
             ui.label("Dim color");
-            shared::dim_swatches(ui, a);
+            shared::dim_swatches(ui, a, cx.window_accent);
         });
         let mut dim = a.backdrop_dim_strength;
         slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
