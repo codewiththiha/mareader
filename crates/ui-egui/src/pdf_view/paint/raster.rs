@@ -1,5 +1,4 @@
 use egui::{Rect, Ui, Vec2};
-use mareader_appearance::BackdropCutout;
 
 use super::*;
 
@@ -245,10 +244,10 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
-    // hayro-cut PDFs keep their alpha; comics then stay solid slabs.
-    let hayro_cut = view_cx.backdrop.is_some() && view_cx.backdrop_cutout == BackdropCutout::Hayro;
+    // Comics knock out unless switched solid over the picture.
+    let comic_off = doc.is_comic() && view_cx.backdrop.is_some() && !view_cx.knock_comics;
     let knock_doc = (doc.is_pdf() && !view_cx.pdf_clear(doc.is_pdf()))
-        || (doc.is_comic() && !hayro_cut)
+        || (doc.is_comic() && view_cx.knock_comics)
         || (fixed_page && view_cx.backdrop.is_some());
     let paged = page_tokens(t, input.fixed_tone, fixed_page);
     let round = (frame, view_cx.corner);
@@ -293,7 +292,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             view_cx.backdrop_stroke_size,
         ];
         // Backdrops knock out; plain books render alpha.
-        match (knock_doc, fixed_page || (doc.is_comic() && hayro_cut)) {
+        match (knock_doc, fixed_page || comic_off) {
             (true, _) => {
                 attach_knock(
                     &mut cx.paint.quads[first..before_card],
@@ -306,9 +305,8 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
             _ => {
-                let knock_pics = view_cx.page.knock_pictures
-                    && view_cx.backdrop.is_some()
-                    && media_from < emoji_from;
+                let knock_pics =
+                    view_cx.knock_pictures && view_cx.backdrop.is_some() && media_from < emoji_from;
                 if knock_pics {
                     attach_alpha(
                         &mut cx.paint.quads[first..media_from],

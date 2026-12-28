@@ -314,6 +314,19 @@ impl MareaderApp {
         self.tree().panes()
     }
 
+    /// Which formats stand open, for the backdrop cutout rows.
+    pub fn open_formats(&self) -> crate::documents::Formats {
+        let mut formats = crate::documents::Formats::default();
+        for pane in self.panes() {
+            if let Some(reading) = self.documents().reading(pane) {
+                formats.pdf |= reading.document.is_pdf();
+                formats.comic |= reading.document.is_comic();
+                formats.epub |= reading.document.is_reflowable();
+            }
+        }
+        formats
+    }
+
     /// Each pane's rect as last drawn.
     pub fn pane_rects(&self) -> &[(PaneId, egui::Rect)] {
         &self.ui.pane_rects

@@ -65,22 +65,24 @@ other line ends stay line breaks, and a voice stops at them.
 
 ## Page colours
 
-Settings › Appearance › Paper offers two modes. **Blend** (the
-default) themes the whole raster with the filter chain over the theme
-paper, and the backdrop takes the page's own detected paper colour —
-read over the whole page or just its edges. **Recolour** maps paper
-and ink directly, as a book's text is mapped: the page's white becomes
-the theme paper and its black the theme ink, with hues muted to fit
-and no colour detected. Recolour suits text pages; pictures and
-coloured layouts lose their real colours, so comics keep Blend.
+Settings › Appearance › Paper offers two colour flavours.
+**Immerse** (the default) themes the whole raster with the filter
+chain over its own detected paper, and the backdrop takes that
+paper colour — read over the whole page or just its edges. Pages
+with pictures keep them, themed; nothing is cut out. **Recolour**
+maps paper and ink directly, as a book's text is mapped: the
+page's white becomes the theme paper and its black the theme ink,
+with hues muted to fit and no colour detected. Recolour suits
+text pages and is cheaper; pictures lose their real colours, so
+comics keep Immerse.
 
-**Transparent** renders through hayro with no paper painted, so
-the sheet's colour shows through and glyph edges keep their true
-alpha. Scanned pages stay opaque pictures. Over a backdrop
-picture, Appearance's Text cutout chooses this render or the
-shader knock-out; comics and scans never cut out under hayro.
+Over a backdrop picture, pages cut out per format: PDFs by Cut
+out (the shader knocks the paper) or Exact (hayro renders glyphs
+with true alpha), book pictures and comics by their own cut-out
+switches. Scans and comic art stay solid under Exact; that is
+expected.
 
-In multi-pane, Blend shares the detected paper across panes: a book
-beside a PDF takes the PDF's paper. A recoloured PDF shares none —
-beside a book both panes keep the book palette, so they match
-without any detected colour being blended between them.
+In multi-pane, Immerse shares the detected paper across panes: a
+book beside a PDF takes the PDF's paper. A recoloured PDF shares
+none — beside a book both panes keep the book palette, so they
+match without any detected colour being blended between them.

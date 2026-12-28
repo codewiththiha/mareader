@@ -275,6 +275,10 @@ pub struct ViewContext {
     pub backdrop_stroke_size: f32,
     /// How PDF pages cut out over the backdrop picture.
     pub backdrop_cutout: BackdropCutout,
+    /// Whether book pictures knock out over the backdrop picture.
+    pub knock_pictures: bool,
+    /// Whether comics knock out over the backdrop picture.
+    pub knock_comics: bool,
     /// The paper knock-out reads against; none means plain white.
     pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.
@@ -336,8 +340,6 @@ pub struct PageLook {
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
     pub theme_emojis: bool,
-    /// A book's pictures knock out over the backdrop picture.
-    pub knock_pictures: bool,
     /// A PDF's page tone: blend the raster, or recolour like a book.
     pub pdf_mode: PaperMode,
 }
@@ -362,7 +364,6 @@ impl PageLook {
             adaptive_ink_standalone: text.adaptive_ink_standalone,
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
-            knock_pictures: text.knock_pictures,
             pdf_mode,
         }
     }
@@ -371,15 +372,14 @@ impl PageLook {
 impl PageLook {
     /// Whether a PDF takes the book tone directly.
     pub fn pdf_direct(self, pdf: bool) -> bool {
-        pdf && matches!(self.pdf_mode, PaperMode::Recolour | PaperMode::Transparent)
+        pdf && self.pdf_mode == PaperMode::Recolour
     }
 }
 
 impl ViewContext {
     /// Whether PDF pages render through a transparent clear.
     pub fn pdf_clear(&self, pdf: bool) -> bool {
-        pdf && (self.page.pdf_mode == PaperMode::Transparent
-            || (self.backdrop.is_some() && self.backdrop_cutout == BackdropCutout::Hayro))
+        pdf && self.backdrop.is_some() && self.backdrop_cutout == BackdropCutout::Hayro
     }
 }
 

@@ -74,6 +74,8 @@ pub struct BarContext<'a> {
     pub backdrop: &'a Backdrop,
     /// Backdrop pictures for the Appearance popover.
     pub pics: &'a [crate::backdrops::MenuPic],
+    /// Which formats stand open, for the popover's cutout rows.
+    pub formats: crate::documents::Formats,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     /// The route's own controls.
@@ -624,6 +626,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             // The shelf has no page to texture.
             overlay: reader.is_some(),
             pics: bar.pics,
+            formats: bar.formats,
         };
         match bar.appearance_menu {
             AppearanceMenuStyle::Classic => crate::appearance_menu::show(ui, &cx, out),

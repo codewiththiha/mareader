@@ -227,7 +227,7 @@ impl MareaderApp {
         let every = self.routing().colour();
         let source = self.paper_source();
         let corner = view.corner(self.tree().len() > 1, &tokens);
-        let blend = self.settings().paper.blend && self.settings().paper.mode == PaperMode::Blend;
+        let blend = self.settings().paper.blend && self.settings().paper.mode == PaperMode::Immerse;
         let pinned_bottom = if self.settings().chrome.pinned(self.route().bar()) {
             view.chrome_bottom
         } else {
@@ -421,6 +421,8 @@ impl MareaderApp {
                     backdrop_stroke_color: pane_look.backdrop_stroke_color.to_unit(),
                     backdrop_stroke_size: f32::from(pane_look.backdrop_stroke_size),
                     backdrop_cutout: pane_look.backdrop_cutout,
+                    knock_pictures: pane_look.knock_pictures,
+                    knock_comics: pane_look.knock_comics,
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

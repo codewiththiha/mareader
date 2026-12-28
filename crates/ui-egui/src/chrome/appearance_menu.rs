@@ -72,6 +72,8 @@ pub struct MenuContext<'a> {
     pub text: Option<QuickText>,
     /// Backdrop pictures to offer: bundled first, then the user's own.
     pub pics: &'a [crate::backdrops::MenuPic],
+    /// Which formats stand open, for the backdrop cutout rows.
+    pub formats: crate::documents::Formats,
 }
 
 use mareader_engine::appearance_menu::{
@@ -270,12 +272,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 ui.selectable_value(&mut a.backdrop_readability, mode, mode.label());
             }
         });
-        ui.horizontal(|ui| {
-            ui.label("Cutout");
-            for cutout in BackdropCutout::ALL {
-                ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
-            }
-        });
+        cutout_rows(ui, cx.formats, a);
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
                 ui.label("Shadow color");
@@ -305,6 +302,35 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                     ui.selectable_value(&mut a.backdrop_stroke_size, px, px.to_string());
                 }
             });
+        }
+    });
+}
+
+/// Per-format cutouts over the backdrop picture, for open formats.
+fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
+    if formats.pdf {
+        ui.horizontal(|ui| {
+            ui.label("PDF pages");
+            for cutout in BackdropCutout::ALL {
+                ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
+            }
+        });
+    }
+    if formats.epub {
+        cutout_switch(ui, "Book pictures", &mut a.knock_pictures);
+    }
+    if formats.comic {
+        cutout_switch(ui, "Comics", &mut a.knock_comics);
+    }
+}
+
+/// One format's cut-out switch: Cut out, or Solid.
+fn cutout_switch(ui: &mut Ui, label: &str, on: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        for value in [true, false] {
+            let text = if value { "Cut out" } else { "Solid" };
+            ui.selectable_value(on, value, text);
         }
     });
 }
