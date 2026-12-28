@@ -373,37 +373,51 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
     let t = Tokens::get(ui.ctx());
     ui.separator();
     ui.spacing_mut().item_spacing.y = 6.0;
-    let title = RichText::new("Split view")
-        .size(t.text_small)
-        .color(t.muted);
-    ui.label(title);
-    let hint = "Each pane keeps its own colour; grain stays shared.";
-    pane_switch(ui, "Theme per pane", hint, &mut i.themes);
-    if overlay {
-        let hint = "Each pane keeps its own overlay and dials.";
-        pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
-        ui.add_enabled_ui(pic, |ui| {
-            let was_pics = i.backdrops;
-            let hint = "Each pane keeps its own backdrop picture.";
-            pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
-            if i.backdrops && !was_pics {
-                i.backdrop_window = false;
+    let summary = split_summary(i);
+    if fold(ui, "split", "Split view", &summary, 0.0, |_| {}) {
+        let hint = "Each pane keeps its own colour; grain stays shared.";
+        pane_switch(ui, "Theme per pane", hint, &mut i.themes);
+        if overlay {
+            let hint = "Each pane keeps its own overlay and dials.";
+            pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
+            ui.add_enabled_ui(pic, |ui| {
+                let was_pics = i.backdrops;
+                let hint = "Each pane keeps its own backdrop picture.";
+                pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
+                if i.backdrops && !was_pics {
+                    i.backdrop_window = false;
+                }
+            });
+            let was_window = i.backdrop_window;
+            let hint = "One picture behind the whole window.";
+            pane_switch(
+                ui,
+                "One picture for all panes",
+                hint,
+                &mut i.backdrop_window,
+            );
+            if i.backdrop_window && !was_window {
+                i.backdrops = false;
             }
-        });
-        let was_window = i.backdrop_window;
-        let hint = "One picture behind the whole window.";
-        pane_switch(
-            ui,
-            "One picture for all panes",
-            hint,
-            &mut i.backdrop_window,
-        );
-        if i.backdrop_window && !was_window {
-            i.backdrops = false;
         }
+        let note = RichText::new("Film grain stays shared.").size(t.text_small);
+        ui.label(note.color(t.muted));
     }
-    let note = RichText::new("Film grain stays shared.").size(t.text_small);
-    ui.label(note.color(t.muted));
+}
+
+/// What the Split view header summarizes.
+fn split_summary(i: &Independence) -> String {
+    if i.backdrops {
+        "Picture per pane".to_owned()
+    } else if i.backdrop_window {
+        "One picture for all panes".to_owned()
+    } else if i.themes {
+        "Theme per pane".to_owned()
+    } else if i.overlays {
+        "Separate overlay per pane".to_owned()
+    } else {
+        "Shared".to_owned()
+    }
 }
 
 /// A title on the left, its switch on the right; the hint on hover.

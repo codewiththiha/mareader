@@ -807,7 +807,7 @@ fn appearance(
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    ui.horizontal(|ui| {
+                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
                     });
                 },
@@ -816,7 +816,7 @@ fn appearance(
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
             row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.horizontal(|ui| {
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.spacing_mut().slider_width = 100.0;
                     let mut dim = s.appearance.backdrop_dim_strength;
                     ui.add(
