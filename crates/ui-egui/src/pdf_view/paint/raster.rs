@@ -263,10 +263,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     );
     paint_tiles(cx, ui, page, plan, (rect, clip), anchor, paged.page);
     let width = sizes.get(page).map_or(1.0, |s| s.width);
+    let (mut media_from, mut emoji_from) = (first, first);
     if reflow && !fixed_page {
-        let dest = (&mut cx.paint.quads, first);
         let tones = (picture_tone, emoji_tone);
-        paint_media(doc, page, (rect, width), dest, tones);
+        media_from = cx.paint.quads.len();
+        let dest = (&mut cx.paint.quads, first);
+        emoji_from = paint_media(doc, page, (rect, width), dest, tones);
     }
     let before_card = cx.paint.quads.len();
     let overlay = view_cx.ai.overlays.iter().find(|o| o.page == page);
@@ -304,13 +306,41 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
             _ => {
-                attach_alpha(
-                    &mut cx.paint.quads[first..before_card],
-                    &view_cx.backdrop,
-                    view_cx.backdrop_readability.band(),
-                    view_cx.backdrop_shadow_color,
-                    stroke,
-                );
+                let knock_pics = view_cx.page.knock_pictures
+                    && view_cx.backdrop.is_some()
+                    && media_from < emoji_from;
+                if knock_pics {
+                    attach_alpha(
+                        &mut cx.paint.quads[first..media_from],
+                        &view_cx.backdrop,
+                        view_cx.backdrop_readability.band(),
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                    let pics = &mut cx.paint.quads[media_from..emoji_from];
+                    for quad in pics.iter_mut() {
+                        quad.tone.backdrop = true;
+                        if picture_tone == PageTone::NONE {
+                            quad.tone.blend = Some(mareader_appearance::Blend::Multiply);
+                            quad.tone.paper = reference;
+                        }
+                    }
+                    attach_knock(
+                        pics,
+                        &view_cx.backdrop,
+                        knock,
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                } else {
+                    attach_alpha(
+                        &mut cx.paint.quads[first..before_card],
+                        &view_cx.backdrop,
+                        view_cx.backdrop_readability.band(),
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                }
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
         }
@@ -420,7 +450,7 @@ fn paint_media(
     (rect, width): (Rect, f32),
     (quads, first): (&mut Vec<Quad>, usize),
     (picture_tone, emoji_tone): (PageTone, PageTone),
-) {
+) -> usize {
     let to_screen = |b: Bounds| {
         let k = rect.width() / width;
         Rect::from_min_max(
@@ -430,8 +460,10 @@ fn paint_media(
     };
     let shown = doc.pictures(page).into_iter().map(to_screen);
     keep_pictures(quads, first, shown, picture_tone);
+    let pics_end = quads.len();
     let emojis = doc.emojis(page).into_iter().map(to_screen);
     keep_pictures(quads, first, emojis, emoji_tone);
+    pics_end
 }
 
 fn fade_tint(progress: f32) -> egui::Color32 {

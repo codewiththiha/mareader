@@ -336,6 +336,8 @@ pub struct PageLook {
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
     pub theme_emojis: bool,
+    /// A book's pictures knock out over the backdrop picture.
+    pub knock_pictures: bool,
     /// A PDF's page tone: blend the raster, or recolour like a book.
     pub pdf_mode: PaperMode,
 }
@@ -360,6 +362,7 @@ impl PageLook {
             adaptive_ink_standalone: text.adaptive_ink_standalone,
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
+            knock_pictures: text.knock_pictures,
             pdf_mode,
         }
     }

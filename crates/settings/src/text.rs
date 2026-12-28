@@ -193,6 +193,8 @@ pub struct TextSettings {
     pub theme_pictures: bool,
     /// Emoji take the page's theme too; off, their own colours.
     pub theme_emojis: bool,
+    /// A book's pictures knock out over the backdrop picture.
+    pub knock_pictures: bool,
     pub book_design: BookDesign,
 }
 
@@ -275,6 +277,7 @@ impl Default for TextSettings {
             adaptive_ink_standalone: false,
             theme_pictures: false,
             theme_emojis: false,
+            knock_pictures: false,
             book_design: BookDesign::Auto,
         }
     }
