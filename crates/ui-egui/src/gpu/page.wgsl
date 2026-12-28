@@ -289,7 +289,7 @@ fn ground_luma(uv: vec2<f32>) -> f32 {
 
 // Picture ground behind a pane, else the paper colour's own luma.
 fn ground_pl(uv: vec2<f32>, aspect: f32, paper: vec3<f32>) -> f32 {
-    if (tone.paper.w > 0.5) {
+    if (textureDimensions(backdrop).x > 1u) {
         return ground_luma(cover_uv(uv, aspect));
     }
     return dot(paper, vec3<f32>(0.2126, 0.7152, 0.0722));

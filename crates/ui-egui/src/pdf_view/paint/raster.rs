@@ -359,6 +359,16 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                 let knock_pics = view_cx.knock_pictures
                     && (view_cx.backdrop.is_some() || mode2)
                     && media_from < emoji_from;
+                let stamp = view_cx.backdrop.is_some()
+                    || view_cx.backdrop_readability != BackdropReadability::None;
+                if view_cx.backdrop.is_none()
+                    && mode2
+                    && view_cx.backdrop_readability != BackdropReadability::None
+                {
+                    for quad in &mut cx.paint.quads[first..media_from] {
+                        quad.tone.backdrop = true;
+                    }
+                }
                 if knock_pics {
                     attach_alpha(
                         &mut cx.paint.quads[first..media_from],
@@ -366,7 +376,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                         view_cx.backdrop_readability.band(),
                         view_cx.backdrop_shadow_color,
                         stroke,
-                        true,
+                        stamp,
                     );
                     let pics = &mut cx.paint.quads[media_from..emoji_from];
                     for quad in pics.iter_mut() {
@@ -390,7 +400,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                         view_cx.backdrop_readability.band(),
                         view_cx.backdrop_shadow_color,
                         stroke,
-                        view_cx.backdrop.is_some() || mode2,
+                        stamp,
                     );
                 }
                 pane_uv(
