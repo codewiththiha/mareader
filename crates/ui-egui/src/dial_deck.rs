@@ -326,6 +326,7 @@ fn look_side_with_ink(
         step: 5.0,
         default: 100.0,
         enabled: true,
+        dimmed: false,
         shown: format!("{val:.0}%"),
     };
     if dials::inline_knob(ui, width, &spec, &mut val) && (val - shown_ink).abs() > 0.1 {
@@ -508,6 +509,7 @@ fn text_tab(ui: &mut Ui, q: &mut QuickText, t: &Tokens) {
                 step: 5.0,
                 default: 100.0,
                 enabled: true,
+                dimmed: false,
                 shown: format!("{:.0}%", q.size_pct),
             };
             rotary_knob(ui, col_w, DIAL_TEXT, &size_spec, &mut q.size_pct);
@@ -520,6 +522,7 @@ fn text_tab(ui: &mut Ui, q: &mut QuickText, t: &Tokens) {
                 step: 0.1,
                 default: 1.7,
                 enabled: true,
+                dimmed: false,
                 shown: format!("{:.1}×", q.line_height),
             };
             rotary_knob(ui, col_w, DIAL_TEXT, &lines_spec, &mut q.line_height);
@@ -532,6 +535,7 @@ fn text_tab(ui: &mut Ui, q: &mut QuickText, t: &Tokens) {
                 step: 0.1,
                 default: 1.0,
                 enabled: true,
+                dimmed: false,
                 shown: format!("{:.1} em", q.paragraph_margin),
             };
             rotary_knob(ui, col_w, DIAL_TEXT, &gaps_spec, &mut q.paragraph_margin);
@@ -734,6 +738,7 @@ fn surface_three_knobs(ui: &mut Ui, inner_w: f32, a: &mut Appearance) {
             step: 5.0,
             default: 90.0,
             enabled: overlay_on,
+            dimmed: false,
             shown: if overlay_on {
                 format!("{}%", a.overlay_opacity)
             } else {
@@ -752,6 +757,7 @@ fn surface_three_knobs(ui: &mut Ui, inner_w: f32, a: &mut Appearance) {
             step: 5.0,
             default: 100.0,
             enabled: overlay_on,
+            dimmed: false,
             shown: if overlay_on {
                 format!("{}%", a.overlay_scale)
             } else {
@@ -785,7 +791,8 @@ fn grain_knob_column(ui: &mut Ui, col_w: f32, label: &'static str, a: &mut Appea
         range: 0.0..=100.0,
         step: 5.0,
         default: f32::from(INTENSITY_ON),
-        enabled: active,
+        enabled: true,
+        dimmed: !active,
         shown: if active {
             format!("{}%", a.noise_intensity)
         } else {

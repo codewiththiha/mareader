@@ -744,20 +744,24 @@ fn appearance(
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
         ui.add_enabled_ui(pic_on || transparent, |ui| {
-            row(
-                ui,
-                "Readability",
+            let readability =
+                ui.label(RichText::new("Readability").color(Tokens::get(ui.ctx()).ink));
+            crate::shared::tip(
+                &readability,
                 "How glyphs stay readable over the backdrop",
-                |ui| {
-                    crate::shared::choices(
-                        ui,
-                        &mut s.appearance.backdrop_readability,
-                        &BackdropReadability::ALL,
-                        |mode| mode.label_for(pic_on),
-                        4,
-                    );
-                },
+                None,
             );
+            search::touch(ui, "Readability", &readability, true);
+            search::cue(ui, "Readability", readability.rect);
+            ui.add_space(4.0);
+            crate::shared::choices(
+                ui,
+                &mut s.appearance.backdrop_readability,
+                &BackdropReadability::ALL,
+                |mode| mode.label_for(pic_on),
+                4,
+            );
+            ui.add_space(4.0);
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
                 divider(ui);
                 row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
