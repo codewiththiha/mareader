@@ -710,7 +710,7 @@ fn appearance(
                 crate::shared::segments_enabled(
                     ui,
                     &mut scope,
-                    &[0, 1, 2],
+                    &[1, 0, 2],
                     3,
                     |value| {
                         (
@@ -799,7 +799,9 @@ fn appearance(
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                    ui.horizontal(|ui| {
+                        crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                    });
                 },
             );
         });

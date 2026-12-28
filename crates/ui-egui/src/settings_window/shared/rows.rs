@@ -135,7 +135,7 @@ pub(in crate::settings_window) fn stacked_row(
     search::touch(ui, label, &heading, true);
     search::cue(ui, label, heading.rect);
     ui.add_space(4.0);
-    control(ui);
+    shared::labelled(ui, heading.id, control);
     ui.add_space(4.0);
 }
 
