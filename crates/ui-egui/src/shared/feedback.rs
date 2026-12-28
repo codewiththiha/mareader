@@ -1,8 +1,8 @@
 //! Shared keycap pills, CEFR/status/count badges, and colour swatch dots.
 
 use egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::Rgb;
 
@@ -238,6 +238,19 @@ pub fn dim_swatches(ui: &mut Ui, value: &mut Rgb) {
         }
     }
     custom_color_button(ui, value);
+}
+
+/// A fixed-width, tabular percentage readout.
+pub fn percent_readout(ui: &mut Ui, value: f64) {
+    let t = Tokens::get(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(44.0, 20.0), Sense::hover());
+    ui.painter().text(
+        rect.right_center(),
+        Align2::RIGHT_CENTER,
+        format!("{value:.0}%"),
+        FontId::monospace(t.text),
+        t.ink,
+    );
 }
 
 /// Circular `22pt` swatch dot with active ring, disabled slash, and tooltip.

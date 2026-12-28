@@ -701,19 +701,35 @@ fn appearance(
         } else {
             0
         };
-        row(
-            ui,
-            "Backdrop scope",
+        ui.add_space(8.0);
+        let t = Tokens::get(ui.ctx());
+        let scope_label = ui.label(RichText::new("Backdrop scope").color(t.ink));
+        crate::shared::tip(
+            &scope_label,
             "Split panes: each its own, the same, or one across the window",
-            |ui| {
-                // Right to left: the last option is drawn first.
-                ui.selectable_value(&mut scope, 2, "One picture for all panes");
-                ui.selectable_value(&mut scope, 0, "Same picture");
-                ui.add_enabled_ui(pic_on, |ui| {
-                    ui.selectable_value(&mut scope, 1, "Picture per pane");
-                });
-            },
+            None,
         );
+        search::touch(ui, "Backdrop scope", &scope_label, true);
+        search::cue(ui, "Backdrop scope", scope_label.rect);
+        ui.add_space(4.0);
+        crate::shared::segments_enabled(
+            ui,
+            &mut scope,
+            &[0, 1, 2],
+            3,
+            |value| {
+                (
+                    None,
+                    match value {
+                        0 => "Same picture",
+                        1 => "Picture per pane",
+                        _ => "One picture for all panes",
+                    },
+                )
+            },
+            |value| value != 1 || pic_on,
+        );
+        ui.add_space(4.0);
         s.workspace.independent_backdrops = scope == 1;
         s.workspace.backdrop_window = scope == 2;
         let hint = "The picture also sits behind bars and panels";
@@ -733,13 +749,13 @@ fn appearance(
                 "Readability",
                 "How glyphs stay readable over the backdrop",
                 |ui| {
-                    for mode in BackdropReadability::ALL {
-                        ui.selectable_value(
-                            &mut s.appearance.backdrop_readability,
-                            mode,
-                            mode.label_for(s.appearance.backdrop.is_some()),
-                        );
-                    }
+                    crate::shared::choices(
+                        ui,
+                        &mut s.appearance.backdrop_readability,
+                        &BackdropReadability::ALL,
+                        |mode| mode.label_for(pic_on),
+                        4,
+                    );
                 },
             );
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
@@ -794,13 +810,13 @@ fn appearance(
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
             row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.spacing_mut().slider_width = 140.0;
+                ui.spacing_mut().slider_width = 100.0;
                 ui.add(
                     egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
                         .step_by(1.0)
-                        .fixed_decimals(0)
-                        .suffix("%"),
+                        .show_value(false),
                 );
+                crate::shared::percent_readout(ui, f64::from(s.appearance.backdrop_dim_strength));
             });
         });
     });

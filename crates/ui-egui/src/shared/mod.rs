@@ -47,7 +47,8 @@ pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};
 pub use feedback::{
     accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
-    dim_swatches, keycap_legend, keycap_pill, muted_chip, paint_keycap, pill_tag, swatch_dot,
+    dim_swatches, keycap_legend, keycap_pill, muted_chip, paint_keycap, percent_readout, pill_tag,
+    swatch_dot,
 };
 pub(crate) use forms::switch_colors;
 pub use forms::{choices, stepper, switch};
@@ -69,7 +70,8 @@ pub use scroll::{
     dialog_bleed_scroll, edge_fade_shapes, page_scroll, scroll_fades, vertical_fade_mesh,
 };
 pub use segmented::{
-    segments, segments_of, segments_width, tab_bar, tab_bar_badged, underline_tabs,
+    segments, segments_enabled, segments_of, segments_of_enabled, segments_width, tab_bar,
+    tab_bar_badged, underline_tabs,
 };
 pub use selection::MultiSelect;
 pub use text::{elided, one_line, wrap_elided};

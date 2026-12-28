@@ -14,7 +14,6 @@ use egui::{
 use mareader_appearance::{BUILTINS, BackdropChoice, Rgb};
 
 use crate::gpu::{Gpu, GpuPage};
-use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
 
@@ -372,7 +371,8 @@ fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Comm
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Add your picture…"));
-        let hover = resp.on_hover_text("Add your picture…").hovered();
+        let resp = resp.on_hover_text("Add your picture…");
+        let hover = resp.hovered();
         let ink = if hover { t.accent } else { t.muted };
         dashed_rect(ui.painter(), rect, ink);
         let font = FontId::proportional(t.text_small);

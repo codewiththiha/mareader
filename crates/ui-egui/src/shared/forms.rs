@@ -16,7 +16,7 @@ pub fn choices<T: Copy + PartialEq>(
     ui: &mut Ui,
     value: &mut T,
     all: &[T],
-    label: fn(T) -> &'static str,
+    label: impl Fn(T) -> &'static str,
     cols: usize,
 ) {
     for row in all.chunks(cols) {

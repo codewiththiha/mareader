@@ -576,9 +576,7 @@ fn surface_tab(
             t,
         ) {
             ui.add_space(5.0);
-            shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
-                (None, m.label())
-            });
+            shared::choices(ui, &mut a.overlay, &OverlayMode::ALL, OverlayMode::label, 3);
         }
         ui.add_space(10.0);
         let summary = crate::backdrops::title(a.backdrop, cx.pics);
@@ -589,12 +587,12 @@ fn surface_tab(
             ui.add_space(4.0);
             if pic || cx.transparent {
                 ui.label("Readability");
-                shared::segments(
+                shared::choices(
                     ui,
                     &mut a.backdrop_readability,
                     &BackdropReadability::ALL,
+                    |mode| mode.label_for(pic),
                     2,
-                    |m| (None, m.label_for(pic)),
                 );
                 if a.backdrop_readability == BackdropReadability::Shadow {
                     ui.add_space(4.0);
@@ -653,12 +651,9 @@ fn surface_tab(
                 ui.horizontal(|ui| {
                     ui.label("Dim strength");
                     let mut dim = f32::from(a.backdrop_dim_strength);
-                    let resp = ui.add(
-                        egui::Slider::new(&mut dim, 0.0..=100.0)
-                            .show_value(true)
-                            .suffix("%"),
-                    );
+                    let resp = ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
                     shared::name(&resp, "Dim strength");
+                    shared::percent_readout(ui, f64::from(dim));
                     a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
                 });
             }
@@ -815,7 +810,7 @@ fn fold_header(
     default_open: bool,
     t: &Tokens,
 ) -> bool {
-    let id = egui::Id::new(key);
+    let id = egui::Id::unique("dial-deck-folds").with(key);
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(default_open);
     ui.horizontal(|ui| {
         let chevron = if open { "▾" } else { "▸" };

@@ -243,9 +243,7 @@ fn texture_group(ui: &mut Ui, a: &mut Appearance) {
     if !fold(ui, "overlay", "Overlays", &summary, 0.0, |_| {}) {
         return;
     }
-    shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
-        (None, m.label())
-    });
+    shared::choices(ui, &mut a.overlay, &OverlayMode::ALL, OverlayMode::label, 3);
     if a.overlay != OverlayMode::None {
         slider(ui, "Opacity", &mut a.overlay_opacity, 0..=100);
         slider(ui, "Scale", &mut a.overlay_scale, 25..=400);
@@ -277,12 +275,14 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         a.backdrop_dim_strength = dim;
     }
     if pic || cx.transparent {
-        ui.horizontal(|ui| {
-            ui.label("Readability");
-            for mode in BackdropReadability::ALL {
-                ui.selectable_value(&mut a.backdrop_readability, mode, mode.label_for(pic));
-            }
-        });
+        ui.label("Readability");
+        shared::choices(
+            ui,
+            &mut a.backdrop_readability,
+            &BackdropReadability::ALL,
+            |mode| mode.label_for(pic),
+            2,
+        );
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
                 ui.label("Shadow color");
@@ -508,7 +508,7 @@ fn name_box(ui: &mut Ui, name: &str) -> Id {
 fn value_box(ui: &mut Ui, shown: &str) {
     let t = Tokens::get(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(vec2(VALUE_W, 20.0), Sense::hover());
-    let font = FontId::proportional(t.text);
+    let font = FontId::monospace(t.text);
     ui.painter_at(rect).text(
         rect.right_center(),
         Align2::RIGHT_CENTER,
