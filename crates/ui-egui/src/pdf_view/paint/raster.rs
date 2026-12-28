@@ -57,8 +57,10 @@ fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
     }
 }
 
-/// Knocks a page's whites to transparent; the picture sits on the sheet,
-/// and rides each page quad so ink can read the pixel behind its glyph.
+/// Knocks a page's whites to transparent; over a picture it rides each
+/// page quad so ink can read the pixel behind its glyph. Over a plain
+/// sheet the recoloured ink floats on the sheet colour alone, in the
+/// plain-ink band: no picture ground to repaint against.
 fn attach_knock(
     quads: &mut [Quad],
     image: &Option<Arc<GpuPage>>,
@@ -77,8 +79,8 @@ fn attach_knock(
                 quad.tone.stroke = stroke;
             }
             None => {
-                quad.tone.backdrop = false;
-                continue;
+                quad.tone.shadow = shadow;
+                quad.tone.stroke = stroke;
             }
         }
         // A blank page's raw is white; a raster's is its detected paper.
@@ -249,7 +251,14 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     let knock_doc = (doc.is_pdf() && !view_cx.pdf_clear(doc.is_pdf()))
         || (doc.is_comic() && view_cx.knock_comics)
         || (fixed_page && view_cx.backdrop.is_some());
-    let paged = page_tokens(t, input.fixed_tone, fixed_page);
+    let mut paged = page_tokens(t, input.fixed_tone, fixed_page);
+    // Transparent knocks over a plain sheet too.
+    if doc.is_pdf()
+        && view_cx.page.pdf_mode == mareader_settings::PaperMode::Transparent
+        && !view_cx.pdf_clear(doc.is_pdf())
+    {
+        paged.page.backdrop = true;
+    }
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
     let first = cx.paint.quads.len();
@@ -279,7 +288,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     }
     {
         // Unread paper knocks on local ground; readability rides past 3.5.
-        let tol = KNOCK_TOLERANCE + view_cx.backdrop_readability.band() * 4.0;
+        let band = if view_cx.backdrop.is_none() {
+            3.0
+        } else {
+            view_cx.backdrop_readability.band()
+        };
+        let tol = KNOCK_TOLERANCE + band * 4.0;
         let (reference, tolerance) = match view_cx.knock_paper {
             Some(paper) => (paper.to_unit(), tol),
             None => ([1.0, 1.0, 1.0], -tol),

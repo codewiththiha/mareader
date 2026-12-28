@@ -227,7 +227,12 @@ impl MareaderApp {
         let every = self.routing().colour();
         let source = self.paper_source();
         let corner = view.corner(self.tree().len() > 1, &tokens);
-        let blend = self.settings().paper.blend && self.settings().paper.mode == PaperMode::Immerse;
+        // Sighting feeds Immerse's tint and Transparent Cut out's paper.
+        let blend = (self.settings().paper.blend
+            && self.settings().paper.mode == PaperMode::Immerse)
+            || (self.settings().paper.mode == PaperMode::Transparent
+                && self.settings().appearance.backdrop_cutout
+                    == mareader_appearance::BackdropCutout::Knockout);
         let pinned_bottom = if self.settings().chrome.pinned(self.route().bar()) {
             view.chrome_bottom
         } else {

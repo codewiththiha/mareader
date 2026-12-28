@@ -372,14 +372,15 @@ impl PageLook {
 impl PageLook {
     /// Whether a PDF takes the book tone directly.
     pub fn pdf_direct(self, pdf: bool) -> bool {
-        pdf && self.pdf_mode == PaperMode::Recolour
+        pdf && matches!(self.pdf_mode, PaperMode::Recolour | PaperMode::Transparent)
     }
 }
 
 impl ViewContext {
     /// Whether PDF pages render through a transparent clear.
     pub fn pdf_clear(&self, pdf: bool) -> bool {
-        pdf && self.backdrop.is_some() && self.backdrop_cutout == BackdropCutout::Hayro
+        pdf && self.backdrop_cutout == BackdropCutout::Hayro
+            && (self.backdrop.is_some() || self.page.pdf_mode == PaperMode::Transparent)
     }
 }
 

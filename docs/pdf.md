@@ -65,7 +65,7 @@ other line ends stay line breaks, and a voice stops at them.
 
 ## Page colours
 
-Settings › Appearance › Paper offers two colour flavours.
+Settings › Appearance › Paper offers three colour flavours.
 **Immerse** (the default) themes the whole raster with the filter
 chain over its own detected paper, and the backdrop takes that
 paper colour — read over the whole page or just its edges. Pages
@@ -74,13 +74,16 @@ maps paper and ink directly, as a book's text is mapped: the
 page's white becomes the theme paper and its black the theme ink,
 with hues muted to fit and no colour detected. Recolour suits
 text pages and is cheaper; pictures lose their real colours, so
-comics keep Immerse.
+comics keep Immerse. **Transparent** paints no paper at all:
+the ink takes the Recolour mapping and floats on whatever is
+behind the page — the backdrop picture, or the plain sheet
+colour. Its PDF-pages row shows even with no picture chosen.
 
-Over a backdrop picture, pages cut out per format: PDFs by Cut
-out (the shader knocks the paper) or Exact (hayro renders glyphs
-with true alpha), book pictures and comics by their own cut-out
-switches. Scans and comic art stay solid under Exact; that is
-expected.
+Over a backdrop picture (and in Transparent mode over any
+backdrop), pages cut out per format: PDFs by Cut out (the shader
+knocks the paper) or Exact (hayro renders glyphs with true
+alpha), book pictures and comics by their own cut-out switches.
+Scans and comic art stay solid under Exact; that is expected.
 
 In multi-pane, Immerse shares the detected paper across panes: a
 book beside a PDF takes the PDF's paper. A recoloured PDF shares

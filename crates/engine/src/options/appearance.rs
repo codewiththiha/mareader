@@ -231,13 +231,14 @@ fn blend_area(value: &str) -> Result<Vec<Command>, String> {
 }
 
 fn pdf_mode(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "pdf_mode: immerse or recolour";
+    let hint = "pdf_mode: immerse, recolour or transparent";
     named(
         value,
         &[
             ("blend", PaperMode::Immerse),
             ("immerse", PaperMode::Immerse),
             ("recolour", PaperMode::Recolour),
+            ("transparent", PaperMode::Transparent),
         ],
         hint,
     )

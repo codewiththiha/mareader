@@ -74,6 +74,8 @@ pub struct MenuContext<'a> {
     pub pics: &'a [crate::backdrops::MenuPic],
     /// Which formats stand open, for the backdrop cutout rows.
     pub formats: crate::documents::Formats,
+    /// PDF colours is Transparent: its row shows even with no picture.
+    pub transparent: bool,
 }
 
 use mareader_engine::appearance_menu::{
@@ -304,17 +306,25 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             });
         }
     });
+    if cx.transparent && !a.backdrop.is_some() && cx.formats.pdf {
+        pdf_cutout_row(ui, a);
+    }
+}
+
+/// The PDF pages cutout choice: shader knock-out or hayro's own alpha.
+fn pdf_cutout_row(ui: &mut Ui, a: &mut Appearance) {
+    ui.horizontal(|ui| {
+        ui.label("PDF pages");
+        for cutout in BackdropCutout::ALL {
+            ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
+        }
+    });
 }
 
 /// Per-format cutouts over the backdrop picture, for open formats.
 fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
     if formats.pdf {
-        ui.horizontal(|ui| {
-            ui.label("PDF pages");
-            for cutout in BackdropCutout::ALL {
-                ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
-            }
-        });
+        pdf_cutout_row(ui, a);
     }
     if formats.epub {
         cutout_switch(ui, "Book pictures", &mut a.knock_pictures);
