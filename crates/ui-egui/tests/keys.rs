@@ -526,7 +526,8 @@ fn add_to_find(h: &mut App, key: Key, modifiers: Modifiers) {
 #[test]
 fn an_added_shortcut_joins_its_row_once() {
     use egui_kittest::kittest::Queryable as _;
-    let mut h = reader(&[("pdf", "sample:5")]);
+    // Pin macOS glyphs; the host platform must not change them.
+    let mut h = reader(&[("pdf", "sample:5"), ("platform", "mac")]);
     add_to_find(&mut h, Key::F5, Modifiers::COMMAND);
     let adds = &h.state().settings().chrome.shortcut_adds;
     assert!(
