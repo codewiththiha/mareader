@@ -680,35 +680,42 @@ fn appearance(
     group(ui, |ui| {
         crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4);
         ui.add_space(4.0);
+        let pic_on = s.appearance.backdrop.is_some();
         let mut pics_on = s.workspace.independent_backdrops;
         let mut window_on = s.workspace.backdrop_window;
-        switch_row(
-            ui,
-            "Independent backdrop for each pane",
-            "Each pane keeps its own picture",
-            &mut pics_on,
-        );
+        ui.add_enabled_ui(pic_on, |ui| {
+            switch_row(
+                ui,
+                "Independent backdrop for each pane",
+                "Each pane keeps its own picture",
+                &mut pics_on,
+            );
+        });
         if pics_on && !s.workspace.independent_backdrops {
             window_on = false;
         }
-        switch_row(
-            ui,
-            "One backdrop picture for all panes",
-            "One picture spans the whole window",
-            &mut window_on,
-        );
+        ui.add_enabled_ui(pic_on, |ui| {
+            switch_row(
+                ui,
+                "One backdrop picture for all panes",
+                "One picture spans the whole window",
+                &mut window_on,
+            );
+        });
         if window_on && !s.workspace.backdrop_window {
             pics_on = false;
         }
         s.workspace.independent_backdrops = pics_on;
         s.workspace.backdrop_window = window_on;
         let hint = "The picture also sits behind bars and panels";
-        switch_row(
-            ui,
-            "Picture behind the interface",
-            hint,
-            &mut s.appearance.backdrop_ui,
-        );
+        ui.add_enabled_ui(pic_on, |ui| {
+            switch_row(
+                ui,
+                "Picture behind the interface",
+                hint,
+                &mut s.appearance.backdrop_ui,
+            );
+        });
         divider(ui);
         row(
             ui,
@@ -757,30 +764,34 @@ fn appearance(
             });
         }
         divider(ui);
-        row(
-            ui,
-            "Dim color",
-            "A tint over every backdrop picture",
-            |ui| {
-                let a = &mut s.appearance;
-                highlights::palette(
-                    ui,
-                    "Dim",
-                    |_| String::new(),
-                    &mut a.backdrop_dim_color,
-                    |_| true,
-                );
-            },
-        );
-        divider(ui);
-        row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-            ui.spacing_mut().slider_width = 140.0;
-            ui.add(
-                egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
-                    .step_by(1.0)
-                    .fixed_decimals(0)
-                    .suffix(" %"),
+        ui.add_enabled_ui(pic_on, |ui| {
+            row(
+                ui,
+                "Dim color",
+                "A tint over every backdrop picture",
+                |ui| {
+                    let a = &mut s.appearance;
+                    highlights::palette(
+                        ui,
+                        "Dim",
+                        |_| String::new(),
+                        &mut a.backdrop_dim_color,
+                        |_| true,
+                    );
+                },
             );
+        });
+        divider(ui);
+        ui.add_enabled_ui(pic_on, |ui| {
+            row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
+                ui.spacing_mut().slider_width = 140.0;
+                ui.add(
+                    egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
+                        .step_by(1.0)
+                        .fixed_decimals(0)
+                        .suffix(" %"),
+                );
+            });
         });
     });
     note(

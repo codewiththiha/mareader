@@ -90,7 +90,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 ui.add_space(12.0);
                 bleed_divider(ui, &t);
                 ui.add_space(8.0);
-                split_footer(ui, ind, cx.overlay, &t);
+                split_footer(ui, ind, cx.overlay, a.backdrop.is_some(), &t);
             }
         });
 
@@ -802,7 +802,7 @@ fn section_caption(ui: &mut Ui, title: &str, summary: &str, t: &Tokens) {
     });
 }
 
-fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens) {
+fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool, t: &Tokens) {
     ui.label(
         RichText::new("Split view")
             .font(theme::medium(11.5))
@@ -823,28 +823,30 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
             "Each pane keeps its own overlay and dials.",
             &mut i.overlays,
         );
-        let was_pics = i.backdrops;
-        ui.add_space(5.0);
-        switch_line(
-            ui,
-            "Picture per pane",
-            "Each pane keeps its own backdrop picture.",
-            &mut i.backdrops,
-        );
-        if i.backdrops && !was_pics {
-            i.backdrop_window = false;
-        }
-        let was_window = i.backdrop_window;
-        ui.add_space(5.0);
-        switch_line(
-            ui,
-            "One picture for all panes",
-            "One picture behind the whole window.",
-            &mut i.backdrop_window,
-        );
-        if i.backdrop_window && !was_window {
-            i.backdrops = false;
-        }
+        ui.add_enabled_ui(pic, |ui| {
+            let was_pics = i.backdrops;
+            ui.add_space(5.0);
+            switch_line(
+                ui,
+                "Picture per pane",
+                "Each pane keeps its own backdrop picture.",
+                &mut i.backdrops,
+            );
+            if i.backdrops && !was_pics {
+                i.backdrop_window = false;
+            }
+            let was_window = i.backdrop_window;
+            ui.add_space(5.0);
+            switch_line(
+                ui,
+                "One picture for all panes",
+                "One picture behind the whole window.",
+                &mut i.backdrop_window,
+            );
+            if i.backdrop_window && !was_window {
+                i.backdrops = false;
+            }
+        });
     }
 }
 

@@ -127,7 +127,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     shared::scroll_fades(ui, &body, t.surface);
     if let Some(i) = &mut split {
         let top = ui.cursor().top();
-        panes(ui, i, cx.overlay);
+        panes(ui, i, cx.overlay, a.backdrop.is_some());
         let height = ui.cursor().top() - top;
         ui.data_mut(|d| d.insert_temp(Id::unique(FOOTER), height));
     }
@@ -375,7 +375,7 @@ fn grain_group(ui: &mut Ui, a: &mut Appearance) {
 }
 
 /// While split: each pane's own theme and overlay, pinned at the foot.
-fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool) {
+fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
     let t = Tokens::get(ui.ctx());
     ui.separator();
     ui.spacing_mut().item_spacing.y = 6.0;
@@ -388,23 +388,25 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool) {
     if overlay {
         let hint = "Each pane keeps its own overlay and dials.";
         pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
-        let was_pics = i.backdrops;
-        let hint = "Each pane keeps its own backdrop picture.";
-        pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
-        if i.backdrops && !was_pics {
-            i.backdrop_window = false;
-        }
-        let was_window = i.backdrop_window;
-        let hint = "One picture behind the whole window.";
-        pane_switch(
-            ui,
-            "One picture for all panes",
-            hint,
-            &mut i.backdrop_window,
-        );
-        if i.backdrop_window && !was_window {
-            i.backdrops = false;
-        }
+        ui.add_enabled_ui(pic, |ui| {
+            let was_pics = i.backdrops;
+            let hint = "Each pane keeps its own backdrop picture.";
+            pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
+            if i.backdrops && !was_pics {
+                i.backdrop_window = false;
+            }
+            let was_window = i.backdrop_window;
+            let hint = "One picture behind the whole window.";
+            pane_switch(
+                ui,
+                "One picture for all panes",
+                hint,
+                &mut i.backdrop_window,
+            );
+            if i.backdrop_window && !was_window {
+                i.backdrops = false;
+            }
+        });
     }
     let note = RichText::new("Film grain stays shared.").size(t.text_small);
     ui.label(note.color(t.muted));
