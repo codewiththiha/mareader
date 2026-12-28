@@ -271,7 +271,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             shared::dim_swatches(ui, &mut a.backdrop_dim_color);
         });
         let mut dim = a.backdrop_dim_strength;
-        slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 80.0);
+        slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
         a.backdrop_dim_strength = dim;
     }
     if pic || cx.transparent {
