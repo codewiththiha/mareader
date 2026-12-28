@@ -299,6 +299,7 @@ mod tests {
         assert!(!s.workspace.independent_backdrops);
         assert!(s.workspace.backdrop_window, "window mode survives none");
         s.appearance.backdrop = mareader_appearance::BackdropChoice::Builtin(0);
+        s.workspace.backdrop_window = false;
         s.workspace.independent_backdrops = true;
         s.sanitize();
         assert!(
