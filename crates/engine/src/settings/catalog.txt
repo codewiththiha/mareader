@@ -27,16 +27,15 @@ Appearance|Page|Top and bottom margins|page margin vertical|conditional
 Appearance|Page|Side margins|page margin horizontal|conditional
 Appearance|Page|Longest line|text width|conditional
 Appearance|Colour|Text ink|text contrast color|conditional
-Appearance|Colour|Adaptive ink on standalone EPUB|ink contrast readability|conditional
 Appearance|Colour|Theme pictures|images tint|conditional
 Appearance|Colour|Theme emoji|emojis tint|conditional
-Appearance|Backdrop|Book pictures|backdrop picture paper|conditional
+Appearance|Backdrop|EPUB|backdrop picture paper|conditional
 Appearance|Backdrop|Independent backdrop for each pane|split picture per pane backdrop|
 Appearance|Backdrop|One backdrop picture for all panes|window picture all panes backdrop|
 Appearance|Backdrop|Dim color|backdrop dim shade tint|
 Appearance|Backdrop|Dim strength|backdrop dim darkness|
-Appearance|Backdrop|PDF pages|pdf images cutout|conditional
-Appearance|Backdrop|Comics|comic cutout|conditional
+Appearance|Backdrop|PDF|pdf images cutout|conditional
+Appearance|Backdrop|Comic|comic cutout|conditional
 Appearance|Paper|Blend mode|pdf blend color|conditional
 Appearance|Paper|Mode|pdf mode blend transparent|conditional
 Appearance|Paper|Detection|paper color sampling|conditional

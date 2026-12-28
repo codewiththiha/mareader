@@ -264,19 +264,31 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     }
     crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
     ui.add_space(2.0);
-    ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
+    let pic = a.backdrop.is_some();
+    ui.add_enabled_ui(pic, |ui| {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
-            ui.label("Readability");
-            for mode in BackdropReadability::ALL {
-                ui.selectable_value(&mut a.backdrop_readability, mode, mode.label());
+            ui.label("Dim color");
+            shared::custom_color_button(ui, &mut a.backdrop_dim_color);
+            for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                let on = a.backdrop_dim_color == c;
+                if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
+                    a.backdrop_dim_color = c;
+                }
             }
         });
-        if cx.transparent && cx.formats.pdf {
-            pdf_cutout_switch(ui, a);
-        }
-        cutout_rows(ui, cx.formats, a);
+        let mut dim = a.backdrop_dim_strength;
+        slider(ui, "Dim strength", &mut dim, 0..=100u8);
+        a.backdrop_dim_strength = dim;
+    });
+    ui.add_enabled_ui(pic || cx.transparent, |ui| {
+        ui.horizontal(|ui| {
+            ui.label("Readability");
+            for mode in BackdropReadability::ALL {
+                ui.selectable_value(&mut a.backdrop_readability, mode, mode.label_for(pic));
+            }
+        });
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
                 ui.label("Shadow color");
@@ -307,37 +319,27 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 }
             });
         }
-        ui.horizontal(|ui| {
-            ui.label("Dim color");
-            shared::custom_color_button(ui, &mut a.backdrop_dim_color);
-            for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                let on = a.backdrop_dim_color == c;
-                if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                    a.backdrop_dim_color = c;
-                }
-            }
-        });
-        let mut dim = a.backdrop_dim_strength;
-        slider(ui, "Dim strength", &mut dim, 0..=100u8);
-        a.backdrop_dim_strength = dim;
     });
-    if cx.transparent && !a.backdrop.is_some() && cx.formats.pdf {
-        pdf_cutout_switch(ui, a);
+    if cx.transparent {
+        if cx.formats.pdf {
+            pdf_cutout_switch(ui, a);
+        }
+        cutout_rows(ui, cx.formats, a);
     }
 }
 
 /// Mode 2's PDF pictures switch: cut them out with the glyphs, or solid.
 fn pdf_cutout_switch(ui: &mut Ui, a: &mut Appearance) {
-    cutout_switch(ui, "PDF pages", &mut a.cut_pdf_images);
+    cutout_switch(ui, "PDF", &mut a.cut_pdf_images);
 }
 
-/// Per-format cutouts over the backdrop picture, for open formats.
+/// Per-format cutouts, in Mode 2 over picture or sheet colour.
 fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
     if formats.epub {
-        cutout_switch(ui, "Book pictures", &mut a.knock_pictures);
+        cutout_switch(ui, "EPUB", &mut a.knock_pictures);
     }
     if formats.comic {
-        cutout_switch(ui, "Comics", &mut a.knock_comics);
+        cutout_switch(ui, "Comic", &mut a.knock_comics);
     }
 }
 

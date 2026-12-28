@@ -353,7 +353,7 @@ fn resolve_tones(
         // A backdrop forces adaptation, in every format.
         let adapted = match backdrop {
             Some(grounds) if reflow || page.pdf_direct(pdf) => cache.corrected_multi(ink, grounds),
-            None if reflow && (paper.is_some() || page.adaptive_ink_standalone) => {
+            None if reflow && (paper.is_some() || page.adaptive_ink) => {
                 cache.corrected(ink, Rgb::from_unit(text.paper))
             }
             _ => ink,
@@ -469,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn standalone_adaptation_is_opt_in() {
+    fn adaptive_ink_selection_is_opt_in() {
         let look = mareader_appearance::Appearance {
             base: mareader_appearance::BaseMode::Dim,
             ..Default::default()
@@ -480,7 +480,7 @@ mod tests {
         let mut cache = AdaptiveInkCache::default();
         let (off, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         assert_eq!(off.page.ink, baseline);
-        page.adaptive_ink_standalone = true;
+        page.adaptive_ink = true;
         let (on, _, _, _) = resolve_tones(tokens, None, None, &page, true, false, &mut cache);
         let ink = on.page.ink.map(Rgb::from_unit).unwrap_or(Rgb(0, 0, 0));
         let paper = Rgb::from_unit(on.page.paper);

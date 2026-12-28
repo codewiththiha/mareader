@@ -148,12 +148,13 @@ fn backdrop(value: &str) -> Result<Vec<Command>, String> {
 
 /// A readability mode by name, for backdrop text.
 fn readability(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "backdrop_readability: none, repaint, shadow or stroke";
+    let hint = "backdrop_readability: none, repaint/adaptive, shadow or stroke";
     named(
         value,
         &[
             ("none", BackdropReadability::None),
             ("repaint", BackdropReadability::Repaint),
+            ("adaptive", BackdropReadability::Repaint),
             ("shadow", BackdropReadability::Shadow),
             ("stroke", BackdropReadability::Stroke),
         ],

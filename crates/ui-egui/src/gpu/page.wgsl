@@ -287,6 +287,14 @@ fn ground_luma(uv: vec2<f32>) -> f32 {
     return mix(lit, dot(tone.dim.rgb, luma), clamp(tone.dim.w, 0.0, 1.0));
 }
 
+// Picture ground behind a pane, else the paper colour's own luma.
+fn ground_pl(uv: vec2<f32>, aspect: f32, paper: vec3<f32>) -> f32 {
+    if (tone.paper.w > 0.5) {
+        return ground_luma(cover_uv(uv, aspect));
+    }
+    return dot(paper, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+
 // Ink moved to a passing luminance, hue kept: scale to black/white.
 fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
@@ -350,7 +358,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     let alpha_path = knock.w < -0.99 && knock.w == floor(knock.w);
     // Alpha glyphs repaint against the picture behind them.
     if (knock.w == -1.0) {
-        s = repaint(s, ground_luma(cover_uv(page_uv, page_aspect)));
+        s = repaint(s, ground_pl(page_uv, page_aspect, paper));
     }
     let base = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
@@ -394,7 +402,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
             return vec4<f32>(ink * a, a);
         }
         // Ink repaints off the smooth picture behind the glyph.
-        let pl = ground_luma(cover_uv(page_uv, page_aspect));
+        let pl = ground_pl(page_uv, page_aspect, paper);
         let tuned = repaint(ink, pl);
         return vec4<f32>(tuned * a, a);
     }

@@ -81,6 +81,7 @@ fn attach_knock(
                 quad.tone.stroke = stroke;
             }
             None => {
+                quad.tone.backdrop = false;
                 quad.tone.shadow = shadow;
                 quad.tone.stroke = stroke;
             }
@@ -101,19 +102,20 @@ fn attach_alpha(
     band: f32,
     shadow_color: [f32; 3],
     stroke: [f32; 4],
+    stamp: bool,
 ) {
     for quad in quads {
         if !quad.tone.backdrop {
             continue;
         }
+        if stamp {
+            quad.knock = [1.0, 1.0, 1.0, -(band * 2.0 + 1.0)];
+            quad.tone.shadow = shadow_color;
+            quad.tone.stroke = stroke;
+        }
         match image {
             // Alpha kept; the picture rides along for glyph repaint.
-            Some(image) => {
-                quad.knock = [1.0, 1.0, 1.0, -(band * 2.0 + 1.0)];
-                quad.backdrop = Some(Arc::clone(image));
-                quad.tone.shadow = shadow_color;
-                quad.tone.stroke = stroke;
-            }
+            Some(image) => quad.backdrop = Some(Arc::clone(image)),
             None => quad.tone.backdrop = false,
         }
     }
@@ -123,6 +125,15 @@ fn attach_alpha(
 fn detach_backdrop(quads: &mut [Quad]) {
     for quad in quads {
         quad.tone.backdrop = false;
+    }
+}
+
+/// Stamps the readability sentinel without a picture: colour Mode 2 glyphs.
+fn stamp_sentinel(quads: &mut [Quad], band: f32, shadow_color: [f32; 3], stroke: [f32; 4]) {
+    for quad in quads {
+        quad.knock = [1.0, 1.0, 1.0, -(band * 2.0 + 1.0)];
+        quad.tone.shadow = shadow_color;
+        quad.tone.stroke = stroke;
     }
 }
 
@@ -295,10 +306,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     }
     {
         // Unread paper knocks on local ground; readability rides past 3.5.
-        let band = if view_cx.backdrop.is_none() {
-            3.0
-        } else {
+        let mode2 = view_cx.page.blend
+            && view_cx.page.pdf_mode == mareader_settings::PaperMode::Transparent;
+        let band = if view_cx.backdrop.is_some() || mode2 {
             view_cx.backdrop_readability.band()
+        } else {
+            3.0
         };
         let tol = KNOCK_TOLERANCE + band * 4.0;
         let (reference, tolerance) = match view_cx.knock_paper {
@@ -327,10 +340,25 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                     view_cx.backdrop_window.unwrap_or(frame),
                 );
             }
-            (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
+            (_, true) => {
+                if view_cx.backdrop.is_none()
+                    && mode2
+                    && view_cx.backdrop_readability != BackdropReadability::None
+                {
+                    stamp_sentinel(
+                        &mut cx.paint.quads[first..before_card],
+                        band,
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                } else {
+                    detach_backdrop(&mut cx.paint.quads[first..before_card]);
+                }
+            }
             _ => {
-                let knock_pics =
-                    view_cx.knock_pictures && view_cx.backdrop.is_some() && media_from < emoji_from;
+                let knock_pics = view_cx.knock_pictures
+                    && (view_cx.backdrop.is_some() || mode2)
+                    && media_from < emoji_from;
                 if knock_pics {
                     attach_alpha(
                         &mut cx.paint.quads[first..media_from],
@@ -338,6 +366,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                         view_cx.backdrop_readability.band(),
                         view_cx.backdrop_shadow_color,
                         stroke,
+                        true,
                     );
                     let pics = &mut cx.paint.quads[media_from..emoji_from];
                     for quad in pics.iter_mut() {
@@ -361,6 +390,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                         view_cx.backdrop_readability.band(),
                         view_cx.backdrop_shadow_color,
                         stroke,
+                        view_cx.backdrop.is_some() || mode2,
                     );
                 }
                 pane_uv(

@@ -665,14 +665,7 @@ fn appearance(
         });
     }
     if book {
-        fonts::tab(
-            ui,
-            &mut s.text,
-            &mut s.chrome.appearance_menu,
-            s.appearance.backdrop.is_some(),
-            cx,
-            out,
-        );
+        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out);
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {
@@ -720,10 +713,14 @@ fn appearance(
         row(
             ui,
             "Text readability",
-            "How glyphs stay readable over the picture",
+            "How glyphs stay readable over the backdrop",
             |ui| {
                 for mode in BackdropReadability::ALL {
-                    ui.selectable_value(&mut s.appearance.backdrop_readability, mode, mode.label());
+                    ui.selectable_value(
+                        &mut s.appearance.backdrop_readability,
+                        mode,
+                        mode.label_for(s.appearance.backdrop.is_some()),
+                    );
                 }
             },
         );
@@ -791,36 +788,36 @@ fn appearance(
         "A picture behind every page; per pane, or one spanning the window.",
     );
     let cutout = s.paper.blend
-        && ((s.paper.mode == PaperMode::Transparent && formats.pdf)
-            || (s.appearance.backdrop.is_some() && (formats.epub || formats.comic)));
+        && s.paper.mode == PaperMode::Transparent
+        && (formats.pdf || formats.epub || formats.comic);
     if cutout {
-        rows(ui, cx, Applies::Always, "Cutout", |r| {
-            if s.paper.mode == PaperMode::Transparent && formats.pdf {
+        rows(ui, cx, Applies::Always, "Cutout images", |r| {
+            if formats.pdf {
                 r.always(|ui| {
                     switch_row(
                         ui,
-                        "PDF pages",
+                        "PDF",
                         "Also cut the page's pictures out",
                         &mut s.appearance.cut_pdf_images,
                     );
                 });
             }
-            if s.appearance.backdrop.is_some() && formats.epub {
+            if formats.epub {
                 r.always(|ui| {
                     switch_row(
                         ui,
-                        "Book pictures",
-                        "Cut out: the backdrop shows through its paper",
+                        "EPUB",
+                        "Cut its pictures out with the glyphs",
                         &mut s.appearance.knock_pictures,
                     );
                 });
             }
-            if s.appearance.backdrop.is_some() && formats.comic {
+            if formats.comic {
                 r.always(|ui| {
                     switch_row(
                         ui,
-                        "Comics",
-                        "Cut out: the backdrop shows through comic margins",
+                        "Comic",
+                        "Cut its margins out with the art",
                         &mut s.appearance.knock_comics,
                     );
                 });
