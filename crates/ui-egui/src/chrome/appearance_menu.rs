@@ -271,7 +271,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             shared::dim_swatches(ui, &mut a.backdrop_dim_color);
         });
         let mut dim = a.backdrop_dim_strength;
-        slider(ui, "Dim strength", &mut dim, 0..=100u8);
+        slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 80.0);
         a.backdrop_dim_strength = dim;
     }
     if pic || cx.transparent {
@@ -489,10 +489,14 @@ pub fn forget_draft(ctx: &Context) {
 
 /// A row's muted name in its fixed box; returns its id to label by.
 fn name_box(ui: &mut Ui, name: &str) -> Id {
+    name_box_width(ui, name, NAME_W)
+}
+
+fn name_box_width(ui: &mut Ui, name: &str, width: f32) -> Id {
     let t = Tokens::get(ui.ctx());
     let text = egui::Label::new(RichText::new(name).color(t.muted)).truncate();
     // Left-aligned, so every row's name starts on one edge.
-    let size = vec2(NAME_W, 20.0);
+    let size = vec2(width, 20.0);
     let layout = Layout::left_to_right(Align::Center);
     let named = ui.allocate_ui_with_layout(size, layout, |ui| {
         ui.set_min_size(size);
@@ -522,8 +526,18 @@ fn slider<N: egui::emath::Numeric>(
     value: &mut N,
     range: std::ops::RangeInclusive<N>,
 ) {
+    slider_with_name_width(ui, label, value, range, NAME_W);
+}
+
+fn slider_with_name_width<N: egui::emath::Numeric>(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    name_w: f32,
+) {
     ui.horizontal(|ui| {
-        let named = name_box(ui, label);
+        let named = name_box_width(ui, label, name_w);
         let gap = ui.spacing().item_spacing.x;
         ui.spacing_mut().slider_width = (ui.available_width() - VALUE_W - gap).max(40.0);
         shared::labelled(ui, named, |ui| {
