@@ -452,7 +452,6 @@ mod tests {
         assert!(linked.backdrop_dim_follow_theme);
         assert_eq!(linked.resolved_backdrop_dim_color(), light_accent);
 
-        // A later global mode change must not leave the old RGB in the shader.
         let mut dark = Appearance {
             base: BaseMode::Dark,
             ..linked
@@ -466,7 +465,6 @@ mod tests {
         dark.sanitize();
         assert_eq!(dark.backdrop_dim_color, dark_accent);
 
-        // The colour wheel changes the tinted accent, not just the base mode.
         let tinted = Appearance {
             tint_hue: 200,
             tint_strength: 80,
@@ -476,7 +474,6 @@ mod tests {
         assert_ne!(tinted_accent, dark_accent);
         assert_eq!(tinted.resolved_backdrop_dim_color(), tinted_accent);
 
-        // Fixed colours stay fixed even when they match an accent.
         let mut fixed = dark;
         fixed.select_backdrop_dim_color(crate::Rgb(1, 2, 3));
         let changed = Appearance {
