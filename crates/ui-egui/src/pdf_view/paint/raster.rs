@@ -81,7 +81,6 @@ fn attach_knock(
                 quad.tone.stroke = stroke;
             }
             None => {
-                quad.tone.backdrop = false;
                 quad.tone.shadow = shadow;
                 quad.tone.stroke = stroke;
             }
@@ -116,7 +115,11 @@ fn attach_alpha(
         match image {
             // Alpha kept; the picture rides along for glyph repaint.
             Some(image) => quad.backdrop = Some(Arc::clone(image)),
-            None => quad.tone.backdrop = false,
+            None => {
+                if quad.knock[3] == 0.0 {
+                    quad.tone.backdrop = false;
+                }
+            }
         }
     }
 }
@@ -131,6 +134,7 @@ fn detach_backdrop(quads: &mut [Quad]) {
 /// Stamps the readability sentinel without a picture: colour Mode 2 glyphs.
 fn stamp_sentinel(quads: &mut [Quad], band: f32, shadow_color: [f32; 3], stroke: [f32; 4]) {
     for quad in quads {
+        quad.tone.backdrop = true;
         quad.knock = [1.0, 1.0, 1.0, -(band * 2.0 + 1.0)];
         quad.tone.shadow = shadow_color;
         quad.tone.stroke = stroke;
