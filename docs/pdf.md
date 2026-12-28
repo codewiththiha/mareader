@@ -89,7 +89,10 @@ picture each, the front pane keeps the window's; closing panes
 fall back like colours), or one picture spanning the whole
 window. The last two exclude each other. A dim tint — colour
 plus strength, strength 0 off — shades every backdrop picture
-alike, behind pages and interface alike.
+alike, behind pages and interface alike. Choosing none turns
+the independent pictures off and back to colour, ready to
+fresh-assign when toggled on again; the window-spanned picture
+may stay on, ready for the next picture chosen.
 
 In multi-pane, Mode 1 shares the detected paper across panes: a
 book beside a PDF takes the PDF's paper. A Mode 2 PDF shares

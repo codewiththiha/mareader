@@ -395,18 +395,18 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
             if i.backdrops && !was_pics {
                 i.backdrop_window = false;
             }
-            let was_window = i.backdrop_window;
-            let hint = "One picture behind the whole window.";
-            pane_switch(
-                ui,
-                "One picture for all panes",
-                hint,
-                &mut i.backdrop_window,
-            );
-            if i.backdrop_window && !was_window {
-                i.backdrops = false;
-            }
         });
+        let was_window = i.backdrop_window;
+        let hint = "One picture behind the whole window.";
+        pane_switch(
+            ui,
+            "One picture for all panes",
+            hint,
+            &mut i.backdrop_window,
+        );
+        if i.backdrop_window && !was_window {
+            i.backdrops = false;
+        }
     }
     let note = RichText::new("Film grain stays shared.").size(t.text_small);
     ui.label(note.color(t.muted));

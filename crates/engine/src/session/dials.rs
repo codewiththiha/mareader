@@ -136,6 +136,7 @@ impl Session {
 
     /// One setting by its dotted path; a bad path or value is refused.
     fn put(&mut self, path: &str, json: serde_json::Result<String>) -> Done {
+        let had_pic = self.settings.appearance.backdrop.is_some();
         let mut next = self.settings.clone();
         let set = json
             .map_err(|e| e.to_string())
@@ -144,6 +145,13 @@ impl Session {
             Ok(()) => {
                 if next != self.settings {
                     self.settings = next;
+                    self.save.touch();
+                }
+                if had_pic
+                    && !self.settings.appearance.backdrop.is_some()
+                    && self.settings.workspace.independent_backdrops
+                {
+                    self.settings.workspace.independent_backdrops = false;
                     self.save.touch();
                 }
                 Done::changed()

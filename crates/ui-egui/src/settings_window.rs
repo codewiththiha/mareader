@@ -680,6 +680,9 @@ fn appearance(
     group(ui, |ui| {
         crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4);
         ui.add_space(4.0);
+        if !s.appearance.backdrop.is_some() {
+            s.workspace.independent_backdrops = false;
+        }
         let pic_on = s.appearance.backdrop.is_some();
         let mut pics_on = s.workspace.independent_backdrops;
         let mut window_on = s.workspace.backdrop_window;
@@ -694,14 +697,12 @@ fn appearance(
         if pics_on && !s.workspace.independent_backdrops {
             window_on = false;
         }
-        ui.add_enabled_ui(pic_on, |ui| {
-            switch_row(
-                ui,
-                "One backdrop picture for all panes",
-                "One picture spans the whole window",
-                &mut window_on,
-            );
-        });
+        switch_row(
+            ui,
+            "One backdrop picture for all panes",
+            "One picture spans the whole window",
+            &mut window_on,
+        );
         if window_on && !s.workspace.backdrop_window {
             pics_on = false;
         }

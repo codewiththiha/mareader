@@ -835,18 +835,18 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool,
             if i.backdrops && !was_pics {
                 i.backdrop_window = false;
             }
-            let was_window = i.backdrop_window;
-            ui.add_space(5.0);
-            switch_line(
-                ui,
-                "One picture for all panes",
-                "One picture behind the whole window.",
-                &mut i.backdrop_window,
-            );
-            if i.backdrop_window && !was_window {
-                i.backdrops = false;
-            }
         });
+        let was_window = i.backdrop_window;
+        ui.add_space(5.0);
+        switch_line(
+            ui,
+            "One picture for all panes",
+            "One picture behind the whole window.",
+            &mut i.backdrop_window,
+        );
+        if i.backdrop_window && !was_window {
+            i.backdrops = false;
+        }
     }
 }
 
