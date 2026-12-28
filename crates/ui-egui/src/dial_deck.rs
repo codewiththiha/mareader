@@ -593,7 +593,8 @@ fn surface_tab(
             ui.horizontal(|ui| {
                 ui.label("Dim strength");
                 let mut dim = f32::from(a.backdrop_dim_strength);
-                ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
+                let resp = ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
+                shared::name(&resp, "Dim strength");
                 a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
             });
         });
