@@ -307,6 +307,19 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 }
             });
         }
+        ui.horizontal(|ui| {
+            ui.label("Dim color");
+            shared::custom_color_button(ui, &mut a.backdrop_dim_color);
+            for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                let on = a.backdrop_dim_color == c;
+                if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
+                    a.backdrop_dim_color = c;
+                }
+            }
+        });
+        let mut dim = a.backdrop_dim_strength;
+        slider(ui, "Dim strength", &mut dim, 0..=100u8);
+        a.backdrop_dim_strength = dim;
     });
     if cx.transparent && !a.backdrop.is_some() && cx.formats.pdf {
         pdf_cutout_switch(ui, a);
@@ -373,6 +386,23 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool) {
     if overlay {
         let hint = "Each pane keeps its own overlay and dials.";
         pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
+        let was_pics = i.backdrops;
+        let hint = "Each pane keeps its own backdrop picture.";
+        pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
+        if i.backdrops && !was_pics {
+            i.backdrop_window = false;
+        }
+        let was_window = i.backdrop_window;
+        let hint = "One picture behind the whole window.";
+        pane_switch(
+            ui,
+            "One picture for all panes",
+            hint,
+            &mut i.backdrop_window,
+        );
+        if i.backdrop_window && !was_window {
+            i.backdrops = false;
+        }
     }
     let note = RichText::new("Film grain stays shared.").size(t.text_small);
     ui.label(note.color(t.muted));

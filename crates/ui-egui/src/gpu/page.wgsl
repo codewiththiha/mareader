@@ -60,6 +60,7 @@ struct Tone {
     params: vec4<f32>,
     shadow: vec4<f32>,
     outline: vec4<f32>,
+    dim: vec4<f32>,
 };
 @group(1) @binding(0) var<uniform> tone: Tone;
 
@@ -281,7 +282,9 @@ fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
 // Smooth picture luminance behind a glyph, from the blurred copy.
 fn ground_luma(uv: vec2<f32>) -> f32 {
     let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
-    return dot(textureSampleLevel(ground_tex, backdrop_sampler, uv, 0.0).rgb, luma);
+    let ground = textureSampleLevel(ground_tex, backdrop_sampler, uv, 0.0).rgb;
+    let lit = dot(ground, luma);
+    return mix(lit, dot(tone.dim.rgb, luma), clamp(tone.dim.w, 0.0, 1.0));
 }
 
 // Ink moved to a passing luminance, hue kept: scale to black/white.
@@ -336,6 +339,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     // Only the sheet samples the picture; pages knock out over it.
     if (tone.paper.w > 0.5 && knock.w == 0.0) {
         paper = textureSample(backdrop, backdrop_sampler, cover_uv(page_uv, page_aspect)).rgb;
+        paper = mix(paper, tone.dim.rgb, clamp(tone.dim.w, 0.0, 1.0));
     }
     let raw = c.rgb / max(c.a, 1e-5);
     var s = recolour(raw, paper);
