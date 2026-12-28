@@ -268,7 +268,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
             ui.label("Dim color");
-            shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+            shared::dim_swatches(ui, a);
         });
         let mut dim = a.backdrop_dim_strength;
         slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);

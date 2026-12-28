@@ -4,7 +4,7 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::Rgb;
+use mareader_appearance::{Appearance, Rgb};
 
 use crate::theme::{self, Tokens};
 use crate::vocab;
@@ -224,18 +224,20 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
 }
 
 /// The dim scrim choices: theme accent, curated shades, then custom picker.
-pub fn dim_swatches(ui: &mut Ui, value: &mut Rgb) {
-    let t = Tokens::get(ui.ctx());
-    let theme = Rgb(t.accent.r(), t.accent.g(), t.accent.b());
+pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance) {
+    // Use the appearance's own accent: this is also what backdrop_dim() reads.
+    let theme = appearance.ui_tokens().accent;
+    let mut value = appearance.resolved_backdrop_dim_color();
     if swatch_dot(
         ui,
-        t.accent,
-        *value == theme,
+        theme::color(theme),
+        appearance.backdrop_dim_follow_theme,
         true,
         "Theme",
-        "Global theme accent",
+        "Follow the global theme accent",
     ) {
-        *value = theme;
+        appearance.select_theme_backdrop_dim(theme);
+        value = theme;
     }
     for (c, name) in [
         (Rgb(0, 0, 0), "Black"),
@@ -244,12 +246,20 @@ pub fn dim_swatches(ui: &mut Ui, value: &mut Rgb) {
         (Rgb(150, 140, 128), "Stone"),
         (Rgb(255, 255, 255), "White"),
     ] {
-        let on = *value == c;
+        let on = !appearance.backdrop_dim_follow_theme && value == c;
         if swatch_dot(ui, theme::color(c), on, true, name, name) {
-            *value = c;
+            appearance.select_backdrop_dim_color(c);
+            value = c;
         }
     }
-    custom_color_button(ui, value);
+    let mut custom = value;
+    if custom_color_button(ui, &mut custom) {
+        // A wheel edit is an explicit fixed choice, not a stale Theme link.
+        appearance.select_backdrop_dim_color(custom);
+    } else if appearance.backdrop_dim_follow_theme {
+        // Keep the saved RGB snapshot in step with the linked accent.
+        appearance.backdrop_dim_color = theme;
+    }
 }
 
 /// A fixed-width, tabular percentage readout.

@@ -93,7 +93,8 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
         look.noise = global.noise;
         look.noise_intensity = global.noise_intensity;
-        look.backdrop_dim_color = global.backdrop_dim_color;
+        look.backdrop_dim_color = global.resolved_backdrop_dim_color();
+        look.backdrop_dim_follow_theme = global.backdrop_dim_follow_theme;
         look.backdrop_dim_strength = global.backdrop_dim_strength;
         copy_treatment(&mut look, global);
         look
@@ -124,6 +125,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         global.noise = after.noise;
         global.noise_intensity = after.noise_intensity;
         global.backdrop_dim_color = after.backdrop_dim_color;
+        global.backdrop_dim_follow_theme = after.backdrop_dim_follow_theme;
         global.backdrop_dim_strength = after.backdrop_dim_strength;
         copy_treatment(&mut look, &after);
         copy_treatment(global, &after);
@@ -941,6 +943,34 @@ mod tests {
         looks.edit(2, &mut global, PICKS, after);
         assert_eq!(global.backdrop_dim_strength, 70);
         assert_eq!(looks.shown(2, &global, PICKS).backdrop_dim_strength, 70);
+    }
+
+    #[test]
+    fn the_dim_theme_link_is_window_owned_and_can_be_released() {
+        let mut global = Appearance {
+            backdrop_dim_strength: 40,
+            ..Appearance::default()
+        };
+        let accent = global.ui_tokens().accent;
+        global.select_theme_backdrop_dim(accent);
+        let mut looks = PaneLooks::<u8>::default();
+        looks.set(
+            2,
+            Appearance {
+                backdrop_dim_color: crate::Rgb(1, 2, 3),
+                ..Appearance::default()
+            },
+        );
+        let shown = looks.shown(2, &global, PICKS);
+        assert!(shown.backdrop_dim_follow_theme);
+        assert_eq!(shown.backdrop_dim_color, accent);
+
+        let mut after = shown;
+        after.select_backdrop_dim_color(crate::Rgb(7, 8, 9));
+        looks.edit(2, &mut global, PICKS, after);
+        assert!(!global.backdrop_dim_follow_theme);
+        assert_eq!(global.backdrop_dim_color, crate::Rgb(7, 8, 9));
+        assert!(!looks.shown(2, &global, PICKS).backdrop_dim_follow_theme);
     }
 
     #[test]

@@ -145,7 +145,13 @@ fn pill(
         }
     }
     if resp.clicked() {
+        // Built-ins retain Theme; user presets may fix dim.
+        let keep_theme = a.backdrop_dim_follow_theme && !own;
         *a = p.appearance;
+        if keep_theme {
+            let accent = a.ui_tokens().accent;
+            a.select_theme_backdrop_dim(accent);
+        }
     }
     shared::tip(&resp, &p.name, None);
 }

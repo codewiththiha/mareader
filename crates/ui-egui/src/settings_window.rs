@@ -800,7 +800,7 @@ fn appearance(
                 |ui| {
                     let a = &mut s.appearance;
                     ui.horizontal(|ui| {
-                        crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                        crate::shared::dim_swatches(ui, a);
                     });
                 },
             );

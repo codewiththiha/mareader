@@ -158,6 +158,10 @@ pub struct Appearance {
     /// The tint laid over backdrop pictures, `#rrggbb`.
     #[serde(default)]
     pub backdrop_dim_color: Rgb,
+    /// Whether the dim colour follows this look's current theme accent.
+    /// Older saves have no marker and therefore keep their fixed RGB colour.
+    #[serde(default)]
+    pub backdrop_dim_follow_theme: bool,
     /// 0..=100; 0 leaves backdrop pictures undimmed.
     #[serde(default)]
     pub backdrop_dim_strength: u8,
@@ -247,6 +251,7 @@ impl Default for Appearance {
             backdrop_stroke_color: Rgb(0, 0, 0),
             backdrop_stroke_size: 2,
             backdrop_dim_color: Rgb(0, 0, 0),
+            backdrop_dim_follow_theme: false,
             backdrop_dim_strength: 0,
             cut_pdf_images: false,
             knock_pictures: true,
@@ -265,6 +270,10 @@ impl Appearance {
         self.overlay_opacity = self.overlay_opacity.min(100);
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
         self.backdrop_stroke_size = self.backdrop_stroke_size.clamp(1, 8);
+        if self.backdrop_dim_follow_theme {
+            // Persist the current accent while Theme is linked.
+            self.backdrop_dim_color = self.ui_tokens().accent;
+        }
         self.backdrop_dim_strength = self.backdrop_dim_strength.min(100);
         self.noise_intensity = self.noise_intensity.min(100);
         if let BackdropChoice::Builtin(i) = self.backdrop
@@ -274,9 +283,30 @@ impl Appearance {
         }
     }
 
+    /// The selected fixed colour, or the current accent while Theme is linked.
+    pub fn resolved_backdrop_dim_color(&self) -> Rgb {
+        if self.backdrop_dim_follow_theme {
+            self.ui_tokens().accent
+        } else {
+            self.backdrop_dim_color
+        }
+    }
+
+    /// Selects a fixed dim colour, breaking any Theme link.
+    pub fn select_backdrop_dim_color(&mut self, color: Rgb) {
+        self.backdrop_dim_color = color;
+        self.backdrop_dim_follow_theme = false;
+    }
+
+    /// Selects the Theme dim colour and keeps it linked to later accent edits.
+    pub fn select_theme_backdrop_dim(&mut self, accent: Rgb) {
+        self.backdrop_dim_color = accent;
+        self.backdrop_dim_follow_theme = true;
+    }
+
     /// The dim as the shader reads it: shade 0..1 plus strength 0..1.
     pub fn backdrop_dim(&self) -> [f32; 4] {
-        let [r, g, b] = self.backdrop_dim_color.to_unit();
+        let [r, g, b] = self.resolved_backdrop_dim_color().to_unit();
         [r, g, b, f32::from(self.backdrop_dim_strength) / 100.0]
     }
 
@@ -408,6 +438,73 @@ mod tests {
         // Looks saved before backdrops existed load with none chosen.
         let old: Appearance = serde_json::from_str(r#"{"base":"dark"}"#).unwrap();
         assert_eq!(old.backdrop, BackdropChoice::None);
+    }
+
+    #[test]
+    fn theme_dim_tracks_later_accent_changes_but_fixed_dim_does_not() {
+        let light = Appearance {
+            backdrop_dim_strength: 40,
+            ..Appearance::default()
+        };
+        let light_accent = light.ui_tokens().accent;
+        let mut linked = light;
+        linked.select_theme_backdrop_dim(light_accent);
+        assert!(linked.backdrop_dim_follow_theme);
+        assert_eq!(linked.resolved_backdrop_dim_color(), light_accent);
+
+        // A later global mode change must not leave the old RGB in the shader.
+        let mut dark = Appearance {
+            base: BaseMode::Dark,
+            ..linked
+        };
+        let dark_accent = dark.ui_tokens().accent;
+        assert_ne!(dark_accent, light_accent);
+        assert_eq!(dark.resolved_backdrop_dim_color(), dark_accent);
+        let [r, g, b, a] = dark.backdrop_dim();
+        assert_eq!([r, g, b], dark_accent.to_unit());
+        assert_eq!(a, 0.4);
+        dark.sanitize();
+        assert_eq!(dark.backdrop_dim_color, dark_accent);
+
+        // The colour wheel changes the tinted accent, not just the base mode.
+        let tinted = Appearance {
+            tint_hue: 200,
+            tint_strength: 80,
+            ..dark
+        };
+        let tinted_accent = tinted.ui_tokens().accent;
+        assert_ne!(tinted_accent, dark_accent);
+        assert_eq!(tinted.resolved_backdrop_dim_color(), tinted_accent);
+
+        // Fixed colours stay fixed even when they match an accent.
+        let mut fixed = dark;
+        fixed.select_backdrop_dim_color(crate::Rgb(1, 2, 3));
+        let changed = Appearance {
+            base: BaseMode::Dim,
+            ..fixed
+        };
+        assert!(!changed.backdrop_dim_follow_theme);
+        assert_eq!(changed.resolved_backdrop_dim_color(), crate::Rgb(1, 2, 3));
+    }
+
+    #[test]
+    fn dim_theme_link_round_trips_and_legacy_rgb_stays_fixed() {
+        let legacy: Appearance =
+            serde_json::from_str(r##"{"backdrop_dim_color":"#010203"}"##).unwrap();
+        assert!(!legacy.backdrop_dim_follow_theme);
+        assert_eq!(legacy.resolved_backdrop_dim_color(), crate::Rgb(1, 2, 3));
+
+        let accent = legacy.ui_tokens().accent;
+        let mut linked = legacy;
+        linked.select_theme_backdrop_dim(accent);
+        let text = serde_json::to_string(&linked).unwrap();
+        assert!(
+            text.contains("\"backdrop_dim_follow_theme\":true"),
+            "{text}"
+        );
+        let back: Appearance = serde_json::from_str(&text).unwrap();
+        assert!(back.backdrop_dim_follow_theme);
+        assert_eq!(back.resolved_backdrop_dim_color(), back.ui_tokens().accent);
     }
 
     #[test]

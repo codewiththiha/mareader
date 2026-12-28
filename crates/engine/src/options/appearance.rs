@@ -19,7 +19,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
     let parsed = match key {
         "set" => by_path(value),
         "theme" => theme(value),
-        "preset" => preset(value),
+        "preset" => preset(value, at),
         "save_preset" => save_preset(value, at),
         "label" => label(value, at),
         "overlay" => overlay(value),
@@ -115,13 +115,19 @@ fn theme(value: &str) -> Result<Vec<Command>, String> {
     field("appearance.base", base)
 }
 
-fn preset(value: &str) -> Result<Vec<Command>, String> {
+fn preset(value: &str, at: &Session) -> Result<Vec<Command>, String> {
     let hint = "preset: sepia, green, night, parchment, cinema";
     let found = builtin_presets()
         .into_iter()
         .find(|p| p.id == value)
         .ok_or(hint)?;
-    field("appearance", found.appearance)
+    let mut look = found.appearance;
+    if at.settings().appearance.backdrop_dim_follow_theme {
+        // A built-in theme change is not an instruction to freeze the dim.
+        let accent = look.ui_tokens().accent;
+        look.select_theme_backdrop_dim(accent);
+    }
+    field("appearance", look)
 }
 
 fn overlay(value: &str) -> Result<Vec<Command>, String> {
