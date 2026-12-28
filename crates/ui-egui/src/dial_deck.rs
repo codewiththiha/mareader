@@ -843,7 +843,7 @@ fn fold_header(
 }
 
 /// What the Split view header summarizes.
-fn split_summary(i: &Independence) -> String {
+pub(crate) fn split_summary(i: &Independence) -> String {
     if i.backdrops {
         "Picture per pane".to_owned()
     } else if i.backdrop_window {

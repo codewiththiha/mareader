@@ -9,7 +9,7 @@ use mareader_appearance::{
 };
 use mareader_settings::TextSettings;
 
-use crate::dial_deck::{mode_icon, noise_label};
+use crate::dial_deck::{mode_icon, noise_label, split_summary};
 use crate::gpu::Gpu;
 use crate::icons::Icon;
 use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle};
@@ -402,21 +402,6 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
         }
         let note = RichText::new("Film grain stays shared.").size(t.text_small);
         ui.label(note.color(t.muted));
-    }
-}
-
-/// What the Split view header summarizes.
-fn split_summary(i: &Independence) -> String {
-    if i.backdrops {
-        "Picture per pane".to_owned()
-    } else if i.backdrop_window {
-        "One picture for all panes".to_owned()
-    } else if i.themes {
-        "Theme per pane".to_owned()
-    } else if i.overlays {
-        "Separate overlay per pane".to_owned()
-    } else {
-        "Shared".to_owned()
     }
 }
 
