@@ -105,14 +105,18 @@ impl Session {
                 self.put("text", serde_json::to_string(&text))
             }
             Command::SetIndependence(own) => {
-                let themes = serde_json::to_string(&own.themes);
-                self.put("workspace.independent_themes", themes);
-                let overlays = serde_json::to_string(&own.overlays);
-                self.put("workspace.independent_overlays", overlays);
-                let pics = serde_json::to_string(&(own.backdrops && !own.backdrop_window));
-                self.put("workspace.independent_backdrops", pics);
-                let window = serde_json::to_string(&own.backdrop_window);
-                self.put("workspace.backdrop_window", window)
+                // Both flags land together, or sanitize undoes the first.
+                let mut next = self.settings.clone();
+                next.workspace.independent_themes = own.themes;
+                next.workspace.independent_overlays = own.overlays;
+                next.workspace.independent_backdrops = own.backdrops && !own.backdrop_window;
+                next.workspace.backdrop_window = own.backdrop_window;
+                next.sanitize();
+                if next != self.settings {
+                    self.settings = next;
+                    self.save.touch();
+                }
+                Done::changed()
             }
             Command::SavePreset { name, group, look } => {
                 self.settings.save_preset(&name, &group, look);
@@ -161,5 +165,49 @@ impl Session {
                 refused: Some(why),
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::Independence;
+    use crate::host::Fake;
+    use mareader_appearance::BackdropChoice;
+    use std::sync::Arc;
+
+    fn session() -> Session {
+        let mut s = Session::headless(Arc::new(Fake::default()));
+        s.settings.appearance.backdrop = BackdropChoice::Builtin(0);
+        s
+    }
+
+    fn flags(s: &Session) -> (bool, bool) {
+        let w = &s.settings.workspace;
+        (w.independent_backdrops, w.backdrop_window)
+    }
+
+    fn independence(backdrops: bool, backdrop_window: bool) -> Independence {
+        Independence {
+            themes: false,
+            overlays: false,
+            backdrops,
+            backdrop_window,
+        }
+    }
+
+    #[test]
+    fn picture_per_pane_takes_over_from_one_picture_for_all_in_one_click() {
+        let mut s = session();
+        s.apply(Command::SetIndependence(independence(false, true)));
+        assert_eq!(flags(&s), (false, true));
+        s.apply(Command::SetIndependence(independence(true, false)));
+        assert_eq!(
+            flags(&s),
+            (true, false),
+            "one click takes over, not both off"
+        );
+        s.apply(Command::SetIndependence(independence(false, true)));
+        assert_eq!(flags(&s), (false, true));
     }
 }
