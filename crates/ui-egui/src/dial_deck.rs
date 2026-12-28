@@ -14,7 +14,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset};
+use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset, Rgb};
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
 use mareader_settings::TextSettings;
@@ -579,6 +579,23 @@ fn surface_tab(
                 "The picture also sits behind bars and panels",
                 &mut a.backdrop_ui,
             );
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.label("Dim color");
+                shared::custom_color_button(ui, &mut a.backdrop_dim_color);
+                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                    let on = a.backdrop_dim_color == c;
+                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
+                        a.backdrop_dim_color = c;
+                    }
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label("Dim strength");
+                let mut dim = f32::from(a.backdrop_dim_strength);
+                ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
+                a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
+            });
         });
         ui.add_space(10.0);
     }
@@ -727,6 +744,28 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
             "Each pane keeps its own overlay and dials.",
             &mut i.overlays,
         );
+        let was_pics = i.backdrops;
+        ui.add_space(5.0);
+        switch_line(
+            ui,
+            "Picture per pane",
+            "Each pane keeps its own backdrop picture.",
+            &mut i.backdrops,
+        );
+        if i.backdrops && !was_pics {
+            i.backdrop_window = false;
+        }
+        let was_window = i.backdrop_window;
+        ui.add_space(5.0);
+        switch_line(
+            ui,
+            "One picture for all panes",
+            "One picture behind the whole window.",
+            &mut i.backdrop_window,
+        );
+        if i.backdrop_window && !was_window {
+            i.backdrops = false;
+        }
     }
 }
 
