@@ -115,6 +115,7 @@ impl Session {
 
     /// Applies an appearance control edit to the focused pane or window.
     pub(super) fn set_appearance(&mut self, look: Appearance) {
+        let had_pic = self.settings.appearance.backdrop.is_some();
         let routing = self.routing();
         let mut global = self.settings.appearance;
         if self.route == Route::Reader {
@@ -124,6 +125,13 @@ impl Session {
         }
         if global != self.settings.appearance {
             self.settings.appearance = global;
+            self.save.touch();
+        }
+        if had_pic
+            && !self.settings.appearance.backdrop.is_some()
+            && self.settings.workspace.independent_backdrops
+        {
+            self.settings.workspace.independent_backdrops = false;
             self.save.touch();
         }
     }

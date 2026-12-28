@@ -74,11 +74,14 @@ paints no paper: hayro renders glyphs transparent and the ink
 takes the direct luma mapping, floating on the backdrop picture
 or the plain sheet colour.
 
-The Cutout section (Mode 2, or any mode over a backdrop
-picture) toggles per format: PDF pages also cuts pictures out
-— text glyphs always float in Mode 2 — while Comics and Book
-pictures knock out over the picture. Scans and comic art stay
-solid under Mode 2's transparent render; that is expected.
+The Cutout images section (Mode 2 only, over a picture or the
+plain sheet colour) toggles per format: PDF also cuts its
+pictures out — text glyphs always float in Mode 2 — while EPUB
+and Comic pictures knock out over the ground. Scans and comic
+art stay solid under Mode 2's transparent render; that is
+expected. Readability over a colour ground is Adaptive
+ink, Shadow or Stroke; over a picture it is Repaint, Shadow
+or Stroke.
 
 Backdrop pictures come three ways: the window's picture behind
 every pane, an independent picture per pane (a distinct bundled
@@ -86,7 +89,12 @@ picture each, the front pane keeps the window's; closing panes
 fall back like colours), or one picture spanning the whole
 window. The last two exclude each other. A dim tint — colour
 plus strength, strength 0 off — shades every backdrop picture
-alike, behind pages and interface alike.
+alike, behind pages and interface alike. Choosing none turns
+the independent pictures off and back to colour, ready to
+fresh-assign when toggled on again; the window-spanned picture
+may stay on, ready for the next picture chosen. The Settings
+Appearance tab shows and edits the focused pane's picture, like
+the Appearance popover, and both send the same commands.
 
 In multi-pane, Mode 1 shares the detected paper across panes: a
 book beside a PDF takes the PDF's paper. A Mode 2 PDF shares

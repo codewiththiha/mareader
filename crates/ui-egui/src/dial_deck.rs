@@ -14,7 +14,9 @@ use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Layout, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset, Rgb};
+use mareader_appearance::{
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
+};
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
 use mareader_settings::TextSettings;
@@ -88,7 +90,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 ui.add_space(12.0);
                 bleed_divider(ui, &t);
                 ui.add_space(8.0);
-                split_footer(ui, ind, cx.overlay, &t);
+                split_footer(ui, ind, cx.overlay, a.backdrop.is_some(), &t);
             }
         });
 
@@ -572,7 +574,57 @@ fn surface_tab(
         ui.add_space(5.0);
         crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
         ui.add_space(4.0);
-        ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
+        let pic = a.backdrop.is_some();
+        ui.add_enabled_ui(pic || cx.transparent, |ui| {
+            ui.label("Readability");
+            shared::segments(
+                ui,
+                &mut a.backdrop_readability,
+                &BackdropReadability::ALL,
+                2,
+                |m| (None, m.label_for(pic)),
+            );
+            if a.backdrop_readability == BackdropReadability::Shadow {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Shadow color");
+                    shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
+                    for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                        let on = a.backdrop_shadow_color == c;
+                        if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
+                            a.backdrop_shadow_color = c;
+                        }
+                    }
+                });
+            }
+            if a.backdrop_readability == BackdropReadability::Stroke {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Stroke color");
+                    shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
+                    for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                        let on = a.backdrop_stroke_color == c;
+                        if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
+                            a.backdrop_stroke_color = c;
+                        }
+                    }
+                });
+                ui.label("Stroke size");
+                shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
+                    (
+                        None,
+                        match px {
+                            1 => "1",
+                            2 => "2",
+                            3 => "3",
+                            _ => "4",
+                        },
+                    )
+                });
+            }
+            ui.add_space(4.0);
+        });
+        ui.add_enabled_ui(pic, |ui| {
             switch_line(
                 ui,
                 "Picture behind the interface",
@@ -598,6 +650,32 @@ fn surface_tab(
                 a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
             });
         });
+        if cx.transparent {
+            if cx.formats.pdf {
+                switch_line(
+                    ui,
+                    "PDF",
+                    "Cut its pictures out with the glyphs",
+                    &mut a.cut_pdf_images,
+                );
+            }
+            if cx.formats.epub {
+                switch_line(
+                    ui,
+                    "EPUB",
+                    "Cut its pictures out with the glyphs",
+                    &mut a.knock_pictures,
+                );
+            }
+            if cx.formats.comic {
+                switch_line(
+                    ui,
+                    "Comic",
+                    "Cut its margins out with the art",
+                    &mut a.knock_comics,
+                );
+            }
+        }
         ui.add_space(10.0);
     }
 
@@ -724,7 +802,7 @@ fn section_caption(ui: &mut Ui, title: &str, summary: &str, t: &Tokens) {
     });
 }
 
-fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens) {
+fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool, t: &Tokens) {
     ui.label(
         RichText::new("Split view")
             .font(theme::medium(11.5))
@@ -745,17 +823,19 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, t: &Tokens
             "Each pane keeps its own overlay and dials.",
             &mut i.overlays,
         );
-        let was_pics = i.backdrops;
-        ui.add_space(5.0);
-        switch_line(
-            ui,
-            "Picture per pane",
-            "Each pane keeps its own backdrop picture.",
-            &mut i.backdrops,
-        );
-        if i.backdrops && !was_pics {
-            i.backdrop_window = false;
-        }
+        ui.add_enabled_ui(pic, |ui| {
+            let was_pics = i.backdrops;
+            ui.add_space(5.0);
+            switch_line(
+                ui,
+                "Picture per pane",
+                "Each pane keeps its own backdrop picture.",
+                &mut i.backdrops,
+            );
+            if i.backdrops && !was_pics {
+                i.backdrop_window = false;
+            }
+        });
         let was_window = i.backdrop_window;
         ui.add_space(5.0);
         switch_line(

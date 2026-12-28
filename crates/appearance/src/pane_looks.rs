@@ -95,6 +95,7 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         look.noise_intensity = global.noise_intensity;
         look.backdrop_dim_color = global.backdrop_dim_color;
         look.backdrop_dim_strength = global.backdrop_dim_strength;
+        copy_treatment(&mut look, global);
         look
     }
 
@@ -124,6 +125,8 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         global.noise_intensity = after.noise_intensity;
         global.backdrop_dim_color = after.backdrop_dim_color;
         global.backdrop_dim_strength = after.backdrop_dim_strength;
+        copy_treatment(&mut look, &after);
+        copy_treatment(global, &after);
         if r.any() {
             look.sanitize();
             self.set(pane, look);
@@ -382,6 +385,17 @@ fn copy_backdrop(dst: &mut Appearance, src: &Appearance) {
     dst.backdrop_ui = src.backdrop_ui;
 }
 
+/// Readability and cutouts belong to the window, never a pane.
+fn copy_treatment(dst: &mut Appearance, src: &Appearance) {
+    dst.backdrop_readability = src.backdrop_readability;
+    dst.backdrop_shadow_color = src.backdrop_shadow_color;
+    dst.backdrop_stroke_color = src.backdrop_stroke_color;
+    dst.backdrop_stroke_size = src.backdrop_stroke_size;
+    dst.cut_pdf_images = src.cut_pdf_images;
+    dst.knock_pictures = src.knock_pictures;
+    dst.knock_comics = src.knock_comics;
+}
+
 /// A hue in the middle half of the widest gap between `taken` hues.
 fn distinct_hue(taken: &[u16], random: f64) -> u16 {
     let random = random.clamp(0.0, 1.0);
@@ -599,6 +613,34 @@ mod tests {
         assert_eq!(global.overlay_scale, 100, "the texture stayed the pane's");
         assert_eq!(looks.shown(1, &global, r).noise, NoiseMode::Static);
         assert_eq!(looks.shown(2, &global, r).overlay_scale, 200);
+    }
+
+    #[test]
+    fn readability_and_cutouts_are_the_window_s() {
+        let mut global = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(1),
+            ..Appearance::default()
+        };
+        let mut looks = split(PICKS, &mut global);
+        let mut after = looks.shown(2, &global, PICKS);
+        after.backdrop_readability = crate::BackdropReadability::Shadow;
+        after.backdrop_stroke_size = 4;
+        after.cut_pdf_images = true;
+        after.knock_pictures = false;
+        looks.edit(2, &mut global, PICKS, after);
+        assert_eq!(
+            global.backdrop_readability,
+            crate::BackdropReadability::Shadow
+        );
+        assert_eq!(global.backdrop_stroke_size, 4);
+        assert!(global.cut_pdf_images);
+        assert!(!global.knock_pictures);
+        assert_eq!(
+            looks.shown(1, &global, PICKS).backdrop_readability,
+            crate::BackdropReadability::Shadow,
+            "the other pane follows"
+        );
+        assert!(!looks.shown(2, &global, PICKS).knock_pictures);
     }
 
     #[test]

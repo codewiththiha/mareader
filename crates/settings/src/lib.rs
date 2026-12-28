@@ -137,6 +137,9 @@ impl Settings {
         self.dictionary.sanitize();
         self.ai.sanitize();
         self.workspace.sanitize();
+        if !self.appearance.backdrop.is_some() {
+            self.workspace.independent_backdrops = false;
+        }
         self.library.sanitize();
         self.read_aloud.sanitize();
         self.space.sanitize();
@@ -282,6 +285,27 @@ mod tests {
         let ids: Vec<_> = s.user_presets.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["night-owl-2"]);
         assert_eq!(s.all_presets().len(), builtin_presets().len() + 1);
+    }
+
+    #[test]
+    fn no_window_picture_turns_independent_backdrops_off() {
+        let mut s = Settings::default();
+        s.workspace.independent_backdrops = true;
+        s.sanitize();
+        assert!(!s.workspace.independent_backdrops);
+        s.workspace.backdrop_window = true;
+        s.workspace.independent_backdrops = true;
+        s.sanitize();
+        assert!(!s.workspace.independent_backdrops);
+        assert!(s.workspace.backdrop_window, "window mode survives none");
+        s.appearance.backdrop = mareader_appearance::BackdropChoice::Builtin(0);
+        s.workspace.backdrop_window = false;
+        s.workspace.independent_backdrops = true;
+        s.sanitize();
+        assert!(
+            s.workspace.independent_backdrops,
+            "a picture keeps independence"
+        );
     }
 
     #[test]
