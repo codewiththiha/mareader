@@ -65,27 +65,22 @@ other line ends stay line breaks, and a voice stops at them.
 
 ## Page colours
 
-Settings › Appearance › Paper offers three colour flavours.
-**Immerse** (the default) themes the whole raster with the filter
-chain over its own detected paper, and the backdrop takes that
-paper colour — read over the whole page or just its edges. Pages
-with pictures keep them, themed; nothing is cut out. **Recolour**
-maps paper and ink directly, as a book's text is mapped: the
-page's white becomes the theme paper and its black the theme ink,
-with hues muted to fit and no colour detected. Recolour suits
-text pages and is cheaper; pictures lose their real colours, so
-comics keep Immerse. **Transparent** paints no paper at all:
-the ink takes the Recolour mapping and floats on whatever is
-behind the page — the backdrop picture, or the plain sheet
-colour. Its PDF-pages row shows even with no picture chosen.
+Settings › Appearance › Paper › Blend mode (on by default)
+themes PDF and comic pages; off draws them as printed. Two
+modes under it: **Mode 1** blends the whole raster with its
+detected paper through the filter chain, backdrop tint always
+on — Detection chooses where the paper colour is read. **Mode 2**
+paints no paper: hayro renders glyphs transparent and the ink
+takes the direct luma mapping, floating on the backdrop picture
+or the plain sheet colour.
 
-Over a backdrop picture (and in Transparent mode over any
-backdrop), pages cut out per format: PDFs by Cut out (the shader
-knocks the paper) or Exact (hayro renders glyphs with true
-alpha), book pictures and comics by their own cut-out switches.
-Scans and comic art stay solid under Exact; that is expected.
+The Cutout section (Mode 2, or any mode over a backdrop
+picture) toggles per format: PDF pages also cuts pictures out
+— text glyphs always float in Mode 2 — while Comics and Book
+pictures knock out over the picture. Scans and comic art stay
+solid under Mode 2's transparent render; that is expected.
 
-In multi-pane, Immerse shares the detected paper across panes: a
-book beside a PDF takes the PDF's paper. A recoloured PDF shares
+In multi-pane, Mode 1 shares the detected paper across panes: a
+book beside a PDF takes the PDF's paper. A Mode 2 PDF shares
 none — beside a book both panes keep the book palette, so they
 match without any detected colour being blended between them.

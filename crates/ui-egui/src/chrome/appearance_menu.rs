@@ -5,8 +5,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropCutout, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
-    group_presets,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb, group_presets,
 };
 use mareader_settings::TextSettings;
 
@@ -274,6 +273,9 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 ui.selectable_value(&mut a.backdrop_readability, mode, mode.label());
             }
         });
+        if cx.transparent && cx.formats.pdf {
+            pdf_cutout_switch(ui, a);
+        }
         cutout_rows(ui, cx.formats, a);
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
@@ -307,25 +309,17 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         }
     });
     if cx.transparent && !a.backdrop.is_some() && cx.formats.pdf {
-        pdf_cutout_row(ui, a);
+        pdf_cutout_switch(ui, a);
     }
 }
 
-/// The PDF pages cutout choice: shader knock-out or hayro's own alpha.
-fn pdf_cutout_row(ui: &mut Ui, a: &mut Appearance) {
-    ui.horizontal(|ui| {
-        ui.label("PDF pages");
-        for cutout in BackdropCutout::ALL {
-            ui.selectable_value(&mut a.backdrop_cutout, cutout, cutout.label());
-        }
-    });
+/// Mode 2's PDF pictures switch: cut them out with the glyphs, or solid.
+fn pdf_cutout_switch(ui: &mut Ui, a: &mut Appearance) {
+    cutout_switch(ui, "PDF pages", &mut a.cut_pdf_images);
 }
 
 /// Per-format cutouts over the backdrop picture, for open formats.
 fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
-    if formats.pdf {
-        pdf_cutout_row(ui, a);
-    }
     if formats.epub {
         cutout_switch(ui, "Book pictures", &mut a.knock_pictures);
     }

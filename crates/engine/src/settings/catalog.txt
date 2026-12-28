@@ -31,9 +31,10 @@ Appearance|Colour|Adaptive ink on standalone EPUB|ink contrast readability|condi
 Appearance|Colour|Theme pictures|images tint|conditional
 Appearance|Colour|Theme emoji|emojis tint|conditional
 Appearance|Backdrop|Book pictures|backdrop picture paper|conditional
-Appearance|Backdrop|PDF pages|pdf cutout exact|conditional
+Appearance|Backdrop|PDF pages|pdf images cutout|conditional
 Appearance|Backdrop|Comics|comic cutout|conditional
-Appearance|Paper|Backdrop tint|pdf paper color|conditional
+Appearance|Paper|Blend mode|pdf blend color|conditional
+Appearance|Paper|Mode|pdf mode blend transparent|conditional
 Appearance|Paper|Detection|paper color sampling|conditional
 Layout|Reader chrome|Keep title bar shown|pin titlebar|
 Layout|Reader chrome|Frosted glass|blur transparency|

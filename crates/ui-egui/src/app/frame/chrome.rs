@@ -180,7 +180,8 @@ impl MareaderApp {
             backdrop,
             pics: &pics,
             formats: self.open_formats(),
-            transparent: self.settings().paper.mode == mareader_settings::PaperMode::Transparent,
+            transparent: self.settings().paper.blend
+                && self.settings().paper.mode == mareader_settings::PaperMode::Transparent,
             can_go_back: self.session.can_go_back(),
             can_go_forward: self.session.can_go_forward(),
             page,

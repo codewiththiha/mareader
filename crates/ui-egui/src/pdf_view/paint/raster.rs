@@ -248,14 +248,19 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     let fixed_page = doc.is_fixed_page(page);
     // Comics knock out unless switched solid over the picture.
     let comic_off = doc.is_comic() && view_cx.backdrop.is_some() && !view_cx.knock_comics;
-    let knock_doc = (doc.is_pdf() && !view_cx.pdf_clear(doc.is_pdf()))
+    let pdf_knock = doc.is_pdf()
+        && view_cx.page.blend
+        && (!view_cx.pdf_clear(doc.is_pdf()) || view_cx.cut_pdf_images);
+    let knock_doc = pdf_knock
         || (doc.is_comic() && view_cx.knock_comics)
         || (fixed_page && view_cx.backdrop.is_some());
     let mut paged = page_tokens(t, input.fixed_tone, fixed_page);
-    // Transparent knocks over a plain sheet too.
-    if doc.is_pdf()
+    if (doc.is_pdf() || doc.is_comic()) && !view_cx.page.blend {
+        paged.page = PageTone::NONE;
+    } else if doc.is_pdf()
+        && view_cx.page.blend
         && view_cx.page.pdf_mode == mareader_settings::PaperMode::Transparent
-        && !view_cx.pdf_clear(doc.is_pdf())
+        && pdf_knock
     {
         paged.page.backdrop = true;
     }

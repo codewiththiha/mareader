@@ -261,7 +261,9 @@ impl MareaderApp {
             let paper = self.blend_paper(id);
             let docs = self.session.documents();
             let bookish = docs.reflowable(id)
-                || (docs.is_pdf(id) && self.settings().paper.mode != PaperMode::Immerse);
+                || (docs.is_pdf(id)
+                    && self.settings().paper.blend
+                    && self.settings().paper.mode == PaperMode::Transparent);
             let plain = match bookish {
                 true => theme::color(Rgb::from_unit(target_tokens.book.paper)),
                 false => target_tokens.paper,
