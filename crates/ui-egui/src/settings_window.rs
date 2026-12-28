@@ -702,34 +702,30 @@ fn appearance(
             0
         };
         ui.add_space(8.0);
-        let t = Tokens::get(ui.ctx());
-        let scope_label = ui.label(RichText::new("Backdrop scope").color(t.ink));
-        crate::shared::tip(
-            &scope_label,
-            "Split panes: each its own, the same, or one across the window",
-            None,
-        );
-        search::touch(ui, "Backdrop scope", &scope_label, true);
-        search::cue(ui, "Backdrop scope", scope_label.rect);
-        ui.add_space(4.0);
-        crate::shared::segments_enabled(
+        stacked_row(
             ui,
-            &mut scope,
-            &[0, 1, 2],
-            3,
-            |value| {
-                (
-                    None,
-                    match value {
-                        0 => "Same picture",
-                        1 => "Picture per pane",
-                        _ => "One picture for all panes",
+            "Backdrop scope",
+            "Split panes: each its own, the same, or one across the window",
+            |ui| {
+                crate::shared::segments_enabled(
+                    ui,
+                    &mut scope,
+                    &[0, 1, 2],
+                    3,
+                    |value| {
+                        (
+                            None,
+                            match value {
+                                0 => "Same picture",
+                                1 => "Picture per pane",
+                                _ => "One picture for all panes",
+                            },
+                        )
                     },
-                )
+                    |value| value != 1 || pic_on,
+                );
             },
-            |value| value != 1 || pic_on,
         );
-        ui.add_space(4.0);
         s.workspace.independent_backdrops = scope == 1;
         s.workspace.backdrop_window = scope == 2;
         let hint = "The picture also sits behind bars and panels";
@@ -744,24 +740,20 @@ fn appearance(
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
         ui.add_enabled_ui(pic_on || transparent, |ui| {
-            let readability =
-                ui.label(RichText::new("Readability").color(Tokens::get(ui.ctx()).ink));
-            crate::shared::tip(
-                &readability,
-                "How glyphs stay readable over the backdrop",
-                None,
-            );
-            search::touch(ui, "Readability", &readability, true);
-            search::cue(ui, "Readability", readability.rect);
-            ui.add_space(4.0);
-            crate::shared::choices(
+            stacked_row(
                 ui,
-                &mut s.appearance.backdrop_readability,
-                &BackdropReadability::ALL,
-                |mode| mode.label_for(pic_on),
-                4,
+                "Readability",
+                "How glyphs stay readable over the backdrop",
+                |ui| {
+                    crate::shared::choices(
+                        ui,
+                        &mut s.appearance.backdrop_readability,
+                        &BackdropReadability::ALL,
+                        |mode| mode.label_for(pic_on),
+                        4,
+                    );
+                },
             );
-            ui.add_space(4.0);
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
                 divider(ui);
                 row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
@@ -801,22 +793,20 @@ fn appearance(
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            row(
+            stacked_row(
                 ui,
                 "Dim color",
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
-                    });
+                    crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
                 },
             );
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            stacked_row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
+                ui.horizontal(|ui| {
                     ui.spacing_mut().slider_width = 100.0;
                     let mut dim = s.appearance.backdrop_dim_strength;
                     ui.add(

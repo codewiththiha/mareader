@@ -120,6 +120,25 @@ pub(in crate::settings_window) fn row(
     search::cue(ui, label, shown.response.rect);
 }
 
+/// A labelled control below its name, for wide choice grids.
+pub(in crate::settings_window) fn stacked_row(
+    ui: &mut Ui,
+    label: &str,
+    hint: &str,
+    control: impl FnOnce(&mut Ui),
+) {
+    let t = Tokens::get(ui.ctx());
+    let heading = ui.label(RichText::new(label).color(t.ink));
+    if !hint.is_empty() {
+        shared::tip(&heading, hint, None);
+    }
+    search::touch(ui, label, &heading, true);
+    search::cue(ui, label, heading.rect);
+    ui.add_space(4.0);
+    control(ui);
+    ui.add_space(4.0);
+}
+
 pub(in crate::settings_window) fn switch_row(ui: &mut Ui, label: &str, hint: &str, on: &mut bool) {
     row(ui, label, hint, |ui| {
         shared::switch(ui, on, label);
