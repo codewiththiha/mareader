@@ -250,7 +250,7 @@ fn blend_mode_click_lands_at_once_and_fades_smoothly() -> Out {
         .queue(Sent::Engine(Command::OpenSettings(Tab::Appearance)));
     h.run_steps(4);
     assert!(h.state().settings().paper.blend, "on to begin with");
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Blend mode")
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Backdrop tint")
         .click();
     h.step();
     assert!(

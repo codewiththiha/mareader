@@ -121,13 +121,6 @@ pub(super) fn tab(
             "Tint emoji with the page; off, they keep their colours",
             &mut t.theme_emojis,
         );
-        divider(ui);
-        switch_row(
-            ui,
-            "Knockout pics",
-            "Let the backdrop picture show through a book picture's paper",
-            &mut t.knock_pictures,
-        );
     });
 }
 

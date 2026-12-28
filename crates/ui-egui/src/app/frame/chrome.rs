@@ -179,6 +179,7 @@ impl MareaderApp {
             gpu: self.ui.documents.gpu(),
             backdrop,
             pics: &pics,
+            formats: self.open_formats(),
             can_go_back: self.session.can_go_back(),
             can_go_forward: self.session.can_go_forward(),
             page,
@@ -267,6 +268,7 @@ impl MareaderApp {
                 updates: self.session.updates(),
                 platform: self.ui.platform,
                 pics: &pics,
+                formats: self.open_formats(),
             },
             commands,
         );

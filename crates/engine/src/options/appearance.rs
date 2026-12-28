@@ -70,7 +70,8 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "override_layout" => field("text.override_layout", flag(value)),
         "theme_pictures" => field("text.theme_pictures", flag(value)),
         "theme_emojis" => field("text.theme_emojis", flag(value)),
-        "knock_pictures" => field("text.knock_pictures", flag(value)),
+        "knock_pictures" => field("appearance.knock_pictures", flag(value)),
+        "knock_comics" => field("appearance.knock_comics", flag(value)),
         "hyphenate" => field("text.hyphenation", flag(value)),
         "book_layout" => field("text.book_layout", flag(value)),
         "shadow" => field("layout.page_shadow", flag(value)),
@@ -161,12 +162,14 @@ fn readability(value: &str) -> Result<Vec<Command>, String> {
 
 /// A backdrop cutout method by name, for PDF pages over the picture.
 fn cutout(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "backdrop_cutout: knockout or hayro";
+    let hint = "backdrop_cutout: cutout or exact";
     named(
         value,
         &[
             ("knockout", BackdropCutout::Knockout),
+            ("cutout", BackdropCutout::Knockout),
             ("hayro", BackdropCutout::Hayro),
+            ("exact", BackdropCutout::Hayro),
         ],
         hint,
     )
@@ -228,13 +231,13 @@ fn blend_area(value: &str) -> Result<Vec<Command>, String> {
 }
 
 fn pdf_mode(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "pdf_mode: blend, recolour or transparent";
+    let hint = "pdf_mode: immerse or recolour";
     named(
         value,
         &[
-            ("blend", PaperMode::Blend),
+            ("blend", PaperMode::Immerse),
+            ("immerse", PaperMode::Immerse),
             ("recolour", PaperMode::Recolour),
-            ("transparent", PaperMode::Transparent),
         ],
         hint,
     )

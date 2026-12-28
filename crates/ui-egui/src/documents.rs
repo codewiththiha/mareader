@@ -37,6 +37,14 @@ use crate::zoom::ZoomState;
 
 mod lookup;
 
+/// Which formats stand open in panes, for the backdrop cutout rows.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Formats {
+    pub pdf: bool,
+    pub epub: bool,
+    pub comic: bool,
+}
+
 /// One pane's document as navigation sees it, as of last frame.
 #[derive(Clone, Debug)]
 pub struct Reading {
