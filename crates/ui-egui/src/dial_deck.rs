@@ -90,7 +90,11 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 ui.add_space(12.0);
                 bleed_divider(ui, &t);
                 ui.add_space(8.0);
-                split_footer(ui, ind, cx.overlay, a.backdrop.is_some(), &t);
+                let summary = split_summary(ind);
+                if fold_header(ui, "dial-fold-split", "Split view", &summary, true, &t) {
+                    ui.add_space(6.0);
+                    split_footer(ui, ind, cx.overlay, a.backdrop.is_some(), &t);
+                }
             }
         });
 
@@ -563,93 +567,102 @@ fn surface_tab(
             OverlayMode::None => "None".to_owned(),
             m => format!("{} · {}%", m.label(), a.overlay_opacity),
         };
-        section_caption(ui, "Overlays", &overlay_summary, t);
-        ui.add_space(5.0);
-        shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
-            (None, m.label())
-        });
+        if fold_header(
+            ui,
+            "dial-fold-overlays",
+            "Overlays",
+            &overlay_summary,
+            true,
+            t,
+        ) {
+            ui.add_space(5.0);
+            shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
+                (None, m.label())
+            });
+        }
         ui.add_space(10.0);
         let summary = crate::backdrops::title(a.backdrop, cx.pics);
-        section_caption(ui, "Backdrop", &summary, t);
-        ui.add_space(5.0);
-        crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
-        ui.add_space(4.0);
         let pic = a.backdrop.is_some();
-        ui.add_enabled_ui(pic || cx.transparent, |ui| {
-            ui.label("Readability");
-            shared::segments(
-                ui,
-                &mut a.backdrop_readability,
-                &BackdropReadability::ALL,
-                2,
-                |m| (None, m.label_for(pic)),
-            );
-            if a.backdrop_readability == BackdropReadability::Shadow {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label("Shadow color");
-                    shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
-                    for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                        let on = a.backdrop_shadow_color == c;
-                        if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                            a.backdrop_shadow_color = c;
-                        }
-                    }
-                });
-            }
-            if a.backdrop_readability == BackdropReadability::Stroke {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label("Stroke color");
-                    shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
-                    for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                        let on = a.backdrop_stroke_color == c;
-                        if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                            a.backdrop_stroke_color = c;
-                        }
-                    }
-                });
-                ui.label("Stroke size");
-                shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
-                    (
-                        None,
-                        match px {
-                            1 => "1",
-                            2 => "2",
-                            3 => "3",
-                            _ => "4",
-                        },
-                    )
-                });
-            }
+        if fold_header(ui, "dial-fold-backdrop", "Backdrop", &summary, true, t) {
+            ui.add_space(5.0);
+            crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 4, false);
             ui.add_space(4.0);
-        });
-        ui.add_enabled_ui(pic, |ui| {
-            switch_line(
-                ui,
-                "Picture behind the interface",
-                "The picture also sits behind bars and panels",
-                &mut a.backdrop_ui,
-            );
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.label("Dim color");
-                shared::custom_color_button(ui, &mut a.backdrop_dim_color);
-                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                    let on = a.backdrop_dim_color == c;
-                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                        a.backdrop_dim_color = c;
-                    }
+            if pic || cx.transparent {
+                ui.label("Readability");
+                shared::segments(
+                    ui,
+                    &mut a.backdrop_readability,
+                    &BackdropReadability::ALL,
+                    2,
+                    |m| (None, m.label_for(pic)),
+                );
+                if a.backdrop_readability == BackdropReadability::Shadow {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Shadow color");
+                        shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
+                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                            let on = a.backdrop_shadow_color == c;
+                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
+                            {
+                                a.backdrop_shadow_color = c;
+                            }
+                        }
+                    });
                 }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Dim strength");
-                let mut dim = f32::from(a.backdrop_dim_strength);
-                let resp = ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
-                shared::name(&resp, "Dim strength");
-                a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
-            });
-        });
+                if a.backdrop_readability == BackdropReadability::Stroke {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Stroke color");
+                        shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
+                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
+                            let on = a.backdrop_stroke_color == c;
+                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
+                            {
+                                a.backdrop_stroke_color = c;
+                            }
+                        }
+                    });
+                    ui.label("Stroke size");
+                    shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
+                        (
+                            None,
+                            match px {
+                                1 => "1",
+                                2 => "2",
+                                3 => "3",
+                                _ => "4",
+                            },
+                        )
+                    });
+                }
+                ui.add_space(4.0);
+            }
+            if pic {
+                switch_line(
+                    ui,
+                    "Picture behind the interface",
+                    "The picture also sits behind bars and panels",
+                    &mut a.backdrop_ui,
+                );
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label("Dim color");
+                    shared::dim_swatches(ui, &mut a.backdrop_dim_color);
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Dim strength");
+                    let mut dim = f32::from(a.backdrop_dim_strength);
+                    let resp = ui.add(
+                        egui::Slider::new(&mut dim, 0.0..=100.0)
+                            .show_value(true)
+                            .suffix("%"),
+                    );
+                    shared::name(&resp, "Dim strength");
+                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
+                });
+            }
+        }
         if cx.transparent {
             if cx.formats.pdf {
                 switch_line(
@@ -683,27 +696,31 @@ fn surface_tab(
         NoiseMode::Off => "Off".to_owned(),
         n => format!("{} · {}%", noise_label(n), a.noise_intensity),
     };
-    section_caption(ui, "Film grain", &grain_summary, t);
-    ui.add_space(5.0);
-    let before = a.noise;
-    let grain_modes = [NoiseMode::Off, NoiseMode::Static, NoiseMode::Animated];
-    shared::segments(ui, &mut a.noise, &grain_modes, 3, |n| {
-        (None, noise_label(n))
-    });
-    if a.noise != before && a.noise != NoiseMode::Off && a.noise_intensity == 0 {
-        a.noise_intensity = INTENSITY_ON;
+    if fold_header(ui, "dial-fold-grain", "Film grain", &grain_summary, true, t) {
+        ui.add_space(5.0);
+        let before = a.noise;
+        let grain_modes = [NoiseMode::Off, NoiseMode::Static, NoiseMode::Animated];
+        shared::segments(ui, &mut a.noise, &grain_modes, 3, |n| {
+            (None, noise_label(n))
+        });
+        if a.noise != before && a.noise != NoiseMode::Off && a.noise_intensity == 0 {
+            a.noise_intensity = INTENSITY_ON;
+        }
     }
 
-    ui.add_space(10.0);
-    stage_frame(t).show(ui, |ui| {
-        let inner_w = WIDTH - 24.0;
-        ui.set_width(inner_w);
-        if has_texture {
-            surface_three_knobs(ui, inner_w, a);
-        } else {
-            grain_single_knob(ui, inner_w, a);
-        }
-    });
+    let dials_live = a.noise != NoiseMode::Off || (has_texture && a.overlay != OverlayMode::None);
+    if dials_live {
+        ui.add_space(10.0);
+        stage_frame(t).show(ui, |ui| {
+            let inner_w = WIDTH - 24.0;
+            ui.set_width(inner_w);
+            if has_texture {
+                surface_three_knobs(ui, inner_w, a);
+            } else {
+                grain_single_knob(ui, inner_w, a);
+            }
+        });
+    }
 }
 
 fn surface_three_knobs(ui: &mut Ui, inner_w: f32, a: &mut Appearance) {
@@ -773,7 +790,7 @@ fn grain_knob_column(ui: &mut Ui, col_w: f32, label: &'static str, a: &mut Appea
         range: 0.0..=100.0,
         step: 5.0,
         default: f32::from(INTENSITY_ON),
-        enabled: true,
+        enabled: active,
         shown: if active {
             format!("{}%", a.noise_intensity)
         } else {
@@ -789,26 +806,56 @@ fn grain_knob_column(ui: &mut Ui, col_w: f32, label: &'static str, a: &mut Appea
     }
 }
 
-fn section_caption(ui: &mut Ui, title: &str, summary: &str, t: &Tokens) {
+/// A dial section header: chevron, title and the active summary at right.
+fn fold_header(
+    ui: &mut Ui,
+    key: &str,
+    title: &str,
+    summary: &str,
+    default_open: bool,
+    t: &Tokens,
+) -> bool {
+    let id = egui::Id::new(key);
+    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(default_open);
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(title)
-                .font(theme::medium(11.5))
-                .color(t.muted),
+        let chevron = if open { "▾" } else { "▸" };
+        let label = format!("{chevron} {title}");
+        let resp = ui.add(
+            egui::Button::new(
+                RichText::new(label)
+                    .font(theme::medium(11.5))
+                    .color(t.muted),
+            )
+            .frame(false),
         );
+        shared::name(&resp, title);
+        if resp.clicked() {
+            open = !open;
+            ui.data_mut(|d| d.insert_temp(id, open));
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.label(RichText::new(summary).size(11.0).color(t.muted));
         });
     });
+    open
 }
 
-fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool, t: &Tokens) {
-    ui.label(
-        RichText::new("Split view")
-            .font(theme::medium(11.5))
-            .color(t.muted),
-    );
-    ui.add_space(6.0);
+/// What the Split view header summarizes.
+fn split_summary(i: &Independence) -> String {
+    if i.backdrops {
+        "Picture per pane".to_owned()
+    } else if i.backdrop_window {
+        "One picture for all panes".to_owned()
+    } else if i.themes {
+        "Theme per pane".to_owned()
+    } else if i.overlays {
+        "Separate overlay per pane".to_owned()
+    } else {
+        "Shared".to_owned()
+    }
+}
+
+fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool, _t: &Tokens) {
     switch_line(
         ui,
         "Theme per pane",

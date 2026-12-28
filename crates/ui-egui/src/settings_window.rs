@@ -688,36 +688,34 @@ fn appearance(
     rows(ui, cx, Applies::NotBook, "Paper", |r| paper(r, s));
     section(ui, "Backdrop");
     group(ui, |ui| {
-        crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4);
+        crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4, true);
         ui.add_space(4.0);
         if !s.appearance.backdrop.is_some() {
             s.workspace.independent_backdrops = false;
         }
         let pic_on = s.appearance.backdrop.is_some();
-        let mut pics_on = s.workspace.independent_backdrops;
-        let mut window_on = s.workspace.backdrop_window;
-        ui.add_enabled_ui(pic_on, |ui| {
-            switch_row(
-                ui,
-                "Picture per pane",
-                "Each pane keeps its own backdrop picture.",
-                &mut pics_on,
-            );
-        });
-        if pics_on && !s.workspace.independent_backdrops {
-            window_on = false;
-        }
-        switch_row(
+        let mut scope: u8 = if s.workspace.backdrop_window {
+            2
+        } else if s.workspace.independent_backdrops {
+            1
+        } else {
+            0
+        };
+        row(
             ui,
-            "One picture for all panes",
-            "One picture behind the whole window.",
-            &mut window_on,
+            "Backdrop scope",
+            "Split panes: each its own, the same, or one across the window",
+            |ui| {
+                // Right to left: the last option is drawn first.
+                ui.selectable_value(&mut scope, 2, "One picture for all panes");
+                ui.selectable_value(&mut scope, 0, "Same picture");
+                ui.add_enabled_ui(pic_on, |ui| {
+                    ui.selectable_value(&mut scope, 1, "Picture per pane");
+                });
+            },
         );
-        if window_on && !s.workspace.backdrop_window {
-            pics_on = false;
-        }
-        s.workspace.independent_backdrops = pics_on;
-        s.workspace.backdrop_window = window_on;
+        s.workspace.independent_backdrops = scope == 1;
+        s.workspace.backdrop_window = scope == 2;
         let hint = "The picture also sits behind bars and panels";
         ui.add_enabled_ui(pic_on, |ui| {
             switch_row(
@@ -789,13 +787,7 @@ fn appearance(
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Dim",
-                        |_| String::new(),
-                        &mut a.backdrop_dim_color,
-                        |_| true,
-                    );
+                    crate::shared::dim_swatches(ui, &mut a.backdrop_dim_color);
                 },
             );
         });
@@ -807,14 +799,14 @@ fn appearance(
                     egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
                         .step_by(1.0)
                         .fixed_decimals(0)
-                        .suffix(" %"),
+                        .suffix("%"),
                 );
             });
         });
     });
     note(
         ui,
-        "A picture behind every page; per pane, or one picture for all panes.",
+        "Applies behind every page. Split view can share one backdrop or set each pane separately.",
     );
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent

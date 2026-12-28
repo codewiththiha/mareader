@@ -14,7 +14,6 @@ use egui::{
 use mareader_appearance::{BUILTINS, BackdropChoice, Rgb};
 
 use crate::gpu::{Gpu, GpuPage};
-use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
@@ -221,13 +220,14 @@ pub fn title(choice: BackdropChoice, pics: &[MenuPic]) -> String {
     }
 }
 
-/// The picture grid: none first, then every pic; customs carry a delete.
+/// The picture grid: none first, then every pic, then the add tile.
 pub fn picker(
     ui: &mut Ui,
     pics: &[MenuPic],
     choice: &mut BackdropChoice,
     out: &mut Commands,
     cols: usize,
+    captions: bool,
 ) {
     let gap = 6.0;
     let tile_w = ((ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32).max(40.0);
@@ -238,32 +238,50 @@ pub fn picker(
         texture: None,
         custom: None,
     };
-    let items: Vec<&MenuPic> = std::iter::once(&none).chain(pics.iter()).collect();
-    for chunk in items.chunks(cols.max(1)) {
+    enum Cell<'a> {
+        Pic(&'a MenuPic),
+        Add,
+    }
+    let mut cells: Vec<Cell> = std::iter::once(&none)
+        .chain(pics.iter())
+        .map(Cell::Pic)
+        .collect();
+    cells.push(Cell::Add);
+    for chunk in cells.chunks(cols.max(1)) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            for pic in chunk {
-                let (picked, removed) = tile(ui, pic, *choice == pic.choice, tile_w, tile_h);
-                if picked {
-                    *choice = pic.choice;
-                }
-                if let (true, Some(id)) = (removed, pic.custom) {
-                    out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
-                    if *choice == pic.choice {
-                        *choice = BackdropChoice::None;
+            for cell in chunk {
+                match cell {
+                    Cell::Pic(pic) => {
+                        let (picked, removed) =
+                            tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions);
+                        if picked {
+                            *choice = pic.choice;
+                        }
+                        if let (true, Some(id)) = (removed, pic.custom) {
+                            out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
+                            if *choice == pic.choice {
+                                *choice = BackdropChoice::None;
+                            }
+                        }
                     }
+                    Cell::Add => add_tile(ui, tile_w, tile_h, captions, out),
                 }
             }
         });
         ui.add_space(gap);
     }
-    if ui.add(egui::Button::new("Add your picture…")).clicked() {
-        out.push(Sent::Ui(UiCommand::BackdropAskImport));
-    }
 }
 
 /// One grid cell: the picture, its name, and a custom's remove button.
-fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool, bool) {
+fn tile(
+    ui: &mut Ui,
+    pic: &MenuPic,
+    on: bool,
+    width: f32,
+    height: f32,
+    captions: bool,
+) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
     let mut picked = false;
     let mut removed = false;
@@ -280,10 +298,27 @@ fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool,
                 let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), rect.size());
                 painter.image(texture.id(), rect, uv, Color32::WHITE);
             }
+            None if pic.choice == BackdropChoice::None => {
+                painter.rect_filled(rect, CornerRadius::same(4), t.card);
+                let inset = rect.shrink(7.0);
+                painter.line_segment(
+                    [
+                        pos2(inset.left(), inset.bottom()),
+                        pos2(inset.right(), inset.top()),
+                    ],
+                    Stroke::new(1.5, t.muted),
+                );
+            }
             None => {
                 painter.rect_filled(rect, CornerRadius::same(4), t.card);
                 let font = FontId::proportional(t.text_small);
-                painter.text(rect.center(), Align2::CENTER_CENTER, "None", font, t.muted);
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    &pic.title,
+                    font,
+                    t.muted,
+                );
             }
         }
         let (stroke_w, ring) = if on {
@@ -299,23 +334,82 @@ fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool,
             Stroke::new(stroke_w, ring),
             StrokeKind::Outside,
         );
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let ink = if on { t.ink } else { t.muted };
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&pic.title)
-                        .font(FontId::proportional(t.text_small))
-                        .color(ink),
-                )
-                .truncate(),
+        if pic.custom.is_some() && hover {
+            let badge = Rect::from_min_size(
+                pos2(rect.right() - 20.0, rect.top() + 2.0),
+                vec2(18.0, 18.0),
             );
-            if pic.custom.is_some() {
-                removed |= shared::small_icon_button(ui, Icon::Close, "Remove picture").clicked();
+            let resp = ui.put(
+                badge,
+                egui::Button::new(egui::RichText::new("×").size(12.0)).min_size(vec2(18.0, 18.0)),
+            );
+            resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Remove picture"));
+            if resp.on_hover_text("Remove picture").clicked() {
+                removed = true;
             }
-        });
+        }
+        if captions && pic.choice.is_some() {
+            ui.horizontal(|ui| {
+                let ink = if on { t.ink } else { t.muted };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&pic.title)
+                            .font(FontId::proportional(t.text_small))
+                            .color(ink),
+                    )
+                    .truncate(),
+                );
+            });
+        }
     });
     (picked, removed)
+}
+
+/// The add tile: a dashed cell at the grid's end, asking for a picture file.
+fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+        resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Add your picture…"));
+        let hover = resp.on_hover_text("Add your picture…").hovered();
+        let ink = if hover { t.accent } else { t.muted };
+        dashed_rect(ui.painter(), rect, ink);
+        let font = FontId::proportional(t.text_small);
+        ui.painter()
+            .text(rect.center(), Align2::CENTER_CENTER, "+ Add", font, ink);
+        if resp.clicked() {
+            out.push(Sent::Ui(UiCommand::BackdropAskImport));
+        }
+        if captions {
+            ui.allocate_exact_size(vec2(width, 15.0), Sense::hover());
+        }
+    });
+}
+
+/// A dashed rectangle border, dashes along each edge.
+fn dashed_rect(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let stroke = Stroke::new(1.2, color);
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ];
+    for pair in corners
+        .windows(2)
+        .chain(std::iter::once([corners[3], corners[0]].as_slice()))
+    {
+        let (a, b) = (pair[0], pair[1]);
+        let len = a.distance(b);
+        let dir = (b - a) / len;
+        let mut d = 0.0;
+        while d < len {
+            let e = (d + 5.0).min(len);
+            painter.line_segment([a + dir * d, a + dir * e], stroke);
+            d += 9.0;
+        }
+    }
 }
 
 /// The uv rect that cover-crops a `size` texture into a `rect` box.

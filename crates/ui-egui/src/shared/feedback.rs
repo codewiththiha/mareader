@@ -223,6 +223,23 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
+/// The dim scrim choices: curated shades plus the custom picker last.
+pub fn dim_swatches(ui: &mut Ui, value: &mut Rgb) {
+    for (c, name) in [
+        (Rgb(0, 0, 0), "Black"),
+        (Rgb(43, 40, 38), "Charcoal"),
+        (Rgb(122, 84, 32), "Sepia"),
+        (Rgb(150, 140, 128), "Stone"),
+        (Rgb(255, 255, 255), "White"),
+    ] {
+        let on = *value == c;
+        if swatch_dot(ui, theme::color(c), on, true, name, name) {
+            *value = c;
+        }
+    }
+    custom_color_button(ui, value);
+}
+
 /// Circular `22pt` swatch dot with active ring, disabled slash, and tooltip.
 pub fn swatch_dot(
     ui: &mut Ui,

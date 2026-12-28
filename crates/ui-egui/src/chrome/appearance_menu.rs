@@ -262,27 +262,21 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     if !fold(ui, "backdrop", "Backdrop", &summary, 0.0, |_| {}) {
         return;
     }
-    crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
+    crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 4, false);
     ui.add_space(2.0);
     let pic = a.backdrop.is_some();
-    ui.add_enabled_ui(pic, |ui| {
+    if pic {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
             ui.label("Dim color");
-            shared::custom_color_button(ui, &mut a.backdrop_dim_color);
-            for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                let on = a.backdrop_dim_color == c;
-                if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                    a.backdrop_dim_color = c;
-                }
-            }
+            shared::dim_swatches(ui, &mut a.backdrop_dim_color);
         });
         let mut dim = a.backdrop_dim_strength;
         slider(ui, "Dim strength", &mut dim, 0..=100u8);
         a.backdrop_dim_strength = dim;
-    });
-    ui.add_enabled_ui(pic || cx.transparent, |ui| {
+    }
+    if pic || cx.transparent {
         ui.horizontal(|ui| {
             ui.label("Readability");
             for mode in BackdropReadability::ALL {
@@ -319,7 +313,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 }
             });
         }
-    });
+    }
     if cx.transparent {
         if cx.formats.pdf {
             pdf_cutout_switch(ui, a);
