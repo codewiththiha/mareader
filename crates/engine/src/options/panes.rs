@@ -19,6 +19,8 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "independent_text" => field("workspace.independent_text", flag(value)),
         "independent_overlays" => field("workspace.independent_overlays", flag(value)),
         "independent_textures" => field("workspace.independent_overlays", flag(value)),
+        "independent_backdrops" => field("workspace.independent_backdrops", flag(value)),
+        "backdrop_window" => field("workspace.backdrop_window", flag(value)),
         "shared_base" => field("workspace.shared_base_mode", flag(value)),
         "library_click" => click(value),
         "focus" => focus(value, at),

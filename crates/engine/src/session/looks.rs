@@ -135,6 +135,8 @@ fn routing(settings: &Settings, split: bool) -> Routing {
     Routing {
         themes: w.independent_themes,
         overlays: w.independent_overlays,
+        backdrops: w.independent_backdrops,
+        backdrop_window: w.backdrop_window,
         shared_base: w.shared_base_mode,
         split,
     }

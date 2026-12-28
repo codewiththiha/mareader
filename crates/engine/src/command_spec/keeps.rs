@@ -89,7 +89,14 @@ pub(crate) fn independence(_at: &Session, params: &Value) -> Result<Command, Str
     let overlays = json::maybe_flag(params, "overlays")?
         .or(json::maybe_flag(params, "textures")?)
         .unwrap_or(false);
-    Ok(Command::SetIndependence(Independence { themes, overlays }))
+    let backdrops = json::maybe_flag(params, "backdrops")?.unwrap_or(false);
+    let backdrop_window = json::maybe_flag(params, "backdrop_window")?.unwrap_or(false);
+    Ok(Command::SetIndependence(Independence {
+        themes,
+        overlays,
+        backdrops,
+        backdrop_window,
+    }))
 }
 
 /// `settings.ink`: how dark a book's text stays, 10 to 100.
