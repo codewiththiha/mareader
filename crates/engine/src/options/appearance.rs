@@ -70,6 +70,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "override_layout" => field("text.override_layout", flag(value)),
         "theme_pictures" => field("text.theme_pictures", flag(value)),
         "theme_emojis" => field("text.theme_emojis", flag(value)),
+        "knock_pictures" => field("text.knock_pictures", flag(value)),
         "hyphenate" => field("text.hyphenation", flag(value)),
         "book_layout" => field("text.book_layout", flag(value)),
         "shadow" => field("layout.page_shadow", flag(value)),
