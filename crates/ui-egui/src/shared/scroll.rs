@@ -5,6 +5,37 @@
 
 use egui::{Align, Color32, Layout, Mesh, Rect, ScrollArea, Shape, Ui, UiBuilder, pos2, vec2};
 
+/// Available height for a menu body above its pinned footer.
+pub fn menu_body_height(
+    ui: &Ui,
+    footer: f32,
+    min_height: f32,
+    max_height: f32,
+    foot_margin: f32,
+) -> f32 {
+    let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - foot_margin;
+    (room - footer).clamp(min_height, max_height)
+}
+
+/// One capped vertical menu body, shrink-wrapped when its content fits.
+pub fn menu_body_scroll<R>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    max_height: f32,
+    reset: bool,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    let mut area = ScrollArea::vertical()
+        .id_salt(id_salt)
+        .max_height(max_height)
+        .min_scrolled_height(max_height)
+        .auto_shrink([false, true]);
+    if reset {
+        area = area.vertical_scroll_offset(0.0);
+    }
+    area.show(ui, body)
+}
+
 /// Builds a vertical colour gradient mesh from `top` to `bottom` over `rect`.
 pub fn vertical_fade_mesh(rect: Rect, top: Color32, bottom: Color32) -> Mesh {
     let mut mesh = Mesh::default();
@@ -159,4 +190,35 @@ pub fn dialog_bleed_scroll<R>(
     let extent = Rect::from_min_max(pos2(inner.left(), below), pos2(inner.right(), bottom));
     ui.advance_cursor_after_rect(extent);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::RawInput;
+
+    fn body_height(rows: usize) -> f32 {
+        let ctx = egui::Context::default();
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(300.0, 300.0))),
+            ..Default::default()
+        };
+        let mut height = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            let _ = menu_body_scroll(ui, "menu-body-test", 100.0, false, |ui| {
+                for _ in 0..rows {
+                    ui.label("row");
+                }
+            });
+            height = ui.min_rect().height();
+        });
+        output.textures_delta.clear();
+        height
+    }
+
+    #[test]
+    fn menu_body_shrink_wraps_short_content_and_caps_long_content() {
+        assert!(body_height(1) < 100.0);
+        assert!((body_height(30) - 100.0).abs() < 0.1);
+    }
 }

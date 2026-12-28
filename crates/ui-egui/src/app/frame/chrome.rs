@@ -109,7 +109,7 @@ impl MareaderApp {
                 let active = self.active();
                 let title = self.session.documents().title(active).unwrap_or("Mareader");
                 let page = BarPage::Reader(self.reader_bar());
-                (title, self.look(active), page)
+                (title, self.edit_look(active), page)
             }
             Route::Library => {
                 let rect = self.ui.library_rect.unwrap_or_else(|| ctx.content_rect());
@@ -272,7 +272,7 @@ impl MareaderApp {
                 pics: &pics,
                 formats: self.open_formats(),
                 look: if self.route() == Route::Reader {
-                    self.look(self.active())
+                    self.edit_look(self.active())
                 } else {
                     self.settings().appearance
                 },
@@ -291,6 +291,7 @@ impl MareaderApp {
         crate::palette::show(ctx, &self.session, self.ui.platform, commands);
         crate::focus::paint(ctx);
         self.film_grain(ctx);
+        self.backdrop_delete_confirmation(ctx, commands);
     }
 
     pub(super) fn finish(&mut self, ctx: &Context, outside: bool, commands: Commands) {

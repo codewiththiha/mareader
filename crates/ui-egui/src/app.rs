@@ -210,6 +210,7 @@ impl MareaderApp {
                 titlebar,
                 feed_covers: Default::default(),
                 backdrops: Default::default(),
+                backdrop_delete: None,
                 platform: Platform::current(),
                 chromeless: false,
                 menu_shot: false,

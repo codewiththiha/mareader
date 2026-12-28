@@ -688,36 +688,46 @@ fn appearance(
     rows(ui, cx, Applies::NotBook, "Paper", |r| paper(r, s));
     section(ui, "Backdrop");
     group(ui, |ui| {
-        crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4);
+        crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4, true);
         ui.add_space(4.0);
         if !s.appearance.backdrop.is_some() {
             s.workspace.independent_backdrops = false;
         }
         let pic_on = s.appearance.backdrop.is_some();
-        let mut pics_on = s.workspace.independent_backdrops;
-        let mut window_on = s.workspace.backdrop_window;
-        ui.add_enabled_ui(pic_on, |ui| {
-            switch_row(
-                ui,
-                "Picture per pane",
-                "Each pane keeps its own backdrop picture.",
-                &mut pics_on,
-            );
-        });
-        if pics_on && !s.workspace.independent_backdrops {
-            window_on = false;
-        }
-        switch_row(
+        let mut scope: u8 = if s.workspace.backdrop_window {
+            2
+        } else if s.workspace.independent_backdrops {
+            1
+        } else {
+            0
+        };
+        ui.add_space(8.0);
+        stacked_row(
             ui,
-            "One picture for all panes",
-            "One picture behind the whole window.",
-            &mut window_on,
+            "Backdrop scope",
+            "Split panes: each its own, the same, or one across the window",
+            |ui| {
+                crate::shared::segments_enabled(
+                    ui,
+                    &mut scope,
+                    &[1, 0, 2],
+                    3,
+                    |value| {
+                        (
+                            None,
+                            match value {
+                                0 => "Same picture",
+                                1 => "Picture per pane",
+                                _ => "One picture for all panes",
+                            },
+                        )
+                    },
+                    |value| value != 1 || pic_on,
+                );
+            },
         );
-        if window_on && !s.workspace.backdrop_window {
-            pics_on = false;
-        }
-        s.workspace.independent_backdrops = pics_on;
-        s.workspace.backdrop_window = window_on;
+        s.workspace.independent_backdrops = scope == 1;
+        s.workspace.backdrop_window = scope == 2;
         let hint = "The picture also sits behind bars and panels";
         ui.add_enabled_ui(pic_on, |ui| {
             switch_row(
@@ -730,18 +740,18 @@ fn appearance(
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
         ui.add_enabled_ui(pic_on || transparent, |ui| {
-            row(
+            stacked_row(
                 ui,
                 "Readability",
                 "How glyphs stay readable over the backdrop",
                 |ui| {
-                    for mode in BackdropReadability::ALL {
-                        ui.selectable_value(
-                            &mut s.appearance.backdrop_readability,
-                            mode,
-                            mode.label_for(s.appearance.backdrop.is_some()),
-                        );
-                    }
+                    crate::shared::choices(
+                        ui,
+                        &mut s.appearance.backdrop_readability,
+                        &BackdropReadability::ALL,
+                        |mode| mode.label_for(pic_on),
+                        4,
+                    );
                 },
             );
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
@@ -783,38 +793,38 @@ fn appearance(
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            row(
+            stacked_row(
                 ui,
                 "Dim color",
                 "A tint over every backdrop picture",
                 |ui| {
                     let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Dim",
-                        |_| String::new(),
-                        &mut a.backdrop_dim_color,
-                        |_| true,
-                    );
+                    ui.horizontal(|ui| {
+                        crate::shared::dim_swatches(ui, a);
+                    });
                 },
             );
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.spacing_mut().slider_width = 140.0;
-                ui.add(
-                    egui::Slider::new(&mut s.appearance.backdrop_dim_strength, 0..=100)
-                        .step_by(1.0)
-                        .fixed_decimals(0)
-                        .suffix(" %"),
-                );
+            stacked_row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().slider_width = 100.0;
+                    let mut dim = s.appearance.backdrop_dim_strength;
+                    ui.add(
+                        egui::Slider::new(&mut dim, 0..=100)
+                            .step_by(1.0)
+                            .show_value(false),
+                    );
+                    s.appearance.backdrop_dim_strength = dim;
+                    crate::shared::percent_readout(ui, f64::from(dim));
+                });
             });
         });
     });
     note(
         ui,
-        "A picture behind every page; per pane, or one picture for all panes.",
+        "Applies behind every page. Split view can share one backdrop or set each pane separately.",
     );
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent

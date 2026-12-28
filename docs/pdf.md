@@ -79,17 +79,18 @@ plain sheet colour) toggles per format: PDF also cuts its
 pictures out — text glyphs always float in Mode 2 — while EPUB
 and Comic pictures knock out over the ground. Scans and comic
 art stay solid under Mode 2's transparent render; that is
-expected. Readability over a colour ground is Adaptive
-ink, Shadow or Stroke; over a picture it is Repaint, Shadow
-or Stroke.
+expected. Readability offers Adaptive ink, Shadow or Stroke
+in both the colour-ground and picture choosers.
 
 Backdrop pictures come three ways: the window's picture behind
 every pane, an independent picture per pane (a distinct bundled
 picture each, the front pane keeps the window's; closing panes
 fall back like colours), or one picture spanning the whole
-window. The last two exclude each other. A dim tint — colour
-plus strength, strength 0 off — shades every backdrop picture
-alike, behind pages and interface alike. Choosing none turns
+window. The last two exclude each other. A dim tint mixes its
+colour over backdrop pictures at the chosen strength. Theme uses
+the active look's UI surface colour, so independent panes can
+resolve different linked colours; fixed colours stay shared.
+Choosing none turns
 the independent pictures off and back to colour, ready to
 fresh-assign when toggled on again; the window-spanned picture
 may stay on, ready for the next picture chosen. The Settings

@@ -82,6 +82,9 @@ authority; fix this table if they disagree).
 | accent | `#2563eb` | `#60a5fa` | `#7a9bd4` | `#60a5fa` | selection, the active pane, toggles |
 | accent-soft | `#dbeafe` | `#1d2b3a` | `#232b36` | `#0c1e33` | selection wash |
 
+The backdrop's Theme dim reuses `surface`, so it follows the same mode and
+wheel resolution as chrome; fixed swatches remain explicit.
+
 **Tint.** A tint colours the whole palette in its hue. Each token takes the
 tint's hue outright (in OKLCH), keeps its lightness, and gains chroma toward a
 per-token ceiling as the strength rises; strength 50 gives the full effect.

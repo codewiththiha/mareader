@@ -12,6 +12,10 @@ use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
 
 fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
+    reader_with_size(options, egui::vec2(1000.0, 760.0))
+}
+
+fn reader_with_size(options: &[(&str, &str)], size: egui::Vec2) -> Harness<'static, MareaderApp> {
     let mut app = MareaderApp::default();
     app.set_option("workers", "0").ok();
     for (k, v) in options {
@@ -19,7 +23,7 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     }
     let mut h = Harness::builder()
         .allow_missing_glyphs()
-        .with_size(egui::vec2(1000.0, 760.0))
+        .with_size(size)
         .with_step_dt(1.0 / 60.0)
         .with_max_steps(400)
         .build_eframe(|_| app);
@@ -180,6 +184,62 @@ fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
         h.query_by_role_and_label(Role::Slider, "Intensity")
             .is_some()
     );
+}
+
+#[test]
+fn page_body_scrolls_under_pinned_tabs_and_footer_and_resets_on_tab_change() {
+    let mut h = reader_with_size(
+        &[
+            ("pdf", "sample:3"),
+            ("panes", "2"),
+            ("pinned", "true"),
+            ("appearance_menu", "dial_deck"),
+        ],
+        egui::vec2(1000.0, 500.0),
+    );
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run();
+    h.get_by_label("Page").click();
+    h.run();
+
+    let tab = h.get_by_label("Page").rect();
+    let footer = h
+        .get_by_role_and_label(Role::CheckBox, "Theme per pane")
+        .rect();
+    let overlays = h.get_by_label("Overlays").rect();
+    h.hover_at(overlays.center());
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -180.0),
+        modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
+        phase: egui::TouchPhase::Move,
+    });
+    h.run();
+
+    assert!((h.get_by_label("Page").rect().top() - tab.top()).abs() < 1.0);
+    assert!(
+        (h.get_by_role_and_label(Role::CheckBox, "Theme per pane")
+            .rect()
+            .top()
+            - footer.top())
+        .abs()
+            < 1.0
+    );
+    assert!(
+        h.get_by_label("Overlays").rect().top() < overlays.top(),
+        "the active body moved beneath the pinned header"
+    );
+
+    h.get_by_label("Look").click();
+    h.run();
+    h.get_by_label("Page").click();
+    h.run();
+    assert!(
+        (h.get_by_label("Overlays").rect().top() - overlays.top()).abs() < 1.0,
+        "changing tabs frames the new body from its top"
+    );
+    assert!((h.get_by_label("Page").rect().top() - tab.top()).abs() < 1.0);
 }
 
 #[test]
