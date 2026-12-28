@@ -576,12 +576,14 @@ fn surface_tab(
         ui.add_space(4.0);
         let pic = a.backdrop.is_some();
         ui.add_enabled_ui(pic || cx.transparent, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Readability");
-                for mode in BackdropReadability::ALL {
-                    ui.selectable_value(&mut a.backdrop_readability, mode, mode.label_for(pic));
-                }
-            });
+            ui.label("Readability");
+            shared::segments(
+                ui,
+                &mut a.backdrop_readability,
+                &BackdropReadability::ALL,
+                2,
+                |m| (None, m.label_for(pic)),
+            );
             if a.backdrop_readability == BackdropReadability::Shadow {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
@@ -607,11 +609,17 @@ fn surface_tab(
                         }
                     }
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Stroke size");
-                    for px in [1u8, 2, 3, 4] {
-                        ui.selectable_value(&mut a.backdrop_stroke_size, px, px.to_string());
-                    }
+                ui.label("Stroke size");
+                shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
+                    (
+                        None,
+                        match px {
+                            1 => "1",
+                            2 => "2",
+                            3 => "3",
+                            _ => "4",
+                        },
+                    )
                 });
             }
             ui.add_space(4.0);
