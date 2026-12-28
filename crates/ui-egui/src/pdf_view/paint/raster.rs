@@ -320,7 +320,10 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                     view_cx.backdrop_shadow_color,
                     stroke,
                 );
-                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+                pane_uv(
+                    &mut cx.paint.quads[first..before_card],
+                    view_cx.backdrop_window.unwrap_or(frame),
+                );
             }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
             _ => {
@@ -358,7 +361,10 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                         stroke,
                     );
                 }
-                pane_uv(&mut cx.paint.quads[first..before_card], frame);
+                pane_uv(
+                    &mut cx.paint.quads[first..before_card],
+                    view_cx.backdrop_window.unwrap_or(frame),
+                );
             }
         }
     }
