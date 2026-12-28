@@ -974,6 +974,33 @@ mod tests {
     }
 
     #[test]
+    fn drawn_panes_keep_the_windows_linked_dim_accent() {
+        let mut global = Appearance {
+            base: BaseMode::Dark,
+            backdrop_dim_strength: 40,
+            ..Appearance::default()
+        };
+        let window_accent = global.ui_tokens().accent;
+        global.select_theme_backdrop_dim(window_accent);
+        let pane = Appearance {
+            base: BaseMode::Light,
+            tint_hue: 200,
+            tint_strength: 80,
+            ..Appearance::default()
+        };
+        let pane_accent = pane.ui_tokens().accent;
+        assert_ne!(pane_accent, window_accent);
+        let mut looks = PaneLooks::<u8>::default();
+        looks.set(2, pane);
+
+        let drawn = looks.shown(2, &global, SPLIT);
+        assert_eq!(drawn.ui_tokens().accent, pane_accent);
+        assert_eq!(drawn.resolved_backdrop_dim_color(), window_accent);
+        assert_eq!(drawn.backdrop_dim(), global.backdrop_dim());
+        assert!(!drawn.backdrop_dim_follow_theme);
+    }
+
+    #[test]
     fn a_new_picture_is_bundled_and_unlike_the_taken() {
         let taken = [
             BackdropChoice::None,
