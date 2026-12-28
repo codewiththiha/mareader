@@ -155,6 +155,12 @@ pub struct Appearance {
     /// The stroke's width over the picture, in pixels.
     #[serde(default = "default_stroke_size")]
     pub backdrop_stroke_size: u8,
+    /// The tint laid over backdrop pictures, `#rrggbb`.
+    #[serde(default)]
+    pub backdrop_dim_color: Rgb,
+    /// 0..=100; 0 leaves backdrop pictures undimmed.
+    #[serde(default)]
+    pub backdrop_dim_strength: u8,
     /// Whether PDF pictures also cut out in Mode 2; glyphs always do.
     #[serde(default)]
     pub cut_pdf_images: bool,
@@ -232,6 +238,8 @@ impl Default for Appearance {
             backdrop_shadow_color: Rgb(0, 0, 0),
             backdrop_stroke_color: Rgb(0, 0, 0),
             backdrop_stroke_size: 2,
+            backdrop_dim_color: Rgb(0, 0, 0),
+            backdrop_dim_strength: 0,
             cut_pdf_images: false,
             knock_pictures: true,
             knock_comics: true,
@@ -249,12 +257,19 @@ impl Appearance {
         self.overlay_opacity = self.overlay_opacity.min(100);
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
         self.backdrop_stroke_size = self.backdrop_stroke_size.clamp(1, 8);
+        self.backdrop_dim_strength = self.backdrop_dim_strength.min(100);
         self.noise_intensity = self.noise_intensity.min(100);
         if let BackdropChoice::Builtin(i) = self.backdrop
             && usize::from(i) >= crate::backdrop::BUILTINS.len()
         {
             self.backdrop = BackdropChoice::None;
         }
+    }
+
+    /// The dim as the shader reads it: shade 0..1 plus strength 0..1.
+    pub fn backdrop_dim(&self) -> [f32; 4] {
+        let [r, g, b] = self.backdrop_dim_color.to_unit();
+        [r, g, b, f32::from(self.backdrop_dim_strength) / 100.0]
     }
 
     pub fn has_tint(&self) -> bool {

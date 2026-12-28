@@ -25,11 +25,13 @@ use crate::skills::Action as SkillAction;
 use crate::study::Action as StudyAction;
 use crate::updates::Action as UpdateAction;
 
-/// Whether split panes take their own colour, texture, or both.
+/// Whether split panes take their own colour, texture, or picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Independence {
     pub themes: bool,
     pub overlays: bool,
+    pub backdrops: bool,
+    pub backdrop_window: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
