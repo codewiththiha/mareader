@@ -978,7 +978,11 @@ mod tests {
         looks.edit(2, &mut global, PICKS, after);
         assert!(!global.backdrop_dim_follow_theme);
         assert_eq!(global.backdrop_dim_color, crate::Rgb(7, 8, 9));
-        assert!(!looks.shown_edit(2, &global, PICKS).backdrop_dim_follow_theme);
+        assert!(
+            !looks
+                .shown_edit(2, &global, PICKS)
+                .backdrop_dim_follow_theme
+        );
 
         let mut relinked = looks.shown_edit(2, &global, PICKS);
         let window_accent = global.ui_tokens().accent;

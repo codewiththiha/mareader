@@ -406,15 +406,7 @@ fn tab_body(
     out: &mut Commands,
 ) {
     match tab {
-        Tab::Appearance => appearance(
-            ui,
-            s,
-            cx,
-            out,
-            live.pics,
-            live.formats,
-            live.window_accent,
-        ),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats, live.window_accent),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
