@@ -155,9 +155,9 @@ pub struct Appearance {
     /// The stroke's width over the picture, in pixels.
     #[serde(default = "default_stroke_size")]
     pub backdrop_stroke_size: u8,
-    /// How PDF pages cut out over the backdrop picture.
+    /// Whether PDF pictures also cut out in Mode 2; glyphs always do.
     #[serde(default)]
-    pub backdrop_cutout: BackdropCutout,
+    pub cut_pdf_images: bool,
     /// Whether book pictures knock out over the backdrop picture.
     #[serde(default = "default_true")]
     pub knock_pictures: bool,
@@ -209,30 +209,6 @@ impl BackdropReadability {
     }
 }
 
-/// How PDF pages cut out over a backdrop picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum BackdropCutout {
-    /// The shader knocks paper out of an opaque raster.
-    #[default]
-    Knockout,
-    /// hayro renders pages transparent; glyphs keep their alpha.
-    Hayro,
-}
-
-impl BackdropCutout {
-    /// Every method, in chooser order.
-    pub const ALL: [Self; 2] = [Self::Knockout, Self::Hayro];
-
-    /// The chooser's name for this method.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Knockout => "Cut out",
-            Self::Hayro => "Exact",
-        }
-    }
-}
-
 fn default_stroke_size() -> u8 {
     2
 }
@@ -256,7 +232,7 @@ impl Default for Appearance {
             backdrop_shadow_color: Rgb(0, 0, 0),
             backdrop_stroke_color: Rgb(0, 0, 0),
             backdrop_stroke_size: 2,
-            backdrop_cutout: BackdropCutout::Knockout,
+            cut_pdf_images: false,
             knock_pictures: true,
             knock_comics: true,
             noise: NoiseMode::Off,

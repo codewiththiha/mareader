@@ -3,7 +3,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
-use mareader_appearance::{BackdropCutout, BackdropReadability, Rgb};
+use mareader_appearance::{BackdropReadability, Rgb};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
     LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
@@ -737,72 +737,69 @@ fn appearance(
                 }
             });
         }
-        if s.appearance.backdrop.is_some() || s.paper.mode == PaperMode::Transparent {
-            if formats.pdf {
-                divider(ui);
-                row(
-                    ui,
-                    "PDF pages",
-                    "How PDF paper lifts off the backdrop",
-                    |ui| {
-                        for cutout in BackdropCutout::ALL {
-                            ui.selectable_value(
-                                &mut s.appearance.backdrop_cutout,
-                                cutout,
-                                cutout.label(),
-                            );
-                        }
-                    },
-                );
-            }
-            if formats.epub && s.appearance.backdrop.is_some() {
-                divider(ui);
-                switch_row(
-                    ui,
-                    "Book pictures",
-                    "Cut out: the backdrop shows through its paper",
-                    &mut s.appearance.knock_pictures,
-                );
-            }
-            if formats.comic && s.appearance.backdrop.is_some() {
-                divider(ui);
-                switch_row(
-                    ui,
-                    "Comics",
-                    "Cut out: the backdrop shows through comic margins",
-                    &mut s.appearance.knock_comics,
-                );
-            }
-        }
     });
     note(
         ui,
         "A picture behind every page; with independent themes, each pane keeps its own.",
     );
+    let cutout = s.paper.blend
+        && ((s.paper.mode == PaperMode::Transparent && formats.pdf)
+            || (s.appearance.backdrop.is_some() && (formats.epub || formats.comic)));
+    if cutout {
+        rows(ui, cx, Applies::Always, "Cutout", |r| {
+            if s.paper.mode == PaperMode::Transparent && formats.pdf {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "PDF pages",
+                        "Also cut the page's pictures out",
+                        &mut s.appearance.cut_pdf_images,
+                    );
+                });
+            }
+            if s.appearance.backdrop.is_some() && formats.epub {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "Book pictures",
+                        "Cut out: the backdrop shows through its paper",
+                        &mut s.appearance.knock_pictures,
+                    );
+                });
+            }
+            if s.appearance.backdrop.is_some() && formats.comic {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "Comics",
+                        "Cut out: the backdrop shows through comic margins",
+                        &mut s.appearance.knock_comics,
+                    );
+                });
+            }
+        });
+    }
 }
 
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
-        let hint = "Immerse blends the raster with its paper; Recolour \
-                    maps paper and ink like a book; Transparent lets the \
-                    backdrop show through";
-        row(ui, "PDF colours", hint, |ui| {
-            // Right to left: the last option is drawn first.
-            let modes = [
-                (PaperMode::Transparent, "Transparent"),
-                (PaperMode::Recolour, "Recolour"),
-                (PaperMode::Immerse, "Immerse"),
-            ];
-            for (mode, label) in modes {
-                ui.selectable_value(&mut p.mode, mode, label);
-            }
-        });
+        let hint = "Blend PDF and comic pages with the theme; off draws pages as printed";
+        switch_row(ui, "Blend mode", hint, &mut p.blend);
     });
     r.always(|ui| {
-        ui.add_enabled_ui(p.mode == PaperMode::Immerse, |ui| {
-            let hint = "The background takes the page's own paper colour";
-            switch_row(ui, "Backdrop tint", hint, &mut p.blend);
+        let hint = "Mode 1 blends pages with their paper; Mode 2 floats text on the backdrop";
+        row(ui, "Mode", hint, |ui| {
+            ui.add_enabled_ui(p.blend, |ui| {
+                // Right to left: the last option is drawn first.
+                let modes = [
+                    (PaperMode::Transparent, "Mode 2"),
+                    (PaperMode::Immerse, "Mode 1"),
+                ];
+                for (mode, label) in modes {
+                    ui.selectable_value(&mut p.mode, mode, label);
+                }
+            });
         });
     });
     r.always(|ui| {

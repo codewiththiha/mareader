@@ -368,6 +368,34 @@ mod tests {
         Document::open(Arc::new(sample::pdf(pages, "Sample")))
     }
 
+    #[test]
+    fn a_figures_page_paints_its_picture_cells() -> Out {
+        let doc = Document::open(Arc::new(sample::figures(2, "Figures")))?;
+        for clear in [Clear::Opaque, Clear::Transparent] {
+            let r = doc.render(0, 1.0, clear)?;
+            // Cell centres in pixmap px; figure box y flipped.
+            let cell = |col: u32, row: u32| -> [u8; 4] {
+                let x = 72 + col * 60 + 30;
+                let y = 792 - (360 - row * 40 - 20);
+                let i = (y * r.width + x) as usize * 4;
+                r.pixels[i..i + 4].try_into().unwrap()
+            };
+            let near = |got: [u8; 4], want: [u8; 3]| {
+                got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8)
+            };
+            assert!(
+                near(cell(0, 0), [40, 40, 180]),
+                "{clear:?} first cell must be its dark blue"
+            );
+            assert!(
+                near(cell(3, 3), [220, 220, 180]),
+                "{clear:?} last cell must be its pale corner"
+            );
+            assert_eq!(cell(1, 1)[3], 255, "{clear:?} picture cells are opaque");
+        }
+        Ok(())
+    }
+
     fn dark(r: &Raster) -> bool {
         r.pixels.as_chunks::<4>().0.iter().any(|[r, ..]| *r < 128)
     }

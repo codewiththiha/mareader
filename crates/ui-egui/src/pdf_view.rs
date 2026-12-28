@@ -6,7 +6,7 @@ use egui::emath::GuiRounding as _;
 use egui::scroll_area::{DragScroll, ScrollAreaOutput as ScrollOutput, ScrollSource};
 use egui::style::ScrollAnimation;
 use egui::{Color32, CornerRadius, Pos2, Rect, ScrollArea, Ui, Vec2, pos2, vec2};
-use mareader_appearance::{BackdropCutout, BackdropReadability, PageTone, Rgb};
+use mareader_appearance::{BackdropReadability, PageTone, Rgb};
 use mareader_engine::host::Shared;
 use mareader_engine::pane::{Arrow, Fit, ViewMode, ZoomCommand};
 use mareader_engine::reading::Place;
@@ -273,8 +273,8 @@ pub struct ViewContext {
     pub backdrop_stroke_color: [f32; 3],
     /// The stroke's width over the backdrop picture, in pixels.
     pub backdrop_stroke_size: f32,
-    /// How PDF pages cut out over the backdrop picture.
-    pub backdrop_cutout: BackdropCutout,
+    /// In Mode 2, whether PDF pictures cut out with the glyphs.
+    pub cut_pdf_images: bool,
     /// Whether book pictures knock out over the backdrop picture.
     pub knock_pictures: bool,
     /// Whether comics knock out over the backdrop picture.
@@ -340,12 +340,19 @@ pub struct PageLook {
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
     pub theme_emojis: bool,
-    /// A PDF's page tone: blend the raster, or recolour like a book.
+    /// A PDF's page tone: blend the raster, or float glyphs transparent.
     pub pdf_mode: PaperMode,
+    /// Blend mode overall; off draws PDF and comic pages as printed.
+    pub blend: bool,
 }
 
 impl PageLook {
-    pub fn new(layout: &LayoutSettings, text: &TextSettings, pdf_mode: PaperMode) -> Self {
+    pub fn new(
+        layout: &LayoutSettings,
+        text: &TextSettings,
+        pdf_mode: PaperMode,
+        blend: bool,
+    ) -> Self {
         Self {
             gap: if layout.no_gap { 0.0 } else { GAP },
             margin: layout.page_margin,
@@ -365,6 +372,7 @@ impl PageLook {
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
             pdf_mode,
+            blend,
         }
     }
 }
@@ -372,15 +380,14 @@ impl PageLook {
 impl PageLook {
     /// Whether a PDF takes the book tone directly.
     pub fn pdf_direct(self, pdf: bool) -> bool {
-        pdf && matches!(self.pdf_mode, PaperMode::Recolour | PaperMode::Transparent)
+        pdf && self.blend && self.pdf_mode == PaperMode::Transparent
     }
 }
 
 impl ViewContext {
     /// Whether PDF pages render through a transparent clear.
     pub fn pdf_clear(&self, pdf: bool) -> bool {
-        pdf && self.backdrop_cutout == BackdropCutout::Hayro
-            && (self.backdrop.is_some() || self.page.pdf_mode == PaperMode::Transparent)
+        pdf && self.page.blend && self.page.pdf_mode == PaperMode::Transparent
     }
 }
 
@@ -390,6 +397,7 @@ impl Default for PageLook {
             &LayoutSettings::default(),
             &TextSettings::default(),
             PaperMode::default(),
+            true,
         )
     }
 }

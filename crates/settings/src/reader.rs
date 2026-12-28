@@ -255,9 +255,8 @@ pub enum PaperMode {
     #[default]
     #[serde(alias = "blend")]
     Immerse,
-    /// Paper and ink map directly, as a book's text does.
-    Recolour,
     /// hayro paints no paper; the backdrop shows through.
+    #[serde(alias = "recolour")]
     Transparent,
 }
 
