@@ -3,7 +3,7 @@ use egui::{
     Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
 };
-use mareader_appearance::{BackdropReadability, Rgb};
+use mareader_appearance::{Appearance, BackdropReadability, Rgb};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
     LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
@@ -86,6 +86,8 @@ pub struct Services<'a> {
     pub pics: &'a [crate::backdrops::MenuPic],
     /// Which formats stand open, for the backdrop cutout rows.
     pub formats: crate::documents::Formats,
+    /// The focused pane's look, which this tab edits like the popover.
+    pub look: Appearance,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -172,7 +174,9 @@ impl SettingsWindow {
         let hits = self.search_hits(ctx);
         let t = Tokens::get(ctx);
         let size = window_size(ctx.content_rect().size());
+        let seed = services.look;
         let mut draft = current.clone();
+        draft.appearance = seed;
         let mut close = false;
         let modal = Dialog::new("settings-window")
             .margin(0)
@@ -235,8 +239,14 @@ impl SettingsWindow {
         if close || modal.should_close() {
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }
-        if draft != *current {
-            out.push(Sent::Engine(Command::SetSettings(Box::new(draft))));
+        // Appearance edits ride the popover's command; the rest ride Settings.
+        let mut outgoing = draft.clone();
+        outgoing.appearance = current.appearance;
+        if outgoing != *current {
+            out.push(Sent::Engine(Command::SetSettings(Box::new(outgoing))));
+        }
+        if draft.appearance != seed {
+            out.push(Sent::Engine(Command::SetAppearance(draft.appearance)));
         }
     }
 
@@ -689,8 +699,8 @@ fn appearance(
         ui.add_enabled_ui(pic_on, |ui| {
             switch_row(
                 ui,
-                "Independent backdrop for each pane",
-                "Each pane keeps its own picture",
+                "Picture per pane",
+                "Each pane keeps its own backdrop picture.",
                 &mut pics_on,
             );
         });
@@ -699,8 +709,8 @@ fn appearance(
         }
         switch_row(
             ui,
-            "One backdrop picture for all panes",
-            "One picture spans the whole window",
+            "One picture for all panes",
+            "One picture behind the whole window.",
             &mut window_on,
         );
         if window_on && !s.workspace.backdrop_window {
@@ -718,52 +728,59 @@ fn appearance(
             );
         });
         divider(ui);
-        row(
-            ui,
-            "Text readability",
-            "How glyphs stay readable over the backdrop",
-            |ui| {
-                for mode in BackdropReadability::ALL {
-                    ui.selectable_value(
-                        &mut s.appearance.backdrop_readability,
-                        mode,
-                        mode.label_for(s.appearance.backdrop.is_some()),
+        let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
+        ui.add_enabled_ui(pic_on || transparent, |ui| {
+            row(
+                ui,
+                "Readability",
+                "How glyphs stay readable over the backdrop",
+                |ui| {
+                    for mode in BackdropReadability::ALL {
+                        ui.selectable_value(
+                            &mut s.appearance.backdrop_readability,
+                            mode,
+                            mode.label_for(s.appearance.backdrop.is_some()),
+                        );
+                    }
+                },
+            );
+            if s.appearance.backdrop_readability == BackdropReadability::Shadow {
+                divider(ui);
+                row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
+                    let a = &mut s.appearance;
+                    highlights::palette(
+                        ui,
+                        "Shadow",
+                        |_| String::new(),
+                        &mut a.backdrop_shadow_color,
+                        |_| true,
                     );
-                }
-            },
-        );
-        if s.appearance.backdrop_readability == BackdropReadability::Shadow {
-            divider(ui);
-            row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
-                let a = &mut s.appearance;
-                highlights::palette(
-                    ui,
-                    "Shadow",
-                    |_| String::new(),
-                    &mut a.backdrop_shadow_color,
-                    |_| true,
-                );
-            });
-        }
-        if s.appearance.backdrop_readability == BackdropReadability::Stroke {
-            divider(ui);
-            row(ui, "Stroke color", "Any shade around the glyphs", |ui| {
-                let a = &mut s.appearance;
-                highlights::palette(
-                    ui,
-                    "Stroke",
-                    |_| String::new(),
-                    &mut a.backdrop_stroke_color,
-                    |_| true,
-                );
-            });
-            divider(ui);
-            row(ui, "Stroke size", "Outline width in pixels", |ui| {
-                for px in [1u8, 2, 3, 4, 6] {
-                    ui.selectable_value(&mut s.appearance.backdrop_stroke_size, px, px.to_string());
-                }
-            });
-        }
+                });
+            }
+            if s.appearance.backdrop_readability == BackdropReadability::Stroke {
+                divider(ui);
+                row(ui, "Stroke color", "Any shade around the glyphs", |ui| {
+                    let a = &mut s.appearance;
+                    highlights::palette(
+                        ui,
+                        "Stroke",
+                        |_| String::new(),
+                        &mut a.backdrop_stroke_color,
+                        |_| true,
+                    );
+                });
+                divider(ui);
+                row(ui, "Stroke size", "Outline width in pixels", |ui| {
+                    for px in [1u8, 2, 3, 4] {
+                        ui.selectable_value(
+                            &mut s.appearance.backdrop_stroke_size,
+                            px,
+                            px.to_string(),
+                        );
+                    }
+                });
+            }
+        });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
             row(
@@ -797,7 +814,7 @@ fn appearance(
     });
     note(
         ui,
-        "A picture behind every page; per pane, or one spanning the window.",
+        "A picture behind every page; per pane, or one picture for all panes.",
     );
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent
@@ -809,7 +826,7 @@ fn appearance(
                     switch_row(
                         ui,
                         "PDF",
-                        "Also cut the page's pictures out",
+                        "Cut its pictures out with the glyphs",
                         &mut s.appearance.cut_pdf_images,
                     );
                 });

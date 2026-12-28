@@ -64,7 +64,7 @@ paper with the appearance crate’s existing WCAG contrast helper. Theme ink is
 kept when it meets 4.5:1; otherwise the helper adjusts it only as far as needed
 to meet the threshold. This is evaluated from the normal theme ink each frame,
 so it restores automatically when the shared PDF paper no longer applies.
-A standalone EPUB follows the same check in Mode 2 when Text readability
+A standalone EPUB follows the same check in Mode 2 when Readability
 is **Adaptive ink** (over a picture the same choice reads **Repaint** and
 the picture's grounds drive it, in either mode).
 

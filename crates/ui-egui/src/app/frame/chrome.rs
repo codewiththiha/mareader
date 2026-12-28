@@ -271,6 +271,11 @@ impl MareaderApp {
                 platform: self.ui.platform,
                 pics: &pics,
                 formats: self.open_formats(),
+                look: if self.route() == Route::Reader {
+                    self.look(self.active())
+                } else {
+                    self.settings().appearance
+                },
             },
             commands,
         );

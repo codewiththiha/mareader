@@ -79,7 +79,7 @@ plain sheet colour) toggles per format: PDF also cuts its
 pictures out — text glyphs always float in Mode 2 — while EPUB
 and Comic pictures knock out over the ground. Scans and comic
 art stay solid under Mode 2's transparent render; that is
-expected. Text readability over a colour ground is Adaptive
+expected. Readability over a colour ground is Adaptive
 ink, Shadow or Stroke; over a picture it is Repaint, Shadow
 or Stroke.
 
@@ -92,7 +92,9 @@ plus strength, strength 0 off — shades every backdrop picture
 alike, behind pages and interface alike. Choosing none turns
 the independent pictures off and back to colour, ready to
 fresh-assign when toggled on again; the window-spanned picture
-may stay on, ready for the next picture chosen.
+may stay on, ready for the next picture chosen. The Settings
+Appearance tab shows and edits the focused pane's picture, like
+the Appearance popover, and both send the same commands.
 
 In multi-pane, Mode 1 shares the detected paper across panes: a
 book beside a PDF takes the PDF's paper. A Mode 2 PDF shares
