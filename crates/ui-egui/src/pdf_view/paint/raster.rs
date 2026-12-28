@@ -34,6 +34,8 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
     };
     let mut quads = quads;
     attach_backdrop(&mut quads, &view_cx.backdrop);
+    // Window mode: frame the sheet on the window, not the pane.
+    pane_uv(&mut quads, view_cx.backdrop_window.unwrap_or(frame));
     if !quads.is_empty() {
         let shape = PagesCallback::shape(pass.clone(), frame, quads.clone());
         ui.painter().add(shape);
@@ -560,6 +562,25 @@ mod tests {
             quad.map(|q| q.tone),
             Some(book.book.backdrop([1.0; 3])),
             "the full-sheet backdrop uses the same book paper and pattern"
+        );
+    }
+
+    #[test]
+    fn a_window_framed_sheet_samples_its_window_slice() {
+        let tokens = Tokens::new(&Appearance::default());
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0));
+        let pane = Rect::from_min_size(pos2(800.0, 0.0), vec2(800.0, 900.0));
+        let anchor = Anchor {
+            origin: Pos2::ZERO,
+            zoom: 1.0,
+        };
+        let mut sheet =
+            backdrop_quad((pane, 0.0), anchor, (true, false), None, &tokens).expect("direct sheet");
+        pane_uv(std::slice::from_mut(&mut sheet), window);
+        assert_eq!(
+            sheet.page_uv,
+            [0.5, 0.0, 1.0, 1.0],
+            "the right pane samples the window picture's right half"
         );
     }
 }
