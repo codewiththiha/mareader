@@ -256,8 +256,9 @@ pub enum PaperMode {
     #[serde(alias = "blend")]
     Immerse,
     /// Paper and ink map directly, as a book's text does.
-    #[serde(alias = "transparent")]
     Recolour,
+    /// hayro paints no paper; the backdrop shows through.
+    Transparent,
 }
 
 /// How PDF pages are themed, and the backdrop's paper in Blend.

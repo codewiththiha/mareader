@@ -737,13 +737,13 @@ fn appearance(
                 }
             });
         }
-        if s.appearance.backdrop.is_some() {
+        if s.appearance.backdrop.is_some() || s.paper.mode == PaperMode::Transparent {
             if formats.pdf {
                 divider(ui);
                 row(
                     ui,
                     "PDF pages",
-                    "How PDF paper lifts off the backdrop picture",
+                    "How PDF paper lifts off the backdrop",
                     |ui| {
                         for cutout in BackdropCutout::ALL {
                             ui.selectable_value(
@@ -755,7 +755,7 @@ fn appearance(
                     },
                 );
             }
-            if formats.epub {
+            if formats.epub && s.appearance.backdrop.is_some() {
                 divider(ui);
                 switch_row(
                     ui,
@@ -764,7 +764,7 @@ fn appearance(
                     &mut s.appearance.knock_pictures,
                 );
             }
-            if formats.comic {
+            if formats.comic && s.appearance.backdrop.is_some() {
                 divider(ui);
                 switch_row(
                     ui,
@@ -785,10 +785,12 @@ fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
         let hint = "Immerse blends the raster with its paper; Recolour \
-                    maps paper and ink like a book";
+                    maps paper and ink like a book; Transparent lets the \
+                    backdrop show through";
         row(ui, "PDF colours", hint, |ui| {
             // Right to left: the last option is drawn first.
             let modes = [
+                (PaperMode::Transparent, "Transparent"),
                 (PaperMode::Recolour, "Recolour"),
                 (PaperMode::Immerse, "Immerse"),
             ];
