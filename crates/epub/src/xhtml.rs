@@ -933,7 +933,7 @@ fn inline_size(picture: &Picture, c: &Computed) -> Option<(f32, f32)> {
         (None, None) => (pw, ph),
     };
     let fits = h <= INLINE_TALL * size && w <= INLINE_WIDE * size;
-    fits.then(|| (w / size, h / size))
+    fits.then_some((w / size, h / size))
 }
 
 /// A grid cell's width as the book sets it.

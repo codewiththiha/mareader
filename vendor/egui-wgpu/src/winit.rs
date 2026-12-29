@@ -432,6 +432,7 @@ impl Painter {
     ///
     /// Returns `None` if it doesn't, or if egui can't present that way. Then the caller creates
     /// a normal surface.
+    #[cfg(all(target_os = "windows", feature = "windows-present-above-child-windows"))]
     fn create_topmost_surface(
         &self,
         window: &winit::window::Window,

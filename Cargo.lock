@@ -4045,7 +4045,6 @@ name = "mareader-vits"
 version = "0.0.9"
 dependencies = [
  "candle-core",
- "candle-nn",
  "mareader-nn-core",
  "serde",
  "serde_json",
