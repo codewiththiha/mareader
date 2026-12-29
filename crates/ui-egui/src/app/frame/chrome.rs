@@ -173,7 +173,6 @@ impl MareaderApp {
             // With no rail beside it, the bar hosts the lights.
             gutter: inset <= 0.0 && !fullscreen,
             appearance: &look,
-            window_accent: self.settings().appearance.ui_tokens().accent,
             appearance_menu: self.settings().chrome.appearance_menu,
             presets: &presets,
             user_presets: &user_presets,
@@ -277,7 +276,6 @@ impl MareaderApp {
                 } else {
                     self.settings().appearance
                 },
-                window_accent: self.settings().appearance.ui_tokens().accent,
             },
             commands,
         );

@@ -48,7 +48,7 @@ impl Session {
             .shown(pane, &self.settings.appearance, self.routing())
     }
 
-    /// `pane`'s look with the window-owned dim selection for editors.
+    /// `pane`'s look with the shared dim selection for editors.
     pub fn edit_look(&self, pane: PaneId) -> Appearance {
         self.looks
             .shown_edit(pane, &self.settings.appearance, self.routing())

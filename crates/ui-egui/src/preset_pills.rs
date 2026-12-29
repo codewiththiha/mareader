@@ -149,8 +149,8 @@ fn pill(
         let keep_theme = a.backdrop_dim_follow_theme && !own;
         *a = p.appearance;
         if keep_theme {
-            let accent = a.ui_tokens().accent;
-            a.select_theme_backdrop_dim(accent);
+            let surface = a.ui_tokens().surface;
+            a.select_theme_backdrop_dim(surface);
         }
     }
     shared::tip(&resp, &p.name, None);

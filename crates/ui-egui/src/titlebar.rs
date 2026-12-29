@@ -7,7 +7,7 @@ use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align, Button, Context, Id, Layout, Rect, RichText, Sense, Ui, UiBuilder, Vec2, pos2, vec2,
 };
-use mareader_appearance::{Appearance, Preset, Rgb};
+use mareader_appearance::{Appearance, Preset};
 use mareader_library::{ShelfId, View};
 use mareader_settings::{AppearanceMenuStyle, Catalog};
 
@@ -63,8 +63,6 @@ pub struct BarContext<'a> {
     pub gutter: bool,
     /// The look the popover edits: the active pane's, or the window's.
     pub appearance: &'a Appearance,
-    /// The window accent for the window-owned dim picker.
-    pub window_accent: Rgb,
     /// Which layout the Appearance popover opens in.
     pub appearance_menu: AppearanceMenuStyle,
     /// Every preset, built-ins first, and the user's own among them.
@@ -621,7 +619,6 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         };
         let cx = crate::appearance_menu::MenuContext {
             current: bar.appearance,
-            window_accent: bar.window_accent,
             independence: reader.and_then(|r| r.independence),
             presets: bar.presets,
             user: bar.user_presets,

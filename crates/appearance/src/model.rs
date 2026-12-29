@@ -158,7 +158,7 @@ pub struct Appearance {
     /// The tint laid over backdrop pictures, `#rrggbb`.
     #[serde(default)]
     pub backdrop_dim_color: Rgb,
-    /// Whether the dim colour follows this look's current theme accent.
+    /// Whether the dim colour follows this look's current theme surface.
     /// Older saves have no marker and therefore keep their fixed RGB colour.
     #[serde(default)]
     pub backdrop_dim_follow_theme: bool,
@@ -218,10 +218,10 @@ impl BackdropReadability {
         }
     }
 
-    /// The chooser name; Repaint reads Adaptive ink over a colour ground.
-    pub fn label_for(self, picture: bool) -> &'static str {
+    /// The chooser name; Repaint is presented as Adaptive ink.
+    pub fn label_for(self, _picture: bool) -> &'static str {
         match self {
-            Self::Repaint if !picture => "Adaptive ink",
+            Self::Repaint => "Adaptive ink",
             _ => self.label(),
         }
     }
@@ -271,8 +271,8 @@ impl Appearance {
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
         self.backdrop_stroke_size = self.backdrop_stroke_size.clamp(1, 8);
         if self.backdrop_dim_follow_theme {
-            // Persist the current accent while Theme is linked.
-            self.backdrop_dim_color = self.ui_tokens().accent;
+            // Persist the current surface while Theme is linked.
+            self.backdrop_dim_color = self.resolved_backdrop_dim_color();
         }
         self.backdrop_dim_strength = self.backdrop_dim_strength.min(100);
         self.noise_intensity = self.noise_intensity.min(100);
@@ -283,10 +283,10 @@ impl Appearance {
         }
     }
 
-    /// The selected fixed colour, or the current accent while Theme is linked.
+    /// The selected fixed colour, or this look's theme surface while linked.
     pub fn resolved_backdrop_dim_color(&self) -> Rgb {
         if self.backdrop_dim_follow_theme {
-            self.ui_tokens().accent
+            self.ui_tokens().surface
         } else {
             self.backdrop_dim_color
         }
@@ -298,9 +298,9 @@ impl Appearance {
         self.backdrop_dim_follow_theme = false;
     }
 
-    /// Selects the Theme dim colour and keeps it linked to later accent edits.
-    pub fn select_theme_backdrop_dim(&mut self, accent: Rgb) {
-        self.backdrop_dim_color = accent;
+    /// Selects the Theme dim colour and keeps it linked to later surface edits.
+    pub fn select_theme_backdrop_dim(&mut self, surface: Rgb) {
+        self.backdrop_dim_color = surface;
         self.backdrop_dim_follow_theme = true;
     }
 
@@ -441,38 +441,50 @@ mod tests {
     }
 
     #[test]
-    fn theme_dim_tracks_later_accent_changes_but_fixed_dim_does_not() {
+    fn theme_dim_tracks_later_surface_changes_but_fixed_dim_does_not() {
         let light = Appearance {
             backdrop_dim_strength: 40,
             ..Appearance::default()
         };
-        let light_accent = light.ui_tokens().accent;
+        let light_surface = light.ui_tokens().surface;
         let mut linked = light;
-        linked.select_theme_backdrop_dim(light_accent);
+        linked.select_theme_backdrop_dim(light_surface);
         assert!(linked.backdrop_dim_follow_theme);
-        assert_eq!(linked.resolved_backdrop_dim_color(), light_accent);
+        assert_eq!(linked.resolved_backdrop_dim_color(), light_surface);
 
         let mut dark = Appearance {
             base: BaseMode::Dark,
             ..linked
         };
-        let dark_accent = dark.ui_tokens().accent;
-        assert_ne!(dark_accent, light_accent);
-        assert_eq!(dark.resolved_backdrop_dim_color(), dark_accent);
+        let dark_surface = dark.ui_tokens().surface;
+        assert_ne!(dark_surface, light_surface);
+        assert_eq!(dark.resolved_backdrop_dim_color(), dark_surface);
         let [r, g, b, a] = dark.backdrop_dim();
-        assert_eq!([r, g, b], dark_accent.to_unit());
+        assert_eq!([r, g, b], dark_surface.to_unit());
         assert_eq!(a, 0.4);
         dark.sanitize();
-        assert_eq!(dark.backdrop_dim_color, dark_accent);
+        assert_eq!(dark.backdrop_dim_color, dark_surface);
 
         let tinted = Appearance {
             tint_hue: 200,
             tint_strength: 80,
             ..dark
         };
-        let tinted_accent = tinted.ui_tokens().accent;
-        assert_ne!(tinted_accent, dark_accent);
-        assert_eq!(tinted.resolved_backdrop_dim_color(), tinted_accent);
+        let tinted_surface = tinted.ui_tokens().surface;
+        assert_ne!(tinted_surface, dark_surface);
+        assert_eq!(tinted.resolved_backdrop_dim_color(), tinted_surface);
+
+        let surfaces = BaseMode::ALL.map(|base| {
+            let themed = Appearance { base, ..linked };
+            assert_eq!(
+                themed.resolved_backdrop_dim_color(),
+                themed.ui_tokens().surface
+            );
+            themed.ui_tokens().surface
+        });
+        assert_ne!(surfaces[1], surfaces[2]);
+        assert_ne!(surfaces[1], surfaces[3]);
+        assert_ne!(surfaces[2], surfaces[3]);
 
         let mut fixed = dark;
         fixed.select_backdrop_dim_color(crate::Rgb(1, 2, 3));
@@ -491,9 +503,9 @@ mod tests {
         assert!(!legacy.backdrop_dim_follow_theme);
         assert_eq!(legacy.resolved_backdrop_dim_color(), crate::Rgb(1, 2, 3));
 
-        let accent = legacy.ui_tokens().accent;
+        let surface = legacy.ui_tokens().surface;
         let mut linked = legacy;
-        linked.select_theme_backdrop_dim(accent);
+        linked.select_theme_backdrop_dim(surface);
         let text = serde_json::to_string(&linked).unwrap();
         assert!(
             text.contains("\"backdrop_dim_follow_theme\":true"),
@@ -501,7 +513,15 @@ mod tests {
         );
         let back: Appearance = serde_json::from_str(&text).unwrap();
         assert!(back.backdrop_dim_follow_theme);
-        assert_eq!(back.resolved_backdrop_dim_color(), back.ui_tokens().accent);
+        assert_eq!(back.resolved_backdrop_dim_color(), back.ui_tokens().surface);
+        let changed = Appearance {
+            base: BaseMode::Dark,
+            ..back
+        };
+        assert_eq!(
+            changed.resolved_backdrop_dim_color(),
+            changed.ui_tokens().surface
+        );
     }
 
     #[test]
@@ -519,9 +539,9 @@ mod tests {
     }
 
     #[test]
-    fn repaint_reads_adaptive_ink_over_colour() {
+    fn repaint_reads_adaptive_ink_in_both_choosers() {
         use BackdropReadability::*;
-        assert_eq!(Repaint.label_for(true), "Repaint");
+        assert_eq!(Repaint.label_for(true), "Adaptive ink");
         assert_eq!(Repaint.label_for(false), "Adaptive ink");
         assert_eq!(Shadow.label_for(false), "Shadow");
         assert_eq!(Stroke.label_for(false), "Stroke");

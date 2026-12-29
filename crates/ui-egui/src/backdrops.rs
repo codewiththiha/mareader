@@ -425,7 +425,12 @@ fn cover_uv(size: Vec2, rect: Vec2) -> Rect {
     }
 }
 
-/// Fills the screen with `choice`'s picture, behind every panel.
+fn dim_wash(dim: [f32; 4]) -> Color32 {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color32::from_rgba_unmultiplied(byte(dim[0]), byte(dim[1]), byte(dim[2]), byte(dim[3]))
+}
+
+/// Paints the picture unchanged, then its dim colour at the requested opacity.
 ///
 /// Painted behind everything, clipped to the screen; callers paint first.
 pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: [f32; 4]) {
@@ -439,10 +444,11 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: 
     let res = texture.resolution();
     let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
     let painter = crate::z_order::canvas_painter(ctx);
-    let s = dim[3].clamp(0.0, 1.0);
-    let ch = |c: f32| ((1.0 - s) * 255.0 + s * c.clamp(0.0, 1.0) * 255.0).clamp(0.0, 255.0) as u8;
-    let tint = Color32::from_rgb(ch(dim[0]), ch(dim[1]), ch(dim[2]));
-    painter.image(texture.id(), screen, uv, tint);
+    painter.image(texture.id(), screen, uv, Color32::WHITE);
+    let wash = dim_wash(dim);
+    if wash.a() > 0 {
+        painter.rect_filled(screen, CornerRadius::ZERO, wash);
+    }
 }
 
 /// A stored picture's file name: `<id>-<slug>.jpg`.
@@ -702,6 +708,14 @@ mod tests {
         assert_eq!(title(BackdropChoice::Custom(1), &pics), "Lake");
         assert_eq!(title(BackdropChoice::Builtin(99), &pics), "None");
         Ok(())
+    }
+
+    #[test]
+    fn dim_wash_uses_the_selected_colour_and_opacity() {
+        let wash = dim_wash([0.2, 0.4, 0.6, 0.5]);
+        assert_eq!((wash.r(), wash.g(), wash.b(), wash.a()), (51, 102, 153, 128));
+        assert_eq!(dim_wash([0.2, 0.4, 0.6, 0.0]).a(), 0);
+        assert_eq!(dim_wash([0.2, 0.4, 0.6, 1.0]).a(), 255);
     }
 
     #[test]

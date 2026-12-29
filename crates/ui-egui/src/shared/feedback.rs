@@ -223,24 +223,21 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
-/// The dim scrim choices: window theme accent, curated shades, then custom.
-/// `theme` is the window's current accent, not the edited pane's.
-pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance, theme: Rgb) {
-    let mut value = if appearance.backdrop_dim_follow_theme {
-        theme
-    } else {
-        appearance.backdrop_dim_color
-    };
+/// The dim scrim choices: theme surface, curated shades, then custom.
+/// The edited look supplies its own surface, including independent panes.
+pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance) {
+    let surface = appearance.ui_tokens().surface;
+    let mut value = appearance.resolved_backdrop_dim_color();
     if swatch_dot(
         ui,
-        theme::color(theme),
+        theme::color(surface),
         appearance.backdrop_dim_follow_theme,
         true,
         "Theme",
-        "Follow the global theme accent",
+        "Follow the theme surface colour",
     ) {
-        appearance.select_theme_backdrop_dim(theme);
-        value = theme;
+        appearance.select_theme_backdrop_dim(surface);
+        value = surface;
     }
     for (c, name) in [
         (Rgb(0, 0, 0), "Black"),
@@ -260,8 +257,8 @@ pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance, theme: Rgb) {
         // A wheel edit is an explicit fixed choice, not a stale Theme link.
         appearance.select_backdrop_dim_color(custom);
     } else if appearance.backdrop_dim_follow_theme {
-        // Keep the saved RGB snapshot in step with the linked accent.
-        appearance.backdrop_dim_color = theme;
+        // Keep the saved RGB snapshot in step with the linked surface.
+        appearance.backdrop_dim_color = surface;
     }
 }
 

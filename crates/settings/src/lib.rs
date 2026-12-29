@@ -218,8 +218,8 @@ mod tests {
     #[test]
     fn dim_colour_writes_release_theme_and_the_link_persists() {
         let mut s = Settings::default();
-        let accent = s.appearance.ui_tokens().accent;
-        s.appearance.select_theme_backdrop_dim(accent);
+        let surface = s.appearance.ui_tokens().surface;
+        s.appearance.select_theme_backdrop_dim(surface);
         s.set_path("appearance.backdrop_dim_color", "\"#010203\"")
             .unwrap();
         assert!(!s.appearance.backdrop_dim_follow_theme);
@@ -233,14 +233,14 @@ mod tests {
         assert!(s.appearance.backdrop_dim_follow_theme);
         assert_eq!(
             s.appearance.backdrop_dim_color,
-            s.appearance.ui_tokens().accent
+            s.appearance.ui_tokens().surface
         );
         let json = serde_json::to_string(&s).unwrap();
         let back: Settings = serde_json::from_str(&json).unwrap();
         assert!(back.appearance.backdrop_dim_follow_theme);
         assert_eq!(
             back.appearance.backdrop_dim_color,
-            back.appearance.ui_tokens().accent
+            back.appearance.ui_tokens().surface
         );
     }
 
@@ -260,15 +260,15 @@ mod tests {
         assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);
         assert_eq!(back.user_presets[0].appearance.backdrop_dim_color, fixed);
 
-        let accent = back.appearance.ui_tokens().accent;
+        let surface = back.appearance.ui_tokens().surface;
         let mut linked = back;
-        linked.appearance.select_theme_backdrop_dim(accent);
+        linked.appearance.select_theme_backdrop_dim(surface);
         linked.appearance.backdrop_dim_strength = 42;
         let back = load(&to_json(&linked)).settings;
         assert!(back.appearance.backdrop_dim_follow_theme);
         assert_eq!(
             back.appearance.backdrop_dim_color,
-            back.appearance.ui_tokens().accent
+            back.appearance.ui_tokens().surface
         );
         assert_eq!(back.appearance.backdrop_dim_strength, 42);
         assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);

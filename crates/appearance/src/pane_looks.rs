@@ -77,15 +77,13 @@ impl<K> Default for PaneLooks<K> {
 }
 
 impl<K: Copy + PartialEq> PaneLooks<K> {
-    /// `pane`'s look as drawn, with the window's dim resolved.
+    /// `pane`'s look as drawn; linked dims use its own theme surface.
     /// Grain is always the window's.
     pub fn shown(&self, pane: K, global: &Appearance, r: Routing) -> Appearance {
-        let mut look = self.shown_edit(pane, global, r);
-        look.backdrop_dim_follow_theme = false;
-        look
+        self.shown_edit(pane, global, r)
     }
 
-    /// `pane`'s look with the window-owned dim selection intact for editing.
+    /// `pane`'s look with the shared dim selection intact for editing.
     pub fn shown_edit(&self, pane: K, global: &Appearance, r: Routing) -> Appearance {
         let mut look = self.get(pane).unwrap_or(*global);
         if !r.colour() {
@@ -101,8 +99,12 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
         look.noise = global.noise;
         look.noise_intensity = global.noise_intensity;
-        look.backdrop_dim_color = global.resolved_backdrop_dim_color();
         look.backdrop_dim_follow_theme = global.backdrop_dim_follow_theme;
+        look.backdrop_dim_color = if look.backdrop_dim_follow_theme {
+            look.ui_tokens().surface
+        } else {
+            global.resolved_backdrop_dim_color()
+        };
         look.backdrop_dim_strength = global.backdrop_dim_strength;
         copy_treatment(&mut look, global);
         look
@@ -954,13 +956,13 @@ mod tests {
     }
 
     #[test]
-    fn the_dim_theme_link_is_window_owned_and_can_be_released() {
+    fn the_dim_theme_link_is_shared_and_can_be_released() {
         let mut global = Appearance {
             backdrop_dim_strength: 40,
             ..Appearance::default()
         };
-        let accent = global.ui_tokens().accent;
-        global.select_theme_backdrop_dim(accent);
+        let surface = global.ui_tokens().surface;
+        global.select_theme_backdrop_dim(surface);
         let mut looks = PaneLooks::<u8>::default();
         looks.set(
             2,
@@ -971,7 +973,7 @@ mod tests {
         );
         let editing = looks.shown_edit(2, &global, PICKS);
         assert!(editing.backdrop_dim_follow_theme);
-        assert_eq!(editing.backdrop_dim_color, accent);
+        assert_eq!(editing.backdrop_dim_color, surface);
 
         let mut after = editing;
         after.select_backdrop_dim_color(crate::Rgb(7, 8, 9));
@@ -985,38 +987,42 @@ mod tests {
         );
 
         let mut relinked = looks.shown_edit(2, &global, PICKS);
-        let window_accent = global.ui_tokens().accent;
-        relinked.select_theme_backdrop_dim(window_accent);
+        let window_surface = global.ui_tokens().surface;
+        relinked.select_theme_backdrop_dim(window_surface);
         looks.edit(2, &mut global, PICKS, relinked);
         assert!(global.backdrop_dim_follow_theme);
-        assert_eq!(global.backdrop_dim_color, window_accent);
+        assert_eq!(global.backdrop_dim_color, window_surface);
     }
 
     #[test]
-    fn drawn_panes_keep_the_windows_linked_dim_accent() {
+    fn drawn_panes_resolve_their_own_linked_dim_surface() {
         let mut global = Appearance {
             base: BaseMode::Dark,
             backdrop_dim_strength: 40,
             ..Appearance::default()
         };
-        let window_accent = global.ui_tokens().accent;
-        global.select_theme_backdrop_dim(window_accent);
+        let window_surface = global.ui_tokens().surface;
+        global.select_theme_backdrop_dim(window_surface);
         let pane = Appearance {
             base: BaseMode::Light,
             tint_hue: 200,
             tint_strength: 80,
             ..Appearance::default()
         };
-        let pane_accent = pane.ui_tokens().accent;
-        assert_ne!(pane_accent, window_accent);
+        let pane_surface = pane.ui_tokens().surface;
+        assert_ne!(pane_surface, window_surface);
         let mut looks = PaneLooks::<u8>::default();
         looks.set(2, pane);
 
         let drawn = looks.shown(2, &global, SPLIT);
-        assert_eq!(drawn.ui_tokens().accent, pane_accent);
-        assert_eq!(drawn.resolved_backdrop_dim_color(), window_accent);
-        assert_eq!(drawn.backdrop_dim(), global.backdrop_dim());
-        assert!(!drawn.backdrop_dim_follow_theme);
+        assert_eq!(drawn.ui_tokens().surface, pane_surface);
+        assert_eq!(drawn.resolved_backdrop_dim_color(), pane_surface);
+        assert_eq!(drawn.backdrop_dim_color, pane_surface);
+        let [r, g, b, a] = drawn.backdrop_dim();
+        assert_eq!([r, g, b], pane_surface.to_unit());
+        assert_eq!(a, 0.4);
+        assert!(drawn.backdrop_dim_follow_theme);
+        assert_eq!(global.resolved_backdrop_dim_color(), window_surface);
     }
 
     #[test]

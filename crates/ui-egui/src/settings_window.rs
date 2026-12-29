@@ -88,8 +88,6 @@ pub struct Services<'a> {
     pub formats: crate::documents::Formats,
     /// The focused pane's look, which this tab edits like the popover.
     pub look: Appearance,
-    /// The window accent for the window-owned dim picker.
-    pub window_accent: Rgb,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -406,7 +404,7 @@ fn tab_body(
     out: &mut Commands,
 ) {
     match tab {
-        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats, live.window_accent),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
@@ -667,7 +665,6 @@ fn appearance(
     out: &mut Commands,
     pics: &[crate::backdrops::MenuPic],
     formats: crate::documents::Formats,
-    window_accent: Rgb,
 ) {
     // A book's colours close its own groups, beside its ink.
     let book = cx.applies(Applies::Book);
@@ -803,7 +800,7 @@ fn appearance(
                 |ui| {
                     let a = &mut s.appearance;
                     ui.horizontal(|ui| {
-                        crate::shared::dim_swatches(ui, a, window_accent);
+                        crate::shared::dim_swatches(ui, a);
                     });
                 },
             );

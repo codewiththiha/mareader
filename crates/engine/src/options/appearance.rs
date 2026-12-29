@@ -124,8 +124,8 @@ fn preset(value: &str, at: &Session) -> Result<Vec<Command>, String> {
     let mut look = found.appearance;
     if at.settings().appearance.backdrop_dim_follow_theme {
         // A built-in theme change is not an instruction to freeze the dim.
-        let accent = look.ui_tokens().accent;
-        look.select_theme_backdrop_dim(accent);
+        let surface = look.ui_tokens().surface;
+        look.select_theme_backdrop_dim(surface);
     }
     field("appearance", look)
 }
