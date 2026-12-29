@@ -254,15 +254,12 @@ pub fn picker(
             for cell in chunk {
                 match cell {
                     Cell::Pic(pic) => {
-                        let (picked, removed) =
+                        let (picked, remove_requested) =
                             tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions);
-                        if let (true, Some(id)) = (removed, pic.custom) {
-                            out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
-                            if *choice == pic.choice {
-                                *choice = BackdropChoice::None;
-                            }
+                        if let (true, Some(id)) = (remove_requested, pic.custom) {
+                            out.push(Sent::Ui(UiCommand::BackdropAskDelete(id)));
                         }
-                        if picked && !removed {
+                        if picked && !remove_requested {
                             *choice = pic.choice;
                         }
                     }
@@ -274,7 +271,7 @@ pub fn picker(
     }
 }
 
-/// One grid cell: the picture, its name, and a custom's remove button.
+/// One grid cell: the picture, its name, and a custom's confirmation button.
 fn tile(
     ui: &mut Ui,
     pic: &MenuPic,
@@ -285,7 +282,7 @@ fn tile(
 ) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
     let mut picked = false;
-    let mut removed = false;
+    let mut remove_requested = false;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
@@ -396,10 +393,11 @@ fn tile(
             });
         }
         let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
-        removed = badge_clicked || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
+        remove_requested =
+            badge_clicked || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
         picked = resp.clicked() && !delete_pointer && !badge_clicked;
     });
-    (picked, removed)
+    (picked, remove_requested)
 }
 
 fn pointer_in_rect(ui: &Ui, rect: Rect) -> bool {
@@ -835,7 +833,7 @@ mod tests {
     }
 
     #[test]
-    fn custom_delete_is_stable_and_does_not_select_the_tile() {
+    fn custom_delete_asks_without_selecting_the_tile() {
         let mut h = picker_harness(BackdropChoice::Builtin(0));
         let tile = h.get_by_role_and_label(Role::Button, "Custom");
         let tile_rect = tile.rect();
@@ -854,13 +852,13 @@ mod tests {
         assert_eq!(
             h.state().out,
             [crate::ui_command::Sent::Ui(
-                crate::ui_command::UiCommand::BackdropDelete(7)
+                crate::ui_command::UiCommand::BackdropAskDelete(7)
             )]
         );
     }
 
     #[test]
-    fn active_custom_delete_falls_back_and_focus_keeps_badge() {
+    fn active_custom_delete_asks_and_focus_keeps_badge() {
         let mut h = picker_harness(BackdropChoice::Custom(7));
         h.get_by_role_and_label(Role::Button, "Custom").focus();
         h.run_steps(2);
@@ -870,7 +868,13 @@ mod tests {
         assert!(h.query_by_label("Remove picture").is_some());
         h.get_by_label("Remove picture").click();
         h.run_steps(2);
-        assert_eq!(h.state().choice, BackdropChoice::None);
+        assert_eq!(h.state().choice, BackdropChoice::Custom(7));
+        assert_eq!(
+            h.state().out,
+            [crate::ui_command::Sent::Ui(
+                crate::ui_command::UiCommand::BackdropAskDelete(7)
+            )]
+        );
     }
 
     #[test]

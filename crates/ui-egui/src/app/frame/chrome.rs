@@ -291,6 +291,7 @@ impl MareaderApp {
         crate::palette::show(ctx, &self.session, self.ui.platform, commands);
         crate::focus::paint(ctx);
         self.film_grain(ctx);
+        self.backdrop_delete_confirmation(ctx, commands);
     }
 
     pub(super) fn finish(&mut self, ctx: &Context, outside: bool, commands: Commands) {

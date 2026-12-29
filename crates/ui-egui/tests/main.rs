@@ -4,6 +4,7 @@ mod a11y;
 mod ai_stack;
 mod arrange;
 mod auto_scroll;
+mod backdrops;
 mod blend;
 mod chrome;
 mod common;
