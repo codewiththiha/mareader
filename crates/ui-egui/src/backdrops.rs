@@ -290,7 +290,6 @@ fn tile(
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &pic.title));
-        tooltip_below(&resp, &pic.title);
         let tile_hover = resp.hovered();
         let tile_focus = resp.has_focus();
         let badge_id = resp.id.with("backdrop-delete");
@@ -306,6 +305,9 @@ fn tile(
         let badge_pointer = custom && pointer_in_rect(ui, badge);
         let tile_hot = tile_hover || tile_focus || badge_focus || badge_pointer;
         let show_badge = custom && tile_hot;
+        if !badge_pointer && !badge_focus {
+            tooltip_below(&resp, &pic.title);
+        }
         let painter = ui.painter();
         match &pic.texture {
             Some(texture) => {
@@ -375,7 +377,7 @@ fn tile(
             let badge_resp = ui.interact(badge, badge_id, Sense::click());
             badge_resp
                 .widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Remove picture"));
-            tooltip_below(&badge_resp, "Remove picture");
+            tooltip_below_rect(&badge_resp, rect, "Remove picture");
             Some(badge_resp)
         } else {
             None
@@ -411,9 +413,19 @@ fn pointer_in_rect(ui: &Ui, rect: Rect) -> bool {
 
 /// Shows text below the widget without flipping above a tile.
 fn tooltip_below(resp: &egui::Response, text: &str) {
+    tooltip_below_rect(resp, resp.rect, text);
+}
+
+/// Shows text below an anchor, even when the hovered widget is a small badge.
+fn tooltip_below_rect(resp: &egui::Response, anchor: Rect, text: &str) {
     let mut tooltip = egui::Tooltip::for_enabled(resp);
+    let anchor = resp
+        .ctx
+        .layer_transform_to_global(resp.layer_id)
+        .map_or(anchor, |to_global| to_global * anchor);
     tooltip.popup = tooltip
         .popup
+        .anchor(anchor)
         .align(egui::RectAlign::BOTTOM_START)
         .align_alternatives(&[]);
     tooltip.show(|ui| {

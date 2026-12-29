@@ -37,10 +37,8 @@ fn main() -> Result<(), String> {
     let out = args.next().ok_or("usage: shot OUT.png [key=value ...]")?;
     let args: Vec<String> = args.collect();
     let custom_state = if args.iter().any(|arg| arg == "custom_backdrop=true") {
-        let dir = std::env::temp_dir().join(format!(
-            "mareader-shot-backdrop-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("mareader-shot-backdrop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Some(dir)
@@ -245,7 +243,7 @@ fn main() -> Result<(), String> {
                     page: page.saturating_sub(1),
                 }));
             }
-            // A real imported custom backdrop for picker shots: `custom_backdrop=true`.
+            // Custom picture fixture for picker shots.
             "custom_backdrop" if v == "true" => {
                 let path = std::env::current_dir()
                     .map_err(|e| e.to_string())?
