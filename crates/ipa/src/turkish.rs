@@ -236,7 +236,7 @@ fn vowel(letter: char, shape: Shape) -> &'static str {
     match (base(letter), shape.closed, shape.coda) {
         ('a', ..) => "a",
         ('e', false, _) => "e",
-        ('e', true, Some('l' | 'm' | 'n')) => "æ",
+        ('e', true, Some('l'..='n')) => "æ",
         ('e', true, _) => "ɛ",
         ('ı', ..) => "ɯ",
         ('i', false, _) => "i",
