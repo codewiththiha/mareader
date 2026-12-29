@@ -65,8 +65,8 @@ tempfile = "3"
 rusqlite = { version = "0.40", default-features = false, features = ["bundled"] }
 # The word dataset is a parquet; only its codecs, not arrow.
 parquet = { version = "59", default-features = false, features = ["snap", "zstd"] }
-# Word levels: the owner's crate, pinned; its pure modules unless asked.
-cefr = { git = "https://github.com/codewiththiha/cefr-rs.git", rev = "bb2dd66c2354944f3352154d3d2b15352df0e1af", default-features = false }
+# Word levels: crates.io release; its pure modules unless asked.
+cefr = { version = "0.3.1", default-features = false }
 
 # complex-scripts: dictionaries that break Thai, Lao, Khmer and Burmese lines.
 parley = { version = "0.13", default-features = false, features = ["std", "system", "complex-scripts"] }

@@ -136,7 +136,7 @@ pub fn check(packages: &[Package]) -> Vec<String> {
                 ));
                 continue;
             }
-            // Ours either way, but a bare `cefr` is the git crate of that name.
+            // Internal crates only; registry crates stay outside.
             let ours = members.contains(&dep.as_str()) || dep.starts_with("mareader-");
             if let Some(theirs) = layer_of(dep).filter(|_| ours) {
                 let sideways = SIDEWAYS.contains(&(short(&p.name), short(dep)));
