@@ -204,14 +204,15 @@ mod tests {
             ..Default::default()
         };
         let mut height = 0.0;
-        let _ = ctx.run_ui(input, |ui| {
-            let out = menu_body_scroll(ui, "menu-body-test", 100.0, false, |ui| {
+        let mut output = ctx.run_ui(input, |ui| {
+            let _ = menu_body_scroll(ui, "menu-body-test", 100.0, false, |ui| {
                 for _ in 0..rows {
                     ui.label("row");
                 }
             });
-            height = out.inner_rect.height();
+            height = ui.min_rect().height();
         });
+        output.textures_delta.clear();
         height
     }
 

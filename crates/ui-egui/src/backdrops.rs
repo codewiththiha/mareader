@@ -373,9 +373,8 @@ fn tile(
         }
         let badge_resp = if show_badge {
             let badge_resp = ui.interact(badge, badge_id, Sense::click());
-            badge_resp.widget_info(|| {
-                WidgetInfo::labeled(egui::Role::Button, true, "Remove picture")
-            });
+            badge_resp
+                .widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Remove picture"));
             tooltip_below(&badge_resp, "Remove picture");
             Some(badge_resp)
         } else {
@@ -395,8 +394,7 @@ fn tile(
             });
         }
         let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
-        removed = badge_clicked
-            || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
+        removed = badge_clicked || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
         picked = resp.clicked() && !delete_pointer && !badge_clicked;
     });
     (picked, removed)
@@ -852,8 +850,7 @@ mod tests {
     #[test]
     fn active_custom_delete_falls_back_and_focus_keeps_badge() {
         let mut h = picker_harness(BackdropChoice::Custom(7));
-        h.get_by_role_and_label(Role::Button, "Custom")
-            .focus();
+        h.get_by_role_and_label(Role::Button, "Custom").focus();
         h.run_steps(2);
         assert!(h.query_by_label("Remove picture").is_some());
         h.get_by_label("Remove picture").focus();

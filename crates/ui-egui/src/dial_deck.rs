@@ -93,22 +93,16 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 // Clear any in-flight target as well as the offset.
                 egui::scroll_area::State::default().store(ui.ctx(), scroll_id);
             }
-            let _ = shared::menu_body_scroll(
-                ui,
-                scroll_salt,
-                max,
-                tab_changed,
-                |ui| match tab {
-                    DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
-                    DeckTab::Text => {
-                        if let Some(q) = &mut text {
-                            text_tab(ui, q, &t);
-                        }
+            let _ = shared::menu_body_scroll(ui, scroll_salt, max, tab_changed, |ui| match tab {
+                DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
+                DeckTab::Text => {
+                    if let Some(q) = &mut text {
+                        text_tab(ui, q, &t);
                     }
-                    DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
-                    DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
-                },
-            );
+                }
+                DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
+                DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
+            });
 
             if let Some(ind) = &mut split {
                 let top = ui.cursor().top();
