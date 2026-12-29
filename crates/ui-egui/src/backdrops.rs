@@ -713,7 +713,11 @@ mod tests {
     #[test]
     fn dim_wash_uses_the_selected_colour_and_opacity() {
         let wash = dim_wash([0.2, 0.4, 0.6, 0.5]);
-        assert_eq!((wash.r(), wash.g(), wash.b(), wash.a()), (51, 102, 153, 128));
+        // Color32 stores premultiplied sRGBA, so 50% alpha scales RGB too.
+        assert_eq!(
+            (wash.r(), wash.g(), wash.b(), wash.a()),
+            (26, 51, 77, 128)
+        );
         assert_eq!(dim_wash([0.2, 0.4, 0.6, 0.0]).a(), 0);
         assert_eq!(dim_wash([0.2, 0.4, 0.6, 1.0]).a(), 255);
     }
