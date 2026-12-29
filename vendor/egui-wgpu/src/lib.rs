@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! This crates provides bindings between [`egui`](https://github.com/emilk/egui) and [wgpu](https://crates.io/crates/wgpu).
 //!
 //! If you're targeting WebGL you also need to turn on the

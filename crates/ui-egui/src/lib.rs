@@ -1,4 +1,5 @@
 //! The egui front end: the only crate that draws (`docs/architecture.md`).
+#![recursion_limit = "256"]
 #![deny(
     clippy::unwrap_used,
     clippy::expect_used,

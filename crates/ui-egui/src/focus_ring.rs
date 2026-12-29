@@ -676,7 +676,7 @@ fn step_recalls(
         if let Some(mark) = want {
             ring.mark = mark;
         }
-        let to = want.map_or_else(|| [0.0; 6], |mark| ring_target(&tokens, mark.ring));
+        let to = want.map_or([0.0; 6], |mark| ring_target(&tokens, mark.ring));
         ring.ease.set_mode(mode);
         if ring.ease.target() != to {
             ring.ease.retarget(to, now);
