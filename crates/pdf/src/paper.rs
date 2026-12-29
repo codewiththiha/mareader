@@ -147,7 +147,11 @@ pub fn position(shown: impl IntoIterator<Item = (usize, f32)>) -> Option<f64> {
             weight += f64::from(area);
         }
     }
-    (weight > 0.0).then_some(sum / weight)
+    if weight > 0.0 {
+        Some(sum / weight)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

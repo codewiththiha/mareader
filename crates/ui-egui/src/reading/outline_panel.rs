@@ -207,7 +207,7 @@ mod tests {
         // Page 2 belongs to "1.1 Scrolling", the second entry.
         assert_eq!(state.active(&r, &entries), Some(1));
         // A chapter clicked on a page it shares wins while it's read.
-        if let Some(e) = entries.get_mut(0) {
+        if let Some(e) = entries.first_mut() {
             e.page = 1;
         }
         state.clicked = Some((r.pane, r.doc, 0));
