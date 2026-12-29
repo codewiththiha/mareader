@@ -23,6 +23,8 @@ const MAX_SIDE: u32 = 1600;
 const MIN_SIDE: u32 = 32;
 /// Largest picture accepted on import, in pixels per side.
 const LIMIT_SIDE: u32 = 8192;
+const DELETE_BADGE_INSET: f32 = 5.0;
+const DELETE_BADGE_SIZE: f32 = 18.0;
 
 /// One imported picture, as the picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -254,14 +256,14 @@ pub fn picker(
                     Cell::Pic(pic) => {
                         let (picked, removed) =
                             tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions);
-                        if picked {
-                            *choice = pic.choice;
-                        }
                         if let (true, Some(id)) = (removed, pic.custom) {
                             out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
                             if *choice == pic.choice {
                                 *choice = BackdropChoice::None;
                             }
+                        }
+                        if picked && !removed {
+                            *choice = pic.choice;
                         }
                     }
                     Cell::Add => add_tile(ui, tile_w, tile_h, captions, out),
@@ -287,9 +289,23 @@ fn tile(
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-        picked = resp.clicked();
         resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &pic.title));
-        let hover = resp.on_hover_text(&pic.title).hovered();
+        tooltip_below(&resp, &pic.title);
+        let tile_hover = resp.hovered();
+        let tile_focus = resp.has_focus();
+        let badge_id = resp.id.with("backdrop-delete");
+        let badge = Rect::from_min_size(
+            pos2(
+                rect.right() - DELETE_BADGE_INSET - DELETE_BADGE_SIZE,
+                rect.top() + DELETE_BADGE_INSET,
+            ),
+            vec2(DELETE_BADGE_SIZE, DELETE_BADGE_SIZE),
+        );
+        let custom = pic.custom.is_some();
+        let badge_focus = custom && ui.ctx().memory(|m| m.has_focus(badge_id));
+        let badge_pointer = custom && pointer_in_rect(ui, badge);
+        let tile_hot = tile_hover || tile_focus || badge_focus || badge_pointer;
+        let show_badge = custom && tile_hot;
         let painter = ui.painter();
         match &pic.texture {
             Some(texture) => {
@@ -320,9 +336,9 @@ fn tile(
                 );
             }
         }
-        let (stroke_w, ring) = if on {
+        let (stroke_w, ring) = if on || tile_focus {
             (2.0, t.accent)
-        } else if hover {
+        } else if tile_hot {
             (1.5, t.line)
         } else {
             (1.0, t.line)
@@ -333,20 +349,38 @@ fn tile(
             Stroke::new(stroke_w, ring),
             StrokeKind::Outside,
         );
-        if pic.custom.is_some() && hover {
-            let badge = Rect::from_min_size(
-                pos2(rect.right() - 20.0, rect.top() + 2.0),
-                vec2(18.0, 18.0),
+        let delete_pointer = show_badge && badge_pointer && ui.is_enabled();
+        if show_badge {
+            painter.circle_filled(
+                badge.center(),
+                DELETE_BADGE_SIZE * 0.5,
+                Color32::from_black_alpha(220),
             );
-            let resp = ui.put(
-                badge,
-                egui::Button::new(egui::RichText::new("×").size(12.0)).min_size(vec2(18.0, 18.0)),
+            painter.text(
+                badge.center(),
+                Align2::CENTER_CENTER,
+                "×",
+                FontId::proportional(12.0),
+                Color32::WHITE,
             );
-            resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Remove picture"));
-            if resp.on_hover_text("Remove picture").clicked() {
-                removed = true;
+            if badge_focus {
+                painter.circle_stroke(
+                    badge.center(),
+                    DELETE_BADGE_SIZE * 0.5 + 1.0,
+                    Stroke::new(1.0, Color32::WHITE),
+                );
             }
         }
+        let badge_resp = if show_badge {
+            let badge_resp = ui.interact(badge, badge_id, Sense::click());
+            badge_resp.widget_info(|| {
+                WidgetInfo::labeled(egui::Role::Button, true, "Remove picture")
+            });
+            tooltip_below(&badge_resp, "Remove picture");
+            Some(badge_resp)
+        } else {
+            None
+        };
         if captions && pic.choice.is_some() {
             ui.horizontal(|ui| {
                 let ink = if on { t.ink } else { t.muted };
@@ -360,8 +394,34 @@ fn tile(
                 );
             });
         }
+        let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
+        removed = badge_clicked
+            || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
+        picked = resp.clicked() && !delete_pointer && !badge_clicked;
     });
     (picked, removed)
+}
+
+fn pointer_in_rect(ui: &Ui, rect: Rect) -> bool {
+    let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else {
+        return false;
+    };
+    rect.contains(pointer)
+        && ui.clip_rect().contains(pointer)
+        && ui.ctx().rect_contains_pointer(ui.layer_id(), rect)
+}
+
+/// Shows text below the widget without flipping above a tile.
+fn tooltip_below(resp: &egui::Response, text: &str) {
+    let mut tooltip = egui::Tooltip::for_enabled(resp);
+    tooltip.popup = tooltip
+        .popup
+        .align(egui::RectAlign::BOTTOM_START)
+        .align_alternatives(&[]);
+    tooltip.show(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.label(text);
+    });
 }
 
 /// The add tile: a dashed cell at the grid's end, asking for a picture file.
@@ -635,6 +695,8 @@ fn title_of(slug: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable as _;
     use std::io::Write;
 
     fn png_bytes(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
@@ -725,5 +787,90 @@ mod tests {
         assert_eq!(slug_of(Path::new("/x/---.png")), "");
         assert_eq!(title_of("my-lake-2"), "My lake 2");
         assert_eq!(title_of(""), "My picture");
+    }
+
+    struct PickerState {
+        pics: Vec<MenuPic>,
+        choice: BackdropChoice,
+        out: Vec<crate::ui_command::Sent>,
+    }
+
+    fn picker_harness(choice: BackdropChoice) -> egui_kittest::Harness<'static, PickerState> {
+        let pics = vec![
+            MenuPic {
+                choice: BackdropChoice::Builtin(0),
+                title: "Built in".into(),
+                texture: None,
+                custom: None,
+            },
+            MenuPic {
+                choice: BackdropChoice::Custom(7),
+                title: "Custom".into(),
+                texture: None,
+                custom: Some(7),
+            },
+        ];
+        crate::testing::ui_harness(
+            egui::vec2(400.0, 320.0),
+            PickerState {
+                pics,
+                choice,
+                out: Vec::new(),
+            },
+            |ui, state| {
+                let PickerState { pics, choice, out } = state;
+                picker(ui, pics, choice, out, 2, true);
+            },
+        )
+    }
+
+    #[test]
+    fn custom_delete_is_stable_and_does_not_select_the_tile() {
+        let mut h = picker_harness(BackdropChoice::Builtin(0));
+        let tile = h.get_by_role_and_label(Role::Button, "Custom");
+        let tile_rect = tile.rect();
+        assert!(h.query_by_label("Remove picture").is_none());
+        tile.hover();
+        h.run_steps(2);
+        let badge_rect = h.get_by_label("Remove picture").rect();
+        assert!((tile_rect.right() - badge_rect.right() - DELETE_BADGE_INSET).abs() < 0.1);
+        assert!((badge_rect.top() - tile_rect.top() - DELETE_BADGE_INSET).abs() < 0.1);
+        h.hover_at(badge_rect.center());
+        h.run_steps(2);
+        assert_eq!(h.get_by_label("Remove picture").rect(), badge_rect);
+        h.get_by_label("Remove picture").click();
+        h.run_steps(2);
+        assert_eq!(h.state().choice, BackdropChoice::Builtin(0));
+        assert_eq!(
+            h.state().out,
+            [crate::ui_command::Sent::Ui(
+                crate::ui_command::UiCommand::BackdropDelete(7)
+            )]
+        );
+    }
+
+    #[test]
+    fn active_custom_delete_falls_back_and_focus_keeps_badge() {
+        let mut h = picker_harness(BackdropChoice::Custom(7));
+        h.get_by_role_and_label(Role::Button, "Custom")
+            .focus();
+        h.run_steps(2);
+        assert!(h.query_by_label("Remove picture").is_some());
+        h.get_by_label("Remove picture").focus();
+        h.run_steps(2);
+        assert!(h.query_by_label("Remove picture").is_some());
+        h.get_by_label("Remove picture").click();
+        h.run_steps(2);
+        assert_eq!(h.state().choice, BackdropChoice::None);
+    }
+
+    #[test]
+    fn non_custom_tiles_never_get_a_delete_badge() {
+        let mut h = picker_harness(BackdropChoice::Builtin(0));
+        for label in ["Built in", "None", "Add your picture…"] {
+            h.get_by_role_and_label(Role::Button, label).hover();
+            h.run_steps(2);
+            assert!(h.query_by_label("Remove picture").is_none(), "{label}");
+        }
     }
 }
