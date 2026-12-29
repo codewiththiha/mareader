@@ -52,6 +52,11 @@ const FOLDS: &str = "appearance-folds";
 /// The pinned pane switches' height, measured the frame before.
 const FOOTER: &str = "appearance-footer";
 
+/// Body height left after the pinned footer and window-foot margin.
+pub fn viewport_body_height(ui: &Ui, footer: f32) -> f32 {
+    shared::menu_body_height(ui, footer, 160.0, MAX_HEIGHT, FOOT_MARGIN)
+}
+
 /// What the popover reads besides the look it edits.
 pub struct MenuContext<'a> {
     pub current: &'a Appearance,
@@ -94,35 +99,29 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             .unwrap_or(96.0),
         None => 0.0,
     };
-    // The room down to the window's foot holds the body and the switches.
-    let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - FOOT_MARGIN;
-    let max = (room - footer).clamp(160.0, MAX_HEIGHT);
+    let max = viewport_body_height(ui, footer);
     // egui caps a popup's first frame; claiming the height lifts it.
     let t = Tokens::get(ui.ctx());
-    let body = egui::ScrollArea::vertical()
-        .max_height(max)
-        .min_scrolled_height(max)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            // A smaller interact height keeps slider knobs in proportion.
-            ui.spacing_mut().interact_size.y = 20.0;
-            presets_group(ui, cx, &mut a, out);
+    let body = shared::menu_body_scroll(ui, "scroll_area", max, false, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        // A smaller interact height keeps slider knobs in proportion.
+        ui.spacing_mut().interact_size.y = 20.0;
+        presets_group(ui, cx, &mut a, out);
+        ui.separator();
+        colour_group(ui, cx, &mut a, out);
+        if let Some(q) = &mut text {
             ui.separator();
-            colour_group(ui, cx, &mut a, out);
-            if let Some(q) = &mut text {
-                ui.separator();
-                text_group(ui, q);
-            }
-            if cx.overlay {
-                ui.separator();
-                texture_group(ui, &mut a);
-                ui.separator();
-                backdrop_group(ui, cx, &mut a, out);
-            }
+            text_group(ui, q);
+        }
+        if cx.overlay {
             ui.separator();
-            grain_group(ui, &mut a);
-        });
+            texture_group(ui, &mut a);
+            ui.separator();
+            backdrop_group(ui, cx, &mut a, out);
+        }
+        ui.separator();
+        grain_group(ui, &mut a);
+    });
     // Rows past the edge fade, so the cut reads as more to scroll.
     shared::scroll_fades(ui, &body, t.surface);
     if let Some(i) = &mut split {

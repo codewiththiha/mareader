@@ -29,6 +29,7 @@ const DIAL_TEXT: f32 = 64.0;
 const DIAL_SURFACE: f32 = 52.0;
 const INTENSITY_ON: u8 = 25;
 const TAB_MEM_ID: &str = "dial-deck-active-tab";
+const FOOTER_MEM_ID: &str = "dial-deck-footer";
 const INNER_PAD: i8 = 6;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,23 +71,47 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             ui.set_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 0.0;
 
+            let previous_tab = ui
+                .data(|d| d.get_temp::<DeckTab>(Id::unique(TAB_MEM_ID)))
+                .unwrap_or_default();
             let tab = tab_bar(ui, cx.text.is_some(), cx.overlay, &t);
+            let tab_changed = previous_tab != tab;
             ui.add_space(8.0);
             bleed_divider(ui, &t);
             ui.add_space(12.0);
 
-            match tab {
-                DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Text => {
-                    if let Some(q) = &mut text {
-                        text_tab(ui, q, &t);
-                    }
-                }
-                DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
+            let footer = match split {
+                Some(_) => ui
+                    .data(|d| d.get_temp::<f32>(Id::unique(FOOTER_MEM_ID)))
+                    .unwrap_or(96.0),
+                None => 0.0,
+            };
+            let max = crate::appearance_menu::viewport_body_height(ui, footer);
+            let scroll_salt = egui::IdSalt::new(("dial-deck-body", tab as u8));
+            let scroll_id = ui.make_persistent_id(scroll_salt);
+            if tab_changed {
+                // Clear any in-flight target as well as the offset.
+                egui::scroll_area::State::default().store(ui.ctx(), scroll_id);
             }
+            let _ = shared::menu_body_scroll(
+                ui,
+                scroll_salt,
+                max,
+                tab_changed,
+                |ui| match tab {
+                    DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Text => {
+                        if let Some(q) = &mut text {
+                            text_tab(ui, q, &t);
+                        }
+                    }
+                    DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
+                },
+            );
 
             if let Some(ind) = &mut split {
+                let top = ui.cursor().top();
                 ui.add_space(12.0);
                 bleed_divider(ui, &t);
                 ui.add_space(8.0);
@@ -95,6 +120,8 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                     ui.add_space(6.0);
                     split_footer(ui, ind, cx.overlay, a.backdrop.is_some(), &t);
                 }
+                let height = ui.cursor().top() - top;
+                ui.data_mut(|d| d.insert_temp(Id::unique(FOOTER_MEM_ID), height));
             }
         });
 

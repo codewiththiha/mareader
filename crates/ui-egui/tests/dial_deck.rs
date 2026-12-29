@@ -183,6 +183,52 @@ fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
 }
 
 #[test]
+fn page_body_scrolls_under_pinned_tabs_and_footer_and_resets_on_tab_change() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("panes", "2"),
+        ("pinned", "true"),
+        ("appearance_menu", "dial_deck"),
+    ]);
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run_steps(4);
+    h.get_by_label("Page").click();
+    h.run_steps(3);
+
+    let tab = h.get_by_label("Page").rect();
+    let footer = h
+        .get_by_role_and_label(Role::CheckBox, "Theme per pane")
+        .rect();
+    let overlays = h.get_by_label("Overlays").rect();
+    h.get_by_label("Film grain").scroll_to_me();
+    h.run_steps(3);
+
+    assert!((h.get_by_label("Page").rect().top() - tab.top()).abs() < 1.0);
+    assert!(
+        (h.get_by_role_and_label(Role::CheckBox, "Theme per pane")
+            .rect()
+            .top()
+            - footer.top())
+        .abs()
+            < 1.0
+    );
+    assert!(
+        h.get_by_label("Overlays").rect().top() < overlays.top(),
+        "the active body moved beneath the pinned header"
+    );
+
+    h.get_by_label("Look").click();
+    h.run_steps(2);
+    h.get_by_label("Page").click();
+    h.run_steps(3);
+    assert!(
+        (h.get_by_label("Overlays").rect().top() - overlays.top()).abs() < 1.0,
+        "changing tabs frames the new body from its top"
+    );
+    assert!((h.get_by_label("Page").rect().top() - tab.top()).abs() < 1.0);
+}
+
+#[test]
 fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
