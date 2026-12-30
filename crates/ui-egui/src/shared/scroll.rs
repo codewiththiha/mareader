@@ -25,13 +25,48 @@ pub fn menu_body_scroll<R>(
     reset: bool,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
+    menu_body_scroll_impl(
+        ui,
+        id_salt,
+        max_height,
+        reset,
+        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+        body,
+    )
+}
+
+/// Appearance keeps its gutter present while a colour wheel changes the body height.
+pub fn appearance_menu_body_scroll<R>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    max_height: f32,
+    reset: bool,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    menu_body_scroll_impl(
+        ui,
+        id_salt,
+        max_height,
+        reset,
+        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+        body,
+    )
+}
+
+fn menu_body_scroll_impl<R>(
+    ui: &mut Ui,
+    id_salt: impl egui::AsIdSalt,
+    max_height: f32,
+    reset: bool,
+    visibility: egui::scroll_area::ScrollBarVisibility,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
     let mut area = ScrollArea::vertical()
         .id_salt(id_salt)
         .max_height(max_height)
         .min_scrolled_height(max_height)
         .auto_shrink([false, true])
-        // Keep the gutter present when an inline picker makes the body scroll.
-        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible);
+        .scroll_bar_visibility(visibility);
     if reset {
         area = area.vertical_scroll_offset(0.0);
     }

@@ -15,7 +15,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
 };
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
@@ -39,6 +39,47 @@ enum DeckTab {
     Text,
     Surface,
     Presets,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BackdropColour {
+    Dim,
+    Shadow,
+    Stroke,
+}
+
+impl BackdropColour {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Dim => "Dim colour",
+            Self::Shadow => "Shadow colour",
+            Self::Stroke => "Stroke colour",
+        }
+    }
+
+    fn id(self) -> Id {
+        Id::unique(match self {
+            Self::Dim => "dial-backdrop-dim-colour",
+            Self::Shadow => "dial-backdrop-shadow-colour",
+            Self::Stroke => "dial-backdrop-stroke-colour",
+        })
+    }
+
+    fn value(self, a: &Appearance) -> Rgb {
+        match self {
+            Self::Dim => a.resolved_backdrop_dim_color(),
+            Self::Shadow => a.backdrop_shadow_color,
+            Self::Stroke => a.backdrop_stroke_color,
+        }
+    }
+
+    fn set(self, a: &mut Appearance, value: Rgb) {
+        match self {
+            Self::Dim => a.select_backdrop_dim_color(value),
+            Self::Shadow => a.backdrop_shadow_color = value,
+            Self::Stroke => a.backdrop_stroke_color = value,
+        }
+    }
 }
 
 impl DeckTab {
@@ -93,15 +134,17 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 // Clear any in-flight target as well as the offset.
                 egui::scroll_area::State::default().store(ui.ctx(), scroll_id);
             }
-            let _ = shared::menu_body_scroll(ui, scroll_salt, max, tab_changed, |ui| match tab {
-                DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Text => {
-                    if let Some(q) = &mut text {
-                        text_tab(ui, q, &t);
+            let _ = shared::appearance_menu_body_scroll(ui, scroll_salt, max, tab_changed, |ui| {
+                match tab {
+                    DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Text => {
+                        if let Some(q) = &mut text {
+                            text_tab(ui, q, &t);
+                        }
                     }
+                    DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
                 }
-                DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
             });
 
             if let Some(ind) = &mut split {
@@ -218,6 +261,69 @@ fn stage_frame(t: &Tokens) -> egui::Frame {
         .stroke(Stroke::new(1.0, border))
         .corner_radius(CornerRadius::same(12))
         .inner_margin(Margin::same(12))
+}
+
+/// One Dial colour row and, while open, the deck's existing wheel.
+fn dial_colour_row(ui: &mut Ui, a: &mut Appearance, kind: BackdropColour, t: &Tokens) {
+    let id = kind.id();
+    let before = kind.value(a);
+    let mut value = before;
+    let follow = kind == BackdropColour::Dim && a.backdrop_dim_follow_theme;
+    let surface = a.ui_tokens().surface;
+    let mut theme_clicked = false;
+    let open = shared::colour_picker_open(ui, id);
+
+    ui.horizontal(|ui| {
+        if ui.selectable_label(open, kind.label()).clicked() {
+            shared::toggle_colour_picker(ui, id);
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            shared::colour_button(ui, id, kind.label(), &value);
+            if kind == BackdropColour::Dim && ui.selectable_label(follow, "Theme").clicked() {
+                theme_clicked = true;
+            }
+        });
+    });
+
+    if theme_clicked {
+        value = surface;
+        a.select_theme_backdrop_dim(surface);
+    } else if kind == BackdropColour::Dim && a.backdrop_dim_follow_theme {
+        // A linked Dim colour follows surface changes until the wheel edits it.
+        a.backdrop_dim_color = surface;
+    }
+
+    if shared::colour_picker_open(ui, id) {
+        stage_frame(t).show(ui, |ui| {
+            let inner_w = WIDTH - 24.0;
+            ui.set_width(inner_w);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                dials::backdrop_color_wheel(ui, id, kind.label(), &mut value);
+                let right_w = (inner_w - WHEEL_SIZE - 12.0).max(80.0);
+                ui.allocate_ui_with_layout(
+                    vec2(right_w, WHEEL_SIZE),
+                    Layout::top_down(Align::Min),
+                    |ui| {
+                        ui.set_min_size(vec2(right_w, WHEEL_SIZE));
+                        ui.label(kind.label());
+                        ui.label(value.to_hex());
+                        ui.label("Angle: hue");
+                        ui.label("Radius: dark to light");
+                        if ui.button("Done").clicked() {
+                            shared::toggle_colour_picker(ui, id);
+                        }
+                    },
+                );
+            });
+        });
+    }
+
+    if value != before && !theme_clicked {
+        kind.set(a, value);
+    } else if kind == BackdropColour::Dim && !theme_clicked && a.backdrop_dim_follow_theme {
+        a.backdrop_dim_color = a.ui_tokens().surface;
+    }
 }
 
 fn look_tab(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Commands, t: &Tokens) {
@@ -618,12 +724,7 @@ fn surface_tab(
                     &mut a.backdrop_ui,
                 );
                 ui.add_space(4.0);
-                shared::dim_colour_row(
-                    ui,
-                    egui::Id::unique("dial-backdrop-dim-colour"),
-                    a,
-                    shared::ColourStyle::DialDeck,
-                );
+                dial_colour_row(ui, a, BackdropColour::Dim, t);
                 ui.horizontal(|ui| {
                     ui.label("Dim strength");
                     let mut dim = f32::from(a.backdrop_dim_strength);
@@ -648,22 +749,10 @@ fn surface_tab(
                     2,
                 );
                 if a.backdrop_readability == BackdropReadability::Shadow {
-                    shared::colour_row(
-                        ui,
-                        egui::Id::unique("dial-backdrop-shadow-colour"),
-                        "Shadow colour",
-                        &mut a.backdrop_shadow_color,
-                        shared::ColourStyle::DialDeck,
-                    );
+                    dial_colour_row(ui, a, BackdropColour::Shadow, t);
                 }
                 if a.backdrop_readability == BackdropReadability::Stroke {
-                    shared::colour_row(
-                        ui,
-                        egui::Id::unique("dial-backdrop-stroke-colour"),
-                        "Stroke colour",
-                        &mut a.backdrop_stroke_color,
-                        shared::ColourStyle::DialDeck,
-                    );
+                    dial_colour_row(ui, a, BackdropColour::Stroke, t);
                     shared::stroke_size_row(
                         ui,
                         &mut a.backdrop_stroke_size,

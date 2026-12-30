@@ -7,7 +7,7 @@ use egui::{
     Align2, Color32, CursorIcon, FontId, Id, Key, Mesh, Painter, Pos2, Rect, Response, Sense,
     Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, FULL_TINT};
+use mareader_appearance::{Appearance, FULL_TINT, Rgb};
 use mareader_engine::appearance_menu::{STRENGTH_ON_HUE, strength_percent};
 
 use crate::shared;
@@ -28,6 +28,7 @@ pub const WHEEL_SIZE: f32 = 132.0;
 const R_DISC: f32 = 45.0;
 const R_RING_OUT: f32 = 51.5;
 const R_TRAVEL: f32 = 36.5;
+const R_BACKDROP_TRAVEL: f32 = R_DISC;
 const R_LANDMARK: f32 = 58.5;
 const LANDMARK_HIT: f32 = 12.0;
 const SNAP_DEG: f32 = 6.0;
@@ -111,11 +112,10 @@ fn angular_distance(a: f32, b: f32) -> f32 {
     if diff > 180.0 { 360.0 - diff } else { diff }
 }
 
-/// Maps a wheel pointer offset to `(tint_hue, tint_strength)`.
-fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
+fn pointer_to_hue(delta: Vec2, fallback_hue: u16) -> u16 {
     let dist = delta.length();
     if dist < 3.5 {
-        return (fallback_hue % 360, 0);
+        return fallback_hue % 360;
     }
     let mut deg = angle_from_center(delta);
     if dist >= R_TRAVEL * 0.65 {
@@ -127,10 +127,25 @@ fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
             deg = f32::from(h);
         }
     }
-    let hue = (deg.round() as u16) % 360;
-    let norm = (dist / R_TRAVEL).clamp(0.0, 1.0);
+    (deg.round() as u16) % 360
+}
+
+/// Maps a wheel pointer offset to `(tint_hue, tint_strength)`.
+fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
+    if delta.length() < 3.5 {
+        return (fallback_hue % 360, 0);
+    }
+    let hue = pointer_to_hue(delta, fallback_hue);
+    let norm = (delta.length() / R_TRAVEL).clamp(0.0, 1.0);
     let strength = (norm * f32::from(FULL_TINT)).round() as u8;
     (hue, strength.min(FULL_TINT))
+}
+
+/// Backdrop wheels use angle for hue and radial distance for Dark/Light.
+fn pointer_to_backdrop(delta: Vec2, fallback_hue: u16) -> (u16, f32) {
+    let hue = pointer_to_hue(delta, fallback_hue);
+    let lightness = (delta.length() / R_BACKDROP_TRAVEL).clamp(0.0, 1.0);
+    (hue, lightness)
 }
 
 /// 2D hue-and-strength wheel with rim landmarks; returns true when edited.
@@ -218,6 +233,272 @@ pub fn color_wheel(ui: &mut Ui, a: &mut Appearance) -> bool {
 
     paint_puck(painter, c, a, resp.hovered() || resp.dragged_primary(), &t);
     changed
+}
+
+#[derive(Clone, Copy)]
+struct BackdropDraft {
+    hue: u16,
+    saturation: f32,
+    lightness: f32,
+    source: Rgb,
+}
+
+impl BackdropDraft {
+    fn from_rgb(rgb: Rgb) -> Self {
+        let [r, g, b] = rgb.to_unit();
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let lightness = (max + min) * 0.5;
+        let delta = max - min;
+        let (hue, saturation) = if delta <= f32::EPSILON {
+            (0.0, 0.62)
+        } else {
+            let saturation =
+                (delta / (1.0 - (2.0 * lightness - 1.0).abs()).max(f32::EPSILON)).clamp(0.0, 1.0);
+            let hue = if max == r {
+                60.0 * ((g - b) / delta).rem_euclid(6.0)
+            } else if max == g {
+                60.0 * ((b - r) / delta + 2.0)
+            } else {
+                60.0 * ((r - g) / delta + 4.0)
+            };
+            (hue, saturation.max(0.62))
+        };
+        Self {
+            hue: (hue.round() as u16) % 360,
+            saturation,
+            lightness: lightness.clamp(0.0, 1.0),
+            source: rgb,
+        }
+    }
+
+    fn rgb(self) -> Rgb {
+        hsl_to_rgb(f32::from(self.hue), self.saturation, self.lightness)
+    }
+}
+
+/// HSL is used only inside the wheel; the persisted value remains sRGB `Rgb`.
+fn hsl_to_rgb(hue: f32, saturation: f32, lightness: f32) -> Rgb {
+    let h = hue.rem_euclid(360.0) / 60.0;
+    let c = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
+    let (r, g, b) = match h as u8 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = lightness - c * 0.5;
+    Rgb::from_unit([r + m, g + m, b + m])
+}
+
+fn load_backdrop_draft(ui: &Ui, id: Id, value: Rgb) -> BackdropDraft {
+    let key = id.with("backdrop-wheel-draft");
+    let mut draft = ui
+        .data(|d| d.get_temp::<BackdropDraft>(key))
+        .unwrap_or_else(|| BackdropDraft::from_rgb(value));
+    if draft.source != value {
+        draft = BackdropDraft::from_rgb(value);
+    }
+    draft
+}
+
+fn save_backdrop_draft(ui: &Ui, id: Id, draft: BackdropDraft, value: Rgb) {
+    ui.data_mut(|d| {
+        d.insert_temp(
+            id.with("backdrop-wheel-draft"),
+            BackdropDraft {
+                source: value,
+                ..draft
+            },
+        );
+    });
+}
+
+fn backdrop_wheel_keys(ui: &Ui, draft: &mut BackdropDraft) -> bool {
+    let before = (draft.hue, draft.lightness);
+    let fine = ui.input(|i| i.modifiers.shift);
+    let hue_step: i32 = if fine { 1 } else { 5 };
+    let lightness_step = if fine { 0.01 } else { 0.05 };
+    ui.input(|i| {
+        if i.key_pressed(Key::ArrowRight) {
+            draft.hue = (i32::from(draft.hue) + hue_step).rem_euclid(360) as u16;
+        } else if i.key_pressed(Key::ArrowLeft) {
+            draft.hue = (i32::from(draft.hue) - hue_step).rem_euclid(360) as u16;
+        } else if i.key_pressed(Key::ArrowUp) {
+            draft.lightness = (draft.lightness + lightness_step).min(1.0);
+        } else if i.key_pressed(Key::ArrowDown) {
+            draft.lightness = (draft.lightness - lightness_step).max(0.0);
+        } else if i.key_pressed(Key::Home) {
+            draft.lightness = 0.0;
+        } else if i.key_pressed(Key::End) {
+            draft.lightness = 1.0;
+        }
+    });
+    before != (draft.hue, draft.lightness)
+}
+
+/// The existing Dial wheel, with angle for hue and radius for Dark/Light.
+/// Tint uses [`color_wheel`]; this variant never changes its Strength mapping.
+pub fn backdrop_color_wheel(ui: &mut Ui, id: Id, label: &str, value: &mut Rgb) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let (box_rect, _) = ui.allocate_exact_size(Vec2::splat(WHEEL_SIZE), Sense::hover());
+    let c = box_rect.center();
+    let wheel_id = id.with("dial-deck-backdrop-color-wheel");
+    let wheel_rect = Rect::from_center_size(c, Vec2::splat(R_RING_OUT * 2.0 + 2.0));
+    let mut resp = ui.interact(wheel_rect, wheel_id, Sense::click_and_drag());
+    let mut draft = load_backdrop_draft(ui, wheel_id, *value);
+    let mut touched = false;
+
+    if (resp.dragged_primary() || resp.clicked())
+        && let Some(p) = resp.interact_pointer_pos()
+    {
+        let delta = p - c;
+        let outside_ring = !resp.dragged_primary() && delta.length() > R_RING_OUT + 2.0;
+        if !outside_ring {
+            let (hue, lightness) = pointer_to_backdrop(delta, draft.hue);
+            draft.hue = hue;
+            draft.lightness = lightness;
+            touched = true;
+        }
+    }
+
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll.abs() >= 1.0 {
+            let step = if ui.input(|i| i.modifiers.shift) {
+                0.01
+            } else {
+                0.05
+            };
+            let direction = if scroll > 0.0 { 1.0 } else { -1.0 };
+            let next = (draft.lightness + direction * step).clamp(0.0, 1.0);
+            if next != draft.lightness {
+                draft.lightness = next;
+                touched = true;
+            }
+        }
+    }
+
+    if resp.has_focus() {
+        touched |= backdrop_wheel_keys(ui, &mut draft);
+    }
+
+    for (deg, name) in HUES {
+        let dot_c = polar(c, R_LANDMARK, f32::from(deg));
+        let dot_rect = Rect::from_center_size(dot_c, Vec2::splat(LANDMARK_HIT));
+        let dot_id = wheel_id.with(("landmark", deg));
+        let dot_resp = ui.interact(dot_rect, dot_id, Sense::click());
+        if dot_resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        if dot_resp.clicked() {
+            draft.hue = deg;
+            touched = true;
+        }
+        let active = draft.hue == deg;
+        let hot = dot_resp.hovered();
+        paint_landmark(ui.painter(), dot_c, deg, active, hot, &t);
+        let a11y_label = format!("{name} {label} hue");
+        dot_resp
+            .widget_info(|| WidgetInfo::selected(egui::Role::Button, true, active, &a11y_label));
+        let tip = format!("{name} ({deg}°) · inward dark, outward light");
+        shared::tip(&dot_resp, &tip, None);
+    }
+
+    let before = *value;
+    if touched {
+        let next = draft.rgb();
+        if next != before {
+            *value = next;
+        }
+    }
+    let changed = *value != before;
+    save_backdrop_draft(ui, wheel_id, draft, *value);
+
+    let accessible = format!("{label} hue and dark/light");
+    resp.widget_info(|| WidgetInfo::slider(true, f64::from(draft.lightness * 100.0), &accessible));
+    if changed {
+        resp.mark_changed();
+    }
+
+    let painter = ui.painter();
+    paint_backdrop_wheel_disc(painter, c, draft, &t);
+    paint_hue_ring(painter, c);
+    if resp.has_focus() {
+        painter.circle_stroke(c, R_RING_OUT + 2.0, Stroke::new(1.5, t.accent));
+    }
+    paint_backdrop_puck(
+        painter,
+        c,
+        draft,
+        resp.hovered() || resp.dragged_primary(),
+        &t,
+    );
+    changed
+}
+
+fn paint_backdrop_wheel_disc(painter: &Painter, c: Pos2, draft: BackdropDraft, t: &Tokens) {
+    const SEGMENTS: usize = 72;
+    const STOPS: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let mut mesh = Mesh::default();
+    let center_idx = mesh.vertices.len() as u32;
+    mesh.colored_vertex(
+        c,
+        theme::color(hsl_to_rgb(f32::from(draft.hue), draft.saturation, 0.0)),
+    );
+
+    let ring_count = STOPS.len() - 1;
+    for &stop in STOPS.iter().skip(1) {
+        let r = R_DISC * stop;
+        let lightness = (r / R_BACKDROP_TRAVEL).clamp(0.0, 1.0);
+        for s in 0..SEGMENTS {
+            let deg = (s as f32 / SEGMENTS as f32) * 360.0;
+            let col = theme::color(hsl_to_rgb(deg, draft.saturation, lightness));
+            mesh.colored_vertex(polar(c, r, deg), col);
+        }
+    }
+
+    let n = SEGMENTS as u32;
+    for s in 0..n {
+        let next = (s + 1) % n;
+        mesh.add_triangle(center_idx, 1 + s, 1 + next);
+    }
+    for ring in 0..(ring_count.saturating_sub(1) as u32) {
+        let inner = 1 + ring * n;
+        let outer = inner + n;
+        for s in 0..n {
+            let next = (s + 1) % n;
+            mesh.add_triangle(inner + s, outer + s, outer + next);
+            mesh.add_triangle(inner + s, outer + next, inner + next);
+        }
+    }
+    painter.add(mesh);
+    let seam = if t.dark {
+        Color32::from_white_alpha(36)
+    } else {
+        Color32::from_white_alpha(150)
+    };
+    painter.circle_stroke(c, R_DISC, Stroke::new(1.0, seam));
+}
+
+fn paint_backdrop_puck(painter: &Painter, c: Pos2, draft: BackdropDraft, hot: bool, t: &Tokens) {
+    let puck = polar(c, draft.lightness * R_BACKDROP_TRAVEL, f32::from(draft.hue));
+    let outer = if hot { 8.8 } else { 8.2 };
+    painter.circle_filled(
+        puck + vec2(0.0, 1.2),
+        outer + 1.2,
+        Color32::from_black_alpha(60),
+    );
+    painter.circle_filled(puck, outer, Color32::WHITE);
+    painter.circle_stroke(puck, outer, Stroke::new(1.0, Color32::from_black_alpha(55)));
+    painter.circle_filled(puck, outer - 2.8, theme::color(draft.rgb()));
+    if draft.lightness <= 0.02 || draft.lightness >= 0.98 {
+        painter.circle_stroke(c, R_DISC - 1.0, Stroke::new(1.0, t.line));
+    }
 }
 
 fn wheel_keys(ui: &Ui, a: &mut Appearance) -> bool {

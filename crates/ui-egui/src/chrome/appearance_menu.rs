@@ -102,7 +102,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let max = viewport_body_height(ui, footer);
     // egui caps a popup's first frame; claiming the height lifts it.
     let t = Tokens::get(ui.ctx());
-    let body = shared::menu_body_scroll(ui, "scroll_area", max, false, |ui| {
+    let body = shared::appearance_menu_body_scroll(ui, "scroll_area", max, false, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         // A smaller interact height keeps slider knobs in proportion.
         ui.spacing_mut().interact_size.y = 20.0;
@@ -265,12 +265,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     if pic {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
-        shared::dim_colour_row(
-            ui,
-            Id::unique("classic-backdrop-dim-colour"),
-            a,
-            shared::ColourStyle::Classic,
-        );
+        shared::dim_colour_row(ui, a);
         let mut dim = a.backdrop_dim_strength;
         slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
         a.backdrop_dim_strength = dim;
@@ -285,22 +280,10 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             2,
         );
         if a.backdrop_readability == BackdropReadability::Shadow {
-            shared::colour_row(
-                ui,
-                Id::unique("classic-backdrop-shadow-colour"),
-                "Shadow colour",
-                &mut a.backdrop_shadow_color,
-                shared::ColourStyle::Classic,
-            );
+            shared::colour_row(ui, "Shadow colour", &mut a.backdrop_shadow_color);
         }
         if a.backdrop_readability == BackdropReadability::Stroke {
-            shared::colour_row(
-                ui,
-                Id::unique("classic-backdrop-stroke-colour"),
-                "Stroke colour",
-                &mut a.backdrop_stroke_color,
-                shared::ColourStyle::Classic,
-            );
+            shared::colour_row(ui, "Stroke colour", &mut a.backdrop_stroke_color);
             shared::stroke_size_row(
                 ui,
                 &mut a.backdrop_stroke_size,

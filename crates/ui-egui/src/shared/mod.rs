@@ -42,8 +42,8 @@ pub mod wash;
 pub use crate::{icons, modal, resize, theme};
 
 pub use backdrop_controls::{
-    ColourStyle, colour_button, colour_panel_row, colour_row, dim_colour_button, dim_colour_panel,
-    dim_colour_row, stroke_size_chips, stroke_size_row,
+    ColourStyle, colour_button, colour_picker_open, colour_row, dim_colour_button, dim_colour_row,
+    stroke_size_chips, stroke_size_row, toggle_colour_picker,
 };
 pub use buttons::{
     icon_button, icon_button_enabled, icon_button_keyed, icon_button_on_press, icon_button_tagged,
@@ -72,8 +72,8 @@ pub use popovers::{
     context_menu, context_menu_sized, menu_style, submenu_row,
 };
 pub use scroll::{
-    dialog_bleed_scroll, edge_fade_shapes, menu_body_height, menu_body_scroll, page_scroll,
-    scroll_fades, vertical_fade_mesh,
+    appearance_menu_body_scroll, dialog_bleed_scroll, edge_fade_shapes, menu_body_height,
+    menu_body_scroll, page_scroll, scroll_fades, vertical_fade_mesh,
 };
 pub use segmented::{
     segments, segments_enabled, segments_of, segments_of_enabled, segments_width, tab_bar,
