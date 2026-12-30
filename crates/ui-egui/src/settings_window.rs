@@ -732,7 +732,7 @@ fn settings_dim_colour_row(ui: &mut Ui, appearance: &mut Appearance) {
 
 fn settings_colour_row(ui: &mut Ui, label: &str, hint: &str, value: &mut Rgb) {
     backdrop_row(ui, label, hint, 30.0, |ui, _| {
-        crate::shared::custom_color_button(ui, value);
+        crate::shared::custom_color_button_labeled(ui, value, label);
     });
 }
 

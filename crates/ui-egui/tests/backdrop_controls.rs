@@ -69,21 +69,30 @@ fn popover_rect(h: &Harness<'static, MareaderApp>) -> Rect {
         .expect("Appearance popover is laid out")
 }
 
-fn color_well_near(h: &Harness<'static, MareaderApp>, label: &str) -> Option<Rect> {
-    let row = first_rect(h, label);
-    h.query_all_by_role_and_label(Role::ColorWell, "Color")
+fn color_well(h: &Harness<'static, MareaderApp>, label: &str) -> Option<Rect> {
+    h.query_by_role_and_label(Role::ColorWell, label)
         .map(|node| node.rect())
-        .find(|rect| {
-            (rect.center().y - row.center().y).abs() < 32.0 && rect.left() >= row.left() - 1.0
-        })
 }
 
-fn click_color_well_near(h: &mut Harness<'static, MareaderApp>, label: &str) {
-    h.get_by_label(label).scroll_to_me();
+fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
+    h.get_by_role_and_label(Role::ColorWell, label)
+        .scroll_to_me();
     h.run();
-    let rect =
-        color_well_near(h, label).unwrap_or_else(|| panic!("missing colour well for {label}"));
-    click_at(h, rect.center());
+    h.get_by_role_and_label(Role::ColorWell, label).click();
+    h.run_steps(3);
+}
+
+fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
+    assert!(
+        h.query_by_label("Hue").is_some(),
+        "the detached egui popup did not open for {label}"
+    );
+    assert!(h.query_by_label("Colour spectrum").is_none());
+    assert!(h.query_by_label("Hue ring").is_none());
+    assert!(
+        h.query_by_label("Stroke colour hue and dark/light")
+            .is_none()
+    );
 }
 
 #[test]
@@ -98,12 +107,11 @@ fn classic_rows_use_shared_popup_color_wells() {
     assert_dim_order(&h);
     let width = popover_rect(&h).width();
 
-    assert!(color_well_near(&h, "Dim colour").is_some());
+    assert!(color_well(&h, "Dim colour").is_some());
     click(&mut h, "Stroke");
-    assert!(color_well_near(&h, "Stroke colour").is_some());
-    click_color_well_near(&mut h, "Stroke colour");
-    assert!(h.query_by_label("Colour spectrum").is_none());
-    assert!(h.query_by_label("Hue ring").is_none());
+    assert!(color_well(&h, "Stroke colour").is_some());
+    click_color_well(&mut h, "Stroke colour");
+    assert_detached_popup(&h, "Stroke colour");
     assert_eq!(popover_rect(&h).width(), width);
 }
 
@@ -131,6 +139,7 @@ fn dial_wheel_uses_hue_and_radial_dark_light_without_changing_tint() {
     h.get_by_role_and_label(Role::Slider, wheel_label)
         .scroll_to_me();
     h.run();
+    assert!(h.query_by_label("Hue").is_none(), "no detached egui popup");
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
     assert_eq!(popover_rect(&h).width(), width);
@@ -193,12 +202,11 @@ fn settings_rows_keep_fixed_popup_layout() {
     let row_gap = strength.top() - dim.top();
     assert!((40.0..=50.0).contains(&row_gap), "fixed row gap {row_gap}");
     assert_dim_order(&h);
-    assert!(color_well_near(&h, "Dim colour").is_some());
-    assert!(color_well_near(&h, "Stroke colour").is_some());
+    assert!(color_well(&h, "Dim colour").is_some());
+    assert!(color_well(&h, "Stroke colour").is_some());
 
-    click_color_well_near(&mut h, "Stroke colour");
-    assert!(h.query_by_label("Colour spectrum").is_none());
-    assert!(h.query_by_label("Hue ring").is_none());
+    click_color_well(&mut h, "Stroke colour");
+    assert_detached_popup(&h, "Stroke colour");
     assert!(
         (first_rect(&h, "Dim strength").top() - first_rect(&h, "Dim colour").top() - row_gap).abs()
             < 0.1

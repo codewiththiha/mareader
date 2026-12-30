@@ -83,7 +83,7 @@ pub fn colour_row(ui: &mut Ui, label: &str, value: &mut Rgb) {
     ui.horizontal(|ui| {
         ui.label(label);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            super::custom_color_button(ui, value);
+            super::custom_color_button_labeled(ui, value, label);
         });
     });
 }
@@ -94,7 +94,7 @@ pub fn dim_colour_button(ui: &mut Ui, appearance: &mut Appearance) {
     let follow = appearance.backdrop_dim_follow_theme;
     let mut custom = appearance.resolved_backdrop_dim_color();
     let before = custom;
-    if super::custom_color_button(ui, &mut custom) && custom != before {
+    if super::custom_color_button_labeled(ui, &mut custom, "Dim colour") && custom != before {
         // Opening the popup is not an explicit fixed-colour choice.
         appearance.select_backdrop_dim_color(custom);
     } else if follow {

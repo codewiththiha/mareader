@@ -53,7 +53,8 @@ pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};
 pub use feedback::{
     accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
-    keycap_legend, keycap_pill, muted_chip, paint_keycap, percent_readout, pill_tag, swatch_dot,
+    custom_color_button_labeled, keycap_legend, keycap_pill, muted_chip, paint_keycap,
+    percent_readout, pill_tag, swatch_dot,
 };
 pub(crate) use forms::switch_colors;
 pub use forms::{choices, stepper, switch};

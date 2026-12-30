@@ -212,9 +212,27 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
 
 /// Custom `20pt` sRGB colour-picker button; true when clicked or edited.
 pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
+    custom_color_button_impl(ui, custom, None)
+}
+
+/// The same popup with a surface-specific accessible name.
+pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -> bool {
+    custom_color_button_impl(ui, custom, Some(label))
+}
+
+fn custom_color_button_impl(ui: &mut Ui, custom: &mut Rgb, label: Option<&str>) -> bool {
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
-    let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
+    let mut picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
+    if let Some(label) = label {
+        let enabled = ui.is_enabled();
+        let value = format!("#{:02x}{:02x}{:02x}ff", srgb[0], srgb[1], srgb[2]);
+        picker.widget_info(|| {
+            let mut info = WidgetInfo::labeled(egui::Role::ColorWell, enabled, label);
+            info.current_text_value = Some(value);
+            info
+        });
+    }
     tip(&picker, "Custom", None);
     let edited = srgb != [custom.0, custom.1, custom.2];
     if edited {
