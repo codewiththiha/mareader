@@ -469,8 +469,14 @@ fn appearance_colour_outside_click_closes_only_colour_popup() {
     assert!(mareader_ui_egui::shared::feedback::custom_color_popup_open(
         &h.ctx
     ));
-    let row = first_rect(&h, "Stroke size");
-    click_same_frame(&mut h, row.center());
+    let outside = first_rect(&h, "Readability");
+    let popup = mareader_ui_egui::shared::feedback::custom_color_popup_rect(&h.ctx)
+        .expect("the colour popup is visible");
+    assert!(
+        !popup.contains(outside.center()),
+        "the outside-click target must not be covered by the colour popup"
+    );
+    click_same_frame(&mut h, outside.center());
     assert!(
         !mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
         "an outside click dismisses the colour popup"
