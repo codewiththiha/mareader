@@ -431,13 +431,7 @@ pub fn backdrop_color_wheel(ui: &mut Ui, id: Id, label: &str, value: &mut Rgb) -
     if resp.has_focus() {
         painter.circle_stroke(c, R_RING_OUT + 2.0, Stroke::new(1.5, t.accent));
     }
-    paint_backdrop_puck(
-        painter,
-        c,
-        draft,
-        resp.hovered() || resp.dragged_primary(),
-        &t,
-    );
+    paint_backdrop_puck(painter, c, draft, resp.hovered() || resp.dragged_primary());
     changed
 }
 
@@ -485,7 +479,7 @@ fn paint_backdrop_wheel_disc(painter: &Painter, c: Pos2, draft: BackdropDraft, t
     painter.circle_stroke(c, R_DISC, Stroke::new(1.0, seam));
 }
 
-fn paint_backdrop_puck(painter: &Painter, c: Pos2, draft: BackdropDraft, hot: bool, t: &Tokens) {
+fn paint_backdrop_puck(painter: &Painter, c: Pos2, draft: BackdropDraft, hot: bool) {
     let puck = polar(c, draft.lightness * R_BACKDROP_TRAVEL, f32::from(draft.hue));
     let outer = if hot { 8.8 } else { 8.2 };
     painter.circle_filled(
@@ -496,9 +490,6 @@ fn paint_backdrop_puck(painter: &Painter, c: Pos2, draft: BackdropDraft, hot: bo
     painter.circle_filled(puck, outer, Color32::WHITE);
     painter.circle_stroke(puck, outer, Stroke::new(1.0, Color32::from_black_alpha(55)));
     painter.circle_filled(puck, outer - 2.8, theme::color(draft.rgb()));
-    if draft.lightness <= 0.02 || draft.lightness >= 0.98 {
-        painter.circle_stroke(c, R_DISC - 1.0, Stroke::new(1.0, t.line));
-    }
 }
 
 fn wheel_keys(ui: &Ui, a: &mut Appearance) -> bool {
