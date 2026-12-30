@@ -124,11 +124,19 @@ fn classic_rows_use_shared_popup_color_wells() {
     ]);
     show_appearance(&mut h);
     click(&mut h, "Backdrop");
+    assert!(egui::Popup::is_id_open(
+        &h.ctx,
+        egui::Id::unique(APPEARANCE_POPOVER)
+    ));
     assert_dim_order(&h);
     let width = popover_rect(&h).width();
 
     assert!(color_well(&h, "Dim colour").is_some());
     click(&mut h, "Stroke");
+    assert!(egui::Popup::is_id_open(
+        &h.ctx,
+        egui::Id::unique(APPEARANCE_POPOVER)
+    ));
     let well = color_well(&h, "Stroke colour").expect("Stroke colour well");
     let parent = popover_rect(&h);
     assert!(
