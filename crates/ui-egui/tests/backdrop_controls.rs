@@ -61,8 +61,14 @@ fn click_segment(h: &mut Harness<'static, MareaderApp>, label: &str) {
 fn assert_stroke_slider(h: &mut Harness<'static, MareaderApp>) {
     h.get_by_label("Stroke size").scroll_to_me();
     h.run_steps(2);
-    let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-    let rect = slider.rect();
+    let rect = {
+        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+        let node = slider.accesskit_node();
+        assert_eq!(node.min_numeric_value(), Some(1.0));
+        assert_eq!(node.max_numeric_value(), Some(16.0));
+        assert_eq!(node.numeric_value(), Some(6.0));
+        slider.rect()
+    };
     for label in ["1", "2", "3", "4", "5", "6", "7", "8"] {
         let chip = h
             .query_all_by_role_and_label(Role::Button, label)
@@ -70,20 +76,26 @@ fn assert_stroke_slider(h: &mut Harness<'static, MareaderApp>) {
         assert!(!chip, "stroke size chip {label} remains beside the slider");
     }
     {
-        let node = slider.accesskit_node();
-        assert_eq!(node.min_numeric_value(), Some(1.0));
-        assert_eq!(node.max_numeric_value(), Some(16.0));
-        assert_eq!(node.numeric_value(), Some(6.0));
+        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+        slider.set_value_accesskit(16.0);
     }
-    slider.set_value_accesskit(16.0);
     h.run_steps(2);
     assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 16);
-    slider.set_value_accesskit(1.0);
+    {
+        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+        slider.set_value_accesskit(1.0);
+    }
     h.run_steps(2);
     assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 1);
-    slider.set_value_accesskit(6.0);
+    {
+        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+        slider.set_value_accesskit(6.0);
+    }
     h.run_steps(2);
-    slider.focus();
+    {
+        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+        slider.focus();
+    }
     h.run();
     h.key_press(Key::ArrowRight);
     h.run_steps(2);
