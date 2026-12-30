@@ -295,7 +295,8 @@ fn dial_colour_row(ui: &mut Ui, a: &mut Appearance, kind: BackdropColour, t: &To
 
     if shared::colour_picker_open(ui, id) {
         stage_frame(t).show(ui, |ui| {
-            let inner_w = WIDTH - 24.0;
+            // The stage stroke adds two points outside its inner margin.
+            let inner_w = WIDTH - 26.0;
             ui.set_width(inner_w);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
