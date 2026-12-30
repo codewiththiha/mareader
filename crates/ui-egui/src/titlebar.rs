@@ -609,7 +609,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
     let popup = edge_menu(ui, &r, id);
-    let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
+    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
             BarPage::Library(_) | BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
