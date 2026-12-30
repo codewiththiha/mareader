@@ -580,7 +580,7 @@ fn colour_slider(
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response.widget_info(|| WidgetInfo::slider(true, f64::from(*value), label));
-    paint_gradient(ui, track, colour, &t);
+    paint_gradient(ui, track, &colour, &t);
     let x = egui::lerp(track.left()..=track.right(), *value);
     let knob = pos2(x, track.center().y);
     ui.painter()
