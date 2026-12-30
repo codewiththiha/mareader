@@ -320,6 +320,7 @@ pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -
     let mut hsva = egui::ecolor::Hsva::from(Color32::from_rgb(srgb[0], srgb[1], srgb[2]));
     let shown = egui::Popup::menu(&picker)
         .id(popup_id)
+        .accessible_name(label)
         .open_bool(&mut open)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {

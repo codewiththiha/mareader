@@ -91,7 +91,12 @@ fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
         "the detached popup for {label} is not laid out: {popup:?}"
     );
     assert!(
-        h.query_all_by_label("Hue").next().is_some(),
+        h.query_by_role_and_label(Role::Menu, label).is_some(),
+        "the detached popup for {label} has no accessible popup name"
+    );
+    assert!(
+        h.query_all_by_label("Hue")
+            .any(|node| popup.contains(node.rect().center())),
         "the detached popup for {label} has no Hue control"
     );
     assert!(h.query_by_label("Colour spectrum").is_none());
