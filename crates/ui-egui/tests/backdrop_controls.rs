@@ -129,8 +129,14 @@ fn classic_rows_use_shared_popup_color_wells() {
 
     assert!(color_well(&h, "Dim colour").is_some());
     click(&mut h, "Stroke");
-    assert!(color_well(&h, "Stroke colour").is_some());
-    click_color_well(&mut h, "Stroke colour");
+    let well = color_well(&h, "Stroke colour").expect("Stroke colour well");
+    let parent = popover_rect(&h);
+    assert!(
+        parent.contains(well.center()),
+        "colour well {well:?} is outside Appearance {parent:?}"
+    );
+    click_at(&mut h, well.center());
+    h.run_steps(3);
     assert_eq!(popover_rect(&h).width(), width);
     assert_detached_popup(&h, "Stroke colour");
 }
