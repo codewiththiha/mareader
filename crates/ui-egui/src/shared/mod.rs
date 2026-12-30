@@ -26,6 +26,7 @@ pub mod loading_mark;
 pub mod menus;
 pub mod motion;
 pub mod pickers;
+pub mod picture_scope;
 pub mod popovers;
 pub mod popup;
 pub mod popup_tuning;

@@ -3,7 +3,7 @@
 use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_appearance::{BaseMode, NoiseMode, OverlayMode};
 use mareader_engine::command::Command;
 use mareader_engine::settings::Tab;
@@ -289,5 +289,69 @@ fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
             .user_presets
             .iter()
             .all(|p| p.name != "Warm Study")
+    );
+}
+
+#[test]
+fn dial_deck_picture_scope_matches_settings_and_preserves_split_switches() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("panes", "2"),
+        ("pinned", "true"),
+        ("appearance_menu", "dial_deck"),
+        ("backdrop", "misty-pine"),
+    ]);
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run_steps(3);
+
+    let pics = |h: &Harness<'static, MareaderApp>| {
+        let w = &h.state().settings().workspace;
+        (w.independent_backdrops, w.backdrop_window)
+    };
+    let click = |h: &mut Harness<'static, MareaderApp>, label: &str| {
+        h.get_by_role_and_label(Role::Button, label).click();
+        h.run_steps(2);
+    };
+    let split_switches = |h: &Harness<'static, MareaderApp>| {
+        let w = &h.state().settings().workspace;
+        (w.independent_themes, w.independent_overlays)
+    };
+
+    assert!(h.query_by_label("Picture scope").is_some());
+    assert!(h.query_by_label("Picture per pane").is_none());
+    assert!(h.query_by_label("One picture for all panes").is_none());
+    h.get_by_role_and_label(Role::CheckBox, "Theme per pane")
+        .click();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::CheckBox, "Separate overlay per pane")
+        .click();
+    h.run_steps(2);
+    assert_eq!(split_switches(&h), (true, true));
+
+    click(&mut h, "Window");
+    assert_eq!(pics(&h), (false, true));
+    assert_eq!(split_switches(&h), (true, true));
+    click(&mut h, "Per pane");
+    assert_eq!(pics(&h), (true, false));
+    assert_eq!(split_switches(&h), (true, true));
+    click(&mut h, "Shared");
+    assert_eq!(pics(&h), (false, false));
+    assert_eq!(split_switches(&h), (true, true));
+
+    let mut without_picture = reader(&[
+        ("pdf", "sample:3"),
+        ("panes", "2"),
+        ("pinned", "true"),
+        ("appearance_menu", "dial_deck"),
+    ]);
+    without_picture
+        .state_mut()
+        .queue(Sent::Ui(UiCommand::ShowAppearance));
+    without_picture.run_steps(3);
+    assert!(
+        without_picture
+            .get_by_role_and_label(Role::Button, "Per pane")
+            .accesskit_node()
+            .is_disabled()
     );
 }
