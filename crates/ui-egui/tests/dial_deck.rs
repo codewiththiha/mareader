@@ -139,6 +139,44 @@ fn text_tab_dials_appear_for_books_and_hide_for_pdfs() {
 }
 
 #[test]
+fn mode2_pdf_ink_dial_waits_for_a_non_repaint_readability() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("pinned", "true"),
+        ("appearance_menu", "dial_deck"),
+        ("pdf_mode", "mode2"),
+        ("backdrop_readability", "shadow"),
+    ]);
+    h.state_mut().queue(Sent::Ui(UiCommand::ShowAppearance));
+    h.run_steps(3);
+    assert!(h.query_by_label("Text").is_none());
+    let ink = h.get_by_role_and_label(Role::Slider, "Text ink");
+    assert!(
+        !ink.accesskit_node().is_disabled(),
+        "Mode 2 ink under Shadow"
+    );
+    ink.focus();
+    h.run();
+    h.key_press(Key::ArrowDown);
+    h.run_steps(2);
+    assert!((h.state().settings().text.ink_contrast - 95.0).abs() < 0.1);
+    h.state_mut()
+        .set_option("backdrop_readability", "repaint")
+        .ok();
+    h.run_steps(3);
+    assert!(
+        h.query_by_role_and_label(Role::Slider, "Text ink")
+            .is_some()
+    );
+    assert!(
+        h.get_by_role_and_label(Role::Slider, "Text ink")
+            .accesskit_node()
+            .is_disabled(),
+        "Repaint overrides Mode 2 ink"
+    );
+}
+
+#[test]
 fn page_and_grain_tabs_adapt_to_route_and_keep_fixed_width() {
     let mut h = reader(&[
         ("pdf", "sample:3"),

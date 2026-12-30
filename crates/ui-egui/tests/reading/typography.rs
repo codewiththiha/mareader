@@ -1,6 +1,6 @@
 //! Book columns, appearance text dials, and per-pane typography.
 
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 
 use super::*;
 
@@ -347,6 +347,55 @@ fn a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab() {
     open_appearance(&mut h);
     assert!(h.query_all_by_label("Strength").next().is_some());
     assert!(h.query_all_by_label("Text ink").next().is_none());
+    h.state_mut().set_option("pdf_mode", "mode2").ok();
+    h.state_mut()
+        .set_option("backdrop_readability", "shadow")
+        .ok();
+    h.run_steps(3);
+    let ink = h.get_by_role_and_label(Role::Slider, "Text ink");
+    assert!(!ink.accesskit_node().is_disabled(), "Mode 2 ink dial");
+    h.state_mut()
+        .set_option("backdrop_readability", "repaint")
+        .ok();
+    h.run_steps(3);
+    assert!(
+        h.query_all_by_label("Text ink").next().is_some(),
+        "Repaint keeps the dial visible"
+    );
+    assert!(
+        h.get_by_role_and_label(Role::Slider, "Text ink")
+            .accesskit_node()
+            .is_disabled(),
+        "Repaint overrides ink"
+    );
+    h.key_press(egui::Key::Escape);
+    h.run();
+    h.state_mut().set_option("settings", "theme").ok();
+    h.run_steps(3);
+    let less = "Less text ink";
+    h.get_by_role_and_label(Role::Button, less).scroll_to_me();
+    h.run();
+    assert!(
+        h.get_by_role_and_label(Role::Button, less)
+            .accesskit_node()
+            .is_disabled(),
+        "Settings ink under Repaint"
+    );
+    h.state_mut()
+        .set_option("backdrop_readability", "shadow")
+        .ok();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, less).scroll_to_me();
+    h.run();
+    assert!(
+        !h.get_by_role_and_label(Role::Button, less)
+            .accesskit_node()
+            .is_disabled(),
+        "Settings ink under Shadow"
+    );
+    h.get_by_role_and_label(Role::Button, less).click();
+    h.run_steps(2);
+    assert_eq!(h.state().settings().text.ink_contrast, 95.0);
 }
 
 #[test]

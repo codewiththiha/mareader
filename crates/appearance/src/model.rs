@@ -310,6 +310,12 @@ impl Appearance {
         [r, g, b, f32::from(self.backdrop_dim_strength) / 100.0]
     }
 
+    /// Whether the Text ink dial reaches the page: Repaint overrides it.
+    pub fn ink_enabled(&self, pdf_mode2: bool) -> bool {
+        !(self.backdrop_readability == BackdropReadability::Repaint
+            && (self.backdrop.is_some() || pdf_mode2))
+    }
+
     pub fn has_tint(&self) -> bool {
         self.tint_strength > 0
     }
@@ -536,6 +542,31 @@ mod tests {
         assert_eq!(at(0), 0.0);
         assert_eq!(at(50), 1.0);
         assert_eq!(at(100), 1.0);
+    }
+
+    #[test]
+    fn repaint_disables_the_ink_dial_only_where_it_repaints() {
+        use BackdropReadability::*;
+        let pic = Appearance {
+            backdrop: BackdropChoice::Builtin(0),
+            ..Default::default()
+        };
+        assert!(Appearance::default().ink_enabled(false));
+        assert!(!pic.ink_enabled(false));
+        assert!(!Appearance::default().ink_enabled(true));
+        assert!(!pic.ink_enabled(true));
+        let shadow = Appearance {
+            backdrop: BackdropChoice::Builtin(0),
+            backdrop_readability: Shadow,
+            ..Default::default()
+        };
+        assert!(shadow.ink_enabled(false));
+        assert!(shadow.ink_enabled(true));
+        let plain = Appearance {
+            backdrop_readability: None,
+            ..Default::default()
+        };
+        assert!(plain.ink_enabled(true));
     }
 
     #[test]

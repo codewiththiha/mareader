@@ -83,11 +83,8 @@ pub(super) fn tab(ui: &mut Ui, t: &mut TextSettings, cx: &Scope, out: &mut Comma
 }
 
 /// The book-specific rows in the shared top-level Colours group.
-pub(super) fn colour_rows(ui: &mut Ui, t: &mut TextSettings) {
-    let hint = "How dark a book's text stays; its pictures keep their colours";
-    let percent = |v: f32| format!("{v:.0}%");
-    let ink = &mut t.ink_contrast;
-    stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
+pub(super) fn colour_rows(ui: &mut Ui, t: &mut TextSettings, ink_enabled: bool) {
+    ink_row(ui, &mut t.ink_contrast, ink_enabled);
     divider(ui);
     switch_row(
         ui,
@@ -102,6 +99,15 @@ pub(super) fn colour_rows(ui: &mut Ui, t: &mut TextSettings) {
         "Tint emoji with the page; off, they keep their colours",
         &mut t.theme_emojis,
     );
+}
+
+/// The Text ink stepper, dimmed where Repaint overrides it.
+pub(super) fn ink_row(ui: &mut Ui, ink: &mut f32, enabled: bool) {
+    let hint = "How dark a book's text stays; its pictures keep their colours";
+    let percent = |v: f32| format!("{v:.0}%");
+    ui.add_enabled_ui(enabled, |ui| {
+        stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
+    });
 }
 
 /// The vertical stream's column: how wide it runs and where it sits.

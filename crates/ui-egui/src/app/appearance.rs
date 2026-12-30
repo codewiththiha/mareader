@@ -336,6 +336,18 @@ impl MareaderApp {
         self.session.reconcile_looks(ctx.input(|i| i.time));
     }
 
+    /// Whether `pane` is a PDF in transparent Mode 2.
+    fn pdf_mode2(&self, pane: PaneId) -> bool {
+        self.documents().is_pdf(pane)
+            && self.settings().paper.blend
+            && self.settings().paper.mode == PaperMode::Transparent
+    }
+
+    /// Whether `pane`'s glyphs take the book palette and ink dial.
+    fn bookish(&self, pane: PaneId) -> bool {
+        self.documents().reflowable(pane) || self.pdf_mode2(pane)
+    }
+
     /// Each pane's theme this frame, and its blend paper.
     pub(super) fn pane_styles(&self) -> Vec<(PaneId, PaneStyle)> {
         let own = self.routing().any();
@@ -347,11 +359,7 @@ impl MareaderApp {
                 window
             };
             let paper = self.blend_paper(id);
-            let docs = self.session.documents();
-            let bookish = docs.reflowable(id)
-                || (docs.is_pdf(id)
-                    && self.settings().paper.blend
-                    && self.settings().paper.mode == PaperMode::Transparent);
+            let bookish = self.bookish(id);
             let plain = match bookish {
                 true => theme::color(Rgb::from_unit(target_tokens.book.paper)),
                 false => target_tokens.paper,
@@ -397,6 +405,9 @@ impl MareaderApp {
     pub(super) fn reader_bar(&self) -> ReaderBar {
         let routing = self.routing();
         let docs = self.documents();
+        let active = self.active();
+        let mode2 = self.pdf_mode2(active);
+        let bookish = docs.reflowable(active) || mode2;
         ReaderBar {
             rail_open: self.ui.sidebar.is_open() || self.ui.sidebar.is_docked(),
             independence: routing.split.then_some(Independence {
@@ -409,7 +420,8 @@ impl MareaderApp {
             mode: docs.mode(self.active()),
             auto_scroll: docs.drifting(self.active()),
             aloud: (docs.reading(self.active())).map(|_| self.session.read_aloud().active()),
-            ink: (docs.reflowable(self.active())).then_some(self.settings().text.ink_contrast),
+            ink: bookish.then_some(self.settings().text.ink_contrast),
+            ink_enabled: bookish && self.edit_look(active).ink_enabled(mode2),
             text: (docs.reflowable(self.active()))
                 .then(|| mareader_engine::appearance_menu::QuickText::of(&self.settings().text)),
             dictionary: {

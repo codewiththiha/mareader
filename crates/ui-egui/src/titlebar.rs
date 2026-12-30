@@ -130,8 +130,10 @@ pub struct ReaderBar {
     pub auto_scroll: Option<bool>,
     /// Whether a book reads aloud, once the active pane shows one.
     pub aloud: Option<bool>,
-    /// The ink dial, offered while the active pane shows a book.
+    /// The ink dial, offered for a book or Mode 2 PDF.
     pub ink: Option<f32>,
+    /// Whether Repaint leaves the ink dial in charge.
+    pub ink_enabled: bool,
     /// The popover's text dials, offered while the active pane shows a book.
     pub text: Option<mareader_engine::appearance_menu::QuickText>,
     /// The floating Dictionary shows, so its button is pressed.
@@ -629,6 +631,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             user: bar.user_presets,
             gpu: bar.gpu,
             ink: reader.and_then(|r| r.ink),
+            ink_enabled: reader.is_some_and(|r| r.ink_enabled),
             text: reader.and_then(|r| r.text),
             // The shelf has no page to texture.
             overlay: reader.is_some(),
