@@ -637,12 +637,24 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
         }
     });
+    eprintln!(
+        "appearance shown={} open={} colour={}",
+        shown.is_some(),
+        egui::Popup::is_id_open(ui.ctx(), id),
+        crate::shared::feedback::custom_color_popup_open(ui.ctx())
+    );
     if let Some(inner) = shown {
         let on_popup = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
             ui.ctx().layer_id_at(pos).is_some_and(|layer| {
                 layer.order == egui::Order::Tooltip || egui::Popup::is_id_open(ui.ctx(), layer.id)
             })
         });
+        eprintln!(
+            "appearance click elsewhere={} on_popup={} pointer={:?}",
+            inner.response.clicked_elsewhere(),
+            on_popup,
+            ui.ctx().pointer_interact_pos()
+        );
         if inner.response.clicked_elsewhere() && !on_popup {
             egui::Popup::close_id(ui.ctx(), id);
         }
