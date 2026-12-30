@@ -1,4 +1,4 @@
-use egui::accesskit::Role;
+use egui::accesskit::{Role, Toggled};
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -67,7 +67,7 @@ fn stroke_chip_selected(h: &Harness<'static, MareaderApp>, label: &str, row: Rec
                 && (rect.center().y - row.center().y).abs() <= 72.0
                 && (rect.center().x - row.center().x).abs() <= 600.0
         })
-        .map(|node| node.accesskit_node().is_selected() == Some(true))
+        .map(|node| node.accesskit_node().toggled() == Some(Toggled::True))
 }
 
 fn assert_stroke_six(h: &mut Harness<'static, MareaderApp>) {
