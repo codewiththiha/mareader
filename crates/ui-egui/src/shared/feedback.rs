@@ -221,8 +221,13 @@ pub fn custom_color_popup_rect(ctx: &egui::Context) -> Option<Rect> {
         if !open {
             return None;
         }
+        let tier = if crate::z_order::modal_open(ctx) {
+            crate::z_order::Tier::ModalPopover
+        } else {
+            crate::z_order::Tier::Popover
+        };
+        let layer = crate::z_order::layer(tier, id);
         ctx.memory(|memory| {
-            let layer = egui::LayerId::new(egui::Order::Foreground, id);
             if !memory.areas().is_visible(&layer) {
                 return None;
             }
@@ -313,7 +318,7 @@ pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -
     });
 
     let mut hsva = egui::ecolor::Hsva::from(Color32::from_rgb(srgb[0], srgb[1], srgb[2]));
-    egui::Popup::menu(&picker)
+    let shown = egui::Popup::menu(&picker)
         .id(popup_id)
         .open_bool(&mut open)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -327,6 +332,9 @@ pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -
                 picker.mark_changed();
             }
         });
+    if let Some(inner) = shown {
+        crate::z_order::register_popup(ui.ctx(), inner.response.layer_id);
+    }
     note_custom_color_popup(ui, popup_id, open);
 
     let rgba = Color32::from(hsva).to_array();
