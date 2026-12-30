@@ -25,6 +25,8 @@ struct KnockoutApp {
     dark: Option<Arc<GpuPage>>,
     light: Option<Arc<GpuPage>>,
     backdrop: Option<Arc<GpuPage>>,
+    stroke_width: Option<f32>,
+    same_effect_colour: bool,
 }
 
 fn page_bytes(light_ground: bool) -> Vec<u8> {
@@ -39,13 +41,18 @@ fn page_bytes(light_ground: bool) -> Vec<u8> {
     .into_raw()
 }
 
-fn tone() -> PageTone {
+fn tone(stroke_width: f32, same_effect_colour: bool) -> PageTone {
+    let stroke = if same_effect_colour {
+        [1.0, 0.0, 0.0, stroke_width]
+    } else {
+        [0.0, 1.0, 0.0, stroke_width]
+    };
     PageTone {
         blend: Some(Blend::Multiply),
         paper: [1.0; 3],
         backdrop: true,
         shadow: [1.0, 0.0, 0.0],
-        stroke: [0.0, 1.0, 0.0, 4.0],
+        stroke,
         ..PageTone::NONE
     }
 }
@@ -96,7 +103,9 @@ impl eframe::App for KnockoutApp {
             origin: Pos2::ZERO,
             zoom: 1.0,
         };
-        let mut sheet = Quad::backdrop(sheet_rect, 0.0, tone(), anchor);
+        let sheet_tone = tone(4.0, self.same_effect_colour);
+        let page_tone = tone(self.stroke_width.unwrap_or(4.0), self.same_effect_colour);
+        let mut sheet = Quad::backdrop(sheet_rect, 0.0, sheet_tone, anchor);
         sheet.backdrop = Some(Arc::clone(backdrop));
         let mut quads = vec![sheet];
         for (row, light_ground) in [false, true].into_iter().enumerate() {
@@ -106,7 +115,7 @@ impl eframe::App for KnockoutApp {
                 let mut quad = Quad::page(
                     (rect, rect),
                     Some(Arc::clone(page)),
-                    tone(),
+                    page_tone,
                     Anchor::page(rect, PAGE),
                 );
                 quad.backdrop = Some(Arc::clone(backdrop));
@@ -131,6 +140,33 @@ fn distance(a: [u8; 4], b: [u8; 4]) -> i32 {
         .map(|(x, y)| (i32::from(*x) - i32::from(y)).abs())
         .max()
         .unwrap_or(0)
+}
+
+fn changed_between(a: &RgbaImage, a_rect: Rect, b: &RgbaImage, b_rect: Rect, ppp: f32) -> usize {
+    let mut changed = 0;
+    for y in 0..PAGE as u32 {
+        for x in 0..PAGE as u32 {
+            let at = egui::vec2(x as f32, y as f32);
+            if distance(pixel(a, a_rect, at, ppp), pixel(b, b_rect, at, ppp)) > 8 {
+                changed += 1;
+            }
+        }
+    }
+    changed
+}
+
+fn capture(stroke_width: f32, same_effect_colour: bool) -> Result<RgbaImage, String> {
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(COLS as f32 * CELL, ROWS as f32 * CELL))
+        .with_pixels_per_point(1.0)
+        .wgpu()
+        .build_eframe(move |_| KnockoutApp {
+            stroke_width: Some(stroke_width),
+            same_effect_colour,
+            ..KnockoutApp::default()
+        });
+    h.run_steps(3);
+    h.render()
 }
 
 #[test]
@@ -167,20 +203,36 @@ fn knockout_reads_both_polarities_including_shadow_and_stroke() -> Result<(), St
         let shadow = page_rect(row, 1);
         let stroke = page_rect(row, 2);
         // Compare effects at the same local pixel coordinates.
-        let effect = |effect: Rect| {
-            let mut changed = 0;
-            for y in 0..PAGE as u32 {
-                for x in 0..PAGE as u32 {
-                    let at = egui::vec2(x as f32, y as f32);
-                    if distance(pixel(&image, effect, at, ppp), pixel(&image, none, at, ppp)) > 8 {
-                        changed += 1;
-                    }
-                }
-            }
-            changed
-        };
-        assert!(effect(shadow) > 4, "row {row}: polarity has no shadow");
-        assert!(effect(stroke) > 4, "row {row}: polarity has no stroke");
+        let shadow_changed = changed_between(&image, shadow, &image, none, ppp);
+        let stroke_changed = changed_between(&image, stroke, &image, none, ppp);
+        assert!(shadow_changed > 4, "row {row}: polarity has no shadow");
+        assert!(stroke_changed > 4, "row {row}: polarity has no stroke");
+    }
+    Ok(())
+}
+
+#[test]
+fn effects_have_distinct_geometry_and_respond_to_width() -> Result<(), String> {
+    let same = capture(4.0, true)?;
+    let narrow = capture(1.0, true)?;
+    let wide = capture(16.0, true)?;
+    let ppp = same.width() as f32 / (COLS as f32 * CELL);
+    for row in 0..ROWS {
+        let shadow = page_rect(row, 1);
+        let stroke = page_rect(row, 2);
+        let none = page_rect(row, 3);
+        let distinct = changed_between(&same, shadow, &same, stroke, ppp);
+        assert!(
+            distinct > 4,
+            "row {row}: Shadow and Stroke have identical geometry"
+        );
+        let changed = changed_between(&narrow, stroke, &wide, stroke, ppp);
+        assert!(
+            changed > 4,
+            "row {row}: stroke widths 1 and 16 are identical"
+        );
+        let visible = changed_between(&wide, stroke, &wide, none, ppp);
+        assert!(visible > 4, "row {row}: the 16 px stroke is not visible");
     }
     Ok(())
 }
