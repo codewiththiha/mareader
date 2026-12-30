@@ -460,6 +460,109 @@ fn compact_colour_picker_pastes_hex_live_in_settings() {
 }
 
 #[test]
+fn hex_text_is_centred_in_its_input() {
+    let mut h = reader(&[
+        ("settings", "appearance"),
+        ("pdf", "sample:3"),
+        ("backdrop", "misty-pine"),
+    ]);
+    click(&mut h, "Stroke");
+    click_color_well(&mut h, "Stroke colour");
+    paste_hex(&mut h, "#12ab34");
+
+    let field = h.get_by_role_and_label(Role::TextInput, "HEX").rect();
+    assert!(
+        (field.height() - 26.0).abs() < 0.1,
+        "the editor should fill the 26-point input: {field:?}"
+    );
+    let output = h.output();
+    let mut shapes: Vec<&egui::Shape> =
+        output.shapes.iter().map(|clipped| &clipped.shape).collect();
+    let mut centres = Vec::new();
+    while let Some(shape) = shapes.pop() {
+        match shape {
+            egui::Shape::Vec(children) => shapes.extend(children.iter()),
+            egui::Shape::Text(text) if text.galley.job.text == "#12ab34" => {
+                centres.push(text.pos.y + text.galley.rect.height() * 0.5);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(centres.len(), 1, "expected one painted HEX value");
+    assert!(
+        (centres[0] - field.center().y).abs() <= 1.0,
+        "HEX text is not vertically centred: text {}, field {:?}",
+        centres[0],
+        field
+    );
+}
+
+#[test]
+fn compact_copy_copies_without_closing_and_marks_briefly() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("backdrop", "misty-pine"),
+        ("appearance_menu", "classic"),
+    ]);
+    show_appearance(&mut h);
+    click(&mut h, "Backdrop");
+    click(&mut h, "Stroke");
+    click_color_well(&mut h, "Stroke colour");
+    paste_hex(&mut h, "#12ab34");
+
+    let copy = h.get_by_role_and_label(Role::Button, "Copy HEX");
+    let rect = copy.rect();
+    let at = rect.center();
+    let button = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    h.hover_at(at);
+    h.run_steps(1);
+    h.event(button(true));
+    h.run_steps(1);
+    h.event(button(false));
+    // CopyText is a one-frame output command; inspect it before the next
+    // frame replaces the harness's output snapshot.
+    h.step();
+    assert!(
+        mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
+        "copying leaves the chooser open"
+    );
+    assert!(appearance_open(&h), "copying leaves Appearance open");
+    let copied = h.output().platform_output.commands.iter().find_map(|cmd| {
+        if let egui::OutputCommand::CopyText(text) = cmd {
+            Some(text.clone())
+        } else {
+            None
+        }
+    });
+    assert_eq!(copied, Some("#12AB34".to_owned()));
+
+    // The copy button paints its own checkmark; the accessible tooltip remains
+    // the stable name so a keyboard user does not lose the target.
+    assert_eq!(
+        h.get_by_role_and_label(Role::Button, "Copy HEX").rect(),
+        rect
+    );
+    assert!(
+        mareader_ui_egui::shared::feedback::custom_color_copy_mark_visible(&h.ctx),
+        "the checkmark is visible immediately after copying"
+    );
+    h.run_steps(80);
+    assert!(
+        !mareader_ui_egui::shared::feedback::custom_color_copy_mark_visible(&h.ctx),
+        "the checkmark clears after about 1.2 seconds"
+    );
+    assert!(
+        mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
+        "the delayed checkmark does not dismiss the chooser"
+    );
+}
+
+#[test]
 fn compact_close_button_preserves_both_hosts() {
     {
         let mut h = reader(&[

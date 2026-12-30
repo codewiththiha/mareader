@@ -169,6 +169,7 @@ impl SettingsWindow {
         out: &mut Commands,
     ) {
         if !self.open {
+            crate::backdrops::settle_caption_rename(ctx, out);
             crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
             self.popup_tab = None;
             return;
@@ -176,6 +177,7 @@ impl SettingsWindow {
         let tab = self.tab();
         let popup_visible = self.query.trim().is_empty();
         if !popup_visible || self.popup_tab != Some(tab) {
+            crate::backdrops::settle_caption_rename(ctx, out);
             crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
             self.popup_tab = popup_visible.then_some(tab);
         }
@@ -766,6 +768,14 @@ fn appearance(
     use crate::shared::picture_scope as scope;
 
     let (show_toggle, book) = epub_visibility(cx, formats, Some(*show_epub));
+    // One colour group in every format, including a single-pane EPUB.
+    rows(ui, cx, Applies::Always, "Colours", |r| {
+        r.always(|ui| colours_row(ui, out));
+        r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
+        if book {
+            r.always(|ui| fonts::colour_rows(ui, &mut s.text));
+        }
+    });
     if show_toggle {
         rows(ui, cx, Applies::Always, "EPUB settings", |r| {
             r.always(|ui| {
@@ -774,25 +784,10 @@ fn appearance(
             });
         });
     }
-    // Split view keeps Colours above Paper; single EPUBs keep theirs below.
-    let show_colours = !book || cx.split;
-    if show_colours {
-        rows(ui, cx, Applies::Always, "Colours", |r| {
-            r.always(|ui| colours_row(ui, out));
-            r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
-        });
-    }
     rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
     cutout_images(ui, cx, s, formats);
     if book {
-        fonts::tab(
-            ui,
-            &mut s.text,
-            &mut s.chrome.appearance_menu,
-            cx,
-            out,
-            !show_colours,
-        );
+        fonts::tab(ui, &mut s.text, cx, out);
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {

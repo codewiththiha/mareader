@@ -1,15 +1,16 @@
 //! Backdrop pictures: bundled bytes and the user's imported ones.
 //!
 //! Customs live as `<id>-<slug>.jpg` in `<state>/backdrops/`; the folder
-//! listing is the registry, so a picture chosen once stays chosen.
+//! listing is the registry, so a picture chosen once stays chosen. An optional
+//! `.title` sidecar preserves an imported picture's exact custom caption.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::{
-    Align2, Color32, ColorImage, Context, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, ColorImage, Context, CornerRadius, CursorIcon, FontId, Rect, Sense, Stroke,
+    StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{BUILTINS, BackdropChoice, Rgb};
 
@@ -25,6 +26,10 @@ const MIN_SIDE: u32 = 32;
 const LIMIT_SIDE: u32 = 8192;
 const DELETE_BADGE_INSET: f32 = 5.0;
 const DELETE_BADGE_SIZE: f32 = 18.0;
+/// Captions and their editor occupy the same row in every grid cell. The extra
+/// room keeps the editor's frame inside the row instead of over the next one.
+const CAPTION_H: f32 = 28.0;
+const CAPTION_RENAME: &str = "backdrop-caption-rename";
 
 /// One imported picture, as the picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,6 +165,26 @@ impl Store {
         Ok(entry)
     }
 
+    /// Changes an imported picture's caption without touching its pixels or
+    /// its registry id. The sidecar keeps the exact spelling across launches;
+    /// the image filename remains a stable fallback for older imports.
+    pub fn rename(&mut self, id: u32, title: &str) -> Result<(), String> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err("A backdrop caption cannot be empty.".to_owned());
+        }
+        let at = self
+            .customs
+            .iter()
+            .position(|custom| custom.id == id)
+            .ok_or_else(|| "That backdrop is no longer available.".to_owned())?;
+        let sidecar = title_file(&self.customs[at].file);
+        mareader_library::disk::write_atomic(&sidecar, title.as_bytes())
+            .map_err(|error| format!("Couldn't keep the caption: {error}"))?;
+        self.customs[at].title = title.to_owned();
+        Ok(())
+    }
+
     /// Forgets a picture: file, decodes and uploads alike.
     pub fn delete(&mut self, id: u32) {
         let choice = BackdropChoice::Custom(id);
@@ -168,6 +193,7 @@ impl Store {
         self.gpu.remove(&choice);
         if let Some(at) = self.customs.iter().position(|c| c.id == id) {
             let entry = self.customs.remove(at);
+            let _ = std::fs::remove_file(title_file(&entry.file));
             let _ = std::fs::remove_file(entry.file);
         }
     }
@@ -255,7 +281,7 @@ pub fn picker(
                 match cell {
                     Cell::Pic(pic) => {
                         let (picked, remove_requested) =
-                            tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions);
+                            tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions, out);
                         if let (true, Some(id)) = (remove_requested, pic.custom) {
                             out.push(Sent::Ui(UiCommand::BackdropAskDelete(id)));
                         }
@@ -271,17 +297,205 @@ pub fn picker(
     }
 }
 
-fn caption(ui: &mut Ui, text: &str, ink: Color32, t: &Tokens) {
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(text)
-                    .font(FontId::proportional(t.text_small))
-                    .color(ink),
-            )
-            .truncate(),
-        );
+#[derive(Clone, Debug)]
+struct CaptionRename {
+    id: u32,
+    text: String,
+    original: String,
+    fresh: bool,
+}
+
+fn caption_rename(ctx: &Context) -> Option<CaptionRename> {
+    ctx.data(|data| {
+        data.get_temp::<CaptionRename>(egui::Id::unique(CAPTION_RENAME))
+    })
+}
+
+fn set_caption_rename(ctx: &Context, draft: Option<CaptionRename>) {
+    let key = egui::Id::unique(CAPTION_RENAME);
+    ctx.data_mut(|data| {
+        if let Some(draft) = draft {
+            data.insert_temp(key, draft);
+        } else {
+            data.remove::<CaptionRename>(key);
+        }
     });
+}
+
+/// Commits a draft when its host goes away, just like a blur in the field.
+/// Escape clears the draft first, so it never reaches this path.
+pub fn settle_caption_rename(ctx: &Context, out: &mut Commands) {
+    let Some(draft) = caption_rename(ctx) else {
+        return;
+    };
+    set_caption_rename(ctx, None);
+    let title = draft.text.trim();
+    if !title.is_empty() && title != draft.original {
+        out.push(Sent::Ui(UiCommand::BackdropRename {
+            id: draft.id,
+            title: title.to_owned(),
+        }));
+    }
+}
+
+/// Reserves the same caption row as a picture name, including while editing.
+fn blank_caption(ui: &mut Ui, width: f32) {
+    ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+}
+
+/// A single-line, ellipsised caption. Only imported pictures opt into editing;
+/// bundled names deliberately remain labels rather than buttons.
+fn caption(
+    ui: &mut Ui,
+    pic: &MenuPic,
+    ink: Color32,
+    t: &Tokens,
+    width: f32,
+    out: &mut Commands,
+) {
+    let custom = pic.custom;
+    let editing = custom.is_some_and(|id| {
+        caption_rename(ui.ctx()).is_some_and(|draft| draft.id == id)
+    });
+    if editing {
+        rename_caption(ui, pic, t, width, out);
+        return;
+    }
+
+    let font = FontId::proportional(t.text_small);
+    let full = ui
+        .painter()
+        .layout_no_wrap(pic.title.clone(), font.clone(), ink);
+    let truncated = full.size().x > width.max(1.0) + 0.5;
+    let sense = if custom.is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, CAPTION_H), sense);
+    if custom.is_some() && response.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::Text);
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(4),
+            t.hover.gamma_multiply(0.45),
+        );
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(pic.title.clone(), font, ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
+    let galley = ui.painter().layout_job(job);
+    let at = pos2(rect.left(), rect.center().y - galley.size().y * 0.5);
+    ui.painter()
+        .with_clip_rect(rect)
+        .galley(at, galley, ink);
+    let (role, label) = if custom.is_some() {
+        (
+            egui::Role::Button,
+            format!("Rename backdrop {}", pic.title),
+        )
+    } else {
+        (egui::Role::Label, pic.title.clone())
+    };
+    response.widget_info(|| WidgetInfo::labeled(role, true, label.clone()));
+    if let Some(id) = custom {
+        if response.clicked() {
+            set_caption_rename(
+                ui.ctx(),
+                Some(CaptionRename {
+                    id,
+                    text: pic.title.clone(),
+                    original: pic.title.clone(),
+                    fresh: true,
+                }),
+            );
+            ui.ctx().request_repaint();
+        }
+        // A fitting caption needs no redundant tooltip. Long custom names
+        // still get the full spelling below the caption.
+        if truncated {
+            tooltip_below_rect(&response, rect, &pic.title);
+        }
+    }
+}
+
+/// Edits a custom caption in its original fixed-height row. The draft lives in
+/// egui's temporary data, so opening another surface cannot leave a stale edit.
+fn rename_caption(
+    ui: &mut Ui,
+    pic: &MenuPic,
+    t: &Tokens,
+    width: f32,
+    out: &mut Commands,
+) {
+    let Some(id) = pic.custom else {
+        set_caption_rename(ui.ctx(), None);
+        return;
+    };
+    let Some(mut draft) = caption_rename(ui.ctx()) else {
+        return;
+    };
+    if draft.id != id {
+        return;
+    }
+    let field_id = ui.make_persistent_id(("backdrop-caption-edit", id));
+    // Claim Escape before TextEdit can surrender focus; Settings itself must
+    // stay open and the original caption must survive the cancellation.
+    let escape = ui.input_mut(|input| {
+        input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+    });
+    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+    let (rect, _) = ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+    let field_rect = rect.shrink2(vec2(1.0, 1.0));
+    let focused = ui.memory(|memory| memory.has_focus(field_id));
+    let mut field_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(field_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    // Do not let the global control height make this small editor overflow.
+    field_ui.spacing_mut().interact_size.y = field_rect.height();
+    let mut output = egui::TextEdit::singleline(&mut draft.text)
+        .id(field_id)
+        .font(FontId::proportional(t.text_small))
+        .desired_width(field_rect.width())
+        .min_size(field_rect.size())
+        .align(egui::Align2::LEFT_CENTER)
+        .margin(egui::Margin::symmetric(4, 0))
+        .frame(
+            egui::Frame::new()
+                .fill(t.card)
+                .stroke(Stroke::new(1.0, if focused { t.accent } else { t.line }))
+                .corner_radius(4),
+        )
+        .show(&mut field_ui);
+    output
+        .response
+        .widget_info(|| WidgetInfo::labeled(egui::Role::TextInput, true, "Backdrop caption"));
+    if escape {
+        output.response.surrender_focus();
+        set_caption_rename(ui.ctx(), None);
+        return;
+    }
+    if draft.fresh {
+        draft.fresh = false;
+        output.response.request_focus();
+        let all = egui::text::CCursorRange::select_all_str(&draft.text);
+        output.state.cursor.set_char_range(Some(all));
+        output.state.store(ui.ctx(), field_id);
+        set_caption_rename(ui.ctx(), Some(draft));
+        return;
+    }
+    if enter || output.response.lost_focus() {
+        let title = draft.text.trim().to_owned();
+        output.response.surrender_focus();
+        set_caption_rename(ui.ctx(), None);
+        // Empty and whitespace-only input simply restores the old caption.
+        if !title.is_empty() && title != draft.original {
+            out.push(Sent::Ui(UiCommand::BackdropRename { id, title }));
+        }
+        return;
+    }
+    set_caption_rename(ui.ctx(), Some(draft));
 }
 
 /// One grid cell: the picture, its name, and a custom's confirmation button.
@@ -292,6 +506,7 @@ fn tile(
     width: f32,
     height: f32,
     captions: bool,
+    out: &mut Commands,
 ) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
     let mut picked = false;
@@ -315,7 +530,9 @@ fn tile(
         let badge_pointer = custom && pointer_in_rect(ui, badge);
         let tile_hot = tile_hover || tile_focus || badge_focus || badge_pointer;
         let show_badge = custom && tile_hot;
-        if !badge_pointer && !badge_focus {
+        if !captions && !badge_pointer && !badge_focus {
+            // Compact Appearance grids have no caption row, so their tile
+            // tooltip remains anchored below the thumbnail.
             tooltip_below(&resp, &pic.title);
         }
         let painter = ui.painter();
@@ -323,7 +540,11 @@ fn tile(
             Some(texture) => {
                 let res = texture.resolution();
                 let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), rect.size());
-                painter.image(texture.id(), rect, uv, Color32::WHITE);
+                // Rounded texture clipping matches the outline below.
+                painter.add(
+                    egui::epaint::RectShape::filled(rect, CornerRadius::same(4), Color32::WHITE)
+                        .with_texture(texture.id(), uv),
+                );
             }
             None if pic.choice == BackdropChoice::None => {
                 painter.rect_filled(rect, CornerRadius::same(4), t.card);
@@ -395,10 +616,10 @@ fn tile(
         if captions {
             if pic.choice.is_some() {
                 let ink = if on { t.ink } else { t.muted };
-                caption(ui, &pic.title, ink, &t);
+                caption(ui, pic, ink, &t, width, out);
             } else {
                 // Reserve a blank caption row.
-                caption(ui, " ", t.muted, &t);
+                blank_caption(ui, width);
             }
         }
         let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
@@ -459,7 +680,7 @@ fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Comm
             out.push(Sent::Ui(UiCommand::BackdropAskImport));
         }
         if captions {
-            caption(ui, " ", t.muted, &t);
+            blank_caption(ui, width);
         }
     });
 }
@@ -528,6 +749,11 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: 
     }
 }
 
+/// The optional exact-caption sidecar for an imported picture.
+fn title_file(file: &Path) -> PathBuf {
+    file.with_extension("title")
+}
+
 /// A stored picture's file name: `<id>-<slug>.jpg`.
 fn scan(dir: Option<&Path>) -> Vec<Custom> {
     let Some(dir) = dir else { return Vec::new() };
@@ -547,11 +773,12 @@ fn scan(dir: Option<&Path>) -> Vec<Custom> {
             continue;
         };
         let Ok(id) = id.parse::<u32>() else { continue };
-        customs.push(Custom {
-            id,
-            title: title_of(slug),
-            file,
-        });
+        let title = std::fs::read_to_string(title_file(&file))
+            .ok()
+            .map(|title| title.trim().to_owned())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| title_of(slug));
+        customs.push(Custom { id, title, file });
     }
     customs.sort_by_key(|c| c.id);
     customs
@@ -724,6 +951,15 @@ mod tests {
         out
     }
 
+    fn visit_shapes(shape: &egui::Shape, visit: &mut impl FnMut(&egui::Shape)) {
+        visit(shape);
+        if let egui::Shape::Vec(children) = shape {
+            for child in children {
+                visit_shapes(child, visit);
+            }
+        }
+    }
+
     fn temp_store() -> Result<(Store, tempfile::TempDir, PathBuf), String> {
         let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
         let state = dir.path().join("state");
@@ -751,6 +987,27 @@ mod tests {
         again.delete(1);
         assert!(again.customs().is_empty());
         assert!(!entry.file.exists(), "file goes with the entry");
+        Ok(())
+    }
+
+    #[test]
+    fn custom_caption_rename_persists_exactly() -> Result<(), String> {
+        let (mut store, dir, state) = temp_store()?;
+        let src = dir.path().join("Lake Photo.png");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        let sidecar = title_file(&entry.file);
+        store.rename(entry.id, "  Misty Pine ✓  ")?;
+        assert_eq!(store.customs()[0].title, "Misty Pine ✓");
+        assert_eq!(std::fs::read_to_string(&sidecar).map_err(|e| e.to_string())?, "Misty Pine ✓");
+        assert!(store.rename(entry.id, "   ").is_err(), "empty names revert");
+
+        let mut again = Store::default();
+        again.attach(Some(&state));
+        assert_eq!(again.customs()[0].title, "Misty Pine ✓");
+        assert_eq!(again.customs()[0].id, entry.id);
+        again.delete(entry.id);
+        assert!(!sidecar.exists(), "the caption sidecar goes with the picture");
         Ok(())
     }
 
@@ -849,21 +1106,47 @@ mod tests {
     }
 
     #[test]
+    fn thumbnail_texture_uses_the_rounded_clip() {
+        let mut h = picker_harness(BackdropChoice::None);
+        let texture = h.ctx.load_texture(
+            "thumbnail-test",
+            egui::ColorImage::new([2, 2], vec![egui::Color32::RED; 4]),
+            egui::TextureOptions::LINEAR,
+        );
+        h.state_mut().pics[1].texture = Some(texture.clone());
+        h.run_steps(2);
+        let mut rounded = false;
+        let mut rectangular_mesh = false;
+        for clipped in &h.output().shapes {
+            visit_shapes(&clipped.shape, &mut |shape| match shape {
+                egui::Shape::Rect(rect)
+                    if rect
+                        .brush
+                        .as_ref()
+                        .is_some_and(|brush| brush.fill_texture_id == texture.id()) =>
+                {
+                    rounded = rect.corner_radius == CornerRadius::same(4);
+                }
+                egui::Shape::Mesh(mesh) if mesh.texture_id == texture.id() => {
+                    rectangular_mesh = true;
+                }
+                _ => {}
+            });
+        }
+        assert!(rounded, "the thumbnail is not a rounded textured rectangle");
+        assert!(
+            !rectangular_mesh,
+            "the thumbnail still paints a rectangular mesh"
+        );
+    }
+
+    #[test]
     fn none_tile_paints_text_without_a_slash() {
         let h = picker_harness(BackdropChoice::None);
         let area = h.get_by_role_and_label(Role::Button, "None").rect();
-        fn walk(
-            shape: &egui::Shape,
-            area: egui::Rect,
-            texts: &mut Vec<String>,
-            slashes: &mut usize,
-        ) {
-            match shape {
-                egui::Shape::Vec(children) => {
-                    for child in children {
-                        walk(child, area, texts, slashes);
-                    }
-                }
+        let (mut texts, mut slashes) = (Vec::new(), 0);
+        for clipped in &h.output().shapes {
+            visit_shapes(&clipped.shape, &mut |shape| match shape {
                 egui::Shape::Text(text)
                     if text.galley.job.text == "None"
                         && text.visual_bounding_rect().intersects(area) =>
@@ -873,14 +1156,10 @@ mod tests {
                 egui::Shape::LineSegment { points, .. }
                     if points.iter().all(|point| area.contains(*point)) =>
                 {
-                    *slashes += 1;
+                    slashes += 1;
                 }
                 _ => {}
-            }
-        }
-        let (mut texts, mut slashes) = (Vec::new(), 0);
-        for clipped in &h.output().shapes {
-            walk(&clipped.shape, area, &mut texts, &mut slashes);
+            });
         }
         assert!(texts.iter().any(|text| text == "None"), "{texts:?}");
         assert_eq!(slashes, 0, "the None tile must not draw a slash");
@@ -902,6 +1181,54 @@ mod tests {
         let third = add.top() - custom.bottom();
         assert!((first - second).abs() < 0.1, "None lost its caption slot");
         assert!((second - third).abs() < 0.1, "Add tile is misaligned");
+    }
+
+    #[test]
+    fn caption_editor_fits_its_reserved_row() {
+        let mut h = picker_harness(BackdropChoice::None);
+        h.get_by_role_and_label(Role::Button, "Rename backdrop Custom")
+            .click();
+        h.run_steps(3);
+        assert!(h.ctx.text_edit_focused(), "the caption editor takes focus");
+        let picture = h.get_by_role_and_label(Role::Button, "Custom").rect();
+        let editor = h
+            .get_by_role_and_label(Role::TextInput, "Backdrop caption")
+            .rect();
+        assert!(
+            editor.top() >= picture.bottom(),
+            "the editor escaped above its caption row: {editor:?}"
+        );
+        assert!(
+            editor.bottom() <= picture.bottom() + CAPTION_H,
+            "the editor overlaps the next row or divider: {editor:?}"
+        );
+        assert!(
+            (editor.height() - (CAPTION_H - 2.0)).abs() < 0.1,
+            "the editor does not fill its reserved row: {editor:?}"
+        );
+        let output = h.output();
+        let mut centres = Vec::new();
+        for clipped in &output.shapes {
+            visit_shapes(&clipped.shape, &mut |shape| {
+                if let egui::Shape::Text(text) = shape
+                    && text.galley.job.text == "Custom"
+                    && text.visual_bounding_rect().intersects(editor)
+                {
+                    centres.push(text.pos.y + text.galley.rect.height() * 0.5);
+                }
+            });
+        }
+        assert_eq!(
+            centres.len(),
+            1,
+            "expected one painted caption: {centres:?}"
+        );
+        assert!(
+            (centres[0] - editor.center().y).abs() <= 1.0,
+            "caption text is not vertically centred: text {}, field {:?}",
+            centres[0],
+            editor
+        );
     }
 
     #[test]

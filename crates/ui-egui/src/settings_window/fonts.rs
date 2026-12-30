@@ -1,6 +1,6 @@
 //! A book's type, and a PDF's AI pages', in the Appearance tab.
 use egui::Ui;
-use mareader_settings::{AppearanceMenuStyle, BookDesign, ColumnAlign, FontFamily, TextSettings};
+use mareader_settings::{BookDesign, ColumnAlign, FontFamily, TextSettings};
 
 use mareader_library::{BookId, Design};
 
@@ -31,15 +31,8 @@ fn this_book(ui: &mut Ui, (book, own): (BookId, Option<Design>), out: &mut Comma
     });
 }
 
-/// A book's settings, grouped as Book, Font, Paragraph, Page and Colour.
-pub(super) fn tab(
-    ui: &mut Ui,
-    t: &mut TextSettings,
-    menu: &mut AppearanceMenuStyle,
-    cx: &Scope,
-    out: &mut Commands,
-    include_global_colours: bool,
-) {
+/// A book's settings, grouped as Book, Font, Paragraph and Page/Column.
+pub(super) fn tab(ui: &mut Ui, t: &mut TextSettings, cx: &Scope, out: &mut Commands) {
     let epub = cx.epub.unwrap_or(EpubScope {
         stream: cx.focused == Shown::Book { stream: true },
         book_design: cx.book_design,
@@ -87,33 +80,28 @@ pub(super) fn tab(
         let hint = "A wider margin toward the spine, as in a bound book";
         switch_row(ui, "Book layout", hint, &mut t.book_layout);
     });
-    section(ui, "Colour");
-    group(ui, |ui| {
-        if include_global_colours {
-            super::colours_row(ui, out);
-            divider(ui);
-            super::appearance_menu_row(ui, menu);
-            divider(ui);
-        }
-        let hint = "How dark a book's text stays; its pictures keep their colours";
-        let percent = |v: f32| format!("{v:.0}%");
-        let ink = &mut t.ink_contrast;
-        stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
-        divider(ui);
-        switch_row(
-            ui,
-            "Theme pictures",
-            "Tint a book's pictures with the page; off, they keep their colours",
-            &mut t.theme_pictures,
-        );
-        divider(ui);
-        switch_row(
-            ui,
-            "Theme emoji",
-            "Tint emoji with the page; off, they keep their colours",
-            &mut t.theme_emojis,
-        );
-    });
+}
+
+/// The book-specific rows in the shared top-level Colours group.
+pub(super) fn colour_rows(ui: &mut Ui, t: &mut TextSettings) {
+    let hint = "How dark a book's text stays; its pictures keep their colours";
+    let percent = |v: f32| format!("{v:.0}%");
+    let ink = &mut t.ink_contrast;
+    stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
+    divider(ui);
+    switch_row(
+        ui,
+        "Theme pictures",
+        "Tint a book's pictures with the page; off, they keep their colours",
+        &mut t.theme_pictures,
+    );
+    divider(ui);
+    switch_row(
+        ui,
+        "Theme emoji",
+        "Tint emoji with the page; off, they keep their colours",
+        &mut t.theme_emojis,
+    );
 }
 
 /// The vertical stream's column: how wide it runs and where it sits.

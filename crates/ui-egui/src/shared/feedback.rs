@@ -236,6 +236,7 @@ struct CustomColorState {
     hsva: egui::ecolor::HsvaGamma,
     hex: String,
     input: Color32,
+    copied_at: Option<f64>,
 }
 
 impl CustomColorState {
@@ -244,6 +245,7 @@ impl CustomColorState {
             hsva: egui::ecolor::HsvaGamma::from(color),
             hex: color_hex(color),
             input: color,
+            copied_at: None,
         }
     }
 }
@@ -380,6 +382,29 @@ pub fn custom_color_popup_rect(ctx: &egui::Context) -> Option<Rect> {
 /// Whether a labelled, explicitly hosted custom-colour popup is visible.
 pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
     custom_color_popup_rect(ctx).is_some()
+}
+
+/// Whether the visible chooser is showing its brief copy confirmation.
+/// Kept beside the popup state so interaction tests can observe the same
+/// timestamp that controls the painted checkmark.
+#[doc(hidden)]
+pub fn custom_color_copy_mark_visible(ctx: &egui::Context) -> bool {
+    let now = ctx.input(|input| input.time);
+    custom_color_popups(ctx)
+        .into_iter()
+        .rev()
+        .filter(|popup| custom_color_popup_rect_for(ctx, popup.id).is_some())
+        .find_map(|popup| {
+            let state = ctx.data(|data| {
+                data.get_temp::<CustomColorState>(custom_color_state_key(popup.id))
+            })?;
+            Some(
+                state
+                    .copied_at
+                    .is_some_and(|at| (now - at).max(0.0) < 1.2),
+            )
+        })
+        .unwrap_or(false)
 }
 
 fn close_custom_color_popup(ctx: &egui::Context, id: egui::Id) {
@@ -529,15 +554,17 @@ pub fn custom_color_button_labeled_in(
 
     let t = Tokens::get(ui.ctx());
     let frame = Frame::new()
-        .fill(t.frost)
+        // The chooser is a small surface, not a transparent menu wash: keep
+        // the page's frost for bars, but make its own ground nearly opaque.
+        .fill(t.glass)
         .stroke(Stroke::new(1.0, t.line))
         .corner_radius(12)
         .inner_margin(Margin::same(10))
         .shadow(egui::Shadow {
-            offset: [0, 6],
-            blur: 18,
+            offset: [0, 7],
+            blur: 20,
             spread: 1,
-            color: t.shadow.gamma_multiply(0.55),
+            color: t.shadow.gamma_multiply(0.65),
         });
     // The raw egui popup has no exit of its own; keep it out of the ghost sweep
     // on both the closing frame and every frame in which it is visible.
@@ -568,6 +595,8 @@ pub fn custom_color_button_labeled_in(
                 let swatch_color = Color32::from(state.hsva);
                 if ui.is_rect_visible(swatch) {
                     ui.painter().rect_filled(swatch, 7, swatch_color);
+                    // Keep the preview outline neutral, including over a
+                    // saturated live colour.
                     ui.painter().rect_stroke(
                         swatch,
                         7,
@@ -587,20 +616,36 @@ pub fn custom_color_button_labeled_in(
                     state.hsva = egui::ecolor::HsvaGamma::from(color);
                     changed = true;
                 }
-                let hex_response = ui.add(
-                    egui::TextEdit::singleline(&mut state.hex)
-                        .id(hex_id)
-                        .font(FontId::monospace(12.0))
-                        .desired_width(116.0)
-                        .char_limit(9)
-                        .margin(Margin::symmetric(6, 3))
-                        .frame(
-                            Frame::new()
-                                .fill(theme::inset(&t))
-                                .stroke(Stroke::new(1.0, t.line))
-                                .corner_radius(6),
-                        ),
+                // The field and its copy rail share one 26 px header box.
+                // The text edit is a child so the overlay never changes the
+                // horizontal layout or steals the close button's space.
+                let (hex_rect, _) =
+                    ui.allocate_exact_size(vec2(132.0, 26.0), Sense::hover());
+                ui.painter().rect(
+                    hex_rect,
+                    6,
+                    theme::inset(&t),
+                    Stroke::new(1.0, t.line),
+                    StrokeKind::Inside,
                 );
+                let text_rect = Rect::from_min_size(hex_rect.min, vec2(106.0, 26.0));
+                let mut field_ui = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(text_rect)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                );
+                field_ui.spacing_mut().interact_size.y = text_rect.height();
+                let hex_output = egui::TextEdit::singleline(&mut state.hex)
+                    .id(hex_id)
+                    .font(FontId::monospace(12.0))
+                    .desired_width(text_rect.width())
+                    .min_size(text_rect.size())
+                    .align(Align2::LEFT_CENTER)
+                    .char_limit(9)
+                    .margin(Margin::symmetric(6, 0))
+                    .frame(Frame::NONE)
+                    .show(&mut field_ui);
+                let hex_response = hex_output.response;
                 super::buttons::name(&hex_response, "HEX");
                 if hex_response.changed()
                     && let Some(color) = parse_hex_color(&state.hex)
@@ -608,13 +653,80 @@ pub fn custom_color_button_labeled_in(
                     state.hsva = egui::ecolor::HsvaGamma::from(color);
                     changed = true;
                 }
-                if super::buttons::small_icon_button(
-                    ui,
-                    crate::icons::Icon::Close,
-                    "Close colour picker",
-                )
-                .clicked()
+
+                let copy_rect = Rect::from_center_size(
+                    pos2(hex_rect.right() - 13.0, hex_rect.center().y),
+                    Vec2::splat(22.0),
+                );
+                let copy_response =
+                    ui.interact(copy_rect, popup_id.with("copy-hex"), Sense::click());
+                copy_response.widget_info(|| {
+                    WidgetInfo::labeled(egui::Role::Button, true, "Copy HEX")
+                });
+                super::buttons::tip(&copy_response, "Copy HEX", None);
+                if copy_response.hovered() {
+                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    ui.painter().circle_filled(
+                        copy_rect.center(),
+                        10.0,
+                        t.hover.gamma_multiply(0.65),
+                    );
+                }
+                let now = ui.ctx().input(|input| input.time);
+                if copy_response.clicked() {
+                    let value = parse_hex_color(&state.hex).map_or_else(
+                        || color_hex(Color32::from(state.hsva)),
+                        |_| state.hex.clone(),
+                    );
+                    ui.ctx().copy_text(value.to_ascii_uppercase());
+                    state.copied_at = Some(now);
+                    ui.ctx().request_repaint();
+                }
+                let copied = state
+                    .copied_at
+                    .is_some_and(|at| (now - at).max(0.0) < 1.2);
+                if let Some(at) = state.copied_at
+                    && copied
                 {
+                    ui.ctx()
+                        .request_repaint_after_secs((1.2_f64 - (now - at).max(0.0)).max(0.0) as f32);
+                }
+                if copied {
+                    ui.painter().text(
+                        copy_rect.center(),
+                        Align2::CENTER_CENTER,
+                        "✓",
+                        FontId::proportional(14.0),
+                        t.success,
+                    );
+                } else {
+                    crate::icons::Icon::Copy.paint(
+                        ui,
+                        Rect::from_center_size(copy_rect.center(), Vec2::splat(12.0)),
+                        t.muted,
+                    );
+                }
+
+                let (close_rect, close_response) =
+                    ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                if close_response.hovered() {
+                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    ui.painter().circle_filled(
+                        close_rect.center(),
+                        11.0,
+                        t.hover.gamma_multiply(0.65),
+                    );
+                }
+                crate::icons::Icon::Close.paint(
+                    ui,
+                    Rect::from_center_size(close_rect.center(), Vec2::splat(12.0)),
+                    t.muted,
+                );
+                close_response.widget_info(|| {
+                    WidgetInfo::labeled(egui::Role::Button, true, "Close colour picker")
+                });
+                super::buttons::tip(&close_response, "Close colour picker", None);
+                if close_response.clicked() {
                     close_requested = true;
                 }
             });
@@ -663,7 +775,7 @@ pub fn custom_color_button_labeled_in(
 }
 
 /// Paints and edits a landscape saturation/brightness field. The texture is
-/// cached by popup id and hue; only the small procedural image changes on hue.
+/// cached by popup id and hue; only the procedural image changes on hue.
 fn compact_saturation_field(
     ui: &mut Ui,
     popup_id: egui::Id,
@@ -675,11 +787,15 @@ fn compact_saturation_field(
         vec2(width, COLOR_POPUP_FIELD_H),
         Sense::click_and_drag(),
     );
-    let mut pixels = Vec::with_capacity(64 * 32);
-    for y in 0..32 {
-        for x in 0..64 {
-            let s = (x as f32 + 0.5) / 64.0;
-            let v = 1.0 - (y as f32 + 0.5) / 32.0;
+    // A denser source plus linear filtering keeps the gradient smooth at the
+    // compact size. RectShape carries the texture through the rounded clip.
+    const TEXEL_W: usize = 256;
+    const TEXEL_H: usize = 128;
+    let mut pixels = Vec::with_capacity(TEXEL_W * TEXEL_H);
+    for y in 0..TEXEL_H {
+        for x in 0..TEXEL_W {
+            let s = (x as f32 + 0.5) / TEXEL_W as f32;
+            let v = 1.0 - (y as f32 + 0.5) / TEXEL_H as f32;
             pixels.push(Color32::from(egui::ecolor::HsvaGamma {
                 h: hsva.h,
                 s,
@@ -688,7 +804,7 @@ fn compact_saturation_field(
             }));
         }
     }
-    let image = egui::ColorImage::new([64, 32], pixels);
+    let image = egui::ColorImage::new([TEXEL_W, TEXEL_H], pixels);
     let texture = ui.ctx().load_texture_cached(
         format!("custom-color-field-{popup_id:?}"),
         popup_id.with("saturation-brightness-texture"),
@@ -697,15 +813,14 @@ fn compact_saturation_field(
     );
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
-        painter.image(
-            texture.id(),
-            rect,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.add(
+            egui::epaint::RectShape::filled(rect, 8, Color32::WHITE)
+                .with_texture(texture.id(), uv),
         );
         painter.rect_stroke(
             rect,
-            6,
+            8,
             Stroke::new(1.0, t.line),
             StrokeKind::Inside,
         );
@@ -713,19 +828,22 @@ fn compact_saturation_field(
             egui::emath::lerp(rect.left()..=rect.right(), hsva.s),
             egui::emath::lerp(rect.bottom()..=rect.top(), hsva.v),
         );
-        painter.circle_filled(at, 5.0, Color32::WHITE);
-        painter.circle_stroke(at, 5.0, Stroke::new(1.0, t.ink));
+        let live = Color32::from(*hsva);
+        painter.circle_filled(at + vec2(0.0, 1.0), 8.0, Color32::from_black_alpha(55));
+        painter.circle_filled(at, 6.5, live);
+        painter.circle_stroke(at, 6.5, Stroke::new(1.5, Color32::WHITE));
+        painter.circle_stroke(at, 8.0, Stroke::new(1.0, Color32::from_black_alpha(100)));
     }
     let mut changed = false;
-    if response.clicked() || response.dragged() {
-        if let Some(at) = response.interact_pointer_pos() {
-            let s: f32 = ((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
-            let v: f32 = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
-            if hsva.s != s || hsva.v != v {
-                hsva.s = s;
-                hsva.v = v;
-                changed = true;
-            }
+    if (response.clicked() || response.dragged())
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        let s: f32 = ((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+        let v: f32 = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+        if hsva.s != s || hsva.v != v {
+            hsva.s = s;
+            hsva.v = v;
+            changed = true;
         }
     }
     response.widget_info(|| {
@@ -740,40 +858,59 @@ fn compact_hue_slider(ui: &mut Ui, hsva: &mut egui::ecolor::HsvaGamma) -> bool {
     let width = ui.available_width().min(COLOR_POPUP_CONTENT_W);
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, 18.0), Sense::click_and_drag());
-    let track = Rect::from_center_size(rect.center(), vec2(width, 4.0));
+    let track = Rect::from_center_size(rect.center(), vec2(width, 11.0));
     if ui.is_rect_visible(rect) {
+        // One high-resolution, linearly filtered texture avoids the banding
+        // of a row of discrete rectangles. The rounded shape clips its ends.
+        const HUE_TEXELS: usize = 1024;
+        let pixels = (0..HUE_TEXELS * 16)
+            .map(|i| {
+                let x = i % HUE_TEXELS;
+                Color32::from(egui::ecolor::HsvaGamma {
+                    h: x as f32 / (HUE_TEXELS - 1) as f32,
+                    s: 1.0,
+                    v: 1.0,
+                    a: 1.0,
+                })
+            })
+            .collect();
+        let image = egui::ColorImage::new([HUE_TEXELS, 16], pixels);
+        let texture = ui.ctx().load_texture_cached(
+            "custom-color-hue",
+            egui::Id::unique("compact-color-hue-texture"),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
         let painter = ui.painter();
-        for step in 0..64 {
-            let x0 = track.left() + track.width() * step as f32 / 64.0;
-            let x1 = track.left() + track.width() * (step + 1) as f32 / 64.0;
-            let h = (step as f32 + 0.5) / 64.0;
-            let color = Color32::from(egui::ecolor::HsvaGamma {
-                h,
-                s: 1.0,
-                v: 1.0,
-                a: 1.0,
-            });
-            painter.rect_filled(
-                Rect::from_min_max(pos2(x0, track.top()), pos2(x1, track.bottom())),
-                0.0,
-                color,
-            );
-        }
+        painter.add(
+            egui::epaint::RectShape::filled(track, 6, Color32::WHITE).with_texture(
+                texture.id(),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            ),
+        );
         let at = pos2(
             egui::emath::lerp(track.left()..=track.right(), hsva.h),
             track.center().y,
         );
-        painter.circle_filled(at, 5.0, Color32::WHITE);
-        painter.circle_stroke(at, 5.0, Stroke::new(1.0, t.line));
+        let live_hue = Color32::from(egui::ecolor::HsvaGamma {
+            h: hsva.h,
+            s: 1.0,
+            v: 1.0,
+            a: 1.0,
+        });
+        painter.circle_filled(at + vec2(0.0, 1.0), 8.0, Color32::from_black_alpha(45));
+        painter.circle_filled(at, 7.0, Color32::WHITE);
+        painter.circle_filled(at, 5.5, live_hue);
+        painter.circle_stroke(at, 7.0, Stroke::new(1.0, t.line));
     }
     let mut changed = false;
-    if response.clicked() || response.dragged() {
-        if let Some(at) = response.interact_pointer_pos() {
-            let h: f32 = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
-            if hsva.h != h {
-                hsva.h = h;
-                changed = true;
-            }
+    if (response.clicked() || response.dragged())
+        && let Some(at) = response.interact_pointer_pos()
+    {
+        let h: f32 = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        if hsva.h != h {
+            hsva.h = h;
+            changed = true;
         }
     }
     response.widget_info(|| WidgetInfo::labeled(egui::Role::Slider, true, "Hue"));
@@ -785,7 +922,7 @@ fn compact_hsv_readout(ui: &mut Ui, hsva: &egui::ecolor::HsvaGamma, t: &Tokens) 
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
     let text = format!(
-        "H {:3.0}°  S {:3.0}%  B {:3.0}%",
+        "H {:.0}° · S {:.0}% · B {:.0}°",
         hsva.h * 360.0,
         hsva.s * 100.0,
         hsva.v * 100.0

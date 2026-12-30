@@ -313,6 +313,9 @@ impl MareaderApp {
                 self.ui.files.pick_image(ctx, ask);
             }
             UiCommand::BackdropPicked(path) => self.backdrop_picked(path),
+            UiCommand::BackdropRename { id, title } => {
+                self.backdrop_renamed(id, &title, ctx)
+            }
             UiCommand::BackdropDelete(id) => self.backdrop_deleted(id),
             UiCommand::BackdropAskDelete(id) => self.backdrop_delete_asked(id),
             UiCommand::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
