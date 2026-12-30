@@ -81,8 +81,17 @@ pub(in crate::settings_window) fn section_help(ui: &mut Ui, title: &str, help: &
 }
 
 pub(in crate::settings_window) fn group(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    group_with_margin(ui, Margin::symmetric(14, 0), add);
+}
+
+/// A card with the same breathing room on every edge.
+pub(in crate::settings_window) fn padded_group(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    group_with_margin(ui, Margin::same(15), add);
+}
+
+fn group_with_margin(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui)) {
     let t = Tokens::get(ui.ctx());
-    shared::card_frame(&t, t.radius_lg, Margin::symmetric(14, 0)).show(ui, |ui| {
+    shared::card_frame(&t, t.radius_lg, margin).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         add(ui);

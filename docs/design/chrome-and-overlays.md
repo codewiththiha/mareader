@@ -115,19 +115,25 @@ The settings window shows only what reaches the focused pane, as mareader
 does, but from one rule instead of a condition at every row.
 `settings_window::Scope` says what the focused pane shows (nothing, a PDF,
 or a book read as a stream or as pages), whether the window is split,
-whether any pane shows a book, and whether pages scroll sideways. Each tab,
-section and row names an `Applies`, and `Scope::applies` is the only place
-that decides. A section's rows go through `Rows`, which draws a divider only
-between rows it drew, so hiding a row never leaves a double line.
+whether any pane shows a book, and whether pages scroll sideways. An optional
+EPUB scope carries the open book's stream and design when split view shows
+its settings. Each tab, section and row names an `Applies`, and
+`Scope::applies` is the only place that decides. A section's rows go through
+`Rows`, which draws a divider only between rows it drew, so hiding a row
+never leaves a double line.
 
 | Applies | Shown when | Used by |
 |---|---|---|
 | `Always` | always | most rows |
 | `Book` | a book is focused | the Fonts tab, Column width included |
-| `NotBook` | a PDF or nothing is focused | Scale my zoom with the pane, the Paper section |
+| `NotBook` | a PDF or nothing is focused | Scale my zoom with the pane |
 | `Pages` | not a book's vertical stream | No gap, Page shadow |
 | `Split` | the window is split | Split pane appearance |
-| `SplitWithBook` | split, with a book in any pane | Pane text |
+| `SplitWithText` | split, with text settings in any pane | Pane text |
+
+Appearance's Paper and Cutout images use `Always`. In split view with an
+open EPUB, “Show epub settings” chooses whether its text groups replace the
+focused format's Text group; that choice lasts only for the settings opening.
 
 A new setting picks its `Applies` once; nothing else changes.
 

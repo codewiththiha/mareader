@@ -47,6 +47,14 @@ pub struct KnobSpec<'a> {
     pub shown: String,
 }
 
+fn value_font(text: &str, size: f32) -> FontId {
+    if text.ends_with('%') {
+        FontId::monospace(size)
+    } else {
+        FontId::proportional(size)
+    }
+}
+
 /// Landmark name when `hue` sits on one, else `None`.
 pub fn landmark_name(hue: u16) -> Option<&'static str> {
     HUES.iter()
@@ -410,7 +418,7 @@ pub fn rotary_knob(
         pos2(col_rect.center().x, col_rect.bottom() - 12.0),
         Align2::CENTER_CENTER,
         &spec.shown,
-        FontId::proportional(11.0),
+        value_font(&spec.shown, 11.0),
         val_col,
     );
     changed
@@ -443,7 +451,7 @@ pub fn inline_knob(ui: &mut Ui, width: f32, spec: &KnobSpec<'_>, value: &mut f32
         pos2(text_x, row_rect.center().y + 8.5),
         Align2::LEFT_CENTER,
         &spec.shown,
-        FontId::proportional(11.5),
+        value_font(&spec.shown, 11.5),
         t.muted,
     );
     changed
@@ -681,6 +689,12 @@ mod tests {
         // Near Sepia (34°) on the outer third, gentle landmark snap kicks in.
         let near_sepia = polar(Pos2::ZERO, R_TRAVEL * 0.9, 36.5).to_vec2();
         assert_eq!(pointer_to_tint(near_sepia, 0).0, 34);
+    }
+
+    #[test]
+    fn percentage_readouts_use_tabular_numerals() {
+        assert_eq!(value_font("40%", 11.0), FontId::monospace(11.0));
+        assert_eq!(value_font("240°", 11.0), FontId::proportional(11.0));
     }
 
     #[test]

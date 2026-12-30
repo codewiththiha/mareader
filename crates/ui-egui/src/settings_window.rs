@@ -1,7 +1,7 @@
 //! The settings window: a modal with a sidebar of tabs, grouped.
 use egui::{
-    Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
-    Vec2, pos2, vec2,
+    Align, Button, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui,
+    UiBuilder, Vec2, pos2, vec2,
 };
 use mareader_appearance::{Appearance, BackdropReadability, Rgb};
 use mareader_settings::{
@@ -101,6 +101,8 @@ pub struct SettingsWindow {
     query: String,
     jump: Option<search::Entry>,
     conditional: bool,
+    /// Manual EPUB visibility for this settings opening; None follows focus.
+    epub_choice: Option<bool>,
 }
 
 impl SettingsWindow {
@@ -114,6 +116,7 @@ impl SettingsWindow {
         self.query.clear();
         self.jump = None;
         self.conditional = false;
+        self.epub_choice = None;
         self.limited = limited;
         if let Some(t) = tab {
             self.tab = t;
@@ -124,6 +127,7 @@ impl SettingsWindow {
         self.open = false;
         self.query.clear();
         self.jump = None;
+        self.epub_choice = None;
     }
 
     /// The tab on screen: one not listed falls back to the first listed.
@@ -175,6 +179,13 @@ impl SettingsWindow {
         let t = Tokens::get(ctx);
         let size = window_size(ctx.content_rect().size());
         let seed = services.look;
+        let default_epub = cx.book();
+        let split = cx.split;
+        let (epub_toggle, mut show_epub) = epub_visibility(cx, services.formats, self.epub_choice);
+        if !split || !epub_toggle {
+            self.epub_choice = None;
+        }
+        let previous_epub = self.epub_choice.unwrap_or(default_epub);
         let mut draft = current.clone();
         draft.appearance = seed;
         let mut close = false;
@@ -221,7 +232,11 @@ impl SettingsWindow {
                             Frame::new().inner_margin(margin).show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 if self.query.trim().is_empty() {
-                                    self.search_page(ui, (tab, &mut draft, cx, &services, out));
+                                    self.search_page(
+                                        ui,
+                                        (tab, &mut draft, cx, &services, out),
+                                        &mut show_epub,
+                                    );
                                 } else {
                                     self.search_results(ui, &hits, enter);
                                 }
@@ -236,6 +251,9 @@ impl SettingsWindow {
                     });
                 });
             });
+        if epub_toggle && show_epub != previous_epub {
+            self.epub_choice = Some(show_epub);
+        }
         if close || modal.should_close() {
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }
@@ -402,9 +420,10 @@ fn tab_body(
     cx: &Scope,
     live: &Services<'_>,
     out: &mut Commands,
+    show_epub: &mut bool,
 ) {
     match tab {
-        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats, show_epub),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
@@ -657,6 +676,50 @@ pub(super) fn appearance_menu_row(ui: &mut Ui, style: &mut AppearanceMenuStyle) 
     });
 }
 
+fn epub_visibility(
+    cx: &Scope,
+    formats: crate::documents::Formats,
+    choice: Option<bool>,
+) -> (bool, bool) {
+    let book = cx.applies(Applies::Book);
+    let available = formats.epub || book;
+    let toggle = cx.split && available;
+    let shown = if toggle { choice.unwrap_or(book) } else { book };
+    (toggle, shown)
+}
+
+/// Keep a Backdrop control beside its label when there is room, and stack it
+/// only when the label and the control's full width cannot both fit.
+fn backdrop_row(
+    ui: &mut Ui,
+    label: &str,
+    hint: &str,
+    control_width: f32,
+    control: impl FnOnce(&mut Ui, f32),
+) {
+    let t = Tokens::get(ui.ctx());
+    let label_width = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), FontId::proportional(t.text), t.ink)
+        .size()
+        .x;
+    let gap = 8.0;
+    let needed = label_width + gap + control_width;
+    let previous_gap = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = gap;
+    if ui.available_width() < needed {
+        stacked_row(ui, label, hint, |ui| {
+            let width = ui.available_width();
+            control(ui, width);
+        });
+    } else {
+        row(ui, label, hint, |ui| {
+            control(ui, control_width.min(ui.available_width()));
+        });
+    }
+    ui.spacing_mut().item_spacing.x = previous_gap;
+}
+
 /// Colours stay in the popover, where the page shows each change.
 fn appearance(
     ui: &mut Ui,
@@ -665,17 +728,36 @@ fn appearance(
     out: &mut Commands,
     pics: &[crate::backdrops::MenuPic],
     formats: crate::documents::Formats,
+    show_epub: &mut bool,
 ) {
-    // A book's colours close its own groups, beside its ink.
-    let book = cx.applies(Applies::Book);
-    if !book {
+    let (show_toggle, book) = epub_visibility(cx, formats, Some(*show_epub));
+    if show_toggle {
+        rows(ui, cx, Applies::Always, "EPUB settings", |r| {
+            r.always(|ui| {
+                let hint = "Show EPUB, Markdown and text settings while split";
+                switch_row(ui, "Show epub settings", hint, show_epub);
+            });
+        });
+    }
+    // Split view keeps Colours above Paper; single EPUBs keep theirs below.
+    let show_colours = !book || cx.split;
+    if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));
             r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
         });
     }
+    rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
+    cutout_images(ui, cx, s, formats);
     if book {
-        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out);
+        fonts::tab(
+            ui,
+            &mut s.text,
+            &mut s.chrome.appearance_menu,
+            cx,
+            out,
+            !show_colours,
+        );
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {
@@ -684,12 +766,11 @@ fn appearance(
             A PDF takes type while one of its AI pages shows.";
         note(ui, text);
     }
-    // Read from page rasters, so only PDFs have it.
-    rows(ui, cx, Applies::NotBook, "Paper", |r| paper(r, s));
     section(ui, "Backdrop");
-    group(ui, |ui| {
+    padded_group(ui, |ui| {
         crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4, true);
-        ui.add_space(4.0);
+        divider(ui);
+        ui.add_space(8.0);
         if !s.appearance.backdrop.is_some() {
             s.workspace.independent_backdrops = false;
         }
@@ -701,28 +782,36 @@ fn appearance(
         } else {
             0
         };
-        ui.add_space(8.0);
-        stacked_row(
+        let scope_labels = ["Shared", "Per pane", "Window"];
+        let scope_width = crate::shared::segments_width(ui, &scope_labels);
+        backdrop_row(
             ui,
-            "Backdrop scope",
+            "Picture scope",
             "Split panes: each its own, the same, or one across the window",
-            |ui| {
-                crate::shared::segments_enabled(
-                    ui,
-                    &mut scope,
-                    &[1, 0, 2],
-                    3,
-                    |value| {
-                        (
-                            None,
-                            match value {
-                                0 => "Same picture",
-                                1 => "Picture per pane",
-                                _ => "One picture for all panes",
+            scope_width,
+            |ui, width| {
+                ui.allocate_ui_with_layout(
+                    vec2(width, 24.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        crate::shared::segments_enabled(
+                            ui,
+                            &mut scope,
+                            &[1, 0, 2],
+                            3,
+                            |value| {
+                                (
+                                    None,
+                                    match value {
+                                        0 => "Shared",
+                                        1 => "Per pane",
+                                        _ => "Window",
+                                    },
+                                )
                             },
-                        )
+                            |value| value != 1 || pic_on,
+                        );
                     },
-                    |value| value != 1 || pic_on,
                 );
             },
         );
@@ -740,23 +829,45 @@ fn appearance(
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
         ui.add_enabled_ui(pic_on || transparent, |ui| {
-            stacked_row(
+            let t = Tokens::get(ui.ctx());
+            let labels = BackdropReadability::ALL.map(|mode| mode.label_for(pic_on));
+            let text_width = labels
+                .iter()
+                .map(|label| {
+                    ui.painter()
+                        .layout_no_wrap((*label).to_owned(), FontId::proportional(t.text), t.ink)
+                        .size()
+                        .x
+                })
+                .sum::<f32>();
+            let width = text_width
+                + 4.0 * (labels.len() - 1) as f32
+                + 2.0 * ui.spacing().button_padding.x * labels.len() as f32;
+            backdrop_row(
                 ui,
                 "Readability",
                 "How glyphs stay readable over the backdrop",
-                |ui| {
-                    crate::shared::choices(
-                        ui,
-                        &mut s.appearance.backdrop_readability,
-                        &BackdropReadability::ALL,
-                        |mode| mode.label_for(pic_on),
-                        4,
+                width,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 28.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            for mode in BackdropReadability::ALL {
+                                ui.selectable_value(
+                                    &mut s.appearance.backdrop_readability,
+                                    mode,
+                                    mode.label_for(pic_on),
+                                );
+                            }
+                        },
                     );
                 },
             );
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
                 divider(ui);
-                row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
+                row(ui, "Shadow colour", "Any shade under the glyphs", |ui| {
                     let a = &mut s.appearance;
                     highlights::palette(
                         ui,
@@ -769,7 +880,7 @@ fn appearance(
             }
             if s.appearance.backdrop_readability == BackdropReadability::Stroke {
                 divider(ui);
-                row(ui, "Stroke color", "Any shade around the glyphs", |ui| {
+                row(ui, "Stroke colour", "Any shade around the glyphs", |ui| {
                     let a = &mut s.appearance;
                     highlights::palette(
                         ui,
@@ -793,39 +904,60 @@ fn appearance(
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            stacked_row(
+            backdrop_row(
                 ui,
-                "Dim color",
+                "Dim colour",
                 "A tint over every backdrop picture",
-                |ui| {
+                220.0,
+                |ui, width| {
                     let a = &mut s.appearance;
-                    ui.horizontal(|ui| {
-                        crate::shared::dim_swatches(ui, a);
-                    });
+                    let height = ui.spacing().interact_size.y;
+                    ui.allocate_ui_with_layout(
+                        vec2(width, height),
+                        Layout::left_to_right(Align::Center).with_main_wrap(true),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            crate::shared::dim_swatches(ui, a);
+                        },
+                    );
                 },
             );
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            stacked_row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width = 100.0;
-                    let mut dim = s.appearance.backdrop_dim_strength;
-                    ui.add(
-                        egui::Slider::new(&mut dim, 0..=100)
-                            .step_by(1.0)
-                            .show_value(false),
+            backdrop_row(
+                ui,
+                "Dim strength",
+                "Zero leaves pictures undimmed",
+                160.0,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 20.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            let gap = ui.spacing().item_spacing.x;
+                            ui.spacing_mut().slider_width = (width - 44.0 - gap).max(40.0);
+                            let mut dim = s.appearance.backdrop_dim_strength;
+                            ui.add(
+                                egui::Slider::new(&mut dim, 0..=100)
+                                    .step_by(1.0)
+                                    .show_value(false),
+                            );
+                            s.appearance.backdrop_dim_strength = dim;
+                            crate::shared::percent_readout(ui, f64::from(dim));
+                        },
                     );
-                    s.appearance.backdrop_dim_strength = dim;
-                    crate::shared::percent_readout(ui, f64::from(dim));
-                });
-            });
+                },
+            );
         });
     });
     note(
         ui,
         "Applies behind every page. Split view can share one backdrop or set each pane separately.",
     );
+}
+
+fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::documents::Formats) {
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent
         && (formats.pdf || formats.epub || formats.comic);
@@ -868,7 +1000,7 @@ fn appearance(
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
-        let hint = "Blend PDF and comic pages with the theme; off draws pages as printed";
+        let hint = "Blend pages with the theme; off draws them as printed";
         switch_row(ui, "Blend mode", hint, &mut p.blend);
     });
     r.always(|ui| {
@@ -1101,6 +1233,45 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mareader_engine::scope::Shown;
+
+    #[test]
+    fn epub_visibility_follows_focus_and_manual_split_choice() {
+        let formats = crate::documents::Formats {
+            epub: true,
+            ..Default::default()
+        };
+        let pdf = Scope {
+            focused: Shown::Pdf,
+            split: true,
+            ..Scope::default()
+        };
+        assert_eq!(epub_visibility(&pdf, formats, None), (true, false));
+        assert_eq!(epub_visibility(&pdf, formats, Some(true)), (true, true));
+        let book = Scope {
+            focused: Shown::Book { stream: true },
+            ..pdf
+        };
+        assert_eq!(epub_visibility(&book, formats, None), (true, true));
+        assert_eq!(epub_visibility(&book, formats, Some(false)), (true, false));
+        let alone = Scope {
+            split: false,
+            ..pdf
+        };
+        assert_eq!(epub_visibility(&alone, formats, Some(true)), (false, false));
+        let alone_book = Scope {
+            split: false,
+            ..book
+        };
+        assert_eq!(
+            epub_visibility(&alone_book, formats, Some(false)),
+            (false, true)
+        );
+        assert_eq!(
+            epub_visibility(&pdf, crate::documents::Formats::default(), Some(true)),
+            (false, false)
+        );
+    }
 
     #[test]
     fn the_window_grows_with_the_app_past_mareader_s_640() {

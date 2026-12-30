@@ -12,7 +12,7 @@ use crate::shared;
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::library::Action;
-use mareader_engine::scope::{Scope, Shown};
+use mareader_engine::scope::{EpubScope, Scope, Shown};
 
 /// The focused book's own choice, over the setting above.
 fn this_book(ui: &mut Ui, (book, own): (BookId, Option<Design>), out: &mut Commands) {
@@ -38,7 +38,12 @@ pub(super) fn tab(
     menu: &mut AppearanceMenuStyle,
     cx: &Scope,
     out: &mut Commands,
+    include_global_colours: bool,
 ) {
+    let epub = cx.epub.unwrap_or(EpubScope {
+        stream: cx.focused == Shown::Book { stream: true },
+        book_design: cx.book_design,
+    });
     section(ui, "Book");
     group(ui, |ui| {
         let hint = "Its own boxes, rules, fonts and spacing; off, plain text";
@@ -56,7 +61,7 @@ pub(super) fn tab(
                 };
             }
         });
-        if let Some(chosen) = cx.book_design {
+        if let Some(chosen) = epub.book_design {
             divider(ui);
             this_book(ui, chosen, out);
         }
@@ -70,7 +75,7 @@ pub(super) fn tab(
         lines(ui, t, true);
     });
     // Pages take the pane's size; the stream keeps a column of its own.
-    let stream = cx.focused == Shown::Book { stream: true };
+    let stream = epub.stream;
     section(ui, if stream { "Column" } else { "Page" });
     group(ui, |ui| {
         if stream {
@@ -84,12 +89,14 @@ pub(super) fn tab(
     });
     section(ui, "Colour");
     group(ui, |ui| {
-        super::colours_row(ui, out);
-        divider(ui);
-        super::appearance_menu_row(ui, menu);
-        divider(ui);
+        if include_global_colours {
+            super::colours_row(ui, out);
+            divider(ui);
+            super::appearance_menu_row(ui, menu);
+            divider(ui);
+        }
         let hint = "How dark a book's text stays; its pictures keep their colours";
-        let percent = |v: f32| format!("{v:.0} %");
+        let percent = |v: f32| format!("{v:.0}%");
         let ink = &mut t.ink_contrast;
         stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
         divider(ui);
@@ -122,7 +129,7 @@ fn column(ui: &mut Ui, t: &mut TextSettings) {
                 egui::Slider::new(&mut t.column_width_pct, lo..=hi)
                     .step_by(5.0)
                     .fixed_decimals(0)
-                    .suffix(" %"),
+                    .suffix("%"),
             );
         },
     );
@@ -230,7 +237,7 @@ fn typeface(ui: &mut Ui, t: &mut TextSettings, book: bool) {
         false => "",
     };
     let mut pct = t.size_pct();
-    let percent = |v: f32| format!("{v:.0} %");
+    let percent = |v: f32| format!("{v:.0}%");
     stepped(
         ui,
         "Text size",
