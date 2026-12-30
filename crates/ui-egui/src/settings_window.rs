@@ -181,8 +181,7 @@ impl SettingsWindow {
         let seed = services.look;
         let default_epub = cx.book();
         let split = cx.split;
-        let (epub_toggle, mut show_epub) =
-            epub_visibility(cx, services.formats, self.epub_choice);
+        let (epub_toggle, mut show_epub) = epub_visibility(cx, services.formats, self.epub_choice);
         if !split || !epub_toggle {
             self.epub_choice = None;
         }
@@ -685,11 +684,7 @@ fn epub_visibility(
     let book = cx.applies(Applies::Book);
     let available = formats.epub || book;
     let toggle = cx.split && available;
-    let shown = if toggle {
-        choice.unwrap_or(book)
-    } else {
-        book
-    };
+    let shown = if toggle { choice.unwrap_or(book) } else { book };
     (toggle, shown)
 }
 
@@ -872,12 +867,7 @@ fn appearance(
     );
 }
 
-fn cutout_images(
-    ui: &mut Ui,
-    cx: &Scope,
-    s: &mut Settings,
-    formats: crate::documents::Formats,
-) {
+fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::documents::Formats) {
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent
         && (formats.pdf || formats.epub || formats.comic);
@@ -1173,18 +1163,12 @@ mod tests {
             ..pdf
         };
         assert_eq!(epub_visibility(&book, formats, None), (true, true));
-        assert_eq!(
-            epub_visibility(&book, formats, Some(false)),
-            (true, false)
-        );
+        assert_eq!(epub_visibility(&book, formats, Some(false)), (true, false));
         let alone = Scope {
             split: false,
             ..pdf
         };
-        assert_eq!(
-            epub_visibility(&alone, formats, Some(true)),
-            (false, false)
-        );
+        assert_eq!(epub_visibility(&alone, formats, Some(true)), (false, false));
         let alone_book = Scope {
             split: false,
             ..book
