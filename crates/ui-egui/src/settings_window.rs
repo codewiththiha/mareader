@@ -739,9 +739,9 @@ fn appearance(
             });
         });
     }
-    // A PDF keeps its own Colours section when EPUB settings are shown,
-    // including when the EPUB is the focused pane in a split.
-    let show_colours = !book || !cx.book() || (cx.split && formats.pdf);
+    // Split view keeps shared Colours above Paper, including EPUB-only splits.
+    // A single-pane EPUB keeps its own Colour group instead.
+    let show_colours = !book || cx.split;
     if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));

@@ -105,6 +105,20 @@ fn split_epub(pdf_focused: bool) -> Harness<'static, MareaderApp> {
     h
 }
 
+fn split_books() -> Harness<'static, MareaderApp> {
+    let mut h = reader(&[
+        ("panes", "2"),
+        ("focus", "1"),
+        ("epub", "sample:2"),
+        ("focus", "2"),
+        ("epub", "sample:3"),
+    ]);
+    h.state_mut().set_option("focus", "2").ok();
+    h.state_mut().set_option("settings", "theme").ok();
+    h.run_steps(3);
+    h
+}
+
 fn assert_colours_stay_on_top(h: &Harness<'static, MareaderApp>) {
     let colours = h.get_by_label("Colours").rect();
     let paper = h.get_by_label("Paper").rect();
@@ -137,6 +151,8 @@ fn paper_is_universal_without_a_single_pane_epub_switch() {
     assert!(shows(&h, "Blend mode"));
     assert!(shows(&h, "Cutout images"));
     assert!(!shows(&h, "Show epub settings"));
+    assert!(!shows(&h, "Colours"));
+    assert!(shows(&h, "Colour"));
     let mut h = reader(&[("pdf", "sample:3"), ("settings", "theme")]);
     h.run_steps(3);
     assert!(shows(&h, "Blend mode"));
@@ -177,6 +193,28 @@ fn split_epub_settings_default_and_override_follow_focus() {
     book.run_steps(2);
     assert!(shows(&book, "Book styles"));
     assert_colours_stay_on_top(&book);
+}
+
+#[test]
+fn split_books_keep_shared_colours_above_paper_when_epub_settings_are_shown() {
+    let mut h = split_books();
+    h.state_mut().set_option("pdf_mode", "recolour").ok();
+    h.run_steps(2);
+    assert!(h.state().settings_scope().book());
+    let formats = h.state().open_formats();
+    assert!(!formats.pdf && formats.epub);
+    assert!(shows(&h, "Show epub settings"));
+    assert!(shows(&h, "Book styles"));
+
+    h.get_by_role_and_label(Role::CheckBox, "Show epub settings")
+        .click();
+    h.run_steps(2);
+    assert!(!shows(&h, "Book styles"));
+    h.get_by_role_and_label(Role::CheckBox, "Show epub settings")
+        .click();
+    h.run_steps(2);
+    assert!(shows(&h, "Book styles"));
+    assert_colours_stay_on_top(&h);
 }
 
 #[test]
