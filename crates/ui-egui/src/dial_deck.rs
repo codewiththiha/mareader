@@ -307,7 +307,6 @@ fn dial_colour_row(ui: &mut Ui, a: &mut Appearance, kind: BackdropColour, t: &To
                     Layout::top_down(Align::Min),
                     |ui| {
                         ui.set_min_size(vec2(right_w, WHEEL_SIZE));
-                        ui.label(kind.label());
                         ui.label(value.to_hex());
                         ui.label("Angle: hue");
                         ui.label("Dark / light");
