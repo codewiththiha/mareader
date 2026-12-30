@@ -85,7 +85,7 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
     assert!(
-        h.query_by_label("Hue").is_some(),
+        h.query_by_role_and_label(Role::Slider, "Hue").is_some(),
         "the detached egui popup did not open for {label}"
     );
     assert!(h.query_by_label("Colour spectrum").is_none());
