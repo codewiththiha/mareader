@@ -110,7 +110,10 @@ fn assert_colours_stay_on_top(h: &Harness<'static, MareaderApp>) {
     let paper = h.get_by_label("Paper").rect();
     let cutout = h.get_by_label("Cutout images").rect();
     assert!(colours.top() < paper.top(), "Colours stays above Paper");
-    assert!(paper.top() < cutout.top(), "Paper stays above Cutout images");
+    assert!(
+        paper.top() < cutout.top(),
+        "Paper stays above Cutout images"
+    );
     assert_eq!(
         h.query_all_by_label("Open Appearance").count(),
         1,
