@@ -857,7 +857,7 @@ fn appearance(
                             let gap = ui.spacing().item_spacing.x;
                             let slider_width = (width - 44.0 - gap).max(40.0);
                             let mut dim = s.appearance.backdrop_dim_strength;
-                            shared::dim_strength_slider(ui, &mut dim, slider_width);
+                            crate::shared::dim_strength_slider(ui, &mut dim, slider_width);
                             s.appearance.backdrop_dim_strength = dim;
                             crate::shared::percent_readout(ui, f64::from(dim));
                         },

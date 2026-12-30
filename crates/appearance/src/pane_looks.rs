@@ -601,8 +601,10 @@ mod tests {
             backdrop_ui: true,
             ..Appearance::default()
         };
-        let mut looks = PaneLooks::<u8>::default();
-        looks.crown = Some(1);
+        let mut looks = PaneLooks::<u8> {
+            crown: Some(1),
+            ..Default::default()
+        };
         looks.set(
             1,
             Appearance {
@@ -652,8 +654,10 @@ mod tests {
             backdrop: crate::BackdropChoice::Builtin(1),
             ..Appearance::default()
         };
-        let mut looks = PaneLooks::<u8>::default();
-        looks.crown = Some(1);
+        let mut looks = PaneLooks::<u8> {
+            crown: Some(1),
+            ..Default::default()
+        };
         looks.set(
             1,
             Appearance {
