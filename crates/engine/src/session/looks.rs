@@ -1,6 +1,6 @@
 //! Per-pane appearance looks, routing, and independent text inside [`Session`].
 
-use mareader_appearance::{Appearance, PaneLooks, Routing};
+use mareader_appearance::{Appearance, BackdropChoice, PaneLooks, Routing};
 use mareader_settings::{Settings, TextSettings};
 use mareader_workspace::PaneId;
 
@@ -117,6 +117,20 @@ impl Session {
         self.routed = Routing::default();
         self.random = splitmix(self.random ^ now.to_bits());
         self.reconcile_looks(now);
+    }
+
+    /// Clears a deleted picture everywhere; saves only on change.
+    pub(crate) fn clear_custom_backdrop(&mut self, id: u32) -> bool {
+        let routing = self.routing();
+        let changed = self.looks.clear_backdrop(
+            BackdropChoice::Custom(id),
+            &mut self.settings.appearance,
+            routing,
+        );
+        if changed {
+            self.save.touch();
+        }
+        changed
     }
 
     /// Applies an appearance control edit to the focused pane or window.

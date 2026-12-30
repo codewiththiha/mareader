@@ -42,8 +42,9 @@ pub mod wash;
 pub use crate::{icons, modal, resize, theme};
 
 pub use backdrop_controls::{
-    ColourStyle, colour_row_owned, cutout_chips, cutout_row, dim_colour_button_owned,
-    dim_colour_row_owned, stroke_size_chips, stroke_size_row,
+    ColourStyle, colour_row_owned, cutout_chips, cutout_row, cutout_rows, dim_colour_button_owned,
+    dim_colour_row_owned, dim_strength_slider, readability_choices, stroke_size_chips,
+    stroke_size_row,
 };
 pub use buttons::{
     icon_button, icon_button_enabled, icon_button_keyed, icon_button_on_press, icon_button_tagged,

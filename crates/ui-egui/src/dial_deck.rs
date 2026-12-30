@@ -664,28 +664,20 @@ fn surface_tab(
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label("Dim strength");
-                    let mut dim = f32::from(a.backdrop_dim_strength);
-                    let resp = ui.add(
-                        egui::Slider::new(&mut dim, 0.0..=100.0)
-                            .step_by(1.0)
-                            .show_value(false),
-                    );
+                    let width =
+                        (ui.available_width() - 44.0 - ui.spacing().item_spacing.x).max(40.0);
+                    let mut dim = a.backdrop_dim_strength;
+                    let resp = shared::dim_strength_slider(ui, &mut dim, width);
                     shared::name(&resp, "Dim strength");
                     shared::percent_readout(ui, f64::from(dim));
-                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
+                    a.backdrop_dim_strength = dim;
                 });
             }
             if pic || cx.transparent {
                 ui.add_space(8.0);
                 ui.label("Readability");
                 ui.add_space(4.0);
-                shared::choices(
-                    ui,
-                    &mut a.backdrop_readability,
-                    &BackdropReadability::ALL,
-                    |mode| mode.label_for(pic),
-                    2,
-                );
+                shared::readability_choices(ui, &mut a.backdrop_readability, pic, 2);
                 if a.backdrop_readability == BackdropReadability::Shadow {
                     ui.add_space(6.0);
                     dial_colour_row(ui, a, BackdropColour::Shadow);
@@ -704,21 +696,14 @@ fn surface_tab(
         }
         if cx.transparent {
             ui.add_space(8.0);
-            if cx.formats.pdf {
-                shared::cutout_row(ui, "PDF", &mut a.cut_pdf_images);
-                if cx.formats.epub || cx.formats.comic {
+            let mut first = true;
+            shared::cutout_rows(cx.formats, a, |label, _, value| {
+                if !first {
                     ui.add_space(4.0);
                 }
-            }
-            if cx.formats.epub {
-                shared::cutout_row(ui, "EPUB", &mut a.knock_pictures);
-                if cx.formats.comic {
-                    ui.add_space(4.0);
-                }
-            }
-            if cx.formats.comic {
-                shared::cutout_row(ui, "Comic", &mut a.knock_comics);
-            }
+                first = false;
+                shared::cutout_row(ui, label, value);
+            });
         }
         ui.add_space(10.0);
     }

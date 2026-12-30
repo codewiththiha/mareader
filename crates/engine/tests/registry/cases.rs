@@ -239,6 +239,11 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             },
         ),
         (
+            "settings.backdrop-clear",
+            r#"{"id":7}"#,
+            Command::ClearCustomBackdrop(7),
+        ),
+        (
             "settings.ink",
             r#"{"ink":80}"#,
             Command::SetInkContrast(80.0),
@@ -375,6 +380,16 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
                 overlays: false,
                 backdrops: false,
                 backdrop_window: false,
+            }),
+        ),
+        (
+            "settings.independence",
+            r#"{"textures":true,"backdrops":true,"backdrop_window":true}"#,
+            Command::SetIndependence(Independence {
+                themes: false,
+                overlays: true,
+                backdrops: true,
+                backdrop_window: true,
             }),
         ),
         (

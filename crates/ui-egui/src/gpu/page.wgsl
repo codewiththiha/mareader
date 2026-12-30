@@ -224,55 +224,70 @@ fn knock_tap(uv: vec2<f32>, off: vec2<f32>) -> vec3<f32> {
     return p.rgb / max(p.a, 1e-4);
 }
 
-// The brightest texels on a ring: the pixel's likeliest ground nearby.
-fn knock_ring(uv: vec2<f32>, step: vec2<f32>) -> vec3<f32> {
-    var local = vec3<f32>(0.0);
-    local = max(local, knock_tap(uv, vec2<f32>(step.x, 0.0)));
-    local = max(local, knock_tap(uv, vec2<f32>(-step.x, 0.0)));
-    local = max(local, knock_tap(uv, vec2<f32>(0.0, step.y)));
-    local = max(local, knock_tap(uv, vec2<f32>(0.0, -step.y)));
-    local = max(local, knock_tap(uv, vec2<f32>(step.x, step.y)));
-    local = max(local, knock_tap(uv, vec2<f32>(-step.x, step.y)));
-    local = max(local, knock_tap(uv, vec2<f32>(step.x, -step.y)));
-    local = max(local, knock_tap(uv, vec2<f32>(-step.x, -step.y)));
-    return local;
-}
-
 // How far two colours sit, worst channel: paper-likeness of a ground.
 fn knock_diff(a: vec3<f32>, b: vec3<f32>) -> f32 {
     let d = abs(a - b);
     return max(max(d.x, d.y), d.z);
 }
 
-// Whether a ring found brighter ground than the pixel itself.
-fn knock_found(local: vec3<f32>, raw: vec3<f32>) -> bool {
-    return max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
+// Known paper selects the nearest ring colour in either direction.
+fn knock_tap_pick(local: vec3<f32>, tap: vec3<f32>, paper: vec3<f32>, known: bool) -> vec3<f32> {
+    if (!known) {
+        return max(local, tap);
+    }
+    if (knock_diff(tap, paper) < knock_diff(local, paper)) {
+        return tap;
+    }
+    return local;
 }
 
-// The pixel's ground: nearby paper-like brightness, else the known paper.
+// Unknown paper keeps the conservative brightest-texel fallback.
+fn knock_ring(uv: vec2<f32>, step: vec2<f32>, paper: vec3<f32>, known: bool) -> vec3<f32> {
+    var local = knock_tap(uv, vec2<f32>(step.x, 0.0));
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, 0.0)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(0.0, step.y)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(0.0, -step.y)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(step.x, step.y)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, step.y)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(step.x, -step.y)), paper, known);
+    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, -step.y)), paper, known);
+    return local;
+}
+
+// Known paper detects ground differences in both directions.
+fn knock_found(local: vec3<f32>, raw: vec3<f32>, known: bool) -> bool {
+    if (!known) {
+        return max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
+    }
+    return knock_diff(local, raw) > 0.004;
+}
+
+// The pixel's ground: nearby paper-like colour, else the known paper.
 fn knock_bg(raw0: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> vec3<f32> {
     // A negative tolerance means the page's paper is not known yet.
     let known = tol_in > 0.0;
     let tol = abs(tol_in);
     let unit = 1.0 / max(vec2<f32>(textureDimensions(page)), vec2<f32>(1.0));
-    let local = knock_ring(uv, unit * KNOCK_RING);
+    let local = knock_ring(uv, unit * KNOCK_RING, paper, known);
     // No ground found: the known paper, or the pixel itself (no ink).
     var bg = select(raw0, paper, known);
-    if (knock_found(local, raw0) && (!known || knock_diff(local, paper) <= tol)) {
+    if (knock_found(local, raw0, known) && (!known || knock_diff(local, paper) <= tol)) {
         bg = local;
     } else {
         // A farther ring, when the near one finds no paper-like ground.
-        let far = knock_ring(uv, unit * KNOCK_RING_FAR);
-        if (knock_found(far, raw0) && (!known || knock_diff(far, paper) <= tol)) {
+        let far = knock_ring(uv, unit * KNOCK_RING_FAR, paper, known);
+        if (knock_found(far, raw0, known) && (!known || knock_diff(far, paper) <= tol)) {
             bg = far;
         }
     }
     return bg;
 }
 
-// Ink coverage of a centre colour over a ground, dead zone applied.
+// Dark and light ink coverage share the existing dead zone.
 fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
-    let d = clamp((bg - centre) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let dark = clamp((bg - centre) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let light = clamp((centre - bg) / max(vec3<f32>(1.0) - bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
+    let d = max(dark, light);
     var a = max(max(d.x, d.y), d.z);
     // Paper grain inside the dead zone counts as paper, not ink.
     let dead = tol * 0.35;

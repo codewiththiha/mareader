@@ -187,6 +187,8 @@ pub enum Command {
     },
     /// Every tick of an appearance control; restyles on the same frame.
     SetAppearance(Appearance),
+    /// Clears a deleted picture from global and stored pane looks.
+    ClearCustomBackdrop(u32),
     /// The Dictionary panel's choices, saved with the settings.
     SetDictionary(Box<DictionarySettings>),
     /// The split's per-pane modes, from the appearance popover.

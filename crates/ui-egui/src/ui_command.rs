@@ -87,7 +87,10 @@ pub enum UiCommand {
     /// Deletes an imported backdrop picture by its registry id.
     BackdropDelete(u32),
     /// Changes only the caption of an imported backdrop picture.
-    BackdropRename { id: u32, title: String },
+    BackdropRename {
+        id: u32,
+        title: String,
+    },
     /// Asks before deleting an imported backdrop picture.
     BackdropAskDelete(u32),
     /// Asks for a picture file to import as a backdrop.

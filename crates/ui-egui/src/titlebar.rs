@@ -615,8 +615,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     // outside click. Handle its own outside dismissal after the nested popup
     // has had a chance to claim the same click. If the chooser was open at the
     // start of the frame, this click is allowed to dismiss only that chooser.
-    let popup = edge_menu(ui, &r, id)
-        .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+    let popup = edge_menu(ui, &r, id).close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
     let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),

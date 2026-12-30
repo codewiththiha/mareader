@@ -270,18 +270,20 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         shared::dim_colour_row_owned(ui, owner, a);
         let mut dim = a.backdrop_dim_strength;
-        slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
+        ui.horizontal(|ui| {
+            let named = name_box_width(ui, "Dim strength", 96.0);
+            let gap = ui.spacing().item_spacing.x;
+            let slider_width = (ui.available_width() - VALUE_W - gap).max(40.0);
+            shared::labelled(ui, named, |ui| {
+                shared::dim_strength_slider(ui, &mut dim, slider_width);
+            });
+            value_box(ui, &format!("{:.0}%", f64::from(dim)));
+        });
         a.backdrop_dim_strength = dim;
     }
     if pic || cx.transparent {
         ui.label("Readability");
-        shared::choices(
-            ui,
-            &mut a.backdrop_readability,
-            &BackdropReadability::ALL,
-            |mode| mode.label_for(pic),
-            2,
-        );
+        shared::readability_choices(ui, &mut a.backdrop_readability, pic, 2);
         if a.backdrop_readability == BackdropReadability::Shadow {
             shared::colour_row_owned(ui, owner, "Shadow colour", &mut a.backdrop_shadow_color);
         }
@@ -295,33 +297,23 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         }
     }
     if cx.transparent {
-        if cx.formats.pdf {
-            pdf_cutout_switch(ui, a);
-        }
         cutout_rows(ui, cx.formats, a);
     }
 }
 
-/// Mode 2's PDF pictures switch: cut them out with the glyphs, or solid.
-fn pdf_cutout_switch(ui: &mut Ui, a: &mut Appearance) {
-    cutout_switch(ui, "PDF", &mut a.cut_pdf_images);
-}
-
 /// Per-format cutouts, in Mode 2 over picture or sheet colour.
 fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
-    if formats.epub {
-        ui.add_space(4.0);
-        cutout_switch(ui, "EPUB", &mut a.knock_pictures);
-    }
-    if formats.comic {
-        ui.add_space(4.0);
-        cutout_switch(ui, "Comic", &mut a.knock_comics);
-    }
-}
-
-/// One format's Cut out/Solid segmented control, backed by the Settings field.
-fn cutout_switch(ui: &mut Ui, label: &str, on: &mut bool) {
-    shared::cutout_row(ui, label, on);
+    let leading = if formats.pdf { 0.0 } else { 4.0 };
+    let mut first = true;
+    shared::cutout_rows(formats, a, |label, _, value| {
+        if first {
+            ui.add_space(leading);
+            first = false;
+        } else {
+            ui.add_space(4.0);
+        }
+        shared::cutout_row(ui, label, value);
+    });
 }
 
 /// Film grain; its intensity shows once the grain is on.

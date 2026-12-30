@@ -855,13 +855,9 @@ fn appearance(
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             let gap = ui.spacing().item_spacing.x;
-                            ui.spacing_mut().slider_width = (width - 44.0 - gap).max(40.0);
+                            let slider_width = (width - 44.0 - gap).max(40.0);
                             let mut dim = s.appearance.backdrop_dim_strength;
-                            ui.add(
-                                egui::Slider::new(&mut dim, 0..=100)
-                                    .step_by(1.0)
-                                    .show_value(false),
-                            );
+                            shared::dim_strength_slider(ui, &mut dim, slider_width);
                             s.appearance.backdrop_dim_strength = dim;
                             crate::shared::percent_readout(ui, f64::from(dim));
                         },
@@ -882,11 +878,10 @@ fn appearance(
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             ui.set_width(width);
-                            crate::shared::choices(
+                            crate::shared::readability_choices(
                                 ui,
                                 &mut s.appearance.backdrop_readability,
-                                &BackdropReadability::ALL,
-                                |mode| mode.label_for(pic_on),
+                                pic_on,
                                 4,
                             );
                         },
@@ -939,44 +934,15 @@ fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::docu
         && (formats.pdf || formats.epub || formats.comic);
     if cutout {
         rows(ui, cx, Applies::Always, "Cutout images", |r| {
-            if formats.pdf {
+            crate::shared::cutout_rows(formats, &mut s.appearance, |label, hint, value| {
                 r.always(|ui| {
-                    cutout_format_row(
-                        ui,
-                        "PDF",
-                        "Cut its pictures out with the glyphs",
-                        &mut s.appearance.cut_pdf_images,
-                    );
+                    row(ui, label, hint, |ui| {
+                        crate::shared::cutout_chips(ui, value, label);
+                    });
                 });
-            }
-            if formats.epub {
-                r.always(|ui| {
-                    cutout_format_row(
-                        ui,
-                        "EPUB",
-                        "Cut its pictures out with the glyphs",
-                        &mut s.appearance.knock_pictures,
-                    );
-                });
-            }
-            if formats.comic {
-                r.always(|ui| {
-                    cutout_format_row(
-                        ui,
-                        "Comic",
-                        "Cut its margins out with the art",
-                        &mut s.appearance.knock_comics,
-                    );
-                });
-            }
+            });
         });
     }
-}
-
-fn cutout_format_row(ui: &mut Ui, label: &str, hint: &str, on: &mut bool) {
-    row(ui, label, hint, |ui| {
-        crate::shared::cutout_chips(ui, on, label);
-    });
 }
 
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {

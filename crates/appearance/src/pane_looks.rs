@@ -161,6 +161,38 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
     }
 
+    /// Clears `choice` from the global look and every stored pane look.
+    ///
+    /// The crowned pane remains the source of the window's backdrop when split
+    /// routing owns that family; all other appearance fields stay as they were.
+    pub fn clear_backdrop(
+        &mut self,
+        choice: BackdropChoice,
+        global: &mut Appearance,
+        r: Routing,
+    ) -> bool {
+        let mut changed = false;
+        if global.backdrop == choice {
+            global.backdrop = BackdropChoice::None;
+            changed = true;
+        }
+        for (_, look) in &mut self.looks {
+            if look.backdrop == choice {
+                look.backdrop = BackdropChoice::None;
+                changed = true;
+            }
+        }
+        if changed && let Some(crown) = self.crown.filter(|_| r.any()) {
+            let shown = self.shown_edit(crown, global, r);
+            if global.backdrop != shown.backdrop || global.backdrop_ui != shown.backdrop_ui {
+                global.backdrop = shown.backdrop;
+                global.backdrop_ui = shown.backdrop_ui;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// The pane whose look the window wears, while panes have their own.
     pub fn crowned(&self) -> Option<K> {
         self.crown
@@ -559,6 +591,90 @@ mod tests {
             crate::BackdropChoice::Builtin(0)
         );
         assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(3));
+    }
+
+    #[test]
+    fn clearing_a_custom_backdrop_touches_every_stored_look_only() {
+        let choice = crate::BackdropChoice::Custom(7);
+        let mut global = Appearance {
+            backdrop: choice,
+            backdrop_ui: true,
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        looks.crown = Some(1);
+        looks.set(
+            1,
+            Appearance {
+                backdrop: choice,
+                backdrop_ui: true,
+                ..Appearance::default()
+            },
+        );
+        looks.set(
+            2,
+            Appearance {
+                backdrop: choice,
+                ..Appearance::default()
+            },
+        );
+        looks.set(
+            3,
+            Appearance {
+                backdrop: crate::BackdropChoice::Builtin(2),
+                ..Appearance::default()
+            },
+        );
+
+        assert!(looks.clear_backdrop(choice, &mut global, PICKS));
+        assert_eq!(global.backdrop, crate::BackdropChoice::None);
+        for pane in [1, 2] {
+            assert_eq!(
+                looks.shown(pane, &global, PICKS).backdrop,
+                crate::BackdropChoice::None
+            );
+        }
+        assert_eq!(
+            looks.shown(3, &global, PICKS).backdrop,
+            crate::BackdropChoice::Builtin(2),
+            "an unrelated pane picture is not changed"
+        );
+        assert!(
+            !looks.clear_backdrop(choice, &mut global, PICKS),
+            "a repeated clear is quiet"
+        );
+    }
+
+    #[test]
+    fn clearing_a_non_crowned_pane_picture_preserves_the_window_picture() {
+        let choice = crate::BackdropChoice::Custom(7);
+        let mut global = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(1),
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        looks.crown = Some(1);
+        looks.set(
+            1,
+            Appearance {
+                backdrop: crate::BackdropChoice::Builtin(1),
+                ..Appearance::default()
+            },
+        );
+        looks.set(
+            2,
+            Appearance {
+                backdrop: choice,
+                ..Appearance::default()
+            },
+        );
+
+        assert!(looks.clear_backdrop(choice, &mut global, PICKS));
+        assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(1));
+        assert_eq!(
+            looks.shown(2, &global, PICKS).backdrop,
+            crate::BackdropChoice::None
+        );
     }
 
     #[test]

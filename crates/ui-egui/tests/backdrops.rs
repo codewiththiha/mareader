@@ -43,17 +43,14 @@ fn open_picker(h: &mut Harness<'static, MareaderApp>) {
 
 fn open_settings(h: &mut Harness<'static, MareaderApp>) {
     h.state_mut().queue(Sent::Engine(
-        mareader_engine::command::Command::OpenSettings(
-            mareader_engine::settings::Tab::Appearance,
-        ),
+        mareader_engine::command::Command::OpenSettings(mareader_engine::settings::Tab::Appearance),
     ));
     h.run_steps(6);
 }
 
 fn click_caption(h: &mut Harness<'static, MareaderApp>, title: &str) {
     let label = format!("Rename backdrop {title}");
-    h.get_by_role_and_label(Role::Button, &label)
-        .scroll_to_me();
+    h.get_by_role_and_label(Role::Button, &label).scroll_to_me();
     h.run();
     h.get_by_role_and_label(Role::Button, &label).click();
     h.run_steps(3);

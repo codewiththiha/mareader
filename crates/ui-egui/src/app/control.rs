@@ -323,6 +323,7 @@ impl MareaderApp {
                     "menu": spec.menu,
                     "shortcut": spec.shortcut,
                     "journal": spec.journal,
+                    "params": spec.params.iter().map(|(name, kind)| json!({ "name": name, "kind": kind })).collect::<Vec<Value>>(),
                     "can_run": run.is_ok(),
                     "disabled_reason": run.err(),
                 })

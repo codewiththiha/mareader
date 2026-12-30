@@ -1,5 +1,6 @@
 //! The page pass and the glass, rendered by a real wgpu device.
 
+mod knockout;
 mod panes_and_books;
 
 use egui_kittest::Harness;

@@ -271,11 +271,7 @@ fn load_custom_color_state(
     state
 }
 
-fn store_custom_color_state(
-    ctx: &egui::Context,
-    popup_id: egui::Id,
-    state: &CustomColorState,
-) {
+fn store_custom_color_state(ctx: &egui::Context, popup_id: egui::Id, state: &CustomColorState) {
     ctx.data_mut(|data| {
         data.insert_temp(custom_color_state_key(popup_id), state.clone());
     });
@@ -395,14 +391,9 @@ pub fn custom_color_copy_mark_visible(ctx: &egui::Context) -> bool {
         .rev()
         .filter(|popup| custom_color_popup_rect_for(ctx, popup.id).is_some())
         .find_map(|popup| {
-            let state = ctx.data(|data| {
-                data.get_temp::<CustomColorState>(custom_color_state_key(popup.id))
-            })?;
-            Some(
-                state
-                    .copied_at
-                    .is_some_and(|at| (now - at).max(0.0) < 1.2),
-            )
+            let state = ctx
+                .data(|data| data.get_temp::<CustomColorState>(custom_color_state_key(popup.id)))?;
+            Some(state.copied_at.is_some_and(|at| (now - at).max(0.0) < 1.2))
         })
         .unwrap_or(false)
 }
@@ -538,7 +529,8 @@ pub fn custom_color_button_labeled_in(
             ui.style().interact(&picker)
         };
         let rect = rect.expand(visuals.expansion);
-        ui.painter().rect_filled(rect, visuals.corner_radius, shown_color);
+        ui.painter()
+            .rect_filled(rect, visuals.corner_radius, shown_color);
         ui.painter().rect_stroke(
             rect,
             visuals.corner_radius,
@@ -619,8 +611,7 @@ pub fn custom_color_button_labeled_in(
                 // The field and its copy rail share one 26 px header box.
                 // The text edit is a child so the overlay never changes the
                 // horizontal layout or steals the close button's space.
-                let (hex_rect, _) =
-                    ui.allocate_exact_size(vec2(132.0, 26.0), Sense::hover());
+                let (hex_rect, _) = ui.allocate_exact_size(vec2(132.0, 26.0), Sense::hover());
                 ui.painter().rect(
                     hex_rect,
                     6,
@@ -660,9 +651,8 @@ pub fn custom_color_button_labeled_in(
                 );
                 let copy_response =
                     ui.interact(copy_rect, popup_id.with("copy-hex"), Sense::click());
-                copy_response.widget_info(|| {
-                    WidgetInfo::labeled(egui::Role::Button, true, "Copy HEX")
-                });
+                copy_response
+                    .widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Copy HEX"));
                 super::buttons::tip(&copy_response, "Copy HEX", None);
                 if copy_response.hovered() {
                     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -682,14 +672,13 @@ pub fn custom_color_button_labeled_in(
                     state.copied_at = Some(now);
                     ui.ctx().request_repaint();
                 }
-                let copied = state
-                    .copied_at
-                    .is_some_and(|at| (now - at).max(0.0) < 1.2);
+                let copied = state.copied_at.is_some_and(|at| (now - at).max(0.0) < 1.2);
                 if let Some(at) = state.copied_at
                     && copied
                 {
-                    ui.ctx()
-                        .request_repaint_after_secs((1.2_f64 - (now - at).max(0.0)).max(0.0) as f32);
+                    ui.ctx().request_repaint_after_secs(
+                            (1.2_f64 - (now - at).max(0.0)).max(0.0) as f32,
+                        );
                 }
                 if copied {
                     ui.painter().text(
@@ -783,10 +772,8 @@ fn compact_saturation_field(
 ) -> bool {
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(COLOR_POPUP_CONTENT_W);
-    let (rect, response) = ui.allocate_exact_size(
-        vec2(width, COLOR_POPUP_FIELD_H),
-        Sense::click_and_drag(),
-    );
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, COLOR_POPUP_FIELD_H), Sense::click_and_drag());
     // A denser source plus linear filtering keeps the gradient smooth at the
     // compact size. RectShape carries the texture through the rounded clip.
     const TEXEL_W: usize = 256;
@@ -815,15 +802,9 @@ fn compact_saturation_field(
         let painter = ui.painter();
         let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
         painter.add(
-            egui::epaint::RectShape::filled(rect, 8, Color32::WHITE)
-                .with_texture(texture.id(), uv),
+            egui::epaint::RectShape::filled(rect, 8, Color32::WHITE).with_texture(texture.id(), uv),
         );
-        painter.rect_stroke(
-            rect,
-            8,
-            Stroke::new(1.0, t.line),
-            StrokeKind::Inside,
-        );
+        painter.rect_stroke(rect, 8, Stroke::new(1.0, t.line), StrokeKind::Inside);
         let at = pos2(
             egui::emath::lerp(rect.left()..=rect.right(), hsva.s),
             egui::emath::lerp(rect.bottom()..=rect.top(), hsva.v),
@@ -846,9 +827,8 @@ fn compact_saturation_field(
             changed = true;
         }
     }
-    response.widget_info(|| {
-        WidgetInfo::labeled(egui::Role::Slider, true, "Saturation and brightness")
-    });
+    response
+        .widget_info(|| WidgetInfo::labeled(egui::Role::Slider, true, "Saturation and brightness"));
     changed
 }
 
@@ -856,8 +836,7 @@ fn compact_saturation_field(
 fn compact_hue_slider(ui: &mut Ui, hsva: &mut egui::ecolor::HsvaGamma) -> bool {
     let t = Tokens::get(ui.ctx());
     let width = ui.available_width().min(COLOR_POPUP_CONTENT_W);
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(width, 18.0), Sense::click_and_drag());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 18.0), Sense::click_and_drag());
     let track = Rect::from_center_size(rect.center(), vec2(width, 11.0));
     if ui.is_rect_visible(rect) {
         // One high-resolution, linearly filtered texture avoids the banding
@@ -919,8 +898,7 @@ fn compact_hue_slider(ui: &mut Ui, hsva: &mut egui::ecolor::HsvaGamma) -> bool {
 
 /// Fixed-width monospace values keep the readout from jittering while dragging.
 fn compact_hsv_readout(ui: &mut Ui, hsva: &egui::ecolor::HsvaGamma, t: &Tokens) {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
     let text = format!(
         "H {:.0}° · S {:.0}% · B {:.0}°",
         hsva.h * 360.0,

@@ -311,6 +311,13 @@ pub(crate) const ROWS: &[CommandSpec] = &[
         keeps::appearance,
     ),
     row(
+        "settings.backdrop-clear",
+        "Clears a deleted custom backdrop from the window and every pane look.",
+        keys::BACKDROP_ID,
+        anywhere,
+        keeps::clear_custom_backdrop,
+    ),
+    row(
         "dict.settings",
         "The Dictionary panel's choices, saved with the settings.",
         keys::DICTIONARY,
@@ -319,7 +326,7 @@ pub(crate) const ROWS: &[CommandSpec] = &[
     ),
     row(
         "settings.independence",
-        "The split's per-pane modes, from the appearance popover.",
+        "The split's per-pane modes; `textures` aliases `overlays`.",
         keys::INDEPENDENCE,
         reader_only,
         keeps::independence,

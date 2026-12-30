@@ -80,7 +80,10 @@ impl Route {
             | I::Library(_)
             | I::Opds(_) => false,
             I::ForgetPositions { .. } | I::Open(_) | I::Export { .. } => false,
-            I::SetAppearance(_) | I::SavePreset { .. } | I::DeletePreset(_) => false,
+            I::SetAppearance(_)
+            | I::ClearCustomBackdrop(_)
+            | I::SavePreset { .. }
+            | I::DeletePreset(_) => false,
             I::SetTitlebarPinned(_) | I::SetSidebarOverlay(_) | I::ShowRoute(_) => false,
             I::NavigateBack | I::NavigateForward => false,
             I::OpenRecentSession(_) | I::RemoveRecentSession(_) => false,
