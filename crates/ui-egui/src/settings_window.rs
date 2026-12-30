@@ -739,8 +739,7 @@ fn appearance(
             });
         });
     }
-    // Split view keeps shared Colours above Paper, including EPUB-only splits.
-    // A single-pane EPUB keeps its own Colour group instead.
+    // Split view keeps Colours above Paper; single EPUBs keep theirs below.
     let show_colours = !book || cx.split;
     if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
