@@ -686,11 +686,7 @@ fn surface_tab(
                     ui.add_space(6.0);
                     dial_colour_row(ui, a, BackdropColour::Stroke);
                     ui.add_space(6.0);
-                    shared::stroke_size_row(
-                        ui,
-                        &mut a.backdrop_stroke_size,
-                        shared::ColourStyle::DialDeck,
-                    );
+                    shared::stroke_size_row(ui, &mut a.backdrop_stroke_size, 192.0);
                 }
             }
         }

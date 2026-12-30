@@ -910,12 +910,12 @@ fn appearance(
                     ui,
                     "Stroke size",
                     "Outline width in pixels",
-                    144.0,
-                    |ui, _| {
-                        crate::shared::stroke_size_chips(
+                    192.0,
+                    |ui, width| {
+                        crate::shared::stroke_size_control(
                             ui,
                             &mut s.appearance.backdrop_stroke_size,
-                            crate::shared::ColourStyle::Settings,
+                            width,
                         );
                     },
                 );

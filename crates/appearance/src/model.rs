@@ -227,6 +227,11 @@ impl BackdropReadability {
     }
 }
 
+/// The smallest saved backdrop stroke width, in pixels.
+pub const BACKDROP_STROKE_SIZE_MIN: u8 = 1;
+/// The largest saved backdrop stroke width, in pixels.
+pub const BACKDROP_STROKE_SIZE_MAX: u8 = 16;
+
 fn default_stroke_size() -> u8 {
     2
 }
@@ -269,7 +274,9 @@ impl Appearance {
         self.tint_strength = self.tint_strength.min(100);
         self.overlay_opacity = self.overlay_opacity.min(100);
         self.overlay_scale = self.overlay_scale.clamp(25, 400);
-        self.backdrop_stroke_size = self.backdrop_stroke_size.clamp(1, 8);
+        self.backdrop_stroke_size = self
+            .backdrop_stroke_size
+            .clamp(BACKDROP_STROKE_SIZE_MIN, BACKDROP_STROKE_SIZE_MAX);
         if self.backdrop_dim_follow_theme {
             // Persist the current surface while Theme is linked.
             self.backdrop_dim_color = self.resolved_backdrop_dim_color();
@@ -384,6 +391,7 @@ mod tests {
             overlay_opacity: 240,
             overlay_scale: 5000,
             noise_intensity: 199,
+            backdrop_stroke_size: 200,
             ..Default::default()
         };
         a.sanitize();
@@ -392,12 +400,15 @@ mod tests {
             (5, 100, 100)
         );
         assert_eq!((a.overlay_scale, a.noise_intensity), (400, 100));
+        assert_eq!(a.backdrop_stroke_size, BACKDROP_STROKE_SIZE_MAX);
         let mut small = Appearance {
             overlay_scale: 1,
+            backdrop_stroke_size: 0,
             ..Default::default()
         };
         small.sanitize();
         assert_eq!(small.overlay_scale, 25);
+        assert_eq!(small.backdrop_stroke_size, BACKDROP_STROKE_SIZE_MIN);
     }
 
     #[test]

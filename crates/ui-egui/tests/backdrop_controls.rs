@@ -1,4 +1,4 @@
-use egui::accesskit::{Role, Toggled};
+use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -58,32 +58,46 @@ fn click_segment(h: &mut Harness<'static, MareaderApp>, label: &str) {
     h.run_steps(3);
 }
 
-fn stroke_chip_selected(h: &Harness<'static, MareaderApp>, label: &str, row: Rect) -> Option<bool> {
-    h.query_all_by_role_and_label(Role::Button, label)
-        .find(|node| {
-            let rect = node.rect();
-            rect.width() <= 80.0
-                && rect.height() <= 40.0
-                && (rect.center().y - row.center().y).abs() <= 72.0
-                && (rect.center().x - row.center().x).abs() <= 600.0
-        })
-        .map(|node| node.accesskit_node().toggled() == Some(Toggled::True))
-}
-
-fn assert_stroke_six(h: &mut Harness<'static, MareaderApp>) {
+fn assert_stroke_slider(h: &mut Harness<'static, MareaderApp>) {
     h.get_by_label("Stroke size").scroll_to_me();
     h.run_steps(2);
-    let row = h.get_by_label("Stroke size").rect();
+    let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
+    let rect = slider.rect();
     for label in ["1", "2", "3", "4", "5", "6", "7", "8"] {
-        assert!(
-            stroke_chip_selected(h, label, row).is_some(),
-            "missing stroke size chip {label}"
-        );
+        let chip = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .any(|node| (node.rect().center().y - rect.center().y).abs() < 40.0);
+        assert!(!chip, "stroke size chip {label} remains beside the slider");
     }
+    {
+        let node = slider.accesskit_node();
+        assert_eq!(node.min_numeric_value(), Some(1.0));
+        assert_eq!(node.max_numeric_value(), Some(16.0));
+        assert_eq!(node.numeric_value(), Some(6.0));
+    }
+    slider.set_value_accesskit(16.0);
+    h.run_steps(2);
+    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 16);
+    slider.set_value_accesskit(1.0);
+    h.run_steps(2);
+    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 1);
+    slider.set_value_accesskit(6.0);
+    h.run_steps(2);
+    slider.focus();
+    h.run();
+    h.key_press(Key::ArrowRight);
+    h.run_steps(2);
     assert_eq!(
-        stroke_chip_selected(h, "6", row),
-        Some(true),
-        "the saved stroke size 6 is not selected"
+        h.state().settings().appearance.backdrop_stroke_size,
+        7,
+        "the slider increments the saved stroke size"
+    );
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(2);
+    assert_eq!(
+        h.state().settings().appearance.backdrop_stroke_size,
+        6,
+        "the slider decrements the saved stroke size"
     );
 }
 
@@ -264,6 +278,7 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
         ("pinned", "true"),
         ("appearance_menu", "dial_deck"),
         ("backdrop", "misty-pine"),
+        ("backdrop_stroke_size", "6"),
     ]);
     show_appearance(&mut h);
     click(&mut h, "Page");
@@ -301,37 +316,11 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
         "the first Escape leaves Appearance open"
     );
 
-    h.get_by_label("Stroke size").scroll_to_me();
-    h.run();
-    let row = h.get_by_label("Stroke size").rect();
-    let mut chips = Vec::new();
-    for label in ["1", "2", "3", "4"] {
-        let chip = h
-            .query_all_by_role_and_label(Role::Button, label)
-            .find(|node| {
-                let rect = node.rect();
-                (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
-            })
-            .unwrap_or_else(|| panic!("missing stroke segment {label}"));
-        chips.push(chip.rect());
-    }
-    for pair in chips.windows(2) {
-        assert!((pair[0].width() - pair[1].width()).abs() < 0.6);
-    }
-    let fourth = h
-        .query_all_by_role_and_label(Role::Button, "4")
-        .find(|node| {
-            let rect = node.rect();
-            (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
-        })
-        .expect("stroke segment 4");
-    fourth.click();
-    h.run_steps(3);
-    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 4);
+    assert_stroke_slider(&mut h);
 }
 
 #[test]
-fn classic_saved_stroke_six_has_a_selected_chip() {
+fn classic_saved_stroke_six_has_a_slider() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("backdrop", "misty-pine"),
@@ -342,11 +331,11 @@ fn classic_saved_stroke_six_has_a_selected_chip() {
     show_appearance(&mut h);
     click(&mut h, "Backdrop");
     click(&mut h, "Stroke");
-    assert_stroke_six(&mut h);
+    assert_stroke_slider(&mut h);
 }
 
 #[test]
-fn dial_saved_stroke_six_has_a_selected_chip() {
+fn dial_saved_stroke_six_has_a_slider() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("pinned", "true"),
@@ -358,11 +347,11 @@ fn dial_saved_stroke_six_has_a_selected_chip() {
     show_appearance(&mut h);
     click(&mut h, "Page");
     click(&mut h, "Stroke");
-    assert_stroke_six(&mut h);
+    assert_stroke_slider(&mut h);
 }
 
 #[test]
-fn settings_saved_stroke_six_has_a_selected_chip() {
+fn settings_saved_stroke_six_has_a_slider() {
     let mut h = reader(&[
         ("settings", "appearance"),
         ("pdf", "sample:3"),
@@ -370,7 +359,7 @@ fn settings_saved_stroke_six_has_a_selected_chip() {
         ("backdrop_readability", "stroke"),
         ("backdrop_stroke_size", "6"),
     ]);
-    assert_stroke_six(&mut h);
+    assert_stroke_slider(&mut h);
 }
 
 #[test]
