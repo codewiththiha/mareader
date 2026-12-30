@@ -105,6 +105,24 @@ fn split_epub(pdf_focused: bool) -> Harness<'static, MareaderApp> {
     h
 }
 
+fn assert_colours_stay_on_top(h: &Harness<'static, MareaderApp>) {
+    let colours = h.get_by_label("Colours").rect();
+    let paper = h.get_by_label("Paper").rect();
+    let cutout = h.get_by_label("Cutout images").rect();
+    assert!(colours.top() < paper.top(), "Colours stays above Paper");
+    assert!(paper.top() < cutout.top(), "Paper stays above Cutout images");
+    assert_eq!(
+        h.query_all_by_label("Open Appearance").count(),
+        1,
+        "shared colour controls are not duplicated"
+    );
+    assert_eq!(
+        h.query_all_by_label("Appearance menu").count(),
+        1,
+        "shared menu controls are not duplicated"
+    );
+}
+
 #[test]
 fn paper_is_universal_without_a_single_pane_epub_switch() {
     let mut h = reader(&[
@@ -126,6 +144,8 @@ fn paper_is_universal_without_a_single_pane_epub_switch() {
 #[test]
 fn split_epub_settings_default_and_override_follow_focus() {
     let mut pdf = split_epub(true);
+    pdf.state_mut().set_option("pdf_mode", "recolour").ok();
+    pdf.run_steps(2);
     assert!(!pdf.state().settings_scope().book());
     assert!(pdf.state().settings_scope().epub.is_some());
     assert!(shows(&pdf, "Show epub settings"));
@@ -137,11 +157,11 @@ fn split_epub_settings_default_and_override_follow_focus() {
     assert!(shows(&pdf, "Book styles"));
     assert!(shows(&pdf, "Column width"));
     assert!(!shows(&pdf, "Longest line"));
-    let colours = pdf.get_by_label("Colours").rect();
-    let paper = pdf.get_by_label("Paper").rect();
-    assert!(colours.top() < paper.top(), "Colours stays above Paper");
+    assert_colours_stay_on_top(&pdf);
 
     let mut book = split_epub(false);
+    book.state_mut().set_option("pdf_mode", "recolour").ok();
+    book.run_steps(2);
     assert!(book.state().settings_scope().book());
     assert!(shows(&book, "Show epub settings"));
     assert!(shows(&book, "Book styles"));
@@ -149,6 +169,11 @@ fn split_epub_settings_default_and_override_follow_focus() {
         .click();
     book.run_steps(2);
     assert!(!shows(&book, "Book styles"));
+    book.get_by_role_and_label(Role::CheckBox, "Show epub settings")
+        .click();
+    book.run_steps(2);
+    assert!(shows(&book, "Book styles"));
+    assert_colours_stay_on_top(&book);
 }
 
 #[test]

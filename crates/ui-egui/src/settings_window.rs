@@ -739,8 +739,9 @@ fn appearance(
             });
         });
     }
-    // A PDF keeps its own Colours section when EPUB settings are shown.
-    let show_colours = !book || !cx.book();
+    // A PDF keeps its own Colours section when EPUB settings are shown,
+    // including when the EPUB is the focused pane in a split.
+    let show_colours = !book || !cx.book() || (cx.split && formats.pdf);
     if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));
