@@ -9,6 +9,7 @@ use mareader_appearance::{Appearance, Rgb};
 use crate::theme::{self, Tokens};
 
 use super::buttons::{labelled, tip};
+use super::drag_gate::DragGate;
 
 const ACTIVE: &str = "backdrop-inline-colour-active";
 const DRAFT: &str = "backdrop-inline-colour-draft";

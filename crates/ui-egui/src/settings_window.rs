@@ -727,17 +727,17 @@ fn settings_dim_colour_row(ui: &mut Ui, appearance: &mut Appearance) {
         "Dim colour",
         "A tint over every backdrop picture",
         76.0,
-        |ui, _| shared::dim_colour_button(ui, id, appearance),
+        |ui, _| crate::shared::dim_colour_button(ui, id, appearance),
     );
-    shared::dim_colour_panel(ui, id, appearance, shared::ColourStyle::Settings);
+    crate::shared::dim_colour_panel(ui, id, appearance, crate::shared::ColourStyle::Settings);
 }
 
 fn settings_colour_row(ui: &mut Ui, label: &str, hint: &str, value: &mut Rgb) {
     let id = egui::Id::unique(label);
     backdrop_row(ui, label, hint, 30.0, |ui, _| {
-        shared::colour_button(ui, id, label, value);
+        crate::shared::colour_button(ui, id, label, value);
     });
-    shared::colour_panel_row(ui, id, value, shared::ColourStyle::Settings);
+    crate::shared::colour_panel_row(ui, id, value, crate::shared::ColourStyle::Settings);
 }
 
 /// Colours stay in the popover, where the page shows each change.
