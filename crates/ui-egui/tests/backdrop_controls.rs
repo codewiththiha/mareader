@@ -90,16 +90,11 @@ fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
         .collect::<Vec<_>>();
     let sliders = h
         .query_all_by_role(Role::Slider)
-        .map(|node| {
-            (
-                node.accesskit_node().label().map(str::to_owned),
-                node.rect(),
-            )
-        })
+        .map(|node| (node.accesskit_node().label(), node.rect()))
         .collect::<Vec<_>>();
     assert!(
         h.query_by_role_and_label(Role::Slider, "Hue").is_some(),
-        "the detached egui popup did not open for {label}: hue_labels={hue_labels:?}, sliders={sliders}, tracked={}",
+        "the detached egui popup did not open for {label}: hue_labels={hue_labels:?}, sliders={sliders:?}, tracked={}",
         mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx)
     );
     assert!(h.query_by_label("Colour spectrum").is_none());
