@@ -80,7 +80,7 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
     h.run();
     let rect = color_well(h, label).unwrap_or_else(|| panic!("missing colour well for {label}"));
     click_at(h, rect.center());
-    h.run_steps(3);
+    h.run_steps(20);
 }
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
