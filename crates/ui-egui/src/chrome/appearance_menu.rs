@@ -379,25 +379,11 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
         if overlay {
             let hint = "Each pane keeps its own overlay and dials.";
             pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
-            ui.add_enabled_ui(pic, |ui| {
-                let was_pics = i.backdrops;
-                let hint = "Each pane keeps its own backdrop picture.";
-                pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
-                if i.backdrops && !was_pics {
-                    i.backdrop_window = false;
-                }
-            });
-            let was_window = i.backdrop_window;
-            let hint = "One picture behind the whole window.";
-            pane_switch(
-                ui,
-                "One picture for all panes",
-                hint,
-                &mut i.backdrop_window,
-            );
-            if i.backdrop_window && !was_window {
-                i.backdrops = false;
-            }
+            ui.add_space(4.0);
+            let label = ui.label(shared::picture_scope::TITLE);
+            shared::tip(&label, shared::picture_scope::HINT, None);
+            ui.add_space(4.0);
+            shared::picture_scope::control(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
         }
         let note = RichText::new("Film grain stays shared.").size(t.text_small);
         ui.label(note.color(t.muted));

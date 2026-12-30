@@ -311,29 +311,34 @@ fn a_mode_switch_changes_only_the_active_pane_unless_shared() {
 }
 
 #[test]
-fn picture_per_pane_takes_over_from_one_picture_for_all_in_one_click() {
+fn picture_scope_segments_take_over_without_leaving_both_flags_on() {
     let mut h = with(&[("panes", "2"), ("backdrop", "misty-pine")]);
     open_appearance(&mut h);
     let pics = |h: &Harness<'static, MareaderApp>| {
         let w = &h.state().settings().workspace;
         (w.independent_backdrops, w.backdrop_window)
     };
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "One picture for all panes")
-        .click();
-    h.run_steps(2);
+    let click = |h: &mut Harness<'static, MareaderApp>, label: &str| {
+        h.get_by_role_and_label(egui::accesskit::Role::Button, label)
+            .click();
+        h.run_steps(2);
+    };
+
+    assert!(h.query_by_label("Picture scope").is_some());
+    assert!(h.query_by_label("Picture per pane").is_none());
+    assert!(h.query_by_label("One picture for all panes").is_none());
+    click(&mut h, "Window");
     assert_eq!(pics(&h), (false, true));
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Picture per pane")
-        .click();
-    h.run_steps(2);
+    click(&mut h, "Per pane");
     assert_eq!(
         pics(&h),
         (true, false),
         "one click takes over, not both off"
     );
-    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "One picture for all panes")
-        .click();
-    h.run_steps(2);
+    click(&mut h, "Window");
     assert_eq!(pics(&h), (false, true));
+    click(&mut h, "Shared");
+    assert_eq!(pics(&h), (false, false));
 }
 
 #[test]

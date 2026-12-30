@@ -730,6 +730,8 @@ fn appearance(
     formats: crate::documents::Formats,
     show_epub: &mut bool,
 ) {
+    use crate::shared::picture_scope as scope;
+
     let (show_toggle, book) = epub_visibility(cx, formats, Some(*show_epub));
     if show_toggle {
         rows(ui, cx, Applies::Always, "EPUB settings", |r| {
@@ -775,48 +777,22 @@ fn appearance(
             s.workspace.independent_backdrops = false;
         }
         let pic_on = s.appearance.backdrop.is_some();
-        let mut scope: u8 = if s.workspace.backdrop_window {
-            2
-        } else if s.workspace.independent_backdrops {
-            1
-        } else {
-            0
-        };
-        let scope_labels = ["Shared", "Per pane", "Window"];
+        let scope_labels = scope::PictureScope::ALL.map(|value| value.label());
         let scope_width = crate::shared::segments_width(ui, &scope_labels);
-        backdrop_row(
-            ui,
-            "Picture scope",
-            "Split panes: each its own, the same, or one across the window",
-            scope_width,
-            |ui, width| {
-                ui.allocate_ui_with_layout(
-                    vec2(width, 24.0),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        crate::shared::segments_enabled(
-                            ui,
-                            &mut scope,
-                            &[1, 0, 2],
-                            3,
-                            |value| {
-                                (
-                                    None,
-                                    match value {
-                                        0 => "Shared",
-                                        1 => "Per pane",
-                                        _ => "Window",
-                                    },
-                                )
-                            },
-                            |value| value != 1 || pic_on,
-                        );
-                    },
-                );
-            },
-        );
-        s.workspace.independent_backdrops = scope == 1;
-        s.workspace.backdrop_window = scope == 2;
+        backdrop_row(ui, scope::TITLE, scope::HINT, scope_width, |ui, width| {
+            ui.allocate_ui_with_layout(
+                vec2(width, 24.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
+                    scope::control(
+                        ui,
+                        &mut s.workspace.independent_backdrops,
+                        &mut s.workspace.backdrop_window,
+                        pic_on,
+                    );
+                },
+            );
+        });
         let hint = "The picture also sits behind bars and panels";
         ui.add_enabled_ui(pic_on, |ui| {
             switch_row(
