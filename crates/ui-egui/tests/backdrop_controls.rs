@@ -1,7 +1,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_appearance::Rgb;
 use mareader_engine::command::Command;
 use mareader_ui_egui::MareaderApp;
@@ -88,7 +88,15 @@ fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
         .query_all_by_label("Hue")
         .map(|node| node.rect())
         .collect::<Vec<_>>();
-    let sliders = h.query_all_by_role(Role::Slider).count();
+    let sliders = h
+        .query_all_by_role(Role::Slider)
+        .map(|node| {
+            (
+                node.accesskit_node().label().map(str::to_owned),
+                node.rect(),
+            )
+        })
+        .collect::<Vec<_>>();
     assert!(
         h.query_by_role_and_label(Role::Slider, "Hue").is_some(),
         "the detached egui popup did not open for {label}: hue_labels={hue_labels:?}, sliders={sliders}, tracked={}",
