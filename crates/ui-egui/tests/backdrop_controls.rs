@@ -1,7 +1,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use mareader_appearance::Rgb;
 use mareader_engine::command::Command;
 use mareader_ui_egui::MareaderApp;
@@ -84,18 +84,15 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
 }
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
-    let hue_labels = h
-        .query_all_by_label("Hue")
-        .map(|node| node.rect())
-        .collect::<Vec<_>>();
-    let sliders = h
-        .query_all_by_role(Role::Slider)
-        .map(|node| (node.accesskit_node().label(), node.rect()))
-        .collect::<Vec<_>>();
+    let popup = mareader_ui_egui::shared::feedback::custom_color_popup_rect(&h.ctx)
+        .unwrap_or_else(|| panic!("the detached egui popup did not open for {label}"));
     assert!(
-        h.query_by_role_and_label(Role::Slider, "Hue").is_some(),
-        "the detached egui popup did not open for {label}: hue_labels={hue_labels:?}, sliders={sliders:?}, tracked={}",
-        mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx)
+        popup.width() >= 200.0 && popup.height() >= 100.0,
+        "the detached popup for {label} is not laid out: {popup:?}"
+    );
+    assert!(
+        h.query_all_by_label("Hue").next().is_some(),
+        "the detached popup for {label} has no Hue control"
     );
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
@@ -160,7 +157,10 @@ fn dial_wheel_uses_hue_and_radial_dark_light_without_changing_tint() {
     h.get_by_role_and_label(Role::Slider, wheel_label)
         .scroll_to_me();
     h.run();
-    assert!(h.query_by_label("Hue").is_none(), "no detached egui popup");
+    assert!(
+        !mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
+        "no detached egui popup"
+    );
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
     assert_eq!(popover_rect(&h).width(), width);

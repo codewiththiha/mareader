@@ -212,18 +212,30 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
 
 const CUSTOM_COLOR_POPUPS: &str = "custom-color-popups-open";
 
-/// Whether a labelled, explicitly hosted custom-colour popup is visible.
-pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
+/// The laid-out rectangle of a visible, explicitly hosted custom-colour popup.
+pub fn custom_color_popup_rect(ctx: &egui::Context) -> Option<Rect> {
     let ids =
         ctx.data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::unique(CUSTOM_COLOR_POPUPS)));
-    ids.unwrap_or_default().into_iter().any(|id| {
+    ids.unwrap_or_default().into_iter().find_map(|id| {
         let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
-        open && ctx.memory(|memory| {
+        if !open {
+            return None;
+        }
+        ctx.memory(|memory| {
+            let layer = egui::LayerId::new(egui::Order::Foreground, id);
+            if !memory.areas().is_visible(&layer) {
+                return None;
+            }
             memory
-                .areas()
-                .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+                .area_rect(id)
+                .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)
         })
     })
+}
+
+/// Whether a labelled, explicitly hosted custom-colour popup is visible.
+pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
+    custom_color_popup_rect(ctx).is_some()
 }
 
 fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id, open: bool) {
