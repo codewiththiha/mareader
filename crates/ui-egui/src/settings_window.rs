@@ -720,6 +720,26 @@ fn backdrop_row(
     ui.spacing_mut().item_spacing.x = previous_gap;
 }
 
+fn settings_dim_colour_row(ui: &mut Ui, appearance: &mut Appearance) {
+    let id = egui::Id::unique("settings-backdrop-dim-colour");
+    backdrop_row(
+        ui,
+        "Dim colour",
+        "A tint over every backdrop picture",
+        76.0,
+        |ui, _| shared::dim_colour_button(ui, id, appearance),
+    );
+    shared::dim_colour_panel(ui, id, appearance, shared::ColourStyle::Settings);
+}
+
+fn settings_colour_row(ui: &mut Ui, label: &str, hint: &str, value: &mut Rgb) {
+    let id = egui::Id::unique(label);
+    backdrop_row(ui, label, hint, 30.0, |ui, _| {
+        shared::colour_button(ui, id, label, value);
+    });
+    shared::colour_panel_row(ui, id, value, shared::ColourStyle::Settings);
+}
+
 /// Colours stay in the popover, where the page shows each change.
 fn appearance(
     ui: &mut Ui,
@@ -804,100 +824,8 @@ fn appearance(
         });
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
-        ui.add_enabled_ui(pic_on || transparent, |ui| {
-            let t = Tokens::get(ui.ctx());
-            let labels = BackdropReadability::ALL.map(|mode| mode.label_for(pic_on));
-            let text_width = labels
-                .iter()
-                .map(|label| {
-                    ui.painter()
-                        .layout_no_wrap((*label).to_owned(), FontId::proportional(t.text), t.ink)
-                        .size()
-                        .x
-                })
-                .sum::<f32>();
-            let width = text_width
-                + 4.0 * (labels.len() - 1) as f32
-                + 2.0 * ui.spacing().button_padding.x * labels.len() as f32;
-            backdrop_row(
-                ui,
-                "Readability",
-                "How glyphs stay readable over the backdrop",
-                width,
-                |ui, width| {
-                    ui.allocate_ui_with_layout(
-                        vec2(width, 28.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
-                            for mode in BackdropReadability::ALL {
-                                ui.selectable_value(
-                                    &mut s.appearance.backdrop_readability,
-                                    mode,
-                                    mode.label_for(pic_on),
-                                );
-                            }
-                        },
-                    );
-                },
-            );
-            if s.appearance.backdrop_readability == BackdropReadability::Shadow {
-                divider(ui);
-                row(ui, "Shadow colour", "Any shade under the glyphs", |ui| {
-                    let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Shadow",
-                        |_| String::new(),
-                        &mut a.backdrop_shadow_color,
-                        |_| true,
-                    );
-                });
-            }
-            if s.appearance.backdrop_readability == BackdropReadability::Stroke {
-                divider(ui);
-                row(ui, "Stroke colour", "Any shade around the glyphs", |ui| {
-                    let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Stroke",
-                        |_| String::new(),
-                        &mut a.backdrop_stroke_color,
-                        |_| true,
-                    );
-                });
-                divider(ui);
-                row(ui, "Stroke size", "Outline width in pixels", |ui| {
-                    for px in [1u8, 2, 3, 4] {
-                        ui.selectable_value(
-                            &mut s.appearance.backdrop_stroke_size,
-                            px,
-                            px.to_string(),
-                        );
-                    }
-                });
-            }
-        });
-        divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            backdrop_row(
-                ui,
-                "Dim colour",
-                "A tint over every backdrop picture",
-                220.0,
-                |ui, width| {
-                    let a = &mut s.appearance;
-                    let height = ui.spacing().interact_size.y;
-                    ui.allocate_ui_with_layout(
-                        vec2(width, height),
-                        Layout::left_to_right(Align::Center).with_main_wrap(true),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            crate::shared::dim_swatches(ui, a);
-                        },
-                    );
-                },
-            );
+            settings_dim_colour_row(ui, &mut s.appearance);
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
@@ -925,6 +853,63 @@ fn appearance(
                     );
                 },
             );
+        });
+        divider(ui);
+        ui.add_enabled_ui(pic_on || transparent, |ui| {
+            backdrop_row(
+                ui,
+                "Readability",
+                "How glyphs stay readable over the backdrop",
+                360.0,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 28.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.set_width(width);
+                            crate::shared::choices(
+                                ui,
+                                &mut s.appearance.backdrop_readability,
+                                &BackdropReadability::ALL,
+                                |mode| mode.label_for(pic_on),
+                                4,
+                            );
+                        },
+                    );
+                },
+            );
+            if s.appearance.backdrop_readability == BackdropReadability::Shadow {
+                divider(ui);
+                settings_colour_row(
+                    ui,
+                    "Shadow colour",
+                    "Any shade under the glyphs",
+                    &mut s.appearance.backdrop_shadow_color,
+                );
+            }
+            if s.appearance.backdrop_readability == BackdropReadability::Stroke {
+                divider(ui);
+                settings_colour_row(
+                    ui,
+                    "Stroke colour",
+                    "Any shade around the glyphs",
+                    &mut s.appearance.backdrop_stroke_color,
+                );
+                divider(ui);
+                backdrop_row(
+                    ui,
+                    "Stroke size",
+                    "Outline width in pixels",
+                    144.0,
+                    |ui, _| {
+                        crate::shared::stroke_size_chips(
+                            ui,
+                            &mut s.appearance.backdrop_stroke_size,
+                            crate::shared::ColourStyle::Settings,
+                        );
+                    },
+                );
+            }
         });
     });
     note(

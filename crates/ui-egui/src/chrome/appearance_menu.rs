@@ -5,7 +5,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb, group_presets,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, group_presets,
 };
 use mareader_settings::TextSettings;
 
@@ -265,10 +265,12 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     if pic {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
-        ui.horizontal(|ui| {
-            ui.label("Dim colour");
-            shared::dim_swatches(ui, a);
-        });
+        shared::dim_colour_row(
+            ui,
+            Id::unique("classic-backdrop-dim-colour"),
+            a,
+            shared::ColourStyle::Classic,
+        );
         let mut dim = a.backdrop_dim_strength;
         slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
         a.backdrop_dim_strength = dim;
@@ -283,34 +285,27 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             2,
         );
         if a.backdrop_readability == BackdropReadability::Shadow {
-            ui.horizontal(|ui| {
-                ui.label("Shadow colour");
-                shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
-                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                    let on = a.backdrop_shadow_color == c;
-                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                        a.backdrop_shadow_color = c;
-                    }
-                }
-            });
+            shared::colour_row(
+                ui,
+                Id::unique("classic-backdrop-shadow-colour"),
+                "Shadow colour",
+                &mut a.backdrop_shadow_color,
+                shared::ColourStyle::Classic,
+            );
         }
         if a.backdrop_readability == BackdropReadability::Stroke {
-            ui.horizontal(|ui| {
-                ui.label("Stroke colour");
-                shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
-                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                    let on = a.backdrop_stroke_color == c;
-                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                        a.backdrop_stroke_color = c;
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Stroke size");
-                for px in [1u8, 2, 3, 4] {
-                    ui.selectable_value(&mut a.backdrop_stroke_size, px, px.to_string());
-                }
-            });
+            shared::colour_row(
+                ui,
+                Id::unique("classic-backdrop-stroke-colour"),
+                "Stroke colour",
+                &mut a.backdrop_stroke_color,
+                shared::ColourStyle::Classic,
+            );
+            shared::stroke_size_row(
+                ui,
+                &mut a.backdrop_stroke_size,
+                shared::ColourStyle::Classic,
+            );
         }
     }
     if cx.transparent {

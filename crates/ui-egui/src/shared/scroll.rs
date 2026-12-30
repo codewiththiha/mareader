@@ -29,7 +29,9 @@ pub fn menu_body_scroll<R>(
         .id_salt(id_salt)
         .max_height(max_height)
         .min_scrolled_height(max_height)
-        .auto_shrink([false, true]);
+        .auto_shrink([false, true])
+        // Keep the gutter present when an inline picker makes the body scroll.
+        .scroll_bar_visibility(egui::ScrollBarVisibility::AlwaysVisible);
     if reset {
         area = area.vertical_scroll_offset(0.0);
     }

@@ -15,7 +15,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset,
 };
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
@@ -610,7 +610,35 @@ fn surface_tab(
             ui.add_space(5.0);
             crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 4, false);
             ui.add_space(4.0);
+            if pic {
+                switch_line(
+                    ui,
+                    "Picture behind the interface",
+                    "The picture also sits behind bars and panels",
+                    &mut a.backdrop_ui,
+                );
+                ui.add_space(4.0);
+                shared::dim_colour_row(
+                    ui,
+                    egui::Id::unique("dial-backdrop-dim-colour"),
+                    a,
+                    shared::ColourStyle::DialDeck,
+                );
+                ui.horizontal(|ui| {
+                    ui.label("Dim strength");
+                    let mut dim = f32::from(a.backdrop_dim_strength);
+                    let resp = ui.add(
+                        egui::Slider::new(&mut dim, 0.0..=100.0)
+                            .step_by(1.0)
+                            .show_value(false),
+                    );
+                    shared::name(&resp, "Dim strength");
+                    shared::percent_readout(ui, f64::from(dim));
+                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
+                });
+            }
             if pic || cx.transparent {
+                ui.add_space(4.0);
                 ui.label("Readability");
                 shared::choices(
                     ui,
@@ -620,67 +648,28 @@ fn surface_tab(
                     2,
                 );
                 if a.backdrop_readability == BackdropReadability::Shadow {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label("Shadow colour");
-                        shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
-                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                            let on = a.backdrop_shadow_color == c;
-                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
-                            {
-                                a.backdrop_shadow_color = c;
-                            }
-                        }
-                    });
+                    shared::colour_row(
+                        ui,
+                        egui::Id::unique("dial-backdrop-shadow-colour"),
+                        "Shadow colour",
+                        &mut a.backdrop_shadow_color,
+                        shared::ColourStyle::DialDeck,
+                    );
                 }
                 if a.backdrop_readability == BackdropReadability::Stroke {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label("Stroke colour");
-                        shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
-                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                            let on = a.backdrop_stroke_color == c;
-                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
-                            {
-                                a.backdrop_stroke_color = c;
-                            }
-                        }
-                    });
-                    ui.label("Stroke size");
-                    shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
-                        (
-                            None,
-                            match px {
-                                1 => "1",
-                                2 => "2",
-                                3 => "3",
-                                _ => "4",
-                            },
-                        )
-                    });
+                    shared::colour_row(
+                        ui,
+                        egui::Id::unique("dial-backdrop-stroke-colour"),
+                        "Stroke colour",
+                        &mut a.backdrop_stroke_color,
+                        shared::ColourStyle::DialDeck,
+                    );
+                    shared::stroke_size_row(
+                        ui,
+                        &mut a.backdrop_stroke_size,
+                        shared::ColourStyle::DialDeck,
+                    );
                 }
-                ui.add_space(4.0);
-            }
-            if pic {
-                switch_line(
-                    ui,
-                    "Picture behind the interface",
-                    "The picture also sits behind bars and panels",
-                    &mut a.backdrop_ui,
-                );
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label("Dim colour");
-                    shared::dim_swatches(ui, a);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Dim strength");
-                    let mut dim = f32::from(a.backdrop_dim_strength);
-                    let resp = ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
-                    shared::name(&resp, "Dim strength");
-                    shared::percent_readout(ui, f64::from(dim));
-                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
-                });
             }
         }
         if cx.transparent {
