@@ -97,7 +97,14 @@ fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
                 nodes.push((info.role(), name.to_owned(), node.rect()));
             }
         }
-        panic!("detached popup missing for {label}: {nodes:#?}");
+        let parent_open = egui::Popup::is_id_open(
+            &h.ctx,
+            egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER),
+        );
+        let colour_open = mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx);
+        panic!(
+            "detached popup missing for {label}: parent_open={parent_open}, colour_open={colour_open}, nodes={nodes:#?}"
+        );
     }
     assert!(h.query_by_label("Hue").is_some());
     assert!(h.query_by_label("Colour spectrum").is_none());
