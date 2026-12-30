@@ -44,7 +44,7 @@ mod study;
 mod updates;
 mod vocabulary;
 mod voice_model;
-use mareader_engine::scope::{Applies, Scope};
+use mareader_engine::scope::{Applies, Scope, Shown};
 pub use read_aloud::Voices;
 use shared::*;
 pub use shared::{fold_open, reveal, voice_fold};
@@ -757,12 +757,20 @@ fn appearance(
             });
         });
     }
+    let pdf_mode2 = formats.pdf
+        && cx.focused == Shown::Pdf
+        && s.paper.blend
+        && s.paper.mode == PaperMode::Transparent;
+    let ink_enabled = s.appearance.ink_enabled(pdf_mode2);
     // Split view keeps Colours above Paper; single EPUBs keep theirs below.
     let show_colours = !book || cx.split;
     if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));
             r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
+            if pdf_mode2 && !book {
+                r.always(|ui| fonts::ink_row(ui, &mut s.text.ink_contrast, ink_enabled));
+            }
         });
     }
     rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
@@ -775,6 +783,7 @@ fn appearance(
             cx,
             out,
             !show_colours,
+            ink_enabled,
         );
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);

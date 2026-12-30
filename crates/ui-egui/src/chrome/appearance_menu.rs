@@ -68,8 +68,10 @@ pub struct MenuContext<'a> {
     pub user: &'a [Preset],
     /// Draws cards as real pages; without it they are flat.
     pub gpu: Option<&'a Gpu>,
-    /// The ink dial's value while a book is active; none hides it.
+    /// The ink dial's value where glyphs float; none hides it.
     pub ink: Option<f32>,
+    /// Whether Repaint leaves the ink dial in charge.
+    pub ink_enabled: bool,
     /// Offers the page overlay; the library has no page.
     pub overlay: bool,
     /// A book's quick text dials while one is active; none hides them.
@@ -211,7 +213,7 @@ fn presets_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mu
     }
 }
 
-/// Base mode, hue, strength and, for a book, its ink.
+/// Base mode, hue, strength and, where glyphs float, ink.
 fn colour_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Commands) {
     if !fold(
         ui,
@@ -229,7 +231,7 @@ fn colour_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut
     hue(ui, a);
     strength(ui, a);
     if let Some(ink) = cx.ink {
-        ink_dial(ui, ink, out);
+        ui.add_enabled_ui(cx.ink_enabled, |ui| ink_dial(ui, ink, out));
     }
 }
 
@@ -517,7 +519,7 @@ fn strength(ui: &mut Ui, a: &mut Appearance) {
     }
 }
 
-/// mareader's text ink intensity: only a book's text takes it.
+/// mareader's text ink intensity for glyphs that float.
 fn ink_dial(ui: &mut Ui, ink: f32, out: &mut Commands) {
     let (lo, hi) = TextSettings::INK;
     let shown = ink.round().clamp(lo, hi) as u8;

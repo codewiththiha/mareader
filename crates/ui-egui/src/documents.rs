@@ -242,6 +242,11 @@ impl<'a> DocumentsView<'a> {
         self.reading(pane).is_some_and(|r| r.document.is_comic())
     }
 
+    /// Whether `pane` shows a PDF, whose Mode 2 glyphs take the ink dial.
+    pub fn is_pdf(&self, pane: PaneId) -> bool {
+        self.reading(pane).is_some_and(|r| r.document.is_pdf())
+    }
+
     pub fn place_read(&self, pane: PaneId) -> Option<Anchor> {
         let view = self.pane_view(pane)?;
         let place = self.state.place(pane)?;

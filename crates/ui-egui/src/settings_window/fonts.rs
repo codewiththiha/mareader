@@ -39,6 +39,7 @@ pub(super) fn tab(
     cx: &Scope,
     out: &mut Commands,
     include_global_colours: bool,
+    ink_enabled: bool,
 ) {
     let epub = cx.epub.unwrap_or(EpubScope {
         stream: cx.focused == Shown::Book { stream: true },
@@ -95,10 +96,7 @@ pub(super) fn tab(
             super::appearance_menu_row(ui, menu);
             divider(ui);
         }
-        let hint = "How dark a book's text stays; its pictures keep their colours";
-        let percent = |v: f32| format!("{v:.0}%");
-        let ink = &mut t.ink_contrast;
-        stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
+        ink_row(ui, &mut t.ink_contrast, ink_enabled);
         divider(ui);
         switch_row(
             ui,
@@ -113,6 +111,15 @@ pub(super) fn tab(
             "Tint emoji with the page; off, they keep their colours",
             &mut t.theme_emojis,
         );
+    });
+}
+
+/// The Text ink stepper, dimmed where Repaint overrides it.
+pub(super) fn ink_row(ui: &mut Ui, ink: &mut f32, enabled: bool) {
+    let hint = "How dark a book's text stays; its pictures keep their colours";
+    let percent = |v: f32| format!("{v:.0}%");
+    ui.add_enabled_ui(enabled, |ui| {
+        stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
     });
 }
 
