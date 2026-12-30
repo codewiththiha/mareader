@@ -12,7 +12,7 @@ use crate::shared;
 use crate::ui_command::{Commands, Sent};
 use mareader_engine::command::Command;
 use mareader_engine::library::Action;
-use mareader_engine::scope::{Scope, Shown};
+use mareader_engine::scope::{EpubScope, Scope, Shown};
 
 /// The focused book's own choice, over the setting above.
 fn this_book(ui: &mut Ui, (book, own): (BookId, Option<Design>), out: &mut Commands) {
@@ -39,6 +39,10 @@ pub(super) fn tab(
     cx: &Scope,
     out: &mut Commands,
 ) {
+    let epub = cx.epub.unwrap_or(EpubScope {
+        stream: cx.focused == Shown::Book { stream: true },
+        book_design: cx.book_design,
+    });
     section(ui, "Book");
     group(ui, |ui| {
         let hint = "Its own boxes, rules, fonts and spacing; off, plain text";
@@ -56,7 +60,7 @@ pub(super) fn tab(
                 };
             }
         });
-        if let Some(chosen) = cx.book_design {
+        if let Some(chosen) = epub.book_design {
             divider(ui);
             this_book(ui, chosen, out);
         }
@@ -70,7 +74,7 @@ pub(super) fn tab(
         lines(ui, t, true);
     });
     // Pages take the pane's size; the stream keeps a column of its own.
-    let stream = cx.focused == Shown::Book { stream: true };
+    let stream = epub.stream;
     section(ui, if stream { "Column" } else { "Page" });
     group(ui, |ui| {
         if stream {

@@ -90,6 +90,78 @@ fn a_books_page_and_column_rows_follow_its_view() {
     }
 }
 
+fn split_epub(pdf_focused: bool) -> Harness<'static, MareaderApp> {
+    let mut h = reader(&[
+        ("panes", "2"),
+        ("focus", "1"),
+        ("pdf", "sample:3"),
+        ("focus", "2"),
+        ("epub", "sample:2"),
+    ]);
+    let focus = if pdf_focused { "1" } else { "2" };
+    h.state_mut().set_option("focus", focus).ok();
+    h.state_mut().set_option("settings", "theme").ok();
+    h.run_steps(3);
+    h
+}
+
+#[test]
+fn paper_is_universal_without_a_single_pane_epub_switch() {
+    let mut h = reader(&[
+        ("epub", "sample:2"),
+        ("settings", "theme"),
+        ("pdf_mode", "recolour"),
+    ]);
+    h.run_steps(3);
+    assert!(shows(&h, "Blend mode"));
+    assert!(shows(&h, "Cutout images"));
+    assert!(!shows(&h, "Show epub settings"));
+    let mut h = reader(&[("pdf", "sample:3"), ("settings", "theme")]);
+    h.run_steps(3);
+    assert!(shows(&h, "Blend mode"));
+    assert!(!shows(&h, "Show epub settings"));
+    assert!(!shows(&h, "Book styles"));
+}
+
+#[test]
+fn split_epub_settings_default_and_override_follow_focus() {
+    let mut pdf = split_epub(true);
+    assert!(!pdf.state().settings_scope().book());
+    assert!(pdf.state().settings_scope().epub.is_some());
+    assert!(shows(&pdf, "Show epub settings"));
+    assert!(shows(&pdf, "Blend mode"));
+    assert!(!shows(&pdf, "Book styles"));
+    pdf.get_by_role_and_label(Role::CheckBox, "Show epub settings")
+        .click();
+    pdf.run_steps(2);
+    assert!(shows(&pdf, "Book styles"));
+    assert!(shows(&pdf, "Column width"));
+    assert!(!shows(&pdf, "Longest line"));
+
+    let mut book = split_epub(false);
+    assert!(book.state().settings_scope().book());
+    assert!(shows(&book, "Show epub settings"));
+    assert!(shows(&book, "Book styles"));
+    book.get_by_role_and_label(Role::CheckBox, "Show epub settings")
+        .click();
+    book.run_steps(2);
+    assert!(!shows(&book, "Book styles"));
+}
+
+#[test]
+fn paper_and_cutouts_precede_text_and_backdrop_follows() {
+    let mut h = split_epub(false);
+    h.state_mut().set_option("pdf_mode", "recolour").ok();
+    h.run_steps(2);
+    let paper = h.get_by_label("Paper").rect();
+    let cutout = h.get_by_label("Cutout images").rect();
+    let text = h.get_by_label("Book").rect();
+    let backdrop = h.get_by_label("Backdrop").rect();
+    assert!(paper.top() < cutout.top());
+    assert!(cutout.top() < text.top());
+    assert!(text.top() < backdrop.top());
+}
+
 #[test]
 fn the_appearance_popover_offers_a_books_text_dials() {
     let switch = "Override book layout";

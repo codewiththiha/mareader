@@ -12,6 +12,13 @@ pub enum Shown {
     },
 }
 
+/// The EPUB whose text settings are shown, including beside another format.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EpubScope {
+    pub stream: bool,
+    pub book_design: Option<(mareader_library::BookId, Option<mareader_library::Design>)>,
+}
+
 /// The workspace as the settings window sees it this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Scope {
@@ -27,6 +34,8 @@ pub struct Scope {
     pub explains: bool,
     /// The focused book in the library, and its own design choice.
     pub book_design: Option<(mareader_library::BookId, Option<mareader_library::Design>)>,
+    /// The open EPUB whose settings appear, even when another pane has focus.
+    pub epub: Option<EpubScope>,
 }
 
 /// When a setting applies.

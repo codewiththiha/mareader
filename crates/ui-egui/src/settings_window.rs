@@ -101,6 +101,8 @@ pub struct SettingsWindow {
     query: String,
     jump: Option<search::Entry>,
     conditional: bool,
+    /// Manual EPUB visibility for this settings opening; None follows focus.
+    epub_choice: Option<bool>,
 }
 
 impl SettingsWindow {
@@ -114,6 +116,7 @@ impl SettingsWindow {
         self.query.clear();
         self.jump = None;
         self.conditional = false;
+        self.epub_choice = None;
         self.limited = limited;
         if let Some(t) = tab {
             self.tab = t;
@@ -124,6 +127,7 @@ impl SettingsWindow {
         self.open = false;
         self.query.clear();
         self.jump = None;
+        self.epub_choice = None;
     }
 
     /// The tab on screen: one not listed falls back to the first listed.
@@ -175,6 +179,14 @@ impl SettingsWindow {
         let t = Tokens::get(ctx);
         let size = window_size(ctx.content_rect().size());
         let seed = services.look;
+        let default_epub = cx.book();
+        let split = cx.split;
+        let (epub_toggle, mut show_epub) =
+            epub_visibility(cx, services.formats, self.epub_choice);
+        if !split || !epub_toggle {
+            self.epub_choice = None;
+        }
+        let previous_epub = self.epub_choice.unwrap_or(default_epub);
         let mut draft = current.clone();
         draft.appearance = seed;
         let mut close = false;
@@ -221,7 +233,11 @@ impl SettingsWindow {
                             Frame::new().inner_margin(margin).show(ui, |ui| {
                                 ui.spacing_mut().item_spacing.y = 0.0;
                                 if self.query.trim().is_empty() {
-                                    self.search_page(ui, (tab, &mut draft, cx, &services, out));
+                                    self.search_page(
+                                        ui,
+                                        (tab, &mut draft, cx, &services, out),
+                                        &mut show_epub,
+                                    );
                                 } else {
                                     self.search_results(ui, &hits, enter);
                                 }
@@ -236,6 +252,9 @@ impl SettingsWindow {
                     });
                 });
             });
+        if epub_toggle && show_epub != previous_epub {
+            self.epub_choice = Some(show_epub);
+        }
         if close || modal.should_close() {
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }
@@ -402,9 +421,10 @@ fn tab_body(
     cx: &Scope,
     live: &Services<'_>,
     out: &mut Commands,
+    show_epub: &mut bool,
 ) {
     match tab {
-        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats, show_epub),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
@@ -657,6 +677,22 @@ pub(super) fn appearance_menu_row(ui: &mut Ui, style: &mut AppearanceMenuStyle) 
     });
 }
 
+fn epub_visibility(
+    cx: &Scope,
+    formats: crate::documents::Formats,
+    choice: Option<bool>,
+) -> (bool, bool) {
+    let book = cx.applies(Applies::Book);
+    let available = formats.epub || book;
+    let toggle = cx.split && available;
+    let shown = if toggle {
+        choice.unwrap_or(book)
+    } else {
+        book
+    };
+    (toggle, shown)
+}
+
 /// Colours stay in the popover, where the page shows each change.
 fn appearance(
     ui: &mut Ui,
@@ -665,15 +701,25 @@ fn appearance(
     out: &mut Commands,
     pics: &[crate::backdrops::MenuPic],
     formats: crate::documents::Formats,
+    show_epub: &mut bool,
 ) {
-    // A book's colours close its own groups, beside its ink.
-    let book = cx.applies(Applies::Book);
+    let (show_toggle, book) = epub_visibility(cx, formats, Some(*show_epub));
+    if show_toggle {
+        rows(ui, cx, Applies::Always, "EPUB settings", |r| {
+            r.always(|ui| {
+                let hint = "Show EPUB, Markdown and text settings while split";
+                switch_row(ui, "Show epub settings", hint, show_epub);
+            });
+        });
+    }
     if !book {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));
             r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
         });
     }
+    rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
+    cutout_images(ui, cx, s, formats);
     if book {
         fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out);
     } else if cx.applies(Applies::AiPages) {
@@ -684,8 +730,6 @@ fn appearance(
             A PDF takes type while one of its AI pages shows.";
         note(ui, text);
     }
-    // Read from page rasters, so only PDFs have it.
-    rows(ui, cx, Applies::NotBook, "Paper", |r| paper(r, s));
     section(ui, "Backdrop");
     group(ui, |ui| {
         crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4, true);
@@ -826,6 +870,14 @@ fn appearance(
         ui,
         "Applies behind every page. Split view can share one backdrop or set each pane separately.",
     );
+}
+
+fn cutout_images(
+    ui: &mut Ui,
+    cx: &Scope,
+    s: &mut Settings,
+    formats: crate::documents::Formats,
+) {
     let cutout = s.paper.blend
         && s.paper.mode == PaperMode::Transparent
         && (formats.pdf || formats.epub || formats.comic);
@@ -868,7 +920,7 @@ fn appearance(
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
-        let hint = "Blend PDF and comic pages with the theme; off draws pages as printed";
+        let hint = "Blend pages with the theme; off draws them as printed";
         switch_row(ui, "Blend mode", hint, &mut p.blend);
     });
     r.always(|ui| {
@@ -1101,6 +1153,51 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mareader_engine::scope::Shown;
+
+    #[test]
+    fn epub_visibility_follows_focus_and_manual_split_choice() {
+        let formats = crate::documents::Formats {
+            epub: true,
+            ..Default::default()
+        };
+        let pdf = Scope {
+            focused: Shown::Pdf,
+            split: true,
+            ..Scope::default()
+        };
+        assert_eq!(epub_visibility(&pdf, formats, None), (true, false));
+        assert_eq!(epub_visibility(&pdf, formats, Some(true)), (true, true));
+        let book = Scope {
+            focused: Shown::Book { stream: true },
+            ..pdf
+        };
+        assert_eq!(epub_visibility(&book, formats, None), (true, true));
+        assert_eq!(
+            epub_visibility(&book, formats, Some(false)),
+            (true, false)
+        );
+        let alone = Scope {
+            split: false,
+            ..pdf
+        };
+        assert_eq!(
+            epub_visibility(&alone, formats, Some(true)),
+            (false, false)
+        );
+        let alone_book = Scope {
+            split: false,
+            ..book
+        };
+        assert_eq!(
+            epub_visibility(&alone_book, formats, Some(false)),
+            (false, true)
+        );
+        assert_eq!(
+            epub_visibility(&pdf, crate::documents::Formats::default(), Some(true)),
+            (false, false)
+        );
+    }
 
     #[test]
     fn the_window_grows_with_the_app_past_mareader_s_640() {
