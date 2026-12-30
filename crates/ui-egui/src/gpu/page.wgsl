@@ -328,34 +328,34 @@ fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
     return clamp(out, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// Blurred glyph coverage at an offset point, for shadow and stroke alike.
+// Glyph coverage gathered in screen pixels for shadow and stroke.
 fn shadow_field(
-    tile_uv: vec2<f32>, span: vec2<f32>, bg: vec3<f32>, tol: f32, ink_mode: bool,
-    off: vec2<f32>, rad_px: f32,
+    tile_uv: vec2<f32>, pixel_uv: vec2<f32>, bg: vec3<f32>, tol: f32, ink_mode: bool,
+    off: vec2<f32>, rad_px: f32, outline: bool,
 ) -> f32 {
-    let dim = vec2<f32>(textureDimensions(page));
-    let px = vec2<f32>(1.0) / max(dim, vec2<f32>(1.0));
-    let unit = 1.0 / max(min(span.x, span.y), 1e-4);
-    let ctr = tile_uv - off * unit * px;
-    let rad = clamp(rad_px * unit, 0.8, 14.0);
+    let step = max(pixel_uv, vec2<f32>(1e-6));
+    let ctr = tile_uv - off * step;
+    let rad = clamp(rad_px, 0.0, 16.0);
     var near = 0.0;
+    var peak = 0.0;
     for (var k = 0; k < 8; k++) {
         let ang = f32(k) * 0.7853982;
         let dir = vec2<f32>(cos(ang), sin(ang));
-        let tp = textureSampleLevel(page, filtered, ctr + dir * rad * px, 0.0);
+        let tp = textureSampleLevel(page, filtered, ctr + dir * rad * step, 0.0);
+        var coverage = tp.a;
         if (ink_mode) {
             let traw = tp.rgb / max(tp.a, 1e-4);
             // Alpha zero is cleared paper, not dark ink.
-            near += tp.a * knock_cov(traw, bg, tol);
-        } else {
-            near += tp.a;
+            coverage = tp.a * knock_cov(traw, bg, tol);
         }
+        near += coverage;
+        peak = max(peak, coverage);
     }
-    return near * 0.125;
+    return select(near * 0.125, peak, outline);
 }
 
 // The page filtered, blended over its paper, then textured.
-fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
+fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, pixel_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
     if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
         return c;
     }
@@ -404,13 +404,13 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
         if (band == 2.0) {
             // Themed ink stays; a coloured outline carries it.
-            let field = shadow_field(tile_uv, span, bg, tol, true, vec2<f32>(0.0), tone.outline.w);
+            let field = shadow_field(tile_uv, pixel_uv, bg, tol, true, vec2<f32>(0.0), tone.outline.w, true);
             let sa = clamp(field * 1.8 - a, 0.0, 1.0) * 0.95;
             return vec4<f32>(ink * a + tone.outline.rgb * sa * (1.0 - a), a + sa * (1.0 - a));
         }
         if (band == 1.0) {
             // Themed ink stays; a soft shadow carries it over the picture.
-            let field = shadow_field(tile_uv, span, bg, tol, true, vec2<f32>(1.5, 2.1), 3.4);
+            let field = shadow_field(tile_uv, pixel_uv, bg, tol, true, vec2<f32>(1.5, 2.1), 3.4, false);
             let sa = clamp(field * 1.8 - a, 0.0, 1.0) * 0.95;
             return vec4<f32>(ink * a + tone.shadow.rgb * sa * (1.0 - a), a + sa * (1.0 - a));
         }
@@ -424,13 +424,13 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     }
     if (knock.w == -5.0) {
         // Alpha glyphs outline the same way; ink stays themed.
-        let field = shadow_field(tile_uv, span, vec3<f32>(0.0), 0.0, false, vec2<f32>(0.0), tone.outline.w);
+        let field = shadow_field(tile_uv, pixel_uv, vec3<f32>(0.0), 0.0, false, vec2<f32>(0.0), tone.outline.w, true);
         let sa = clamp(field * 1.8 - c.a, 0.0, 1.0) * 0.95;
         return vec4<f32>(rgb * c.a + tone.outline.rgb * sa * (1.0 - c.a), c.a + sa * (1.0 - c.a));
     }
     if (knock.w == -3.0) {
         // Alpha glyphs shadow the same way; their ink stays themed.
-        let field = shadow_field(tile_uv, span, vec3<f32>(0.0), 0.0, false, vec2<f32>(1.5, 2.1), 3.4);
+        let field = shadow_field(tile_uv, pixel_uv, vec3<f32>(0.0), 0.0, false, vec2<f32>(1.5, 2.1), 3.4, false);
         let sa = clamp(field * 1.8 - c.a, 0.0, 1.0) * 0.95;
         return vec4<f32>(rgb * c.a + tone.shadow.rgb * sa * (1.0 - c.a), c.a + sa * (1.0 - c.a));
     }
@@ -471,7 +471,8 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let fw = fwidth(in.at);
     let ps = page_space(in);
     let raw = textureSample(page, filtered, in.uv);
-    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
+    let pixel_uv = fwidth(in.uv);
+    let c = themed(raw, in.at, fw, in.line, ps.xy, ps.z, in.uv, pixel_uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
 
@@ -488,6 +489,7 @@ fn fs_strip(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
     let ps = page_space(in);
-    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.uv, in.shape.xy, in.knock) * in.tint;
+    let pixel_uv = fwidth(in.uv);
+    let c = themed(sum / 16.0, in.at, fw, in.line, ps.xy, ps.z, in.uv, pixel_uv, in.shape.xy, in.knock) * in.tint;
     return to_target(c) * cover(in.uv, in.shape, in.round);
 }
