@@ -25,7 +25,6 @@ const MIN_SIDE: u32 = 32;
 const LIMIT_SIDE: u32 = 8192;
 const DELETE_BADGE_INSET: f32 = 5.0;
 const DELETE_BADGE_SIZE: f32 = 18.0;
-const CAPTION_H: f32 = 15.0;
 
 /// One imported picture, as the picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -272,6 +271,19 @@ pub fn picker(
     }
 }
 
+fn caption(ui: &mut Ui, text: &str, ink: Color32, t: &Tokens) {
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(text)
+                    .font(FontId::proportional(t.text_small))
+                    .color(ink),
+            )
+            .truncate(),
+        );
+    });
+}
+
 /// One grid cell: the picture, its name, and a custom's confirmation button.
 fn tile(
     ui: &mut Ui,
@@ -382,20 +394,11 @@ fn tile(
         };
         if captions {
             if pic.choice.is_some() {
-                ui.horizontal(|ui| {
-                    let ink = if on { t.ink } else { t.muted };
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&pic.title)
-                                .font(FontId::proportional(t.text_small))
-                                .color(ink),
-                        )
-                        .truncate(),
-                    );
-                });
+                let ink = if on { t.ink } else { t.muted };
+                caption(ui, &pic.title, ink, &t);
             } else {
-                // Reserve the blank caption row without repeating the label.
-                ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+                // Reserve a blank caption row.
+                caption(ui, " ", t.muted, &t);
             }
         }
         let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
@@ -456,7 +459,7 @@ fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Comm
             out.push(Sent::Ui(UiCommand::BackdropAskImport));
         }
         if captions {
-            ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+            caption(ui, " ", t.muted, &t);
         }
     });
 }
