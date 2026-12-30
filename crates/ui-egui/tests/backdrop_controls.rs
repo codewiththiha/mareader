@@ -84,9 +84,15 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
 }
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
+    let hue_labels = h
+        .query_all_by_label("Hue")
+        .map(|node| node.rect())
+        .collect::<Vec<_>>();
+    let sliders = h.query_all_by_role(Role::Slider).count();
     assert!(
         h.query_by_role_and_label(Role::Slider, "Hue").is_some(),
-        "the detached egui popup did not open for {label}"
+        "the detached egui popup did not open for {label}: hue_labels={hue_labels:?}, sliders={sliders}, tracked={}",
+        mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx)
     );
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
