@@ -261,7 +261,14 @@ pub(super) fn palette(
 ) {
     ui.spacing_mut().item_spacing.x = 4.0;
     let mut custom = *value;
-    if shared::custom_color_button(ui, &mut custom) && custom != *value && free(custom) {
+    if shared::custom_color_button_labeled_in(
+        ui,
+        &mut custom,
+        name,
+        super::settings_popup_owner(),
+    ) && custom != *value
+        && free(custom)
+    {
         *value = custom;
     }
     for c in HighlightSettings::PALETTE.into_iter().rev() {

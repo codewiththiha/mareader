@@ -108,6 +108,8 @@ pub struct SettingsWindow {
     conditional: bool,
     /// Manual EPUB visibility for this settings opening; None follows focus.
     epub_choice: Option<bool>,
+    /// Tab whose visible page owns the current nested colour popup.
+    popup_tab: Option<Tab>,
 }
 
 impl SettingsWindow {
@@ -166,13 +168,16 @@ impl SettingsWindow {
         services: Services<'_>,
         out: &mut Commands,
     ) {
-        let appearance_visible =
-            self.open && self.tab() == Tab::Appearance && self.query.trim().is_empty();
-        if !appearance_visible {
-            crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
-        }
         if !self.open {
+            crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
+            self.popup_tab = None;
             return;
+        }
+        let tab = self.tab();
+        let popup_visible = self.query.trim().is_empty();
+        if !popup_visible || self.popup_tab != Some(tab) {
+            crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
+            self.popup_tab = popup_visible.then_some(tab);
         }
         let (ai, dict) = mareader_engine::study_mode::writers(current, services.dict);
         self.no_study = !ai && !dict;
@@ -266,6 +271,7 @@ impl SettingsWindow {
         }
         if close || modal.should_close() {
             crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
+            self.popup_tab = None;
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }
         // Appearance edits ride the popover's command; the rest ride Settings.
@@ -1068,7 +1074,12 @@ fn pane_look(r: &mut Rows<'_>, w: &mut PaneLook) {
 fn outline_colours(ui: &mut Ui, choice: &mut Swatch, custom: &mut Rgb) {
     let t = Tokens::get(ui.ctx());
     ui.spacing_mut().item_spacing.x = 6.0;
-    if crate::shared::custom_color_button(ui, custom) {
+    if crate::shared::custom_color_button_labeled_in(
+        ui,
+        custom,
+        "Outline colour",
+        settings_popup_owner(),
+    ) {
         *choice = Swatch::Custom;
     }
     for c in Swatch::PALETTE.into_iter().rev() {

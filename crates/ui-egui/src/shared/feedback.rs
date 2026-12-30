@@ -477,17 +477,9 @@ fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id, open: bool, owner: egui:
     });
 }
 
-/// Custom `20pt` sRGB colour-picker button; true when clicked or edited.
+/// Custom `20pt` colour button; true when clicked or edited.
 pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
-    let mut srgb = [custom.0, custom.1, custom.2];
-    ui.spacing_mut().interact_size = Vec2::splat(20.0);
-    let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
-    tip(&picker, "Custom", None);
-    let edited = srgb != [custom.0, custom.1, custom.2];
-    if edited {
-        *custom = Rgb(srgb[0], srgb[1], srgb[2]);
-    }
-    picker.clicked() || edited
+    custom_color_button_labeled(ui, custom, "Custom colour")
 }
 
 /// The same detached popup with a surface-specific name and explicit open state.
@@ -511,7 +503,7 @@ pub fn custom_color_button_labeled_in(
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let size = ui.spacing().interact_size;
     let popup_id = owner.with(ui.make_persistent_id((label, "custom-color-popup")));
-    let (rect, mut picker) = ui.allocate_exact_size(size, Sense::click());
+    let (rect, picker) = ui.allocate_exact_size(size, Sense::click());
     let mut open = ui
         .ctx()
         .data(|data| data.get_temp::<bool>(popup_id))
@@ -669,9 +661,6 @@ pub fn custom_color_button_labeled_in(
             close_custom_color_popup(ui.ctx(), popup_id);
             open = false;
         }
-    }
-    if shown.as_ref().is_some_and(|inner| inner.inner) {
-        picker.mark_changed();
     }
     if open {
         store_custom_color_state(ui.ctx(), popup_id, &state);

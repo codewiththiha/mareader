@@ -37,6 +37,12 @@ fn show_appearance(h: &mut Harness<'static, MareaderApp>) {
     h.run_steps(4);
 }
 
+fn open_settings(h: &mut Harness<'static, MareaderApp>, tab: Tab) {
+    h.state_mut()
+        .queue(Sent::Engine(Command::OpenSettings(tab)));
+    h.run_steps(6);
+}
+
 fn appearance_open(h: &Harness<'static, MareaderApp>) -> bool {
     egui::Popup::is_id_open(&h.ctx, egui::Id::unique(APPEARANCE_POPOVER))
 }
@@ -494,6 +500,86 @@ fn compact_close_button_preserves_both_hosts() {
             &h.ctx
         ));
         assert!(h.state().settings_window().is_open());
+    }
+}
+
+#[test]
+fn dim_colour_uses_compact_picker_in_both_hosts() {
+    {
+        let mut h = reader(&[
+            ("pdf", "sample:3"),
+            ("backdrop", "misty-pine"),
+            ("appearance_menu", "classic"),
+        ]);
+        show_appearance(&mut h);
+        click(&mut h, "Backdrop");
+        click_color_well(&mut h, "Dim colour");
+        assert_detached_popup(&h, "Dim colour");
+        paste_hex(&mut h, "#12ab34");
+        assert_eq!(
+            h.state().settings().appearance.resolved_backdrop_dim_color(),
+            Rgb(0x12, 0xab, 0x34)
+        );
+        assert!(appearance_open(&h));
+    }
+    {
+        let mut h = reader(&[
+            ("settings", "appearance"),
+            ("pdf", "sample:3"),
+            ("backdrop", "misty-pine"),
+        ]);
+        click_color_well(&mut h, "Dim colour");
+        assert_detached_popup(&h, "Dim colour");
+        paste_hex(&mut h, "#12ab34");
+        assert_eq!(
+            h.state().settings().appearance.resolved_backdrop_dim_color(),
+            Rgb(0x12, 0xab, 0x34)
+        );
+        assert!(h.state().settings_window().is_open());
+    }
+}
+
+#[test]
+fn remaining_settings_colour_controls_use_compact_picker() {
+    {
+        let mut h = reader(&[("pdf", "sample:3")]);
+        open_settings(&mut h, Tab::Highlights);
+        click_color_well(&mut h, "Highlight");
+        assert_detached_popup(&h, "Highlight");
+        paste_hex(&mut h, "#12ab34");
+        assert_eq!(
+            h.state().settings().study.highlights.full,
+            Rgb(0x12, 0xab, 0x34)
+        );
+        assert!(h.state().settings_window().is_open());
+        open_settings(&mut h, Tab::Panes);
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
+            &h.ctx
+        ));
+        assert!(h.state().settings_window().is_open());
+    }
+    {
+        let mut h = reader(&[("pdf", "sample:3"), ("panes", "2")]);
+        open_settings(&mut h, Tab::Panes);
+        click_color_well(&mut h, "Outline colour");
+        assert_detached_popup(&h, "Outline colour");
+        paste_hex(&mut h, "#12ab34");
+        assert_eq!(
+            h.state().settings().workspace.look.outline_custom,
+            Rgb(0x12, 0xab, 0x34)
+        );
+        assert_eq!(
+            h.state().settings().workspace.look.outline_color,
+            mareader_settings::Swatch::Custom
+        );
+        assert!(h.state().settings_window().is_open());
+        press(&mut h, Key::Escape);
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
+            &h.ctx
+        ));
+        assert!(h.state().settings_window().is_open());
+        press(&mut h, Key::Escape);
+        assert!(!h.state().settings_window().is_open());
     }
 }
 
