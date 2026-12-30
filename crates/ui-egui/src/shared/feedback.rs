@@ -264,8 +264,8 @@ pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let size = ui.spacing().interact_size;
+    let popup_id = ui.make_persistent_id((label, "custom-color-popup"));
     let (rect, mut picker) = ui.allocate_exact_size(size, Sense::click());
-    let popup_id = picker.id.with("popup");
     let mut open = ui
         .ctx()
         .data(|data| data.get_temp::<bool>(popup_id))
