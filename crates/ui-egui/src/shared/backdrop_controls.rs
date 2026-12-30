@@ -13,12 +13,6 @@ pub enum ColourStyle {
     Settings,
 }
 
-/// A labelled Classic colour row using the existing custom-colour popup.
-pub fn colour_row(ui: &mut Ui, label: &str, value: &mut Rgb) {
-    let owner = ui.scope_id();
-    colour_row_owned(ui, owner, label, value);
-}
-
 /// A colour row whose popup is owned by a particular parent surface.
 pub fn colour_row_owned(ui: &mut Ui, owner: Id, label: &str, value: &mut Rgb) {
     ui.horizontal(|ui| {
@@ -27,12 +21,6 @@ pub fn colour_row_owned(ui: &mut Ui, owner: Id, label: &str, value: &mut Rgb) {
             super::custom_color_button_labeled_in(ui, value, label, owner);
         });
     });
-}
-
-/// Right-rail Theme and custom-colour controls for a Dim colour row.
-pub fn dim_colour_button(ui: &mut Ui, appearance: &mut Appearance) {
-    let owner = ui.scope_id();
-    dim_colour_button_owned(ui, owner, appearance);
 }
 
 /// The Dim controls with an explicit owner for hierarchical popup cleanup.
@@ -53,12 +41,6 @@ pub fn dim_colour_button_owned(ui: &mut Ui, owner: Id, appearance: &mut Appearan
     if ui.selectable_label(follow, "Theme").clicked() {
         appearance.select_theme_backdrop_dim(surface);
     }
-}
-
-/// A complete labelled Dim colour row using the existing custom-colour popup.
-pub fn dim_colour_row(ui: &mut Ui, appearance: &mut Appearance) {
-    let owner = ui.scope_id();
-    dim_colour_row_owned(ui, owner, appearance);
 }
 
 /// A complete Dim row owned by a particular Appearance surface.

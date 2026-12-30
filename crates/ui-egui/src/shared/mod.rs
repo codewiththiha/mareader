@@ -42,9 +42,8 @@ pub mod wash;
 pub use crate::{icons, modal, resize, theme};
 
 pub use backdrop_controls::{
-    ColourStyle, colour_row, colour_row_owned, cutout_chips, cutout_row, dim_colour_button,
-    dim_colour_button_owned, dim_colour_row, dim_colour_row_owned, stroke_size_chips,
-    stroke_size_row,
+    ColourStyle, colour_row_owned, cutout_chips, cutout_row, dim_colour_button_owned,
+    dim_colour_row_owned, stroke_size_chips, stroke_size_row,
 };
 pub use buttons::{
     icon_button, icon_button_enabled, icon_button_keyed, icon_button_on_press, icon_button_tagged,
@@ -53,10 +52,9 @@ pub use buttons::{
 pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};
 pub use feedback::{
-    accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
-    custom_color_button_labeled, custom_color_button_labeled_in, dismiss_custom_color_popup,
-    keycap_legend, keycap_pill, muted_chip, paint_keycap, percent_readout, pill_tag,
-    reset_custom_color_popups, swatch_dot,
+    accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill,
+    custom_color_button_labeled_in, dismiss_custom_color_popup, keycap_legend, keycap_pill,
+    muted_chip, paint_keycap, percent_readout, pill_tag, reset_custom_color_popups, swatch_dot,
 };
 pub(crate) use forms::switch_colors;
 pub use forms::{choices, stepper, switch};

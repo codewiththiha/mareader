@@ -477,21 +477,6 @@ fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id, open: bool, owner: egui:
     });
 }
 
-/// Custom `20pt` colour button; true when clicked or edited.
-pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
-    custom_color_button_labeled(ui, custom, "Custom colour")
-}
-
-/// The same detached popup with a surface-specific name and explicit open state.
-///
-/// egui's memory-managed popups replace one another. Backdrop rows can sit inside
-/// the Classic Appearance flyout, so this variant keeps its own boolean state and
-/// lets the flyout and colour popup remain visible together.
-pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -> bool {
-    let owner = ui.scope_id();
-    custom_color_button_labeled_in(ui, custom, label, owner)
-}
-
 /// The labelled popup with an explicit owner for hierarchical dismissal and cleanup.
 pub fn custom_color_button_labeled_in(
     ui: &mut Ui,
