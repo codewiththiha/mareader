@@ -5,7 +5,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb, group_presets,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, group_presets,
 };
 use mareader_settings::TextSettings;
 
@@ -102,7 +102,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let max = viewport_body_height(ui, footer);
     // egui caps a popup's first frame; claiming the height lifts it.
     let t = Tokens::get(ui.ctx());
-    let body = shared::menu_body_scroll(ui, "scroll_area", max, false, |ui| {
+    let body = shared::appearance_menu_body_scroll(ui, "scroll_area", max, false, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         // A smaller interact height keeps slider knobs in proportion.
         ui.spacing_mut().interact_size.y = 20.0;
@@ -251,6 +251,7 @@ fn texture_group(ui: &mut Ui, a: &mut Appearance) {
 
 /// The backdrop picture; its fold starts shut (only sometimes wanted).
 fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Commands) {
+    let owner = Id::unique(crate::titlebar::APPEARANCE_POPOVER);
     let id = fold_id("backdrop");
     ui.ctx().data_mut(|d| {
         d.get_persisted_mut_or(id, false);
@@ -265,10 +266,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     if pic {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
-        ui.horizontal(|ui| {
-            ui.label("Dim colour");
-            shared::dim_swatches(ui, a);
-        });
+        shared::dim_colour_row_owned(ui, owner, a);
         let mut dim = a.backdrop_dim_strength;
         slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
         a.backdrop_dim_strength = dim;
@@ -283,34 +281,15 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
             2,
         );
         if a.backdrop_readability == BackdropReadability::Shadow {
-            ui.horizontal(|ui| {
-                ui.label("Shadow colour");
-                shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
-                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                    let on = a.backdrop_shadow_color == c;
-                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                        a.backdrop_shadow_color = c;
-                    }
-                }
-            });
+            shared::colour_row_owned(ui, owner, "Shadow colour", &mut a.backdrop_shadow_color);
         }
         if a.backdrop_readability == BackdropReadability::Stroke {
-            ui.horizontal(|ui| {
-                ui.label("Stroke colour");
-                shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
-                for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                    let on = a.backdrop_stroke_color == c;
-                    if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                        a.backdrop_stroke_color = c;
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Stroke size");
-                for px in [1u8, 2, 3, 4] {
-                    ui.selectable_value(&mut a.backdrop_stroke_size, px, px.to_string());
-                }
-            });
+            shared::colour_row_owned(ui, owner, "Stroke colour", &mut a.backdrop_stroke_color);
+            shared::stroke_size_row(
+                ui,
+                &mut a.backdrop_stroke_size,
+                shared::ColourStyle::Classic,
+            );
         }
     }
     if cx.transparent {
@@ -329,22 +308,18 @@ fn pdf_cutout_switch(ui: &mut Ui, a: &mut Appearance) {
 /// Per-format cutouts, in Mode 2 over picture or sheet colour.
 fn cutout_rows(ui: &mut Ui, formats: crate::documents::Formats, a: &mut Appearance) {
     if formats.epub {
+        ui.add_space(4.0);
         cutout_switch(ui, "EPUB", &mut a.knock_pictures);
     }
     if formats.comic {
+        ui.add_space(4.0);
         cutout_switch(ui, "Comic", &mut a.knock_comics);
     }
 }
 
-/// One format's cut-out switch: Cut out, or Solid.
+/// One format's Cut out/Solid segmented control, backed by the Settings field.
 fn cutout_switch(ui: &mut Ui, label: &str, on: &mut bool) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        for value in [true, false] {
-            let text = if value { "Cut out" } else { "Solid" };
-            ui.selectable_value(on, value, text);
-        }
-    });
+    shared::cutout_row(ui, label, on);
 }
 
 /// Film grain; its intensity shows once the grain is on.

@@ -4,7 +4,7 @@ use egui::{
     Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, Rgb};
+use mareader_appearance::Rgb;
 
 use crate::theme::{self, Tokens};
 use crate::vocab;
@@ -210,6 +210,273 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
     tip(&resp, "This sense's CEFR level", None);
 }
 
+const CUSTOM_COLOR_POPUPS: &str = "custom-color-popups-open";
+const CUSTOM_COLOR_STATE: &str = "custom-color-picker-state";
+const COLOR_POPUP_CONTENT_W: f32 = 194.0;
+const COLOR_POPUP_FIELD_H: f32 = 92.0;
+const COLOR_POPUP_ALIGNS: &[egui::RectAlign] = &[
+    egui::RectAlign::LEFT,
+    egui::RectAlign::RIGHT_START,
+    egui::RectAlign::LEFT_START,
+    egui::RectAlign::BOTTOM_START,
+    egui::RectAlign::TOP_START,
+];
+
+#[derive(Clone, Copy)]
+struct CustomColorPopup {
+    id: egui::Id,
+    owner: egui::Id,
+}
+
+/// The picker keeps its own HSV and text draft while it is open. `input` is
+/// the last colour supplied by the host; comparing it with both that and the
+/// emitted colour avoids resetting a draft on the host's command round-trip.
+#[derive(Clone)]
+struct CustomColorState {
+    hsva: egui::ecolor::HsvaGamma,
+    hex: String,
+    input: Color32,
+}
+
+impl CustomColorState {
+    fn new(color: Color32) -> Self {
+        Self {
+            hsva: egui::ecolor::HsvaGamma::from(color),
+            hex: color_hex(color),
+            input: color,
+        }
+    }
+}
+
+fn custom_color_state_key(popup_id: egui::Id) -> egui::Id {
+    popup_id.with(CUSTOM_COLOR_STATE)
+}
+
+fn load_custom_color_state(
+    ctx: &egui::Context,
+    popup_id: egui::Id,
+    color: Color32,
+) -> CustomColorState {
+    let key = custom_color_state_key(popup_id);
+    let mut state = ctx
+        .data(|data| data.get_temp::<CustomColorState>(key))
+        .unwrap_or_else(|| CustomColorState::new(color));
+    let emitted = Color32::from(state.hsva);
+    if color != state.input && color != emitted {
+        state = CustomColorState::new(color);
+    }
+    state.input = color;
+    state
+}
+
+fn store_custom_color_state(
+    ctx: &egui::Context,
+    popup_id: egui::Id,
+    state: &CustomColorState,
+) {
+    ctx.data_mut(|data| {
+        data.insert_temp(custom_color_state_key(popup_id), state.clone());
+    });
+}
+
+fn remove_custom_color_state(ctx: &egui::Context, popup_id: egui::Id) {
+    ctx.data_mut(|data| {
+        data.remove::<CustomColorState>(custom_color_state_key(popup_id));
+    });
+}
+
+fn color_hex(color: Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.r(), color.g(), color.b())
+}
+
+/// Accepts the usual short and long hex forms. The chooser is opaque, so an
+/// optional alpha suffix is accepted but does not change the backdrop RGB.
+fn parse_hex_color(input: &str) -> Option<Color32> {
+    let input = input.trim();
+    let digits = input.strip_prefix('#').unwrap_or(input);
+    if !digits.is_ascii() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let six = match digits.len() {
+        3 => {
+            let mut expanded = String::with_capacity(6);
+            for digit in digits.chars() {
+                expanded.push(digit);
+                expanded.push(digit);
+            }
+            expanded
+        }
+        6 => digits.to_owned(),
+        8 => digits[..6].to_owned(),
+        _ => return None,
+    };
+    let channel = |at| u8::from_str_radix(&six[at..at + 2], 16).ok();
+    Some(Color32::from_rgb(channel(0)?, channel(2)?, channel(4)?))
+}
+
+/// A complete pasted hex value replaces the draft, rather than being truncated
+/// at the field's character limit when the cursor is inside the old value.
+fn take_hex_paste(ui: &Ui, hex_id: egui::Id) -> Option<String> {
+    if ui.ctx().memory(|memory| memory.focused()) != Some(hex_id) {
+        return None;
+    }
+    ui.input_mut(|input| {
+        let mut pasted = None;
+        input.events.retain(|event| {
+            let egui::Event::Paste(text) = event else {
+                return true;
+            };
+            if parse_hex_color(text).is_none() {
+                return true;
+            }
+            pasted = Some(text.clone());
+            false
+        });
+        pasted
+    })
+}
+
+fn custom_color_tier(ctx: &egui::Context) -> crate::z_order::Tier {
+    if crate::z_order::modal_open(ctx) {
+        crate::z_order::Tier::ModalPopover
+    } else {
+        crate::z_order::Tier::NestedPopover
+    }
+}
+
+fn custom_color_layer(ctx: &egui::Context, id: egui::Id) -> egui::LayerId {
+    crate::z_order::layer(custom_color_tier(ctx), id)
+}
+
+fn custom_color_popups(ctx: &egui::Context) -> Vec<CustomColorPopup> {
+    ctx.data(|data| data.get_temp::<Vec<CustomColorPopup>>(egui::Id::unique(CUSTOM_COLOR_POPUPS)))
+        .unwrap_or_default()
+}
+
+fn custom_color_popup_rect_for(ctx: &egui::Context, id: egui::Id) -> Option<Rect> {
+    let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+    if !open {
+        return None;
+    }
+    let layer = custom_color_layer(ctx, id);
+    ctx.memory(|memory| {
+        if !memory.areas().is_visible(&layer) {
+            return None;
+        }
+        memory
+            .area_rect(id)
+            .filter(|rect| rect.width() > 0.0 && rect.height() > 0.0)
+    })
+}
+
+/// The laid-out rectangle of the topmost visible, explicitly hosted custom-colour popup.
+pub fn custom_color_popup_rect(ctx: &egui::Context) -> Option<Rect> {
+    custom_color_popups(ctx)
+        .into_iter()
+        .rev()
+        .find_map(|popup| custom_color_popup_rect_for(ctx, popup.id))
+}
+
+/// Whether a labelled, explicitly hosted custom-colour popup is visible.
+pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
+    custom_color_popup_rect(ctx).is_some()
+}
+
+fn close_custom_color_popup(ctx: &egui::Context, id: egui::Id) {
+    // This popup has no exit animation of its own. Do not let the ghost sweep
+    // replay its last paint after an atomic close.
+    crate::shared::ghost::skip(ctx, custom_color_layer(ctx, id));
+    remove_custom_color_state(ctx, id);
+    let key = egui::Id::unique(CUSTOM_COLOR_POPUPS);
+    ctx.data_mut(|data| {
+        let mut popups = data
+            .get_temp::<Vec<CustomColorPopup>>(key)
+            .unwrap_or_default();
+        popups.retain(|popup| popup.id != id);
+        data.insert_temp(key, popups);
+        data.insert_temp(id, false);
+    });
+    egui::Popup::close_id(ctx, id);
+    ctx.request_repaint();
+}
+
+/// Closes only the topmost custom-colour popup, consuming its dismissal key first.
+///
+/// These popups use `open_bool`, so egui's memory does not include them in
+/// `Popup::is_any_open`. Handling them here keeps Escape and Enter away from
+/// the Appearance flyout or Settings modal until the nested popup is gone.
+pub fn dismiss_custom_color_popup(ctx: &egui::Context) -> bool {
+    let id = custom_color_popups(ctx)
+        .into_iter()
+        .rev()
+        .find(|popup| custom_color_popup_rect_for(ctx, popup.id).is_some())
+        .map(|popup| popup.id);
+    let Some(id) = id else {
+        return false;
+    };
+    let dismissed = ctx.input_mut(|input| {
+        let escape = input.consume_key(egui::Modifiers::NONE, egui::Key::Escape);
+        let enter = input.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+        escape || enter
+    });
+    if !dismissed {
+        return false;
+    }
+    close_custom_color_popup(ctx, id);
+    true
+}
+
+/// Closes and forgets every custom-colour popup owned by one parent surface.
+pub fn reset_custom_color_popups(ctx: &egui::Context, owner: egui::Id) {
+    let ids: Vec<egui::Id> = custom_color_popups(ctx)
+        .into_iter()
+        .filter(|popup| popup.owner == owner)
+        .map(|popup| popup.id)
+        .collect();
+    if ids.is_empty() {
+        return;
+    }
+    let key = egui::Id::unique(CUSTOM_COLOR_POPUPS);
+    ctx.data_mut(|data| {
+        let mut popups = data
+            .get_temp::<Vec<CustomColorPopup>>(key)
+            .unwrap_or_default();
+        popups.retain(|popup| popup.owner != owner);
+        data.insert_temp(key, popups);
+        for id in &ids {
+            data.insert_temp(*id, false);
+        }
+    });
+    for id in ids {
+        remove_custom_color_state(ctx, id);
+        crate::shared::ghost::skip(ctx, custom_color_layer(ctx, id));
+        egui::Popup::close_id(ctx, id);
+    }
+    ctx.request_repaint();
+}
+
+fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id, open: bool, owner: egui::Id) {
+    let key = egui::Id::unique(CUSTOM_COLOR_POPUPS);
+    let mut popups = ui
+        .ctx()
+        .data(|data| data.get_temp::<Vec<CustomColorPopup>>(key))
+        .unwrap_or_default();
+    popups.retain(|popup| popup.id != popup_id);
+    if open {
+        popups.push(CustomColorPopup {
+            id: popup_id,
+            owner,
+        });
+    }
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(key, popups);
+        data.insert_temp(popup_id, open);
+        if !open {
+            data.remove::<CustomColorState>(custom_color_state_key(popup_id));
+        }
+    });
+}
+
 /// Custom `20pt` sRGB colour-picker button; true when clicked or edited.
 pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     let mut srgb = [custom.0, custom.1, custom.2];
@@ -223,43 +490,340 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
-/// The dim scrim choices: theme surface, curated shades, then custom.
-/// The edited look supplies its own surface, including independent panes.
-pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance) {
-    let surface = appearance.ui_tokens().surface;
-    let mut value = appearance.resolved_backdrop_dim_color();
-    if swatch_dot(
-        ui,
-        theme::color(surface),
-        appearance.backdrop_dim_follow_theme,
-        true,
-        "Theme",
-        "Follow the theme surface colour",
-    ) {
-        appearance.select_theme_backdrop_dim(surface);
-        value = surface;
+/// The same detached popup with a surface-specific name and explicit open state.
+///
+/// egui's memory-managed popups replace one another. Backdrop rows can sit inside
+/// the Classic Appearance flyout, so this variant keeps its own boolean state and
+/// lets the flyout and colour popup remain visible together.
+pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -> bool {
+    let owner = ui.scope_id();
+    custom_color_button_labeled_in(ui, custom, label, owner)
+}
+
+/// The labelled popup with an explicit owner for hierarchical dismissal and cleanup.
+pub fn custom_color_button_labeled_in(
+    ui: &mut Ui,
+    custom: &mut Rgb,
+    label: &str,
+    owner: egui::Id,
+) -> bool {
+    let mut srgb = [custom.0, custom.1, custom.2];
+    ui.spacing_mut().interact_size = Vec2::splat(20.0);
+    let size = ui.spacing().interact_size;
+    let popup_id = owner.with(ui.make_persistent_id((label, "custom-color-popup")));
+    let (rect, mut picker) = ui.allocate_exact_size(size, Sense::click());
+    let mut open = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(popup_id))
+        .unwrap_or(false);
+    let open_before = open;
+    if picker.clicked() {
+        open = !open;
     }
-    for (c, name) in [
-        (Rgb(0, 0, 0), "Black"),
-        (Rgb(43, 40, 38), "Charcoal"),
-        (Rgb(122, 84, 32), "Sepia"),
-        (Rgb(150, 140, 128), "Stone"),
-        (Rgb(255, 255, 255), "White"),
-    ] {
-        let on = !appearance.backdrop_dim_follow_theme && value == c;
-        if swatch_dot(ui, theme::color(c), on, true, name, name) {
-            appearance.select_backdrop_dim_color(c);
-            value = c;
+
+    let input_color = Color32::from_rgb(srgb[0], srgb[1], srgb[2]);
+    let mut state = if open_before && open {
+        load_custom_color_state(ui.ctx(), popup_id, input_color)
+    } else {
+        CustomColorState::new(input_color)
+    };
+    let shown_color = Color32::from(state.hsva);
+
+    if ui.is_rect_visible(rect) {
+        let visuals = if open {
+            &ui.visuals().widgets.open
+        } else {
+            ui.style().interact(&picker)
+        };
+        let rect = rect.expand(visuals.expansion);
+        ui.painter().rect_filled(rect, visuals.corner_radius, shown_color);
+        ui.painter().rect_stroke(
+            rect,
+            visuals.corner_radius,
+            (1.0, visuals.bg_fill),
+            StrokeKind::Inside,
+        );
+    }
+    picker.widget_info(|| {
+        let mut info = WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), label);
+        info.current_text_value = Some(color_hex(shown_color));
+        info
+    });
+
+    let t = Tokens::get(ui.ctx());
+    let frame = Frame::new()
+        .fill(t.frost)
+        .stroke(Stroke::new(1.0, t.line))
+        .corner_radius(12)
+        .inner_margin(Margin::same(10))
+        .shadow(egui::Shadow {
+            offset: [0, 6],
+            blur: 18,
+            spread: 1,
+            color: t.shadow.gamma_multiply(0.55),
+        });
+    // The raw egui popup has no exit of its own; keep it out of the ghost sweep
+    // on both the closing frame and every frame in which it is visible.
+    crate::shared::ghost::skip(ui.ctx(), custom_color_layer(ui.ctx(), popup_id));
+    let shown = egui::Popup::menu(&picker)
+        .id(popup_id)
+        .accessible_name(label)
+        .open_bool(&mut open)
+        // Dismissal is handled below from the same explicit open state. This
+        // prevents egui and the trigger from toggling it independently.
+        .close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+        .align(egui::RectAlign::RIGHT)
+        .align_alternatives(COLOR_POPUP_ALIGNS)
+        .gap(8.0)
+        .width(216.0)
+        .frame(frame)
+        .show(|ui| {
+            ui.set_width(COLOR_POPUP_CONTENT_W);
+            ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+            ui.spacing_mut().interact_size = vec2(24.0, 24.0);
+            let mut changed = false;
+            let mut close_requested = false;
+
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let (swatch, swatch_response) =
+                    ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
+                let swatch_color = Color32::from(state.hsva);
+                if ui.is_rect_visible(swatch) {
+                    ui.painter().rect_filled(swatch, 7, swatch_color);
+                    ui.painter().rect_stroke(
+                        swatch,
+                        7,
+                        Stroke::new(1.0, t.line),
+                        StrokeKind::Inside,
+                    );
+                }
+                swatch_response.widget_info(|| {
+                    WidgetInfo::labeled(egui::Role::ColorWell, true, "Live colour swatch")
+                });
+
+                let hex_id = popup_id.with("hex");
+                if let Some(text) = take_hex_paste(ui, hex_id)
+                    && let Some(color) = parse_hex_color(&text)
+                {
+                    state.hex = text;
+                    state.hsva = egui::ecolor::HsvaGamma::from(color);
+                    changed = true;
+                }
+                let hex_response = ui.add(
+                    egui::TextEdit::singleline(&mut state.hex)
+                        .id(hex_id)
+                        .font(FontId::monospace(12.0))
+                        .desired_width(116.0)
+                        .char_limit(9)
+                        .margin(Margin::symmetric(6, 3))
+                        .frame(
+                            Frame::new()
+                                .fill(theme::inset(&t))
+                                .stroke(Stroke::new(1.0, t.line))
+                                .corner_radius(6),
+                        ),
+                );
+                super::buttons::name(&hex_response, "HEX");
+                if hex_response.changed()
+                    && let Some(color) = parse_hex_color(&state.hex)
+                {
+                    state.hsva = egui::ecolor::HsvaGamma::from(color);
+                    changed = true;
+                }
+                if super::buttons::small_icon_button(
+                    ui,
+                    crate::icons::Icon::Close,
+                    "Close colour picker",
+                )
+                .clicked()
+                {
+                    close_requested = true;
+                }
+            });
+
+            ui.add_space(8.0);
+            if compact_saturation_field(ui, popup_id, &mut state.hsva) {
+                state.hex = color_hex(Color32::from(state.hsva));
+                changed = true;
+            }
+            ui.add_space(8.0);
+            if compact_hue_slider(ui, &mut state.hsva) {
+                state.hex = color_hex(Color32::from(state.hsva));
+                changed = true;
+            }
+            ui.add_space(6.0);
+            compact_hsv_readout(ui, &state.hsva, &t);
+            if close_requested {
+                ui.close();
+            }
+            changed
+        });
+
+    if let Some(inner) = shown.as_ref() {
+        crate::z_order::register_nested_popup(ui.ctx(), inner.response.layer_id);
+        crate::shared::ghost::skip(ui.ctx(), inner.response.layer_id);
+        // A click that began while this popup was open dismisses it once. The
+        // trigger's own click has already toggled `open` above and is excluded.
+        if open_before && !picker.clicked() && inner.response.clicked_elsewhere() {
+            close_custom_color_popup(ui.ctx(), popup_id);
+            open = false;
         }
     }
-    let mut custom = value;
-    if custom_color_button(ui, &mut custom) {
-        // A wheel edit is an explicit fixed choice, not a stale Theme link.
-        appearance.select_backdrop_dim_color(custom);
-    } else if appearance.backdrop_dim_follow_theme {
-        // Keep the saved RGB snapshot in step with the linked surface.
-        appearance.backdrop_dim_color = surface;
+    if shown.as_ref().is_some_and(|inner| inner.inner) {
+        picker.mark_changed();
     }
+    if open {
+        store_custom_color_state(ui.ctx(), popup_id, &state);
+    }
+    note_custom_color_popup(ui, popup_id, open, owner);
+
+    let rgba = Color32::from(state.hsva).to_array();
+    srgb = [rgba[0], rgba[1], rgba[2]];
+    tip(&picker, "Custom", None);
+    let edited = srgb != [custom.0, custom.1, custom.2];
+    if edited {
+        *custom = Rgb(srgb[0], srgb[1], srgb[2]);
+    }
+    picker.clicked() || edited
+}
+
+/// Paints and edits a landscape saturation/brightness field. The texture is
+/// cached by popup id and hue; only the small procedural image changes on hue.
+fn compact_saturation_field(
+    ui: &mut Ui,
+    popup_id: egui::Id,
+    hsva: &mut egui::ecolor::HsvaGamma,
+) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let width = ui.available_width().min(COLOR_POPUP_CONTENT_W);
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(width, COLOR_POPUP_FIELD_H),
+        Sense::click_and_drag(),
+    );
+    let mut pixels = Vec::with_capacity(64 * 32);
+    for y in 0..32 {
+        for x in 0..64 {
+            let s = (x as f32 + 0.5) / 64.0;
+            let v = 1.0 - (y as f32 + 0.5) / 32.0;
+            pixels.push(Color32::from(egui::ecolor::HsvaGamma {
+                h: hsva.h,
+                s,
+                v,
+                a: 1.0,
+            }));
+        }
+    }
+    let image = egui::ColorImage::new([64, 32], pixels);
+    let texture = ui.ctx().load_texture_cached(
+        format!("custom-color-field-{popup_id:?}"),
+        popup_id.with("saturation-brightness-texture"),
+        image,
+        egui::TextureOptions::LINEAR,
+    );
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        painter.image(
+            texture.id(),
+            rect,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        painter.rect_stroke(
+            rect,
+            6,
+            Stroke::new(1.0, t.line),
+            StrokeKind::Inside,
+        );
+        let at = pos2(
+            egui::emath::lerp(rect.left()..=rect.right(), hsva.s),
+            egui::emath::lerp(rect.bottom()..=rect.top(), hsva.v),
+        );
+        painter.circle_filled(at, 5.0, Color32::WHITE);
+        painter.circle_stroke(at, 5.0, Stroke::new(1.0, t.ink));
+    }
+    let mut changed = false;
+    if response.clicked() || response.dragged() {
+        if let Some(at) = response.interact_pointer_pos() {
+            let s: f32 = ((at.x - rect.left()) / rect.width()).clamp(0.0, 1.0);
+            let v: f32 = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+            if hsva.s != s || hsva.v != v {
+                hsva.s = s;
+                hsva.v = v;
+                changed = true;
+            }
+        }
+    }
+    response.widget_info(|| {
+        WidgetInfo::labeled(egui::Role::Slider, true, "Saturation and brightness")
+    });
+    changed
+}
+
+/// A slim rainbow hue track with a fixed hit area and an accessible slider name.
+fn compact_hue_slider(ui: &mut Ui, hsva: &mut egui::ecolor::HsvaGamma) -> bool {
+    let t = Tokens::get(ui.ctx());
+    let width = ui.available_width().min(COLOR_POPUP_CONTENT_W);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(width, 18.0), Sense::click_and_drag());
+    let track = Rect::from_center_size(rect.center(), vec2(width, 4.0));
+    if ui.is_rect_visible(rect) {
+        let painter = ui.painter();
+        for step in 0..64 {
+            let x0 = track.left() + track.width() * step as f32 / 64.0;
+            let x1 = track.left() + track.width() * (step + 1) as f32 / 64.0;
+            let h = (step as f32 + 0.5) / 64.0;
+            let color = Color32::from(egui::ecolor::HsvaGamma {
+                h,
+                s: 1.0,
+                v: 1.0,
+                a: 1.0,
+            });
+            painter.rect_filled(
+                Rect::from_min_max(pos2(x0, track.top()), pos2(x1, track.bottom())),
+                0.0,
+                color,
+            );
+        }
+        let at = pos2(
+            egui::emath::lerp(track.left()..=track.right(), hsva.h),
+            track.center().y,
+        );
+        painter.circle_filled(at, 5.0, Color32::WHITE);
+        painter.circle_stroke(at, 5.0, Stroke::new(1.0, t.line));
+    }
+    let mut changed = false;
+    if response.clicked() || response.dragged() {
+        if let Some(at) = response.interact_pointer_pos() {
+            let h: f32 = ((at.x - track.left()) / track.width()).clamp(0.0, 1.0);
+            if hsva.h != h {
+                hsva.h = h;
+                changed = true;
+            }
+        }
+    }
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Slider, true, "Hue"));
+    changed
+}
+
+/// Fixed-width monospace values keep the readout from jittering while dragging.
+fn compact_hsv_readout(ui: &mut Ui, hsva: &egui::ecolor::HsvaGamma, t: &Tokens) {
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+    let text = format!(
+        "H {:3.0}°  S {:3.0}%  B {:3.0}%",
+        hsva.h * 360.0,
+        hsva.s * 100.0,
+        hsva.v * 100.0
+    );
+    ui.painter().text(
+        rect.left_center(),
+        Align2::LEFT_CENTER,
+        text,
+        FontId::monospace(11.0),
+        t.muted,
+    );
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, "HSV readout"));
 }
 
 /// A fixed-width, tabular percentage readout.

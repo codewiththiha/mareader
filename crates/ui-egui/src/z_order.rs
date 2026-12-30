@@ -35,6 +35,8 @@ pub enum Tier {
     Sidebar,
     /// Ephemeral anchored popovers, dropdowns and context menus outside modals.
     Popover,
+    /// A popup nested above another popover, such as a colour chooser.
+    NestedPopover,
     /// App-blocking modal dialogs and full-window lightbox.
     Modal,
     /// `egui::Popup` menus and dropdowns opened while a modal is active.
@@ -53,7 +55,7 @@ pub enum Tier {
 
 impl Tier {
     /// Every tier in strict back-to-front order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Canvas,
         Self::PaneMark,
         Self::PaneBar,
@@ -64,6 +66,7 @@ impl Tier {
         Self::FloatingTool,
         Self::Sidebar,
         Self::Popover,
+        Self::NestedPopover,
         Self::Modal,
         Self::ModalPopover,
         Self::Notification,
@@ -86,6 +89,7 @@ impl Tier {
             | Self::FloatingTool
             | Self::Sidebar
             | Self::Popover
+            | Self::NestedPopover
             | Self::Modal
             | Self::ModalPopover => Order::Foreground,
             Self::Notification | Self::Tooltip | Self::WindowLights | Self::PostEffect => {
@@ -158,6 +162,16 @@ pub fn register(ctx: &Context, tier: Tier, layer: LayerId) {
 /// Records a popup layer as [`Tier::ModalPopover`] when a modal is active,
 /// or [`Tier::Popover`] otherwise.
 pub fn register_popup(ctx: &Context, layer: LayerId) {
+    register_popup_with(ctx, layer, None);
+}
+
+/// Records a chooser nested above an ordinary popover. Inside a modal it stays
+/// above that modal instead, so the same control works in both host surfaces.
+pub fn register_nested_popup(ctx: &Context, layer: LayerId) {
+    register_popup_with(ctx, layer, Some(Tier::NestedPopover));
+}
+
+fn register_popup_with(ctx: &Context, layer: LayerId, nested: Option<Tier>) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| {
         let reg = d.get_temp_mut_or_default::<Registry>(registry_id());
@@ -166,13 +180,12 @@ pub fn register_popup(ctx: &Context, layer: LayerId) {
             reg.this_pass.clear();
         }
         let modal_open = reg.this_pass.values().any(|t| *t == Tier::Modal);
-        let tier = *reg.popup_tiers.entry(layer.id).or_insert_with(|| {
-            if modal_open {
-                Tier::ModalPopover
-            } else {
-                Tier::Popover
-            }
-        });
+        let tier = match (nested, modal_open) {
+            (Some(Tier::NestedPopover), false) => Tier::NestedPopover,
+            (_, true) => Tier::ModalPopover,
+            _ => *reg.popup_tiers.entry(layer.id).or_insert(Tier::Popover),
+        };
+        reg.popup_tiers.insert(layer.id, tier);
         reg.this_pass.insert(layer, tier);
         reg.known.insert(layer, tier);
         if modal_open {

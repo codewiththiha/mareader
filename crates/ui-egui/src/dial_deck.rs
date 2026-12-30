@@ -15,7 +15,7 @@ use egui::{
     RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 use mareader_appearance::{
-    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, Rgb,
+    Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset,
 };
 use mareader_engine::appearance_menu::{QuickText, strength_percent};
 use mareader_engine::command::{Command, Independence};
@@ -39,6 +39,23 @@ enum DeckTab {
     Text,
     Surface,
     Presets,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BackdropColour {
+    Dim,
+    Shadow,
+    Stroke,
+}
+
+impl BackdropColour {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Dim => "Dim colour",
+            Self::Shadow => "Shadow colour",
+            Self::Stroke => "Stroke colour",
+        }
+    }
 }
 
 impl DeckTab {
@@ -93,15 +110,17 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                 // Clear any in-flight target as well as the offset.
                 egui::scroll_area::State::default().store(ui.ctx(), scroll_id);
             }
-            let _ = shared::menu_body_scroll(ui, scroll_salt, max, tab_changed, |ui| match tab {
-                DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Text => {
-                    if let Some(q) = &mut text {
-                        text_tab(ui, q, &t);
+            let _ = shared::appearance_menu_body_scroll(ui, scroll_salt, max, tab_changed, |ui| {
+                match tab {
+                    DeckTab::Look => look_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Text => {
+                        if let Some(q) = &mut text {
+                            text_tab(ui, q, &t);
+                        }
                     }
+                    DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
                 }
-                DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
-                DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
             });
 
             if let Some(ind) = &mut split {
@@ -218,6 +237,20 @@ fn stage_frame(t: &Tokens) -> egui::Frame {
         .stroke(Stroke::new(1.0, border))
         .corner_radius(CornerRadius::same(12))
         .inner_margin(Margin::same(12))
+}
+
+/// One compact Dial colour row using the shared detached custom-colour popup.
+fn dial_colour_row(ui: &mut Ui, a: &mut Appearance, kind: BackdropColour) {
+    let owner = Id::unique(crate::titlebar::APPEARANCE_POPOVER);
+    match kind {
+        BackdropColour::Dim => shared::dim_colour_row_owned(ui, owner, a),
+        BackdropColour::Shadow => {
+            shared::colour_row_owned(ui, owner, kind.label(), &mut a.backdrop_shadow_color)
+        }
+        BackdropColour::Stroke => {
+            shared::colour_row_owned(ui, owner, kind.label(), &mut a.backdrop_stroke_color)
+        }
+    }
 }
 
 fn look_tab(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Commands, t: &Tokens) {
@@ -610,8 +643,33 @@ fn surface_tab(
             ui.add_space(5.0);
             crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 4, false);
             ui.add_space(4.0);
+            if pic {
+                switch_line(
+                    ui,
+                    "Picture behind the interface",
+                    "The picture also sits behind bars and panels",
+                    &mut a.backdrop_ui,
+                );
+                ui.add_space(8.0);
+                dial_colour_row(ui, a, BackdropColour::Dim);
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("Dim strength");
+                    let mut dim = f32::from(a.backdrop_dim_strength);
+                    let resp = ui.add(
+                        egui::Slider::new(&mut dim, 0.0..=100.0)
+                            .step_by(1.0)
+                            .show_value(false),
+                    );
+                    shared::name(&resp, "Dim strength");
+                    shared::percent_readout(ui, f64::from(dim));
+                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
+                });
+            }
             if pic || cx.transparent {
+                ui.add_space(8.0);
                 ui.label("Readability");
+                ui.add_space(4.0);
                 shared::choices(
                     ui,
                     &mut a.backdrop_readability,
@@ -620,93 +678,37 @@ fn surface_tab(
                     2,
                 );
                 if a.backdrop_readability == BackdropReadability::Shadow {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label("Shadow colour");
-                        shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
-                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                            let on = a.backdrop_shadow_color == c;
-                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
-                            {
-                                a.backdrop_shadow_color = c;
-                            }
-                        }
-                    });
+                    ui.add_space(6.0);
+                    dial_colour_row(ui, a, BackdropColour::Shadow);
                 }
                 if a.backdrop_readability == BackdropReadability::Stroke {
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label("Stroke colour");
-                        shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
-                        for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                            let on = a.backdrop_stroke_color == c;
-                            if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name)
-                            {
-                                a.backdrop_stroke_color = c;
-                            }
-                        }
-                    });
-                    ui.label("Stroke size");
-                    shared::segments(ui, &mut a.backdrop_stroke_size, &[1u8, 2, 3, 4], 4, |px| {
-                        (
-                            None,
-                            match px {
-                                1 => "1",
-                                2 => "2",
-                                3 => "3",
-                                _ => "4",
-                            },
-                        )
-                    });
+                    ui.add_space(6.0);
+                    dial_colour_row(ui, a, BackdropColour::Stroke);
+                    ui.add_space(6.0);
+                    shared::stroke_size_row(
+                        ui,
+                        &mut a.backdrop_stroke_size,
+                        shared::ColourStyle::DialDeck,
+                    );
                 }
-                ui.add_space(4.0);
-            }
-            if pic {
-                switch_line(
-                    ui,
-                    "Picture behind the interface",
-                    "The picture also sits behind bars and panels",
-                    &mut a.backdrop_ui,
-                );
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label("Dim colour");
-                    shared::dim_swatches(ui, a);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Dim strength");
-                    let mut dim = f32::from(a.backdrop_dim_strength);
-                    let resp = ui.add(egui::Slider::new(&mut dim, 0.0..=100.0).show_value(false));
-                    shared::name(&resp, "Dim strength");
-                    shared::percent_readout(ui, f64::from(dim));
-                    a.backdrop_dim_strength = dim.round().clamp(0.0, 100.0) as u8;
-                });
             }
         }
         if cx.transparent {
+            ui.add_space(8.0);
             if cx.formats.pdf {
-                switch_line(
-                    ui,
-                    "PDF",
-                    "Cut its pictures out with the glyphs",
-                    &mut a.cut_pdf_images,
-                );
+                shared::cutout_row(ui, "PDF", &mut a.cut_pdf_images);
+                if cx.formats.epub || cx.formats.comic {
+                    ui.add_space(4.0);
+                }
             }
             if cx.formats.epub {
-                switch_line(
-                    ui,
-                    "EPUB",
-                    "Cut its pictures out with the glyphs",
-                    &mut a.knock_pictures,
-                );
+                shared::cutout_row(ui, "EPUB", &mut a.knock_pictures);
+                if cx.formats.comic {
+                    ui.add_space(4.0);
+                }
             }
             if cx.formats.comic {
-                switch_line(
-                    ui,
-                    "Comic",
-                    "Cut its margins out with the art",
-                    &mut a.knock_comics,
-                );
+                shared::cutout_row(ui, "Comic", &mut a.knock_comics);
             }
         }
         ui.add_space(10.0);

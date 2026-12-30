@@ -330,7 +330,8 @@ fn shadow_field(
         let tp = textureSampleLevel(page, filtered, ctr + dir * rad * px, 0.0);
         if (ink_mode) {
             let traw = tp.rgb / max(tp.a, 1e-4);
-            near += knock_cov(traw, bg, tol);
+            // Alpha zero is cleared paper, not dark ink.
+            near += tp.a * knock_cov(traw, bg, tol);
         } else {
             near += tp.a;
         }

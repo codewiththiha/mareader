@@ -53,6 +53,11 @@ pub use voice_model::accent;
 /// Its size at most; below that, it takes [`SHARE`] of the window.
 pub const MAX_SIZE: Vec2 = vec2(760.0, 960.0);
 pub const SHARE: Vec2 = vec2(0.92, 0.86);
+const SETTINGS_ID: &str = "settings-window";
+
+fn settings_popup_owner() -> egui::Id {
+    egui::Id::unique(SETTINGS_ID)
+}
 
 /// The window's width-wise size in an app window of `screen` points.
 pub fn window_size(screen: Vec2) -> Vec2 {
@@ -161,6 +166,11 @@ impl SettingsWindow {
         services: Services<'_>,
         out: &mut Commands,
     ) {
+        let appearance_visible =
+            self.open && self.tab() == Tab::Appearance && self.query.trim().is_empty();
+        if !appearance_visible {
+            crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
+        }
         if !self.open {
             return;
         }
@@ -189,7 +199,7 @@ impl SettingsWindow {
         let mut draft = current.clone();
         draft.appearance = seed;
         let mut close = false;
-        let modal = Dialog::new("settings-window")
+        let modal = Dialog::new(SETTINGS_ID)
             .margin(0)
             .width(size.x)
             .show(ctx, |ui| {
@@ -255,6 +265,7 @@ impl SettingsWindow {
             self.epub_choice = Some(show_epub);
         }
         if close || modal.should_close() {
+            crate::shared::reset_custom_color_popups(ctx, settings_popup_owner());
             out.push(Sent::Ui(UiCommand::CloseSettings));
         }
         // Appearance edits ride the popover's command; the rest ride Settings.
@@ -720,6 +731,22 @@ fn backdrop_row(
     ui.spacing_mut().item_spacing.x = previous_gap;
 }
 
+fn settings_dim_colour_row(ui: &mut Ui, appearance: &mut Appearance) {
+    backdrop_row(
+        ui,
+        "Dim colour",
+        "A tint over every backdrop picture",
+        76.0,
+        |ui, _| crate::shared::dim_colour_button_owned(ui, settings_popup_owner(), appearance),
+    );
+}
+
+fn settings_colour_row(ui: &mut Ui, label: &str, hint: &str, value: &mut Rgb) {
+    backdrop_row(ui, label, hint, 30.0, |ui, _| {
+        crate::shared::custom_color_button_labeled_in(ui, value, label, settings_popup_owner());
+    });
+}
+
 /// Colours stay in the popover, where the page shows each change.
 fn appearance(
     ui: &mut Ui,
@@ -804,100 +831,8 @@ fn appearance(
         });
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
-        ui.add_enabled_ui(pic_on || transparent, |ui| {
-            let t = Tokens::get(ui.ctx());
-            let labels = BackdropReadability::ALL.map(|mode| mode.label_for(pic_on));
-            let text_width = labels
-                .iter()
-                .map(|label| {
-                    ui.painter()
-                        .layout_no_wrap((*label).to_owned(), FontId::proportional(t.text), t.ink)
-                        .size()
-                        .x
-                })
-                .sum::<f32>();
-            let width = text_width
-                + 4.0 * (labels.len() - 1) as f32
-                + 2.0 * ui.spacing().button_padding.x * labels.len() as f32;
-            backdrop_row(
-                ui,
-                "Readability",
-                "How glyphs stay readable over the backdrop",
-                width,
-                |ui, width| {
-                    ui.allocate_ui_with_layout(
-                        vec2(width, 28.0),
-                        Layout::left_to_right(Align::Center),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
-                            for mode in BackdropReadability::ALL {
-                                ui.selectable_value(
-                                    &mut s.appearance.backdrop_readability,
-                                    mode,
-                                    mode.label_for(pic_on),
-                                );
-                            }
-                        },
-                    );
-                },
-            );
-            if s.appearance.backdrop_readability == BackdropReadability::Shadow {
-                divider(ui);
-                row(ui, "Shadow colour", "Any shade under the glyphs", |ui| {
-                    let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Shadow",
-                        |_| String::new(),
-                        &mut a.backdrop_shadow_color,
-                        |_| true,
-                    );
-                });
-            }
-            if s.appearance.backdrop_readability == BackdropReadability::Stroke {
-                divider(ui);
-                row(ui, "Stroke colour", "Any shade around the glyphs", |ui| {
-                    let a = &mut s.appearance;
-                    highlights::palette(
-                        ui,
-                        "Stroke",
-                        |_| String::new(),
-                        &mut a.backdrop_stroke_color,
-                        |_| true,
-                    );
-                });
-                divider(ui);
-                row(ui, "Stroke size", "Outline width in pixels", |ui| {
-                    for px in [1u8, 2, 3, 4] {
-                        ui.selectable_value(
-                            &mut s.appearance.backdrop_stroke_size,
-                            px,
-                            px.to_string(),
-                        );
-                    }
-                });
-            }
-        });
-        divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            backdrop_row(
-                ui,
-                "Dim colour",
-                "A tint over every backdrop picture",
-                220.0,
-                |ui, width| {
-                    let a = &mut s.appearance;
-                    let height = ui.spacing().interact_size.y;
-                    ui.allocate_ui_with_layout(
-                        vec2(width, height),
-                        Layout::left_to_right(Align::Center).with_main_wrap(true),
-                        |ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            crate::shared::dim_swatches(ui, a);
-                        },
-                    );
-                },
-            );
+            settings_dim_colour_row(ui, &mut s.appearance);
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
@@ -926,6 +861,63 @@ fn appearance(
                 },
             );
         });
+        divider(ui);
+        ui.add_enabled_ui(pic_on || transparent, |ui| {
+            backdrop_row(
+                ui,
+                "Readability",
+                "How glyphs stay readable over the backdrop",
+                360.0,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 28.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.set_width(width);
+                            crate::shared::choices(
+                                ui,
+                                &mut s.appearance.backdrop_readability,
+                                &BackdropReadability::ALL,
+                                |mode| mode.label_for(pic_on),
+                                4,
+                            );
+                        },
+                    );
+                },
+            );
+            if s.appearance.backdrop_readability == BackdropReadability::Shadow {
+                divider(ui);
+                settings_colour_row(
+                    ui,
+                    "Shadow colour",
+                    "Any shade under the glyphs",
+                    &mut s.appearance.backdrop_shadow_color,
+                );
+            }
+            if s.appearance.backdrop_readability == BackdropReadability::Stroke {
+                divider(ui);
+                settings_colour_row(
+                    ui,
+                    "Stroke colour",
+                    "Any shade around the glyphs",
+                    &mut s.appearance.backdrop_stroke_color,
+                );
+                divider(ui);
+                backdrop_row(
+                    ui,
+                    "Stroke size",
+                    "Outline width in pixels",
+                    144.0,
+                    |ui, _| {
+                        crate::shared::stroke_size_chips(
+                            ui,
+                            &mut s.appearance.backdrop_stroke_size,
+                            crate::shared::ColourStyle::Settings,
+                        );
+                    },
+                );
+            }
+        });
     });
     note(
         ui,
@@ -941,7 +933,7 @@ fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::docu
         rows(ui, cx, Applies::Always, "Cutout images", |r| {
             if formats.pdf {
                 r.always(|ui| {
-                    switch_row(
+                    cutout_format_row(
                         ui,
                         "PDF",
                         "Cut its pictures out with the glyphs",
@@ -951,7 +943,7 @@ fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::docu
             }
             if formats.epub {
                 r.always(|ui| {
-                    switch_row(
+                    cutout_format_row(
                         ui,
                         "EPUB",
                         "Cut its pictures out with the glyphs",
@@ -961,7 +953,7 @@ fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::docu
             }
             if formats.comic {
                 r.always(|ui| {
-                    switch_row(
+                    cutout_format_row(
                         ui,
                         "Comic",
                         "Cut its margins out with the art",
@@ -971,6 +963,12 @@ fn cutout_images(ui: &mut Ui, cx: &Scope, s: &mut Settings, formats: crate::docu
             }
         });
     }
+}
+
+fn cutout_format_row(ui: &mut Ui, label: &str, hint: &str, on: &mut bool) {
+    row(ui, label, hint, |ui| {
+        crate::shared::cutout_chips(ui, on, label);
+    });
 }
 
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {

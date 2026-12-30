@@ -25,9 +25,10 @@ const MIN_AREA: f32 = 400.0;
 ///
 /// The page, the chrome and the cursor-bound cards are left alone: only what
 /// floats over the app arrives and leaves as a whole.
-const COVERED: [Tier; 5] = [
+const COVERED: [Tier; 6] = [
     Tier::FloatingTool,
     Tier::Popover,
+    Tier::NestedPopover,
     Tier::Modal,
     Tier::ModalPopover,
     Tier::Notification,

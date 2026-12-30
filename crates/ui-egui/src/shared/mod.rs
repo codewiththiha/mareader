@@ -1,6 +1,7 @@
 //! Shared egui controls, menus, popovers, feedback badges, and surface helpers.
 
 pub mod backdrop;
+pub mod backdrop_controls;
 pub mod buttons;
 pub mod cascade;
 pub mod checkbox;
@@ -40,6 +41,11 @@ pub mod wash;
 
 pub use crate::{icons, modal, resize, theme};
 
+pub use backdrop_controls::{
+    ColourStyle, colour_row, colour_row_owned, cutout_chips, cutout_row, dim_colour_button,
+    dim_colour_button_owned, dim_colour_row, dim_colour_row_owned, stroke_size_chips,
+    stroke_size_row,
+};
 pub use buttons::{
     icon_button, icon_button_enabled, icon_button_keyed, icon_button_on_press, icon_button_tagged,
     labelled, name, primary_button, small_icon_button, tip,
@@ -48,8 +54,9 @@ pub use checkbox::{CHECKBOX_INDENT, checkbox, checkbox_labeled};
 pub use chrome::{CaptionStyle, captions, panel_empty, vrule};
 pub use feedback::{
     accent_chip, cefr_chip, cefr_chip_fill, cefr_chip_width, count_pill, custom_color_button,
-    dim_swatches, keycap_legend, keycap_pill, muted_chip, paint_keycap, percent_readout, pill_tag,
-    swatch_dot,
+    custom_color_button_labeled, custom_color_button_labeled_in, dismiss_custom_color_popup,
+    keycap_legend, keycap_pill, muted_chip, paint_keycap, percent_readout, pill_tag,
+    reset_custom_color_popups, swatch_dot,
 };
 pub(crate) use forms::switch_colors;
 pub use forms::{choices, stepper, switch};
@@ -68,12 +75,12 @@ pub use popovers::{
     context_menu, context_menu_sized, menu_style, submenu_row,
 };
 pub use scroll::{
-    dialog_bleed_scroll, edge_fade_shapes, menu_body_height, menu_body_scroll, page_scroll,
-    scroll_fades, vertical_fade_mesh,
+    appearance_menu_body_scroll, dialog_bleed_scroll, edge_fade_shapes, menu_body_height,
+    menu_body_scroll, page_scroll, scroll_fades, vertical_fade_mesh,
 };
 pub use segmented::{
-    segments, segments_enabled, segments_of, segments_of_enabled, segments_width, tab_bar,
-    tab_bar_badged, underline_tabs,
+    segments, segments_enabled, segments_of, segments_of_enabled, segments_of_enabled_named,
+    segments_width, tab_bar, tab_bar_badged, underline_tabs,
 };
 pub use selection::MultiSelect;
 pub use text::{elided, one_line, wrap_elided};

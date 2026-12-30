@@ -240,6 +240,78 @@ fn a_recoloured_pdf_never_reads_paper_on_any_page() -> Out {
 }
 
 #[test]
+fn pdf_cutout_readability_keeps_cleared_paper_transparent() -> Out {
+    let base = [
+        ("pdf", "figures:1"),
+        ("pdf_mode", "mode2"),
+        ("blend", "true"),
+        ("backdrop", "valley-village"),
+        ("animations", "false"),
+        ("shadow", "false"),
+    ];
+    for cut in [true, false] {
+        let mut baseline = None;
+        for mode in ["none", "shadow", "stroke"] {
+            let mut options = base.to_vec();
+            options.push(("cut_pdf_images", if cut { "true" } else { "false" }));
+            options.push(("backdrop_readability", mode));
+            let mut h = reader(&options);
+            h.run_steps(4);
+            let image = h.render()?;
+            let pane = h.state().active_pane();
+            let sheet = *h
+                .state()
+                .documents()
+                .sheets(pane)
+                .first()
+                .ok_or("no PDF page")?;
+            let ppp = image.width() as f32 / SIZE.x;
+            let at = sheet.rect.min + egui::vec2(16.0, 16.0);
+            let pixel = image.get_pixel((at.x * ppp) as u32, (at.y * ppp) as u32).0;
+            if mode == "none" {
+                baseline = Some((image, pixel));
+                continue;
+            }
+            let Some((base_image, base_pixel)) = baseline.as_ref() else {
+                return Err("missing None baseline".into());
+            };
+            let off = pixel
+                .iter()
+                .zip(base_pixel)
+                .map(|(a, b)| (i32::from(*a) - i32::from(*b)).abs())
+                .max()
+                .unwrap_or(0);
+            assert!(
+                off <= 3,
+                "{mode} with cut={cut} filled cleared paper: {pixel:?} vs {base_pixel:?}"
+            );
+            if !cut {
+                continue;
+            }
+            let left = (sheet.rect.left() * ppp) as u32;
+            let top = (sheet.rect.top() * ppp) as u32;
+            let right = ((sheet.rect.right() * ppp) as u32).min(image.width() - 1);
+            let bottom = ((sheet.rect.bottom() * ppp) as u32).min(image.height() - 1);
+            let mut changed = 0;
+            for y in (top..bottom).step_by(4) {
+                for x in (left..right).step_by(4) {
+                    let a = image.get_pixel(x, y).0;
+                    let b = base_image.get_pixel(x, y).0;
+                    if a.iter()
+                        .zip(b.iter())
+                        .any(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() > 12)
+                    {
+                        changed += 1;
+                    }
+                }
+            }
+            assert!(changed > 0, "{mode} did not paint the PDF content");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn blend_mode_click_lands_at_once_and_fades_smoothly() -> Out {
     use egui_kittest::kittest::Queryable as _;
     use mareader_engine::command::Command;
