@@ -309,7 +309,7 @@ fn dial_colour_row(ui: &mut Ui, a: &mut Appearance, kind: BackdropColour, t: &To
                         ui.label(kind.label());
                         ui.label(value.to_hex());
                         ui.label("Angle: hue");
-                        ui.label("Radius: dark to light");
+                        ui.label("Dark / light");
                         if ui.button("Done").clicked() {
                             shared::toggle_colour_picker(ui, id);
                         }

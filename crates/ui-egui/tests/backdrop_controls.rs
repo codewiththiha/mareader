@@ -238,7 +238,6 @@ fn fixed_dim_colour_survives_save_and_reload() {
     click(&mut h, "Backdrop");
     assert_dim_order(&h);
 
-    click(&mut h, "Done");
     click(&mut h, "Save current look");
     h.event(Event::Text("Fixed dim".into()));
     h.run_steps(1);
