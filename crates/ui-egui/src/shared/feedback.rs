@@ -218,8 +218,11 @@ pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
         ctx.data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::unique(CUSTOM_COLOR_POPUPS)));
     ids.unwrap_or_default().into_iter().any(|id| {
         let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
-        open && ctx
-            .memory(|memory| memory.is_visible(&egui::LayerId::new(egui::Order::Foreground, id)))
+        open && ctx.memory(|memory| {
+            memory
+                .areas()
+                .is_visible(&egui::LayerId::new(egui::Order::Foreground, id))
+        })
     })
 }
 
@@ -297,7 +300,7 @@ pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -
         info
     });
 
-    let mut hsva = egui::Hsva::from(Color32::from_rgb(srgb[0], srgb[1], srgb[2]));
+    let mut hsva = egui::ecolor::Hsva::from(Color32::from_rgb(srgb[0], srgb[1], srgb[2]));
     egui::Popup::menu(&picker)
         .id(popup_id)
         .open_bool(&mut open)
