@@ -94,8 +94,7 @@ fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
         h.query_by_role_and_label(Role::Menu, label).is_some(),
         "the detached popup for {label} has no accessible popup name"
     );
-    // egui's detached hue strip has hover text, not Slider metadata.
-    // Scope Hue to the named popup, not Classic's tint slider.
+    // egui's hue strip lacks Slider metadata; scope Hue to this popup.
     assert!(
         h.query_all_by_label("Hue")
             .any(|node| popup.contains(node.rect().center())),
