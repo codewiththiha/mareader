@@ -1,6 +1,6 @@
 //! Picture scope choices shared by Settings and both Appearance presentations.
 
-use egui::Ui;
+use egui::{Align, Layout, Ui};
 
 use super::segmented;
 
@@ -73,4 +73,16 @@ pub fn control(ui: &mut Ui, backdrops: &mut bool, backdrop_window: &mut bool, av
     if selected != before {
         selected.apply(backdrops, backdrop_window);
     }
+}
+
+/// The label and segmented control on one row for Appearance popovers.
+pub fn line(ui: &mut Ui, backdrops: &mut bool, backdrop_window: &mut bool, available: bool) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        let label = ui.label(TITLE);
+        super::buttons::tip(&label, HINT, None);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            control(ui, backdrops, backdrop_window, available);
+        });
+    });
 }

@@ -893,10 +893,7 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool,
             &mut i.overlays,
         );
         ui.add_space(5.0);
-        let label = ui.label(shared::picture_scope::TITLE);
-        shared::tip(&label, shared::picture_scope::HINT, None);
-        ui.add_space(4.0);
-        shared::picture_scope::control(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
+        shared::picture_scope::line(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
     }
 }
 

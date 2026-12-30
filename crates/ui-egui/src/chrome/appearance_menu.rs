@@ -380,10 +380,7 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
             let hint = "Each pane keeps its own overlay and dials.";
             pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
             ui.add_space(4.0);
-            let label = ui.label(shared::picture_scope::TITLE);
-            shared::tip(&label, shared::picture_scope::HINT, None);
-            ui.add_space(4.0);
-            shared::picture_scope::control(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
+            shared::picture_scope::line(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
         }
         let note = RichText::new("Film grain stays shared.").size(t.text_small);
         ui.label(note.color(t.muted));
