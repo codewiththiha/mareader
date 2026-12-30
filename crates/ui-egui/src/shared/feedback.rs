@@ -248,6 +248,16 @@ fn custom_color_button_impl(ui: &mut Ui, custom: &mut Rgb, label: Option<&str>) 
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
+    if label == Some("Stroke colour") {
+        eprintln!(
+            "stroke well clicked={} hovered={} id={:?} layer={:?} next={:?}",
+            picker.clicked(),
+            picker.hovered(),
+            picker.id,
+            ui.layer_id(),
+            ui.next_auto_id()
+        );
+    }
     note_custom_color_popup(ui, ui.next_auto_id().with("popup"));
     if let Some(label) = label {
         let enabled = ui.is_enabled();

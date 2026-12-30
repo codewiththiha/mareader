@@ -608,6 +608,12 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
+    eprintln!(
+        "appearance toggle clicked={} id={:?} response={:?}",
+        r.clicked(),
+        id,
+        r.id
+    );
     // Opens animating from the icon, rests at the side. Nested popups own their
     // clicks; the flyout closes only for a click outside every popup surface.
     let popup = edge_menu(ui, &r, id).close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
