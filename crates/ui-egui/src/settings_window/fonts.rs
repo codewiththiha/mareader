@@ -38,6 +38,7 @@ pub(super) fn tab(
     menu: &mut AppearanceMenuStyle,
     cx: &Scope,
     out: &mut Commands,
+    include_global_colours: bool,
 ) {
     let epub = cx.epub.unwrap_or(EpubScope {
         stream: cx.focused == Shown::Book { stream: true },
@@ -88,10 +89,12 @@ pub(super) fn tab(
     });
     section(ui, "Colour");
     group(ui, |ui| {
-        super::colours_row(ui, out);
-        divider(ui);
-        super::appearance_menu_row(ui, menu);
-        divider(ui);
+        if include_global_colours {
+            super::colours_row(ui, out);
+            divider(ui);
+            super::appearance_menu_row(ui, menu);
+            divider(ui);
+        }
         let hint = "How dark a book's text stays; its pictures keep their colours";
         let percent = |v: f32| format!("{v:.0} %");
         let ink = &mut t.ink_contrast;

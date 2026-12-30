@@ -137,6 +137,9 @@ fn split_epub_settings_default_and_override_follow_focus() {
     assert!(shows(&pdf, "Book styles"));
     assert!(shows(&pdf, "Column width"));
     assert!(!shows(&pdf, "Longest line"));
+    let colours = pdf.get_by_label("Colours").rect();
+    let paper = pdf.get_by_label("Paper").rect();
+    assert!(colours.top() < paper.top(), "Colours stays above Paper");
 
     let mut book = split_epub(false);
     assert!(book.state().settings_scope().book());

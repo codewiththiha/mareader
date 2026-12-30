@@ -707,7 +707,9 @@ fn appearance(
             });
         });
     }
-    if !book {
+    // A PDF keeps its own Colours section when EPUB settings are shown.
+    let show_colours = !book || !cx.book();
+    if show_colours {
         rows(ui, cx, Applies::Always, "Colours", |r| {
             r.always(|ui| colours_row(ui, out));
             r.always(|ui| appearance_menu_row(ui, &mut s.chrome.appearance_menu));
@@ -716,7 +718,7 @@ fn appearance(
     rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
     cutout_images(ui, cx, s, formats);
     if book {
-        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out);
+        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out, !show_colours);
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {
