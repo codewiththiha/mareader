@@ -608,16 +608,10 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
-    // Opens animating from the icon, rests at the side. A nested custom-colour
-    // popup owns the next outside click instead of dismissing this flyout.
-    let nested_colour = crate::shared::feedback::custom_color_popup_open(ui.ctx());
-    let popup = edge_menu(ui, &r, id);
-    let popup = if nested_colour {
-        popup.close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
-    } else {
-        popup
-    };
-    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
+    // Opens animating from the icon, rests at the side. Nested popups own their
+    // clicks; the flyout closes only for a click outside every popup surface.
+    let popup = edge_menu(ui, &r, id).close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+    let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
             BarPage::Library(_) | BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
@@ -643,6 +637,16 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
         }
     });
+    if let Some(inner) = shown {
+        let on_popup = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+            ui.ctx().layer_id_at(pos).is_some_and(|layer| {
+                layer.order == egui::Order::Tooltip || egui::Popup::is_id_open(ui.ctx(), layer.id)
+            })
+        });
+        if inner.response.clicked_elsewhere() && !on_popup {
+            egui::Popup::close_id(ui.ctx(), id);
+        }
+    }
     if !open && !egui::Popup::is_id_open(ui.ctx(), id) {
         crate::appearance_menu::forget_draft(ui.ctx());
         crate::dial_deck::forget_draft(ui.ctx());
