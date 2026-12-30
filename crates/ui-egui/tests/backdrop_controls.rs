@@ -72,7 +72,6 @@ fn popover_rect(h: &Harness<'static, MareaderApp>) -> Rect {
 fn color_well_near(h: &Harness<'static, MareaderApp>, label: &str) -> Option<Rect> {
     let row = first_rect(h, label);
     h.query_all_by_role_and_label(Role::ColorWell, "Color")
-        .into_iter()
         .map(|node| node.rect())
         .find(|rect| {
             (rect.center().y - row.center().y).abs() < 32.0 && rect.left() >= row.left() - 1.0
@@ -159,7 +158,6 @@ fn dial_wheel_uses_hue_and_radial_dark_light_without_changing_tint() {
     for label in ["1", "2", "3", "4"] {
         let chip = h
             .query_all_by_role_and_label(Role::Button, label)
-            .into_iter()
             .find(|node| {
                 let rect = node.rect();
                 (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
@@ -172,7 +170,6 @@ fn dial_wheel_uses_hue_and_radial_dark_light_without_changing_tint() {
     }
     let fourth = h
         .query_all_by_role_and_label(Role::Button, "4")
-        .into_iter()
         .find(|node| {
             let rect = node.rect();
             (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
