@@ -297,7 +297,11 @@ pub fn swatch_dot(
     };
     painter.circle_filled(rect.center(), 9.0, shown_fill);
     let outline = if theme::ink_on(shown_fill) == Color32::WHITE {
-        let toward = if t.dark { Color32::WHITE } else { Color32::BLACK };
+        let toward = if t.dark {
+            Color32::WHITE
+        } else {
+            Color32::BLACK
+        };
         t.line.lerp_to_gamma(toward, 0.18)
     } else {
         t.line

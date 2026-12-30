@@ -847,7 +847,7 @@ mod tests {
 
     #[test]
     fn none_tile_paints_text_without_a_slash() {
-        let mut h = picker_harness(BackdropChoice::None);
+        let h = picker_harness(BackdropChoice::None);
         let area = h.get_by_role_and_label(Role::Button, "None").rect();
         fn walk(
             shape: &egui::Shape,
