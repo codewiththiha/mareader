@@ -1038,6 +1038,31 @@ fn settings_rows_keep_fixed_popup_layout() {
 }
 
 #[test]
+fn shot_theme_option_preserves_backdrop_and_treatment() {
+    let mut h = reader(&[
+        ("backdrop", "lake-sunrise"),
+        ("backdrop_readability", "stroke"),
+        ("backdrop_stroke_color", "#ff3b30"),
+        ("backdrop_stroke_size", "6"),
+    ]);
+    h.state_mut().set_option("theme", "dark").unwrap();
+    h.run_steps(3);
+
+    let look = h.state().settings().appearance;
+    assert_eq!(look.base, mareader_appearance::BaseMode::Dark);
+    assert_eq!(
+        look.backdrop,
+        mareader_appearance::BackdropChoice::Builtin(1)
+    );
+    assert_eq!(
+        look.backdrop_readability,
+        mareader_appearance::BackdropReadability::Stroke
+    );
+    assert_eq!(look.backdrop_stroke_color, Rgb(255, 59, 48));
+    assert_eq!(look.backdrop_stroke_size, 6);
+}
+
+#[test]
 fn fixed_dim_colour_survives_save_and_reload() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = MareaderApp::kept(dir.path());
