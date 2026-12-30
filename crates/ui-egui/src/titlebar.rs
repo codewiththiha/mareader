@@ -608,15 +608,15 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
-    eprintln!(
-        "appearance toggle clicked={} id={:?} response={:?}",
-        r.clicked(),
-        id,
-        r.id
-    );
-    // Opens animating from the icon, rests at the side. Nested popups own their
-    // clicks; the flyout closes only for a click outside every popup surface.
-    let popup = edge_menu(ui, &r, id).close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+    // Classic Backdrop rows host a detached colour popup. Dial keeps egui's
+    // original popup behavior; Classic handles nested clicks explicitly below.
+    let classic = matches!(bar.appearance_menu, AppearanceMenuStyle::Classic);
+    let popup = edge_menu(ui, &r, id);
+    let popup = if classic {
+        popup.close_behavior(egui::PopupCloseBehavior::IgnoreClicks)
+    } else {
+        popup
+    };
     let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
@@ -643,26 +643,18 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
         }
     });
-    eprintln!(
-        "appearance shown={} open={} colour={}",
-        shown.is_some(),
-        egui::Popup::is_id_open(ui.ctx(), id),
-        crate::shared::feedback::custom_color_popup_open(ui.ctx())
-    );
-    if let Some(inner) = shown {
-        let on_popup = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
-            ui.ctx().layer_id_at(pos).is_some_and(|layer| {
-                layer.order == egui::Order::Tooltip || egui::Popup::is_id_open(ui.ctx(), layer.id)
-            })
-        });
-        eprintln!(
-            "appearance click elsewhere={} on_popup={} pointer={:?}",
-            inner.response.clicked_elsewhere(),
-            on_popup,
-            ui.ctx().pointer_interact_pos()
-        );
-        if inner.response.clicked_elsewhere() && !on_popup {
-            egui::Popup::close_id(ui.ctx(), id);
+    if classic {
+        if let Some(inner) = shown {
+            let nested_colour = crate::shared::feedback::custom_color_popup_open(ui.ctx());
+            let on_popup = ui.ctx().pointer_interact_pos().is_some_and(|pos| {
+                ui.ctx().layer_id_at(pos).is_some_and(|layer| {
+                    layer.order == egui::Order::Tooltip
+                        || egui::Popup::is_id_open(ui.ctx(), layer.id)
+                })
+            });
+            if inner.response.clicked_elsewhere() && !on_popup && !nested_colour {
+                egui::Popup::close_id(ui.ctx(), id);
+            }
         }
     }
     if !open && !egui::Popup::is_id_open(ui.ctx(), id) {

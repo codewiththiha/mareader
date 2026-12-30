@@ -1,7 +1,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use mareader_appearance::Rgb;
 use mareader_engine::command::Command;
 use mareader_ui_egui::MareaderApp;
@@ -84,29 +84,10 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
 }
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
-    if h.query_by_label("Hue").is_none() {
-        let mut nodes = Vec::new();
-        for node in h.root().children_recursive() {
-            let info = node.accesskit_node();
-            let name = info.label().unwrap_or_default();
-            if info.role() == Role::Slider
-                || info.role() == Role::TextInput
-                || name.contains("Hue")
-                || name.contains("colour")
-            {
-                nodes.push((info.role(), name.to_owned(), node.rect()));
-            }
-        }
-        let parent_open = egui::Popup::is_id_open(
-            &h.ctx,
-            egui::Id::unique(mareader_ui_egui::titlebar::APPEARANCE_POPOVER),
-        );
-        let colour_open = mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx);
-        panic!(
-            "detached popup missing for {label}: parent_open={parent_open}, colour_open={colour_open}, nodes={nodes:#?}"
-        );
-    }
-    assert!(h.query_by_label("Hue").is_some());
+    assert!(
+        h.query_by_label("Hue").is_some(),
+        "the detached egui popup did not open for {label}"
+    );
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
     assert!(
@@ -137,14 +118,11 @@ fn classic_rows_use_shared_popup_color_wells() {
         &h.ctx,
         egui::Id::unique(APPEARANCE_POPOVER)
     ));
-    let well = color_well(&h, "Stroke colour").expect("Stroke colour well");
-    let parent = popover_rect(&h);
-    assert!(
-        parent.contains(well.center()),
-        "colour well {well:?} is outside Appearance {parent:?}"
-    );
-    click_at(&mut h, well.center());
-    h.run_steps(3);
+    click_color_well(&mut h, "Stroke colour");
+    assert!(egui::Popup::is_id_open(
+        &h.ctx,
+        egui::Id::unique(APPEARANCE_POPOVER)
+    ));
     assert_eq!(popover_rect(&h).width(), width);
     assert_detached_popup(&h, "Stroke colour");
 }

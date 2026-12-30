@@ -212,62 +212,110 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
 
 const CUSTOM_COLOR_POPUPS: &str = "custom-color-popups-open";
 
-/// Whether any detached custom-colour popup is currently open.
+/// Whether a labelled, explicitly hosted custom-colour popup is visible.
 pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
     let ids =
         ctx.data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::unique(CUSTOM_COLOR_POPUPS)));
-    ids.unwrap_or_default()
-        .into_iter()
-        .any(|id| egui::Popup::is_id_open(ctx, id))
+    ids.unwrap_or_default().into_iter().any(|id| {
+        let open = ctx.data(|data| data.get_temp::<bool>(id)).unwrap_or(false);
+        open && ctx
+            .memory(|memory| memory.is_visible(&egui::LayerId::new(egui::Order::Foreground, id)))
+    })
 }
 
-fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id) {
+fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id, open: bool) {
     let key = egui::Id::unique(CUSTOM_COLOR_POPUPS);
     let mut ids = ui
         .ctx()
         .data(|data| data.get_temp::<Vec<egui::Id>>(key))
         .unwrap_or_default();
     ids.retain(|id| *id != popup_id);
-    if egui::Popup::is_id_open(ui.ctx(), popup_id) {
+    if open {
         ids.push(popup_id);
     }
-    ui.ctx().data_mut(|data| data.insert_temp(key, ids));
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(key, ids);
+        data.insert_temp(popup_id, open);
+    });
 }
 
 /// Custom `20pt` sRGB colour-picker button; true when clicked or edited.
 pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
-    custom_color_button_impl(ui, custom, None)
-}
-
-/// The same popup with a surface-specific accessible name.
-pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -> bool {
-    custom_color_button_impl(ui, custom, Some(label))
-}
-
-fn custom_color_button_impl(ui: &mut Ui, custom: &mut Rgb, label: Option<&str>) -> bool {
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
-    if label == Some("Stroke colour") {
-        eprintln!(
-            "stroke well clicked={} hovered={} id={:?} layer={:?} next={:?}",
-            picker.clicked(),
-            picker.hovered(),
-            picker.id,
-            ui.layer_id(),
-            ui.next_auto_id()
+    tip(&picker, "Custom", None);
+    let edited = srgb != [custom.0, custom.1, custom.2];
+    if edited {
+        *custom = Rgb(srgb[0], srgb[1], srgb[2]);
+    }
+    picker.clicked() || edited
+}
+
+/// The same detached popup with a surface-specific name and explicit open state.
+///
+/// egui's memory-managed popups replace one another. Backdrop rows can sit inside
+/// the Classic Appearance flyout, so this variant keeps its own boolean state and
+/// lets the flyout and colour popup remain visible together.
+pub fn custom_color_button_labeled(ui: &mut Ui, custom: &mut Rgb, label: &str) -> bool {
+    let mut srgb = [custom.0, custom.1, custom.2];
+    ui.spacing_mut().interact_size = Vec2::splat(20.0);
+    let size = ui.spacing().interact_size;
+    let (rect, mut picker) = ui.allocate_exact_size(size, Sense::click());
+    let popup_id = picker.id.with("popup");
+    let mut open = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(popup_id))
+        .unwrap_or(false);
+    if picker.clicked() {
+        open = !open;
+    }
+
+    if ui.is_rect_visible(rect) {
+        let visuals = if open {
+            &ui.visuals().widgets.open
+        } else {
+            ui.style().interact(&picker)
+        };
+        let rect = rect.expand(visuals.expansion);
+        ui.painter().rect_filled(
+            rect,
+            visuals.corner_radius,
+            Color32::from_rgb(srgb[0], srgb[1], srgb[2]),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            visuals.corner_radius,
+            (1.0, visuals.bg_fill),
+            StrokeKind::Inside,
         );
     }
-    note_custom_color_popup(ui, ui.next_auto_id().with("popup"));
-    if let Some(label) = label {
-        let enabled = ui.is_enabled();
-        let value = format!("#{:02x}{:02x}{:02x}ff", srgb[0], srgb[1], srgb[2]);
-        picker.widget_info(|| {
-            let mut info = WidgetInfo::labeled(egui::Role::ColorWell, enabled, label);
-            info.current_text_value = Some(value.clone());
-            info
+    let value = format!("#{:02x}{:02x}{:02x}ff", srgb[0], srgb[1], srgb[2]);
+    picker.widget_info(|| {
+        let mut info = WidgetInfo::labeled(egui::Role::ColorWell, ui.is_enabled(), label);
+        info.current_text_value = Some(value.clone());
+        info
+    });
+
+    let mut hsva = egui::Hsva::from(Color32::from_rgb(srgb[0], srgb[1], srgb[2]));
+    egui::Popup::menu(&picker)
+        .id(popup_id)
+        .open_bool(&mut open)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.spacing_mut().slider_width = 275.0;
+            if egui::color_picker::color_picker_hsva_2d(
+                ui,
+                &mut hsva,
+                egui::color_picker::Alpha::Opaque,
+            ) {
+                picker.mark_changed();
+            }
         });
-    }
+    note_custom_color_popup(ui, popup_id, open);
+
+    let rgba = Color32::from(hsva).to_array();
+    srgb = [rgba[0], rgba[1], rgba[2]];
     tip(&picker, "Custom", None);
     let edited = srgb != [custom.0, custom.1, custom.2];
     if edited {
