@@ -1,7 +1,7 @@
 //! The settings window: a modal with a sidebar of tabs, grouped.
 use egui::{
-    Align, Button, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, UiBuilder,
-    Vec2, pos2, vec2,
+    Align, Button, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui,
+    UiBuilder, Vec2, pos2, vec2,
 };
 use mareader_appearance::{Appearance, BackdropReadability, Rgb};
 use mareader_settings::{
@@ -688,6 +688,38 @@ fn epub_visibility(
     (toggle, shown)
 }
 
+/// Keep a Backdrop control beside its label when there is room, and stack it
+/// only when the label and the control's full width cannot both fit.
+fn backdrop_row(
+    ui: &mut Ui,
+    label: &str,
+    hint: &str,
+    control_width: f32,
+    control: impl FnOnce(&mut Ui, f32),
+) {
+    let t = Tokens::get(ui.ctx());
+    let label_width = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), FontId::proportional(t.text), t.ink)
+        .size()
+        .x;
+    let gap = 8.0;
+    let needed = label_width + gap + control_width;
+    let previous_gap = ui.spacing().item_spacing.x;
+    ui.spacing_mut().item_spacing.x = gap;
+    if ui.available_width() < needed {
+        stacked_row(ui, label, hint, |ui| {
+            let width = ui.available_width();
+            control(ui, width);
+        });
+    } else {
+        row(ui, label, hint, |ui| {
+            control(ui, control_width.min(ui.available_width()));
+        });
+    }
+    ui.spacing_mut().item_spacing.x = previous_gap;
+}
+
 /// Colours stay in the popover, where the page shows each change.
 fn appearance(
     ui: &mut Ui,
@@ -735,9 +767,10 @@ fn appearance(
         note(ui, text);
     }
     section(ui, "Backdrop");
-    group(ui, |ui| {
+    padded_group(ui, |ui| {
         crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4, true);
-        ui.add_space(4.0);
+        divider(ui);
+        ui.add_space(8.0);
         if !s.appearance.backdrop.is_some() {
             s.workspace.independent_backdrops = false;
         }
@@ -749,28 +782,36 @@ fn appearance(
         } else {
             0
         };
-        ui.add_space(8.0);
-        stacked_row(
+        let scope_labels = ["Shared", "Per pane", "Window"];
+        let scope_width = crate::shared::segments_width(ui, &scope_labels);
+        backdrop_row(
             ui,
-            "Backdrop scope",
+            "Picture scope",
             "Split panes: each its own, the same, or one across the window",
-            |ui| {
-                crate::shared::segments_enabled(
-                    ui,
-                    &mut scope,
-                    &[1, 0, 2],
-                    3,
-                    |value| {
-                        (
-                            None,
-                            match value {
-                                0 => "Same picture",
-                                1 => "Picture per pane",
-                                _ => "One picture for all panes",
+            scope_width,
+            |ui, width| {
+                ui.allocate_ui_with_layout(
+                    vec2(width, 24.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        crate::shared::segments_enabled(
+                            ui,
+                            &mut scope,
+                            &[1, 0, 2],
+                            3,
+                            |value| {
+                                (
+                                    None,
+                                    match value {
+                                        0 => "Shared",
+                                        1 => "Per pane",
+                                        _ => "Window",
+                                    },
+                                )
                             },
-                        )
+                            |value| value != 1 || pic_on,
+                        );
                     },
-                    |value| value != 1 || pic_on,
                 );
             },
         );
@@ -788,23 +829,45 @@ fn appearance(
         divider(ui);
         let transparent = s.paper.blend && s.paper.mode == PaperMode::Transparent;
         ui.add_enabled_ui(pic_on || transparent, |ui| {
-            stacked_row(
+            let t = Tokens::get(ui.ctx());
+            let labels = BackdropReadability::ALL.map(|mode| mode.label_for(pic_on));
+            let text_width = labels
+                .iter()
+                .map(|label| {
+                    ui.painter()
+                        .layout_no_wrap((*label).to_owned(), FontId::proportional(t.text), t.ink)
+                        .size()
+                        .x
+                })
+                .sum::<f32>();
+            let width = text_width
+                + 4.0 * (labels.len() - 1) as f32
+                + 2.0 * ui.spacing().button_padding.x * labels.len() as f32;
+            backdrop_row(
                 ui,
                 "Readability",
                 "How glyphs stay readable over the backdrop",
-                |ui| {
-                    crate::shared::choices(
-                        ui,
-                        &mut s.appearance.backdrop_readability,
-                        &BackdropReadability::ALL,
-                        |mode| mode.label_for(pic_on),
-                        4,
+                width,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 28.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            for mode in BackdropReadability::ALL {
+                                ui.selectable_value(
+                                    &mut s.appearance.backdrop_readability,
+                                    mode,
+                                    mode.label_for(pic_on),
+                                );
+                            }
+                        },
                     );
                 },
             );
             if s.appearance.backdrop_readability == BackdropReadability::Shadow {
                 divider(ui);
-                row(ui, "Shadow color", "Any shade under the glyphs", |ui| {
+                row(ui, "Shadow colour", "Any shade under the glyphs", |ui| {
                     let a = &mut s.appearance;
                     highlights::palette(
                         ui,
@@ -817,7 +880,7 @@ fn appearance(
             }
             if s.appearance.backdrop_readability == BackdropReadability::Stroke {
                 divider(ui);
-                row(ui, "Stroke color", "Any shade around the glyphs", |ui| {
+                row(ui, "Stroke colour", "Any shade around the glyphs", |ui| {
                     let a = &mut s.appearance;
                     highlights::palette(
                         ui,
@@ -841,33 +904,51 @@ fn appearance(
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            stacked_row(
+            backdrop_row(
                 ui,
-                "Dim color",
+                "Dim colour",
                 "A tint over every backdrop picture",
-                |ui| {
+                220.0,
+                |ui, width| {
                     let a = &mut s.appearance;
-                    ui.horizontal(|ui| {
-                        crate::shared::dim_swatches(ui, a);
-                    });
+                    let height = ui.spacing().interact_size.y;
+                    ui.allocate_ui_with_layout(
+                        vec2(width, height),
+                        Layout::left_to_right(Align::Center).with_main_wrap(true),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            crate::shared::dim_swatches(ui, a);
+                        },
+                    );
                 },
             );
         });
         divider(ui);
         ui.add_enabled_ui(pic_on, |ui| {
-            stacked_row(ui, "Dim strength", "Zero leaves pictures undimmed", |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().slider_width = 100.0;
-                    let mut dim = s.appearance.backdrop_dim_strength;
-                    ui.add(
-                        egui::Slider::new(&mut dim, 0..=100)
-                            .step_by(1.0)
-                            .show_value(false),
+            backdrop_row(
+                ui,
+                "Dim strength",
+                "Zero leaves pictures undimmed",
+                160.0,
+                |ui, width| {
+                    ui.allocate_ui_with_layout(
+                        vec2(width, 20.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            let gap = ui.spacing().item_spacing.x;
+                            ui.spacing_mut().slider_width = (width - 44.0 - gap).max(40.0);
+                            let mut dim = s.appearance.backdrop_dim_strength;
+                            ui.add(
+                                egui::Slider::new(&mut dim, 0..=100)
+                                    .step_by(1.0)
+                                    .show_value(false),
+                            );
+                            s.appearance.backdrop_dim_strength = dim;
+                            crate::shared::percent_readout(ui, f64::from(dim));
+                        },
                     );
-                    s.appearance.backdrop_dim_strength = dim;
-                    crate::shared::percent_readout(ui, f64::from(dim));
-                });
-            });
+                },
+            );
         });
     });
     note(

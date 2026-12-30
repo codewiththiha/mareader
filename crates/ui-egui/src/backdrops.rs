@@ -25,6 +25,7 @@ const MIN_SIDE: u32 = 32;
 const LIMIT_SIDE: u32 = 8192;
 const DELETE_BADGE_INSET: f32 = 5.0;
 const DELETE_BADGE_SIZE: f32 = 18.0;
+const CAPTION_H: f32 = 15.0;
 
 /// One imported picture, as the picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,13 +315,13 @@ fn tile(
             }
             None if pic.choice == BackdropChoice::None => {
                 painter.rect_filled(rect, CornerRadius::same(4), t.card);
-                let inset = rect.shrink(7.0);
-                painter.line_segment(
-                    [
-                        pos2(inset.left(), inset.bottom()),
-                        pos2(inset.right(), inset.top()),
-                    ],
-                    Stroke::new(1.5, t.muted),
+                let ink = if on { t.ink } else { t.muted };
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    "None",
+                    FontId::proportional(t.text_small),
+                    ink,
                 );
             }
             None => {
@@ -379,18 +380,23 @@ fn tile(
         } else {
             None
         };
-        if captions && pic.choice.is_some() {
-            ui.horizontal(|ui| {
-                let ink = if on { t.ink } else { t.muted };
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(&pic.title)
-                            .font(FontId::proportional(t.text_small))
-                            .color(ink),
-                    )
-                    .truncate(),
-                );
-            });
+        if captions {
+            if pic.choice.is_some() {
+                ui.horizontal(|ui| {
+                    let ink = if on { t.ink } else { t.muted };
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&pic.title)
+                                .font(FontId::proportional(t.text_small))
+                                .color(ink),
+                        )
+                        .truncate(),
+                    );
+                });
+            } else {
+                // Reserve the blank caption row without repeating the label.
+                ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
+            }
         }
         let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
         remove_requested =
@@ -450,7 +456,7 @@ fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Comm
             out.push(Sent::Ui(UiCommand::BackdropAskImport));
         }
         if captions {
-            ui.allocate_exact_size(vec2(width, 15.0), Sense::hover());
+            ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
         }
     });
 }
@@ -801,6 +807,7 @@ mod tests {
         pics: Vec<MenuPic>,
         choice: BackdropChoice,
         out: Vec<crate::ui_command::Sent>,
+        cols: usize,
     }
 
     fn picker_harness(choice: BackdropChoice) -> egui_kittest::Harness<'static, PickerState> {
@@ -824,12 +831,74 @@ mod tests {
                 pics,
                 choice,
                 out: Vec::new(),
+                cols: 2,
             },
             |ui, state| {
-                let PickerState { pics, choice, out } = state;
-                picker(ui, pics, choice, out, 2, true);
+                let PickerState {
+                    pics,
+                    choice,
+                    out,
+                    cols,
+                } = state;
+                picker(ui, pics, choice, out, *cols, true);
             },
         )
+    }
+
+    #[test]
+    fn none_tile_paints_text_without_a_slash() {
+        let mut h = picker_harness(BackdropChoice::None);
+        let area = h.get_by_role_and_label(Role::Button, "None").rect();
+        fn walk(
+            shape: &egui::Shape,
+            area: egui::Rect,
+            texts: &mut Vec<String>,
+            slashes: &mut usize,
+        ) {
+            match shape {
+                egui::Shape::Vec(children) => {
+                    for child in children {
+                        walk(child, area, texts, slashes);
+                    }
+                }
+                egui::Shape::Text(text)
+                    if text.galley.job.text == "None"
+                        && text.visual_bounding_rect().intersects(area) =>
+                {
+                    texts.push(text.galley.job.text.clone());
+                }
+                egui::Shape::LineSegment { points, .. }
+                    if points.iter().all(|point| area.contains(*point)) =>
+                {
+                    *slashes += 1;
+                }
+                _ => {}
+            }
+        }
+        let (mut texts, mut slashes) = (Vec::new(), 0);
+        for clipped in &h.output().shapes {
+            walk(&clipped.shape, area, &mut texts, &mut slashes);
+        }
+        assert!(texts.iter().any(|text| text == "None"), "{texts:?}");
+        assert_eq!(slashes, 0, "the None tile must not draw a slash");
+    }
+
+    #[test]
+    fn none_tile_preserves_caption_alignment() {
+        let mut h = picker_harness(BackdropChoice::None);
+        h.state_mut().cols = 1;
+        h.run_steps(2);
+        let none = h.get_by_role_and_label(Role::Button, "None").rect();
+        let builtin = h.get_by_role_and_label(Role::Button, "Built in").rect();
+        let custom = h.get_by_role_and_label(Role::Button, "Custom").rect();
+        let add = h
+            .get_by_role_and_label(Role::Button, "Add your picture…")
+            .rect();
+        let first = builtin.top() - none.bottom();
+        let second = custom.top() - builtin.bottom();
+        let third = add.top() - custom.bottom();
+        assert!((first - second).abs() < 0.1, "None lost its caption slot");
+        assert!((second - third).abs() < 0.1, "Add tile is misaligned");
     }
 
     #[test]

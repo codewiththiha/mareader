@@ -96,7 +96,7 @@ pub(super) fn tab(
             divider(ui);
         }
         let hint = "How dark a book's text stays; its pictures keep their colours";
-        let percent = |v: f32| format!("{v:.0} %");
+        let percent = |v: f32| format!("{v:.0}%");
         let ink = &mut t.ink_contrast;
         stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
         divider(ui);
@@ -129,7 +129,7 @@ fn column(ui: &mut Ui, t: &mut TextSettings) {
                 egui::Slider::new(&mut t.column_width_pct, lo..=hi)
                     .step_by(5.0)
                     .fixed_decimals(0)
-                    .suffix(" %"),
+                    .suffix("%"),
             );
         },
     );
@@ -237,7 +237,7 @@ fn typeface(ui: &mut Ui, t: &mut TextSettings, book: bool) {
         false => "",
     };
     let mut pct = t.size_pct();
-    let percent = |v: f32| format!("{v:.0} %");
+    let percent = |v: f32| format!("{v:.0}%");
     stepped(
         ui,
         "Text size",

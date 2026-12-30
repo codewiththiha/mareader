@@ -296,7 +296,13 @@ pub fn swatch_dot(
         fill.gamma_multiply(0.3)
     };
     painter.circle_filled(rect.center(), 9.0, shown_fill);
-    painter.circle_stroke(rect.center(), 9.0, Stroke::new(1.0, t.line));
+    let outline = if theme::ink_on(shown_fill) == Color32::WHITE {
+        let toward = if t.dark { Color32::WHITE } else { Color32::BLACK };
+        t.line.lerp_to_gamma(toward, 0.18)
+    } else {
+        t.line
+    };
+    painter.circle_stroke(rect.center(), 9.0, Stroke::new(1.0, outline));
     if selected {
         painter.circle_stroke(rect.center(), 10.5, Stroke::new(1.5, t.ink));
     }
