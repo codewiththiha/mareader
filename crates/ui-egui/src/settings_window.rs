@@ -718,7 +718,14 @@ fn appearance(
     rows(ui, cx, Applies::Always, "Paper", |r| paper(r, s));
     cutout_images(ui, cx, s, formats);
     if book {
-        fonts::tab(ui, &mut s.text, &mut s.chrome.appearance_menu, cx, out, !show_colours);
+        fonts::tab(
+            ui,
+            &mut s.text,
+            &mut s.chrome.appearance_menu,
+            cx,
+            out,
+            !show_colours,
+        );
     } else if cx.applies(Applies::AiPages) {
         fonts::ai_tab(ui, &mut s.text);
     } else {
