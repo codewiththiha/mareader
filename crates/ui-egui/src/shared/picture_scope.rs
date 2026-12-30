@@ -58,8 +58,7 @@ impl PictureScope {
 
 /// The shared segmented Picture scope control.
 ///
-/// Per pane is disabled while no backdrop picture is available. Shared and Window remain
-/// selectable so the existing picture can be removed or kept at window scope.
+/// Per pane is disabled without a picture; Shared and Window stay selectable.
 pub fn control(ui: &mut Ui, backdrops: &mut bool, backdrop_window: &mut bool, available: bool) {
     let before = PictureScope::current(*backdrops, *backdrop_window);
     let mut selected = before;
