@@ -388,15 +388,15 @@ fn spectrum(ui: &mut Ui, id: Id, draft: &mut Draft, width: f32) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let mut response = ui.interact(rect, id, Sense::click_and_drag());
     let mut edited = false;
-    if response.clicked() || response.dragged_primary() {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let h = ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0) * 360.0;
-            let s = (1.0 - (pointer.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
-            if (h - draft.h).abs() > 0.01 || (s - draft.s).abs() > 0.001 {
-                draft.h = h;
-                draft.s = s;
-                edited = true;
-            }
+    if (response.clicked() || response.dragged_primary())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let h = ((pointer.x - rect.left()) / rect.width()).clamp(0.0, 1.0) * 360.0;
+        let s = (1.0 - (pointer.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+        if (h - draft.h).abs() > 0.01 || (s - draft.s).abs() > 0.001 {
+            draft.h = h;
+            draft.s = s;
+            edited = true;
         }
     }
     if response.hovered() {
@@ -567,13 +567,13 @@ fn colour_slider(
     );
     let mut response = ui.interact(track, id, Sense::click_and_drag());
     let mut edited = false;
-    if response.clicked() || response.dragged_primary() {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let next = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
-            if (next - *value).abs() > 0.001 {
-                *value = next;
-                edited = true;
-            }
+    if (response.clicked() || response.dragged_primary())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let next = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        if (next - *value).abs() > 0.001 {
+            *value = next;
+            edited = true;
         }
     }
     if response.hovered() {
@@ -640,14 +640,14 @@ fn hue_ring(ui: &mut Ui, draft: &mut Draft) -> bool {
     let outer = SIZE * 0.5 - 2.0;
     let inner = outer - 11.0;
     let mut edited = false;
-    if response.clicked() || response.dragged_primary() {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            let delta = pointer - center;
-            let h = (delta.y.atan2(delta.x).to_degrees() + 90.0).rem_euclid(360.0);
-            if (h - draft.h).abs() > 0.01 {
-                draft.h = h;
-                edited = true;
-            }
+    if (response.clicked() || response.dragged_primary())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let delta = pointer - center;
+        let h = (delta.y.atan2(delta.x).to_degrees() + 90.0).rem_euclid(360.0);
+        if (h - draft.h).abs() > 0.01 {
+            draft.h = h;
+            edited = true;
         }
     }
     if response.hovered() {
