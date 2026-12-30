@@ -348,8 +348,7 @@ fn look_tab(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Com
                             right_w,
                             cx.presets,
                             a,
-                            ink,
-                            cx.ink_enabled,
+                            (ink, cx.ink_enabled),
                             out,
                             t,
                         ),
@@ -436,11 +435,11 @@ fn look_side_with_ink(
     width: f32,
     presets: &[Preset],
     a: &mut Appearance,
-    ink: f32,
-    ink_enabled: bool,
+    ink: (f32, bool),
     out: &mut Commands,
     t: &Tokens,
 ) {
+    let (ink, ink_enabled) = ink;
     ui.add_space(10.0);
     tint_compact_header(ui, width, presets, a, t);
     ui.add_space(9.0);
