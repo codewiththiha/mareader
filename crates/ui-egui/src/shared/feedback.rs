@@ -210,6 +210,30 @@ pub fn cefr_chip(ui: &mut Ui, level: &str, t: &Tokens) {
     tip(&resp, "This sense's CEFR level", None);
 }
 
+const CUSTOM_COLOR_POPUPS: &str = "custom-color-popups-open";
+
+/// Whether any detached custom-colour popup is currently open.
+pub fn custom_color_popup_open(ctx: &egui::Context) -> bool {
+    let ids =
+        ctx.data(|data| data.get_temp::<Vec<egui::Id>>(egui::Id::unique(CUSTOM_COLOR_POPUPS)));
+    ids.unwrap_or_default()
+        .into_iter()
+        .any(|id| egui::Popup::is_id_open(ctx, id))
+}
+
+fn note_custom_color_popup(ui: &Ui, popup_id: egui::Id) {
+    let key = egui::Id::unique(CUSTOM_COLOR_POPUPS);
+    let mut ids = ui
+        .ctx()
+        .data(|data| data.get_temp::<Vec<egui::Id>>(key))
+        .unwrap_or_default();
+    ids.retain(|id| *id != popup_id);
+    if egui::Popup::is_id_open(ui.ctx(), popup_id) {
+        ids.push(popup_id);
+    }
+    ui.ctx().data_mut(|data| data.insert_temp(key, ids));
+}
+
 /// Custom `20pt` sRGB colour-picker button; true when clicked or edited.
 pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     custom_color_button_impl(ui, custom, None)
@@ -224,6 +248,7 @@ fn custom_color_button_impl(ui: &mut Ui, custom: &mut Rgb, label: Option<&str>) 
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let picker = egui::color_picker::color_edit_button_srgb(ui, &mut srgb);
+    note_custom_color_popup(ui, ui.next_auto_id().with("popup"));
     if let Some(label) = label {
         let enabled = ui.is_enabled();
         let value = format!("#{:02x}{:02x}{:02x}ff", srgb[0], srgb[1], srgb[2]);
