@@ -1,7 +1,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use mareader_appearance::Rgb;
 use mareader_engine::command::Command;
 use mareader_ui_egui::MareaderApp;
@@ -84,10 +84,22 @@ fn click_color_well(h: &mut Harness<'static, MareaderApp>, label: &str) {
 }
 
 fn assert_detached_popup(h: &Harness<'static, MareaderApp>, label: &str) {
-    assert!(
-        h.query_by_label("Hue").is_some(),
-        "the detached egui popup did not open for {label}"
-    );
+    if h.query_by_label("Hue").is_none() {
+        let mut nodes = Vec::new();
+        for node in h.root().children_recursive() {
+            let info = node.accesskit_node();
+            let name = info.label().unwrap_or_default();
+            if info.role() == Role::Slider
+                || info.role() == Role::TextInput
+                || name.contains("Hue")
+                || name.contains("colour")
+            {
+                nodes.push((info.role(), name.to_owned(), node.rect()));
+            }
+        }
+        panic!("detached popup missing for {label}: {nodes:#?}");
+    }
+    assert!(h.query_by_label("Hue").is_some());
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert!(h.query_by_label("Hue ring").is_none());
     assert!(
@@ -112,8 +124,8 @@ fn classic_rows_use_shared_popup_color_wells() {
     click(&mut h, "Stroke");
     assert!(color_well(&h, "Stroke colour").is_some());
     click_color_well(&mut h, "Stroke colour");
-    assert_detached_popup(&h, "Stroke colour");
     assert_eq!(popover_rect(&h).width(), width);
+    assert_detached_popup(&h, "Stroke colour");
 }
 
 #[test]
