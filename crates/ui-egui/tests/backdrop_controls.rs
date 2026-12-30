@@ -1,7 +1,7 @@
 use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use mareader_engine::command::Command;
 use mareader_ui_egui::MareaderApp;
 use mareader_ui_egui::titlebar::APPEARANCE_POPOVER;
@@ -33,16 +33,15 @@ fn show_appearance(h: &mut Harness<'static, MareaderApp>) {
 }
 
 fn click(h: &mut Harness<'static, MareaderApp>, label: &str) {
-    let node = h.get_by_label(label);
-    node.scroll_to_me();
+    h.get_by_label(label).scroll_to_me();
     h.run();
-    node.click();
+    h.get_by_label(label).click();
     h.run_steps(3);
 }
 
 fn first_rect(h: &Harness<'static, MareaderApp>, label: &str) -> Rect {
     h.query_all_by_label(label)
-        .first()
+        .next()
         .unwrap_or_else(|| panic!("missing label {label}"))
         .rect()
 }
@@ -101,10 +100,10 @@ fn classic_inline_dim_edit_releases_theme_and_survives_reload() {
     assert!(h.query_by_label("Colour spectrum").is_some());
     assert_eq!(popover_rect(&h).width(), width);
 
-    let lightness = h.get_by_role_and_label(Role::Slider, "Lightness");
-    lightness.scroll_to_me();
+    h.get_by_role_and_label(Role::Slider, "Lightness")
+        .scroll_to_me();
     h.run();
-    lightness.click();
+    h.get_by_role_and_label(Role::Slider, "Lightness").click();
     h.run_steps(5);
     let edited = h.state().settings().appearance;
     assert!(!edited.backdrop_dim_follow_theme);
@@ -159,22 +158,21 @@ fn dial_inline_panels_keep_width_order_and_stroke_segments() {
     let width = popover_rect(&h).width();
 
     click(&mut h, "Dim colour");
-    let ring = h.get_by_label("Hue ring");
-    ring.scroll_to_me();
+    h.get_by_label("Hue ring").scroll_to_me();
     h.run();
     assert!(h.query_by_label("Colour spectrum").is_none());
     assert_eq!(popover_rect(&h).width(), width);
     let area = popover_rect(&h);
-    let ring_rect = ring.rect();
+    let ring_rect = h.get_by_label("Hue ring").rect();
     assert!(
         area.contains(ring_rect.center()),
         "hue ring stays in the deck"
     );
 
-    let saturation = h.get_by_role_and_label(Role::Slider, "Saturation");
-    saturation.scroll_to_me();
+    h.get_by_role_and_label(Role::Slider, "Saturation")
+        .scroll_to_me();
     h.run();
-    let slider = saturation.rect();
+    let slider = h.get_by_role_and_label(Role::Slider, "Saturation").rect();
     assert!(slider.left() >= area.left() - 1.0);
     assert!(
         slider.right() <= area.right() + 1.0,
@@ -186,10 +184,9 @@ fn dial_inline_panels_keep_width_order_and_stroke_segments() {
     click(&mut h, "Stroke colour");
     assert!(h.query_by_label("Hue ring").is_some());
     click(&mut h, "Done");
-    let stroke_size = h.get_by_label("Stroke size");
-    stroke_size.scroll_to_me();
+    h.get_by_label("Stroke size").scroll_to_me();
     h.run();
-    let row = stroke_size.rect();
+    let row = h.get_by_label("Stroke size").rect();
     let mut chips = Vec::new();
     for label in ["1", "2", "3", "4"] {
         let chip = h
@@ -230,10 +227,9 @@ fn settings_inline_panels_expand_below_fixed_rows_without_widening() {
     let row_gap = strength.top() - dim.top();
     assert!((40.0..=50.0).contains(&row_gap), "fixed row gap {row_gap}");
     click(&mut h, "Dim colour custom colour");
-    let spectrum = h.get_by_label("Colour spectrum");
-    spectrum.scroll_to_me();
+    h.get_by_label("Colour spectrum").scroll_to_me();
     h.run();
-    let spectrum_rect = spectrum.rect();
+    let spectrum_rect = h.get_by_label("Colour spectrum").rect();
     assert!((spectrum_rect.width() - 280.0).abs() < 1.0);
     assert!(spectrum_rect.top() >= first_rect(&h, "Dim colour").bottom());
     assert!(first_rect(&h, "Dim strength").top() > spectrum_rect.bottom());
@@ -243,10 +239,9 @@ fn settings_inline_panels_expand_below_fixed_rows_without_widening() {
 
     click(&mut h, "Stroke");
     click(&mut h, "Stroke colour custom colour");
-    let spectrum = h.get_by_label("Colour spectrum");
-    spectrum.scroll_to_me();
+    h.get_by_label("Colour spectrum").scroll_to_me();
     h.run();
-    let spectrum_rect = spectrum.rect();
+    let spectrum_rect = h.get_by_label("Colour spectrum").rect();
     assert!(spectrum_rect.top() >= first_rect(&h, "Stroke colour").bottom());
     assert!(first_rect(&h, "Stroke size").top() > spectrum_rect.bottom());
     assert!(screen.contains(spectrum_rect.center()));
