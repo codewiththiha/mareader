@@ -27,7 +27,7 @@ fn a_folder_book_removed_stays_out_until_restored_with_its_place() {
         receipt.hidden,
     );
     assert_eq!(got, (1, 1, 2, 0, 1));
-    assert!(receipt.filed.contains(&"Read".to_string()));
+    assert!(receipt.filed.iter().any(|i| i == "Read"));
     assert_eq!(lib.remove_books(&[id], Data::Keep, 3_000), 1);
     assert!(lib.take_swept().is_empty());
     assert!(lib.book(id).is_none() && lib.book_at("/s/a.pdf".as_ref()).is_none());
