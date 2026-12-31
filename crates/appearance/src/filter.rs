@@ -210,6 +210,7 @@ impl Appearance {
             overlay: self.overlay(),
             backdrop: self.backdrop.is_some(),
             shadow: [0.0; 3],
+            stroke: [0.0, 0.0, 0.0, 2.0],
         }
     }
 
@@ -328,6 +329,8 @@ pub struct PageTone {
     pub backdrop: bool,
     /// The backdrop text shadow's shade, sRGB 0..1.
     pub shadow: [f32; 3],
+    /// The backdrop stroke's shade and width, sRGB 0..1 plus pixels.
+    pub stroke: [f32; 4],
 }
 
 impl PageTone {
@@ -345,6 +348,7 @@ impl PageTone {
         overlay: OverlayPattern::NONE,
         backdrop: false,
         shadow: [0.0; 3],
+        stroke: [0.0, 0.0, 0.0, 2.0],
     };
 
     /// One opaque page colour themed: the oracle for the shader.

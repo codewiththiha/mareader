@@ -6,7 +6,7 @@ use egui::emath::GuiRounding as _;
 use egui::scroll_area::{DragScroll, ScrollAreaOutput as ScrollOutput, ScrollSource};
 use egui::style::ScrollAnimation;
 use egui::{Color32, CornerRadius, Pos2, Rect, ScrollArea, Ui, Vec2, pos2, vec2};
-use mareader_appearance::{PageTone, Rgb};
+use mareader_appearance::{BackdropReadability, PageTone, Rgb};
 use mareader_engine::host::Shared;
 use mareader_engine::pane::{Arrow, Fit, ViewMode, ZoomCommand};
 use mareader_engine::reading::Place;
@@ -265,10 +265,14 @@ pub struct ViewContext {
     pub backdrop: Option<Arc<GpuPage>>,
     /// Sampled grounds of that picture, for backdrop-adaptive ink.
     pub backdrop_grounds: Option<Arc<[Rgb]>>,
-    /// Shadow under glyphs over the picture, instead of repainting ink.
-    pub backdrop_shadow: bool,
+    /// How glyphs stay readable over the backdrop picture.
+    pub backdrop_readability: BackdropReadability,
     /// The shadow's shade over the backdrop picture, sRGB 0..1.
     pub backdrop_shadow_color: [f32; 3],
+    /// The stroke's shade over the backdrop picture, sRGB 0..1.
+    pub backdrop_stroke_color: [f32; 3],
+    /// The stroke's width over the backdrop picture, in pixels.
+    pub backdrop_stroke_size: f32,
     /// The paper knock-out reads against; none means plain white.
     pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.

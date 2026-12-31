@@ -64,6 +64,7 @@ fn attach_knock(
     image: &Option<Arc<GpuPage>>,
     knock: [f32; 4],
     shadow: [f32; 3],
+    stroke: [f32; 4],
 ) {
     for quad in quads {
         if !quad.tone.backdrop {
@@ -73,6 +74,7 @@ fn attach_knock(
             Some(image) => {
                 quad.backdrop = Some(Arc::clone(image));
                 quad.tone.shadow = shadow;
+                quad.tone.stroke = stroke;
             }
             None => {
                 quad.tone.backdrop = false;
@@ -92,8 +94,9 @@ fn attach_knock(
 fn attach_alpha(
     quads: &mut [Quad],
     image: &Option<Arc<GpuPage>>,
-    shadow: bool,
+    band: f32,
     shadow_color: [f32; 3],
+    stroke: [f32; 4],
 ) {
     for quad in quads {
         if !quad.tone.backdrop {
@@ -102,9 +105,10 @@ fn attach_alpha(
         match image {
             // Alpha kept; the picture rides along for glyph repaint.
             Some(image) => {
-                quad.knock = [1.0, 1.0, 1.0, if shadow { -3.0 } else { -1.0 }];
+                quad.knock = [1.0, 1.0, 1.0, -(band * 2.0 + 1.0)];
                 quad.backdrop = Some(Arc::clone(image));
                 quad.tone.shadow = shadow_color;
+                quad.tone.stroke = stroke;
             }
             None => quad.tone.backdrop = false,
         }
@@ -269,17 +273,19 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         cx.paint.covered.push(page);
     }
     {
-        // Unread paper knocks on local ground; shadow rides past 3.5.
-        let tol = if view_cx.backdrop_shadow {
-            KNOCK_TOLERANCE + 4.0
-        } else {
-            KNOCK_TOLERANCE
-        };
+        // Unread paper knocks on local ground; readability rides past 3.5.
+        let tol = KNOCK_TOLERANCE + view_cx.backdrop_readability.band() * 4.0;
         let (reference, tolerance) = match view_cx.knock_paper {
             Some(paper) => (paper.to_unit(), tol),
             None => ([1.0, 1.0, 1.0], -tol),
         };
         let knock = [reference[0], reference[1], reference[2], tolerance];
+        let stroke = [
+            view_cx.backdrop_stroke_color[0],
+            view_cx.backdrop_stroke_color[1],
+            view_cx.backdrop_stroke_color[2],
+            view_cx.backdrop_stroke_size,
+        ];
         // Backdrops knock out; plain books render alpha.
         match (knock_doc, fixed_page) {
             (true, _) => {
@@ -288,6 +294,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                     &view_cx.backdrop,
                     knock,
                     view_cx.backdrop_shadow_color,
+                    stroke,
                 );
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
@@ -296,8 +303,9 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
                 attach_alpha(
                     &mut cx.paint.quads[first..before_card],
                     &view_cx.backdrop,
-                    view_cx.backdrop_shadow,
+                    view_cx.backdrop_readability.band(),
                     view_cx.backdrop_shadow_color,
+                    stroke,
                 );
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
