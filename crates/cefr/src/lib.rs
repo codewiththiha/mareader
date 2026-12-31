@@ -34,5 +34,22 @@ pub use store::{Sense, Store, build};
 
 /// A CEFR label for a band, 1 to 6; "?" otherwise.
 pub fn label(band: u8) -> &'static str {
+    if !(1..=6).contains(&band) {
+        return "?";
+    }
     cefr::level::level_to_cefr(f64::from(band))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label;
+
+    #[test]
+    fn unknown_bands_stay_unknown() {
+        assert_eq!(label(0), "?");
+        assert_eq!(label(7), "?");
+        assert_eq!(label(u8::MAX), "?");
+        assert_eq!(label(1), "A1");
+        assert_eq!(label(6), "C2");
+    }
 }
