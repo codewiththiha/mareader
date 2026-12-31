@@ -51,7 +51,7 @@ impl Sidebar {
                     && travelled > 4.0
                     && (w - cx.width).abs() > 0.5
                 {
-                    super::set_width(out, w.round());
+                    super::set_width(out, w.round(), cx.space);
                 }
                 self.drag_dx = 0.0;
             }

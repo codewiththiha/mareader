@@ -84,8 +84,10 @@ pub struct ChromeSettings {
     pub modal_blur: bool,
     /// Which layout the Appearance popover opens in.
     pub appearance_menu: AppearanceMenuStyle,
-    /// The rail's width in points, set by dragging its edge.
+    /// The reading rail's width in points, set by dragging its edge.
     pub sidebar_width: f32,
+    /// Space's Vocabs and Notes width; unset retains the legacy width.
+    pub space_sidebar_width: Option<f32>,
     /// Saved shortcut rows; a missing row keeps its default.
     pub shortcuts: Vec<Option<ShortcutRow>>,
     /// Extra shortcuts added to actions, by the action's label.
@@ -103,6 +105,7 @@ impl Default for ChromeSettings {
             modal_blur: false,
             appearance_menu: AppearanceMenuStyle::DialDeck,
             sidebar_width: 288.0,
+            space_sidebar_width: None,
             shortcuts: Vec::new(),
             shortcut_adds: Vec::new(),
         }
@@ -135,6 +138,9 @@ impl ChromeSettings {
         let d = Self::default();
         let (lo, hi) = Self::SIDEBAR_WIDTH;
         self.sidebar_width = clamp(self.sidebar_width, lo, hi, d.sidebar_width);
+        if let Some(width) = self.space_sidebar_width {
+            self.space_sidebar_width = Some(clamp(width, lo, hi, 256.0));
+        }
         self.shortcuts.truncate(Self::SHORTCUT_ROWS);
         for row in self.shortcuts.iter_mut().flatten() {
             if let ShortcutRow::Set(combo) = row {
@@ -631,6 +637,7 @@ mod tests {
         let old = r#"{"sidebar_overlay":true}"#;
         let c: ChromeSettings = serde_json::from_str(old).expect("old settings read");
         assert_eq!(c.sidebar_width, 288.0);
+        assert_eq!(c.space_sidebar_width, None);
     }
 
     #[test]
@@ -648,6 +655,12 @@ mod tests {
         c.sidebar_width = f32::NAN;
         c.sanitize();
         assert_eq!(c.sidebar_width, 288.0);
+        c.space_sidebar_width = Some(f32::NAN);
+        c.sanitize();
+        assert_eq!(c.space_sidebar_width, Some(256.0));
+        c.space_sidebar_width = Some(hi + 100.0);
+        c.sanitize();
+        assert_eq!(c.space_sidebar_width, Some(hi));
     }
 
     #[test]
