@@ -65,11 +65,28 @@ impl Store {
         if self.dir != dir {
             self.dir = dir;
             self.listed = false;
+            self.clear_caches();
         }
         if !self.listed {
             self.listed = true;
             self.customs = scan(self.dir.as_deref());
         }
+    }
+
+    /// Drops every decoded and uploaded representation of one choice.
+    fn clear_choice(&mut self, choice: BackdropChoice) {
+        self.pics.remove(&choice);
+        self.egui.remove(&choice);
+        self.gpu.remove(&choice);
+        self.grounds.remove(&choice);
+    }
+
+    /// Drops every cache, including built-ins, when the state folder changes.
+    fn clear_caches(&mut self) {
+        self.pics.clear();
+        self.egui.clear();
+        self.gpu.clear();
+        self.grounds.clear();
     }
 
     /// The imported pictures, by id.
@@ -155,6 +172,8 @@ impl Store {
         std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't keep it: {e}"))?;
         mareader_library::disk::write_atomic(&file, &jpg)
             .map_err(|e| format!("Couldn't keep it: {e}"))?;
+        // Reused ids must not inherit an old caption sidecar.
+        let _ = std::fs::remove_file(title_file(&file));
         let entry = Custom {
             id,
             title: title_of(&slug),
@@ -185,17 +204,22 @@ impl Store {
         Ok(())
     }
 
-    /// Forgets a picture: file, decodes and uploads alike.
-    pub fn delete(&mut self, id: u32) {
+    /// Removes the JPEG first; failure leaves entries and caches intact.
+    pub fn delete(&mut self, id: u32) -> Result<(), String> {
         let choice = BackdropChoice::Custom(id);
-        self.pics.remove(&choice);
-        self.egui.remove(&choice);
-        self.gpu.remove(&choice);
+        let Some(entry) = self.customs.iter().find(|c| c.id == id).cloned() else {
+            self.clear_choice(choice);
+            return Ok(());
+        };
+        std::fs::remove_file(&entry.file)
+            .map_err(|error| format!("Couldn't remove the picture: {error}"))?;
+        // Optional sidecars are cleaned up after JPEG removal.
+        let _ = std::fs::remove_file(title_file(&entry.file));
         if let Some(at) = self.customs.iter().position(|c| c.id == id) {
-            let entry = self.customs.remove(at);
-            let _ = std::fs::remove_file(title_file(&entry.file));
-            let _ = std::fs::remove_file(entry.file);
+            self.customs.remove(at);
         }
+        self.clear_choice(choice);
+        Ok(())
     }
 }
 
@@ -280,8 +304,15 @@ pub fn picker(
             for cell in chunk {
                 match cell {
                     Cell::Pic(pic) => {
-                        let (picked, remove_requested) =
-                            tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions, out);
+                        let (picked, remove_requested) = tile(
+                            ui,
+                            pic,
+                            *choice == pic.choice,
+                            tile_w,
+                            tile_h,
+                            captions,
+                            out,
+                        );
                         if let (true, Some(id)) = (remove_requested, pic.custom) {
                             out.push(Sent::Ui(UiCommand::BackdropAskDelete(id)));
                         }
@@ -306,9 +337,7 @@ struct CaptionRename {
 }
 
 fn caption_rename(ctx: &Context) -> Option<CaptionRename> {
-    ctx.data(|data| {
-        data.get_temp::<CaptionRename>(egui::Id::unique(CAPTION_RENAME))
-    })
+    ctx.data(|data| data.get_temp::<CaptionRename>(egui::Id::unique(CAPTION_RENAME)))
 }
 
 fn set_caption_rename(ctx: &Context, draft: Option<CaptionRename>) {
@@ -345,18 +374,10 @@ fn blank_caption(ui: &mut Ui, width: f32) {
 
 /// A single-line, ellipsised caption. Only imported pictures opt into editing;
 /// bundled names deliberately remain labels rather than buttons.
-fn caption(
-    ui: &mut Ui,
-    pic: &MenuPic,
-    ink: Color32,
-    t: &Tokens,
-    width: f32,
-    out: &mut Commands,
-) {
+fn caption(ui: &mut Ui, pic: &MenuPic, ink: Color32, t: &Tokens, width: f32, out: &mut Commands) {
     let custom = pic.custom;
-    let editing = custom.is_some_and(|id| {
-        caption_rename(ui.ctx()).is_some_and(|draft| draft.id == id)
-    });
+    let editing =
+        custom.is_some_and(|id| caption_rename(ui.ctx()).is_some_and(|draft| draft.id == id));
     if editing {
         rename_caption(ui, pic, t, width, out);
         return;
@@ -375,24 +396,16 @@ fn caption(
     let (rect, response) = ui.allocate_exact_size(vec2(width, CAPTION_H), sense);
     if custom.is_some() && response.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::Text);
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(4),
-            t.hover.gamma_multiply(0.45),
-        );
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(4), t.hover.gamma_multiply(0.45));
     }
     let mut job = egui::text::LayoutJob::simple_singleline(pic.title.clone(), font, ink);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
     let galley = ui.painter().layout_job(job);
     let at = pos2(rect.left(), rect.center().y - galley.size().y * 0.5);
-    ui.painter()
-        .with_clip_rect(rect)
-        .galley(at, galley, ink);
+    ui.painter().with_clip_rect(rect).galley(at, galley, ink);
     let (role, label) = if custom.is_some() {
-        (
-            egui::Role::Button,
-            format!("Rename backdrop {}", pic.title),
-        )
+        (egui::Role::Button, format!("Rename backdrop {}", pic.title))
     } else {
         (egui::Role::Label, pic.title.clone())
     };
@@ -420,13 +433,7 @@ fn caption(
 
 /// Edits a custom caption in its original fixed-height row. The draft lives in
 /// egui's temporary data, so opening another surface cannot leave a stale edit.
-fn rename_caption(
-    ui: &mut Ui,
-    pic: &MenuPic,
-    t: &Tokens,
-    width: f32,
-    out: &mut Commands,
-) {
+fn rename_caption(ui: &mut Ui, pic: &MenuPic, t: &Tokens, width: f32, out: &mut Commands) {
     let Some(id) = pic.custom else {
         set_caption_rename(ui.ctx(), None);
         return;
@@ -440,9 +447,7 @@ fn rename_caption(
     let field_id = ui.make_persistent_id(("backdrop-caption-edit", id));
     // Claim Escape before TextEdit can surrender focus; Settings itself must
     // stay open and the original caption must survive the cancellation.
-    let escape = ui.input_mut(|input| {
-        input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-    });
+    let escape = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
     let (rect, _) = ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
     let field_rect = rect.shrink2(vec2(1.0, 1.0));
@@ -786,8 +791,9 @@ fn scan(dir: Option<&Path>) -> Vec<Custom> {
 
 /// Decodes bytes to straight RGBA8 with the longest side capped.
 fn decode(bytes: &[u8]) -> Option<Pic> {
-    let img = image::load_from_memory(bytes).ok()?;
-    let img = fit(img);
+    // Cached pictures need the same header and allocation preflight.
+    let img = decode_limited(bytes).ok()?;
+    let img = fit(image::DynamicImage::ImageRgba8(img));
     let rgba = img.to_rgba8();
     let (width, height) = (rgba.width(), rgba.height());
     Some(Pic {
@@ -876,14 +882,42 @@ fn grounds_of(pic: &Pic) -> Vec<Rgb> {
 
 /// Decodes an import, refusing unreadable and unreasonable pictures.
 fn decode_limited(bytes: &[u8]) -> Result<image::RgbaImage, String> {
-    let img = image::load_from_memory(bytes)
-        .map_err(|_| "That file is not a readable picture.".to_owned())?;
+    let unreadable = || "That file is not a readable picture.".to_owned();
+    let too_large = || "That picture is too large to sit behind pages.".to_owned();
+    let check = |w: u32, h: u32| -> Result<(), String> {
+        if w < MIN_SIDE || h < MIN_SIDE {
+            return Err("That picture is too small to sit behind pages.".to_owned());
+        }
+        if w > LIMIT_SIDE || h > LIMIT_SIDE {
+            return Err(too_large());
+        }
+        Ok(())
+    };
+
+    // Read dimensions before a decoder can allocate pixels.
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| unreadable())?;
+    let (w, h) = reader.into_dimensions().map_err(|_| unreadable())?;
+    check(w, h)?;
+
+    // Decode with a fresh reader and strict allocation limits.
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| unreadable())?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(LIMIT_SIDE);
+    limits.max_image_height = Some(LIMIT_SIDE);
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader.decode().map_err(|_| unreadable())?;
     let (w, h) = (img.width(), img.height());
-    if w < MIN_SIDE || h < MIN_SIDE {
-        return Err("That picture is too small to sit behind pages.".to_owned());
-    }
-    if w > LIMIT_SIDE || h > LIMIT_SIDE {
-        return Err("That picture is too large to sit behind pages.".to_owned());
+    check(w, h)?;
+    let pixels = u64::from(w) * u64::from(h);
+    if pixels > u64::from(LIMIT_SIDE) * u64::from(LIMIT_SIDE)
+        || pixels.saturating_mul(4) > 512 * 1024 * 1024
+    {
+        return Err(too_large());
     }
     Ok(img.to_rgba8())
 }
@@ -984,9 +1018,31 @@ mod tests {
         assert_eq!(again.customs(), store.customs());
         let pic = again.pic(BackdropChoice::Custom(1)).ok_or("decodes")?;
         assert_eq!((pic.width, pic.height), (64, 48));
-        again.delete(1);
+        again.delete(1)?;
         assert!(again.customs().is_empty());
         assert!(!entry.file.exists(), "file goes with the entry");
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_removes_ground_and_upload_caches_too() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("remove.png");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        let choice = BackdropChoice::Custom(entry.id);
+        let _ = store.grounds(choice).ok_or("summarizes")?;
+        let _ = store.pic(choice).ok_or("decodes")?;
+        let ctx = Context::default();
+        let _ = store.egui(&ctx, choice).ok_or("uploads")?;
+        store.delete(entry.id)?;
+        assert!(!store.pics.contains_key(&choice));
+        assert!(!store.egui.contains_key(&choice));
+        assert!(!store.grounds.contains_key(&choice));
+        assert!(
+            store.pic(choice).is_none(),
+            "the deleted file must not decode"
+        );
         Ok(())
     }
 
@@ -999,16 +1055,133 @@ mod tests {
         let sidecar = title_file(&entry.file);
         store.rename(entry.id, "  Misty Pine ✓  ")?;
         assert_eq!(store.customs()[0].title, "Misty Pine ✓");
-        assert_eq!(std::fs::read_to_string(&sidecar).map_err(|e| e.to_string())?, "Misty Pine ✓");
+        assert_eq!(
+            std::fs::read_to_string(&sidecar).map_err(|e| e.to_string())?,
+            "Misty Pine ✓"
+        );
         assert!(store.rename(entry.id, "   ").is_err(), "empty names revert");
 
         let mut again = Store::default();
         again.attach(Some(&state));
         assert_eq!(again.customs()[0].title, "Misty Pine ✓");
         assert_eq!(again.customs()[0].id, entry.id);
-        again.delete(entry.id);
-        assert!(!sidecar.exists(), "the caption sidecar goes with the picture");
+        again.delete(entry.id)?;
+        assert!(
+            !sidecar.exists(),
+            "the caption sidecar goes with the picture"
+        );
         Ok(())
+    }
+
+    #[test]
+    fn failed_delete_keeps_the_entry_and_decoded_caches() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("keep.png");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        let choice = BackdropChoice::Custom(entry.id);
+        let _ = store.pic(choice).ok_or("decodes the original")?;
+        let _ = store.grounds(choice).ok_or("summarizes the original")?;
+        let ctx = Context::default();
+        let _ = store.egui(&ctx, choice).ok_or("uploads the original")?;
+        let before = store.customs().to_vec();
+
+        // A directory at the JPEG path makes remove_file fail on every host.
+        std::fs::remove_file(&entry.file).map_err(|e| e.to_string())?;
+        std::fs::create_dir(&entry.file).map_err(|e| e.to_string())?;
+        assert!(store.delete(entry.id).is_err(), "the JPEG removal failed");
+        assert_eq!(store.customs(), before.as_slice());
+        assert!(store.pics.contains_key(&choice));
+        assert!(store.egui.contains_key(&choice));
+        assert!(store.grounds.contains_key(&choice));
+        assert!(entry.file.exists(), "the failed path was not mutated");
+        Ok(())
+    }
+
+    #[test]
+    fn reimport_and_directory_switch_do_not_reuse_cached_pictures() -> Result<(), String> {
+        let (mut store, dir, state) = temp_store()?;
+        let first_src = dir.path().join("first.png");
+        std::fs::write(&first_src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let first = store.import(&first_src)?;
+        let choice = BackdropChoice::Custom(first.id);
+        let old_pixels = store
+            .pic(choice)
+            .ok_or("decodes the original")?
+            .pixels
+            .clone();
+        let _ = store.grounds(choice).ok_or("summarizes the first")?;
+        store.delete(first.id)?;
+
+        // Reuse both the id and filename, with an orphaned old caption.
+        std::fs::write(title_file(&first.file), "Old caption").map_err(|e| e.to_string())?;
+        std::fs::write(&first_src, png_bytes(64, 48, [200, 210, 220]))
+            .map_err(|e| e.to_string())?;
+        let second = store.import(&first_src)?;
+        assert_eq!(second.id, first.id, "the id is reused deliberately");
+        assert_eq!(second.file, first.file, "the picture path is reused too");
+        assert!(
+            !title_file(&second.file).exists(),
+            "the old caption was removed"
+        );
+        let pic = store.pic(choice).ok_or("decodes the replacement")?;
+        assert_ne!(
+            pic.pixels.as_slice(),
+            old_pixels.as_slice(),
+            "the deleted pixels were reused"
+        );
+        let want = grounds_of(&pic);
+        let got = store.grounds(choice).ok_or("summarizes the replacement")?;
+        assert_eq!(got.as_ref(), want.as_slice(), "old grounds were reused");
+        // Both caches must agree on the replacement's decoded pixels.
+        assert_eq!(got.len(), 3, "mean plus two luminance quartile means");
+
+        let other_state = dir.path().join("other-state");
+        let mut other = Store::default();
+        other.attach(Some(&other_state));
+        let other_src = dir.path().join("other.png");
+        std::fs::write(&other_src, png_bytes(64, 48, [1, 2, 3])).map_err(|e| e.to_string())?;
+        let other_entry = other.import(&other_src)?;
+        let other_choice = BackdropChoice::Custom(other_entry.id);
+        let other_pic = other.pic(other_choice).ok_or("decodes the other folder")?;
+
+        store.attach(Some(&other_state));
+        assert_eq!(store.customs(), other.customs());
+        let switched = store.pic(other_choice).ok_or("decodes after attach")?;
+        assert_eq!(
+            switched.pixels, other_pic.pixels,
+            "old folder pixels survived"
+        );
+        assert_eq!(switched.width, other_pic.width);
+        assert_eq!(switched.height, other_pic.height);
+        assert_ne!(state, other_state);
+        Ok(())
+    }
+
+    fn oversized_bmp() -> Vec<u8> {
+        let mut bytes = vec![0u8; 54];
+        bytes[0..2].copy_from_slice(b"BM");
+        bytes[2..6].copy_from_slice(&54u32.to_le_bytes());
+        bytes[10..14].copy_from_slice(&54u32.to_le_bytes());
+        bytes[14..18].copy_from_slice(&40u32.to_le_bytes());
+        bytes[18..22].copy_from_slice(&20_000i32.to_le_bytes());
+        bytes[22..26].copy_from_slice(&20_000i32.to_le_bytes());
+        bytes[26..28].copy_from_slice(&1u16.to_le_bytes());
+        bytes[28..30].copy_from_slice(&24u16.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn oversized_dimensions_are_refused_before_decode() {
+        assert!(
+            decode(&oversized_bmp()).is_none(),
+            "cached decode bypassed preflight"
+        );
+        let error = match decode_limited(&oversized_bmp()) {
+            Ok(_) => panic!("an oversized header decoded"),
+            Err(error) => error,
+        };
+        assert!(error.contains("too large"), "{error}");
     }
 
     #[test]

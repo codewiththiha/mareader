@@ -458,19 +458,7 @@ fn main() -> Result<(), String> {
             // Seed states: lookup_results=exact|single|mixed|locked|multi.
             "lookup_results" => lookup_results = v.to_string(),
             // The look to shoot in: `theme=dark` or `theme=light`.
-            "theme" => {
-                let base = match v {
-                    "dark" => mareader_appearance::BaseMode::Dark,
-                    "light" => mareader_appearance::BaseMode::Light,
-                    _ => return Err("theme=dark or light".into()),
-                };
-                queued.push(Sent::Engine(Command::SetAppearance(
-                    mareader_appearance::Appearance {
-                        base,
-                        ..Default::default()
-                    },
-                )));
-            }
+            "theme" => app.set_option(k, v)?,
             // Edge metadata first: `meta_edge=long` or `meta_edge=empty`.
             "meta_edge" => meta_edge = v.to_string(),
             // Locks clicked before the shot: `book_locks=Title,ISBN`.

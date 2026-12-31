@@ -144,6 +144,7 @@ impl Command {
             Command::Search { .. } => "page.search",
             Command::SelectText { .. } => "mark.select",
             Command::SetAppearance(..) => "settings.appearance",
+            Command::ClearCustomBackdrop(..) => "settings.backdrop-clear",
             Command::SetDictionary(..) => "dict.settings",
             Command::SetIndependence(..) => "settings.independence",
             Command::SetInkContrast(..) => "settings.ink",

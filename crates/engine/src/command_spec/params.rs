@@ -159,6 +159,9 @@ pub(crate) const PATH_VALUE: &[(&str, &str)] = &[("path", "str"), ("value", "any
 /// A look, in the shape the popover sends.
 pub(crate) const LOOK: &[(&str, &str)] = &[("look", "object")];
 
+/// The numeric id of a deleted custom backdrop.
+pub(crate) const BACKDROP_ID: &[(&str, &str)] = &[("id", "int")];
+
 /// The popover's text dials, each left as it is when absent.
 pub(crate) const QUICK_TEXT: &[(&str, &str)] = &[
     ("size_pct", "real?"),
@@ -168,8 +171,14 @@ pub(crate) const QUICK_TEXT: &[(&str, &str)] = &[
     ("override_layout", "bool?"),
 ];
 
-/// Whether a split takes its own colour and its own texture.
-pub(crate) const INDEPENDENCE: &[(&str, &str)] = &[("themes", "bool?"), ("overlays", "bool?")];
+/// Per-pane appearance scopes; `textures` is the legacy overlay name.
+pub(crate) const INDEPENDENCE: &[(&str, &str)] = &[
+    ("themes", "bool?"),
+    ("overlays", "bool?"),
+    ("textures", "bool?"),
+    ("backdrops", "bool?"),
+    ("backdrop_window", "bool?"),
+];
 
 /// The ink dial, 10 to 100.
 pub(crate) const INK: &[(&str, &str)] = &[("ink", "real")];

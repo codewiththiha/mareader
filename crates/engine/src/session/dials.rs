@@ -41,6 +41,13 @@ impl Session {
                 self.set_appearance(look);
                 Done::changed()
             }
+            Command::ClearCustomBackdrop(id) => {
+                if self.clear_custom_backdrop(id) {
+                    Done::changed()
+                } else {
+                    Done::quiet()
+                }
+            }
             Command::Vocab(action) => {
                 self.vocab_act(action);
                 Done::changed()
@@ -194,6 +201,55 @@ mod tests {
             backdrops,
             backdrop_window,
         }
+    }
+
+    #[test]
+    fn clearing_a_deleted_picture_dirties_save_only_when_it_changes_a_look() {
+        let mut changed = session();
+        changed.settings.appearance.backdrop = BackdropChoice::Custom(7);
+        assert!(!changed.save.dirty());
+        let done = changed.apply(Command::ClearCustomBackdrop(7));
+        assert!(done.dirty);
+        assert_eq!(changed.settings.appearance.backdrop, BackdropChoice::None);
+        assert!(changed.save.dirty(), "the changed look owes one save");
+
+        let mut quiet = session();
+        let done = quiet.apply(Command::ClearCustomBackdrop(7));
+        assert!(!done.dirty, "an absent choice does not redraw");
+        assert!(!quiet.save.dirty(), "an absent choice does not dirty save");
+    }
+
+    #[test]
+    fn clearing_a_deleted_picture_reaches_a_non_active_pane() {
+        let mut s = session();
+        s.apply(Command::SetIndependence(independence(true, false)));
+        s.execute(
+            Command::Split(mareader_workspace::SplitAxis::Horizontal),
+            0.0,
+        );
+        s.reconcile_looks(0.0);
+        let crown = s.active();
+        let other = s
+            .tree()
+            .panes()
+            .into_iter()
+            .find(|pane| *pane != crown)
+            .expect("a split has another pane");
+        s.execute(Command::FocusPane(other), 1.0);
+        let mut look = s.look(other);
+        look.backdrop = BackdropChoice::Custom(7);
+        s.execute(Command::SetAppearance(look), 2.0);
+        assert_eq!(s.look(other).backdrop, BackdropChoice::Custom(7));
+        assert_ne!(s.settings.appearance.backdrop, BackdropChoice::Custom(7));
+        assert_ne!(s.look(crown).backdrop, BackdropChoice::Custom(7));
+        s.execute(Command::FocusPane(crown), 2.5);
+
+        let done = s.execute(Command::ClearCustomBackdrop(7), 3.0);
+        assert!(done.dirty);
+        assert_eq!(s.look(other).backdrop, BackdropChoice::None);
+        assert_eq!(s.settings.appearance.backdrop, BackdropChoice::Builtin(0));
+        assert_eq!(s.look(crown).backdrop, BackdropChoice::Builtin(0));
+        assert!(!s.execute(Command::ClearCustomBackdrop(7), 4.0).dirty);
     }
 
     #[test]

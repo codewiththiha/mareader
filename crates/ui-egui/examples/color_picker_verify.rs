@@ -46,7 +46,8 @@ fn reader(options: &[(&str, &str)]) -> Harness<'static, MareaderApp> {
     let mut app = MareaderApp::default();
     app.set_option("workers", "0").ok();
     for (key, value) in options {
-        app.set_option(key, value).expect("valid verification option");
+        app.set_option(key, value)
+            .expect("valid verification option");
     }
     let mut h = Harness::builder()
         .allow_missing_glyphs()
@@ -81,8 +82,7 @@ fn click_label_setup(h: &mut Harness<'static, MareaderApp>, label: &str) {
 }
 
 fn well_rect(h: &Harness<'static, MareaderApp>) -> Result<Rect, String> {
-    Ok(h
-        .get_by_role_and_label(Role::ColorWell, "Stroke colour")
+    Ok(h.get_by_role_and_label(Role::ColorWell, "Stroke colour")
         .rect())
 }
 
@@ -95,10 +95,7 @@ fn pointer(h: &mut Harness<'static, MareaderApp>, at: egui::Pos2, pressed: bool)
     });
 }
 
-fn click_well(
-    h: &mut Harness<'static, MareaderApp>,
-    frames: &mut Frames,
-) -> Result<(), String> {
+fn click_well(h: &mut Harness<'static, MareaderApp>, frames: &mut Frames) -> Result<(), String> {
     h.get_by_role_and_label(Role::ColorWell, "Stroke colour")
         .scroll_to_me();
     h.run();
@@ -113,10 +110,7 @@ fn click_well(
     run_captured(h, frames, 8)
 }
 
-fn click_close(
-    h: &mut Harness<'static, MareaderApp>,
-    frames: &mut Frames,
-) -> Result<(), String> {
+fn click_close(h: &mut Harness<'static, MareaderApp>, frames: &mut Frames) -> Result<(), String> {
     let at = h
         .get_by_role_and_label(Role::Button, "Close colour picker")
         .rect()
@@ -131,10 +125,7 @@ fn click_close(
     run_captured(h, frames, 12)
 }
 
-fn paste_hex(
-    h: &mut Harness<'static, MareaderApp>,
-    frames: &mut Frames,
-) -> Result<(), String> {
+fn paste_hex(h: &mut Harness<'static, MareaderApp>, frames: &mut Frames) -> Result<(), String> {
     h.get_by_role_and_label(Role::TextInput, "HEX").click();
     run_captured(h, frames, 2)?;
     h.event(Event::Paste("#12ab34".to_owned()));
@@ -155,10 +146,7 @@ fn host_open(h: &Harness<'static, MareaderApp>, appearance: bool) -> bool {
     }
 }
 
-fn press_escape(
-    h: &mut Harness<'static, MareaderApp>,
-    frames: &mut Frames,
-) -> Result<(), String> {
+fn press_escape(h: &mut Harness<'static, MareaderApp>, frames: &mut Frames) -> Result<(), String> {
     h.key_press(Key::Escape);
     run_captured(h, frames, 6)
 }
@@ -189,7 +177,9 @@ fn record_host(base: &Path, appearance: bool) -> Result<(), String> {
     let mut frames = Frames::new(&dir)?;
     frames.snap(&mut h, 20)?;
     click_well(&mut h, &mut frames)?;
-    assert!(mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
+    assert!(mareader_ui_egui::shared::feedback::custom_color_popup_open(
+        &h.ctx
+    ));
     paste_hex(&mut h, &mut frames)?;
     click_close(&mut h, &mut frames)?;
     assert!(
@@ -203,9 +193,15 @@ fn record_host(base: &Path, appearance: bool) -> Result<(), String> {
         !mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
         "the first Escape closes only the chooser"
     );
-    assert!(host_open(&h, appearance), "the first Escape keeps the host open");
+    assert!(
+        host_open(&h, appearance),
+        "the first Escape keeps the host open"
+    );
     press_escape(&mut h, &mut frames)?;
-    assert!(!host_open(&h, appearance), "the second Escape closes the host");
+    assert!(
+        !host_open(&h, appearance),
+        "the second Escape closes the host"
+    );
     frames.finish()?;
     println!("{}", dir.display());
     Ok(())

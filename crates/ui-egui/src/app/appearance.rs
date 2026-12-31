@@ -240,20 +240,14 @@ impl MareaderApp {
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
-        self.ui.backdrops.delete(id);
-        let gone = BackdropChoice::Custom(id);
-        let active = self.edit_look(self.session.active());
-        let window = self.settings().appearance;
-        if active.backdrop == gone {
-            let mut look = active;
-            look.backdrop = BackdropChoice::None;
-            self.send(Command::SetAppearance(look));
+        if let Err(why) = self.ui.backdrops.delete(id) {
+            self.ui
+                .toasts
+                .push(mareader_engine::toast::Toast::error(why));
+            return;
         }
-        if window.backdrop == gone && window != active {
-            let mut look = window;
-            look.backdrop = BackdropChoice::None;
-            self.send(Command::SetAppearance(look));
-        }
+        // One command clears every look and saves once on change.
+        self.send(Command::ClearCustomBackdrop(id));
     }
 
     /// The latest focused PDF pane that blend reads paper from.

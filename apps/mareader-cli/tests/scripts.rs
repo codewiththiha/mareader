@@ -90,6 +90,33 @@ fn commands_lists_every_registered_spec() {
         .expect("page.go command listed");
     assert!(!go["label"].as_str().unwrap_or_default().is_empty());
     assert!(go["params"].is_array());
+    let independence = items
+        .iter()
+        .find(|item| item["id"].as_str() == Some("settings.independence"))
+        .expect("independence command listed");
+    let names: Vec<_> = independence["params"]
+        .as_array()
+        .expect("independence parameters listed")
+        .iter()
+        .map(|param| param["name"].as_str().expect("parameter name"))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "themes",
+            "overlays",
+            "textures",
+            "backdrops",
+            "backdrop_window"
+        ]
+    );
+    let clear = items
+        .iter()
+        .find(|item| item["id"].as_str() == Some("settings.backdrop-clear"))
+        .expect("clear command listed");
+    assert_eq!(clear["params"].as_array().map(Vec::len), Some(1));
+    assert_eq!(clear["params"][0]["name"].as_str(), Some("id"));
+    assert_eq!(clear["params"][0]["kind"].as_str(), Some("int"));
 }
 
 #[test]

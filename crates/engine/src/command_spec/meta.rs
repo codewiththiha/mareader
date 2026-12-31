@@ -141,6 +141,7 @@ const TABLE: &[(&str, Meta)] = &[
     ("session.open-recent", m("Open Recent Session", Some("Library"), None, always, true)),
     ("session.remove-recent", m("Remove Recent Session", Some("Library"), None, always, true)),
     ("settings.appearance", m("Set Appearance", Some("View"), None, in_reader, true)),
+    ("settings.backdrop-clear", m("Clear Deleted Custom Backdrop", Some("View"), None, always, true)),
     ("settings.independence", m("Set Split Independence", Some("View"), None, in_reader, true)),
     ("settings.ink", m("Set Ink Contrast", Some("View"), None, in_reader, true)),
     ("settings.open", m("Open Settings Tab", Some("App"), None, always, false)),

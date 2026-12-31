@@ -145,6 +145,7 @@ fn dispatch(session: &mut Session, intent: Command, now: f64) -> Done {
         | Command::ShowRoute(_)
         | Command::ShowSpace(_)
         | Command::SetAppearance(_)
+        | Command::ClearCustomBackdrop(_)
         | Command::SetSettings(_)
         | Command::RestoreShortcuts { .. }
         | Command::SetField { .. }

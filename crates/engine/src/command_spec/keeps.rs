@@ -58,6 +58,13 @@ pub(crate) fn appearance(_at: &Session, params: &Value) -> Result<Command, Strin
     Ok(Command::SetAppearance(look))
 }
 
+/// `settings.backdrop-clear`: a deleted custom picture's numeric id.
+pub(crate) fn clear_custom_backdrop(_at: &Session, params: &Value) -> Result<Command, String> {
+    let id = json::count(params, "id")?;
+    let id = u32::try_from(id).map_err(|_| json::wants("id", "a backdrop id"))?;
+    Ok(Command::ClearCustomBackdrop(id))
+}
+
 /// What a look holds, for a refusal that says so.
 const LOOK: &str = "a look: base, tint, texture, noise";
 

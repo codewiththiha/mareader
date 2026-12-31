@@ -1,4 +1,4 @@
-use egui::accesskit::Role;
+use egui::accesskit::{Role, Toggled};
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -56,6 +56,35 @@ fn click_segment(h: &mut Harness<'static, MareaderApp>, label: &str) {
     h.get_by_role_and_label(Role::Button, label)
         .click_accesskit();
     h.run_steps(3);
+}
+
+fn stroke_chip_selected(h: &Harness<'static, MareaderApp>, label: &str, row: Rect) -> Option<bool> {
+    h.query_all_by_role_and_label(Role::Button, label)
+        .find(|node| {
+            let rect = node.rect();
+            rect.width() <= 80.0
+                && rect.height() <= 40.0
+                && (rect.center().y - row.center().y).abs() <= 72.0
+                && (rect.center().x - row.center().x).abs() <= 600.0
+        })
+        .map(|node| node.accesskit_node().toggled() == Some(Toggled::True))
+}
+
+fn assert_stroke_six(h: &mut Harness<'static, MareaderApp>) {
+    h.get_by_label("Stroke size").scroll_to_me();
+    h.run_steps(2);
+    let row = h.get_by_label("Stroke size").rect();
+    for label in ["1", "2", "3", "4", "5", "6", "7", "8"] {
+        assert!(
+            stroke_chip_selected(h, label, row).is_some(),
+            "missing stroke size chip {label}"
+        );
+    }
+    assert_eq!(
+        stroke_chip_selected(h, "6", row),
+        Some(true),
+        "the saved stroke size 6 is not selected"
+    );
 }
 
 fn click(h: &mut Harness<'static, MareaderApp>, label: &str) {
@@ -299,6 +328,49 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
     fourth.click();
     h.run_steps(3);
     assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 4);
+}
+
+#[test]
+fn classic_saved_stroke_six_has_a_selected_chip() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("backdrop", "misty-pine"),
+        ("backdrop_readability", "stroke"),
+        ("backdrop_stroke_size", "6"),
+        ("appearance_menu", "classic"),
+    ]);
+    show_appearance(&mut h);
+    click(&mut h, "Backdrop");
+    click(&mut h, "Stroke");
+    assert_stroke_six(&mut h);
+}
+
+#[test]
+fn dial_saved_stroke_six_has_a_selected_chip() {
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("pinned", "true"),
+        ("backdrop", "misty-pine"),
+        ("backdrop_readability", "stroke"),
+        ("backdrop_stroke_size", "6"),
+        ("appearance_menu", "dial_deck"),
+    ]);
+    show_appearance(&mut h);
+    click(&mut h, "Page");
+    click(&mut h, "Stroke");
+    assert_stroke_six(&mut h);
+}
+
+#[test]
+fn settings_saved_stroke_six_has_a_selected_chip() {
+    let mut h = reader(&[
+        ("settings", "appearance"),
+        ("pdf", "sample:3"),
+        ("backdrop", "misty-pine"),
+        ("backdrop_readability", "stroke"),
+        ("backdrop_stroke_size", "6"),
+    ]);
+    assert_stroke_six(&mut h);
 }
 
 #[test]
@@ -577,15 +649,14 @@ fn compact_close_button_preserves_both_hosts() {
         h.get_by_role_and_label(Role::Button, "Close colour picker")
             .click();
         h.run_steps(20);
-        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
-            &h.ctx
-        ));
-        assert!(appearance_open(&h), "the close button leaves Appearance open");
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
+        assert!(
+            appearance_open(&h),
+            "the close button leaves Appearance open"
+        );
         for _ in 0..3 {
             h.run_steps(1);
-            assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
-                &h.ctx
-            ));
+            assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
         }
     }
     {
@@ -599,9 +670,7 @@ fn compact_close_button_preserves_both_hosts() {
         h.get_by_role_and_label(Role::Button, "Close colour picker")
             .click();
         h.run_steps(20);
-        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
-            &h.ctx
-        ));
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
         assert!(h.state().settings_window().is_open());
     }
 }
@@ -620,7 +689,10 @@ fn dim_colour_uses_compact_picker_in_both_hosts() {
         assert_detached_popup(&h, "Dim colour");
         paste_hex(&mut h, "#12ab34");
         assert_eq!(
-            h.state().settings().appearance.resolved_backdrop_dim_color(),
+            h.state()
+                .settings()
+                .appearance
+                .resolved_backdrop_dim_color(),
             Rgb(0x12, 0xab, 0x34)
         );
         assert!(appearance_open(&h));
@@ -635,7 +707,10 @@ fn dim_colour_uses_compact_picker_in_both_hosts() {
         assert_detached_popup(&h, "Dim colour");
         paste_hex(&mut h, "#12ab34");
         assert_eq!(
-            h.state().settings().appearance.resolved_backdrop_dim_color(),
+            h.state()
+                .settings()
+                .appearance
+                .resolved_backdrop_dim_color(),
             Rgb(0x12, 0xab, 0x34)
         );
         assert!(h.state().settings_window().is_open());
@@ -656,9 +731,7 @@ fn remaining_settings_colour_controls_use_compact_picker() {
         );
         assert!(h.state().settings_window().is_open());
         open_settings(&mut h, Tab::Panes);
-        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
-            &h.ctx
-        ));
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
         assert!(h.state().settings_window().is_open());
     }
     {
@@ -677,9 +750,7 @@ fn remaining_settings_colour_controls_use_compact_picker() {
         );
         assert!(h.state().settings_window().is_open());
         press(&mut h, Key::Escape);
-        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(
-            &h.ctx
-        ));
+        assert!(!mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx));
         assert!(h.state().settings_window().is_open());
         press(&mut h, Key::Escape);
         assert!(!h.state().settings_window().is_open());
@@ -756,13 +827,15 @@ fn classic_format_segments_edit_the_settings_fields() {
     ]);
     show_appearance(&mut h);
     click(&mut h, "Backdrop");
-    assert!(
-        h.query_by_role_and_label(Role::Button, "PDF Cut out")
-            .is_some()
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, "PDF Cut out")
+            .count(),
+        1
     );
-    assert!(
-        h.query_by_role_and_label(Role::Button, "PDF Solid")
-            .is_some()
+    assert_eq!(
+        h.query_all_by_role_and_label(Role::Button, "PDF Solid")
+            .count(),
+        1
     );
     click_segment(&mut h, "PDF Cut out");
     assert!(h.state().settings().appearance.cut_pdf_images);
@@ -962,6 +1035,31 @@ fn settings_rows_keep_fixed_popup_layout() {
         (first_rect(&h, "Dim strength").top() - first_rect(&h, "Dim colour").top() - row_gap).abs()
             < 0.1
     );
+}
+
+#[test]
+fn shot_theme_option_preserves_backdrop_and_treatment() {
+    let mut h = reader(&[
+        ("backdrop", "lake-sunrise"),
+        ("backdrop_readability", "stroke"),
+        ("backdrop_stroke_color", "#ff3b30"),
+        ("backdrop_stroke_size", "6"),
+    ]);
+    h.state_mut().set_option("theme", "dark").unwrap();
+    h.run_steps(3);
+
+    let look = h.state().settings().appearance;
+    assert_eq!(look.base, mareader_appearance::BaseMode::Dark);
+    assert_eq!(
+        look.backdrop,
+        mareader_appearance::BackdropChoice::Builtin(1)
+    );
+    assert_eq!(
+        look.backdrop_readability,
+        mareader_appearance::BackdropReadability::Stroke
+    );
+    assert_eq!(look.backdrop_stroke_color, Rgb(255, 59, 48));
+    assert_eq!(look.backdrop_stroke_size, 6);
 }
 
 #[test]
