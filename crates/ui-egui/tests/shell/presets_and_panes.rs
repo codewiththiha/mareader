@@ -311,6 +311,32 @@ fn a_mode_switch_changes_only_the_active_pane_unless_shared() {
 }
 
 #[test]
+fn picture_per_pane_takes_over_from_one_picture_for_all_in_one_click() {
+    let mut h = with(&[("panes", "2"), ("backdrop", "misty-pine")]);
+    open_appearance(&mut h);
+    let pics = |h: &Harness<'static, MareaderApp>| {
+        let w = &h.state().settings().workspace;
+        (w.independent_backdrops, w.backdrop_window)
+    };
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "One picture for all panes")
+        .click();
+    h.run_steps(2);
+    assert_eq!(pics(&h), (false, true));
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Picture per pane")
+        .click();
+    h.run_steps(2);
+    assert_eq!(
+        pics(&h),
+        (true, false),
+        "one click takes over, not both off"
+    );
+    h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "One picture for all panes")
+        .click();
+    h.run_steps(2);
+    assert_eq!(pics(&h), (false, true));
+}
+
+#[test]
 fn the_interface_wears_the_look_of_the_pane_split_from() {
     let options = [("panes", "3"), ("independent", "true")];
     let mut h = with(&options);

@@ -213,6 +213,14 @@ impl BackdropReadability {
             Self::Stroke => "Stroke",
         }
     }
+
+    /// The chooser name; Repaint reads Adaptive ink over a colour ground.
+    pub fn label_for(self, picture: bool) -> &'static str {
+        match self {
+            Self::Repaint if !picture => "Adaptive ink",
+            _ => self.label(),
+        }
+    }
 }
 
 fn default_stroke_size() -> u8 {
@@ -414,5 +422,15 @@ mod tests {
         assert_eq!(at(0), 0.0);
         assert_eq!(at(50), 1.0);
         assert_eq!(at(100), 1.0);
+    }
+
+    #[test]
+    fn repaint_reads_adaptive_ink_over_colour() {
+        use BackdropReadability::*;
+        assert_eq!(Repaint.label_for(true), "Repaint");
+        assert_eq!(Repaint.label_for(false), "Adaptive ink");
+        assert_eq!(Shadow.label_for(false), "Shadow");
+        assert_eq!(Stroke.label_for(false), "Stroke");
+        assert_eq!(None.label_for(false), "None");
     }
 }

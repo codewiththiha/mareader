@@ -336,8 +336,8 @@ pub struct PageLook {
     pub column: egui::Align,
     /// How much of a book's ink stays, 0 to 1: the ink dial.
     pub ink: f32,
-    /// Standalone opt-in; shared PDF paper enables ink correction by default.
-    pub adaptive_ink_standalone: bool,
+    /// Colour Mode 2: Repaint adapts ink here; shared paper too.
+    pub adaptive_ink: bool,
     /// A book's pictures take the page's theme, not their own colours.
     pub theme_pictures: bool,
     /// So do its emoji, drawn from colour fonts.
@@ -370,7 +370,7 @@ impl PageLook {
                 ColumnAlign::Right => egui::Align::Max,
             },
             ink: (text.ink_contrast / 100.0).clamp(0.0, 1.0),
-            adaptive_ink_standalone: text.adaptive_ink_standalone,
+            adaptive_ink: false,
             theme_pictures: text.theme_pictures,
             theme_emojis: text.theme_emojis,
             pdf_mode,

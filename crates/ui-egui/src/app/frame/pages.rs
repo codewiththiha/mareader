@@ -412,12 +412,17 @@ impl MareaderApp {
                 let knock_paper = documents
                     .as_view(session.documents())
                     .paper(id, session.settings().paper.area);
+                let mut pane_page = PageLook::new(layout, pane_text, pdf_mode, pdf_blend);
+                pane_page.adaptive_ink = pdf_blend
+                    && pdf_mode == PaperMode::Transparent
+                    && pane_look.backdrop_readability
+                        == mareader_appearance::BackdropReadability::Repaint;
                 let cx = ViewContext {
                     active: id == view.active,
                     lift,
                     tokens,
                     top_inset: (context.pinned_bottom - ui.max_rect().top()).max(0.0),
-                    page: PageLook::new(layout, pane_text, pdf_mode, pdf_blend),
+                    page: pane_page,
                     paper: style.and_then(|s| s.paper),
                     backdrop,
                     backdrop_grounds,
