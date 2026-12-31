@@ -513,7 +513,10 @@ mod tests {
     #[test]
     fn blended_pdf_and_recoloured_comic_keep_the_filter_tone() {
         let tokens = Tokens::new(&mareader_appearance::Appearance::default());
-        let page = PageLook::default();
+        let page = PageLook {
+            pdf_mode: PaperMode::Immerse,
+            ..Default::default()
+        };
         let mut cache = AdaptiveInkCache::default();
         let detected = Some(Rgb(250, 244, 232));
         let (pdf, ..) = resolve_tones(tokens, detected, None, &page, false, true, &mut cache);
@@ -593,7 +596,10 @@ mod tests {
     #[test]
     fn backdrop_keeps_blended_pdf_filter_tone() {
         let tokens = Tokens::new(&mareader_appearance::Appearance::default());
-        let page = PageLook::default();
+        let page = PageLook {
+            pdf_mode: PaperMode::Immerse,
+            ..Default::default()
+        };
         let mut cache = AdaptiveInkCache::default();
         let grounds = [Rgb(30, 30, 30)];
         let (pdf, ..) = resolve_tones(tokens, None, Some(&grounds), &page, false, true, &mut cache);

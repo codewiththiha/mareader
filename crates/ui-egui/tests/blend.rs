@@ -62,7 +62,12 @@ fn pixel(image: &RgbaImage, (x, y): (u32, u32)) -> Rgb {
 
 #[test]
 fn the_gutter_takes_the_page_paper_through_the_theme() -> Out {
-    let base = [("pdf", "scan:6"), ("margin", "48"), ("preset", "sepia")];
+    let base = [
+        ("pdf", "scan:6"),
+        ("margin", "48"),
+        ("preset", "sepia"),
+        ("pdf_mode", "mode1"),
+    ];
     let mut on = base.to_vec();
     on.extend([("blend", "true"), ("blend_area", "edges")]);
     let mut h = reader(&on);
@@ -87,7 +92,7 @@ fn the_gutter_takes_the_page_paper_through_the_theme() -> Out {
 
 #[test]
 fn whole_page_reads_the_plate_and_edges_the_margins() -> Out {
-    let h = reader(&[("pdf", "scan:6"), ("blend", "true")]);
+    let h = reader(&[("pdf", "scan:6"), ("blend", "true"), ("pdf_mode", "mode1")]);
     let whole = paper(&h, PaperArea::WholePage).ok_or("no whole-page paper")?;
     let edges = paper(&h, PaperArea::Edges).ok_or("no edge paper")?;
     assert!(near(whole, PLATE, 2), "whole {whole:?}");
@@ -138,6 +143,7 @@ fn scrolling_between_chapters_mixes_their_papers() -> Out {
         ("pdf", "scan:8"),
         ("blend", "true"),
         ("blend_area", "edges"),
+        ("pdf_mode", "mode1"),
     ]);
     let mut seen = Vec::new();
     for _ in 0..30 {
@@ -164,6 +170,7 @@ fn a_book_focused_beside_a_pdf_keeps_the_pdf_s_paper() -> Out {
         ("epub", "sample:3"),
         ("blend", "true"),
         ("blend_area", "edges"),
+        ("pdf_mode", "mode1"),
     ]);
     h.run_steps(3);
     let panes = h.state().panes();

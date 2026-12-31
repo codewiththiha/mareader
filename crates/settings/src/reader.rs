@@ -280,10 +280,10 @@ pub enum PaperArea {
 #[serde(rename_all = "snake_case")]
 pub enum PaperMode {
     /// The filter chain blends the raster over its detected paper.
-    #[default]
     #[serde(alias = "blend")]
     Immerse,
     /// hayro paints no paper; the backdrop shows through.
+    #[default]
     #[serde(alias = "recolour")]
     Transparent,
 }
@@ -581,6 +581,14 @@ impl Default for ReadAloudSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paper_mode_defaults_to_mode2_and_keeps_saved_mode1() {
+        assert_eq!(PaperMode::default(), PaperMode::Transparent);
+        let saved: PaperSettings =
+            serde_json::from_str(r#"{"mode":"immerse"}"#).expect("saved mode reads");
+        assert_eq!(saved.mode, PaperMode::Immerse);
+    }
 
     #[test]
     fn icon_animations_follow_the_master_switch() {

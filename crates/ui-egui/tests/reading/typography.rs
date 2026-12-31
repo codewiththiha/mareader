@@ -343,7 +343,11 @@ fn a_book_offers_the_ink_dial_in_the_popover_and_the_fonts_tab() {
     h.get_by_role_and_label(Role::Button, less).click();
     h.run_steps(2);
     assert_eq!(h.state().settings().text.ink_contrast, 95.0);
-    let mut h = reader(&[("pdf", "sample:3"), ("appearance_menu", "classic")]);
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
+        ("appearance_menu", "classic"),
+    ]);
     open_appearance(&mut h);
     assert!(h.query_all_by_label("Strength").next().is_some());
     assert!(h.query_all_by_label("Text ink").next().is_none());

@@ -66,7 +66,7 @@ fn thumb_points(h: &Harness<'static, MareaderApp>, image: &RgbaImage) -> [(u32, 
 
 #[test]
 fn fixed_layout_epub_follows_theme_pictures_in_dark_dim_and_black() -> Out {
-    let mut h = epub_harness(&[], true);
+    let mut h = epub_harness(&[("pdf_mode", "mode1")], true);
     let light = h.render()?;
     let (w, ht) = light.dimensions();
     let points = [(w / 2, ht / 2), (w / 2, ht / 3), (w * 3 / 7, ht * 3 / 5)];

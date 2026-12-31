@@ -261,6 +261,7 @@ fn a_book_s_pictures_keep_their_colours_in_the_dark_unless_themed() -> Out {
         ("epub", "sample:3"),
         ("view", "single"),
         ("animations", "false"),
+        ("pdf_mode", "mode1"),
     ];
     let mut h = reader(&options);
     let light = h.render()?;
@@ -291,6 +292,7 @@ fn the_ink_dial_lightens_a_book_s_text_and_leaves_its_pictures() -> Out {
         ("epub", "sample:3"),
         ("view", "single"),
         ("animations", "false"),
+        ("pdf_mode", "mode1"),
     ];
     let mut h = reader(&options);
     let cover = h.render()?;

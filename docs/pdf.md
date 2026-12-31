@@ -67,12 +67,12 @@ other line ends stay line breaks, and a voice stops at them.
 
 Settings › Appearance › Paper › Blend mode (on by default)
 themes PDF and comic pages; off draws them as printed. Two
-modes under it: **Mode 1** blends the whole raster with its
-detected paper through the filter chain, backdrop tint always
-on — Detection chooses where the paper colour is read. **Mode 2**
-paints no paper: hayro renders glyphs transparent and the ink
-takes the direct luma mapping, floating on the backdrop picture
-or the plain sheet colour.
+modes under it, with **Mode 2** as the default: **Mode 1** blends
+the whole raster with its detected paper through the filter chain,
+backdrop tint always on — Detection chooses where the paper colour
+is read. **Mode 2** paints no paper: hayro renders glyphs transparent
+and the ink takes the direct luma mapping, floating on the backdrop
+picture or the plain sheet colour.
 
 The Cutout images section (Mode 2 only, over a picture or the
 plain sheet colour) toggles per format: PDF also cuts its

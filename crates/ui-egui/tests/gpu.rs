@@ -329,7 +329,7 @@ fn the_page_pass_themes_pages_as_the_cpu_reference_does() -> Out {
     let looks = [("theme", "light"), ("theme", "dark"), ("theme", "dim")];
     let presets = [("preset", "sepia"), ("preset", "night")];
     for (key, value) in looks.into_iter().chain(presets) {
-        let mut h = reader(&[("pdf", "sample:3"), (key, value)]);
+        let mut h = reader(&[("pdf", "sample:3"), ("pdf_mode", "mode1"), (key, value)]);
         let image = h.render()?;
         let ppp = image.width() as f32 / SIZE.x;
         let (x, y) = (MARGIN_PX.0 * ppp, MARGIN_PX.1 * ppp);
@@ -359,7 +359,11 @@ fn dark_pages_show_light_ink_on_dark_paper() -> Out {
 
 #[test]
 fn lined_paper_rules_the_page_in_page_units() -> Out {
-    let mut h = reader(&[("pdf", "sample:3"), ("texture", "lined")]);
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
+        ("texture", "lined"),
+    ]);
     let image = h.render()?;
     let ppp = image.width() as f32 / SIZE.x;
     let tone = h.state().settings().appearance.page_tone();
@@ -381,6 +385,7 @@ fn lined_paper_rules_the_page_in_page_units() -> Out {
     // Twice the scale, twice the pitch: the rules follow the page.
     let mut wide = reader(&[
         ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
         ("texture", "lined"),
         ("overlay_scale", "200"),
     ]);
@@ -395,7 +400,11 @@ fn lined_paper_rules_the_page_in_page_units() -> Out {
 
 #[test]
 fn real_paper_grains_the_page_around_the_reference() -> Out {
-    let mut h = reader(&[("pdf", "sample:3"), ("texture", "paper")]);
+    let mut h = reader(&[
+        ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
+        ("texture", "paper"),
+    ]);
     let image = h.render()?;
     let ppp = image.width() as f32 / SIZE.x;
     let p = h.state().settings().appearance.page_tone();
@@ -420,7 +429,12 @@ fn real_paper_grains_the_page_around_the_reference() -> Out {
 #[test]
 fn rules_run_on_across_touching_pages() -> Out {
     // 792 pt is no whole number of rules, so per-page rules would jar.
-    let opts = [("pdf", "sample:3"), ("texture", "lined"), ("gap", "false")];
+    let opts = [
+        ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
+        ("texture", "lined"),
+        ("gap", "false"),
+    ];
     let mut h = reader(&opts);
     // Page one is about 1164 points tall: bring its seam on screen.
     scroll(&mut h, 900.0);

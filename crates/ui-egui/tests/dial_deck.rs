@@ -126,6 +126,7 @@ fn text_tab_dials_appear_for_books_and_hide_for_pdfs() {
 
     let mut pdf = reader(&[
         ("pdf", "sample:3"),
+        ("pdf_mode", "mode1"),
         ("pinned", "true"),
         ("appearance_menu", "dial_deck"),
     ]);
