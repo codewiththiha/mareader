@@ -178,6 +178,8 @@ impl Settings {
 
     /// Sets the field at dotted `path` to JSON `value`, then sanitizes.
     pub fn set_path(&mut self, path: &str, value: &str) -> Result<(), String> {
+        // Explicit RGB writes select fixed colours.
+        let fixed_dim_color = path == "appearance.backdrop_dim_color";
         let mut tree = serde_json::to_value(&*self).map_err(|e| e.to_string())?;
         let pointer = format!("/{}", path.replace('.', "/"));
         let slot = tree
@@ -185,6 +187,9 @@ impl Settings {
             .ok_or(format!("no setting {path}"))?;
         *slot = serde_json::from_str(value).map_err(|e| format!("{path}: {e}"))?;
         *self = serde_json::from_value(tree).map_err(|e| format!("{path}: {e}"))?;
+        if fixed_dim_color {
+            self.appearance.backdrop_dim_follow_theme = false;
+        }
         self.sanitize();
         Ok(())
     }
@@ -209,6 +214,66 @@ pub(crate) fn clamp(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dim_colour_writes_release_theme_and_the_link_persists() {
+        let mut s = Settings::default();
+        let surface = s.appearance.ui_tokens().surface;
+        s.appearance.select_theme_backdrop_dim(surface);
+        s.set_path("appearance.backdrop_dim_color", "\"#010203\"")
+            .unwrap();
+        assert!(!s.appearance.backdrop_dim_follow_theme);
+        assert_eq!(
+            s.appearance.backdrop_dim_color,
+            mareader_appearance::Rgb(1, 2, 3)
+        );
+
+        s.set_path("appearance.backdrop_dim_follow_theme", "true")
+            .unwrap();
+        assert!(s.appearance.backdrop_dim_follow_theme);
+        assert_eq!(
+            s.appearance.backdrop_dim_color,
+            s.appearance.ui_tokens().surface
+        );
+        let json = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert!(back.appearance.backdrop_dim_follow_theme);
+        assert_eq!(
+            back.appearance.backdrop_dim_color,
+            back.appearance.ui_tokens().surface
+        );
+    }
+
+    #[test]
+    fn fixed_dim_presets_and_links_survive_save_and_reload() {
+        let fixed = mareader_appearance::Rgb(7, 8, 9);
+        let mut saved = Settings::default();
+        saved.appearance.select_backdrop_dim_color(fixed);
+        saved.appearance.backdrop_dim_strength = 37;
+        saved
+            .save_preset("Fixed custom", "", saved.appearance)
+            .unwrap();
+
+        let back = load(&to_json(&saved)).settings;
+        assert!(!back.appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.appearance.backdrop_dim_color, fixed);
+        assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.user_presets[0].appearance.backdrop_dim_color, fixed);
+
+        let surface = back.appearance.ui_tokens().surface;
+        let mut linked = back;
+        linked.appearance.select_theme_backdrop_dim(surface);
+        linked.appearance.backdrop_dim_strength = 42;
+        let back = load(&to_json(&linked)).settings;
+        assert!(back.appearance.backdrop_dim_follow_theme);
+        assert_eq!(
+            back.appearance.backdrop_dim_color,
+            back.appearance.ui_tokens().surface
+        );
+        assert_eq!(back.appearance.backdrop_dim_strength, 42);
+        assert!(!back.user_presets[0].appearance.backdrop_dim_follow_theme);
+        assert_eq!(back.user_presets[0].appearance.backdrop_dim_color, fixed);
+    }
 
     #[test]
     fn a_path_sets_one_field_and_rejects_unknown_ones() {

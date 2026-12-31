@@ -48,6 +48,12 @@ impl Session {
             .shown(pane, &self.settings.appearance, self.routing())
     }
 
+    /// `pane`'s look with the shared dim selection for editors.
+    pub fn edit_look(&self, pane: PaneId) -> Appearance {
+        self.looks
+            .shown_edit(pane, &self.settings.appearance, self.routing())
+    }
+
     /// `pane`'s text settings: the window's, or its own while independent.
     pub fn text(&self, pane: PaneId) -> &TextSettings {
         self.texts.of(pane, &self.settings.text)

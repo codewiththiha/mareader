@@ -14,8 +14,6 @@ use egui::{
 use mareader_appearance::{BUILTINS, BackdropChoice, Rgb};
 
 use crate::gpu::{Gpu, GpuPage};
-use crate::icons::Icon;
-use crate::shared;
 use crate::theme::Tokens;
 use crate::ui_command::{Commands, Sent, UiCommand};
 
@@ -25,6 +23,8 @@ const MAX_SIDE: u32 = 1600;
 const MIN_SIDE: u32 = 32;
 /// Largest picture accepted on import, in pixels per side.
 const LIMIT_SIDE: u32 = 8192;
+const DELETE_BADGE_INSET: f32 = 5.0;
+const DELETE_BADGE_SIZE: f32 = 18.0;
 
 /// One imported picture, as the picker lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -221,13 +221,14 @@ pub fn title(choice: BackdropChoice, pics: &[MenuPic]) -> String {
     }
 }
 
-/// The picture grid: none first, then every pic; customs carry a delete.
+/// The picture grid: none first, then every pic, then the add tile.
 pub fn picker(
     ui: &mut Ui,
     pics: &[MenuPic],
     choice: &mut BackdropChoice,
     out: &mut Commands,
     cols: usize,
+    captions: bool,
 ) {
     let gap = 6.0;
     let tile_w = ((ui.available_width() - gap * (cols as f32 - 1.0)) / cols as f32).max(40.0);
@@ -238,41 +239,72 @@ pub fn picker(
         texture: None,
         custom: None,
     };
-    let items: Vec<&MenuPic> = std::iter::once(&none).chain(pics.iter()).collect();
-    for chunk in items.chunks(cols.max(1)) {
+    enum Cell<'a> {
+        Pic(&'a MenuPic),
+        Add,
+    }
+    let mut cells: Vec<Cell> = std::iter::once(&none)
+        .chain(pics.iter())
+        .map(Cell::Pic)
+        .collect();
+    cells.push(Cell::Add);
+    for chunk in cells.chunks(cols.max(1)) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            for pic in chunk {
-                let (picked, removed) = tile(ui, pic, *choice == pic.choice, tile_w, tile_h);
-                if picked {
-                    *choice = pic.choice;
-                }
-                if let (true, Some(id)) = (removed, pic.custom) {
-                    out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
-                    if *choice == pic.choice {
-                        *choice = BackdropChoice::None;
+            for cell in chunk {
+                match cell {
+                    Cell::Pic(pic) => {
+                        let (picked, remove_requested) =
+                            tile(ui, pic, *choice == pic.choice, tile_w, tile_h, captions);
+                        if let (true, Some(id)) = (remove_requested, pic.custom) {
+                            out.push(Sent::Ui(UiCommand::BackdropAskDelete(id)));
+                        }
+                        if picked && !remove_requested {
+                            *choice = pic.choice;
+                        }
                     }
+                    Cell::Add => add_tile(ui, tile_w, tile_h, captions, out),
                 }
             }
         });
         ui.add_space(gap);
     }
-    if ui.add(egui::Button::new("Add your picture…")).clicked() {
-        out.push(Sent::Ui(UiCommand::BackdropAskImport));
-    }
 }
 
-/// One grid cell: the picture, its name, and a custom's remove button.
-fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool, bool) {
+/// One grid cell: the picture, its name, and a custom's confirmation button.
+fn tile(
+    ui: &mut Ui,
+    pic: &MenuPic,
+    on: bool,
+    width: f32,
+    height: f32,
+    captions: bool,
+) -> (bool, bool) {
     let t = Tokens::get(ui.ctx());
     let mut picked = false;
-    let mut removed = false;
+    let mut remove_requested = false;
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-        picked = resp.clicked();
         resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, &pic.title));
-        let hover = resp.on_hover_text(&pic.title).hovered();
+        let tile_hover = resp.hovered();
+        let tile_focus = resp.has_focus();
+        let badge_id = resp.id.with("backdrop-delete");
+        let badge = Rect::from_min_size(
+            pos2(
+                rect.right() - DELETE_BADGE_INSET - DELETE_BADGE_SIZE,
+                rect.top() + DELETE_BADGE_INSET,
+            ),
+            vec2(DELETE_BADGE_SIZE, DELETE_BADGE_SIZE),
+        );
+        let custom = pic.custom.is_some();
+        let badge_focus = custom && ui.ctx().memory(|m| m.has_focus(badge_id));
+        let badge_pointer = custom && pointer_in_rect(ui, badge);
+        let tile_hot = tile_hover || tile_focus || badge_focus || badge_pointer;
+        let show_badge = custom && tile_hot;
+        if !badge_pointer && !badge_focus {
+            tooltip_below(&resp, &pic.title);
+        }
         let painter = ui.painter();
         match &pic.texture {
             Some(texture) => {
@@ -280,15 +312,32 @@ fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool,
                 let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), rect.size());
                 painter.image(texture.id(), rect, uv, Color32::WHITE);
             }
+            None if pic.choice == BackdropChoice::None => {
+                painter.rect_filled(rect, CornerRadius::same(4), t.card);
+                let inset = rect.shrink(7.0);
+                painter.line_segment(
+                    [
+                        pos2(inset.left(), inset.bottom()),
+                        pos2(inset.right(), inset.top()),
+                    ],
+                    Stroke::new(1.5, t.muted),
+                );
+            }
             None => {
                 painter.rect_filled(rect, CornerRadius::same(4), t.card);
                 let font = FontId::proportional(t.text_small);
-                painter.text(rect.center(), Align2::CENTER_CENTER, "None", font, t.muted);
+                painter.text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    &pic.title,
+                    font,
+                    t.muted,
+                );
             }
         }
-        let (stroke_w, ring) = if on {
+        let (stroke_w, ring) = if on || tile_focus {
             (2.0, t.accent)
-        } else if hover {
+        } else if tile_hot {
             (1.5, t.line)
         } else {
             (1.0, t.line)
@@ -299,23 +348,136 @@ fn tile(ui: &mut Ui, pic: &MenuPic, on: bool, width: f32, height: f32) -> (bool,
             Stroke::new(stroke_w, ring),
             StrokeKind::Outside,
         );
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let ink = if on { t.ink } else { t.muted };
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&pic.title)
-                        .font(FontId::proportional(t.text_small))
-                        .color(ink),
-                )
-                .truncate(),
+        let delete_pointer = show_badge && badge_pointer && ui.is_enabled();
+        if show_badge {
+            painter.circle_filled(
+                badge.center(),
+                DELETE_BADGE_SIZE * 0.5,
+                Color32::from_black_alpha(220),
             );
-            if pic.custom.is_some() {
-                removed |= shared::small_icon_button(ui, Icon::Close, "Remove picture").clicked();
+            painter.text(
+                badge.center(),
+                Align2::CENTER_CENTER,
+                "×",
+                FontId::proportional(12.0),
+                Color32::WHITE,
+            );
+            if badge_focus {
+                painter.circle_stroke(
+                    badge.center(),
+                    DELETE_BADGE_SIZE * 0.5 + 1.0,
+                    Stroke::new(1.0, Color32::WHITE),
+                );
             }
-        });
+        }
+        let badge_resp = if show_badge {
+            let badge_resp = ui.interact(badge, badge_id, Sense::click());
+            badge_resp
+                .widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Remove picture"));
+            tooltip_below_rect(&badge_resp, rect, "Remove picture");
+            Some(badge_resp)
+        } else {
+            None
+        };
+        if captions && pic.choice.is_some() {
+            ui.horizontal(|ui| {
+                let ink = if on { t.ink } else { t.muted };
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&pic.title)
+                            .font(FontId::proportional(t.text_small))
+                            .color(ink),
+                    )
+                    .truncate(),
+                );
+            });
+        }
+        let badge_clicked = badge_resp.as_ref().is_some_and(|r| r.clicked());
+        remove_requested =
+            badge_clicked || (delete_pointer && ui.input(|i| i.pointer.primary_clicked()));
+        picked = resp.clicked() && !delete_pointer && !badge_clicked;
     });
-    (picked, removed)
+    (picked, remove_requested)
+}
+
+fn pointer_in_rect(ui: &Ui, rect: Rect) -> bool {
+    let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else {
+        return false;
+    };
+    rect.contains(pointer)
+        && ui.clip_rect().contains(pointer)
+        && ui.ctx().rect_contains_pointer(ui.layer_id(), rect)
+}
+
+/// Shows text below the widget without flipping above a tile.
+fn tooltip_below(resp: &egui::Response, text: &str) {
+    tooltip_below_rect(resp, resp.rect, text);
+}
+
+/// Shows text below an anchor, even when the hovered widget is a small badge.
+fn tooltip_below_rect(resp: &egui::Response, anchor: Rect, text: &str) {
+    let mut tooltip = egui::Tooltip::for_enabled(resp);
+    let anchor = resp
+        .ctx
+        .layer_transform_to_global(resp.layer_id)
+        .map_or(anchor, |to_global| to_global * anchor);
+    tooltip.popup = tooltip
+        .popup
+        .anchor(anchor)
+        .align(egui::RectAlign::BOTTOM_START)
+        .align_alternatives(&[]);
+    tooltip.show(|ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        ui.label(text);
+    });
+}
+
+/// The add tile: a dashed cell at the grid's end, asking for a picture file.
+fn add_tile(ui: &mut Ui, width: f32, height: f32, captions: bool, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::ZERO;
+        let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+        resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Add your picture…"));
+        let resp = resp.on_hover_text("Add your picture…");
+        let hover = resp.hovered();
+        let ink = if hover { t.accent } else { t.muted };
+        dashed_rect(ui.painter(), rect, ink);
+        let font = FontId::proportional(t.text_small);
+        ui.painter()
+            .text(rect.center(), Align2::CENTER_CENTER, "+ Add", font, ink);
+        if resp.clicked() {
+            out.push(Sent::Ui(UiCommand::BackdropAskImport));
+        }
+        if captions {
+            ui.allocate_exact_size(vec2(width, 15.0), Sense::hover());
+        }
+    });
+}
+
+/// A dashed rectangle border, dashes along each edge.
+fn dashed_rect(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let stroke = Stroke::new(1.2, color);
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ];
+    for pair in corners
+        .windows(2)
+        .chain(std::iter::once([corners[3], corners[0]].as_slice()))
+    {
+        let (a, b) = (pair[0], pair[1]);
+        let len = a.distance(b);
+        let dir = (b - a) / len;
+        let mut d = 0.0;
+        while d < len {
+            let e = (d + 5.0).min(len);
+            painter.line_segment([a + dir * d, a + dir * e], stroke);
+            d += 9.0;
+        }
+    }
 }
 
 /// The uv rect that cover-crops a `size` texture into a `rect` box.
@@ -331,7 +493,12 @@ fn cover_uv(size: Vec2, rect: Vec2) -> Rect {
     }
 }
 
-/// Fills the screen with `choice`'s picture, behind every panel.
+fn dim_wash(dim: [f32; 4]) -> Color32 {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color32::from_rgba_unmultiplied(byte(dim[0]), byte(dim[1]), byte(dim[2]), byte(dim[3]))
+}
+
+/// Paints the picture unchanged, then its dim colour at the requested opacity.
 ///
 /// Painted behind everything, clipped to the screen; callers paint first.
 pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: [f32; 4]) {
@@ -345,10 +512,11 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: 
     let res = texture.resolution();
     let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
     let painter = crate::z_order::canvas_painter(ctx);
-    let s = dim[3].clamp(0.0, 1.0);
-    let ch = |c: f32| ((1.0 - s) * 255.0 + s * c.clamp(0.0, 1.0) * 255.0).clamp(0.0, 255.0) as u8;
-    let tint = Color32::from_rgb(ch(dim[0]), ch(dim[1]), ch(dim[2]));
-    painter.image(texture.id(), screen, uv, tint);
+    painter.image(texture.id(), screen, uv, Color32::WHITE);
+    let wash = dim_wash(dim);
+    if wash.a() > 0 {
+        painter.rect_filled(screen, CornerRadius::ZERO, wash);
+    }
 }
 
 /// A stored picture's file name: `<id>-<slug>.jpg`.
@@ -535,6 +703,8 @@ fn title_of(slug: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable as _;
     use std::io::Write;
 
     fn png_bytes(w: u32, h: u32, rgb: [u8; 3]) -> Vec<u8> {
@@ -611,10 +781,109 @@ mod tests {
     }
 
     #[test]
+    fn dim_wash_uses_the_selected_colour_and_opacity() {
+        let wash = dim_wash([0.2, 0.4, 0.6, 0.5]);
+        // Color32 stores premultiplied sRGBA, so 50% alpha scales RGB too.
+        assert_eq!((wash.r(), wash.g(), wash.b(), wash.a()), (26, 51, 77, 128));
+        assert_eq!(dim_wash([0.2, 0.4, 0.6, 0.0]).a(), 0);
+        assert_eq!(dim_wash([0.2, 0.4, 0.6, 1.0]).a(), 255);
+    }
+
+    #[test]
     fn slugs_and_titles_are_plain() {
         assert_eq!(slug_of(Path::new("/x/My Lake (2).JPG")), "my-lake-2");
         assert_eq!(slug_of(Path::new("/x/---.png")), "");
         assert_eq!(title_of("my-lake-2"), "My lake 2");
         assert_eq!(title_of(""), "My picture");
+    }
+
+    struct PickerState {
+        pics: Vec<MenuPic>,
+        choice: BackdropChoice,
+        out: Vec<crate::ui_command::Sent>,
+    }
+
+    fn picker_harness(choice: BackdropChoice) -> egui_kittest::Harness<'static, PickerState> {
+        let pics = vec![
+            MenuPic {
+                choice: BackdropChoice::Builtin(0),
+                title: "Built in".into(),
+                texture: None,
+                custom: None,
+            },
+            MenuPic {
+                choice: BackdropChoice::Custom(7),
+                title: "Custom".into(),
+                texture: None,
+                custom: Some(7),
+            },
+        ];
+        crate::testing::ui_harness(
+            egui::vec2(400.0, 320.0),
+            PickerState {
+                pics,
+                choice,
+                out: Vec::new(),
+            },
+            |ui, state| {
+                let PickerState { pics, choice, out } = state;
+                picker(ui, pics, choice, out, 2, true);
+            },
+        )
+    }
+
+    #[test]
+    fn custom_delete_asks_without_selecting_the_tile() {
+        let mut h = picker_harness(BackdropChoice::Builtin(0));
+        let tile = h.get_by_role_and_label(Role::Button, "Custom");
+        let tile_rect = tile.rect();
+        assert!(h.query_by_label("Remove picture").is_none());
+        tile.hover();
+        h.run_steps(2);
+        let badge_rect = h.get_by_label("Remove picture").rect();
+        assert!((tile_rect.right() - badge_rect.right() - DELETE_BADGE_INSET).abs() < 0.1);
+        assert!((badge_rect.top() - tile_rect.top() - DELETE_BADGE_INSET).abs() < 0.1);
+        h.hover_at(badge_rect.center());
+        h.run_steps(2);
+        assert_eq!(h.get_by_label("Remove picture").rect(), badge_rect);
+        h.get_by_label("Remove picture").click();
+        h.run_steps(2);
+        assert_eq!(h.state().choice, BackdropChoice::Builtin(0));
+        assert_eq!(
+            h.state().out,
+            [crate::ui_command::Sent::Ui(
+                crate::ui_command::UiCommand::BackdropAskDelete(7)
+            )]
+        );
+    }
+
+    #[test]
+    fn active_custom_delete_asks_and_focus_keeps_badge() {
+        let mut h = picker_harness(BackdropChoice::Custom(7));
+        h.get_by_role_and_label(Role::Button, "Custom").focus();
+        h.run_steps(2);
+        assert!(h.query_by_label("Remove picture").is_some());
+        h.get_by_label("Remove picture").focus();
+        h.run_steps(2);
+        assert!(h.query_by_label("Remove picture").is_some());
+        h.get_by_label("Remove picture").click();
+        h.run_steps(2);
+        assert_eq!(h.state().choice, BackdropChoice::Custom(7));
+        assert_eq!(
+            h.state().out,
+            [crate::ui_command::Sent::Ui(
+                crate::ui_command::UiCommand::BackdropAskDelete(7)
+            )]
+        );
+    }
+
+    #[test]
+    fn non_custom_tiles_never_get_a_delete_badge() {
+        let mut h = picker_harness(BackdropChoice::Builtin(0));
+        for label in ["Built in", "None", "Add your picture…"] {
+            h.get_by_role_and_label(Role::Button, label).hover();
+            h.run_steps(2);
+            assert!(h.query_by_label("Remove picture").is_none(), "{label}");
+        }
     }
 }

@@ -86,6 +86,8 @@ impl From<UiCommand> for Sent {
 pub enum UiCommand {
     /// Deletes an imported backdrop picture by its registry id.
     BackdropDelete(u32),
+    /// Asks before deleting an imported backdrop picture.
+    BackdropAskDelete(u32),
     /// Asks for a picture file to import as a backdrop.
     BackdropAskImport,
     /// A picked picture file to import as a backdrop.
@@ -238,6 +240,7 @@ fn chrome_reads(ui: &UiCommand) -> bool {
         | U::ShowOpenDialog(_)
         | U::LibraryDialog(_)
         | U::BackdropDelete(_)
+        | U::BackdropAskDelete(_)
         | U::BackdropAskImport
         | U::BackdropPicked(_)
         | U::Window(_)

@@ -88,6 +88,26 @@ fn a_theme_and_a_preset_both_land() -> Result<(), String> {
 }
 
 #[test]
+fn built_in_theme_changes_keep_a_linked_dim_colour() -> Result<(), String> {
+    let mut session = bare();
+    let surface = session.settings().appearance.ui_tokens().surface;
+    let mut look = session.settings().appearance;
+    look.select_theme_backdrop_dim(surface);
+    session.apply(Command::SetAppearance(look));
+
+    let session = carried(session, "preset", "night")?;
+    let look = session.settings().appearance;
+    assert!(look.backdrop_dim_follow_theme);
+    assert_eq!(look.backdrop_dim_color, look.ui_tokens().surface);
+
+    let session = carried(session, "theme", "dim")?;
+    let look = session.settings().appearance;
+    assert!(look.backdrop_dim_follow_theme);
+    assert_eq!(look.backdrop_dim_color, look.ui_tokens().surface);
+    Ok(())
+}
+
+#[test]
 fn a_backdrop_key_names_the_picture_it_takes() -> Result<(), String> {
     use mareader_appearance::BackdropChoice;
     let session = written("backdrop", "quiet-pier")?;

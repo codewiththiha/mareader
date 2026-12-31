@@ -29,6 +29,18 @@ pub fn segments<T: Copy + PartialEq>(
     segments_of(ui, SEGMENT_H, value, all, cols, face);
 }
 
+/// A segmented track with individually enabled choices.
+pub fn segments_enabled<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    value: &mut T,
+    all: &[T],
+    cols: usize,
+    face: impl Fn(T) -> (Option<Icon>, &'static str),
+    is_enabled: impl Fn(T) -> bool,
+) {
+    segments_of_enabled(ui, SEGMENT_H, value, all, cols, face, is_enabled);
+}
+
 /// The width a one-row track needs so its widest choice's words fit.
 pub fn segments_width(ui: &Ui, labels: &[&str]) -> f32 {
     let t = Tokens::get(ui.ctx());
@@ -53,6 +65,19 @@ pub fn segments_of<T: Copy + PartialEq>(
     all: &[T],
     cols: usize,
     face: impl Fn(T) -> (Option<Icon>, &'static str),
+) {
+    segments_of_enabled(ui, row, value, all, cols, face, |_| true);
+}
+
+/// Segments with rows `row` tall and per-choice enabling.
+pub fn segments_of_enabled<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    row: f32,
+    value: &mut T,
+    all: &[T],
+    cols: usize,
+    face: impl Fn(T) -> (Option<Icon>, &'static str),
+    is_enabled: impl Fn(T) -> bool,
 ) {
     let t = Tokens::get(ui.ctx());
     let _act = anim::announce(ui, Act::Click);
@@ -80,7 +105,8 @@ pub fn segments_of<T: Copy + PartialEq>(
     }
     for (i, &v) in all.iter().enumerate() {
         let on = *value == v;
-        if choice(ui, (&grid, base), i, face(v), on).clicked() {
+        let enabled = ui.is_enabled() && is_enabled(v);
+        if choice(ui, (&grid, base), i, face(v), on, enabled).clicked() {
             *value = v;
         }
     }
@@ -301,14 +327,20 @@ fn choice(
     i: usize,
     (icon, label): (Option<Icon>, &'static str),
     on: bool,
+    enabled: bool,
 ) -> Response {
     let t = Tokens::get(ui.ctx());
     let cell = grid.cell((i % grid.cols) as f32, (i / grid.cols) as f32);
-    let resp = ui.interact(cell, base.with(("segment", i, label)), Sense::click());
-    if resp.hovered() {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(cell, base.with(("segment", i, label)), sense);
+    if enabled && resp.hovered() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    if !on && (resp.hovered() || resp.pointer_down_primary()) {
+    if enabled && !on && (resp.hovered() || resp.pointer_down_primary()) {
         let wash = if resp.pointer_down_primary() {
             0.08
         } else {
@@ -316,7 +348,13 @@ fn choice(
         };
         (ui.painter()).rect_filled(cell, grid.round(INSET), t.ink.gamma_multiply(wash));
     }
-    let ink = if on || resp.hovered() { t.ink } else { t.muted };
+    let ink = if !enabled {
+        t.muted.gamma_multiply(0.45)
+    } else if on || resp.hovered() {
+        t.ink
+    } else {
+        t.muted
+    };
     let font = if on {
         theme::medium(t.text)
     } else {
@@ -335,7 +373,7 @@ fn choice(
     }
     let top = y - galley.size().y * 0.5;
     ui.painter().galley(pos2(x, top), galley, ink);
-    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, on, label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, enabled, on, label));
     resp
 }
 

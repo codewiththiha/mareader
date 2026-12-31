@@ -43,6 +43,7 @@ pub struct KnobSpec<'a> {
     pub step: f32,
     pub default: f32,
     pub enabled: bool,
+    pub dimmed: bool,
     pub shown: String,
 }
 
@@ -391,8 +392,9 @@ pub fn rotary_knob(
     let changed = interact_and_paint_dial(ui, dial_rect, spec, value, &t);
 
     let painter = ui.painter_at(col_rect);
-    let label_col = if spec.enabled { t.ink } else { t.muted };
-    let val_col = if spec.enabled {
+    let visual = spec.enabled && !spec.dimmed;
+    let label_col = if visual { t.ink } else { t.muted };
+    let val_col = if visual {
         t.muted
     } else {
         t.muted.gamma_multiply(0.6)
@@ -425,7 +427,11 @@ pub fn inline_knob(ui: &mut Ui, width: f32, spec: &KnobSpec<'_>, value: &mut f32
 
     let text_x = dial_rect.right() + 10.0;
     let painter = ui.painter_at(row_rect);
-    let label_col = if spec.enabled { t.ink } else { t.muted };
+    let label_col = if spec.enabled && !spec.dimmed {
+        t.ink
+    } else {
+        t.muted
+    };
     painter.text(
         pos2(text_x, row_rect.center().y - 7.5),
         Align2::LEFT_CENTER,
@@ -530,7 +536,15 @@ fn interact_and_paint_dial(
         shared::tip(&resp, &tip, None);
     }
 
-    paint_dial_face(ui.painter(), rect, *value, (lo, hi), spec.enabled, &resp, t);
+    paint_dial_face(
+        ui.painter(),
+        rect,
+        *value,
+        (lo, hi),
+        spec.enabled && !spec.dimmed,
+        &resp,
+        t,
+    );
     changed
 }
 

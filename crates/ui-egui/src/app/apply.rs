@@ -314,6 +314,7 @@ impl MareaderApp {
             }
             UiCommand::BackdropPicked(path) => self.backdrop_picked(path),
             UiCommand::BackdropDelete(id) => self.backdrop_deleted(id),
+            UiCommand::BackdropAskDelete(id) => self.backdrop_delete_asked(id),
             UiCommand::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
             UiCommand::LibraryDialog(dialog) => self.library_dialog(ctx, dialog),
             UiCommand::Chromeless => self.toggle_chromeless(ctx),

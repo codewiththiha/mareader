@@ -1,10 +1,10 @@
 //! Shared keycap pills, CEFR/status/count badges, and colour swatch dots.
 
 use egui::{
-    Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response, RichText,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Label, Margin, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::Rgb;
+use mareader_appearance::{Appearance, Rgb};
 
 use crate::theme::{self, Tokens};
 use crate::vocab;
@@ -223,6 +223,58 @@ pub fn custom_color_button(ui: &mut Ui, custom: &mut Rgb) -> bool {
     picker.clicked() || edited
 }
 
+/// The dim scrim choices: theme surface, curated shades, then custom.
+/// The edited look supplies its own surface, including independent panes.
+pub fn dim_swatches(ui: &mut Ui, appearance: &mut Appearance) {
+    let surface = appearance.ui_tokens().surface;
+    let mut value = appearance.resolved_backdrop_dim_color();
+    if swatch_dot(
+        ui,
+        theme::color(surface),
+        appearance.backdrop_dim_follow_theme,
+        true,
+        "Theme",
+        "Follow the theme surface colour",
+    ) {
+        appearance.select_theme_backdrop_dim(surface);
+        value = surface;
+    }
+    for (c, name) in [
+        (Rgb(0, 0, 0), "Black"),
+        (Rgb(43, 40, 38), "Charcoal"),
+        (Rgb(122, 84, 32), "Sepia"),
+        (Rgb(150, 140, 128), "Stone"),
+        (Rgb(255, 255, 255), "White"),
+    ] {
+        let on = !appearance.backdrop_dim_follow_theme && value == c;
+        if swatch_dot(ui, theme::color(c), on, true, name, name) {
+            appearance.select_backdrop_dim_color(c);
+            value = c;
+        }
+    }
+    let mut custom = value;
+    if custom_color_button(ui, &mut custom) {
+        // A wheel edit is an explicit fixed choice, not a stale Theme link.
+        appearance.select_backdrop_dim_color(custom);
+    } else if appearance.backdrop_dim_follow_theme {
+        // Keep the saved RGB snapshot in step with the linked surface.
+        appearance.backdrop_dim_color = surface;
+    }
+}
+
+/// A fixed-width, tabular percentage readout.
+pub fn percent_readout(ui: &mut Ui, value: f64) {
+    let t = Tokens::get(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(44.0, 20.0), Sense::hover());
+    ui.painter().text(
+        rect.right_center(),
+        Align2::RIGHT_CENTER,
+        format!("{value:.0}%"),
+        FontId::monospace(t.text),
+        t.ink,
+    );
+}
+
 /// Circular `22pt` swatch dot with active ring, disabled slash, and tooltip.
 pub fn swatch_dot(
     ui: &mut Ui,
@@ -244,6 +296,7 @@ pub fn swatch_dot(
         fill.gamma_multiply(0.3)
     };
     painter.circle_filled(rect.center(), 9.0, shown_fill);
+    painter.circle_stroke(rect.center(), 9.0, Stroke::new(1.0, t.line));
     if selected {
         painter.circle_stroke(rect.center(), 10.5, Stroke::new(1.5, t.ink));
     }

@@ -1,5 +1,7 @@
 use super::*;
+use crate::modal::ConfirmAlert;
 use crate::shared::engine;
+use crate::ui_command::UiCommand;
 
 impl MareaderApp {
     /// Current window tokens from settings, plus debug overrides if active.
@@ -146,7 +148,7 @@ impl MareaderApp {
             .attach(self.session.host().state_dir().as_deref());
         match self.ui.backdrops.import(&path) {
             Ok(entry) => {
-                let mut look = self.look(self.session.active());
+                let mut look = self.edit_look(self.session.active());
                 look.backdrop = BackdropChoice::Custom(entry.id);
                 self.send(Command::SetAppearance(look));
             }
@@ -157,14 +159,55 @@ impl MareaderApp {
         }
     }
 
+    /// Asks before removing a custom picture; nothing changes yet.
+    pub(super) fn backdrop_delete_asked(&mut self, id: u32) {
+        self.ui.backdrop_delete = Some(id);
+    }
+
+    /// Shows the pending confirmation over every Appearance surface.
+    pub(super) fn backdrop_delete_confirmation(&mut self, ctx: &Context, out: &mut Commands) {
+        let Some(id) = self.ui.backdrop_delete else {
+            return;
+        };
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        let title = self
+            .ui
+            .backdrops
+            .customs()
+            .iter()
+            .find(|custom| custom.id == id)
+            .map(|custom| custom.title.clone());
+        let Some(title) = title else {
+            self.ui.backdrop_delete = None;
+            return;
+        };
+        let message = format!("Remove “{title}” from your backdrops?");
+        let answer = ConfirmAlert::new("backdrop-delete-confirm", "Are you sure?", "Remove")
+            .message(&message)
+            .destructive(true)
+            .enter_confirms(true)
+            .show(ctx);
+        match answer {
+            Some(true) => {
+                self.ui.backdrop_delete = None;
+                out.push(Sent::Ui(UiCommand::BackdropDelete(id)));
+            }
+            Some(false) => self.ui.backdrop_delete = None,
+            None => {}
+        }
+    }
+
     /// Deletes a custom picture; looks using it fall back to none.
     pub(super) fn backdrop_deleted(&mut self, id: u32) {
+        self.ui.backdrop_delete = None;
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
         self.ui.backdrops.delete(id);
         let gone = BackdropChoice::Custom(id);
-        let active = self.look(self.session.active());
+        let active = self.edit_look(self.session.active());
         let window = self.settings().appearance;
         if active.backdrop == gone {
             let mut look = active;
@@ -236,6 +279,11 @@ impl MareaderApp {
     /// `pane`'s look as drawn: the window's, or its own while split.
     pub fn look(&self, pane: PaneId) -> Appearance {
         self.session.look(pane)
+    }
+
+    /// The pane's editing look, including the window-owned dim selection.
+    pub fn edit_look(&self, pane: PaneId) -> Appearance {
+        self.session.edit_look(pane)
     }
 
     /// Fits the panes' own text to the panes and the focused one.

@@ -35,7 +35,20 @@ mod waits;
 fn main() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let out = args.next().ok_or("usage: shot OUT.png [key=value ...]")?;
-    let mut app = MareaderApp::default();
+    let args: Vec<String> = args.collect();
+    let custom_state = if args.iter().any(|arg| arg == "custom_backdrop=true") {
+        let dir =
+            std::env::temp_dir().join(format!("mareader-shot-backdrop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Some(dir)
+    } else {
+        None
+    };
+    let mut app = match &custom_state {
+        Some(dir) => MareaderApp::kept(dir),
+        None => MareaderApp::default(),
+    };
     // The AI's folder, for `explain=live`: one per run, so keys are kept.
     let ai_root = std::env::temp_dir().join(format!("mareader-shot-ai-{}", std::process::id()));
     let mut hover = None;
@@ -229,6 +242,13 @@ fn main() -> Result<(), String> {
                     pane: app.active_pane(),
                     page: page.saturating_sub(1),
                 }));
+            }
+            // Custom picture fixture for picker shots.
+            "custom_backdrop" if v == "true" => {
+                let path = std::env::current_dir()
+                    .map_err(|e| e.to_string())?
+                    .join("assets/backdrops/lake-sunrise.jpg");
+                queued.push(Sent::Ui(UiCommand::BackdropPicked(path)));
             }
             // The title bar's menus rest at the edge: `title_menu=view`.
             "title_menu" => match v {

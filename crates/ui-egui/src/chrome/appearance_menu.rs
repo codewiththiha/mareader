@@ -9,7 +9,7 @@ use mareader_appearance::{
 };
 use mareader_settings::TextSettings;
 
-use crate::dial_deck::{mode_icon, noise_label};
+use crate::dial_deck::{mode_icon, noise_label, split_summary};
 use crate::gpu::Gpu;
 use crate::icons::Icon;
 use crate::preset_cards::{self, DeleteStyle, Draft, DraftStyle};
@@ -51,6 +51,11 @@ const DRAFT: &str = "appearance-preset-draft";
 const FOLDS: &str = "appearance-folds";
 /// The pinned pane switches' height, measured the frame before.
 const FOOTER: &str = "appearance-footer";
+
+/// Body height left after the pinned footer and window-foot margin.
+pub fn viewport_body_height(ui: &Ui, footer: f32) -> f32 {
+    shared::menu_body_height(ui, footer, 160.0, MAX_HEIGHT, FOOT_MARGIN)
+}
 
 /// What the popover reads besides the look it edits.
 pub struct MenuContext<'a> {
@@ -94,35 +99,29 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
             .unwrap_or(96.0),
         None => 0.0,
     };
-    // The room down to the window's foot holds the body and the switches.
-    let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - FOOT_MARGIN;
-    let max = (room - footer).clamp(160.0, MAX_HEIGHT);
+    let max = viewport_body_height(ui, footer);
     // egui caps a popup's first frame; claiming the height lifts it.
     let t = Tokens::get(ui.ctx());
-    let body = egui::ScrollArea::vertical()
-        .max_height(max)
-        .min_scrolled_height(max)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            // A smaller interact height keeps slider knobs in proportion.
-            ui.spacing_mut().interact_size.y = 20.0;
-            presets_group(ui, cx, &mut a, out);
+    let body = shared::menu_body_scroll(ui, "scroll_area", max, false, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        // A smaller interact height keeps slider knobs in proportion.
+        ui.spacing_mut().interact_size.y = 20.0;
+        presets_group(ui, cx, &mut a, out);
+        ui.separator();
+        colour_group(ui, cx, &mut a, out);
+        if let Some(q) = &mut text {
             ui.separator();
-            colour_group(ui, cx, &mut a, out);
-            if let Some(q) = &mut text {
-                ui.separator();
-                text_group(ui, q);
-            }
-            if cx.overlay {
-                ui.separator();
-                texture_group(ui, &mut a);
-                ui.separator();
-                backdrop_group(ui, cx, &mut a, out);
-            }
+            text_group(ui, q);
+        }
+        if cx.overlay {
             ui.separator();
-            grain_group(ui, &mut a);
-        });
+            texture_group(ui, &mut a);
+            ui.separator();
+            backdrop_group(ui, cx, &mut a, out);
+        }
+        ui.separator();
+        grain_group(ui, &mut a);
+    });
     // Rows past the edge fade, so the cut reads as more to scroll.
     shared::scroll_fades(ui, &body, t.surface);
     if let Some(i) = &mut split {
@@ -243,9 +242,7 @@ fn texture_group(ui: &mut Ui, a: &mut Appearance) {
     if !fold(ui, "overlay", "Overlays", &summary, 0.0, |_| {}) {
         return;
     }
-    shared::segments(ui, &mut a.overlay, &OverlayMode::ALL, 3, |m| {
-        (None, m.label())
-    });
+    shared::choices(ui, &mut a.overlay, &OverlayMode::ALL, OverlayMode::label, 3);
     if a.overlay != OverlayMode::None {
         slider(ui, "Opacity", &mut a.overlay_opacity, 0..=100);
         slider(ui, "Scale", &mut a.overlay_scale, 25..=400);
@@ -262,33 +259,29 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     if !fold(ui, "backdrop", "Backdrop", &summary, 0.0, |_| {}) {
         return;
     }
-    crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 3);
+    crate::backdrops::picker(ui, cx.pics, &mut a.backdrop, out, 4, false);
     ui.add_space(2.0);
     let pic = a.backdrop.is_some();
-    ui.add_enabled_ui(pic, |ui| {
+    if pic {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
             ui.label("Dim color");
-            shared::custom_color_button(ui, &mut a.backdrop_dim_color);
-            for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
-                let on = a.backdrop_dim_color == c;
-                if shared::swatch_dot(ui, crate::theme::color(c), on, true, name, name) {
-                    a.backdrop_dim_color = c;
-                }
-            }
+            shared::dim_swatches(ui, a);
         });
         let mut dim = a.backdrop_dim_strength;
-        slider(ui, "Dim strength", &mut dim, 0..=100u8);
+        slider_with_name_width(ui, "Dim strength", &mut dim, 0..=100u8, 96.0);
         a.backdrop_dim_strength = dim;
-    });
-    ui.add_enabled_ui(pic || cx.transparent, |ui| {
-        ui.horizontal(|ui| {
-            ui.label("Readability");
-            for mode in BackdropReadability::ALL {
-                ui.selectable_value(&mut a.backdrop_readability, mode, mode.label_for(pic));
-            }
-        });
+    }
+    if pic || cx.transparent {
+        ui.label("Readability");
+        shared::choices(
+            ui,
+            &mut a.backdrop_readability,
+            &BackdropReadability::ALL,
+            |mode| mode.label_for(pic),
+            2,
+        );
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
                 ui.label("Shadow color");
@@ -319,7 +312,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
                 }
             });
         }
-    });
+    }
     if cx.transparent {
         if cx.formats.pdf {
             pdf_cutout_switch(ui, a);
@@ -379,37 +372,36 @@ fn panes(ui: &mut Ui, i: &mut Independence, overlay: bool, pic: bool) {
     let t = Tokens::get(ui.ctx());
     ui.separator();
     ui.spacing_mut().item_spacing.y = 6.0;
-    let title = RichText::new("Split view")
-        .size(t.text_small)
-        .color(t.muted);
-    ui.label(title);
-    let hint = "Each pane keeps its own colour; grain stays shared.";
-    pane_switch(ui, "Theme per pane", hint, &mut i.themes);
-    if overlay {
-        let hint = "Each pane keeps its own overlay and dials.";
-        pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
-        ui.add_enabled_ui(pic, |ui| {
-            let was_pics = i.backdrops;
-            let hint = "Each pane keeps its own backdrop picture.";
-            pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
-            if i.backdrops && !was_pics {
-                i.backdrop_window = false;
+    let summary = split_summary(i);
+    if fold(ui, "split", "Split view", &summary, 0.0, |_| {}) {
+        let hint = "Each pane keeps its own colour; grain stays shared.";
+        pane_switch(ui, "Theme per pane", hint, &mut i.themes);
+        if overlay {
+            let hint = "Each pane keeps its own overlay and dials.";
+            pane_switch(ui, "Separate overlay per pane", hint, &mut i.overlays);
+            ui.add_enabled_ui(pic, |ui| {
+                let was_pics = i.backdrops;
+                let hint = "Each pane keeps its own backdrop picture.";
+                pane_switch(ui, "Picture per pane", hint, &mut i.backdrops);
+                if i.backdrops && !was_pics {
+                    i.backdrop_window = false;
+                }
+            });
+            let was_window = i.backdrop_window;
+            let hint = "One picture behind the whole window.";
+            pane_switch(
+                ui,
+                "One picture for all panes",
+                hint,
+                &mut i.backdrop_window,
+            );
+            if i.backdrop_window && !was_window {
+                i.backdrops = false;
             }
-        });
-        let was_window = i.backdrop_window;
-        let hint = "One picture behind the whole window.";
-        pane_switch(
-            ui,
-            "One picture for all panes",
-            hint,
-            &mut i.backdrop_window,
-        );
-        if i.backdrop_window && !was_window {
-            i.backdrops = false;
         }
+        let note = RichText::new("Film grain stays shared.").size(t.text_small);
+        ui.label(note.color(t.muted));
     }
-    let note = RichText::new("Film grain stays shared.").size(t.text_small);
-    ui.label(note.color(t.muted));
 }
 
 /// A title on the left, its switch on the right; the hint on hover.
@@ -477,13 +469,11 @@ fn fold(
         font.clone(),
         ink,
     );
-    // Folded, the row still tells what the group is set to.
-    if !open {
-        let width = (end - named.right() - 12.0).max(0.0);
-        let galley = preset_cards::elided(ui, summary, font, t.muted, width);
-        let size = galley.size();
-        painter.galley(pos2(end - size.x, y - size.y / 2.0), galley, t.muted);
-    }
+    // The row always tells what the group is set to.
+    let width = (end - named.right() - 12.0).max(0.0);
+    let galley = preset_cards::elided(ui, summary, font, t.muted, width);
+    let size = galley.size();
+    painter.galley(pos2(end - size.x, y - size.y / 2.0), galley, t.muted);
     open
 }
 
@@ -498,10 +488,14 @@ pub fn forget_draft(ctx: &Context) {
 
 /// A row's muted name in its fixed box; returns its id to label by.
 fn name_box(ui: &mut Ui, name: &str) -> Id {
+    name_box_width(ui, name, NAME_W)
+}
+
+fn name_box_width(ui: &mut Ui, name: &str, width: f32) -> Id {
     let t = Tokens::get(ui.ctx());
     let text = egui::Label::new(RichText::new(name).color(t.muted)).truncate();
     // Left-aligned, so every row's name starts on one edge.
-    let size = vec2(NAME_W, 20.0);
+    let size = vec2(width, 20.0);
     let layout = Layout::left_to_right(Align::Center);
     let named = ui.allocate_ui_with_layout(size, layout, |ui| {
         ui.set_min_size(size);
@@ -514,7 +508,7 @@ fn name_box(ui: &mut Ui, name: &str) -> Id {
 fn value_box(ui: &mut Ui, shown: &str) {
     let t = Tokens::get(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(vec2(VALUE_W, 20.0), Sense::hover());
-    let font = FontId::proportional(t.text);
+    let font = FontId::monospace(t.text);
     ui.painter_at(rect).text(
         rect.right_center(),
         Align2::RIGHT_CENTER,
@@ -531,8 +525,18 @@ fn slider<N: egui::emath::Numeric>(
     value: &mut N,
     range: std::ops::RangeInclusive<N>,
 ) {
+    slider_with_name_width(ui, label, value, range, NAME_W);
+}
+
+fn slider_with_name_width<N: egui::emath::Numeric>(
+    ui: &mut Ui,
+    label: &str,
+    value: &mut N,
+    range: std::ops::RangeInclusive<N>,
+    name_w: f32,
+) {
     ui.horizontal(|ui| {
-        let named = name_box(ui, label);
+        let named = name_box_width(ui, label, name_w);
         let gap = ui.spacing().item_spacing.x;
         ui.spacing_mut().slider_width = (ui.available_width() - VALUE_W - gap).max(40.0);
         shared::labelled(ui, named, |ui| {

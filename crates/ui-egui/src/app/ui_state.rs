@@ -13,6 +13,8 @@ pub struct UiState {
     pub(super) feed_covers: super::feed_covers::FeedCovers,
     /// Backdrop pictures: bundled bytes and imported customs, decoded.
     pub(super) backdrops: crate::backdrops::Store,
+    /// Custom backdrop waiting for deletion confirmation.
+    pub(super) backdrop_delete: Option<u32>,
     /// Distraction-free: bars stay hidden while reading.
     pub(super) chromeless: bool,
     /// Shots: the newest mark's menu opens once it is drawn.
