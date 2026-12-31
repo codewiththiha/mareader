@@ -263,6 +263,8 @@ pub struct ViewContext {
     pub paper: Option<Rgb>,
     /// The pane's backdrop picture, uploaded; none shows solid paper.
     pub backdrop: Option<Arc<GpuPage>>,
+    /// Sampled grounds of that picture, for backdrop-adaptive ink.
+    pub backdrop_grounds: Option<Arc<[Rgb]>>,
     /// The paper knock-out reads against; none means plain white.
     pub knock_paper: Option<Rgb>,
     /// Active look transition blending from a prior pane state.

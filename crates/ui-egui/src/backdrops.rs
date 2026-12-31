@@ -11,7 +11,7 @@ use egui::{
     Align2, Color32, ColorImage, Context, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind,
     TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{BUILTINS, BackdropChoice};
+use mareader_appearance::{BUILTINS, BackdropChoice, Rgb};
 
 use crate::gpu::{Gpu, GpuPage};
 use crate::icons::Icon;
@@ -50,6 +50,7 @@ pub struct Store {
     pics: HashMap<BackdropChoice, Arc<Pic>>,
     egui: HashMap<BackdropChoice, TextureHandle>,
     gpu: HashMap<BackdropChoice, Arc<GpuPage>>,
+    grounds: HashMap<BackdropChoice, Arc<[Rgb]>>,
 }
 
 impl Store {
@@ -110,9 +111,21 @@ impl Store {
             return Some(Arc::clone(page));
         }
         let pic = Arc::clone(&self.pic(choice)?);
-        let page = gpu.upload_px(pic.width, pic.height, &pic.pixels)?;
+        let (gsize, ground) = blurred(&pic);
+        let page = gpu.upload_px(pic.width, pic.height, &pic.pixels, Some((gsize, &ground)))?;
         self.gpu.insert(choice, Arc::clone(&page));
         Some(page)
+    }
+
+    /// Representative grounds of a picture: mean, dark and bright quartiles.
+    pub fn grounds(&mut self, choice: BackdropChoice) -> Option<Arc<[Rgb]>> {
+        if let Some(g) = self.grounds.get(&choice) {
+            return Some(Arc::clone(g));
+        }
+        let pic = self.pic(choice)?;
+        let grounds: Arc<[Rgb]> = Arc::from(grounds_of(&pic));
+        self.grounds.insert(choice, Arc::clone(&grounds));
+        Some(grounds)
     }
 
     /// Validates and keeps a picked picture; returns its registry entry.
@@ -375,6 +388,83 @@ fn decode(bytes: &[u8]) -> Option<Pic> {
         height,
         pixels: rgba.into_raw(),
     })
+}
+
+/// Box-downscaled copy of a picture, sampled as ink ground in the shader.
+fn blurred(pic: &Pic) -> ([u32; 2], Vec<u8>) {
+    let (w, h) = (pic.width.max(1), pic.height.max(1));
+    let tw = w.clamp(1, 192);
+    let th = ((u64::from(h) * u64::from(tw) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
+    let cells = (tw as usize).saturating_mul(th as usize);
+    let mut sums = vec![(0u64, 0u64, 0u64); cells];
+    let mut counts = vec![0u64; cells];
+    for (i, px) in pic.pixels.as_chunks::<4>().0.iter().enumerate() {
+        let x = (i as u64 % u64::from(w)) as u32;
+        let y = (i as u64 / u64::from(w)) as u32;
+        let [r, g, b, _] = px;
+        let at = ((y * th / h).min(th - 1) as usize).saturating_mul(tw as usize)
+            + (x * tw / w).min(tw - 1) as usize;
+        if let Some(s) = sums.get_mut(at) {
+            *s = (
+                s.0 + u64::from(*r),
+                s.1 + u64::from(*g),
+                s.2 + u64::from(*b),
+            );
+        }
+        if let Some(c) = counts.get_mut(at) {
+            *c += 1;
+        }
+    }
+    let mut out = Vec::with_capacity(cells.saturating_mul(4));
+    for i in 0..cells {
+        let c = counts.get(i).copied().unwrap_or(0).max(1);
+        let s = sums.get(i).copied().unwrap_or_default();
+        out.push(((s.0 + c / 2) / c) as u8);
+        out.push(((s.1 + c / 2) / c) as u8);
+        out.push(((s.2 + c / 2) / c) as u8);
+        out.push(255);
+    }
+    ([tw, th], out)
+}
+
+/// A picture's ink grounds: overall mean and its luminance quartile means.
+fn grounds_of(pic: &Pic) -> Vec<Rgb> {
+    let total = (pic.width as usize).saturating_mul(pic.height as usize);
+    let stride = (total / 4096).max(1);
+    let mut samples: Vec<(f64, [u32; 3])> = Vec::new();
+    let mut i = 0usize;
+    while i < total {
+        let at = i.saturating_mul(4);
+        if let Some(&[r, g, b, _]) = pic.pixels.get(at..at.saturating_add(4)) {
+            let rgb = [u32::from(r), u32::from(g), u32::from(b)];
+            samples.push((Rgb(r, g, b).luminance(), rgb));
+        }
+        i = i.saturating_add(stride);
+    }
+    if samples.is_empty() {
+        return vec![Rgb(255, 255, 255)];
+    }
+    samples.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mean = |part: &[(f64, [u32; 3])]| {
+        let n = u32::try_from(part.len()).unwrap_or(u32::MAX).max(1);
+        let sum = |ch: usize| {
+            part.iter()
+                .map(|s| s.1.get(ch).copied().unwrap_or(0))
+                .sum::<u32>()
+        };
+        Rgb(
+            ((sum(0) + n / 2) / n).min(255) as u8,
+            ((sum(1) + n / 2) / n).min(255) as u8,
+            ((sum(2) + n / 2) / n).min(255) as u8,
+        )
+    };
+    let q = (samples.len() / 4).max(1);
+    let n = samples.len();
+    vec![
+        mean(&samples),
+        mean(samples.get(..q).unwrap_or(&samples)),
+        mean(samples.get(n - q..).unwrap_or(&samples)),
+    ]
 }
 
 /// Decodes an import, refusing unreadable and unreasonable pictures.

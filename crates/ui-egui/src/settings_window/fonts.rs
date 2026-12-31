@@ -36,6 +36,7 @@ pub(super) fn tab(
     ui: &mut Ui,
     t: &mut TextSettings,
     menu: &mut AppearanceMenuStyle,
+    backdrop_on: bool,
     cx: &Scope,
     out: &mut Commands,
 ) {
@@ -93,12 +94,19 @@ pub(super) fn tab(
         let ink = &mut t.ink_contrast;
         stepped(ui, "Text ink", hint, ink, TextSettings::INK, 5.0, percent);
         divider(ui);
-        switch_row(
-            ui,
-            "Adaptive ink on standalone EPUB",
-            "Keep theme ink when readable; adjust only when contrast is too low",
-            &mut t.adaptive_ink_standalone,
-        );
+        // A backdrop forces adaptive ink on, so the switch rests on, locked.
+        let mut shown = backdrop_on || t.adaptive_ink_standalone;
+        ui.add_enabled_ui(!backdrop_on, |ui| {
+            switch_row(
+                ui,
+                "Adaptive ink on standalone EPUB",
+                "Keep theme ink when readable; adjust only when contrast is too low",
+                &mut shown,
+            );
+        });
+        if !backdrop_on {
+            t.adaptive_ink_standalone = shown;
+        }
         divider(ui);
         switch_row(
             ui,

@@ -47,6 +47,7 @@ fn vs(
 // The backdrop picture under the page whites, when `paper.w` says so.
 @group(2) @binding(0) var backdrop: texture_2d<f32>;
 @group(2) @binding(1) var backdrop_sampler: sampler;
+@group(2) @binding(2) var ground_tex: texture_2d<f32>;
 
 // A `PageTone`. `mode`: op count, blend, texture, grain blend.
 struct Tone {
@@ -275,6 +276,30 @@ fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
     return clamp((a - dead) / max(1.0 - dead, 1e-4), 0.0, 1.0);
 }
 
+// Smooth picture luminance behind a glyph, from the blurred copy.
+fn ground_luma(uv: vec2<f32>) -> f32 {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    return dot(textureSampleLevel(ground_tex, backdrop_sampler, uv, 0.0).rgb, luma);
+}
+
+// Ink moved to a passing luminance, hue kept: scale to black/white.
+fn repaint(ink: vec3<f32>, pl: f32) -> vec3<f32> {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let il = dot(ink, luma);
+    // Separation from the ground, faded across the mid seam.
+    let up = max(il, min(pl + 0.45, 1.0));
+    let down = min(il, max(pl - 0.45, 0.0));
+    let want = mix(up, down, smoothstep(0.44, 0.56, pl));
+    var out = ink;
+    if (want < il) {
+        out = ink * (want / max(il, 1e-4));
+    } else if (want > il) {
+        let k = (1.0 - want) / max(1.0 - il, 1e-4);
+        out = vec3<f32>(1.0) - (vec3<f32>(1.0) - ink) * k;
+    }
+    return clamp(out, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 // The page filtered, blended over its paper, then textured.
 fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f32>, page_aspect: f32, tile_uv: vec2<f32>, span: vec2<f32>, knock: vec4<f32>) -> vec4<f32> {
     if (tone.mode.y == 0u && tone.paper.w <= 0.5) {
@@ -289,6 +314,10 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
     var s = recolour(raw, paper);
     if (tone.mode.y != 4u) {
         s = blend(paper, filter_chain(raw));
+    }
+    // Alpha glyphs repaint against the picture behind them.
+    if (knock.w < -0.99) {
+        s = repaint(s, ground_luma(cover_uv(page_uv, page_aspect)));
     }
     let base = mix(paper, s, c.a);
     let layer = overlay_layer(at, fw, line);
@@ -312,7 +341,10 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32, page_uv: vec2<f
         let knee = smoothstep(0.28, 0.85, min(sharp, soft));
         let a = mix(min(sharp, soft), knee, smoothstep(1.5, 3.0, mag));
         let ink = clamp((rgb - paper * (1.0 - soft)) / max(soft, 1e-4), vec3<f32>(0.0), vec3<f32>(1.0));
-        return vec4<f32>(ink * a, a);
+        // Ink repaints off the smooth picture behind the glyph.
+        let pl = ground_luma(cover_uv(page_uv, page_aspect));
+        let tuned = repaint(ink, pl);
+        return vec4<f32>(tuned * a, a);
     }
     return vec4<f32>(rgb * c.a, c.a);
 }

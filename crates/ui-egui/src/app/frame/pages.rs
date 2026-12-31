@@ -394,13 +394,15 @@ impl MareaderApp {
                     &rings,
                     reveal_for_pane(highlight_reveal, id),
                 );
-                let backdrop = {
-                    let choice = session.look(id).backdrop;
-                    match (choice.is_some(), documents.gpu().cloned()) {
-                        (true, Some(gpu)) => backdrops.gpu(&gpu, choice),
-                        _ => None,
-                    }
+                let choice = session.look(id).backdrop;
+                let backdrop = match (choice.is_some(), documents.gpu().cloned()) {
+                    (true, Some(gpu)) => backdrops.gpu(&gpu, choice),
+                    _ => None,
                 };
+                let backdrop_grounds = choice
+                    .is_some()
+                    .then(|| backdrops.grounds(choice))
+                    .flatten();
                 let knock_paper = documents
                     .as_view(session.documents())
                     .paper(id, session.settings().paper.area);
@@ -412,6 +414,7 @@ impl MareaderApp {
                     page: PageLook::new(layout, pane_text, pdf_mode),
                     paper: style.and_then(|s| s.paper),
                     backdrop,
+                    backdrop_grounds,
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

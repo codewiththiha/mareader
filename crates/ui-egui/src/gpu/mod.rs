@@ -36,14 +36,21 @@ impl Gpu {
 
     /// A raster as a texture; none if its bytes don't fit its size.
     pub fn upload(&self, raster: &Raster) -> Option<Arc<GpuPage>> {
-        self.upload_px(raster.width, raster.height, &raster.pixels)
+        self.upload_px(raster.width, raster.height, &raster.pixels, None)
     }
 
     /// Straight RGBA8 bytes as a texture; none if they don't fit the size.
-    pub fn upload_px(&self, width: u32, height: u32, pixels: &[u8]) -> Option<Arc<GpuPage>> {
+    /// `ground` optionally carries a blurred copy for ink sampling.
+    pub fn upload_px(
+        &self,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        ground: Option<([u32; 2], &[u8])>,
+    ) -> Option<Arc<GpuPage>> {
         let page = self
             .pass
-            .texture(&self.device, &self.queue, width, height, pixels)?;
+            .texture(&self.device, &self.queue, width, height, pixels, ground)?;
         Some(Arc::new(page))
     }
 }

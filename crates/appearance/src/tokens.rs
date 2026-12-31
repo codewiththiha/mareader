@@ -309,6 +309,7 @@ fn readable(t: UiTokens, picks: &[Rgb]) -> UiTokens {
 }
 
 /// `ink` darkened on light grounds, lightened on dark, until it reads.
+/// Grounds no lightness can meet all at once keep the ink as themed.
 pub fn legible(ink: Rgb, grounds: &[Rgb]) -> Rgb {
     let worst = |c: Rgb| grounds.iter().map(|g| c.contrast(*g)).fold(21.0, f64::min);
     let light = grounds.iter().map(|g| g.luminance()).sum::<f64>() / grounds.len().max(1) as f64;
@@ -318,12 +319,13 @@ pub fn legible(ink: Rgb, grounds: &[Rgb]) -> Rgb {
     // A full sweep lets near-black or near-white ink meet AA if needed.
     for _ in 0..200 {
         if worst(out) >= MIN_CONTRAST {
-            break;
+            return out;
         }
         lch.l = (lch.l + step).clamp(0.0, 1.0);
         out = lch.to_rgb_in_gamut();
     }
-    out
+    // No lightness meets every ground: keep the themed ink.
+    if worst(out) >= MIN_CONTRAST { out } else { ink }
 }
 
 #[cfg(test)]
@@ -362,6 +364,13 @@ mod tests {
             dark.muted,
             "dark muted already reads"
         );
+    }
+
+    #[test]
+    fn legible_keeps_themed_ink_when_no_lightness_meets_all_grounds() {
+        let ink = Rgb(120, 40, 200);
+        let corrected = legible(ink, &[Rgb(10, 10, 10), Rgb(245, 245, 245)]);
+        assert_eq!(corrected, ink, "an impossible sweep keeps the themed ink");
     }
 
     #[test]
