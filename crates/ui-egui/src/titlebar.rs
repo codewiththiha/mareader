@@ -605,16 +605,22 @@ pub fn edge_menu<'a>(ui: &egui::Ui, r: &egui::Response, id: Id) -> egui::Popup<'
         .frame(frame)
 }
 
+pub(crate) fn appearance_picker_open(ctx: &Context, style: AppearanceMenuStyle) -> bool {
+    if !egui::Popup::is_id_open(ctx, Id::unique(APPEARANCE_POPOVER)) {
+        return false;
+    }
+    match style {
+        AppearanceMenuStyle::Classic => crate::appearance_menu::backdrop_picker_open(ctx),
+        AppearanceMenuStyle::DialDeck => crate::dial_deck::backdrop_picker_open(ctx),
+    }
+}
+
 /// Toggles the Appearance popover, which edits the look live.
 fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands) {
     let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
     let colour_was_open = shared::feedback::custom_color_popup_open(ui.ctx());
-    // Appearance must not interpret a click in its nested chooser as an
-    // outside click. Handle its own outside dismissal after the nested popup
-    // has had a chance to claim the same click. If the chooser was open at the
-    // start of the frame, this click is allowed to dismiss only that chooser.
     let popup = edge_menu(ui, &r, id).close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
     let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
@@ -651,7 +657,6 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         egui::Popup::close_id(ui.ctx(), id);
     }
     if !egui::Popup::is_id_open(ui.ctx(), id) {
-        // A detached colour popup belongs to this flyout, not to the next opening.
         shared::reset_custom_color_popups(ui.ctx(), id);
         crate::appearance_menu::forget_draft(ui.ctx());
         crate::dial_deck::forget_draft(ui.ctx());

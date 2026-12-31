@@ -35,7 +35,7 @@ pub fn menu_body_scroll<R>(
     )
 }
 
-/// Appearance keeps its gutter present while a colour wheel changes the body height.
+/// Keep Appearance's gutter present during colour-wheel height changes.
 pub fn appearance_menu_body_scroll<R>(
     ui: &mut Ui,
     id_salt: impl egui::AsIdSalt,

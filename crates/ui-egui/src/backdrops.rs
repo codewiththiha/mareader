@@ -1,10 +1,10 @@
-//! Backdrop pictures: bundled bytes and the user's imported ones.
+//! Backdrop pictures: bundled bytes and user-imported ones.
 //!
-//! Customs live as `<id>-<slug>.jpg` in `<state>/backdrops/`; the folder
-//! listing is the registry, so a picture chosen once stays chosen. An optional
-//! `.title` sidecar preserves an imported picture's exact custom caption.
+//! Customs use `<id>-<slug>.jpg` in `<state>/backdrops/`; the folder
+//! is the registry. A `.title` sidecar preserves exact captions.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -24,6 +24,8 @@ const MAX_SIDE: u32 = 1600;
 const MIN_SIDE: u32 = 32;
 /// Largest picture accepted on import, in pixels per side.
 const LIMIT_SIDE: u32 = 8192;
+/// Largest encoded picture read into memory, in bytes.
+const MAX_ENCODED_BYTES: u64 = 64 * 1024 * 1024;
 const DELETE_BADGE_INSET: f32 = 5.0;
 const DELETE_BADGE_SIZE: f32 = 18.0;
 /// Captions and their editor occupy the same row in every grid cell. The extra
@@ -53,6 +55,7 @@ pub struct Store {
     customs: Vec<Custom>,
     listed: bool,
     pics: HashMap<BackdropChoice, Arc<Pic>>,
+    failed_pics: HashSet<BackdropChoice>,
     egui: HashMap<BackdropChoice, TextureHandle>,
     gpu: HashMap<BackdropChoice, Arc<GpuPage>>,
     grounds: HashMap<BackdropChoice, Arc<[Rgb]>>,
@@ -76,6 +79,7 @@ impl Store {
     /// Drops every decoded and uploaded representation of one choice.
     fn clear_choice(&mut self, choice: BackdropChoice) {
         self.pics.remove(&choice);
+        self.failed_pics.remove(&choice);
         self.egui.remove(&choice);
         self.gpu.remove(&choice);
         self.grounds.remove(&choice);
@@ -84,6 +88,7 @@ impl Store {
     /// Drops every cache, including built-ins, when the state folder changes.
     fn clear_caches(&mut self) {
         self.pics.clear();
+        self.failed_pics.clear();
         self.egui.clear();
         self.gpu.clear();
         self.grounds.clear();
@@ -99,15 +104,31 @@ impl Store {
         if let Some(p) = self.pics.get(&choice) {
             return Some(Arc::clone(p));
         }
+        if self.failed_pics.contains(&choice) {
+            return None;
+        }
         let bytes: Vec<u8> = match choice {
             BackdropChoice::None => return None,
             BackdropChoice::Builtin(i) => BUILTINS.get(usize::from(i))?.bytes.to_vec(),
             BackdropChoice::Custom(id) => {
                 let file = self.customs.iter().find(|c| c.id == id)?.file.clone();
-                std::fs::read(file).ok()?
+                match read_encoded(&file) {
+                    Ok(bytes) => bytes,
+                    Err(_) => {
+                        self.failed_pics.insert(choice);
+                        return None;
+                    }
+                }
             }
         };
-        let pic = Arc::new(decode(&bytes)?);
+        let pic = match decode(&bytes) {
+            Some(pic) => Arc::new(pic),
+            None => {
+                self.failed_pics.insert(choice);
+                return None;
+            }
+        };
+        self.failed_pics.remove(&choice);
         self.pics.insert(choice, Arc::clone(&pic));
         Some(pic)
     }
@@ -155,10 +176,11 @@ impl Store {
         let Some(dir) = self.dir.clone() else {
             return Err("Backdrops need a state folder.".to_owned());
         };
-        let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read it: {e}"))?;
+        let bytes = read_encoded(path)?;
         let decoded = decode_limited(&bytes)?;
         let dyn_img = image::DynamicImage::ImageRgba8(decoded);
         let dyn_img = fit(dyn_img);
+        check_dimensions(dyn_img.width(), dyn_img.height())?;
         let mut jpg = Vec::new();
         dyn_img
             .write_to(
@@ -166,19 +188,31 @@ impl Store {
                 image::ImageFormat::Jpeg,
             )
             .map_err(|e| format!("Couldn't keep it as a picture: {e}"))?;
-        let id = self.customs.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+        let id = self
+            .customs
+            .iter()
+            .map(|c| c.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or_else(|| "No backdrop ids remain.".to_owned())?;
+        if self.customs.iter().any(|c| c.id == id) {
+            return Err("That backdrop id is already in use.".to_owned());
+        }
         let slug = slug_of(path);
         let file = dir.join(format!("{id}-{slug}.jpg"));
+        if file.exists() || title_file(&file).exists() {
+            return Err("That backdrop id is already in use.".to_owned());
+        }
         std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't keep it: {e}"))?;
         mareader_library::disk::write_atomic(&file, &jpg)
             .map_err(|e| format!("Couldn't keep it: {e}"))?;
-        // Reused ids must not inherit an old caption sidecar.
-        let _ = std::fs::remove_file(title_file(&file));
         let entry = Custom {
             id,
             title: title_of(&slug),
             file,
         };
+        self.clear_choice(BackdropChoice::Custom(id));
         self.customs.push(entry.clone());
         self.customs.sort_by_key(|c| c.id);
         Ok(entry)
@@ -211,8 +245,11 @@ impl Store {
             self.clear_choice(choice);
             return Ok(());
         };
-        std::fs::remove_file(&entry.file)
-            .map_err(|error| format!("Couldn't remove the picture: {error}"))?;
+        match std::fs::remove_file(&entry.file) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Couldn't remove the picture: {error}")),
+        }
         // Optional sidecars are cleaned up after JPEG removal.
         let _ = std::fs::remove_file(title_file(&entry.file));
         if let Some(at) = self.customs.iter().position(|c| c.id == id) {
@@ -232,15 +269,15 @@ pub struct MenuPic {
 }
 
 impl Store {
-    /// Every pickable picture this frame, thumbs loaded for the menus.
-    pub fn menu(&mut self, ctx: &Context) -> Vec<MenuPic> {
+    /// Lists pictures; loads thumbnails only for an open picker.
+    pub fn menu(&mut self, ctx: &Context, load: bool) -> Vec<MenuPic> {
         let mut pics: Vec<MenuPic> = Vec::new();
         for (i, builtin) in BUILTINS.iter().enumerate() {
             let choice = BackdropChoice::Builtin(i as u16);
             pics.push(MenuPic {
                 choice,
                 title: builtin.title.to_owned(),
-                texture: self.egui(ctx, choice),
+                texture: if load { self.egui(ctx, choice) } else { None },
                 custom: None,
             });
         }
@@ -249,7 +286,7 @@ impl Store {
             pics.push(MenuPic {
                 choice,
                 title: custom.title.clone(),
-                texture: self.egui(ctx, choice),
+                texture: if load { self.egui(ctx, choice) } else { None },
                 custom: Some(custom.id),
             });
         }
@@ -423,8 +460,6 @@ fn caption(ui: &mut Ui, pic: &MenuPic, ink: Color32, t: &Tokens, width: f32, out
             );
             ui.ctx().request_repaint();
         }
-        // A fitting caption needs no redundant tooltip. Long custom names
-        // still get the full spelling below the caption.
         if truncated {
             tooltip_below_rect(&response, rect, &pic.title);
         }
@@ -445,8 +480,6 @@ fn rename_caption(ui: &mut Ui, pic: &MenuPic, t: &Tokens, width: f32, out: &mut 
         return;
     }
     let field_id = ui.make_persistent_id(("backdrop-caption-edit", id));
-    // Claim Escape before TextEdit can surrender focus; Settings itself must
-    // stay open and the original caption must survive the cancellation.
     let escape = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
     let (rect, _) = ui.allocate_exact_size(vec2(width, CAPTION_H), Sense::hover());
@@ -494,7 +527,6 @@ fn rename_caption(ui: &mut Ui, pic: &MenuPic, t: &Tokens, width: f32, out: &mut 
         let title = draft.text.trim().to_owned();
         output.response.surrender_focus();
         set_caption_rename(ui.ctx(), None);
-        // Empty and whitespace-only input simply restores the old caption.
         if !title.is_empty() && title != draft.original {
             out.push(Sent::Ui(UiCommand::BackdropRename { id, title }));
         }
@@ -536,8 +568,6 @@ fn tile(
         let tile_hot = tile_hover || tile_focus || badge_focus || badge_pointer;
         let show_badge = custom && tile_hot;
         if !captions && !badge_pointer && !badge_focus {
-            // Compact Appearance grids have no caption row, so their tile
-            // tooltip remains anchored below the thumbnail.
             tooltip_below(&resp, &pic.title);
         }
         let painter = ui.painter();
@@ -785,6 +815,9 @@ fn scan(dir: Option<&Path>) -> Vec<Custom> {
             .unwrap_or_else(|| title_of(slug));
         customs.push(Custom { id, title, file });
     }
+    customs.sort_by(|a, b| a.file.cmp(&b.file));
+    let mut seen = HashSet::new();
+    customs.retain(|custom| seen.insert(custom.id));
     customs.sort_by_key(|c| c.id);
     customs
 }
@@ -796,6 +829,7 @@ fn decode(bytes: &[u8]) -> Option<Pic> {
     let img = fit(image::DynamicImage::ImageRgba8(img));
     let rgba = img.to_rgba8();
     let (width, height) = (rgba.width(), rgba.height());
+    check_dimensions(width, height).ok()?;
     Some(Pic {
         width,
         height,
@@ -880,26 +914,55 @@ fn grounds_of(pic: &Pic) -> Vec<Rgb> {
     ]
 }
 
+/// Reads at most the encoded-byte limit before allocating the buffer.
+fn read_encoded(path: &Path) -> Result<Vec<u8>, String> {
+    read_encoded_limited(path, MAX_ENCODED_BYTES)
+}
+
+fn read_encoded_limited(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
+    let too_large = || "That picture is too large to sit behind pages.".to_owned();
+    let file = std::fs::File::open(path).map_err(|e| format!("Couldn't read it: {e}"))?;
+    let len = file
+        .metadata()
+        .map_err(|e| format!("Couldn't read it: {e}"))?
+        .len();
+    if len > limit {
+        return Err(too_large());
+    }
+    let capacity = usize::try_from(len)
+        .unwrap_or(usize::MAX)
+        .min(usize::try_from(limit).unwrap_or(usize::MAX));
+    let mut bytes = Vec::with_capacity(capacity);
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Couldn't read it: {e}"))?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > limit {
+        return Err(too_large());
+    }
+    Ok(bytes)
+}
+
+fn check_dimensions(w: u32, h: u32) -> Result<(), String> {
+    if w < MIN_SIDE || h < MIN_SIDE {
+        return Err("That picture is too small to sit behind pages.".to_owned());
+    }
+    if w > LIMIT_SIDE || h > LIMIT_SIDE {
+        return Err("That picture is too large to sit behind pages.".to_owned());
+    }
+    Ok(())
+}
+
 /// Decodes an import, refusing unreadable and unreasonable pictures.
 fn decode_limited(bytes: &[u8]) -> Result<image::RgbaImage, String> {
     let unreadable = || "That file is not a readable picture.".to_owned();
     let too_large = || "That picture is too large to sit behind pages.".to_owned();
-    let check = |w: u32, h: u32| -> Result<(), String> {
-        if w < MIN_SIDE || h < MIN_SIDE {
-            return Err("That picture is too small to sit behind pages.".to_owned());
-        }
-        if w > LIMIT_SIDE || h > LIMIT_SIDE {
-            return Err(too_large());
-        }
-        Ok(())
-    };
 
     // Read dimensions before a decoder can allocate pixels.
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| unreadable())?;
     let (w, h) = reader.into_dimensions().map_err(|_| unreadable())?;
-    check(w, h)?;
+    check_dimensions(w, h)?;
 
     // Decode with a fresh reader and strict allocation limits.
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
@@ -912,7 +975,7 @@ fn decode_limited(bytes: &[u8]) -> Result<image::RgbaImage, String> {
     reader.limits(limits);
     let img = reader.decode().map_err(|_| unreadable())?;
     let (w, h) = (img.width(), img.height());
-    check(w, h)?;
+    check_dimensions(w, h)?;
     let pixels = u64::from(w) * u64::from(h);
     if pixels > u64::from(LIMIT_SIDE) * u64::from(LIMIT_SIDE)
         || pixels.saturating_mul(4) > 512 * 1024 * 1024
@@ -1099,6 +1162,27 @@ mod tests {
     }
 
     #[test]
+    fn deleting_an_already_missing_jpeg_cleans_the_registry() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("missing.png");
+        std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        let choice = BackdropChoice::Custom(entry.id);
+        let _ = store.pic(choice).ok_or("decodes the original")?;
+        let _ = store.grounds(choice).ok_or("summarizes the original")?;
+        std::fs::write(title_file(&entry.file), "Caption").map_err(|e| e.to_string())?;
+        std::fs::remove_file(&entry.file).map_err(|e| e.to_string())?;
+
+        store.delete(entry.id)?;
+        assert!(store.customs().is_empty());
+        assert!(!title_file(&entry.file).exists());
+        assert!(!store.pics.contains_key(&choice));
+        assert!(!store.grounds.contains_key(&choice));
+        assert!(!store.failed_pics.contains(&choice));
+        Ok(())
+    }
+
+    #[test]
     fn reimport_and_directory_switch_do_not_reuse_cached_pictures() -> Result<(), String> {
         let (mut store, dir, state) = temp_store()?;
         let first_src = dir.path().join("first.png");
@@ -1113,8 +1197,7 @@ mod tests {
         let _ = store.grounds(choice).ok_or("summarizes the first")?;
         store.delete(first.id)?;
 
-        // Reuse both the id and filename, with an orphaned old caption.
-        std::fs::write(title_file(&first.file), "Old caption").map_err(|e| e.to_string())?;
+        // Reuse both the id and filename after deletion.
         std::fs::write(&first_src, png_bytes(64, 48, [200, 210, 220]))
             .map_err(|e| e.to_string())?;
         let second = store.import(&first_src)?;
@@ -1185,6 +1268,87 @@ mod tests {
     }
 
     #[test]
+    fn imports_refuse_panoramas_that_fit_below_the_minimum() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let panorama = dir.path().join("panorama.png");
+        let bytes = png_bytes(8192, 32, [10, 20, 30]);
+        std::fs::write(&panorama, &bytes).map_err(|e| e.to_string())?;
+        assert!(decode(&bytes).is_none(), "cached decode rejects the fit");
+        let error = store.import(&panorama).unwrap_err();
+        assert!(error.contains("too small"), "{error}");
+        assert!(store.customs().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn encoded_reads_stop_at_their_limit() -> Result<(), String> {
+        let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let large = dir.path().join("large.bin");
+        std::fs::write(&large, [0u8; 9]).map_err(|e| e.to_string())?;
+        let error = read_encoded_limited(&large, 8).unwrap_err();
+        assert!(error.contains("too large"), "{error}");
+        assert_eq!(read_encoded_limited(&large, 9)?, vec![0; 9]);
+        Ok(())
+    }
+
+    #[test]
+    fn duplicate_registry_ids_are_not_listed() -> Result<(), String> {
+        let (_store, _dir, state) = temp_store()?;
+        let registry = state.join("backdrops");
+        std::fs::create_dir_all(&registry).map_err(|e| e.to_string())?;
+        for name in ["1-a.jpg", "1-b.jpg", "2-c.jpg"] {
+            std::fs::write(registry.join(name), b"picture").map_err(|e| e.to_string())?;
+        }
+        let mut store = Store::default();
+        store.attach(Some(&state));
+        let ids: Vec<u32> = store.customs().iter().map(|custom| custom.id).collect();
+        assert_eq!(ids, [1, 2], "only one deterministic entry per id");
+        assert!(store.customs()[0].file.ends_with("1-a.jpg"));
+        Ok(())
+    }
+
+    #[test]
+    fn import_refuses_id_overflow() -> Result<(), String> {
+        let (_store, dir, state) = temp_store()?;
+        let registry = state.join("backdrops");
+        std::fs::create_dir_all(&registry).map_err(|e| e.to_string())?;
+        std::fs::write(registry.join("4294967295-max.jpg"), b"picture")
+            .map_err(|e| e.to_string())?;
+        let mut store = Store::default();
+        store.attach(Some(&state));
+        let src = dir.path().join("next.png");
+        std::fs::write(&src, png_bytes(64, 48, [1, 2, 3])).map_err(|e| e.to_string())?;
+        let error = store.import(&src).unwrap_err();
+        assert!(error.contains("ids"), "{error}");
+        assert_eq!(store.customs().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn import_never_overwrites_an_existing_target_or_caption() -> Result<(), String> {
+        let (mut store, dir, state) = temp_store()?;
+        let src = dir.path().join("lake.png");
+        std::fs::write(&src, png_bytes(64, 48, [1, 2, 3])).map_err(|e| e.to_string())?;
+        let registry = state.join("backdrops");
+        std::fs::create_dir_all(&registry).map_err(|e| e.to_string())?;
+        let target = registry.join("1-lake.jpg");
+        std::fs::write(&target, b"keep").map_err(|e| e.to_string())?;
+        std::fs::write(title_file(&target), b"keep caption").map_err(|e| e.to_string())?;
+        assert!(store.import(&src).is_err());
+        assert_eq!(
+            std::fs::read(&target).map_err(|e| e.to_string())?,
+            b"keep".to_vec()
+        );
+        std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+        assert!(
+            store.import(&src).is_err(),
+            "an orphan caption is not overwritten"
+        );
+        assert!(title_file(&target).exists());
+        Ok(())
+    }
+
+    #[test]
     fn imports_refuse_bad_and_tiny_files() -> Result<(), String> {
         let (mut store, dir, _state) = temp_store()?;
         let bad = dir.path().join("notes.txt");
@@ -1205,7 +1369,10 @@ mod tests {
         std::fs::write(&src, png_bytes(64, 48, [10, 20, 30])).map_err(|e| e.to_string())?;
         store.import(&src)?;
         let ctx = Context::default();
-        let pics = store.menu(&ctx);
+        let metadata = store.menu(&ctx, false);
+        assert!(metadata.iter().all(|pic| pic.texture.is_none()));
+        assert!(store.egui.is_empty(), "closed menus do not decode pictures");
+        let pics = store.menu(&ctx, true);
         assert_eq!(pics.len(), BUILTINS.len() + 1, "bundled plus customs");
         assert_eq!(pics[0].choice, BackdropChoice::Builtin(0));
         assert_eq!(pics[0].title, BUILTINS[0].title);
@@ -1216,6 +1383,26 @@ mod tests {
         assert_eq!(title(BackdropChoice::None, &pics), "None");
         assert_eq!(title(BackdropChoice::Custom(1), &pics), "Lake");
         assert_eq!(title(BackdropChoice::Builtin(99), &pics), "None");
+        Ok(())
+    }
+
+    #[test]
+    fn failed_custom_decodes_stay_cached_until_invalidation() -> Result<(), String> {
+        let (mut store, dir, _state) = temp_store()?;
+        let src = dir.path().join("broken.png");
+        std::fs::write(&src, png_bytes(64, 48, [1, 2, 3])).map_err(|e| e.to_string())?;
+        let entry = store.import(&src)?;
+        let choice = BackdropChoice::Custom(entry.id);
+        std::fs::remove_file(&entry.file).map_err(|e| e.to_string())?;
+        assert!(store.pic(choice).is_none());
+        assert!(store.failed_pics.contains(&choice));
+        std::fs::write(&entry.file, png_bytes(64, 48, [4, 5, 6])).map_err(|e| e.to_string())?;
+        assert!(store.pic(choice).is_none(), "the failed read was retried");
+        store.clear_choice(choice);
+        assert!(
+            store.pic(choice).is_some(),
+            "invalidation permits a fresh read"
+        );
         Ok(())
     }
 

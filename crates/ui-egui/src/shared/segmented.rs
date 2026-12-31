@@ -82,7 +82,7 @@ pub fn segments_of_enabled<T: Copy + PartialEq>(
     segments_of_enabled_impl(ui, row, value, all, cols, face, is_enabled, None);
 }
 
-/// Segments with format-qualified accessible names and unchanged visible labels.
+/// Segments with qualified accessible names and unchanged labels.
 #[allow(clippy::too_many_arguments)]
 pub fn segments_of_enabled_named<T: Copy + PartialEq>(
     ui: &mut Ui,

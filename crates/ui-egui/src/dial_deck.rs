@@ -825,6 +825,14 @@ fn grain_knob_column(ui: &mut Ui, col_w: f32, label: &'static str, a: &mut Appea
     }
 }
 
+pub(crate) fn backdrop_picker_open(ctx: &egui::Context) -> bool {
+    let tab = ctx
+        .data(|data| data.get_temp::<DeckTab>(Id::unique(TAB_MEM_ID)))
+        .unwrap_or_default();
+    let fold = Id::unique("dial-deck-folds").with("dial-fold-backdrop");
+    tab == DeckTab::Surface && ctx.data(|data| data.get_temp::<bool>(fold)).unwrap_or(true)
+}
+
 /// A dial section header: chevron, title and the active summary at right.
 fn fold_header(
     ui: &mut Ui,
@@ -903,4 +911,22 @@ fn switch_line(ui: &mut Ui, title: &str, hint: &str, on: &mut bool) {
             shared::tip(&sw, hint, None);
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backdrop_thumbnails_follow_the_dial_tab_and_fold() {
+        let ctx = egui::Context::default();
+        assert!(!backdrop_picker_open(&ctx));
+        ctx.data_mut(|data| {
+            data.insert_temp(Id::unique(TAB_MEM_ID), DeckTab::Surface);
+        });
+        assert!(backdrop_picker_open(&ctx));
+        let fold = Id::unique("dial-deck-folds").with("dial-fold-backdrop");
+        ctx.data_mut(|data| data.insert_temp(fold, false));
+        assert!(!backdrop_picker_open(&ctx));
+    }
 }

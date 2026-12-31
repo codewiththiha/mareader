@@ -385,7 +385,7 @@ impl MareaderApp {
                 let mut ai = page_ai.overlays(ctx, session, id);
                 let reserve = ui_panes::close_reserve(lift, context.tokens.control);
                 ai.top = crate::chrome_clearance::top(ui.max_rect(), view.chrome_bottom, reserve);
-                let tokens = style.map_or(context.tokens, |s| s.tokens);
+                let mut tokens = style.map_or(context.tokens, |s| s.tokens);
                 let open = session.study_mode().recalling(id).filter(|r| !r.closing());
                 let active_recall = open.map(|r| (r.word.page, r.word.chars.start));
                 let tint = open.and_then(|r| recall_tint(r, &tokens));
@@ -405,10 +405,13 @@ impl MareaderApp {
                     (true, Some(gpu)) => backdrops.gpu(&gpu, choice),
                     _ => None,
                 };
-                let backdrop_grounds = choice
-                    .is_some()
-                    .then(|| backdrops.grounds(choice))
-                    .flatten();
+                let unavailable =
+                    reconcile_unavailable_backdrop(choice, backdrop.is_some(), &mut tokens);
+                let backdrop_grounds = if backdrop.is_some() {
+                    backdrops.grounds(choice)
+                } else {
+                    None
+                };
                 let knock_paper = documents
                     .as_view(session.documents())
                     .paper(id, session.settings().paper.area);
@@ -439,7 +442,11 @@ impl MareaderApp {
                     knock_pictures: pane_look.knock_pictures,
                     knock_comics: pane_look.knock_comics,
                     knock_paper,
-                    fade: style.and_then(|s| s.fade),
+                    fade: if unavailable {
+                        None
+                    } else {
+                        style.and_then(|s| s.fade)
+                    },
                     corner: context.corner,
                     sample: context.blend && (context.every || Some(id) == context.source),
                     marks,
@@ -497,6 +504,19 @@ fn reveal_for_pane(
     let (owner, mark, progress, from_note) = reveal?;
     // Note-route reveals skip the hide-then-redraw; vocab keeps it.
     (owner == pane && !from_note).then_some((mark, progress))
+}
+
+fn reconcile_unavailable_backdrop(
+    choice: mareader_appearance::BackdropChoice,
+    available: bool,
+    tokens: &mut crate::theme::Tokens,
+) -> bool {
+    let unavailable = choice.is_some() && !available;
+    if unavailable {
+        tokens.page.backdrop = false;
+        tokens.book.backdrop = false;
+    }
+    unavailable
 }
 
 fn text_for<'a>(
@@ -572,4 +592,44 @@ fn pane_bookmarks(session: &Session, study: &StudyUi, pane: PaneId) -> Vec<usize
         .into_iter()
         .map(|(_, page)| page)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mareader_appearance::{Appearance, BackdropChoice};
+
+    #[test]
+    fn unavailable_requested_picture_falls_back_without_erasing_plain_sentinels() {
+        let requested = Appearance {
+            backdrop: BackdropChoice::Custom(7),
+            ..Appearance::default()
+        };
+        let mut tokens = crate::theme::Tokens::new(&requested);
+        assert!(tokens.page.backdrop && tokens.book.backdrop);
+        assert!(reconcile_unavailable_backdrop(
+            requested.backdrop,
+            false,
+            &mut tokens
+        ));
+        assert!(!tokens.page.backdrop && !tokens.book.backdrop);
+
+        let mut available = crate::theme::Tokens::new(&requested);
+        assert!(!reconcile_unavailable_backdrop(
+            requested.backdrop,
+            true,
+            &mut available
+        ));
+        assert!(available.page.backdrop && available.book.backdrop);
+
+        let mut plain = crate::theme::Tokens::new(&Appearance::default());
+        plain.page.backdrop = true;
+        plain.book.backdrop = true;
+        assert!(!reconcile_unavailable_backdrop(
+            BackdropChoice::None,
+            false,
+            &mut plain
+        ));
+        assert!(plain.page.backdrop && plain.book.backdrop);
+    }
 }

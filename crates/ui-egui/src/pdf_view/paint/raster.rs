@@ -610,6 +610,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_picture_knock_keeps_the_plain_sheet_sentinel() {
+        let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(100.0));
+        let mut quad = Quad::fill(rect, egui::Color32::WHITE);
+        quad.tone.backdrop = true;
+        attach_knock(
+            std::slice::from_mut(&mut quad),
+            &None,
+            [1.0, 1.0, 1.0, 0.5],
+            [0.1, 0.2, 0.3],
+            [0.0, 0.0, 0.0, 2.0],
+        );
+        assert!(quad.backdrop.is_none());
+        assert_eq!(quad.knock, [1.0, 1.0, 1.0, 0.5]);
+
+        let mut plain = Quad::fill(rect, egui::Color32::WHITE);
+        stamp_sentinel(std::slice::from_mut(&mut plain), 2.0, [0.1; 3], [0.0; 4]);
+        assert!(plain.tone.backdrop);
+        assert!(plain.backdrop.is_none());
+    }
+
+    #[test]
     fn a_window_framed_sheet_samples_its_window_slice() {
         let tokens = Tokens::new(&Appearance::default());
         let window = Rect::from_min_size(Pos2::ZERO, vec2(1600.0, 900.0));

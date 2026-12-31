@@ -433,6 +433,10 @@ fn fold_id(key: &str) -> Id {
     Id::unique(FOLDS).with(key)
 }
 
+pub(crate) fn backdrop_picker_open(ctx: &Context) -> bool {
+    ctx.data_mut(|data| *data.get_persisted_mut_or(fold_id("backdrop"), false))
+}
+
 /// Drops a half-typed preset once the popover has closed.
 pub fn forget_draft(ctx: &Context) {
     ctx.data_mut(|d| d.remove::<Draft>(Id::unique(DRAFT)));
@@ -731,5 +735,16 @@ mod tests {
         assert!(red.r() > red.g() && red.r() > red.b());
         let blue = hue_colour(240.0);
         assert!(blue.b() > blue.r() && blue.b() > blue.g());
+    }
+
+    #[test]
+    fn backdrop_thumbnails_follow_the_classic_fold() {
+        let ctx = Context::default();
+        assert!(!backdrop_picker_open(&ctx));
+        let id = fold_id("backdrop");
+        ctx.data_mut(|data| data.insert_persisted(id, true));
+        assert!(backdrop_picker_open(&ctx));
+        ctx.data_mut(|data| data.insert_persisted(id, false));
+        assert!(!backdrop_picker_open(&ctx));
     }
 }

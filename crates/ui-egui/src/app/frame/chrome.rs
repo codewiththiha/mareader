@@ -162,7 +162,9 @@ impl MareaderApp {
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
-        let pics = self.ui.backdrops.menu(ctx);
+        let load_pics =
+            crate::titlebar::appearance_picker_open(ctx, self.settings().chrome.appearance_menu);
+        let pics = self.ui.backdrops.menu(ctx, load_pics);
         let bar = BarContext {
             title,
             pinned: self.settings().chrome.pinned(route.bar()),
@@ -257,7 +259,8 @@ impl MareaderApp {
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
-        let pics = self.ui.backdrops.menu(ctx);
+        let load_pics = self.ui.settings_window.backdrop_picker_visible();
+        let pics = self.ui.backdrops.menu(ctx, load_pics);
         self.ui.settings_window.show(
             ctx,
             &settings,

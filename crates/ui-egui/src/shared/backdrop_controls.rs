@@ -1,4 +1,4 @@
-//! Shared Backdrop rows and compact format controls for the Appearance surfaces.
+//! Shared Backdrop rows and compact Appearance format controls.
 
 use egui::{Align, Id, Layout, Response, Ui, vec2};
 use mareader_appearance::{Appearance, BackdropReadability, Rgb};

@@ -148,6 +148,10 @@ impl SettingsWindow {
         }
     }
 
+    pub(crate) fn backdrop_picker_visible(&self) -> bool {
+        self.open && self.tab() == Tab::Appearance && self.query.trim().is_empty()
+    }
+
     /// Whether the sidebar names `tab` this time.
     fn lists(&self, tab: Tab) -> bool {
         // The Debug tab shows only once `--debug-animation` unlocked it.
@@ -1187,6 +1191,7 @@ fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
 mod tests {
     use super::*;
     use mareader_engine::scope::Shown;
+    use mareader_engine::settings::Tab;
 
     #[test]
     fn epub_visibility_follows_focus_and_manual_split_choice() {
@@ -1233,5 +1238,19 @@ mod tests {
         assert_eq!(window_size(vec2(5000.0, 5000.0)), MAX_SIZE);
         let small = window_size(vec2(500.0, 400.0));
         assert!(small.x < 500.0 && small.y < 400.0, "{small:?}: it fits");
+    }
+
+    #[test]
+    fn backdrop_thumbnails_follow_the_visible_settings_page() {
+        let mut window = SettingsWindow::default();
+        assert!(!window.backdrop_picker_visible());
+        window.open = true;
+        window.tab = Tab::Appearance;
+        assert!(window.backdrop_picker_visible());
+        window.query = "lake".to_owned();
+        assert!(!window.backdrop_picker_visible());
+        window.query.clear();
+        window.tab = Tab::ReadAloud;
+        assert!(!window.backdrop_picker_visible());
     }
 }

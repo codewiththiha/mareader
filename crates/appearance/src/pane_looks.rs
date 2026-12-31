@@ -39,7 +39,7 @@ impl Routing {
 
     /// Whether the backdrop picture is each pane's own.
     pub fn backdrop(self) -> bool {
-        self.split && !self.backdrop_window && (self.backdrops || self.colour())
+        self.backdrops()
     }
 
     fn overlays(self) -> bool {
@@ -532,21 +532,18 @@ mod tests {
     }
 
     #[test]
-    fn a_backdrop_follows_the_themes_routing() {
-        let r = Routing {
+    fn shared_pictures_ignore_themes_and_edits_stay_in_their_owner() {
+        let shared_routing = Routing {
             split: true,
             ..SPLIT
         };
-        assert!(r.backdrop());
-        let off = Routing {
-            split: true,
-            themes: false,
-            overlays: true,
-            backdrops: false,
-            backdrop_window: false,
-            shared_base: false,
+        assert!(!shared_routing.backdrop());
+        assert!(shared_routing.any(), "theme-only panes still keep looks");
+        let own_routing = Routing {
+            backdrops: true,
+            ..SPLIT
         };
-        assert!(!off.backdrop());
+        assert!(own_routing.backdrop());
 
         let global = Appearance {
             backdrop: crate::BackdropChoice::Builtin(1),
@@ -562,32 +559,32 @@ mod tests {
                 ..Appearance::default()
             },
         );
-        let shared = looks.shown(3, &global, off);
+        let shared = looks.shown(3, &global, shared_routing);
         assert_eq!(shared.backdrop, crate::BackdropChoice::Builtin(1));
         assert!(shared.backdrop_ui);
-        let own = looks.shown(3, &global, r);
+        let own = looks.shown(3, &global, own_routing);
         assert_eq!(own.backdrop, crate::BackdropChoice::Builtin(2));
         assert!(!own.backdrop_ui);
 
-        // Edits land where the family is owned.
+        // Shared edits change the window; independent edits stay on the pane.
         let mut global = global;
         let edited = Appearance {
             backdrop: crate::BackdropChoice::Builtin(3),
             ..Appearance::default()
         };
-        looks.edit(3, &mut global, off, edited);
+        looks.edit(3, &mut global, shared_routing, edited);
         assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(3));
         assert_eq!(
-            looks.shown(3, &global, off).backdrop,
+            looks.shown(3, &global, shared_routing).backdrop,
             crate::BackdropChoice::Builtin(3)
         );
         let edited = Appearance {
             backdrop: crate::BackdropChoice::Builtin(0),
             ..Appearance::default()
         };
-        looks.edit(3, &mut global, r, edited);
+        looks.edit(3, &mut global, own_routing, edited);
         assert_eq!(
-            looks.shown(3, &global, r).backdrop,
+            looks.shown(3, &global, own_routing).backdrop,
             crate::BackdropChoice::Builtin(0)
         );
         assert_eq!(global.backdrop, crate::BackdropChoice::Builtin(3));

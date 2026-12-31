@@ -597,8 +597,6 @@ fn compact_copy_copies_without_closing_and_marks_briefly() {
     h.event(button(true));
     h.run_steps(1);
     h.event(button(false));
-    // CopyText is a one-frame output command; inspect it before the next
-    // frame replaces the harness's output snapshot.
     h.step();
     assert!(
         mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
@@ -614,8 +612,6 @@ fn compact_copy_copies_without_closing_and_marks_briefly() {
     });
     assert_eq!(copied, Some("#12AB34".to_owned()));
 
-    // The copy button paints its own checkmark; the accessible tooltip remains
-    // the stable name so a keyboard user does not lose the target.
     assert_eq!(
         h.get_by_role_and_label(Role::Button, "Copy HEX").rect(),
         rect

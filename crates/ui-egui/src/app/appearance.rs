@@ -180,7 +180,7 @@ impl MareaderApp {
         }
     }
 
-    /// Renames only the registry caption; the picked choice and pixels stay put.
+    /// Rename the registry caption without changing choice or pixels.
     pub(super) fn backdrop_renamed(&mut self, id: u32, title: &str, ctx: &Context) {
         self.ui
             .backdrops

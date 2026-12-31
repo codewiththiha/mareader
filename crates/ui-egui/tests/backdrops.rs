@@ -97,7 +97,6 @@ fn custom_caption_edits_in_place_and_persists() {
 
     click_caption(&mut h, "Lake sunrise");
     assert_eq!(h.state().look(pane).backdrop, BackdropChoice::Custom(1));
-    // The whole old name is selected, so this replaces it rather than appending.
     h.event(Event::Text("  Misty Pine Custom  ".into()));
     h.run_steps(2);
     h.key_press(Key::Enter);
