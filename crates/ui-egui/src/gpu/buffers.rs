@@ -2,13 +2,13 @@
 
 use eframe::egui_wgpu::wgpu;
 use egui::Rect;
-use mareader_appearance::{Blend, MAX_FILTER_OPS, PATTERN_PERIOD, PageTone, TextureMode};
+use mareader_appearance::{Blend, MAX_FILTER_OPS, OVERLAY_PERIOD, OverlayMode, PageTone};
 
 use super::page_pass::Quad;
 
 /// Bytes of one tone in the shader's `Tone` struct.
 pub(super) const TONE_BYTES: u64 = (MAX_FILTER_OPS as u64 * 3 + 5) * 16;
-/// Per instance: a clip-space rect, tint, pattern, shape and round rect.
+/// Per instance: a clip-space rect, tint, overlay, shape and round rect.
 pub(super) const INSTANCE: u64 = 20 * 4;
 
 /// Grow-only vertex and uniform buffers reused across frames.
@@ -201,27 +201,27 @@ fn append_instances(quads: &[Quad], area: Rect, bytes: &mut Vec<u8>) {
         let tint = q.tint.to_array().map(|c| f32::from(c) / 255.0);
         let r = q.rect;
         let floats = [x(r.left()), y(r.top()), x(r.right()), y(r.bottom())];
-        let (a, p) = (q.anchor, &q.tone.pattern);
+        let (a, p) = (q.anchor, &q.tone.overlay);
         let lo = sheet(r.min - a.origin, a.zoom * p.scale);
         let size = r.size() / (a.zoom * p.scale).max(1e-3);
         let (x, y) = (lo[0], lo[1]);
-        let pattern = [x, y, x + size.x, y + size.y, p.line_width(a.zoom)];
+        let overlay = [x, y, x + size.x, y + size.y, p.line_width(a.zoom)];
         let shape = [r.width(), r.height(), q.radius];
         // The round rect in the quad's own points.
         let (lo, hi) = (q.round.min - r.min, q.round.max - r.min);
         let round = [lo.x, lo.y, hi.x, hi.y];
-        let all = floats.into_iter().chain(tint).chain(pattern);
+        let all = floats.into_iter().chain(tint).chain(overlay);
         for f in all.chain(shape).chain(round) {
             bytes.extend_from_slice(&f.to_ne_bytes());
         }
     }
 }
 
-/// Units at `offset` from the origin, wrapped where every pattern repeats.
+/// Units at `offset` from the origin, wrapped where every overlay repeats.
 fn sheet(offset: egui::Vec2, points_per_unit: f32) -> [f32; 2] {
     // In f64, so a page a million points down keeps its strokes crisp.
     let k = f64::from(points_per_unit.max(1e-3));
-    let wrap = |v: f32| (f64::from(v) / k).rem_euclid(f64::from(PATTERN_PERIOD)) as f32;
+    let wrap = |v: f32| (f64::from(v) / k).rem_euclid(f64::from(OVERLAY_PERIOD)) as f32;
     [wrap(offset.x), wrap(offset.y)]
 }
 
@@ -253,14 +253,14 @@ fn write_tone(tone: &PageTone, out: &mut [u8]) {
         (Some(Blend::SoftLight), None) => 3,
     };
     let count = tone.count.min(MAX_FILTER_OPS) as u32;
-    let p = &tone.pattern;
+    let p = &tone.overlay;
     let texture = match p.mode {
-        TextureMode::None => 0u32,
-        TextureMode::Paper => 1,
-        TextureMode::Lined => 2,
-        TextureMode::Grid => 3,
-        TextureMode::Dotted => 4,
-        TextureMode::Cross => 5,
+        OverlayMode::None => 0u32,
+        OverlayMode::Paper => 1,
+        OverlayMode::Lined => 2,
+        OverlayMode::Grid => 3,
+        OverlayMode::Dotted => 4,
+        OverlayMode::Cross => 5,
     };
     let grain = if p.grain_blend == Blend::Screen { 2 } else { 1 };
     for word in [count, blend, texture, grain] {

@@ -153,7 +153,7 @@ fn the_library_appearance_menu_has_no_page_texture() {
     ]);
     h.get_by_label("Appearance").click();
     h.run();
-    assert!(h.query_by_label("Page texture").is_some());
+    assert!(h.query_by_label("Overlays").is_some());
     h.key_press(egui::Key::Escape);
     h.run();
     h.state_mut().queue(Sent::Ui(UiCommand::ShowLibrary));
@@ -162,7 +162,7 @@ fn the_library_appearance_menu_has_no_page_texture() {
     h.run();
     assert!(h.query_by_label("Mode & colour").is_some());
     assert!(
-        h.query_by_label("Page texture").is_none(),
+        h.query_by_label("Overlays").is_none(),
         "the shelf has no page"
     );
 }

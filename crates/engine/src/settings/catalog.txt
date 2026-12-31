@@ -1,4 +1,4 @@
-Appearance|Colours|Mode, tint, texture and presets|theme dark light color colour appearance preset|
+Appearance|Colours|Mode, tint, overlays and presets|theme dark light color colour appearance preset|
 Appearance|Colours|Appearance menu|theme quick menu|
 Appearance|Book|Book styles|epub original design|conditional
 Appearance|Book|This book|per book design override|conditional
@@ -152,7 +152,7 @@ Panes|Split pane appearance|Corners|pane rounding|conditional
 Panes|Split pane appearance|Pane drop shadow||conditional
 Panes|Pane themes|Independent theme for each pane|split colors|
 Panes|Pane themes|Light, Dark and Dim change every pane|shared theme|conditional
-Panes|Pane themes|Independent page texture for each pane|split textures|
+Panes|Pane themes|Independent overlays for each pane|split overlays|
 Panes|Pane text|Independent text for each pane|split font|conditional
 Motion|All motion|Animations|reduce motion|
 Motion|Each motion|Icon animations|animated icons|conditional

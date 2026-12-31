@@ -324,8 +324,8 @@ fn the_workspace_keys_land() -> Result<(), String> {
     let session = written("library_click", "split")?;
     let click = session.settings().workspace.library_click;
     assert_eq!(click, LibraryClick::Split);
-    let session = written("independent_textures", "true")?;
-    assert!(session.settings().workspace.independent_textures);
+    let session = written("independent_overlays", "true")?;
+    assert!(session.settings().workspace.independent_overlays);
     let session = written("shared_base", "true")?;
     assert!(session.settings().workspace.shared_base_mode);
     let hint = "library_click: replace, split or drag_only";

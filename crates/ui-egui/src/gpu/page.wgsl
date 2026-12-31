@@ -12,13 +12,13 @@ struct VsOut {
     @location(5) round: vec4<f32>,
 };
 
-// `rect`: clip corners; `pattern`: in units; `shape`, `round`: the mask.
+// `rect`: clip corners; `overlay`: in units; `shape`, `round`: the mask.
 @vertex
 fn vs(
     @builtin(vertex_index) i: u32,
     @location(0) rect: vec4<f32>,
     @location(1) tint: vec4<f32>,
-    @location(2) pattern: vec4<f32>,
+    @location(2) overlay: vec4<f32>,
     @location(3) line: f32,
     @location(4) shape: vec3<f32>,
     @location(5) round: vec4<f32>,
@@ -28,7 +28,7 @@ fn vs(
     out.pos = vec4<f32>(mix(rect.xy, rect.zw, corner), 0.0, 1.0);
     out.uv = corner;
     out.tint = tint;
-    out.at = mix(pattern.xy, pattern.zw, corner);
+    out.at = mix(overlay.xy, overlay.zw, corner);
     out.line = line;
     out.shape = shape;
     out.round = round;
@@ -112,7 +112,7 @@ fn turbulence(p: vec2<f32>, fw: f32, seed: u32) -> f32 {
     return mix(g, 0.5, clamp(fw * 0.65 - 0.5, 0.0, 1.0));
 }
 
-// The grain: noise blended into its tint, as `Pattern::grain_layer`.
+// The grain: noise blended into its tint, as `OverlayPattern::grain_layer`.
 fn grain_layer(g: f32, n: f32) -> vec4<f32> {
     let tint = tone.grain.rgb;
     let ab = tone.grain.a;
@@ -130,7 +130,7 @@ fn grain_layer(g: f32, n: f32) -> vec4<f32> {
 }
 
 // Texture modes: 1 paper, 2 lined, 3 grid, 4 dotted, 5 cross.
-fn pattern_layer(p: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
+fn overlay_layer(p: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
     let ink = tone.stroke;
     let f = max(fw.x, fw.y);
     switch tone.mode.z {
@@ -198,7 +198,7 @@ fn themed(c: vec4<f32>, at: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
         s = blend(paper, filter_chain(raw));
     }
     let page = mix(paper, s, c.a);
-    let layer = pattern_layer(at, fw, line);
+    let layer = overlay_layer(at, fw, line);
     let a = layer.a * tone.params.x;
     return vec4<f32>(page * (1.0 - a) + layer.rgb * a, 1.0);
 }

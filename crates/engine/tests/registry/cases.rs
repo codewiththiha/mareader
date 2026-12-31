@@ -372,7 +372,7 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             r#"{"themes":true}"#,
             Command::SetIndependence(Independence {
                 themes: true,
-                textures: false,
+                overlays: false,
             }),
         ),
         (

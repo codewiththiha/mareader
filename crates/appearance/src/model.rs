@@ -40,7 +40,7 @@ impl BaseMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum TextureMode {
+pub enum OverlayMode {
     #[default]
     None,
     Paper,
@@ -50,7 +50,7 @@ pub enum TextureMode {
     Cross,
 }
 
-impl TextureMode {
+impl OverlayMode {
     pub const ALL: [Self; 6] = [
         Self::None,
         Self::Paper,
@@ -91,11 +91,14 @@ pub struct Appearance {
     pub tint_hue: u16,
     /// 0..=100; 0 short-circuits every tint path.
     pub tint_strength: u8,
-    pub texture: TextureMode,
+    #[serde(alias = "texture")]
+    pub overlay: OverlayMode,
     /// 0..=100.
-    pub texture_opacity: u8,
+    #[serde(alias = "texture_opacity")]
+    pub overlay_opacity: u8,
     /// Percent of the natural pitch, 25..=400.
-    pub texture_scale: u16,
+    #[serde(alias = "texture_scale")]
+    pub overlay_scale: u16,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
@@ -107,9 +110,9 @@ impl Default for Appearance {
             base: BaseMode::Light,
             tint_hue: 34,
             tint_strength: 0,
-            texture: TextureMode::None,
-            texture_opacity: 90,
-            texture_scale: 100,
+            overlay: OverlayMode::None,
+            overlay_opacity: 90,
+            overlay_scale: 100,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }
@@ -121,8 +124,8 @@ impl Appearance {
     pub fn sanitize(&mut self) {
         self.tint_hue %= 360;
         self.tint_strength = self.tint_strength.min(100);
-        self.texture_opacity = self.texture_opacity.min(100);
-        self.texture_scale = self.texture_scale.clamp(25, 400);
+        self.overlay_opacity = self.overlay_opacity.min(100);
+        self.overlay_scale = self.overlay_scale.clamp(25, 400);
         self.noise_intensity = self.noise_intensity.min(100);
     }
 
@@ -140,7 +143,7 @@ impl Appearance {
         let hue = self.tint_hue.abs_diff(to.tint_hue) % 360;
         let tinted = self.has_tint() && to.has_tint();
         self.base != to.base
-            || self.texture != to.texture
+            || self.overlay != to.overlay
             || self.noise != to.noise
             || self.tint_strength.abs_diff(to.tint_strength) >= LEAP_STRENGTH
             || (tinted && hue.min(360 - hue) >= LEAP_HUE)
@@ -164,7 +167,7 @@ mod tests {
         let step = Appearance {
             tint_hue: a.tint_hue + 5,
             tint_strength: 32,
-            texture_scale: 150,
+            overlay_scale: 150,
             ..a
         };
         assert!(!a.leaps_to(&step), "a slider's step");
@@ -174,7 +177,7 @@ mod tests {
         };
         let swatch = Appearance { tint_hue: 200, ..a };
         let grid = Appearance {
-            texture: TextureMode::Grid,
+            overlay: OverlayMode::Grid,
             ..a
         };
         for to in [dark, swatch, grid] {
@@ -190,23 +193,23 @@ mod tests {
         let mut a = Appearance {
             tint_hue: 725,
             tint_strength: 200,
-            texture_opacity: 240,
-            texture_scale: 5000,
+            overlay_opacity: 240,
+            overlay_scale: 5000,
             noise_intensity: 199,
             ..Default::default()
         };
         a.sanitize();
         assert_eq!(
-            (a.tint_hue, a.tint_strength, a.texture_opacity),
+            (a.tint_hue, a.tint_strength, a.overlay_opacity),
             (5, 100, 100)
         );
-        assert_eq!((a.texture_scale, a.noise_intensity), (400, 100));
+        assert_eq!((a.overlay_scale, a.noise_intensity), (400, 100));
         let mut small = Appearance {
-            texture_scale: 1,
+            overlay_scale: 1,
             ..Default::default()
         };
         small.sanitize();
-        assert_eq!(small.texture_scale, 25);
+        assert_eq!(small.overlay_scale, 25);
     }
 
     #[test]
@@ -215,7 +218,7 @@ mod tests {
         let a: Appearance = serde_json::from_str(json).unwrap();
         assert_eq!(a.base, BaseMode::Dim);
         assert_eq!(a.noise, NoiseMode::Animated);
-        assert_eq!(a.texture_opacity, 90, "missing fields default");
+        assert_eq!(a.overlay_opacity, 90, "missing fields default");
         let black: Appearance = serde_json::from_str(r#"{"base":"black"}"#).unwrap();
         assert_eq!(black.base, BaseMode::Black);
         assert!(black.base.is_dark());

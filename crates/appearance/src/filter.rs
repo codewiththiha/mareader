@@ -1,7 +1,7 @@
 //! The page colour pipeline as matrices; the GPU pass is tested against it.
 
 use crate::model::{Appearance, BaseMode};
-use crate::pattern::Pattern;
+use crate::overlay::OverlayPattern;
 
 /// The page shader's uniform array has exactly this many slots.
 pub const MAX_FILTER_OPS: usize = 7;
@@ -207,7 +207,7 @@ impl Appearance {
             blend: Some(self.page_blend()),
             paper: [p.0, p.1, p.2].map(|c| f32::from(c) / 255.0),
             ink: None,
-            pattern: self.pattern(),
+            overlay: self.overlay(),
         }
     }
 
@@ -321,7 +321,7 @@ pub struct PageTone {
     /// A book's ink: greys map from it to the paper, with no filter.
     pub ink: Option<[f32; 3]>,
     /// The texture laid over the themed page.
-    pub pattern: Pattern,
+    pub overlay: OverlayPattern,
 }
 
 impl PageTone {
@@ -336,7 +336,7 @@ impl PageTone {
         blend: None,
         paper: [1.0; 3],
         ink: None,
-        pattern: Pattern::NONE,
+        overlay: OverlayPattern::NONE,
     };
 
     /// One opaque page colour themed: the oracle for the shader.
@@ -400,10 +400,10 @@ impl PageTone {
             count: 0,
             blend: Some(Blend::Multiply),
             paper: self.apply(paper),
-            pattern: if self.blend.is_some() {
-                self.pattern
+            overlay: if self.blend.is_some() {
+                self.overlay
             } else {
-                Pattern::NONE
+                OverlayPattern::NONE
             },
             ..Self::NONE
         }
@@ -486,7 +486,7 @@ mod tests {
             for (w, g) in want.iter().zip(got) {
                 assert!((w - g).abs() < 1e-5, "{base:?}: {want:?} vs {got:?}");
             }
-            assert_eq!(back.pattern, tone.pattern);
+            assert_eq!(back.overlay, tone.overlay);
         }
     }
 
@@ -647,7 +647,7 @@ mod tests {
         let back = PageTone::NONE.backdrop([0.5, 0.6, 0.7]);
         assert_eq!(back.paper, [0.5, 0.6, 0.7]);
         assert_eq!(back.apply([1.0; 3]), [0.5, 0.6, 0.7]);
-        assert_eq!(back.pattern, Pattern::NONE);
+        assert_eq!(back.overlay, OverlayPattern::NONE);
         let (b, s) = ([0.5, 0.2, 1.0], [0.5, 1.0, 0.0]);
         assert!(close(Blend::Multiply.apply(b, s), [0.25, 0.2, 0.0]));
         assert!(close(Blend::Screen.apply(b, s), [0.75, 1.0, 1.0]));
