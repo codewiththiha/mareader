@@ -10,7 +10,7 @@ block = { path = "vendor/block" }
 egui-wgpu = { path = "vendor/egui-wgpu" }
 
 [workspace.package]
-version = "0.0.9"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.99.1"
 license = "MIT"

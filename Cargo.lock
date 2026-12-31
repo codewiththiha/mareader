@@ -3642,7 +3642,7 @@ dependencies = [
 
 [[package]]
 name = "mareader"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
@@ -3659,7 +3659,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-animated-icons"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "resvg",
  "roxmltree 0.20.0",
@@ -3668,7 +3668,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-appearance"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-choreo",
  "serde",
@@ -3677,7 +3677,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-assist"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "ai-pool",
  "fm-bridge",
@@ -3692,7 +3692,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-audio"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "cpal",
  "symphonia",
@@ -3700,7 +3700,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-backup"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "mareader-library",
@@ -3712,7 +3712,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-cefr"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "cefr",
  "mareader-fetch",
@@ -3723,11 +3723,11 @@ dependencies = [
 
 [[package]]
 name = "mareader-choreo"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-cli"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-dict",
  "mareader-engine",
@@ -3742,7 +3742,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-comic"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "image",
  "imagesize 0.13.0",
@@ -3757,7 +3757,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-dict"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-fetch",
  "parquet",
@@ -3767,7 +3767,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-engine"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-appearance",
  "mareader-audio",
@@ -3797,7 +3797,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-epub"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
  "chardetng",
@@ -3819,7 +3819,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-fetch"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "reqwest",
  "sha2",
@@ -3828,7 +3828,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-g2p"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "icu_normalizer",
@@ -3839,15 +3839,15 @@ dependencies = [
 
 [[package]]
 name = "mareader-hanzi"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-ipa"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-kokoro"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "candle-core",
  "candle-nn",
@@ -3860,7 +3860,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-library"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-search",
  "rusqlite",
@@ -3872,7 +3872,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-mcp"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "image",
  "mareader-engine",
@@ -3885,15 +3885,15 @@ dependencies = [
 
 [[package]]
 name = "mareader-memory"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-nn-core"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-pdf"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "hayro",
  "mareader-appearance",
@@ -3902,7 +3902,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-phonon"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "candle-core",
  "mareader-nn-core",
@@ -3912,7 +3912,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-rar"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "crc32fast",
  "thiserror 2.0.21",
@@ -3920,7 +3920,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-reflow"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "fontique",
@@ -3936,7 +3936,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-script"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "boa_engine",
  "html5ever",
@@ -3945,11 +3945,11 @@ dependencies = [
 
 [[package]]
 name = "mareader-search"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "mareader-session"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-comic",
  "mareader-epub",
@@ -3962,7 +3962,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-settings"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-appearance",
  "mareader-dict",
@@ -3974,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-speech"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "mareader-audio",
  "mareader-fetch",
@@ -3995,14 +3995,14 @@ dependencies = [
 
 [[package]]
 name = "mareader-study"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "mareader-ui-egui"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
@@ -4042,7 +4042,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-vits"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "candle-core",
  "mareader-nn-core",
@@ -4052,7 +4052,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-web"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "eframe",
  "mareader-engine",
@@ -4064,7 +4064,7 @@ dependencies = [
 
 [[package]]
 name = "mareader-workspace"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -8613,7 +8613,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
