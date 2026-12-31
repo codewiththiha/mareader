@@ -26,7 +26,7 @@ mod title;
 
 pub use cache::{RenderSession, describe, first_page};
 pub use document::{
-    Document, MAX_PAGES, MAX_RASTER_PIXELS, MAX_RASTER_SIDE, OpenError, PageSize, Raster,
+    Clear, Document, MAX_PAGES, MAX_RASTER_PIXELS, MAX_RASTER_SIDE, OpenError, PageSize, Raster,
     RenderError,
 };
 pub use links::{Link, LinkTarget, MAX_LINKS, web_address};

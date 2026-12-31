@@ -9,7 +9,8 @@ use hayro::hayro_interpret::{
 };
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::{Affine, Rect};
-use hayro::vello_cpu::color::palette::css::WHITE;
+use hayro::vello_cpu::color::palette::css::{TRANSPARENT, WHITE};
+use hayro::vello_cpu::color::{AlphaColor, Srgb};
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 
@@ -28,6 +29,25 @@ pub const MAX_PAGES: usize = 100_000;
 pub const MAX_RASTER_SIDE: u32 = 4096;
 /// A raster's pixel count, so a long strip can't take 4096².
 pub const MAX_RASTER_PIXELS: u64 = 4096 * 4096;
+
+/// What a page render clears to before drawing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Clear {
+    /// White paper under the ink.
+    #[default]
+    Opaque,
+    /// Nothing painted: glyphs arrive as premultiplied alpha.
+    Transparent,
+}
+
+impl Clear {
+    fn color(self) -> AlphaColor<Srgb> {
+        match self {
+            Clear::Opaque => WHITE,
+            Clear::Transparent => TRANSPARENT,
+        }
+    }
+}
 /// A region is drawn no larger than this many pixels per point.
 pub(crate) const REGION_SCALE: f32 = 8.0;
 
@@ -198,8 +218,8 @@ impl Document {
     }
 
     /// Draws page `page` (0-based) at `scale` pixels per point.
-    pub fn render(&self, page: usize, scale: f32) -> Result<Raster, RenderError> {
-        self.session().render(page, scale)
+    pub fn render(&self, page: usize, scale: f32, clear: Clear) -> Result<Raster, RenderError> {
+        self.session().render(page, scale, clear)
     }
 
     /// Tile `col`, `row` of `page` split at `scale`; see [`crate::Tiling`].
@@ -209,13 +229,20 @@ impl Document {
         scale: f32,
         col: u32,
         row: u32,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
-        self.session().render_tile(page, scale, col, row)
+        self.session().render_tile(page, scale, col, row, clear)
     }
 
     /// Box `at` of page `page`, `side` pixels on its long edge at most.
-    pub fn render_region(&self, page: usize, at: Bounds, side: u32) -> Result<Raster, RenderError> {
-        self.session().render_region(page, at, side)
+    pub fn render_region(
+        &self,
+        page: usize,
+        at: Bounds,
+        side: u32,
+        clear: Clear,
+    ) -> Result<Raster, RenderError> {
+        self.session().render_region(page, at, side, clear)
     }
 
     /// Page `page`'s characters and links; never panics.
@@ -259,6 +286,7 @@ impl Document {
         page: usize,
         scale: f32,
         cache: &RenderCache<'a>,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
         let page = self
             .pdf
@@ -268,7 +296,7 @@ impl Document {
         let settings = PixmapSettings {
             x_scale: scale,
             y_scale: scale,
-            bg_color: WHITE,
+            bg_color: clear.color(),
         };
         let interpreter = InterpreterSettings::default();
         let pixmap = hayro::render(
@@ -288,6 +316,7 @@ impl Document {
         scale: f32,
         [x, y, w, h]: [u32; 4],
         cache: &RenderCache<'a>,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
         let page = self
             .pdf
@@ -307,7 +336,7 @@ impl Document {
         ctx.flush();
         let mut pixmap = Pixmap::new(w, h);
         let raster = RasterizerSettings {
-            target_init: TargetInit::Clear(WHITE),
+            target_init: TargetInit::Clear(clear.color()),
             ..Default::default()
         };
         ctx.render_with(&mut pixmap, &mut Resources::default(), raster);
@@ -339,6 +368,34 @@ mod tests {
         Document::open(Arc::new(sample::pdf(pages, "Sample")))
     }
 
+    #[test]
+    fn a_figures_page_paints_its_picture_cells() -> Out {
+        let doc = Document::open(Arc::new(sample::figures(2, "Figures")))?;
+        for clear in [Clear::Opaque, Clear::Transparent] {
+            let r = doc.render(0, 1.0, clear)?;
+            // Cell centres in pixmap px; figure box y flipped.
+            let cell = |col: u32, row: u32| -> [u8; 4] {
+                let x = 72 + col * 60 + 30;
+                let y = 792 - (360 - row * 40 - 20);
+                let i = (y * r.width + x) as usize * 4;
+                r.pixels[i..i + 4].try_into().unwrap()
+            };
+            let near = |got: [u8; 4], want: [u8; 3]| {
+                got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8)
+            };
+            assert!(
+                near(cell(0, 0), [40, 40, 180]),
+                "{clear:?} first cell must be its dark blue"
+            );
+            assert!(
+                near(cell(3, 3), [220, 220, 180]),
+                "{clear:?} last cell must be its pale corner"
+            );
+            assert_eq!(cell(1, 1)[3], 255, "{clear:?} picture cells are opaque");
+        }
+        Ok(())
+    }
+
     fn dark(r: &Raster) -> bool {
         r.pixels.as_chunks::<4>().0.iter().any(|[r, ..]| *r < 128)
     }
@@ -358,7 +415,7 @@ mod tests {
 
     #[test]
     fn a_page_renders_at_the_scale_asked_with_ink_on_it() -> Out {
-        let r = sample_doc(2)?.render(1, 0.5)?;
+        let r = sample_doc(2)?.render(1, 0.5, Clear::Opaque)?;
         assert_eq!((r.width, r.height), (306, 396));
         assert_eq!(r.bytes(), 306 * 396 * 4);
         assert!(dark(&r), "the page has text");
@@ -369,11 +426,11 @@ mod tests {
     #[test]
     fn huge_scales_stay_under_the_caps() -> Out {
         let doc = sample_doc(1)?;
-        let r = doc.render(0, 1000.0)?;
+        let r = doc.render(0, 1000.0, Clear::Opaque)?;
         assert!(r.width.max(r.height) <= MAX_RASTER_SIDE);
         assert!(u64::from(r.width) * u64::from(r.height) <= MAX_RASTER_PIXELS);
         for bad in [f32::NAN, -1.0, 0.0, f32::INFINITY] {
-            assert!(doc.render(0, bad).is_ok());
+            assert!(doc.render(0, bad, Clear::Opaque).is_ok());
         }
         Ok(())
     }
@@ -381,11 +438,11 @@ mod tests {
     #[test]
     fn a_tile_matches_its_part_of_the_whole_page() -> Out {
         let doc = sample_doc(1)?;
-        let whole = doc.render(0, 2.0)?;
+        let whole = doc.render(0, 2.0, Clear::Opaque)?;
         let tiling = Tiling::new(doc.page_sizes()[0], 2.0);
         assert_eq!((tiling.width, tiling.height), (whole.width, whole.height));
         let [x, y, w, h] = tiling.rect(1, 1).ok_or("no tile")?;
-        let tile = doc.render_tile(0, 2.0, 1, 1)?;
+        let tile = doc.render_tile(0, 2.0, 1, 1, Clear::Opaque)?;
         assert_eq!((tile.width, tile.height), (w, h));
         let mut off = 0usize;
         for row in 0..h {
@@ -399,10 +456,10 @@ mod tests {
         }
         assert!(off < 20, "{off} pixels differ");
         assert!(
-            dark(&doc.render_tile(0, 2.0, 0, 0)?),
+            dark(&doc.render_tile(0, 2.0, 0, 0, Clear::Opaque)?),
             "the title's tile has ink"
         );
-        assert!(doc.render_tile(0, 2.0, 2, 0).is_err());
+        assert!(doc.render_tile(0, 2.0, 2, 0, Clear::Opaque).is_err());
         Ok(())
     }
 
@@ -429,7 +486,10 @@ mod tests {
 
     #[test]
     fn a_missing_page_is_an_error() -> Out {
-        assert_eq!(sample_doc(1)?.render(5, 1.0), Err(RenderError::NoPage(5)));
+        assert_eq!(
+            sample_doc(1)?.render(5, 1.0, Clear::Opaque),
+            Err(RenderError::NoPage(5))
+        );
         Ok(())
     }
 
@@ -445,7 +505,7 @@ mod tests {
             match Document::open(Arc::new(part)) {
                 Ok(doc) => {
                     assert!(doc.cut_short(), "a part says so");
-                    let _ = doc.render(0, 0.25);
+                    let _ = doc.render(0, 0.25, Clear::Opaque);
                 }
                 Err(e) => assert!(cut == 0 || e == OpenError::CutShort, "{cut}: {e}"),
             }
@@ -483,7 +543,7 @@ mod tests {
             near(found.x1, x + w) && near(found.y1, top + h),
             "{found:?}"
         );
-        let raster = doc.render_region(0, found, 4096)?;
+        let raster = doc.render_region(0, found, 4096, Clear::Opaque)?;
         assert_eq!((raster.width, raster.height), (1920, 1280));
         let px = |x: u32, y: u32| {
             let i = ((y * raster.width + x) * 4) as usize;
@@ -497,7 +557,10 @@ mod tests {
             x1: 1000.0,
             y1: 10.0,
         };
-        assert!(doc.render_region(0, off, 4096).is_err(), "off the page");
+        assert!(
+            doc.render_region(0, off, 4096, Clear::Opaque).is_err(),
+            "off the page"
+        );
         Ok(())
     }
 }

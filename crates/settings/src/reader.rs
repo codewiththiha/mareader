@@ -251,11 +251,13 @@ pub enum PaperArea {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PaperMode {
-    /// The filter chain blends the raster over the theme paper.
+    /// The filter chain blends the raster over its detected paper.
     #[default]
-    Blend,
-    /// Paper and ink map directly, as a book's text does.
-    Recolour,
+    #[serde(alias = "blend")]
+    Immerse,
+    /// hayro paints no paper; the backdrop shows through.
+    #[serde(alias = "recolour")]
+    Transparent,
 }
 
 /// How PDF pages are themed, and the backdrop's paper in Blend.

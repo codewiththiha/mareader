@@ -495,7 +495,7 @@ mod tests {
         };
         let tokens = Tokens::new(&look);
         let page = PageLook {
-            pdf_mode: PaperMode::Recolour,
+            pdf_mode: PaperMode::Transparent,
             ..Default::default()
         };
         let want = tokens.book.inked(page.ink);
@@ -519,7 +519,7 @@ mod tests {
         let (pdf, ..) = resolve_tones(tokens, detected, None, &page, false, true, &mut cache);
         assert_eq!(pdf.page, tokens.page);
         let mut look = page;
-        look.pdf_mode = PaperMode::Recolour;
+        look.pdf_mode = PaperMode::Transparent;
         let (comic, ..) = resolve_tones(tokens, detected, None, &look, false, false, &mut cache);
         assert_eq!(comic.page, tokens.page);
     }
@@ -563,7 +563,7 @@ mod tests {
         };
         let tokens = Tokens::new(&look);
         let page = PageLook {
-            pdf_mode: PaperMode::Recolour,
+            pdf_mode: PaperMode::Transparent,
             ..Default::default()
         };
         let baseline = tokens

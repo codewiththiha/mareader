@@ -68,6 +68,9 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "override_layout" => field("text.override_layout", flag(value)),
         "theme_pictures" => field("text.theme_pictures", flag(value)),
         "theme_emojis" => field("text.theme_emojis", flag(value)),
+        "knock_pictures" => field("appearance.knock_pictures", flag(value)),
+        "knock_comics" => field("appearance.knock_comics", flag(value)),
+        "cut_pdf_images" => field("appearance.cut_pdf_images", flag(value)),
         "hyphenate" => field("text.hyphenation", flag(value)),
         "book_layout" => field("text.book_layout", flag(value)),
         "shadow" => field("layout.page_shadow", flag(value)),
@@ -211,12 +214,16 @@ fn blend_area(value: &str) -> Result<Vec<Command>, String> {
 }
 
 fn pdf_mode(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "pdf_mode: blend or recolour";
+    let hint = "pdf_mode: mode1 or mode2";
     named(
         value,
         &[
-            ("blend", PaperMode::Blend),
-            ("recolour", PaperMode::Recolour),
+            ("blend", PaperMode::Immerse),
+            ("immerse", PaperMode::Immerse),
+            ("mode1", PaperMode::Immerse),
+            ("recolour", PaperMode::Transparent),
+            ("transparent", PaperMode::Transparent),
+            ("mode2", PaperMode::Transparent),
         ],
         hint,
     )

@@ -84,6 +84,8 @@ pub struct Services<'a> {
     pub platform: crate::platform::Platform,
     /// Backdrop pictures for the Appearance tab's picker.
     pub pics: &'a [crate::backdrops::MenuPic],
+    /// Which formats stand open, for the backdrop cutout rows.
+    pub formats: crate::documents::Formats,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -392,7 +394,7 @@ fn tab_body(
     out: &mut Commands,
 ) {
     match tab {
-        Tab::Appearance => appearance(ui, s, cx, out, live.pics),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics, live.formats),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
@@ -652,6 +654,7 @@ fn appearance(
     cx: &Scope,
     out: &mut Commands,
     pics: &[crate::backdrops::MenuPic],
+    formats: crate::documents::Formats,
 ) {
     // A book's colours close its own groups, beside its ink.
     let book = cx.applies(Applies::Book);
@@ -739,33 +742,69 @@ fn appearance(
         ui,
         "A picture behind every page; with independent themes, each pane keeps its own.",
     );
+    let cutout = s.paper.blend
+        && ((s.paper.mode == PaperMode::Transparent && formats.pdf)
+            || (s.appearance.backdrop.is_some() && (formats.epub || formats.comic)));
+    if cutout {
+        rows(ui, cx, Applies::Always, "Cutout", |r| {
+            if s.paper.mode == PaperMode::Transparent && formats.pdf {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "PDF pages",
+                        "Also cut the page's pictures out",
+                        &mut s.appearance.cut_pdf_images,
+                    );
+                });
+            }
+            if s.appearance.backdrop.is_some() && formats.epub {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "Book pictures",
+                        "Cut out: the backdrop shows through its paper",
+                        &mut s.appearance.knock_pictures,
+                    );
+                });
+            }
+            if s.appearance.backdrop.is_some() && formats.comic {
+                r.always(|ui| {
+                    switch_row(
+                        ui,
+                        "Comics",
+                        "Cut out: the backdrop shows through comic margins",
+                        &mut s.appearance.knock_comics,
+                    );
+                });
+            }
+        });
+    }
 }
 
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {
     let p = &mut s.paper;
     r.always(|ui| {
-        let hint = "Blend themes the raster; Recolour maps paper and ink \
-                    like a book";
-        row(ui, "PDF colours", hint, |ui| {
-            // Right to left: the last option is drawn first.
-            let modes = [
-                (PaperMode::Recolour, "Recolour"),
-                (PaperMode::Blend, "Blend"),
-            ];
-            for (mode, label) in modes {
-                ui.selectable_value(&mut p.mode, mode, label);
-            }
-        });
+        let hint = "Blend PDF and comic pages with the theme; off draws pages as printed";
+        switch_row(ui, "Blend mode", hint, &mut p.blend);
     });
     r.always(|ui| {
-        ui.add_enabled_ui(p.mode == PaperMode::Blend, |ui| {
-            let hint = "The background takes the page's own paper colour";
-            switch_row(ui, "Blend mode", hint, &mut p.blend);
+        let hint = "Mode 1 blends pages with their paper; Mode 2 floats text on the backdrop";
+        row(ui, "Mode", hint, |ui| {
+            ui.add_enabled_ui(p.blend, |ui| {
+                // Right to left: the last option is drawn first.
+                let modes = [
+                    (PaperMode::Transparent, "Mode 2"),
+                    (PaperMode::Immerse, "Mode 1"),
+                ];
+                for (mode, label) in modes {
+                    ui.selectable_value(&mut p.mode, mode, label);
+                }
+            });
         });
     });
     r.always(|ui| {
         row(ui, "Detection", "Where the paper colour is read", |ui| {
-            ui.add_enabled_ui(p.blend && p.mode == PaperMode::Blend, |ui| {
+            ui.add_enabled_ui(p.blend && p.mode == PaperMode::Immerse, |ui| {
                 // Right to left: the last option is drawn first.
                 let options = [
                     (PaperArea::Edges, "Edges"),

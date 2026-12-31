@@ -11,7 +11,7 @@ use hayro::vello_cpu::peniko::ImageAlphaType;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 
 use crate::document::{
-    Document, MAX_PAGES, MAX_RASTER_SIDE, PageSize, REGION_SCALE, Raster, RenderError,
+    Clear, Document, MAX_PAGES, MAX_RASTER_SIDE, PageSize, REGION_SCALE, Raster, RenderError,
 };
 use crate::paper::{Paper, SAMPLE_SIDE};
 use crate::strings::decode_text;
@@ -42,10 +42,10 @@ impl<'a> RenderSession<'a> {
     }
 
     /// Draws page `page` (0-based) at `scale` pixels per point.
-    pub fn render(&mut self, page: usize, scale: f32) -> Result<Raster, RenderError> {
+    pub fn render(&mut self, page: usize, scale: f32, clear: Clear) -> Result<Raster, RenderError> {
         let size = self.doc.size_at(page)?;
         let scale = size.fit_scale(scale);
-        self.run(|doc, render, _| doc.raster_with(page, scale, render))
+        self.run(|doc, render, _| doc.raster_with(page, scale, render, clear))
     }
 
     /// Tile `col`, `row` of page `page` split at `scale`; see [`Tiling`].
@@ -55,11 +55,12 @@ impl<'a> RenderSession<'a> {
         scale: f32,
         col: u32,
         row: u32,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
         let size = self.doc.size_at(page)?;
         let tiling = Tiling::new(size, scale);
         let rect = tiling.rect(col, row).ok_or(RenderError::Failed)?;
-        self.run(|doc, render, _| doc.tile_with(page, tiling.scale, rect, render))
+        self.run(|doc, render, _| doc.tile_with(page, tiling.scale, rect, render, clear))
     }
 
     /// Box `at` of page `page`, `side` pixels on its long edge at most.
@@ -68,6 +69,7 @@ impl<'a> RenderSession<'a> {
         page: usize,
         at: Bounds,
         side: u32,
+        clear: Clear,
     ) -> Result<Raster, RenderError> {
         let size = self.doc.size_at(page)?;
         let x0 = at.x0.clamp(0.0, size.width);
@@ -79,7 +81,7 @@ impl<'a> RenderSession<'a> {
         let scale = (side.min(MAX_RASTER_SIDE) as f32 / w.max(h)).min(REGION_SCALE);
         let px = |v: f32| (v * scale).round() as u32;
         let rect = [px(x0), px(y0), px(w).max(1), px(h).max(1)];
-        self.run(|doc, render, _| doc.tile_with(page, scale, rect, render))
+        self.run(|doc, render, _| doc.tile_with(page, scale, rect, render, clear))
     }
 
     /// Page `page`'s characters and links; never panics.
@@ -92,7 +94,7 @@ impl<'a> RenderSession<'a> {
     pub fn paper(&mut self, page: usize) -> Result<Paper, RenderError> {
         let size = self.doc.size_at(page)?;
         let scale = SAMPLE_SIDE / size.width.max(size.height);
-        Ok(Paper::detect(&self.render(page, scale)?))
+        Ok(Paper::detect(&self.render(page, scale, Clear::Opaque)?))
     }
 
     fn run<T>(
@@ -182,16 +184,23 @@ mod tests {
         };
         let mut session = doc.session();
         for page in 0..3 {
-            assert_eq!(session.render(page, 1.0), doc.render(page, 1.0));
+            let clear = Clear::Opaque;
             assert_eq!(
-                session.render_tile(page, 2.0, 0, 0),
-                doc.render_tile(page, 2.0, 0, 0)
+                session.render(page, 1.0, clear),
+                doc.render(page, 1.0, clear)
+            );
+            assert_eq!(
+                session.render_tile(page, 2.0, 0, 0, clear),
+                doc.render_tile(page, 2.0, 0, 0, clear)
             );
             assert_eq!(session.text_layer(page), doc.text_layer(page));
             assert_eq!(session.paper(page), doc.paper(page));
         }
         assert!(!session.poisoned());
-        assert_eq!(session.render(9, 1.0), Err(RenderError::NoPage(9)));
+        assert_eq!(
+            session.render(9, 1.0, Clear::Opaque),
+            Err(RenderError::NoPage(9))
+        );
         let title = describe(Arc::clone(&bytes)).and_then(|(t, _)| t);
         assert_eq!(title.as_deref(), Some("Session Title"));
         let thumb = first_page(bytes, 256);

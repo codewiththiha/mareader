@@ -60,6 +60,7 @@ impl MareaderApp {
             &self.settings().layout,
             self.session.text(active),
             self.settings().paper.mode,
+            self.settings().paper.blend,
         );
         let click = self.settings().workspace.library_click;
         let home = self.settings().library.home;
@@ -227,7 +228,10 @@ impl MareaderApp {
         let every = self.routing().colour();
         let source = self.paper_source();
         let corner = view.corner(self.tree().len() > 1, &tokens);
-        let blend = self.settings().paper.blend && self.settings().paper.mode == PaperMode::Blend;
+        let blend = self.settings().paper.blend
+            && (self.settings().paper.mode == PaperMode::Immerse
+                || (self.settings().paper.mode == PaperMode::Transparent
+                    && self.settings().appearance.cut_pdf_images));
         let pinned_bottom = if self.settings().chrome.pinned(self.route().bar()) {
             view.chrome_bottom
         } else {
@@ -335,6 +339,7 @@ impl MareaderApp {
         let view = &context.view;
         let layout = self.settings().layout.clone();
         let pdf_mode = self.settings().paper.mode;
+        let pdf_blend = self.settings().paper.blend;
         let (window, library_look) = (self.settings().text.clone(), self.settings().library);
         let highlight_look = self.settings().study.highlights.clone();
         let dictionary_look = self.settings().dictionary.clone();
@@ -412,7 +417,7 @@ impl MareaderApp {
                     lift,
                     tokens,
                     top_inset: (context.pinned_bottom - ui.max_rect().top()).max(0.0),
-                    page: PageLook::new(layout, pane_text, pdf_mode),
+                    page: PageLook::new(layout, pane_text, pdf_mode, pdf_blend),
                     paper: style.and_then(|s| s.paper),
                     backdrop,
                     backdrop_grounds,
@@ -420,6 +425,9 @@ impl MareaderApp {
                     backdrop_shadow_color: pane_look.backdrop_shadow_color.to_unit(),
                     backdrop_stroke_color: pane_look.backdrop_stroke_color.to_unit(),
                     backdrop_stroke_size: f32::from(pane_look.backdrop_stroke_size),
+                    cut_pdf_images: pane_look.cut_pdf_images,
+                    knock_pictures: pane_look.knock_pictures,
+                    knock_comics: pane_look.knock_comics,
                     knock_paper,
                     fade: style.and_then(|s| s.fade),
                     corner: context.corner,

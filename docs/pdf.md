@@ -65,16 +65,22 @@ other line ends stay line breaks, and a voice stops at them.
 
 ## Page colours
 
-Settings › Appearance › Paper offers two modes. **Blend** (the
-default) themes the whole raster with the filter chain over the theme
-paper, and the backdrop takes the page's own detected paper colour —
-read over the whole page or just its edges. **Recolour** maps paper
-and ink directly, as a book's text is mapped: the page's white becomes
-the theme paper and its black the theme ink, with hues muted to fit
-and no colour detected. Recolour suits text pages; pictures and
-coloured layouts lose their real colours, so comics keep Blend.
+Settings › Appearance › Paper › Blend mode (on by default)
+themes PDF and comic pages; off draws them as printed. Two
+modes under it: **Mode 1** blends the whole raster with its
+detected paper through the filter chain, backdrop tint always
+on — Detection chooses where the paper colour is read. **Mode 2**
+paints no paper: hayro renders glyphs transparent and the ink
+takes the direct luma mapping, floating on the backdrop picture
+or the plain sheet colour.
 
-In multi-pane, Blend shares the detected paper across panes: a book
-beside a PDF takes the PDF's paper. A recoloured PDF shares none —
-beside a book both panes keep the book palette, so they match
-without any detected colour being blended between them.
+The Cutout section (Mode 2, or any mode over a backdrop
+picture) toggles per format: PDF pages also cuts pictures out
+— text glyphs always float in Mode 2 — while Comics and Book
+pictures knock out over the picture. Scans and comic art stay
+solid under Mode 2's transparent render; that is expected.
+
+In multi-pane, Mode 1 shares the detected paper across panes: a
+book beside a PDF takes the PDF's paper. A Mode 2 PDF shares
+none — beside a book both panes keep the book palette, so they
+match without any detected colour being blended between them.

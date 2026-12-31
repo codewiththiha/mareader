@@ -129,6 +129,7 @@ pub fn show(
             page,
             scale: Scale::covering(shown.width() / w * ppp),
             part: Part::Whole,
+            clear: false,
         }
     };
     if ui.rect_contains_pointer(panel) {

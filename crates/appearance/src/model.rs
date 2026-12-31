@@ -155,6 +155,15 @@ pub struct Appearance {
     /// The stroke's width over the picture, in pixels.
     #[serde(default = "default_stroke_size")]
     pub backdrop_stroke_size: u8,
+    /// Whether PDF pictures also cut out in Mode 2; glyphs always do.
+    #[serde(default)]
+    pub cut_pdf_images: bool,
+    /// Whether book pictures knock out over the backdrop picture.
+    #[serde(default = "default_true")]
+    pub knock_pictures: bool,
+    /// Whether comics knock out over the backdrop picture.
+    #[serde(default = "default_true")]
+    pub knock_comics: bool,
     pub noise: NoiseMode,
     /// 0..=100.
     pub noise_intensity: u8,
@@ -204,6 +213,10 @@ fn default_stroke_size() -> u8 {
     2
 }
 
+fn default_true() -> bool {
+    true
+}
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
@@ -219,6 +232,9 @@ impl Default for Appearance {
             backdrop_shadow_color: Rgb(0, 0, 0),
             backdrop_stroke_color: Rgb(0, 0, 0),
             backdrop_stroke_size: 2,
+            cut_pdf_images: false,
+            knock_pictures: true,
+            knock_comics: true,
             noise: NoiseMode::Off,
             noise_intensity: 25,
         }

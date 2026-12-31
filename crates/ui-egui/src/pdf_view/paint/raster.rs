@@ -57,8 +57,10 @@ fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
     }
 }
 
-/// Knocks a page's whites to transparent; the picture sits on the sheet,
-/// and rides each page quad so ink can read the pixel behind its glyph.
+/// Knocks a page's whites to transparent; over a picture it rides each
+/// page quad so ink can read the pixel behind its glyph. Over a plain
+/// sheet the recoloured ink floats on the sheet colour alone, in the
+/// plain-ink band: no picture ground to repaint against.
 fn attach_knock(
     quads: &mut [Quad],
     image: &Option<Arc<GpuPage>>,
@@ -77,8 +79,8 @@ fn attach_knock(
                 quad.tone.stroke = stroke;
             }
             None => {
-                quad.tone.backdrop = false;
-                continue;
+                quad.tone.shadow = shadow;
+                quad.tone.stroke = stroke;
             }
         }
         // A blank page's raw is white; a raster's is its detected paper.
@@ -244,9 +246,24 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         demand.push((Urgency::Text, Want::Text { doc: doc_id, page }));
     }
     let fixed_page = doc.is_fixed_page(page);
-    // Backdrops knock out every format alike.
-    let knock_doc = doc.is_pdf() || doc.is_comic() || (fixed_page && view_cx.backdrop.is_some());
-    let paged = page_tokens(t, input.fixed_tone, fixed_page);
+    // Comics knock out unless switched solid over the picture.
+    let comic_off = doc.is_comic() && view_cx.backdrop.is_some() && !view_cx.knock_comics;
+    let pdf_knock = doc.is_pdf()
+        && view_cx.page.blend
+        && (!view_cx.pdf_clear(doc.is_pdf()) || view_cx.cut_pdf_images);
+    let knock_doc = pdf_knock
+        || (doc.is_comic() && view_cx.knock_comics)
+        || (fixed_page && view_cx.backdrop.is_some());
+    let mut paged = page_tokens(t, input.fixed_tone, fixed_page);
+    if (doc.is_pdf() || doc.is_comic()) && !view_cx.page.blend {
+        paged.page = PageTone::NONE;
+    } else if doc.is_pdf()
+        && view_cx.page.blend
+        && view_cx.page.pdf_mode == mareader_settings::PaperMode::Transparent
+        && pdf_knock
+    {
+        paged.page.backdrop = true;
+    }
     let round = (frame, view_cx.corner);
     let style = (&paged, view_cx.page.shadow && bands.is_none());
     let first = cx.paint.quads.len();
@@ -259,10 +276,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     );
     paint_tiles(cx, ui, page, plan, (rect, clip), anchor, paged.page);
     let width = sizes.get(page).map_or(1.0, |s| s.width);
+    let (mut media_from, mut emoji_from) = (first, first);
     if reflow && !fixed_page {
-        let dest = (&mut cx.paint.quads, first);
         let tones = (picture_tone, emoji_tone);
-        paint_media(doc, page, (rect, width), dest, tones);
+        media_from = cx.paint.quads.len();
+        let dest = (&mut cx.paint.quads, first);
+        emoji_from = paint_media(doc, page, (rect, width), dest, tones);
     }
     let before_card = cx.paint.quads.len();
     let overlay = view_cx.ai.overlays.iter().find(|o| o.page == page);
@@ -274,7 +293,12 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
     }
     {
         // Unread paper knocks on local ground; readability rides past 3.5.
-        let tol = KNOCK_TOLERANCE + view_cx.backdrop_readability.band() * 4.0;
+        let band = if view_cx.backdrop.is_none() {
+            3.0
+        } else {
+            view_cx.backdrop_readability.band()
+        };
+        let tol = KNOCK_TOLERANCE + band * 4.0;
         let (reference, tolerance) = match view_cx.knock_paper {
             Some(paper) => (paper.to_unit(), tol),
             None => ([1.0, 1.0, 1.0], -tol),
@@ -287,7 +311,7 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             view_cx.backdrop_stroke_size,
         ];
         // Backdrops knock out; plain books render alpha.
-        match (knock_doc, fixed_page) {
+        match (knock_doc, fixed_page || comic_off) {
             (true, _) => {
                 attach_knock(
                     &mut cx.paint.quads[first..before_card],
@@ -300,13 +324,40 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
             }
             (_, true) => detach_backdrop(&mut cx.paint.quads[first..before_card]),
             _ => {
-                attach_alpha(
-                    &mut cx.paint.quads[first..before_card],
-                    &view_cx.backdrop,
-                    view_cx.backdrop_readability.band(),
-                    view_cx.backdrop_shadow_color,
-                    stroke,
-                );
+                let knock_pics =
+                    view_cx.knock_pictures && view_cx.backdrop.is_some() && media_from < emoji_from;
+                if knock_pics {
+                    attach_alpha(
+                        &mut cx.paint.quads[first..media_from],
+                        &view_cx.backdrop,
+                        view_cx.backdrop_readability.band(),
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                    let pics = &mut cx.paint.quads[media_from..emoji_from];
+                    for quad in pics.iter_mut() {
+                        quad.tone.backdrop = true;
+                        if picture_tone == PageTone::NONE {
+                            quad.tone.blend = Some(mareader_appearance::Blend::Multiply);
+                            quad.tone.paper = reference;
+                        }
+                    }
+                    attach_knock(
+                        pics,
+                        &view_cx.backdrop,
+                        knock,
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                } else {
+                    attach_alpha(
+                        &mut cx.paint.quads[first..before_card],
+                        &view_cx.backdrop,
+                        view_cx.backdrop_readability.band(),
+                        view_cx.backdrop_shadow_color,
+                        stroke,
+                    );
+                }
                 pane_uv(&mut cx.paint.quads[first..before_card], frame);
             }
         }
@@ -343,6 +394,7 @@ fn plan(cx: &ShowContext<'_>, page: usize) -> Option<Plan> {
         page,
         scale,
         part: Part::Whole,
+        clear: cx.view_cx.pdf_clear(doc.is_pdf()),
     };
     if wanted <= cap {
         return Some(Plan::Whole(whole(wanted)));
@@ -415,7 +467,7 @@ fn paint_media(
     (rect, width): (Rect, f32),
     (quads, first): (&mut Vec<Quad>, usize),
     (picture_tone, emoji_tone): (PageTone, PageTone),
-) {
+) -> usize {
     let to_screen = |b: Bounds| {
         let k = rect.width() / width;
         Rect::from_min_max(
@@ -425,8 +477,10 @@ fn paint_media(
     };
     let shown = doc.pictures(page).into_iter().map(to_screen);
     keep_pictures(quads, first, shown, picture_tone);
+    let pics_end = quads.len();
     let emojis = doc.emojis(page).into_iter().map(to_screen);
     keep_pictures(quads, first, emojis, emoji_tone);
+    pics_end
 }
 
 fn fade_tint(progress: f32) -> egui::Color32 {

@@ -92,6 +92,7 @@ fn paint_thumb(cx: &mut ShowContext<'_>, ui: &Ui, (page, rect, width): (usize, R
         page,
         scale: Scale::covering(rect.width() / width.max(1.0) * ppp),
         part: Part::Whole,
+        clear: false,
     };
     let look = cx.pages.lookup(key);
     if !matches!(look, Lookup::Sharp(_) | Lookup::Failed) {
