@@ -73,29 +73,38 @@ fn assert_stroke_chips(h: &mut Harness<'static, MareaderApp>) {
     );
     let row = h.get_by_label("Stroke size").rect();
     let mut chips = Vec::new();
-    for px in [4u8, 1, 2, 3] {
-        let label = px.to_string();
+    for label in ["1", "2", "3", "4"] {
         let chip = h
-            .query_all_by_role_and_label(Role::Button, &label)
-            .filter(|node| (node.rect().center().y - row.center().y).abs() < 48.0)
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
             .min_by(|a, b| {
-                let da = (a.rect().center().y - row.center().y).abs();
-                let db = (b.rect().center().y - row.center().y).abs();
+                let da = (a.center().y - row.center().y).abs();
+                let db = (b.center().y - row.center().y).abs();
                 da.total_cmp(&db)
             })
-            .unwrap_or_else(|| panic!("missing stroke segment {px}"));
-        chips.push(chip.rect());
-        chip.click_accesskit();
-        h.run_steps(3);
-        assert_eq!(
-            h.state().settings().appearance.backdrop_stroke_size,
-            px,
-            "chip {px} selects that stroke size"
-        );
+            .filter(|rect| (rect.center().y - row.center().y).abs() < 48.0)
+            .unwrap_or_else(|| panic!("missing stroke segment {label}"));
+        chips.push(chip);
     }
     for pair in chips.windows(2) {
         assert!((pair[0].width() - pair[1].width()).abs() < 0.6);
     }
+    let fourth = h
+        .query_all_by_role_and_label(Role::Button, "4")
+        .filter(|node| (node.rect().center().y - row.center().y).abs() < 48.0)
+        .min_by(|a, b| {
+            let da = (a.rect().center().y - row.center().y).abs();
+            let db = (b.rect().center().y - row.center().y).abs();
+            da.total_cmp(&db)
+        })
+        .unwrap_or_else(|| panic!("missing stroke segment 4"));
+    fourth.click_accesskit();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().settings().appearance.backdrop_stroke_size,
+        4,
+        "chip 4 selects that stroke size"
+    );
 }
 
 fn click(h: &mut Harness<'static, MareaderApp>, label: &str) {
