@@ -56,6 +56,10 @@ pub struct WorkspaceSettings {
     pub shared_base_mode: bool,
     #[serde(alias = "independent_textures")]
     pub independent_overlays: bool,
+    /// Each pane gets a backdrop picture of its own while split.
+    pub independent_backdrops: bool,
+    /// One backdrop picture spans all panes, aligned to the window.
+    pub backdrop_window: bool,
     /// While split, each pane keeps its own Fonts settings.
     pub independent_text: bool,
     pub look: PaneLook,
@@ -71,6 +75,8 @@ impl Default for WorkspaceSettings {
             independent_themes: false,
             shared_base_mode: true,
             independent_overlays: false,
+            independent_backdrops: false,
+            backdrop_window: false,
             independent_text: false,
             look: PaneLook::default(),
         }
@@ -79,6 +85,9 @@ impl Default for WorkspaceSettings {
 
 impl WorkspaceSettings {
     pub fn sanitize(&mut self) {
+        if self.backdrop_window {
+            self.independent_backdrops = false;
+        }
         self.recent_sessions = self.recent_sessions.min(MAX_PINNED_SESSIONS);
         self.look.sanitize();
     }

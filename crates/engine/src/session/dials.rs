@@ -108,7 +108,11 @@ impl Session {
                 let themes = serde_json::to_string(&own.themes);
                 self.put("workspace.independent_themes", themes);
                 let overlays = serde_json::to_string(&own.overlays);
-                self.put("workspace.independent_overlays", overlays)
+                self.put("workspace.independent_overlays", overlays);
+                let pics = serde_json::to_string(&(own.backdrops && !own.backdrop_window));
+                self.put("workspace.independent_backdrops", pics);
+                let window = serde_json::to_string(&own.backdrop_window);
+                self.put("workspace.backdrop_window", window)
             }
             Command::SavePreset { name, group, look } => {
                 self.settings.save_preset(&name, &group, look);

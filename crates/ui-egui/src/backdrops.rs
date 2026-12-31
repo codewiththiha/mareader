@@ -334,7 +334,7 @@ fn cover_uv(size: Vec2, rect: Vec2) -> Rect {
 /// Fills the screen with `choice`'s picture, behind every panel.
 ///
 /// Painted behind everything, clipped to the screen; callers paint first.
-pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice) {
+pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice, dim: [f32; 4]) {
     if !choice.is_some() {
         return;
     }
@@ -345,7 +345,10 @@ pub fn behind_ui(ctx: &Context, store: &mut Store, choice: BackdropChoice) {
     let res = texture.resolution();
     let uv = cover_uv(vec2(res[0] as f32, res[1] as f32), screen.size());
     let painter = crate::z_order::canvas_painter(ctx);
-    painter.image(texture.id(), screen, uv, Color32::WHITE);
+    let s = dim[3].clamp(0.0, 1.0);
+    let ch = |c: f32| ((1.0 - s) * 255.0 + s * c.clamp(0.0, 1.0) * 255.0).clamp(0.0, 255.0) as u8;
+    let tint = Color32::from_rgb(ch(dim[0]), ch(dim[1]), ch(dim[2]));
+    painter.image(texture.id(), screen, uv, tint);
 }
 
 /// A stored picture's file name: `<id>-<slug>.jpg`.

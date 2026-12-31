@@ -1,6 +1,6 @@
 //! Split panes' looks of their own: colour, texture, or both.
 
-use crate::{Appearance, OverlayMode};
+use crate::{Appearance, BackdropChoice, OverlayMode};
 
 /// A pane's own colour starts this strong when the window is untinted.
 pub const PANE_TINT_STRENGTH: u8 = 35;
@@ -11,6 +11,10 @@ pub struct Routing {
     pub themes: bool,
     /// Independent overlays: each pane gets a pattern of its own.
     pub overlays: bool,
+    /// Independent backdrops: each pane gets a picture of its own.
+    pub backdrops: bool,
+    /// One picture spans every pane, aligned to the window.
+    pub backdrop_window: bool,
     /// Under independent themes, light, dark or dim stays shared.
     pub shared_base: bool,
     /// Both modes serve a split; one pane stands them down.
@@ -30,16 +34,20 @@ impl Routing {
 
     /// Whether any pane may differ from the window.
     pub fn any(self) -> bool {
-        self.overlay()
+        self.overlay() || self.backdrop()
     }
 
     /// Whether the backdrop picture is each pane's own.
     pub fn backdrop(self) -> bool {
-        self.colour()
+        self.split && !self.backdrop_window && (self.backdrops || self.colour())
     }
 
     fn overlays(self) -> bool {
         self.split && self.overlays
+    }
+
+    fn backdrops(self) -> bool {
+        self.split && self.backdrops && !self.backdrop_window
     }
 }
 
@@ -85,6 +93,8 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
         look.noise = global.noise;
         look.noise_intensity = global.noise_intensity;
+        look.backdrop_dim_color = global.backdrop_dim_color;
+        look.backdrop_dim_strength = global.backdrop_dim_strength;
         look
     }
 
@@ -112,6 +122,8 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
         global.noise = after.noise;
         global.noise_intensity = after.noise_intensity;
+        global.backdrop_dim_color = after.backdrop_dim_color;
+        global.backdrop_dim_strength = after.backdrop_dim_strength;
         if r.any() {
             look.sanitize();
             self.set(pane, look);
@@ -189,6 +201,14 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         } else if was.overlays() && !now.overlays() {
             for (_, look) in &mut self.looks {
                 copy_overlay(look, global);
+            }
+        }
+        if now.backdrops() && !was.backdrops() {
+            self.enable_backdrops(placed, keeper, global, random);
+            enabled = true;
+        } else if was.backdrops() && !now.backdrops() {
+            for (_, look) in &mut self.looks {
+                copy_backdrop(look, global);
             }
         }
         self.coronate(keeper, global, now);
@@ -270,6 +290,27 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
         }
     }
 
+    /// The keeper keeps the window's picture; others get unlike ones.
+    fn enable_backdrops(
+        &mut self,
+        placed: &[K],
+        keeper: K,
+        global: &Appearance,
+        random: &mut impl FnMut() -> f64,
+    ) {
+        let mut taken = vec![global.backdrop];
+        for &pane in placed {
+            let mut look = self.get(pane).unwrap_or(*global);
+            if pane == keeper {
+                taken.push(look.backdrop);
+            } else {
+                look.backdrop = distinct_backdrop(&taken, random());
+                taken.push(look.backdrop);
+            }
+            self.set(pane, look);
+        }
+    }
+
     /// A new pane's look: `from` with what the modes make distinct.
     fn distinct_look(
         &self,
@@ -287,6 +328,12 @@ impl<K: Copy + PartialEq> PaneLooks<K> {
             let mut taken: Vec<OverlayMode> = self.looks.iter().map(|(_, a)| a.overlay).collect();
             taken.push(global.overlay);
             look.overlay = distinct_overlay(&taken, random());
+        }
+        if r.backdrops() {
+            let mut taken: Vec<BackdropChoice> =
+                self.looks.iter().map(|(_, a)| a.backdrop).collect();
+            taken.push(global.backdrop);
+            look.backdrop = distinct_backdrop(&taken, random());
         }
         look.sanitize();
         look
@@ -356,6 +403,19 @@ fn distinct_hue(taken: &[u16], random: f64) -> u16 {
     (hue.round() as u16) % 360
 }
 
+/// A bundled picture not in `taken`, or any bundled one if none is left.
+fn distinct_backdrop(taken: &[BackdropChoice], random: f64) -> BackdropChoice {
+    let all: Vec<BackdropChoice> = (0..crate::BUILTINS.len())
+        .map(|i| BackdropChoice::Builtin(i as u16))
+        .collect();
+    let free: Vec<BackdropChoice> = all.iter().copied().filter(|b| !taken.contains(b)).collect();
+    let pool = if free.is_empty() { all } else { free };
+    let pick = (random.clamp(0.0, 1.0) * pool.len() as f64) as usize;
+    pool.get(pick.min(pool.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or(BackdropChoice::Builtin(0))
+}
+
 /// A painted texture not in `taken`, or any painted one if none is left.
 fn distinct_overlay(taken: &[OverlayMode], random: f64) -> OverlayMode {
     let painted = OverlayMode::ALL
@@ -381,6 +441,17 @@ mod tests {
     const SPLIT: Routing = Routing {
         themes: true,
         overlays: false,
+        backdrops: false,
+        backdrop_window: false,
+        shared_base: false,
+        split: true,
+    };
+
+    const PICKS: Routing = Routing {
+        themes: false,
+        overlays: false,
+        backdrops: true,
+        backdrop_window: false,
         shared_base: false,
         split: true,
     };
@@ -413,6 +484,8 @@ mod tests {
             split: true,
             themes: false,
             overlays: true,
+            backdrops: false,
+            backdrop_window: false,
             shared_base: false,
         };
         assert!(!off.backdrop());
@@ -703,5 +776,146 @@ mod tests {
             global,
             "a closed pane is forgotten"
         );
+    }
+
+    #[test]
+    fn enabling_backdrops_gives_every_pane_a_picture_of_its_own() {
+        let off = Routing {
+            backdrops: false,
+            ..PICKS
+        };
+        let mut global = Appearance {
+            backdrop: BackdropChoice::Builtin(0),
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        let placed = [1, 2, 3];
+        looks.reconcile((off, off), (&placed, 2), &mut global, &mut fixed(0.3));
+        looks.reconcile((off, PICKS), (&placed, 2), &mut global, &mut fixed(0.3));
+        let shown: Vec<BackdropChoice> = placed
+            .map(|k| looks.shown(k, &global, PICKS).backdrop)
+            .to_vec();
+        assert_eq!(
+            shown[1],
+            BackdropChoice::Builtin(0),
+            "front keeps window pic"
+        );
+        assert!(shown.iter().all(|b| b.is_some()), "{shown:?}");
+        let mut unique = shown.clone();
+        unique.sort_by_key(|b| format!("{b:?}"));
+        unique.dedup();
+        assert_eq!(unique.len(), 3, "{shown:?}");
+    }
+
+    #[test]
+    fn a_pane_opened_later_gets_a_picture_of_its_own() {
+        let mut global = Appearance {
+            backdrop: BackdropChoice::Builtin(4),
+            ..Appearance::default()
+        };
+        let mut looks = split(PICKS, &mut global);
+        looks.reconcile(
+            (PICKS, PICKS),
+            (&[1, 2, 3], 3),
+            &mut global,
+            &mut fixed(0.5),
+        );
+        let three = looks.shown(3, &global, PICKS).backdrop;
+        let one = looks.shown(1, &global, PICKS).backdrop;
+        assert!(matches!(three, BackdropChoice::Builtin(_)), "{three:?}");
+        assert_ne!(three, one, "the new pane differs from the elder");
+        assert_ne!(three, BackdropChoice::Builtin(4), "and from the window");
+    }
+
+    #[test]
+    fn one_picture_for_all_panes_shows_the_window_s() {
+        let r = Routing {
+            backdrop_window: true,
+            ..PICKS
+        };
+        assert!(!r.backdrop());
+        let global = Appearance {
+            backdrop: BackdropChoice::Builtin(1),
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        looks.set(
+            2,
+            Appearance {
+                backdrop: BackdropChoice::Builtin(3),
+                ..Appearance::default()
+            },
+        );
+        assert_eq!(
+            looks.shown(2, &global, r).backdrop,
+            BackdropChoice::Builtin(1),
+            "the window pic covers every pane"
+        );
+    }
+
+    #[test]
+    fn closing_to_one_pane_promotes_the_survivor_s_picture() {
+        let mut global = Appearance {
+            backdrop: BackdropChoice::Builtin(0),
+            ..Appearance::default()
+        };
+        let mut looks = split(PICKS, &mut global);
+        let mut after = looks.shown(2, &global, PICKS);
+        after.backdrop = BackdropChoice::Builtin(2);
+        looks.edit(2, &mut global, PICKS, after);
+        let one = Routing {
+            split: false,
+            ..PICKS
+        };
+        looks.reconcile((PICKS, one), (&[2], 2), &mut global, &mut fixed(0.5));
+        assert_eq!(global.backdrop, BackdropChoice::Builtin(2));
+        assert_eq!(
+            looks.shown(2, &global, one).backdrop,
+            BackdropChoice::Builtin(2)
+        );
+    }
+
+    #[test]
+    fn the_dim_is_always_the_windows() {
+        let mut global = Appearance {
+            backdrop_dim_color: crate::Rgb(10, 20, 30),
+            backdrop_dim_strength: 40,
+            ..Appearance::default()
+        };
+        let mut looks = PaneLooks::<u8>::default();
+        looks.set(
+            2,
+            Appearance {
+                backdrop_dim_color: crate::Rgb(1, 2, 3),
+                backdrop_dim_strength: 90,
+                ..Appearance::default()
+            },
+        );
+        let shown = looks.shown(2, &global, PICKS);
+        assert_eq!(shown.backdrop_dim_color, crate::Rgb(10, 20, 30));
+        assert_eq!(shown.backdrop_dim_strength, 40);
+        let mut after = shown;
+        after.backdrop_dim_strength = 70;
+        looks.edit(2, &mut global, PICKS, after);
+        assert_eq!(global.backdrop_dim_strength, 70);
+        assert_eq!(looks.shown(2, &global, PICKS).backdrop_dim_strength, 70);
+    }
+
+    #[test]
+    fn a_new_picture_is_bundled_and_unlike_the_taken() {
+        let taken = [
+            BackdropChoice::None,
+            BackdropChoice::Builtin(0),
+            BackdropChoice::Builtin(1),
+        ];
+        for r in [0.0, 0.5, 1.0] {
+            let b = distinct_backdrop(&taken, r);
+            assert!(matches!(b, BackdropChoice::Builtin(_)), "{b:?} bundled");
+            assert!(!taken.contains(&b), "{b:?} repeats");
+        }
+        let all: Vec<BackdropChoice> = (0..crate::BUILTINS.len())
+            .map(|i| BackdropChoice::Builtin(i as u16))
+            .collect();
+        assert!(distinct_backdrop(&all, 1.0).is_some());
     }
 }

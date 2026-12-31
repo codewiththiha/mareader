@@ -80,6 +80,14 @@ picture) toggles per format: PDF pages also cuts pictures out
 pictures knock out over the picture. Scans and comic art stay
 solid under Mode 2's transparent render; that is expected.
 
+Backdrop pictures come three ways: the window's picture behind
+every pane, an independent picture per pane (a distinct bundled
+picture each, the front pane keeps the window's; closing panes
+fall back like colours), or one picture spanning the whole
+window. The last two exclude each other. A dim tint — colour
+plus strength, strength 0 off — shades every backdrop picture
+alike, behind pages and interface alike.
+
 In multi-pane, Mode 1 shares the detected paper across panes: a
 book beside a PDF takes the PDF's paper. A Mode 2 PDF shares
 none — beside a book both panes keep the book palette, so they

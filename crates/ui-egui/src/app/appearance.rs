@@ -131,7 +131,12 @@ impl MareaderApp {
         self.ui
             .backdrops
             .attach(self.session.host().state_dir().as_deref());
-        crate::backdrops::behind_ui(ctx, &mut self.ui.backdrops, look.backdrop);
+        crate::backdrops::behind_ui(
+            ctx,
+            &mut self.ui.backdrops,
+            look.backdrop,
+            look.backdrop_dim(),
+        );
     }
 
     /// Imports a picked picture and puts it behind the active pane's pages.
@@ -314,6 +319,8 @@ impl MareaderApp {
             independence: routing.split.then_some(Independence {
                 themes: routing.themes,
                 overlays: routing.overlays,
+                backdrops: routing.backdrops,
+                backdrop_window: routing.backdrop_window,
             }),
             zoom: docs.zoom_state(self.active()),
             mode: docs.mode(self.active()),

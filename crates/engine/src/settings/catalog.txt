@@ -31,6 +31,10 @@ Appearance|Colour|Adaptive ink on standalone EPUB|ink contrast readability|condi
 Appearance|Colour|Theme pictures|images tint|conditional
 Appearance|Colour|Theme emoji|emojis tint|conditional
 Appearance|Backdrop|Book pictures|backdrop picture paper|conditional
+Appearance|Backdrop|Independent backdrop for each pane|split picture per pane backdrop|
+Appearance|Backdrop|One backdrop picture for all panes|window picture all panes backdrop|
+Appearance|Backdrop|Dim color|backdrop dim shade tint|
+Appearance|Backdrop|Dim strength|backdrop dim darkness|
 Appearance|Backdrop|PDF pages|pdf images cutout|conditional
 Appearance|Backdrop|Comics|comic cutout|conditional
 Appearance|Paper|Blend mode|pdf blend color|conditional

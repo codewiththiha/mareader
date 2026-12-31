@@ -373,6 +373,8 @@ pub(super) fn cases(at: &Session) -> Vec<(&'static str, &'static str, Command)> 
             Command::SetIndependence(Independence {
                 themes: true,
                 overlays: false,
+                backdrops: false,
+                backdrop_window: false,
             }),
         ),
         (

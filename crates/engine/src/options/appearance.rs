@@ -38,6 +38,9 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "backdrop_shadow_color" => backdrop_colour(value, "appearance.backdrop_shadow_color"),
         "backdrop_stroke_color" => backdrop_colour(value, "appearance.backdrop_stroke_color"),
         "backdrop_stroke_size" => stroke_size(value),
+        "backdrop_dim" => number::<u8>(value, "backdrop_dim: 0..100")
+            .and_then(|n| field("appearance.backdrop_dim_strength", n.min(100))),
+        "backdrop_dim_color" => backdrop_colour(value, "appearance.backdrop_dim_color"),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),

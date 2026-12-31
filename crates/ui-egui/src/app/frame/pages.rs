@@ -421,6 +421,11 @@ impl MareaderApp {
                     paper: style.and_then(|s| s.paper),
                     backdrop,
                     backdrop_grounds,
+                    backdrop_window: session
+                        .settings()
+                        .workspace
+                        .backdrop_window
+                        .then(|| ui.ctx().content_rect()),
                     backdrop_readability: pane_look.backdrop_readability,
                     backdrop_shadow_color: pane_look.backdrop_shadow_color.to_unit(),
                     backdrop_stroke_color: pane_look.backdrop_stroke_color.to_unit(),

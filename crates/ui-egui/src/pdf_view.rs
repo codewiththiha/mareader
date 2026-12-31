@@ -265,6 +265,8 @@ pub struct ViewContext {
     pub backdrop: Option<Arc<GpuPage>>,
     /// Sampled grounds of that picture, for backdrop-adaptive ink.
     pub backdrop_grounds: Option<Arc<[Rgb]>>,
+    /// The window rect when one picture spans all panes; none per pane.
+    pub backdrop_window: Option<egui::Rect>,
     /// How glyphs stay readable over the backdrop picture.
     pub backdrop_readability: BackdropReadability,
     /// The shadow's shade over the backdrop picture, sRGB 0..1.
