@@ -865,10 +865,9 @@ fn fold_header(
 
 /// What the Split view header summarizes.
 pub(crate) fn split_summary(i: &Independence) -> String {
-    if i.backdrops {
-        "Picture per pane".to_owned()
-    } else if i.backdrop_window {
-        "One picture for all panes".to_owned()
+    let scope = shared::picture_scope::PictureScope::current(i.backdrops, i.backdrop_window);
+    if scope != shared::picture_scope::PictureScope::Shared {
+        format!("Picture scope · {}", scope.label())
     } else if i.themes {
         "Theme per pane".to_owned()
     } else if i.overlays {
@@ -893,30 +892,8 @@ fn split_footer(ui: &mut Ui, i: &mut Independence, has_texture: bool, pic: bool,
             "Each pane keeps its own overlay and dials.",
             &mut i.overlays,
         );
-        ui.add_enabled_ui(pic, |ui| {
-            let was_pics = i.backdrops;
-            ui.add_space(5.0);
-            switch_line(
-                ui,
-                "Picture per pane",
-                "Each pane keeps its own backdrop picture.",
-                &mut i.backdrops,
-            );
-            if i.backdrops && !was_pics {
-                i.backdrop_window = false;
-            }
-        });
-        let was_window = i.backdrop_window;
         ui.add_space(5.0);
-        switch_line(
-            ui,
-            "One picture for all panes",
-            "One picture behind the whole window.",
-            &mut i.backdrop_window,
-        );
-        if i.backdrop_window && !was_window {
-            i.backdrops = false;
-        }
+        shared::picture_scope::line(ui, &mut i.backdrops, &mut i.backdrop_window, pic);
     }
 }
 
