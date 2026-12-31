@@ -1,4 +1,4 @@
-use egui::accesskit::{Role, Toggled};
+use egui::accesskit::Role;
 use egui::{Event, Key, Rect};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -58,32 +58,52 @@ fn click_segment(h: &mut Harness<'static, MareaderApp>, label: &str) {
     h.run_steps(3);
 }
 
-fn stroke_chip_selected(h: &Harness<'static, MareaderApp>, label: &str, row: Rect) -> Option<bool> {
-    h.query_all_by_role_and_label(Role::Button, label)
-        .find(|node| {
-            let rect = node.rect();
-            rect.width() <= 80.0
-                && rect.height() <= 40.0
-                && (rect.center().y - row.center().y).abs() <= 72.0
-                && (rect.center().x - row.center().x).abs() <= 600.0
-        })
-        .map(|node| node.accesskit_node().toggled() == Some(Toggled::True))
-}
-
-fn assert_stroke_six(h: &mut Harness<'static, MareaderApp>) {
+fn assert_stroke_chips(h: &mut Harness<'static, MareaderApp>) {
     h.get_by_label("Stroke size").scroll_to_me();
     h.run_steps(2);
-    let row = h.get_by_label("Stroke size").rect();
-    for label in ["1", "2", "3", "4", "5", "6", "7", "8"] {
-        assert!(
-            stroke_chip_selected(h, label, row).is_some(),
-            "missing stroke size chip {label}"
-        );
-    }
+    assert!(
+        h.query_by_role_and_label(Role::Slider, "Stroke size")
+            .is_none(),
+        "the stroke-size slider is gone"
+    );
     assert_eq!(
-        stroke_chip_selected(h, "6", row),
-        Some(true),
-        "the saved stroke size 6 is not selected"
+        h.state().settings().appearance.backdrop_stroke_size,
+        6,
+        "opening the chips preserves a saved value above 4"
+    );
+    let row = h.get_by_label("Stroke size").rect();
+    let mut chips = Vec::new();
+    for label in ["1", "2", "3", "4"] {
+        let chip = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .min_by(|a, b| {
+                let da = (a.center().y - row.center().y).abs();
+                let db = (b.center().y - row.center().y).abs();
+                da.total_cmp(&db)
+            })
+            .filter(|rect| (rect.center().y - row.center().y).abs() < 48.0)
+            .unwrap_or_else(|| panic!("missing stroke segment {label}"));
+        chips.push(chip);
+    }
+    for pair in chips.windows(2) {
+        assert!((pair[0].width() - pair[1].width()).abs() < 0.6);
+    }
+    let fourth = h
+        .query_all_by_role_and_label(Role::Button, "4")
+        .filter(|node| (node.rect().center().y - row.center().y).abs() < 48.0)
+        .min_by(|a, b| {
+            let da = (a.rect().center().y - row.center().y).abs();
+            let db = (b.rect().center().y - row.center().y).abs();
+            da.total_cmp(&db)
+        })
+        .unwrap_or_else(|| panic!("missing stroke segment 4"));
+    fourth.click_accesskit();
+    h.run_steps(3);
+    assert_eq!(
+        h.state().settings().appearance.backdrop_stroke_size,
+        4,
+        "chip 4 selects that stroke size"
     );
 }
 
@@ -264,6 +284,7 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
         ("pinned", "true"),
         ("appearance_menu", "dial_deck"),
         ("backdrop", "misty-pine"),
+        ("backdrop_stroke_size", "6"),
     ]);
     show_appearance(&mut h);
     click(&mut h, "Page");
@@ -301,37 +322,11 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
         "the first Escape leaves Appearance open"
     );
 
-    h.get_by_label("Stroke size").scroll_to_me();
-    h.run();
-    let row = h.get_by_label("Stroke size").rect();
-    let mut chips = Vec::new();
-    for label in ["1", "2", "3", "4"] {
-        let chip = h
-            .query_all_by_role_and_label(Role::Button, label)
-            .find(|node| {
-                let rect = node.rect();
-                (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
-            })
-            .unwrap_or_else(|| panic!("missing stroke segment {label}"));
-        chips.push(chip.rect());
-    }
-    for pair in chips.windows(2) {
-        assert!((pair[0].width() - pair[1].width()).abs() < 0.6);
-    }
-    let fourth = h
-        .query_all_by_role_and_label(Role::Button, "4")
-        .find(|node| {
-            let rect = node.rect();
-            (rect.center().y - row.center().y).abs() < 24.0 && rect.left() >= row.right()
-        })
-        .expect("stroke segment 4");
-    fourth.click();
-    h.run_steps(3);
-    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 4);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn classic_saved_stroke_six_has_a_selected_chip() {
+fn classic_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("backdrop", "misty-pine"),
@@ -342,11 +337,11 @@ fn classic_saved_stroke_six_has_a_selected_chip() {
     show_appearance(&mut h);
     click(&mut h, "Backdrop");
     click(&mut h, "Stroke");
-    assert_stroke_six(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn dial_saved_stroke_six_has_a_selected_chip() {
+fn dial_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("pinned", "true"),
@@ -358,11 +353,11 @@ fn dial_saved_stroke_six_has_a_selected_chip() {
     show_appearance(&mut h);
     click(&mut h, "Page");
     click(&mut h, "Stroke");
-    assert_stroke_six(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn settings_saved_stroke_six_has_a_selected_chip() {
+fn settings_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("settings", "appearance"),
         ("pdf", "sample:3"),
@@ -370,7 +365,7 @@ fn settings_saved_stroke_six_has_a_selected_chip() {
         ("backdrop_readability", "stroke"),
         ("backdrop_stroke_size", "6"),
     ]);
-    assert_stroke_six(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
@@ -468,8 +463,14 @@ fn appearance_colour_outside_click_closes_only_colour_popup() {
     assert!(mareader_ui_egui::shared::feedback::custom_color_popup_open(
         &h.ctx
     ));
-    let row = first_rect(&h, "Stroke size");
-    click_same_frame(&mut h, row.center());
+    let outside = first_rect(&h, "Readability");
+    let popup = mareader_ui_egui::shared::feedback::custom_color_popup_rect(&h.ctx)
+        .expect("the colour popup is visible");
+    assert!(
+        !popup.contains(outside.center()),
+        "the outside-click target must not be covered by the colour popup"
+    );
+    click_same_frame(&mut h, outside.center());
     assert!(
         !mareader_ui_egui::shared::feedback::custom_color_popup_open(&h.ctx),
         "an outside click dismisses the colour popup"

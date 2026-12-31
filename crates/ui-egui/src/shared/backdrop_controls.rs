@@ -53,32 +53,25 @@ pub fn dim_colour_row_owned(ui: &mut Ui, owner: Id, appearance: &mut Appearance)
     });
 }
 
-/// Equal-width `1`–`8` chips for a Backdrop stroke size control.
-///
-/// Two rows of four keep every width visible, including a saved value above
-/// four, without widening the compact Appearance popovers.
+/// Equal-width `1`–`4` chips for a Backdrop stroke size control.
 pub fn stroke_size_chips(ui: &mut Ui, value: &mut u8, style: ColourStyle) {
     let width = match style {
         ColourStyle::Classic | ColourStyle::Settings => 144.0,
         ColourStyle::DialDeck => 152.0,
     };
     ui.allocate_ui_with_layout(
-        vec2(width, 56.0),
+        vec2(width, 28.0),
         Layout::left_to_right(Align::Center),
         |ui| {
             ui.set_width(width);
-            super::segmented::segments_of(ui, 28.0, value, &[1u8, 2, 3, 4, 5, 6, 7, 8], 4, |px| {
+            super::segmented::segments_of(ui, 28.0, value, &[1u8, 2, 3, 4], 4, |px| {
                 (
                     None,
                     match px {
                         1 => "1",
                         2 => "2",
                         3 => "3",
-                        4 => "4",
-                        5 => "5",
-                        6 => "6",
-                        7 => "7",
-                        _ => "8",
+                        _ => "4",
                     },
                 )
             });
@@ -86,7 +79,7 @@ pub fn stroke_size_chips(ui: &mut Ui, value: &mut u8, style: ColourStyle) {
     );
 }
 
-/// Equal-width `1`–`8` chips on a common right rail.
+/// Equal-width `1`–`4` chips on a common right rail.
 pub fn stroke_size_row(ui: &mut Ui, value: &mut u8, style: ColourStyle) {
     ui.horizontal(|ui| {
         let named = ui.label("Stroke size");
