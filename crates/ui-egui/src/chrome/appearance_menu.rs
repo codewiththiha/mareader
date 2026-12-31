@@ -4,7 +4,9 @@ use egui::{
     Align, Align2, Color32, Context, CornerRadius, CursorIcon, FontId, Id, Layout, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
-use mareader_appearance::{Appearance, BaseMode, NoiseMode, OverlayMode, Preset, group_presets};
+use mareader_appearance::{
+    Appearance, BaseMode, NoiseMode, OverlayMode, Preset, ShadowTint, group_presets,
+};
 use mareader_settings::TextSettings;
 
 use crate::dial_deck::{mode_icon, noise_label};
@@ -261,6 +263,13 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     ui.add_enabled_ui(a.backdrop.is_some(), |ui| {
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
+        let hint = "Soft shadow under glyphs over the picture";
+        pane_switch(ui, "Shadow under text", hint, &mut a.backdrop_shadow);
+        ui.horizontal(|ui| {
+            ui.label("Shadow colour");
+            ui.selectable_value(&mut a.backdrop_shadow_color, ShadowTint::Black, "Black");
+            ui.selectable_value(&mut a.backdrop_shadow_color, ShadowTint::White, "White");
+        });
     });
 }
 

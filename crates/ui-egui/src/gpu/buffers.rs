@@ -7,7 +7,7 @@ use mareader_appearance::{Blend, MAX_FILTER_OPS, OVERLAY_PERIOD, OverlayMode, Pa
 use super::page_pass::Quad;
 
 /// Bytes of one tone in the shader's `Tone` struct.
-pub(super) const TONE_BYTES: u64 = (MAX_FILTER_OPS as u64 * 3 + 5) * 16;
+pub(super) const TONE_BYTES: u64 = (MAX_FILTER_OPS as u64 * 3 + 6) * 16;
 /// Per instance: rect, tint, overlay, shape, round, page uv and knock.
 pub(super) const INSTANCE: u64 = 28 * 4;
 
@@ -273,11 +273,13 @@ fn write_tone(tone: &PageTone, out: &mut [u8]) {
         put(word.to_ne_bytes());
     }
     let [r, g, b] = tone.ink.unwrap_or([0.0; 3]);
+    let [sr, sg, sb] = tone.shadow;
     for f in p
         .stroke
         .into_iter()
         .chain(p.grain)
         .chain([p.opacity, r, g, b])
+        .chain([sr, sg, sb, 1.0])
     {
         put(f.to_ne_bytes());
     }

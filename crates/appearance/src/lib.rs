@@ -33,7 +33,9 @@ pub use filter::{Blend, ColorMatrix, FilterOp, MAX_FILTER_OPS, PageTone, apply_f
 pub use glow::GlowPalette;
 pub use grain::{CRAWL, CRAWL_SECS, FilmGrain, NOISE_FREQUENCY, NOISE_TILE, crawl, layer};
 pub use mark::{MARK_CONTRAST, MarkFill};
-pub use model::{Appearance, BackdropChoice, BaseMode, FULL_TINT, NoiseMode, OverlayMode};
+pub use model::{
+    Appearance, BackdropChoice, BaseMode, FULL_TINT, NoiseMode, OverlayMode, ShadowTint,
+};
 pub use overlay::{
     DOT_PITCH, GRAIN_ALPHA, GRAIN_FREQUENCY, GRAIN_TILE, LINE_PITCH, OVERLAY_PERIOD, OverlayPattern,
 };
