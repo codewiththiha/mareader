@@ -82,6 +82,16 @@ art stay solid under Mode 2's transparent render; that is
 expected. Readability offers Adaptive ink, Shadow or Stroke
 in both the colour-ground and picture choosers.
 
+Mode 2 glyphs take Text ink, so the dial appears for a book or
+a Mode 2 PDF. Adaptive ink (Repaint) overrides that dial wherever
+it repaints: over a backdrop picture, and for Mode 2 glyphs even
+on the plain sheet, so the dial is dimmed there. Default Mode 2
+renders one transparent hayro texture: glyphs are alpha and
+embedded pictures stay opaque, but there is no separate glyph
+mask, so the dial cannot target glyphs alone without a hayro
+glyph-layer API. If PDF pictures are also cut out, they ride the
+same ink tone; that side effect is expected.
+
 Backdrop pictures come three ways: the window's picture behind
 every pane, an independent picture per pane (a distinct bundled
 picture each, the front pane keeps the window's; closing panes

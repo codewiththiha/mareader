@@ -270,7 +270,15 @@ fn look_tab(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &mut Com
                 |ui| {
                     ui.set_min_size(vec2(right_w, WHEEL_SIZE));
                     match cx.ink {
-                        Some(ink) => look_side_with_ink(ui, right_w, cx.presets, a, ink, out, t),
+                        Some(ink) => look_side_with_ink(
+                            ui,
+                            right_w,
+                            cx.presets,
+                            a,
+                            (ink, cx.ink_enabled),
+                            out,
+                            t,
+                        ),
                         None => look_side_readout(ui, right_w, cx.presets, a, t),
                     }
                 },
@@ -354,10 +362,11 @@ fn look_side_with_ink(
     width: f32,
     presets: &[Preset],
     a: &mut Appearance,
-    ink: f32,
+    ink: (f32, bool),
     out: &mut Commands,
     t: &Tokens,
 ) {
+    let (ink, ink_enabled) = ink;
     ui.add_space(10.0);
     tint_compact_header(ui, width, presets, a, t);
     ui.add_space(9.0);
@@ -379,8 +388,8 @@ fn look_side_with_ink(
         range: lo..=hi,
         step: 5.0,
         default: 100.0,
-        enabled: true,
-        dimmed: false,
+        enabled: ink_enabled,
+        dimmed: !ink_enabled,
         shown: format!("{val:.0}%"),
     };
     if dials::inline_knob(ui, width, &spec, &mut val) && (val - shown_ink).abs() > 0.1 {
