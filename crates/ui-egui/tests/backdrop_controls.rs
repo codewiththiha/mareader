@@ -58,59 +58,46 @@ fn click_segment(h: &mut Harness<'static, MareaderApp>, label: &str) {
     h.run_steps(3);
 }
 
-fn assert_stroke_slider(h: &mut Harness<'static, MareaderApp>) {
+fn assert_stroke_chips(h: &mut Harness<'static, MareaderApp>) {
     h.get_by_label("Stroke size").scroll_to_me();
     h.run_steps(2);
-    let rect = {
-        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-        let node = slider.accesskit_node();
-        assert_eq!(node.min_numeric_value(), Some(1.0));
-        assert_eq!(node.max_numeric_value(), Some(16.0));
-        assert_eq!(node.numeric_value(), Some(6.0));
-        slider.rect()
-    };
-    for label in ["1", "2", "3", "4", "5", "6", "7", "8"] {
-        let chip = h
-            .query_all_by_role_and_label(Role::Button, label)
-            .any(|node| (node.rect().center().y - rect.center().y).abs() < 40.0);
-        assert!(!chip, "stroke size chip {label} remains beside the slider");
-    }
-    {
-        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-        slider.set_value_accesskit(16.0);
-    }
-    h.run_steps(2);
-    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 16);
-    {
-        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-        slider.set_value_accesskit(1.0);
-    }
-    h.run_steps(2);
-    assert_eq!(h.state().settings().appearance.backdrop_stroke_size, 1);
-    {
-        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-        slider.set_value_accesskit(6.0);
-    }
-    h.run_steps(2);
-    {
-        let slider = h.get_by_role_and_label(Role::Slider, "Stroke size");
-        slider.focus();
-    }
-    h.run();
-    h.key_press(Key::ArrowRight);
-    h.run_steps(2);
-    assert_eq!(
-        h.state().settings().appearance.backdrop_stroke_size,
-        7,
-        "the slider increments the saved stroke size"
+    assert!(
+        h.query_by_role_and_label(Role::Slider, "Stroke size")
+            .is_none(),
+        "the stroke-size slider is gone"
     );
-    h.key_press(Key::ArrowLeft);
-    h.run_steps(2);
     assert_eq!(
         h.state().settings().appearance.backdrop_stroke_size,
         6,
-        "the slider decrements the saved stroke size"
+        "opening the chips preserves a saved value above 4"
     );
+    let row = h.get_by_label("Stroke size").rect();
+    let mut chips = Vec::new();
+    for label in ["1", "2", "3", "4"] {
+        let chip = h
+            .query_all_by_role_and_label(Role::Button, label)
+            .map(|node| node.rect())
+            .min_by(|a, b| {
+                let da = (a.center().y - row.center().y).abs();
+                let db = (b.center().y - row.center().y).abs();
+                da.total_cmp(&db)
+            })
+            .filter(|rect| (rect.center().y - row.center().y).abs() < 48.0)
+            .unwrap_or_else(|| panic!("missing stroke segment {label}"));
+        chips.push(chip);
+    }
+    for pair in chips.windows(2) {
+        assert!((pair[0].width() - pair[1].width()).abs() < 0.6);
+    }
+    for px in [4u8, 1, 2, 3] {
+        click_at(h, chips[usize::from(px - 1)].center());
+        h.run_steps(3);
+        assert_eq!(
+            h.state().settings().appearance.backdrop_stroke_size,
+            px,
+            "chip {px} selects that stroke size"
+        );
+    }
 }
 
 fn click(h: &mut Harness<'static, MareaderApp>, label: &str) {
@@ -328,11 +315,11 @@ fn dial_rows_use_detached_popup_without_changing_tint() {
         "the first Escape leaves Appearance open"
     );
 
-    assert_stroke_slider(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn classic_saved_stroke_six_has_a_slider() {
+fn classic_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("backdrop", "misty-pine"),
@@ -343,11 +330,11 @@ fn classic_saved_stroke_six_has_a_slider() {
     show_appearance(&mut h);
     click(&mut h, "Backdrop");
     click(&mut h, "Stroke");
-    assert_stroke_slider(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn dial_saved_stroke_six_has_a_slider() {
+fn dial_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("pdf", "sample:3"),
         ("pinned", "true"),
@@ -359,11 +346,11 @@ fn dial_saved_stroke_six_has_a_slider() {
     show_appearance(&mut h);
     click(&mut h, "Page");
     click(&mut h, "Stroke");
-    assert_stroke_slider(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]
-fn settings_saved_stroke_six_has_a_slider() {
+fn settings_saved_stroke_six_has_chips() {
     let mut h = reader(&[
         ("settings", "appearance"),
         ("pdf", "sample:3"),
@@ -371,7 +358,7 @@ fn settings_saved_stroke_six_has_a_slider() {
         ("backdrop_readability", "stroke"),
         ("backdrop_stroke_size", "6"),
     ]);
-    assert_stroke_slider(&mut h);
+    assert_stroke_chips(&mut h);
 }
 
 #[test]

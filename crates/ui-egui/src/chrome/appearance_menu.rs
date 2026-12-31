@@ -289,7 +289,11 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         }
         if a.backdrop_readability == BackdropReadability::Stroke {
             shared::colour_row_owned(ui, owner, "Stroke colour", &mut a.backdrop_stroke_color);
-            shared::stroke_size_row(ui, &mut a.backdrop_stroke_size, 192.0);
+            shared::stroke_size_row(
+                ui,
+                &mut a.backdrop_stroke_size,
+                shared::ColourStyle::Classic,
+            );
         }
     }
     if cx.transparent {

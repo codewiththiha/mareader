@@ -1,11 +1,17 @@
 //! Shared Backdrop rows and compact format controls for the Appearance surfaces.
 
 use egui::{Align, Id, Layout, Response, Ui, vec2};
-use mareader_appearance::{
-    Appearance, BACKDROP_STROKE_SIZE_MAX, BACKDROP_STROKE_SIZE_MIN, BackdropReadability, Rgb,
-};
+use mareader_appearance::{Appearance, BackdropReadability, Rgb};
 
 use super::buttons::labelled;
+
+/// The visual pattern used by each Appearance surface.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ColourStyle {
+    Classic,
+    DialDeck,
+    Settings,
+}
 
 /// A colour row whose popup is owned by a particular parent surface.
 pub fn colour_row_owned(ui: &mut Ui, owner: Id, label: &str, value: &mut Rgb) {
@@ -47,43 +53,38 @@ pub fn dim_colour_row_owned(ui: &mut Ui, owner: Id, appearance: &mut Appearance)
     });
 }
 
-/// A stroke-width slider and its explicit maximum readout.
-pub fn stroke_size_control(
-    ui: &mut Ui,
-    value: &mut u8,
-    control_width: f32,
-) -> egui::InnerResponse<Response> {
-    const READOUT_W: f32 = 64.0;
-    let gap = ui.spacing().item_spacing.x;
-    let slider_width = (control_width - READOUT_W - gap).max(40.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().slider_width = slider_width;
-        let mut size = f32::from(*value);
-        let response = ui.add(
-            egui::Slider::new(
-                &mut size,
-                f32::from(BACKDROP_STROKE_SIZE_MIN)..=f32::from(BACKDROP_STROKE_SIZE_MAX),
-            )
-            .step_by(1.0)
-            .show_value(false),
-        );
-        *value = size.round().clamp(
-            f32::from(BACKDROP_STROKE_SIZE_MIN),
-            f32::from(BACKDROP_STROKE_SIZE_MAX),
-        ) as u8;
-        ui.label(format!("{} / {} px", *value, BACKDROP_STROKE_SIZE_MAX));
-        response
-    })
+/// Equal-width `1`–`4` chips for a Backdrop stroke size control.
+pub fn stroke_size_chips(ui: &mut Ui, value: &mut u8, style: ColourStyle) {
+    let width = match style {
+        ColourStyle::Classic | ColourStyle::Settings => 144.0,
+        ColourStyle::DialDeck => 152.0,
+    };
+    ui.allocate_ui_with_layout(
+        vec2(width, 28.0),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_width(width);
+            super::segmented::segments_of(ui, 28.0, value, &[1u8, 2, 3, 4], 4, |px| {
+                (
+                    None,
+                    match px {
+                        1 => "1",
+                        2 => "2",
+                        3 => "3",
+                        _ => "4",
+                    },
+                )
+            });
+        },
+    );
 }
 
-/// The labelled stroke-size slider on a common right rail.
-pub fn stroke_size_row(ui: &mut Ui, value: &mut u8, control_width: f32) {
+/// Equal-width `1`–`4` chips on a common right rail.
+pub fn stroke_size_row(ui: &mut Ui, value: &mut u8, style: ColourStyle) {
     ui.horizontal(|ui| {
         let named = ui.label("Stroke size");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            labelled(ui, named.id, |ui| {
-                stroke_size_control(ui, value, control_width);
-            });
+            labelled(ui, named.id, |ui| stroke_size_chips(ui, value, style));
         });
     });
 }
