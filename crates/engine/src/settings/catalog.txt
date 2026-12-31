@@ -1,4 +1,5 @@
 Appearance|Colours|Mode, tint, overlays and presets|theme dark light color colour appearance preset|
+Appearance|Backdrop|Backdrop picture behind pages|backdrop picture pages behind|
 Appearance|Colours|Appearance menu|theme quick menu|
 Appearance|Book|Book styles|epub original design|conditional
 Appearance|Book|This book|per book design override|conditional

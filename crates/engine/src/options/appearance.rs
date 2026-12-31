@@ -2,7 +2,7 @@
 //!
 //! Options that save derived values read the current session.
 
-use mareader_appearance::{BaseMode, NoiseMode, OverlayMode, builtin_presets};
+use mareader_appearance::{BackdropChoice, BaseMode, NoiseMode, OverlayMode, builtin_presets};
 use mareader_settings::{
     AppearanceMenuStyle, Bar, BookDesign, ColumnAlign, Corners, FloatingLabelStyle, FontChoice,
     PaperArea, PaperMode,
@@ -22,6 +22,8 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "label" => label(value, at),
         "overlay" => overlay(value),
         "texture" => overlay(value),
+        "backdrop" => backdrop(value),
+        "backdrop_ui" => field("appearance.backdrop_ui", flag(value)),
         "grain" => grain(value),
         "appearance_menu" => menu_style(value),
         "blend_area" => blend_area(value),
@@ -109,6 +111,19 @@ fn overlay(value: &str) -> Result<Vec<Command>, String> {
         .find(|m| format!("{m:?}").eq_ignore_ascii_case(value))
         .ok_or(hint)?;
     field("appearance.overlay", mode)
+}
+
+/// A backdrop by slug, or `custom:<id>` for an imported picture.
+fn backdrop(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "backdrop: none, misty-pine, lake-sunrise, quiet-pier, mountain-mist, valley-village, or custom:<id>";
+    let choice = match value {
+        "none" => BackdropChoice::None,
+        other => match other.strip_prefix("custom:") {
+            Some(id) => BackdropChoice::Custom(id.parse().map_err(|_| hint)?),
+            None => BackdropChoice::builtin_by_slug(other).ok_or(hint)?,
+        },
+    };
+    field("appearance.backdrop", choice)
 }
 
 fn grain(value: &str) -> Result<Vec<Command>, String> {

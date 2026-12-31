@@ -33,6 +33,7 @@ impl eframe::App for MareaderApp {
             self.ui.wake.bind(ctx);
         }
         self.restyle(ctx);
+        self.backdrop_ui(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

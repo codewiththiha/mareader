@@ -15,7 +15,8 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
         return;
     };
     let frame = cx.frame;
-    let has_bands = cx.bands.is_some();
+    // A backdrop picture needs its sheet even without blend paper or bands.
+    let has_bands = cx.bands.is_some() || view_cx.backdrop.is_some();
     let direct = input.direct;
     let drawn = &mut *cx.drawn;
     // One sheet under every page, so patterns run across seams.
@@ -31,10 +32,47 @@ pub(super) fn backdrop(cx: &mut ShowContext<'_>, ui: &mut Ui) {
         None => to.into_iter().collect(),
         Some(fade) => blend_backdrop(make(fade.paper, &fade.t), to, fade.progress),
     };
+    let mut quads = quads;
+    attach_backdrop(&mut quads, &view_cx.backdrop);
     if !quads.is_empty() {
         let shape = PagesCallback::shape(pass.clone(), frame, quads.clone());
         ui.painter().add(shape);
         drawn.extend(quads);
+    }
+}
+
+/// How far from the page's paper a pixel may be and still knock out.
+const KNOCK_TOLERANCE: f32 = 0.24;
+
+/// Puts the pane's one picture on the sheet quad, under a tone that asks.
+fn attach_backdrop(quads: &mut [Quad], image: &Option<Arc<GpuPage>>) {
+    for quad in quads {
+        if !quad.tone.backdrop {
+            continue;
+        }
+        match image {
+            Some(image) => quad.backdrop = Some(Arc::clone(image)),
+            None => quad.tone.backdrop = false,
+        }
+    }
+}
+
+/// Knocks a page's whites to transparent; one picture sits on the sheet.
+fn attach_knock(quads: &mut [Quad], image: &Option<Arc<GpuPage>>, knock: [f32; 4]) {
+    for quad in quads {
+        if !quad.tone.backdrop {
+            continue;
+        }
+        if image.is_none() {
+            quad.tone.backdrop = false;
+            continue;
+        }
+        // A blank page's raw is white; a raster's is its detected paper.
+        quad.knock = if quad.texture.is_some() {
+            knock
+        } else {
+            [1.0, 1.0, 1.0, knock[3]]
+        };
     }
 }
 
@@ -162,12 +200,22 @@ fn paint_one(cx: &mut ShowContext<'_>, ui: &mut Ui, origin: Vec2, page: usize) {
         let tones = (picture_tone, emoji_tone);
         paint_media(doc, page, (rect, width), dest, tones);
     }
+    let before_card = cx.paint.quads.len();
     let overlay = view_cx.ai.overlays.iter().find(|o| o.page == page);
     if let Some(shown) = overlay.and_then(|o| o.card.as_ref()) {
         let tones = (&t, picture_tone, emoji_tone);
         let place = ((rect, clip), anchor);
         page_ai::paint::card(ui, place, shown, tones, &mut cx.paint.quads);
         cx.paint.covered.push(page);
+    }
+    {
+        let reference = view_cx.knock_paper.unwrap_or(Rgb(255, 255, 255)).to_unit();
+        let knock = [reference[0], reference[1], reference[2], KNOCK_TOLERANCE];
+        attach_knock(
+            &mut cx.paint.quads[first..before_card],
+            &view_cx.backdrop,
+            knock,
+        );
     }
     if let Some(fade) = fade {
         let from_page = page_tokens(fade.t, fade.fixed_tone, fixed_page).page;

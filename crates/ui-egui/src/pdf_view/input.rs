@@ -351,7 +351,10 @@ fn resolve_tones(
     }
     let pick = |on: bool| if on { themed } else { PageTone::NONE };
     let (picture, emoji) = (pick(page.theme_pictures), pick(page.theme_emojis));
-    (t, picture, emoji, picture)
+    // A fixed-layout page is a page like a PDF's: it takes the picture.
+    let mut fixed = picture;
+    fixed.backdrop = text.backdrop;
+    (t, picture, emoji, fixed)
 }
 
 #[cfg(test)]

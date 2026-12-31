@@ -208,6 +208,7 @@ impl Appearance {
             paper: [p.0, p.1, p.2].map(|c| f32::from(c) / 255.0),
             ink: None,
             overlay: self.overlay(),
+            backdrop: self.backdrop.is_some(),
         }
     }
 
@@ -322,6 +323,8 @@ pub struct PageTone {
     pub ink: Option<[f32; 3]>,
     /// The texture laid over the themed page.
     pub overlay: OverlayPattern,
+    /// A backdrop picture replaces the solid paper when blending.
+    pub backdrop: bool,
 }
 
 impl PageTone {
@@ -337,6 +340,7 @@ impl PageTone {
         paper: [1.0; 3],
         ink: None,
         overlay: OverlayPattern::NONE,
+        backdrop: false,
     };
 
     /// One opaque page colour themed: the oracle for the shader.
@@ -385,6 +389,7 @@ impl PageTone {
     pub fn for_pictures(self, page: &Self) -> Self {
         Self {
             paper: page.paper,
+            backdrop: false,
             ..self
         }
     }
@@ -405,6 +410,7 @@ impl PageTone {
             } else {
                 OverlayPattern::NONE
             },
+            backdrop: self.backdrop,
             ..Self::NONE
         }
     }
@@ -637,6 +643,21 @@ mod tests {
             r - g
         };
         assert!(spread(BaseMode::Dim) < spread(BaseMode::Light) / 2.0);
+    }
+
+    #[test]
+    fn a_chosen_picture_flags_page_and_book_tones_but_not_pictures() {
+        let a = Appearance {
+            backdrop: crate::BackdropChoice::Builtin(0),
+            ..Appearance::default()
+        };
+        assert!(a.page_tone().backdrop);
+        assert!(a.text_tone().backdrop, "books take the picture too");
+        let pictures = a.page_tone().for_pictures(&a.text_tone());
+        assert!(!pictures.backdrop, "pictures keep their own ground");
+        let sheet = a.page_tone().backdrop([1.0; 3]);
+        assert!(sheet.backdrop, "the sheet behind pages shows it");
+        assert!(!Appearance::default().page_tone().backdrop);
     }
 
     #[test]

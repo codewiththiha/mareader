@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use egui::{Context, Rect};
-use mareader_appearance::{Appearance, FilmGrain, Rgb, Routing};
+use mareader_appearance::{Appearance, BackdropChoice, FilmGrain, Rgb, Routing};
 use mareader_settings::{DictionaryOpens, MotionSettings, PaperMode, Settings, TextSettings};
 use mareader_workspace::{Bounds, LiftTarget, MAX_PANES, PaneId};
 
@@ -209,6 +209,7 @@ impl MareaderApp {
             ui: UiState {
                 titlebar,
                 feed_covers: Default::default(),
+                backdrops: Default::default(),
                 platform: Platform::current(),
                 chromeless: false,
                 menu_shot: false,

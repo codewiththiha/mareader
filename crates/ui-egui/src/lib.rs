@@ -12,6 +12,7 @@ pub mod activity;
 pub mod ai;
 pub mod ai_said;
 pub mod app;
+pub mod backdrops;
 pub mod chrome;
 pub mod dial_deck;
 pub mod dict;

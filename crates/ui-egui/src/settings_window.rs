@@ -82,6 +82,8 @@ pub struct Services<'a> {
     pub voices: &'a Voices<'a>,
     pub updates: &'a mareader_engine::updates::State,
     pub platform: crate::platform::Platform,
+    /// Backdrop pictures for the Appearance tab's picker.
+    pub pics: &'a [crate::backdrops::MenuPic],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -390,7 +392,7 @@ fn tab_body(
     out: &mut Commands,
 ) {
     match tab {
-        Tab::Appearance => appearance(ui, s, cx, out),
+        Tab::Appearance => appearance(ui, s, cx, out, live.pics),
         Tab::Layout => layout(ui, s, cx),
         Tab::ReadAloud => read_aloud::tab(ui, &mut s.read_aloud, live.voices, out),
         Tab::Model(m) => voice_model::tab(ui, &mut s.read_aloud, m, live.voices, out),
@@ -644,7 +646,13 @@ pub(super) fn appearance_menu_row(ui: &mut Ui, style: &mut AppearanceMenuStyle) 
 }
 
 /// Colours stay in the popover, where the page shows each change.
-fn appearance(ui: &mut Ui, s: &mut Settings, cx: &Scope, out: &mut Commands) {
+fn appearance(
+    ui: &mut Ui,
+    s: &mut Settings,
+    cx: &Scope,
+    out: &mut Commands,
+    pics: &[crate::backdrops::MenuPic],
+) {
     // A book's colours close its own groups, beside its ink.
     let book = cx.applies(Applies::Book);
     if !book {
@@ -665,6 +673,22 @@ fn appearance(ui: &mut Ui, s: &mut Settings, cx: &Scope, out: &mut Commands) {
     }
     // Read from page rasters, so only PDFs have it.
     rows(ui, cx, Applies::NotBook, "Paper", |r| paper(r, s));
+    section(ui, "Backdrop");
+    group(ui, |ui| {
+        crate::backdrops::picker(ui, pics, &mut s.appearance.backdrop, out, 4);
+        ui.add_space(4.0);
+        let hint = "The picture also sits behind bars and panels";
+        switch_row(
+            ui,
+            "Picture behind the interface",
+            hint,
+            &mut s.appearance.backdrop_ui,
+        );
+    });
+    note(
+        ui,
+        "A picture behind every page; with independent themes, each pane keeps its own.",
+    );
 }
 
 fn paper(r: &mut Rows<'_>, s: &mut Settings) {

@@ -308,6 +308,12 @@ impl MareaderApp {
             UiCommand::OpenSidebar(panel) => self.ui.sidebar.open(panel),
             UiCommand::CloseSidebar => self.ui.sidebar.close(),
             UiCommand::ShowOpenDialog(placement) => self.ui.files.pick(ctx, placement),
+            UiCommand::BackdropAskImport => {
+                let ask = |path| Sent::Ui(UiCommand::BackdropPicked(path));
+                self.ui.files.pick_image(ctx, ask);
+            }
+            UiCommand::BackdropPicked(path) => self.backdrop_picked(path),
+            UiCommand::BackdropDelete(id) => self.backdrop_deleted(id),
             UiCommand::CoverTouched(content) => self.ui.library.covers_mut().forget(content),
             UiCommand::LibraryDialog(dialog) => self.library_dialog(ctx, dialog),
             UiCommand::Chromeless => self.toggle_chromeless(ctx),

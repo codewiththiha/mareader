@@ -96,6 +96,11 @@ pub fn color(c: Rgb) -> Color32 {
     Color32::from_rgb(c.0, c.1, c.2)
 }
 
+/// A chrome fill at 62% so the backdrop picture shows through it.
+fn veil(c: Color32) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (f32::from(c.a()) * 0.62) as u8)
+}
+
 impl Tokens {
     /// Pure: the same appearance always gives the same tokens.
     pub fn new(a: &Appearance) -> Self {
@@ -103,6 +108,12 @@ impl Tokens {
         let (surface, line, ink) = (color(t.surface), color(t.line), color(t.ink));
         let dark = a.base.is_dark();
         let (paper, accent_soft) = (color(t.paper), color(t.accent_soft));
+        // Behind the interface, chrome fills turn translucent over the picture.
+        let (surface, paper) = if a.backdrop_ui && a.backdrop.is_some() {
+            (veil(surface), veil(paper))
+        } else {
+            (surface, paper)
+        };
         let marks = a.ui_marks();
         Self {
             paper,
