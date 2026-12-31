@@ -180,12 +180,13 @@ impl super::SettingsWindow {
             &super::Services<'_>,
             &mut crate::ui_command::Commands,
         ),
+        show_epub: &mut bool,
     ) {
         let jump = self.jump.take().filter(|entry| entry.tab == tab);
         if let Some(entry) = jump {
             begin(ui.ctx(), entry);
         }
-        super::tab_body(ui, tab, draft, cx, services, out);
+        super::tab_body(ui, tab, draft, cx, services, out, show_epub);
         if jump.is_some() && !finish(ui) {
             self.conditional = true;
             ui.ctx().request_repaint();

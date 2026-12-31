@@ -266,7 +266,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         let hint = "The picture also sits behind bars and panels";
         pane_switch(ui, "Picture behind the interface", hint, &mut a.backdrop_ui);
         ui.horizontal(|ui| {
-            ui.label("Dim color");
+            ui.label("Dim colour");
             shared::dim_swatches(ui, a);
         });
         let mut dim = a.backdrop_dim_strength;
@@ -284,7 +284,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         );
         if a.backdrop_readability == BackdropReadability::Shadow {
             ui.horizontal(|ui| {
-                ui.label("Shadow color");
+                ui.label("Shadow colour");
                 shared::custom_color_button(ui, &mut a.backdrop_shadow_color);
                 for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
                     let on = a.backdrop_shadow_color == c;
@@ -296,7 +296,7 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
         }
         if a.backdrop_readability == BackdropReadability::Stroke {
             ui.horizontal(|ui| {
-                ui.label("Stroke color");
+                ui.label("Stroke colour");
                 shared::custom_color_button(ui, &mut a.backdrop_stroke_color);
                 for (c, name) in [(Rgb(0, 0, 0), "Black"), (Rgb(255, 255, 255), "White")] {
                     let on = a.backdrop_stroke_color == c;

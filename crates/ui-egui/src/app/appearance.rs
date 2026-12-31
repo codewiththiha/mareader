@@ -2,6 +2,7 @@ use super::*;
 use crate::modal::ConfirmAlert;
 use crate::shared::engine;
 use crate::ui_command::UiCommand;
+use mareader_engine::scope::EpubScope;
 
 impl MareaderApp {
     /// Current window tokens from settings, plus debug overrides if active.
@@ -51,15 +52,35 @@ impl MareaderApp {
         // An AI page on screen is set in the pane's type, like a book.
         let ai = |pane: PaneId| self.session.page_ai().on_screen(pane);
         let text = |p: PaneId| docs.reflowable(p) || ai(p);
-        let book_design = match focused {
-            Shown::Book { .. } => self.book_in(self.active()).and_then(|id| {
+        let design = |pane| {
+            self.book_in(pane).and_then(|id| {
                 let book = self.session.library_model().book(id)?;
                 Some((id, book.design.value))
-            }),
+            })
+        };
+        let book_design = match focused {
+            Shown::Book { .. } => design(self.active()),
             _ => None,
+        };
+        let epub = match focused {
+            Shown::Book { stream } => Some(EpubScope {
+                stream,
+                book_design,
+            }),
+            _ => self.recent().iter().copied().find_map(|pane| {
+                if !docs.reflowable(pane) {
+                    return None;
+                }
+                let reading = docs.reading(pane)?;
+                Some(EpubScope {
+                    stream: reading.mode == ViewMode::Vertical,
+                    book_design: design(pane),
+                })
+            }),
         };
         Scope {
             book_design,
+            epub,
             focused,
             split: self.tree().len() > 1,
             any_text: self.tree().panes().into_iter().any(text),
