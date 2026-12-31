@@ -105,9 +105,10 @@ SIGN_IDENTITY="Developer ID Application: …" tools/fm-helper.sh
 cd apps/mareader && cargo packager --release
 ```
 
-- **Which version.** The script builds the fm-bridge commit that
-  `Cargo.lock` pins, so the helper and the crate speak the same protocol.
-  Without `SIGN_IDENTITY` it signs ad hoc, enough for this Mac only.
+- **Which version.** For a Git dependency, the script builds the fm-bridge
+  commit that `Cargo.lock` pins. For a crates.io dependency, it unpacks the
+  locked release and its helper build script, so both sides speak the same
+  protocol. Without `SIGN_IDENTITY` it signs ad hoc, enough for this Mac only.
 - **Where it goes.** The script writes `apps/mareader/helper/FMBridge`
   (ignored by git). The packager's `resources` entry copies it to
   `Mareader.app/Contents/Resources/`, where the app looks for it. Without
