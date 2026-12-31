@@ -180,6 +180,20 @@ impl MareaderApp {
         }
     }
 
+    /// Renames only the registry caption; the picked choice and pixels stay put.
+    pub(super) fn backdrop_renamed(&mut self, id: u32, title: &str, ctx: &Context) {
+        self.ui
+            .backdrops
+            .attach(self.session.host().state_dir().as_deref());
+        if let Err(why) = self.ui.backdrops.rename(id, title) {
+            self.ui
+                .toasts
+                .push(mareader_engine::toast::Toast::error(why));
+        } else {
+            ctx.request_repaint();
+        }
+    }
+
     /// Asks before removing a custom picture; nothing changes yet.
     pub(super) fn backdrop_delete_asked(&mut self, id: u32) {
         self.ui.backdrop_delete = Some(id);

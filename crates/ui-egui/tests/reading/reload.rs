@@ -11,6 +11,9 @@ fn the_fonts_tab_steps_the_size_and_switches_justification() {
     h.run_steps(3);
     assert_eq!(h.state().settings().text.font_size, 17.0);
     h.get_by_role_and_label(Role::Button, "More text size")
+        .scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::Button, "More text size")
         .click();
     h.run_steps(2);
     assert_eq!(h.state().settings().text.size_pct(), 105.0);

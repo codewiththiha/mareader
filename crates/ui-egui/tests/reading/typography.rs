@@ -141,7 +141,7 @@ fn assert_colours_stay_on_top(h: &Harness<'static, MareaderApp>) {
 }
 
 #[test]
-fn paper_is_universal_without_a_single_pane_epub_switch() {
+fn colours_are_universal_without_a_single_pane_epub_switch() {
     let mut h = reader(&[
         ("epub", "sample:2"),
         ("settings", "theme"),
@@ -151,8 +151,10 @@ fn paper_is_universal_without_a_single_pane_epub_switch() {
     assert!(shows(&h, "Blend mode"));
     assert!(shows(&h, "Cutout images"));
     assert!(!shows(&h, "Show epub settings"));
-    assert!(!shows(&h, "Colours"));
-    assert!(shows(&h, "Colour"));
+    assert!(shows(&h, "Colours"));
+    assert!(!shows(&h, "Colour"));
+    assert!(shows(&h, "Text ink"));
+    assert_colours_stay_on_top(&h);
     let mut h = reader(&[("pdf", "sample:3"), ("settings", "theme")]);
     h.run_steps(3);
     assert!(shows(&h, "Blend mode"));

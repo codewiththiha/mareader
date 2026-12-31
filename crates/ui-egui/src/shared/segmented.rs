@@ -79,6 +79,44 @@ pub fn segments_of_enabled<T: Copy + PartialEq>(
     face: impl Fn(T) -> (Option<Icon>, &'static str),
     is_enabled: impl Fn(T) -> bool,
 ) {
+    segments_of_enabled_impl(ui, row, value, all, cols, face, is_enabled, None);
+}
+
+/// Segments with format-qualified accessible names and unchanged visible labels.
+#[allow(clippy::too_many_arguments)]
+pub fn segments_of_enabled_named<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    row: f32,
+    value: &mut T,
+    all: &[T],
+    cols: usize,
+    face: impl Fn(T) -> (Option<Icon>, &'static str),
+    is_enabled: impl Fn(T) -> bool,
+    accessible: impl Fn(T) -> String,
+) {
+    segments_of_enabled_impl(
+        ui,
+        row,
+        value,
+        all,
+        cols,
+        face,
+        is_enabled,
+        Some(&accessible),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn segments_of_enabled_impl<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    row: f32,
+    value: &mut T,
+    all: &[T],
+    cols: usize,
+    face: impl Fn(T) -> (Option<Icon>, &'static str),
+    is_enabled: impl Fn(T) -> bool,
+    accessible: Option<&dyn Fn(T) -> String>,
+) {
     let t = Tokens::get(ui.ctx());
     let _act = anim::announce(ui, Act::Click);
     let cols = cols.max(1);
@@ -106,7 +144,21 @@ pub fn segments_of_enabled<T: Copy + PartialEq>(
     for (i, &v) in all.iter().enumerate() {
         let on = *value == v;
         let enabled = ui.is_enabled() && is_enabled(v);
-        if choice(ui, (&grid, base), i, face(v), on, enabled).clicked() {
+        let (icon, label) = face(v);
+        let accessible_label = accessible
+            .map(|name| name(v))
+            .unwrap_or_else(|| label.to_owned());
+        if choice(
+            ui,
+            (&grid, base),
+            i,
+            (icon, label),
+            on,
+            enabled,
+            &accessible_label,
+        )
+        .clicked()
+        {
             *value = v;
         }
     }
@@ -328,6 +380,7 @@ fn choice(
     (icon, label): (Option<Icon>, &'static str),
     on: bool,
     enabled: bool,
+    accessible_label: &str,
 ) -> Response {
     let t = Tokens::get(ui.ctx());
     let cell = grid.cell((i % grid.cols) as f32, (i / grid.cols) as f32);
@@ -373,7 +426,7 @@ fn choice(
     }
     let top = y - galley.size().y * 0.5;
     ui.painter().galley(pos2(x, top), galley, ink);
-    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, enabled, on, label));
+    resp.widget_info(|| WidgetInfo::selected(egui::Role::Button, enabled, on, accessible_label));
     resp
 }
 

@@ -111,11 +111,10 @@ fn angular_distance(a: f32, b: f32) -> f32 {
     if diff > 180.0 { 360.0 - diff } else { diff }
 }
 
-/// Maps a wheel pointer offset to `(tint_hue, tint_strength)`.
-fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
+fn pointer_to_hue(delta: Vec2, fallback_hue: u16) -> u16 {
     let dist = delta.length();
     if dist < 3.5 {
-        return (fallback_hue % 360, 0);
+        return fallback_hue % 360;
     }
     let mut deg = angle_from_center(delta);
     if dist >= R_TRAVEL * 0.65 {
@@ -127,8 +126,16 @@ fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
             deg = f32::from(h);
         }
     }
-    let hue = (deg.round() as u16) % 360;
-    let norm = (dist / R_TRAVEL).clamp(0.0, 1.0);
+    (deg.round() as u16) % 360
+}
+
+/// Maps a wheel pointer offset to `(tint_hue, tint_strength)`.
+fn pointer_to_tint(delta: Vec2, fallback_hue: u16) -> (u16, u8) {
+    if delta.length() < 3.5 {
+        return (fallback_hue % 360, 0);
+    }
+    let hue = pointer_to_hue(delta, fallback_hue);
+    let norm = (delta.length() / R_TRAVEL).clamp(0.0, 1.0);
     let strength = (norm * f32::from(FULL_TINT)).round() as u8;
     (hue, strength.min(FULL_TINT))
 }

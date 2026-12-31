@@ -41,6 +41,12 @@ impl eframe::App for MareaderApp {
         if !self.prepare(ui, &ctx, frame) {
             return;
         }
+        // A nested colour popup gets Escape and Enter before any parent surface.
+        crate::shared::dismiss_custom_color_popup(&ctx);
+        let appearance = egui::Id::unique(crate::titlebar::APPEARANCE_POPOVER);
+        if !egui::Popup::is_id_open(&ctx, appearance) {
+            crate::shared::reset_custom_color_popups(&ctx, appearance);
+        }
         crate::modal::set_glass_backdrop(&ctx, self.settings().chrome.modal_blur);
         let (mut commands, route, outside) = self.commands(&ctx);
         self.poll_control(&ctx);

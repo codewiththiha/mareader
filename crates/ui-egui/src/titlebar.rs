@@ -608,9 +608,14 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
     let id = Id::unique(APPEARANCE_POPOVER);
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let r = shared::icon_button(ui, Icon::Appearance, "Appearance", open);
-    // Opens animating from the icon, rests at the side.
-    let popup = edge_menu(ui, &r, id);
-    shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
+    let colour_was_open = shared::feedback::custom_color_popup_open(ui.ctx());
+    // Appearance must not interpret a click in its nested chooser as an
+    // outside click. Handle its own outside dismissal after the nested popup
+    // has had a chance to claim the same click. If the chooser was open at the
+    // start of the frame, this click is allowed to dismiss only that chooser.
+    let popup = edge_menu(ui, &r, id)
+        .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
+    let shown = shared::popup::show_title_menu_from(popup, r.interact_rect, |ui| {
         let reader = match &bar.page {
             BarPage::Reader(reader) => Some(reader),
             BarPage::Library(_) | BarPage::Dictionary | BarPage::Space(_) | BarPage::Opds(_) => {
@@ -636,7 +641,16 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
             AppearanceMenuStyle::DialDeck => crate::dial_deck::show(ui, &cx, out),
         }
     });
-    if !open && !egui::Popup::is_id_open(ui.ctx(), id) {
+    if let Some(inner) = shown.as_ref()
+        && !r.clicked()
+        && !colour_was_open
+        && inner.response.clicked_elsewhere()
+    {
+        egui::Popup::close_id(ui.ctx(), id);
+    }
+    if !egui::Popup::is_id_open(ui.ctx(), id) {
+        // A detached colour popup belongs to this flyout, not to the next opening.
+        shared::reset_custom_color_popups(ui.ctx(), id);
         crate::appearance_menu::forget_draft(ui.ctx());
         crate::dial_deck::forget_draft(ui.ctx());
     }
