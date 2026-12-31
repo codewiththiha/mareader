@@ -365,21 +365,30 @@ fn picker_popup(
     width: f32,
     body: impl FnOnce(&mut Ui),
 ) -> Rect {
-    let t = Tokens::get(ui.ctx());
-    z_order::area(ui.ctx(), Tier::ModalPopover, open_id.with("popup"))
-        .fixed_pos(pos2(anchor.left(), anchor.bottom() + 4.0))
-        .constrain(true)
-        .show(ui.ctx(), |ui| {
-            shared::bubble_frame(&t, Margin::same(4), t.shadow.gamma_multiply(0.55)).show(
-                ui,
-                |ui| {
-                    ui.set_width(width - 8.0);
-                    body(ui);
-                },
-            );
-        })
-        .response
-        .rect
+    let t = crate::surface::tokens(
+        ui.ctx(),
+        crate::surface::SurfaceKind::Menu,
+        Tokens::get(ui.ctx()),
+    );
+    let popup_id = open_id.with("popup");
+    let shown = crate::surface::with(ui.ctx(), crate::surface::SurfaceKind::Menu, || {
+        let shown = z_order::area(ui.ctx(), Tier::ModalPopover, popup_id)
+            .fixed_pos(pos2(anchor.left(), anchor.bottom() + 4.0))
+            .constrain(true)
+            .show(ui.ctx(), |ui| {
+                crate::surface::root(ui);
+                shared::bubble_frame(&t, Margin::same(4), t.shadow.gamma_multiply(0.55)).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(width - 8.0);
+                        body(ui);
+                    },
+                );
+            });
+        crate::surface::set_card_rect(ui.ctx(), popup_id, shown.response.rect);
+        shown
+    });
+    shown.response.rect
 }
 
 fn draw_status_popup(
@@ -390,7 +399,11 @@ fn draw_status_popup(
     models: &Load<Vec<String>>,
     out: &mut Commands,
 ) -> Rect {
-    let t = Tokens::get(ui.ctx());
+    let t = crate::surface::tokens(
+        ui.ctx(),
+        crate::surface::SurfaceKind::Menu,
+        Tokens::get(ui.ctx()),
+    );
     let width = anchor.width().max(FIELD_W);
     picker_popup(ui, open_id, anchor, width, |ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
@@ -421,7 +434,11 @@ fn draw_suggestions_popup(
     model: &str,
     (matches, selected, moved): (&[&str], usize, bool),
 ) -> (Option<String>, Rect) {
-    let t = Tokens::get(ui.ctx());
+    let t = crate::surface::tokens(
+        ui.ctx(),
+        crate::surface::SurfaceKind::Menu,
+        Tokens::get(ui.ctx()),
+    );
     let width = anchor.width().max(FIELD_W);
     let visible = matches.len().min(SUGGEST_MAX);
     let cap = (ui.ctx().content_rect().height() * 0.45).clamp(220.0, 360.0);

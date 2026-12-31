@@ -34,10 +34,12 @@ impl eframe::App for MareaderApp {
         }
         self.restyle(ctx);
         self.backdrop_ui(ctx);
+        crate::surface::install(ctx, &self.settings().layout, &self.look(self.active()));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::surface::ui_root(ui);
         if !self.prepare(ui, &ctx, frame) {
             return;
         }

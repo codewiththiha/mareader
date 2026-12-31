@@ -97,6 +97,22 @@ pub fn show<R>(popup: Popup<'_>, body: impl FnOnce(&mut Ui) -> R) -> Option<Inne
     show_with(popup, None, Look::Bloom, Group::Other, None, body)
 }
 
+/// Shows a help card or tooltip without applying modal/menu surface policy.
+pub fn show_plain<R>(
+    popup: Popup<'_>,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<InnerResponse<R>> {
+    show_with_kind(
+        popup,
+        None,
+        Look::Bloom,
+        Group::Other,
+        None,
+        crate::surface::SurfaceKind::Plain,
+        body,
+    )
+}
+
 /// Shows a title-bar menu: it blooms from `from`, its own button, and the next
 /// title-bar menu cuts it short with no exit to wait out.
 ///
@@ -152,14 +168,41 @@ fn show_with<R>(
     anim_anchor: Option<Rect>,
     body: impl FnOnce(&mut Ui) -> R,
 ) -> Option<InnerResponse<R>> {
+    show_with_kind(
+        popup,
+        stack,
+        look,
+        group,
+        anim_anchor,
+        crate::surface::SurfaceKind::Menu,
+        body,
+    )
+}
+
+fn show_with_kind<R>(
+    popup: Popup<'_>,
+    stack: Option<Id>,
+    look: Look,
+    group: Group,
+    anim_anchor: Option<Rect>,
+    kind: crate::surface::SurfaceKind,
+    body: impl FnOnce(&mut Ui) -> R,
+) -> Option<InnerResponse<R>> {
     let ctx = popup.ctx().clone();
     let id = popup.get_id();
     tick_detached(&ctx);
     let anchor = popup.get_anchor_rect();
     let mut sizing = false;
-    let shown = popup.show(|ui| {
-        sizing = ui.is_sizing_pass();
-        body(ui)
+    let shown = crate::surface::with(&ctx, kind, || {
+        let shown = popup.show(|ui| {
+            crate::surface::root(ui);
+            sizing = ui.is_sizing_pass();
+            body(ui)
+        });
+        if let Some(inner) = shown.as_ref() {
+            crate::surface::set_card_rect(&ctx, id, inner.response.rect);
+        }
+        shown
     });
     let Some(inner) = shown.as_ref() else {
         closed(&ctx, id, stack, look, group);
@@ -542,10 +585,12 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     let key = id.with(GHOST);
     if !motion::enabled(ctx) {
         ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
+        clear_ghost_layer(ctx, id);
         return;
     }
     let now = ctx.input(|i| i.time);
     let Some(mut ghost) = ctx.data(|d| d.get_temp::<Ghost>(key)) else {
+        clear_ghost_layer(ctx, id);
         return;
     };
     if ghost.closed_at.is_none() {
@@ -559,6 +604,7 @@ fn outro(ctx: &Context, id: Id, from: f32, group: Group) {
     let (frame, done) = exit_frame(elapsed, ghost.from, spec, exit);
     if done {
         ctx.data_mut(|d| d.remove_temp::<Ghost>(key));
+        clear_ghost_layer(ctx, id);
         return;
     }
     paint_ghost(
@@ -904,6 +950,11 @@ mod tests {
             closed(&ctx, id, None, Look::Title, Group::Other)
         });
         assert!(ghost(&ctx, id).is_none(), "the fade has finished");
+        let painted = ctx.graphics(|g| g.get(ghost_layer(id)).cloned());
+        assert!(
+            painted.is_none_or(|shapes| shapes.is_empty()),
+            "the final outro frame leaves no blur or menu paint behind"
+        );
     }
 
     /// A popup whose host unmounted while it was open is forgotten

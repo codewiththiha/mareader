@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use egui::epaint::ClippedShape;
 use egui::layers::PaintList;
-use egui::{Context, Id, LayerId, Rect};
+use egui::{Context, Id, LayerId, Rect, Shape};
 
 use crate::shared::motion;
 use crate::z_order::{self, Tier};
@@ -118,12 +118,39 @@ pub fn paint_with(
     mut each: impl FnMut(&mut ClippedShape),
 ) {
     let mut painter = z_order::painter_on(ctx, layer);
-    painter.set_opacity(opacity.clamp(0.0, 1.0));
+    let opacity = if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    painter.set_opacity(opacity);
     for clipped in shapes.all_entries() {
         let mut clipped = clipped.clone();
         each(&mut clipped);
+        fade_backdrops(&mut clipped.shape, opacity);
         painter.set_clip_rect(clipped.clip_rect);
         painter.add(clipped.shape);
+    }
+}
+
+/// Applies replay opacity to GPU backdrop callbacks, including callbacks
+/// nested in a paint-list vector. Ordinary egui colours cannot affect these.
+fn fade_backdrops(shape: &mut Shape, opacity: f32) {
+    match shape {
+        Shape::Callback(callback) => {
+            if let Some(callback) = callback
+                .callback
+                .downcast_ref::<eframe::egui_wgpu::Callback>()
+            {
+                callback.set_backdrop_replay_opacity(opacity);
+            }
+        }
+        Shape::Vec(shapes) => {
+            for shape in shapes {
+                fade_backdrops(shape, opacity);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -290,6 +317,19 @@ mod tests {
     use super::*;
     use egui::{Color32, RawInput, pos2, vec2};
 
+    struct TestBackdrop;
+
+    impl eframe::egui_wgpu::CallbackTrait for TestBackdrop {
+        fn paint(
+            &self,
+            _info: eframe::egui::PaintCallbackInfo,
+            _pass: &mut eframe::egui_wgpu::wgpu::RenderPass<'static>,
+            _resources: &eframe::egui_wgpu::CallbackResources,
+        ) {
+            let _ = (_info, _pass, _resources);
+        }
+    }
+
     /// One pass, sweeping at its end; reports the shapes that reached output.
     fn pass(ctx: &Context, time: f64, mut draw: impl FnMut(&Context)) -> usize {
         let input = RawInput {
@@ -314,6 +354,33 @@ mod tests {
             Rect::from_min_size(pos2(40.0, 40.0), vec2(120.0, 60.0)),
             4.0,
             Color32::DARK_GRAY,
+        );
+    }
+
+    #[test]
+    fn replay_opacity_reaches_nested_backdrop_callbacks() {
+        fn backdrop(shape: &Shape) -> &eframe::egui_wgpu::Callback {
+            match shape {
+                Shape::Callback(callback) => callback
+                    .callback
+                    .downcast_ref::<eframe::egui_wgpu::Callback>()
+                    .expect("the test callback uses the wgpu wrapper"),
+                Shape::Vec(shapes) => {
+                    backdrop(shapes.first().expect("the nested test shape is present"))
+                }
+                _ => panic!("the test shape contains a backdrop callback"),
+            }
+        }
+
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0));
+        let callback = eframe::egui_wgpu::Callback::new_paint_callback(rect, TestBackdrop);
+        let mut shape = Shape::Vec(vec![Shape::Vec(vec![Shape::Callback(callback)])]);
+        backdrop(&shape).set_backdrop_opacity(0.5);
+        fade_backdrops(&mut shape, 0.25);
+        assert_eq!(
+            backdrop(&shape).backdrop_opacity(),
+            0.125,
+            "base and replay opacity multiply without compounding"
         );
     }
 

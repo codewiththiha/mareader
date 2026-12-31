@@ -52,7 +52,10 @@ pub fn show(
         snug: false,
         prefer: Side::Below,
     };
-    bubble.show(ctx, t, |ui, cap| card(ui, note, cap, t))
+    let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        bubble.show(ctx, &t, |ui, cap| card(ui, note, cap, &t))
+    })
 }
 
 fn card(ui: &mut Ui, note: &Footnote, cap: f32, t: &Tokens) -> Option<Press> {

@@ -197,7 +197,7 @@ impl SettingsWindow {
         }
         let enter = self.search_enter(ctx);
         let hits = self.search_hits(ctx);
-        let t = Tokens::get(ctx);
+        let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Modal, Tokens::get(ctx));
         let size = window_size(ctx.content_rect().size());
         let seed = services.look;
         let default_epub = cx.book();
@@ -533,6 +533,19 @@ fn layout(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
             switch_row(ui, "Blur modal background", hint, &mut c.modal_blur);
         });
     });
+    rows(ui, cx, Applies::Always, "Modal & menus", |r| {
+        let l = &mut s.layout;
+        r.always(|ui| {
+            let hint = "Blur modal dialog and popup menu card backgrounds";
+            switch_row_with_accessible_label(
+                ui,
+                "Frosted glass",
+                "Modal & menus · Frosted glass",
+                hint,
+                &mut l.frosted_glass,
+            );
+        });
+    });
     rows(ui, cx, Applies::Always, "Page position", |r| {
         let l = &mut s.layout;
         r.always(|ui| {
@@ -551,6 +564,33 @@ fn layout(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
         r.always(|ui| {
             let hint = "A thin line along each pane's bottom edge";
             switch_row(ui, "Progress bar", hint, &mut l.progress_bar);
+        });
+    });
+    rows(ui, cx, Applies::Always, "Scrollbars", |r| {
+        let l = &mut s.layout;
+        r.always(|ui| {
+            switch_row(
+                ui,
+                "UI",
+                "Interface scrollbar paint; wheel, touch and keyboard scrolling stay on",
+                &mut l.scrollbars.ui,
+            );
+        });
+        r.always(|ui| {
+            switch_row(
+                ui,
+                "Modals",
+                "Modal dialog scrollbar paint; scrolling stays on",
+                &mut l.scrollbars.modals,
+            );
+        });
+        r.always(|ui| {
+            switch_row(
+                ui,
+                "Menus",
+                "Popup menu scrollbar paint; scrolling stays on",
+                &mut l.scrollbars.menus,
+            );
         });
     });
     rows(ui, cx, Applies::Always, "Page label", |r| {

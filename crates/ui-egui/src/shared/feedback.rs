@@ -511,6 +511,18 @@ pub fn custom_color_button_labeled_in(
     label: &str,
     owner: egui::Id,
 ) -> bool {
+    let ctx = ui.ctx().clone();
+    crate::surface::with(&ctx, crate::surface::SurfaceKind::Menu, || {
+        custom_color_button_labeled_in_scoped(ui, custom, label, owner)
+    })
+}
+
+fn custom_color_button_labeled_in_scoped(
+    ui: &mut Ui,
+    custom: &mut Rgb,
+    label: &str,
+    owner: egui::Id,
+) -> bool {
     let mut srgb = [custom.0, custom.1, custom.2];
     ui.spacing_mut().interact_size = Vec2::splat(20.0);
     let size = ui.spacing().interact_size;
@@ -579,6 +591,7 @@ pub fn custom_color_button_labeled_in(
         .width(216.0)
         .frame(frame)
         .show(|ui| {
+            crate::surface::root(ui);
             ui.set_width(COLOR_POPUP_CONTENT_W);
             ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
             ui.spacing_mut().interact_size = vec2(24.0, 24.0);
@@ -739,6 +752,7 @@ pub fn custom_color_button_labeled_in(
         });
 
     if let Some(inner) = shown.as_ref() {
+        crate::surface::set_card_rect(ui.ctx(), popup_id, inner.response.rect);
         crate::z_order::register_nested_popup(ui.ctx(), inner.response.layer_id);
         crate::shared::ghost::skip(ui.ctx(), inner.response.layer_id);
         if open_before && !picker.clicked() && inner.response.clicked_elsewhere() {

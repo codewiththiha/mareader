@@ -18,4 +18,5 @@ pub(in crate::settings_window) use rows::pending;
 pub(in crate::settings_window) use rows::{
     ROW_H, Rows, choice_row, choices, detail_row, detail_row_tip, divider, flagged_row, group,
     note, padded_group, pick_row, radio, row, rows, section, section_help, stacked_row, switch_row,
+    switch_row_with_accessible_label,
 };

@@ -64,7 +64,12 @@ pub fn show(ctx: &Context, view: &View<'_>, t: &Tokens, out: &mut Commands) -> R
         snug: false,
         prefer: Side::Below,
     };
-    bubble.show(ctx, t, |ui, cap| card(ui, view, cap, t, out)).0
+    let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        bubble
+            .show(ctx, &t, |ui, cap| card(ui, view, cap, &t, out))
+            .0
+    })
 }
 
 fn card(ui: &mut Ui, view: &View<'_>, cap: f32, t: &Tokens, out: &mut Commands) {
@@ -260,14 +265,39 @@ pub fn menu(
     t: &Tokens,
     out: &mut Commands,
 ) -> Rect {
+    crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        menu_scoped(
+            ctx,
+            (pane, mark, asking),
+            (at, words),
+            noted,
+            (style, look),
+            t,
+            out,
+        )
+    })
+}
+
+fn menu_scoped(
+    ctx: &Context,
+    (pane, mark, asking): (PaneId, MarkId, bool),
+    (at, words): (egui::Pos2, Rect),
+    noted: Option<bool>,
+    (style, look): (Option<Style>, &HighlightSettings),
+    t: &Tokens,
+    out: &mut Commands,
+) -> Rect {
     let id = Id::unique("study-mark-menu");
     let now = ctx.input(|i| i.time);
     let (pos, pivot) = menu_place(ctx, id, at, words);
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    let t = &scoped;
     let shown = z_order::area(ctx, Tier::Popover, id)
         .pivot(pivot)
         .fixed_pos(pos)
         .constrain(true)
         .show(ctx, |ui| {
+            crate::surface::root(ui);
             Frame::menu(ui.style())
                 .fill(t.surface)
                 .stroke(Stroke::new(1.0, t.line))
@@ -306,6 +336,7 @@ pub fn menu(
                     }
                 });
         });
+    crate::surface::set_card_rect(ctx, id, shown.response.rect);
     let rect = shown.response.rect;
     // The same opening the right-click menus get, out of the corner asked at.
     let born = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id.with(BORN), || now));

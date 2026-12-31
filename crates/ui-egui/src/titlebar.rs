@@ -63,6 +63,8 @@ pub struct BarContext<'a> {
     pub gutter: bool,
     /// The look the popover edits: the active pane's, or the window's.
     pub appearance: &'a Appearance,
+    /// The layout the Appearance popover edits.
+    pub layout: &'a mareader_settings::LayoutSettings,
     /// Which layout the Appearance popover opens in.
     pub appearance_menu: AppearanceMenuStyle,
     /// Every preset, built-ins first, and the user's own among them.
@@ -631,6 +633,7 @@ fn appearance_button(ui: &mut egui::Ui, bar: &BarContext<'_>, out: &mut Commands
         };
         let cx = crate::appearance_menu::MenuContext {
             current: bar.appearance,
+            layout: bar.layout,
             independence: reader.and_then(|r| r.independence),
             presets: bar.presets,
             user: bar.user_presets,

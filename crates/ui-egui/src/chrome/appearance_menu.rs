@@ -7,7 +7,7 @@ use egui::{
 use mareader_appearance::{
     Appearance, BackdropReadability, BaseMode, NoiseMode, OverlayMode, Preset, group_presets,
 };
-use mareader_settings::TextSettings;
+use mareader_settings::{LayoutSettings, TextSettings};
 
 use crate::dial_deck::{mode_icon, noise_label, split_summary};
 use crate::gpu::Gpu;
@@ -60,6 +60,8 @@ pub fn viewport_body_height(ui: &Ui, footer: f32) -> f32 {
 /// What the popover reads besides the look it edits.
 pub struct MenuContext<'a> {
     pub current: &'a Appearance,
+    /// The layout draft, used by the surface and scrollbar controls.
+    pub layout: &'a LayoutSettings,
     /// The per-pane modes, while the workspace is split.
     pub independence: Option<Independence>,
     /// Every preset, built-ins first.
@@ -91,6 +93,7 @@ use mareader_engine::appearance_menu::{
 /// Edits a copy and pushes one command when anything changed.
 pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let mut a = *cx.current;
+    let mut layout = cx.layout.clone();
     ui.set_width(WIDTH);
     let mut split = cx.independence;
     let mut text = cx.text;
@@ -123,6 +126,8 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
         }
         ui.separator();
         grain_group(ui, &mut a);
+        ui.separator();
+        scrollbars_group(ui, &mut layout);
     });
     // Rows past the edge fade, so the cut reads as more to scroll.
     shared::scroll_fades(ui, &body, t.surface);
@@ -140,6 +145,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     if a != *cx.current {
         out.push(Sent::Engine(Command::SetAppearance(a)));
     }
+    emit_layout_changes(cx.layout, &layout, out);
     if text != cx.text
         && let Some(q) = text
     {
@@ -298,6 +304,57 @@ fn backdrop_group(ui: &mut Ui, cx: &MenuContext<'_>, a: &mut Appearance, out: &m
     }
     if cx.transparent {
         cutout_rows(ui, cx.formats, a);
+    }
+}
+
+/// Scrollbar paint is independent of the scrolling input that remains active.
+fn scrollbars_group(ui: &mut Ui, layout: &mut mareader_settings::LayoutSettings) {
+    if !fold(ui, "scrollbars", "Scrollbars", "Visuals only", 0.0, |_| {}) {
+        return;
+    }
+    pane_switch(
+        ui,
+        "UI",
+        "Interface scrollbar paint; scrolling stays on",
+        &mut layout.scrollbars.ui,
+    );
+    pane_switch(
+        ui,
+        "Modals",
+        "Modal dialog scrollbar paint; scrolling stays on",
+        &mut layout.scrollbars.modals,
+    );
+    pane_switch(
+        ui,
+        "Menus",
+        "Popup menu scrollbar paint; scrolling stays on",
+        &mut layout.scrollbars.menus,
+    );
+}
+
+fn emit_field<T: serde::Serialize>(path: &str, value: &T, out: &mut Commands) {
+    if let Ok(value) = serde_json::to_string(value) {
+        out.push(Sent::Engine(Command::SetField {
+            path: path.to_owned(),
+            value,
+        }));
+    }
+}
+
+/// Emits only the layout fields this popover actually changed.
+pub(crate) fn emit_layout_changes(
+    current: &mareader_settings::LayoutSettings,
+    draft: &mareader_settings::LayoutSettings,
+    out: &mut Commands,
+) {
+    if current.scrollbars.ui != draft.scrollbars.ui {
+        emit_field("layout.scrollbars.ui", &draft.scrollbars.ui, out);
+    }
+    if current.scrollbars.modals != draft.scrollbars.modals {
+        emit_field("layout.scrollbars.modals", &draft.scrollbars.modals, out);
+    }
+    if current.scrollbars.menus != draft.scrollbars.menus {
+        emit_field("layout.scrollbars.menus", &draft.scrollbars.menus, out);
     }
 }
 
@@ -735,6 +792,27 @@ mod tests {
         assert!(red.r() > red.g() && red.r() > red.b());
         let blue = hue_colour(240.0);
         assert!(blue.b() > blue.r() && blue.b() > blue.g());
+    }
+
+    #[test]
+    fn layout_popover_emits_only_changed_nested_paths() {
+        let current = LayoutSettings::default();
+        let mut draft = current.clone();
+        draft.scrollbars.modals = false;
+        let mut out = Commands::new();
+        emit_layout_changes(&current, &draft, &mut out);
+        assert_eq!(out.len(), 1);
+        match &out[0] {
+            Sent::Engine(Command::SetField { path, value }) => {
+                assert_eq!(path, "layout.scrollbars.modals");
+                assert_eq!(value, "false");
+            }
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        let mut unchanged = Commands::new();
+        emit_layout_changes(&current, &current, &mut unchanged);
+        assert!(unchanged.is_empty());
     }
 
     #[test]

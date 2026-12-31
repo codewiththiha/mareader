@@ -148,31 +148,39 @@ pub fn suggestions(ctx: &Context, session: &mut Session, covers: &mut Covers, ou
     };
     let lit = session.library().search.lit;
     let (model, t) = (session.library_model(), Tokens::get(ctx));
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, t);
+    let t = &scoped;
     let width = anchor.width().max(340.0);
     let left = (anchor.center().x - width / 2.0).max(ctx.content_rect().left() + 8.0);
-    let area = z_order::area(ctx, Tier::Popover, Id::unique(PANEL))
+    let area_id = Id::unique(PANEL);
+    let area = z_order::area(ctx, Tier::Popover, area_id)
         .fixed_pos(pos2(left, anchor.bottom() + 6.0))
         .constrain(true);
-    let shown = area.show(ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.set_width(width - 12.0);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for (n, suggestion) in found.iter().enumerate() {
-                let row = Row {
-                    model,
-                    suggestion,
-                    lit: lit == Some(n),
-                    t: &t,
-                };
-                if row.show(ui, covers).clicked() {
-                    act(out, SearchAction::Choose(suggestion.target));
+    let shown = crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        let shown = area.show(ctx, |ui| {
+            crate::surface::root(ui);
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(width - 12.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (n, suggestion) in found.iter().enumerate() {
+                    let row = Row {
+                        model,
+                        suggestion,
+                        lit: lit == Some(n),
+                        t,
+                    };
+                    if row.show(ui, covers).clicked() {
+                        act(out, SearchAction::Choose(suggestion.target));
+                    }
                 }
-            }
-            ui.add_space(4.0);
-            let hint = "Choose with ↑ ↓ · Enter goes there · Esc closes";
-            let hint = egui::RichText::new(hint).size(11.0).color(t.muted);
-            ui.add(egui::Label::new(hint).selectable(false));
+                ui.add_space(4.0);
+                let hint = "Choose with ↑ ↓ · Enter goes there · Esc closes";
+                let hint = egui::RichText::new(hint).size(11.0).color(t.muted);
+                ui.add(egui::Label::new(hint).selectable(false));
+            });
         });
+        crate::surface::set_card_rect(ctx, area_id, shown.response.rect);
+        shown
     });
     ctx.data_mut(|d| d.insert_temp(rect_id, shown.response.rect));
 }

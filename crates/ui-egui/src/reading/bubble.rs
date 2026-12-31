@@ -171,20 +171,34 @@ impl Bubble {
         let (pos, pivot) = anchor((at, room), card_w, side, y, framed.is_none());
         let bounds = kept.then(|| keep_bounds(room, ctx.content_rect(), card_w, memo.height));
         let pos = bounds.map_or(pos, |b| into(pos, pivot, card_w, memo.height, b));
-        let shown = z_order::area(ctx, Tier::PageCard, self.id)
-            .pivot(pivot)
-            .fixed_pos(pos)
-            .constrain(false)
-            .sizing_pass(need.is_none())
-            .show(ctx, |ui| {
-                if let Some(b) = bounds {
-                    ui.set_clip_rect(b);
-                }
-                match framed {
-                    Some(t) => self.contents(ui, t, (width, cap), side, add),
-                    None => self.bare_contents(ui, (width, cap), side, add),
-                }
-            });
+        let scoped = framed.map(|t| crate::surface::current_tokens(ctx, *t));
+        let framed = scoped.as_ref();
+        let kind = if framed.is_some() {
+            crate::surface::active_kind(ctx).unwrap_or_default()
+        } else {
+            crate::surface::SurfaceKind::Plain
+        };
+        let shown = crate::surface::with(ctx, kind, || {
+            let shown = z_order::area(ctx, Tier::PageCard, self.id)
+                .pivot(pivot)
+                .fixed_pos(pos)
+                .constrain(false)
+                .sizing_pass(need.is_none())
+                .show(ctx, |ui| {
+                    crate::surface::root(ui);
+                    if let Some(b) = bounds {
+                        ui.set_clip_rect(b);
+                    }
+                    match framed {
+                        Some(t) => self.contents(ui, t, (width, cap), side, add),
+                        None => self.bare_contents(ui, (width, cap), side, add),
+                    }
+                });
+            if framed.is_some() {
+                crate::surface::set_card_rect(ctx, self.id, shown.response.rect);
+            }
+            shown
+        });
         // Summoned over the page: toasts give it the room.
         crate::toast::keep_clear(ctx, shown.response.rect);
         memo.height = shown.response.rect.height();

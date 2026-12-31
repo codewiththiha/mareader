@@ -109,9 +109,12 @@ pub fn show(ctx: &Context, view: &View<'_>, t: &Tokens, out: &mut Commands) -> R
         snug: false,
         prefer: Side::Below,
     };
-    bubble
-        .show(ctx, t, |ui, cap| card(ui, id, view, cap, t, out))
-        .0
+    let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        bubble
+            .show(ctx, &t, |ui, cap| card(ui, id, view, cap, &t, out))
+            .0
+    })
 }
 
 fn card(ui: &mut Ui, id: Id, view: &View<'_>, cap: f32, t: &Tokens, out: &mut Commands) {

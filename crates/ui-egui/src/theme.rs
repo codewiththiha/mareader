@@ -32,6 +32,8 @@ pub const SERIF: &str = "literata";
 
 /// The glass wash's alpha; more hid the blurred pages under the bars.
 const FROST: u8 = 150;
+/// The glass fill's alpha before a backdrop blur is applied.
+pub(crate) const GLASS_ALPHA: u8 = 245;
 
 /// Everything a view or widget may ask the theme for.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,8 +99,10 @@ pub fn color(c: Rgb) -> Color32 {
 }
 
 /// A chrome fill at 62% so the backdrop picture shows through it.
-fn veil(c: Color32) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (f32::from(c.a()) * 0.62) as u8)
+pub(crate) fn veil(c: Color32) -> Color32 {
+    // Color32 channels are premultiplied; restore them before changing alpha.
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    Color32::from_rgba_unmultiplied(r, g, b, (f32::from(a) * 0.62) as u8)
 }
 
 impl Tokens {
@@ -150,7 +154,12 @@ impl Tokens {
                 false => Color32::from_rgb(0xb4, 0x53, 0x09),
             },
             toast: a.toast_palette(),
-            glass: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), 245),
+            glass: Color32::from_rgba_unmultiplied(
+                surface.r(),
+                surface.g(),
+                surface.b(),
+                GLASS_ALPHA,
+            ),
             // Thin enough that pages under a bar read as soft shapes.
             frost: Color32::from_rgba_unmultiplied(surface.r(), surface.g(), surface.b(), FROST),
             shadow: Color32::from_black_alpha(if dark { 120 } else { 60 }),
@@ -168,13 +177,18 @@ impl Tokens {
 
     /// The tokens [`apply`] last stored, or the default look's.
     pub fn get(ctx: &egui::Context) -> Self {
+        crate::surface::current_tokens(ctx, Self::get_raw(ctx))
+    }
+
+    /// The unscoped tokens, for restoring a lent look without surface policy.
+    pub(crate) fn get_raw(ctx: &egui::Context) -> Self {
         ctx.data(|d| d.get_temp::<Tokens>(egui::Id::unique(TOKENS_ID)))
             .unwrap_or_else(|| Self::new(&Appearance::default()))
     }
 
     /// Runs `f` in this look, menus too; then the window's comes back.
     pub fn lend<R>(self, ctx: &egui::Context, f: impl FnOnce() -> R) -> R {
-        let window = Self::get(ctx);
+        let window = Self::get_raw(ctx);
         if window == self {
             return f();
         }
@@ -325,6 +339,7 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
             .insert(egui::TextStyle::Heading, medium(t.text + 4.0));
         s.interaction.tooltip_delay = 0.35;
     });
+    crate::surface::remember_base_scroll(ctx, ctx.global_style().spacing.scroll);
 }
 
 /// The stock widgets' look from `t`; a pane may scope its own.

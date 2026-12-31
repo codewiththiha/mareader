@@ -17,6 +17,13 @@ const CARD_W: f32 = 300.0;
 /// The dot for `title`; `lines` are the card's paragraphs, each a lead
 /// in bold (may be empty) and its words.
 pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
+    let ctx = ui.ctx().clone();
+    crate::surface::with(&ctx, crate::surface::SurfaceKind::Plain, || {
+        show_plain(ui, title, lines)
+    })
+}
+
+fn show_plain(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(SIZE, SIZE), Sense::click());
     let t = Tokens::get(ui.ctx());
     let id = resp.id.with("card");
@@ -54,7 +61,7 @@ pub fn show(ui: &mut Ui, title: &str, lines: &[(&str, &str)]) -> Response {
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .align(RectAlign::BOTTOM_START)
         .gap(6.0);
-    super::popup::show(popup, |ui| body(ui, &t, title, lines));
+    super::popup::show_plain(popup, |ui| body(ui, &t, title, lines));
     resp
 }
 

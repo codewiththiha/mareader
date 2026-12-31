@@ -46,7 +46,8 @@ pub use opds::{Catalog, DESCRIPTION_MAX, OpdsSettings, POPULAR, PopularCatalog, 
 pub use reader::{
     AppearanceMenuStyle, Bar, ChromeSettings, FloatingLabelStyle, Highlight, KeyCombo,
     LayoutSettings, MotionSettings, PageIndicatorStyle, PaperArea, PaperMode, PaperSettings, Pass,
-    Player, ReadAloudSettings, ShortcutAdd, ShortcutRow, Skip, Skips, StartupFit,
+    Player, ReadAloudSettings, ScrollbarSettings, ShortcutAdd, ShortcutRow, Skip, Skips,
+    StartupFit,
 };
 pub use skills::{CustomSkill, Skill, SkillId, Skills};
 pub use space::SpaceSettings;
@@ -285,6 +286,25 @@ mod tests {
         assert!(s.set_path("layout.nothing_here", "true").is_err());
         assert!(s.set_path("layout.page_indicator", "\"yes\"").is_err());
         assert!(!s.layout.page_indicator, "a failed set changes nothing");
+    }
+
+    #[test]
+    fn frosted_glass_and_scrollbar_fields_round_trip() {
+        let mut s = Settings::default();
+        assert!(!s.layout.frosted_glass);
+        assert!(s.layout.scrollbars.ui);
+        assert!(s.layout.scrollbars.modals);
+        assert!(s.layout.scrollbars.menus);
+
+        s.set_path("layout.frosted_glass", "true").unwrap();
+        s.set_path("layout.scrollbars.ui", "false").unwrap();
+        s.set_path("layout.scrollbars.modals", "false").unwrap();
+        s.set_path("layout.scrollbars.menus", "false").unwrap();
+        let back = load(&to_json(&s)).settings;
+        assert!(back.layout.frosted_glass);
+        assert!(!back.layout.scrollbars.ui);
+        assert!(!back.layout.scrollbars.modals);
+        assert!(!back.layout.scrollbars.menus);
     }
 
     #[test]

@@ -25,6 +25,12 @@ pub fn alert_text(message: &str) -> String {
 
 /// The card a field is typed in, on its mark while its page shows.
 pub fn edit(ctx: &Context, paged: &mut Paged, sheets: &[Sheet], room: Rect, t: &Tokens) {
+    crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        edit_scoped(ctx, paged, sheets, room, t)
+    })
+}
+
+fn edit_scoped(ctx: &Context, paged: &mut Paged, sheets: &[Sheet], room: Rect, t: &Tokens) {
     let Some(editing) = paged.editing.as_mut() else {
         return;
     };
@@ -45,8 +51,9 @@ pub fn edit(ctx: &Context, paged: &mut Paged, sheets: &[Sheet], room: Rect, t: &
         snug: true,
         prefer: Side::Below,
     };
+    let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
     let mut done = false;
-    let (card, ()) = bubble.show(ctx, t, |ui, _| {
+    let (card, ()) = bubble.show(ctx, &t, |ui, _| {
         let input = match editing.field.multiline {
             true => shared::input_multiline(&mut editing.text).rows(4),
             false => shared::input(&mut editing.text),

@@ -67,18 +67,21 @@ fn card(cx: &mut ShowContext<'_>, (id, page, at): (Id, usize, Rect)) {
         prefer: Side::Below,
     };
     let ctx = cx.ctx.clone();
-    bubble.show(&ctx, &t, |ui, _| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
-            let (rect, _) = ui.allocate_exact_size(thumb, Sense::hover());
-            paint_thumb(cx, ui, (page, rect, size.0));
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                let title = format!("Page {}", page + 1);
-                let title = RichText::new(title).font(crate::theme::medium(12.0));
-                ui.label(title.color(t.ink));
-                let said = words.unwrap_or_default();
-                ui.label(RichText::new(said).size(t.text_small).color(t.muted));
+    let t = crate::surface::tokens(&ctx, crate::surface::SurfaceKind::Plain, t);
+    crate::surface::with(&ctx, crate::surface::SurfaceKind::Plain, || {
+        bubble.show(&ctx, &t, |ui, _| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let (rect, _) = ui.allocate_exact_size(thumb, Sense::hover());
+                paint_thumb(cx, ui, (page, rect, size.0));
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    let title = format!("Page {}", page + 1);
+                    let title = RichText::new(title).font(crate::theme::medium(12.0));
+                    ui.label(title.color(t.ink));
+                    let said = words.unwrap_or_default();
+                    ui.label(RichText::new(said).size(t.text_small).color(t.muted));
+                });
             });
         });
     });

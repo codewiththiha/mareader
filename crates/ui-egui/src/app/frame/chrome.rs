@@ -175,6 +175,7 @@ impl MareaderApp {
             // With no rail beside it, the bar hosts the lights.
             gutter: inset <= 0.0 && !fullscreen,
             appearance: &look,
+            layout: &self.session.settings().layout,
             appearance_menu: self.settings().chrome.appearance_menu,
             presets: &presets,
             user_presets: &user_presets,

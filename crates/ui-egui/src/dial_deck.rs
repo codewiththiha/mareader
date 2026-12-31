@@ -79,6 +79,7 @@ impl DeckTab {
 pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     let t = Tokens::get(ui.ctx());
     let mut a = *cx.current;
+    let mut layout = cx.layout.clone();
     let mut text = cx.text;
     let mut split = cx.independence;
 
@@ -118,7 +119,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
                             text_tab(ui, q, &t);
                         }
                     }
-                    DeckTab::Surface => surface_tab(ui, cx, &mut a, out, &t),
+                    DeckTab::Surface => surface_tab(ui, cx, &mut a, &mut layout, out, &t),
                     DeckTab::Presets => presets::presets_tab(ui, cx, &mut a, out),
                 }
             });
@@ -141,6 +142,7 @@ pub fn show(ui: &mut Ui, cx: &MenuContext<'_>, out: &mut Commands) {
     if a != *cx.current {
         out.push(Sent::Engine(Command::SetAppearance(a)));
     }
+    crate::appearance_menu::emit_layout_changes(cx.layout, &layout, out);
     if text != cx.text
         && let Some(q) = text
     {
@@ -625,6 +627,7 @@ fn surface_tab(
     ui: &mut Ui,
     cx: &MenuContext<'_>,
     a: &mut Appearance,
+    layout: &mut mareader_settings::LayoutSettings,
     out: &mut Commands,
     t: &Tokens,
 ) {
@@ -706,6 +709,36 @@ fn surface_tab(
             });
         }
         ui.add_space(10.0);
+    }
+
+    ui.add_space(10.0);
+    if fold_header(
+        ui,
+        "dial-fold-scrollbars",
+        "Scrollbars",
+        "Visuals only",
+        true,
+        t,
+    ) {
+        ui.add_space(5.0);
+        switch_line(
+            ui,
+            "UI",
+            "Interface scrollbar paint; scrolling stays on",
+            &mut layout.scrollbars.ui,
+        );
+        switch_line(
+            ui,
+            "Modals",
+            "Modal dialog scrollbar paint; scrolling stays on",
+            &mut layout.scrollbars.modals,
+        );
+        switch_line(
+            ui,
+            "Menus",
+            "Popup menu scrollbar paint; scrolling stays on",
+            &mut layout.scrollbars.menus,
+        );
     }
 
     let grain_summary = match a.noise {

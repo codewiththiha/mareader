@@ -260,14 +260,17 @@ pub fn show(ctx: &Context, at: At, lines: &[Line]) -> Out {
         true => folded.union(card),
         false => folded,
     };
-    let shown = z_order::area(ctx, Tier::PageCard, id)
-        .fixed_pos(bounds.min)
-        .constrain(false)
-        .show(ctx, |ui| {
-            let (_, resp) = ui.allocate_exact_size(bounds.size(), Sense::hover());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STACK));
-            paint(ui, id, lines, &laid, card, folded, row_h, cancellable, open)
-        });
+    let shown = crate::surface::with(ctx, crate::surface::SurfaceKind::MenuScroll, || {
+        z_order::area(ctx, Tier::PageCard, id)
+            .fixed_pos(bounds.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                crate::surface::root(ui);
+                let (_, resp) = ui.allocate_exact_size(bounds.size(), Sense::hover());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, STACK));
+                paint(ui, id, lines, &laid, card, folded, row_h, cancellable, open)
+            })
+    });
     let painted = shown.inner;
     ctx.data_mut(|d| {
         let st = d.get_temp_mut_or_default::<Hover>(id.with("hover"));

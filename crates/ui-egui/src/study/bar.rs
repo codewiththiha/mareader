@@ -65,6 +65,19 @@ pub fn show(
     look: &HighlightSettings,
     restricted: bool,
 ) -> Option<BarPress> {
+    crate::surface::with(ctx, crate::surface::SurfaceKind::MenuScroll, || {
+        show_scoped(ctx, id, selected, room, look, restricted)
+    })
+}
+
+fn show_scoped(
+    ctx: &Context,
+    id: Id,
+    selected: Rect,
+    room: Rect,
+    look: &HighlightSettings,
+    restricted: bool,
+) -> Option<BarPress> {
     let t = Tokens::get(ctx);
     let open_id = id.with("pen");
     let mut pen: Option<Pen> = ctx.data(|d| d.get_temp(open_id)).flatten();

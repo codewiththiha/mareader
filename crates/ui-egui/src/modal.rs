@@ -106,6 +106,12 @@ impl Dialog {
 
     /// Draws the card; a click outside or Escape asks it to close.
     pub fn show<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
+        crate::surface::with(ctx, crate::surface::SurfaceKind::Modal, || {
+            self.show_scoped(ctx, add)
+        })
+    }
+
+    fn show_scoped<R>(self, ctx: &Context, add: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
         let t = Tokens::get(ctx);
         let frame = Frame::new()
             .fill(t.surface)
@@ -131,7 +137,7 @@ impl Dialog {
             .min(self.width.unwrap_or(room.x))
             .max(0.0);
         let size = vec2(inner_w + walls.x, room.y);
-        Modal::new(self.id)
+        let response = Modal::new(self.id)
             .area(
                 Modal::default_area(self.id)
                     .default_size(size)
@@ -140,6 +146,7 @@ impl Dialog {
             .frame(frame)
             .backdrop_color(backdrop(&t))
             .show(ctx, |ui| {
+                crate::surface::root(ui);
                 ui.set_width(inner_w);
                 // Room height every frame so a taller view can regrow.
                 let room_h = (room.y - walls.y).max(0.0);
@@ -175,7 +182,9 @@ impl Dialog {
                 };
                 ui.data_mut(|data| data.insert_temp(self.id.with("shown-h"), shown));
                 inner.inner
-            })
+            });
+        crate::surface::set_card_rect(ctx, self.id, response.response.rect);
+        response
     }
 }
 
@@ -244,7 +253,7 @@ impl<'a> ConfirmAlert<'a> {
 
     /// Shows the alert with extra body content and a mutable confirm label.
     pub fn show_with(self, ctx: &Context, body: impl FnOnce(&mut Ui, &mut String)) -> Option<bool> {
-        let t = Tokens::get(ctx);
+        let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Modal, Tokens::get(ctx));
         let mut choice = None;
         let mut label = self.confirm_label.to_owned();
         let shown = Dialog::new(self.id).width(self.width).show(ctx, |ui| {

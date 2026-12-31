@@ -166,6 +166,14 @@ pub fn is_open(ctx: &Context) -> bool {
 
 /// Draws the viewer over the window; false once it's closed.
 pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
+    crate::surface::with(ctx, crate::surface::SurfaceKind::ModalScroll, || {
+        show_scoped(ctx, viewer, t)
+    })
+}
+
+fn show_scoped(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::ModalScroll, *t);
+    let t = &scoped;
     viewer.poll(ctx);
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|d| d.insert_temp(shown_id(), pass));
@@ -174,6 +182,7 @@ pub fn show(ctx: &Context, viewer: &mut Viewer, t: &Tokens) -> bool {
     let area = z_order::area(ctx, Tier::Modal, Id::unique("picture viewer")).fixed_pos(screen.min);
     ctx.memory_mut(|m| m.set_modal_layer(area.layer()));
     area.show(ctx, |ui| {
+        crate::surface::root(ui);
         let sense = Sense::click_and_drag();
         let (rect, back) = ui.allocate_exact_size(screen.size(), sense);
         back.widget_info(|| WidgetInfo::labeled(egui::Role::Image, true, &viewer.label));

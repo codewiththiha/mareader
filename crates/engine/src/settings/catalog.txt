@@ -41,6 +41,7 @@ Appearance|Paper|Mode|pdf mode blend transparent|conditional
 Appearance|Paper|Detection|paper color sampling|conditional
 Layout|Reader chrome|Keep title bar shown|pin titlebar|
 Layout|Reader chrome|Frosted glass|blur transparency|
+Layout|Modal & menus|Modal & menus · Frosted glass|frosted glass blur component backgrounds modal popup menu|
 Layout|Page position|Page indicator|page number counter|
 Layout|Page position|Indicator shows|page number percentage|conditional
 Layout|Page position|Progress bar|reading progress|
@@ -53,6 +54,9 @@ Layout|Pages|No gap|page spacing gap|
 Layout|Pages|Page margin|page spacing|
 Layout|Pages|Scale my zoom with the pane|auto resize zoom|
 Layout|Pages|Page shadow||
+Layout|Scrollbars|UI|scrollbar interface visuals|
+Layout|Scrollbars|Modals|scrollbar modal dialog visuals|
+Layout|Scrollbars|Menus|scrollbar popup menu visuals|
 ReadAloud|Engine|System voices|speech engine voice model|
 ReadAloud|Engine|Voice engines|speech models|
 ReadAloud|Memory|Speech kept|speech cache memory|

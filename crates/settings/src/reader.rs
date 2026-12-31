@@ -26,6 +26,28 @@ impl AppearanceMenuStyle {
     }
 }
 
+/// Scrollbar paint switches for each surface family.
+///
+/// These control visuals only; wheel, touch, and keyboard scrolling remain
+/// enabled regardless of the switch values.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScrollbarSettings {
+    pub ui: bool,
+    pub modals: bool,
+    pub menus: bool,
+}
+
+impl Default for ScrollbarSettings {
+    fn default() -> Self {
+        Self {
+            ui: true,
+            modals: true,
+            menus: true,
+        }
+    }
+}
+
 /// Modifier bits (ctrl, alt, shift, command, mac_cmd) and a key name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyCombo {
@@ -194,6 +216,10 @@ pub struct LayoutSettings {
     pub page_shadow: bool,
     /// Extra margin around pages, in points.
     pub page_margin: f32,
+    /// Blur modal dialog and popup menu card backgrounds.
+    pub frosted_glass: bool,
+    /// Independent scrollbar visuals; scrolling input stays enabled.
+    pub scrollbars: ScrollbarSettings,
 }
 
 impl LayoutSettings {
@@ -234,6 +260,8 @@ impl Default for LayoutSettings {
             auto_resize: true,
             page_shadow: false,
             page_margin: 0.0,
+            frosted_glass: false,
+            scrollbars: ScrollbarSettings::default(),
         }
     }
 }

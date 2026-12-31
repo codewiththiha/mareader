@@ -129,23 +129,28 @@ pub fn show(
         .show(ctx, |ui| veil(ui, space, fading));
     let mut act = None;
     let id = Id::unique("study-choose").with(pane);
-    z_order::area(ctx, Tier::Modal, id)
-        .fixed_pos(whole.min)
-        .constrain(false)
-        .show(ctx, |ui| {
-            ui.set_min_size(whole.size());
-            let (catch, _) = ui.allocate_exact_size(whole.size(), Sense::hover());
-            let leave = ui.interact(catch, ui.scope_id().with("leave"), Sense::click());
-            let (asked, over) = match choosing {
-                Choosing::Mode(_) => modes(ui, choosing, session, space, &t),
-                Choosing::Source(_) => sources(ui, choosing, session, space, &t),
-            };
-            act = asked;
-            // A click anywhere else lets the chooser go.
-            if act.is_none() && leave.clicked() && !over {
-                act = Some(Act::Cancel);
-            }
-        });
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::ModalScroll, t);
+    let t = &scoped;
+    crate::surface::with(ctx, crate::surface::SurfaceKind::ModalScroll, || {
+        z_order::area(ctx, Tier::Modal, id)
+            .fixed_pos(whole.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                crate::surface::root(ui);
+                ui.set_min_size(whole.size());
+                let (catch, _) = ui.allocate_exact_size(whole.size(), Sense::hover());
+                let leave = ui.interact(catch, ui.scope_id().with("leave"), Sense::click());
+                let (asked, over) = match choosing {
+                    Choosing::Mode(_) => modes(ui, choosing, session, space, t),
+                    Choosing::Source(_) => sources(ui, choosing, session, space, t),
+                };
+                act = asked;
+                // A click anywhere else lets the chooser go.
+                if act.is_none() && leave.clicked() && !over {
+                    act = Some(Act::Cancel);
+                }
+            });
+    });
     // On its way out a card answers to nothing.
     let leaving = cards_leaving(ctx, choosing);
     let mut act = match leaving {

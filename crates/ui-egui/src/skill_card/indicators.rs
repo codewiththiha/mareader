@@ -94,13 +94,15 @@ impl<'a> Indicators<'a> {
     pub(super) fn show(&self, ctx: &Context, out: &mut Commands) -> Vec<AskId> {
         let mut hovered = Vec::new();
         let mut pages = Vec::new();
-        for item in &self.items {
-            let key = (item.ask.pane, item.page);
-            if !pages.contains(&key) {
-                pages.push(key);
-                self.page(ctx, key, out, &mut hovered);
+        crate::surface::with(ctx, crate::surface::SurfaceKind::MenuScroll, || {
+            for item in &self.items {
+                let key = (item.ask.pane, item.page);
+                if !pages.contains(&key) {
+                    pages.push(key);
+                    self.page(ctx, key, out, &mut hovered);
+                }
             }
-        }
+        });
         hovered
     }
 
@@ -167,6 +169,7 @@ fn button(ctx: &Context, ask: &Ask, rect: Rect, t: &Tokens, out: &mut Commands) 
     .fixed_pos(rect.min)
     .constrain(false)
     .show(ctx, |ui| {
+        crate::surface::root(ui);
         let label = format!("Open {} answer", ask.name);
         let response = draw(ui, rect.size(), &ask.name, &label, t);
         let lit = response.hovered() || response.has_focus();
@@ -220,6 +223,7 @@ fn more_button(
         .fixed_pos(rect.min)
         .constrain(false)
         .show(ctx, |ui| {
+            crate::surface::root(ui);
             let label = format!("More selection AI answers ({})", items.len());
             let r = draw(ui, rect.size(), "More…", &label, t);
             let popup = egui::Popup::from_toggle_button_response(&r)

@@ -1,4 +1,8 @@
-use core::{num::NonZeroU64, ops::Range};
+use core::{
+    num::NonZeroU64,
+    ops::Range,
+    sync::atomic::{AtomicU32, Ordering},
+};
 use std::borrow::Cow;
 
 use ahash::HashMap;
@@ -26,7 +30,12 @@ pub type CallbackResources = type_map::TypeMap;
 /// Implement [`CallbackTrait`] and call [`Callback::new_paint_callback`].
 ///
 /// This can be turned into a [`epaint::PaintCallback`] and [`epaint::Shape`].
-pub struct Callback(Box<dyn CallbackTrait>);
+pub struct Callback(
+    Box<dyn CallbackTrait>,
+    epaint::emath::Rect,
+    AtomicU32,
+    AtomicU32,
+);
 
 impl Callback {
     /// Creates a new [`epaint::PaintCallback`] from a callback trait instance.
@@ -36,8 +45,42 @@ impl Callback {
     ) -> epaint::PaintCallback {
         epaint::PaintCallback {
             rect,
-            callback: std::sync::Arc::new(Self(Box::new(callback))),
+            callback: std::sync::Arc::new(Self(
+                Box::new(callback),
+                rect,
+                AtomicU32::new(1.0f32.to_bits()),
+                AtomicU32::new(1.0f32.to_bits()),
+            )),
         }
+    }
+
+    /// Sets the callback's base opacity from its owning UI.
+    ///
+    /// Paint callbacks do not inherit egui's shape colours, so the backdrop
+    /// needs its own copy of that opacity.
+    pub fn set_backdrop_opacity(&self, opacity: f32) {
+        set_opacity(&self.2, opacity);
+    }
+
+    /// Sets the additional opacity applied while replaying a captured paint.
+    pub fn set_backdrop_replay_opacity(&self, opacity: f32) {
+        set_opacity(&self.3, opacity);
+    }
+
+    /// The combined base and replay opacity multiplier.
+    pub fn backdrop_opacity(&self) -> f32 {
+        let base = f32::from_bits(self.2.load(Ordering::Relaxed));
+        let replay = f32::from_bits(self.3.load(Ordering::Relaxed));
+        base * replay
+    }
+}
+
+fn set_opacity(atomic: &AtomicU32, opacity: f32) {
+    if opacity.is_finite() {
+        atomic.store(
+            opacity.clamp(0.0, 1.0).to_bits(),
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -113,6 +156,14 @@ pub trait CallbackTrait: Send + Sync {
         false
     }
 
+    /// Identifies this callback's independent backdrop capture.
+    ///
+    /// The default preserves the original single-capture behaviour for
+    /// callbacks which do not need to distinguish between captures.
+    fn backdrop_capture_id(&self) -> u64 {
+        0
+    }
+
     /// Called after all [`CallbackTrait::finish_prepare`] calls are done.
     ///
     /// It is given access to the [`wgpu::RenderPass`] so that it can issue draw commands
@@ -123,6 +174,16 @@ pub trait CallbackTrait: Send + Sync {
         render_pass: &mut wgpu::RenderPass<'static>,
         callback_resources: &CallbackResources,
     );
+}
+
+fn is_backdrop_capture(job: &epaint::ClippedPrimitive) -> bool {
+    let Primitive::Callback(callback) = &job.primitive else {
+        return false;
+    };
+    callback
+        .callback
+        .downcast_ref::<Callback>()
+        .is_some_and(|callback| callback.0.requests_backdrop_capture())
 }
 
 /// Information about the screen used for rendering.
@@ -275,11 +336,115 @@ fn backdrop_pipeline(
 }
 
 /// The prepared backdrop image used by a callback that requested a blur capture.
+#[derive(Clone)]
 pub struct BackdropImage {
     /// Draws the captured and blurred UI into the main egui pass.
     pub pipeline: std::sync::Arc<wgpu::RenderPipeline>,
     /// The blurred full-window image.
     pub bind_group: std::sync::Arc<wgpu::BindGroup>,
+    /// Keeps the opacity and UV-transform uniform alive with the bind group.
+    _params: std::sync::Arc<wgpu::Buffer>,
+}
+
+/// Opacity and source/destination rectangles for one backdrop draw.
+///
+/// Rectangle vectors are `min.xy, size.xy`; scalar values occupy the first slot.
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[repr(C)]
+struct BackdropParams {
+    opacity: [f32; 4],
+    source: [f32; 4],
+    destination: [f32; 4],
+    blur: [f32; 4],
+}
+
+impl BackdropParams {
+    const fn identity(opacity: f32, blur_radius: f32) -> Self {
+        Self {
+            opacity: [opacity, 0.0, 0.0, 0.0],
+            source: [0.0, 0.0, 1.0, 1.0],
+            destination: [0.0, 0.0, 1.0, 1.0],
+            blur: [blur_radius, 0.0, 0.0, 0.0],
+        }
+    }
+}
+
+/// A captured prefix and the animation state of its callback.
+struct BackdropCapture {
+    id: u64,
+    prefix: Vec<epaint::ClippedPrimitive>,
+    opacity: f32,
+    source: epaint::emath::Rect,
+    destination: epaint::emath::Rect,
+}
+
+/// Normalizes a card rectangle to full-window UV coordinates.
+fn backdrop_rect_uv(
+    rect: epaint::emath::Rect,
+    screen: [f32; 2],
+) -> Option<[f32; 4]> {
+    if !rect.is_finite()
+        || !rect.is_positive()
+        || screen[0] <= 0.0
+        || screen[1] <= 0.0
+    {
+        return None;
+    }
+    let size = [rect.width() / screen[0], rect.height() / screen[1]];
+    if !size[0].is_finite() || !size[1].is_finite() || size[0] <= 0.0 || size[1] <= 0.0 {
+        return None;
+    }
+    Some([
+        rect.min.x / screen[0],
+        rect.min.y / screen[1],
+        size[0],
+        size[1],
+    ])
+}
+
+/// Builds the shader's opacity and source-from-destination UV mapping.
+fn backdrop_params(
+    source: epaint::emath::Rect,
+    destination: epaint::emath::Rect,
+    opacity: f32,
+    blur_radius: f32,
+    screen: &ScreenDescriptor,
+) -> BackdropParams {
+    let opacity = if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let screen_size = screen.screen_size_in_points();
+    let (Some(source), Some(destination)) = (
+        backdrop_rect_uv(source, screen_size),
+        backdrop_rect_uv(destination, screen_size),
+    ) else {
+        return BackdropParams::identity(opacity, blur_radius);
+    };
+    BackdropParams {
+        opacity: [opacity, 0.0, 0.0, 0.0],
+        source,
+        destination,
+        blur: [blur_radius, 0.0, 0.0, 0.0],
+    }
+}
+
+/// Independent blurred images, keyed by [`CallbackTrait::backdrop_capture_id`].
+#[derive(Default)]
+pub struct BackdropImages {
+    images: HashMap<u64, BackdropImage>,
+}
+
+impl BackdropImages {
+    /// Looks up the image prepared for `capture_id`.
+    pub fn get(&self, capture_id: u64) -> Option<&BackdropImage> {
+        self.images.get(&capture_id)
+    }
+
+    fn insert(&mut self, capture_id: u64, image: BackdropImage) {
+        self.images.insert(capture_id, image);
+    }
 }
 
 struct BackdropTargets {
@@ -355,8 +520,8 @@ pub struct Renderer {
     backdrop_sampler: wgpu::Sampler,
     backdrop_blur_pipeline: wgpu::RenderPipeline,
     backdrop_paint_pipeline: std::sync::Arc<wgpu::RenderPipeline>,
-    backdrop_targets: Option<BackdropTargets>,
-    backdrop_prefix: Vec<epaint::ClippedPrimitive>,
+    backdrop_targets: Vec<(u64, BackdropTargets)>,
+    backdrop_prefixes: Vec<BackdropCapture>,
 
     /// Storage for resources shared with all invocations of [`CallbackTrait`]'s methods.
     ///
@@ -634,6 +799,18 @@ impl Renderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(
+                            core::mem::size_of::<BackdropParams>() as _,
+                        ),
+                        ty: wgpu::BufferBindingType::Uniform,
+                    },
+                    count: None,
+                },
             ],
         });
         let backdrop_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -700,8 +877,8 @@ impl Renderer {
             backdrop_sampler,
             backdrop_blur_pipeline,
             backdrop_paint_pipeline,
-            backdrop_targets: None,
-            backdrop_prefix: Vec::new(),
+            backdrop_targets: Vec::new(),
+            backdrop_prefixes: Vec::new(),
             callback_resources: CallbackResources::default(),
         }
     }
@@ -1181,94 +1358,147 @@ impl Renderer {
         encoder: &mut wgpu::CommandEncoder,
         screen_descriptor: &ScreenDescriptor,
     ) {
-        if self.backdrop_prefix.is_empty() {
+        if self.backdrop_prefixes.is_empty() {
+            self.callback_resources.insert(BackdropImages::default());
+            self.backdrop_targets.clear();
             return;
         }
         let size = screen_descriptor.size_in_pixels;
-        let targets = self
-            .backdrop_targets
-            .take()
-            .filter(|targets| targets.size == size)
-            .unwrap_or_else(|| BackdropTargets::new(device, self.output_color_format, size));
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("egui backdrop source"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.source_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            self.render(
-                &mut pass.forget_lifetime(),
-                &self.backdrop_prefix,
+        let captures = std::mem::take(&mut self.backdrop_prefixes);
+        let mut old_targets = std::mem::take(&mut self.backdrop_targets);
+        let mut targets = Vec::with_capacity(captures.len());
+        let mut images = BackdropImages::default();
+        for capture in captures {
+            let BackdropCapture {
+                id: capture_id,
+                prefix,
+                opacity,
+                source,
+                destination,
+            } = capture;
+            let old = old_targets
+                .iter()
+                .position(|(id, _)| *id == capture_id)
+                .map(|index| old_targets.remove(index).1);
+            let target = match old {
+                Some(target) if target.size == size => target,
+                _ => BackdropTargets::new(device, self.output_color_format, size),
+            };
+            {
+                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("egui backdrop source"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &target.source_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                self.render(
+                    &mut pass.forget_lifetime(),
+                    &prefix,
+                    screen_descriptor,
+                );
+            }
+
+            // Capture zero is the existing modal dimmer; card captures are
+            // nonzero and get the stronger frosted-glass kernel.
+            let blur_radius = if capture_id == 0 { 4.0 } else { 8.0 };
+            let params = backdrop_params(
+                source,
+                destination,
+                opacity,
+                blur_radius,
                 screen_descriptor,
             );
-        }
-
-        let blur_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("egui backdrop blur source"),
-            layout: &self.backdrop_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&targets.source_view),
+            let params_buffer = std::sync::Arc::new(device.create_buffer_init(
+                &wgpu::util::BufferInitDescriptor {
+                    label: Some("egui backdrop animation"),
+                    contents: bytemuck::bytes_of(&params),
+                    usage: wgpu::BufferUsages::UNIFORM,
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.backdrop_sampler),
-                },
-            ],
-        });
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("egui backdrop blur"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.blurred_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
+            ));
+            let blur_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("egui backdrop blur source"),
+                layout: &self.backdrop_layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&target.source_view),
                     },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.backdrop_sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: params_buffer.as_entire_binding(),
+                    },
+                ],
             });
-            pass.set_pipeline(&self.backdrop_blur_pipeline);
-            pass.set_bind_group(0, &blur_group, &[]);
-            pass.draw(0..3, 0..1);
-        }
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("egui backdrop blur"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &target.blurred_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(&self.backdrop_blur_pipeline);
+                pass.set_bind_group(0, &blur_group, &[]);
+                pass.draw(0..3, 0..1);
+            }
 
-        let paint_group = std::sync::Arc::new(device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("egui blurred backdrop"),
-            layout: &self.backdrop_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&targets.blurred_view),
+            let paint_group = std::sync::Arc::new(device.create_bind_group(
+                &wgpu::BindGroupDescriptor {
+                    label: Some("egui blurred backdrop"),
+                    layout: &self.backdrop_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(&target.blurred_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.backdrop_sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: params_buffer.as_entire_binding(),
+                        },
+                    ],
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&self.backdrop_sampler),
-                },
-            ],
-        }));
-        self.callback_resources.insert(BackdropImage {
-            pipeline: std::sync::Arc::clone(&self.backdrop_paint_pipeline),
-            bind_group: paint_group,
-        });
-        self.backdrop_targets = Some(targets);
+            ));
+            let image = BackdropImage {
+                pipeline: std::sync::Arc::clone(&self.backdrop_paint_pipeline),
+                bind_group: paint_group,
+                _params: params_buffer,
+            };
+            // Keep the original resource for existing modal-dim callbacks.
+            if capture_id == 0 {
+                self.callback_resources.insert(image.clone());
+            }
+            images.insert(capture_id, image);
+            targets.push((capture_id, target));
+        }
+        self.backdrop_targets = targets;
+        self.callback_resources.insert(images);
     }
 
     /// Uploads the uniform, vertex and index data used by the renderer.
@@ -1286,17 +1516,36 @@ impl Renderer {
         profiling::function_scope!();
 
         let screen_size_in_points = screen_descriptor.screen_size_in_points();
-        self.backdrop_prefix.clear();
-        if let Some(marker) = paint_jobs.iter().position(|job| {
-            let Primitive::Callback(callback) = &job.primitive else {
-                return false;
+        self.backdrop_prefixes.clear();
+        let mut capture_ids = std::collections::HashSet::new();
+        for (marker, job) in paint_jobs.iter().enumerate() {
+            let Primitive::Callback(paint_callback) = &job.primitive else {
+                continue;
             };
-            callback
-                .callback
-                .downcast_ref::<Callback>()
-                .is_some_and(|callback| callback.0.requests_backdrop_capture())
-        }) {
-            self.backdrop_prefix.extend_from_slice(&paint_jobs[..marker]);
+            let Some(callback) = paint_callback.callback.downcast_ref::<Callback>() else {
+                continue;
+            };
+            if !callback.0.requests_backdrop_capture() {
+                continue;
+            }
+            let capture_id = callback.0.backdrop_capture_id();
+            if !capture_ids.insert(capture_id) {
+                continue;
+            }
+            // A later card must not recursively capture an earlier blur or dim
+            // pass. Ordinary primitives before this marker remain in its prefix.
+            let prefix = paint_jobs[..marker]
+                .iter()
+                .filter(|job| !is_backdrop_capture(job))
+                .cloned()
+                .collect();
+            self.backdrop_prefixes.push(BackdropCapture {
+                id: capture_id,
+                prefix,
+                opacity: callback.backdrop_opacity(),
+                source: callback.1,
+                destination: paint_callback.rect,
+            });
         }
 
         let uniform_buffer_content = UniformBuffer {

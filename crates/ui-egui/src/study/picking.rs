@@ -109,6 +109,8 @@ fn style(
     t: &Tokens,
     out: &mut Commands,
 ) {
+    let scoped = crate::surface::tokens(ui.ctx(), crate::surface::SurfaceKind::MenuScroll, *t);
+    let t = &scoped;
     let button = ui.add_enabled(!looks.is_empty(), egui::Button::new("Style…"));
     let button = match looks.len() {
         0 => button.on_disabled_hover_text("Pick a highlight to restyle it"),

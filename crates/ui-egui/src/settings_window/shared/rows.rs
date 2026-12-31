@@ -111,6 +111,16 @@ pub(in crate::settings_window) fn row(
     hint: &str,
     control: impl FnOnce(&mut Ui),
 ) {
+    row_with_accessible_label(ui, label, label, hint, control);
+}
+
+fn row_with_accessible_label(
+    ui: &mut Ui,
+    label: &str,
+    accessible_label: &str,
+    hint: &str,
+    control: impl FnOnce(&mut Ui),
+) {
     let shown = ui.allocate_ui_with_layout(
         vec2(ui.available_width(), ROW_H),
         Layout::left_to_right(Align::Center),
@@ -125,8 +135,8 @@ pub(in crate::settings_window) fn row(
             });
         },
     );
-    search::touch(ui, label, &shown.response, false);
-    search::cue(ui, label, shown.response.rect);
+    search::touch(ui, accessible_label, &shown.response, false);
+    search::cue(ui, accessible_label, shown.response.rect);
 }
 
 /// A labelled control below its name, for wide choice grids.
@@ -151,6 +161,18 @@ pub(in crate::settings_window) fn stacked_row(
 pub(in crate::settings_window) fn switch_row(ui: &mut Ui, label: &str, hint: &str, on: &mut bool) {
     row(ui, label, hint, |ui| {
         shared::switch(ui, on, label);
+    });
+}
+
+pub(in crate::settings_window) fn switch_row_with_accessible_label(
+    ui: &mut Ui,
+    label: &str,
+    accessible_label: &str,
+    hint: &str,
+    on: &mut bool,
+) {
+    row_with_accessible_label(ui, label, accessible_label, hint, |ui| {
+        shared::switch(ui, on, accessible_label);
     });
 }
 

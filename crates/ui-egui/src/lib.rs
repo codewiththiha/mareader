@@ -52,6 +52,7 @@ pub mod sounds;
 pub mod space;
 pub mod study;
 pub mod study_mode;
+pub mod surface;
 pub mod theme;
 pub mod thumbnails;
 pub mod titlebar;

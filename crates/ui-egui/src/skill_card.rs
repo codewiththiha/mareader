@@ -98,7 +98,10 @@ pub fn show(
             Anchor::Text(_) => crate::bubble::SELECTION_GAP,
             Anchor::Spot { .. } => crate::bubble::GAP,
         };
-        bubble.show_with_side(ctx, &t, gap, |ui, cap, _| card(ui, ask, cap, &t, out));
+        let t = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, t);
+        crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+            bubble.show_with_side(ctx, &t, gap, |ui, cap, _| card(ui, ask, cap, &t, out))
+        });
     }
     let hovered = indicators.show(ctx, out);
     crate::skill_outline::show(ctx, asks, panes, docs, &hovered);

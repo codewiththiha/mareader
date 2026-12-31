@@ -528,6 +528,20 @@ fn draw_field(
     focus: bool,
 ) -> Search {
     let ctx = ui.ctx().clone();
+    crate::surface::with(&ctx, crate::surface::SurfaceKind::Menu, || {
+        draw_field_scoped(ui, (id, name, width), query, base, frame, focus)
+    })
+}
+
+fn draw_field_scoped(
+    ui: &mut Ui,
+    (id, name, width): (Id, &str, f32),
+    query: &mut String,
+    base: Rect,
+    frame: Frame,
+    focus: bool,
+) -> Search {
+    let ctx = ui.ctx().clone();
     let posed = choreo::pose_rect(base, frame);
     let area = crate::z_order::area(&ctx, Tier::Popover, id.with("field"))
         .fixed_pos(posed.min)
@@ -552,6 +566,7 @@ fn draw_field(
     let shown = area.show(&ctx, |ui| {
         ui.set_width(width);
         ui.multiply_opacity(frame.opacity.clamp(0.0, 1.0));
+        crate::surface::root(ui);
         // The arrows move the list's light, not the focus.
         let keep = EventFilter {
             horizontal_arrows: true,
@@ -576,6 +591,7 @@ fn draw_field(
         }
         enter && focus
     });
+    crate::surface::set_card_rect(&ctx, id.with("field"), shown.response.rect);
     crate::z_order::register_popup(&ctx, shown.response.layer_id);
     Search {
         rect: shown.response.rect,

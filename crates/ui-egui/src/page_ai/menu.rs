@@ -530,23 +530,29 @@ impl PageAiUi {
 
 /// A menu's frame at `at`, kept on screen.
 fn popup(ctx: &Context, id: Id, at: egui::Pos2, t: &Tokens, add: impl FnOnce(&mut Ui)) -> Rect {
-    let rect = z_order::area(ctx, Tier::PageCard, id)
-        .fixed_pos(at)
-        .constrain(true)
-        .show(ctx, |ui| {
-            Frame::menu(ui.style())
-                .fill(t.paper)
-                .stroke(Stroke::new(1.0, t.line))
-                .corner_radius(t.radius_lg)
-                .inner_margin(Margin::same(6))
-                .show(ui, |ui| {
-                    shared::menu_style(ui, BUBBLE_WIDTH);
-                    add(ui);
-                    shared::close_on_key(ui);
-                });
-        })
-        .response
-        .rect;
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    let t = &scoped;
+    let shown = crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        let shown = z_order::area(ctx, Tier::PageCard, id)
+            .fixed_pos(at)
+            .constrain(true)
+            .show(ctx, |ui| {
+                crate::surface::root(ui);
+                Frame::menu(ui.style())
+                    .fill(t.paper)
+                    .stroke(Stroke::new(1.0, t.line))
+                    .corner_radius(t.radius_lg)
+                    .inner_margin(Margin::same(6))
+                    .show(ui, |ui| {
+                        shared::menu_style(ui, BUBBLE_WIDTH);
+                        add(ui);
+                        shared::close_on_key(ui);
+                    });
+            });
+        crate::surface::set_card_rect(ctx, id, shown.response.rect);
+        shown
+    });
+    let rect = shown.response.rect;
     // A menu summoned here: toasts give it the room.
     crate::toast::keep_clear(ctx, rect);
     rect
@@ -603,22 +609,29 @@ fn page_popup(
     t: &Tokens,
     add: impl FnOnce(&mut Ui),
 ) -> Rect {
-    let shown = z_order::area(ctx, Tier::PageCard, id)
-        .fixed_pos(pos)
-        // Placed by hand: egui's own keeping-in would fight it.
-        .constrain(false)
-        .show(ctx, |ui| {
-            Frame::menu(ui.style())
-                .fill(t.paper)
-                .stroke(Stroke::new(1.0, t.line))
-                .corner_radius(t.radius_lg)
-                .inner_margin(Margin::same(6))
-                .show(ui, |ui| {
-                    shared::menu_style(ui, WIDTH);
-                    add(ui);
-                    shared::close_on_key(ui);
-                });
-        });
+    let scoped = crate::surface::tokens(ctx, crate::surface::SurfaceKind::Menu, *t);
+    let t = &scoped;
+    let shown = crate::surface::with(ctx, crate::surface::SurfaceKind::Menu, || {
+        let shown = z_order::area(ctx, Tier::PageCard, id)
+            .fixed_pos(pos)
+            // Placed by hand: egui's own keeping-in would fight it.
+            .constrain(false)
+            .show(ctx, |ui| {
+                crate::surface::root(ui);
+                Frame::menu(ui.style())
+                    .fill(t.paper)
+                    .stroke(Stroke::new(1.0, t.line))
+                    .corner_radius(t.radius_lg)
+                    .inner_margin(Margin::same(6))
+                    .show(ui, |ui| {
+                        shared::menu_style(ui, WIDTH);
+                        add(ui);
+                        shared::close_on_key(ui);
+                    });
+            });
+        crate::surface::set_card_rect(ctx, id, shown.response.rect);
+        shown
+    });
     let rect = shown.response.rect;
     // The same opening every menu gets, out of the corner it was asked at.
     let anchor = Rect::from_pos(at);
