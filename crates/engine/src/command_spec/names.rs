@@ -76,7 +76,7 @@ pub(crate) const TAB: &[(&str, Tab)] = &[
     ("models", Tab::Models),
     ("panes", Tab::Panes),
     ("motion", Tab::Motion),
-    ("updates", Tab::Updates),
+    ("updates", Tab::About),
     ("about", Tab::About),
 ];
 

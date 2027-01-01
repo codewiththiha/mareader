@@ -30,10 +30,8 @@ pub enum Tab {
     Panes,
     /// The master switch, then each motion.
     Motion,
-    /// Software update checks, auto-update, and version status.
-    Updates,
     Shortcuts,
-    /// The app, its version, project links, and support.
+    /// The app, its version, update controls, links, and support.
     About,
     /// Live popup-animation tuning; debug builds, unlocked by a flag.
     #[cfg(debug_assertions)]
@@ -43,7 +41,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 17] = [
+    pub const ALL: [Tab; 16] = [
         Tab::Appearance,
         Tab::Layout,
         Tab::ReadAloud,
@@ -58,7 +56,6 @@ impl Tab {
         Tab::Models,
         Tab::Panes,
         Tab::Motion,
-        Tab::Updates,
         Tab::Shortcuts,
         Tab::About,
     ];
@@ -79,7 +76,6 @@ impl Tab {
             Tab::Models => "AI models",
             Tab::Panes => "Panes",
             Tab::Motion => "Motion",
-            Tab::Updates => "Updates",
             Tab::Shortcuts => "Shortcuts",
             Tab::About => "About",
             #[cfg(debug_assertions)]
@@ -98,7 +94,7 @@ impl Tab {
             "models" => Some(Tab::Models),
             "voices" | "read_aloud" | "speech" => Some(Tab::ReadAloud),
             "language" | "languages" => Some(Tab::Languages),
-            "update" | "updates" => Some(Tab::Updates),
+            "update" | "updates" => Some(Tab::About),
             "study" | "study_mode" | "study-mode" => Some(Tab::Study),
             "vocab" | "space" | "tries" => Some(Tab::Space),
             "keys" | "keyboard" => Some(Tab::Shortcuts),
@@ -118,7 +114,7 @@ impl Tab {
             Tab::Highlights | Tab::Vocabulary | Tab::Dictionary | Tab::Languages => "Study",
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
             Tab::Space => "Space",
-            Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates | Tab::Shortcuts => "App",
+            Tab::Models | Tab::Panes | Tab::Motion | Tab::Shortcuts => "App",
             Tab::About => "App",
             #[cfg(debug_assertions)]
             Tab::Debug => "App",
@@ -141,7 +137,7 @@ impl Tab {
             || voices
             || matches!(
                 self,
-                T::Ai | T::Skills | T::Models | T::Updates | T::Space | T::Shortcuts
+                T::Ai | T::Skills | T::Models | T::Space | T::Shortcuts
             )
             || self == T::About
     }
@@ -153,6 +149,6 @@ impl Tab {
         if self == Tab::Debug {
             return cfg!(not(target_arch = "wasm32"));
         }
-        !(ai || self == Tab::Updates) || cfg!(not(target_arch = "wasm32"))
+        !ai || cfg!(not(target_arch = "wasm32"))
     }
 }

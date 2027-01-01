@@ -6,10 +6,13 @@ use egui::{
     Color32, FontId, Frame, Margin, Rect, Response, RichText, Sense, Shape, Stroke, Ui, WidgetInfo,
     pos2, vec2,
 };
+use mareader_engine::updates::State;
+use mareader_settings::UpdateSettings;
 
 use crate::shared;
 use crate::shared::drag_gate::DragGate;
 use crate::theme::{self, Tokens};
+use crate::ui_command::Commands;
 
 use super::search;
 use super::{divider, section};
@@ -36,10 +39,15 @@ const LINK_ICON_GAP: f32 = 12.0;
 const SUPPORT_BUTTON_W: f32 = 92.0;
 const SUPPORT_BUTTON_H: f32 = 32.0;
 
-/// Draws the About page without changing any durable settings.
-pub(super) fn tab(ui: &mut Ui, version: &str) {
-    hero(ui, version);
+/// Draws the About page: the app, its links, then the update card.
+pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mut Commands) {
+    hero(ui, updates.current_version());
     project_support(ui);
+    // The web app has no installer to drive, so it shows no update card.
+    #[cfg(not(target_arch = "wasm32"))]
+    super::updates::sections(ui, s, updates, out);
+    #[cfg(target_arch = "wasm32")]
+    let _ = (s, out);
     maker_note(ui);
 }
 

@@ -330,7 +330,7 @@ fn vocab() -> Scene {
     (h, Some((dir, tempfile::tempdir().unwrap())))
 }
 
-/// An update staged and waiting, the Updates tab open on it.
+/// An update staged and waiting, the About tab open on it.
 fn update() -> Scene {
     let h = reader(&[
         ("platform", "gnome"),

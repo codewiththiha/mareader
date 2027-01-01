@@ -88,7 +88,7 @@ impl MareaderApp {
                     _ => false,
                 },
                 Target::Sounds | Target::Vocab => tab == Some(Tab::Vocabulary),
-                Target::Update => tab == Some(Tab::Updates),
+                Target::Update => tab == Some(Tab::About),
             };
             if shown {
                 crate::activity::seen::in_view(ctx, job.key);
@@ -301,7 +301,7 @@ impl MareaderApp {
             Some(Target::Sounds) | Some(Target::Vocab) => {
                 self.open_settings(Some(Tab::Vocabulary));
             }
-            Some(Target::Update) => self.open_settings(Some(Tab::Updates)),
+            Some(Target::Update) => self.open_settings(Some(Tab::About)),
             Some(Target::Library) | None => {
                 out.push(Sent::Engine(Command::ShowRoute(Route::Library)));
             }

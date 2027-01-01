@@ -1,4 +1,4 @@
-//! UI integration tests for Settings › Updates and the startup update modal.
+//! UI integration tests for the About update card and the startup update modal.
 
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable as _;
@@ -7,7 +7,7 @@ use mareader_engine::updates::Status;
 use crate::common::reader;
 
 #[test]
-fn macos_updates_tab_shows_notify_switch_without_auto_update() {
+fn macos_about_tab_shows_notify_switch_without_auto_update() {
     let mut h = reader(&[("platform", "mac"), ("settings", "updates")]);
     assert!(
         h.query_by_role_and_label(Role::CheckBox, "Notify about updates")
@@ -29,7 +29,7 @@ fn macos_updates_tab_shows_notify_switch_without_auto_update() {
 }
 
 #[test]
-fn windows_updates_tab_shows_auto_update_and_automatic_check_switches() {
+fn windows_about_tab_shows_auto_update_and_automatic_check_switches() {
     let mut h = reader(&[("platform", "windows"), ("settings", "updates")]);
     assert!(
         h.query_by_role_and_label(Role::CheckBox, "Auto-update")
@@ -108,14 +108,12 @@ fn silent_auto_update_stages_quietly_without_opening_modal() {
 }
 
 #[test]
-fn updates_tab_leaves_project_links_to_about() {
+fn about_tab_holds_the_update_card_and_the_project_links() {
     let h = reader(&[("platform", "mac"), ("settings", "updates")]);
-    assert!(
-        h.query_by_role_and_label(Role::Button, "Open GitHub")
-            .is_none()
-    );
     assert!(
         h.query_by_role_and_label(Role::Button, "Check for updates")
             .is_some()
     );
+    assert!(h.query_by_label("Star on GitHub").is_some());
+    assert!(h.query_by_label("Issues & feedback").is_some());
 }

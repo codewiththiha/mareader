@@ -1,4 +1,4 @@
-//! Settings › Updates: startup checks, silent auto-update, and manual check.
+//! Settings › About: the update switches, the status row, and the manual check.
 
 use egui::{Button, RichText, Stroke, Ui, vec2};
 use mareader_engine::command::Command;
@@ -11,37 +11,98 @@ use crate::ui_command::{Commands, Sent};
 
 use super::{detail_row, divider, group, note, section, switch_row};
 
-/// Draws the Updates settings tab for the active platform.
-pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mut Commands) {
-    let platform = updates.platform();
+/// Draws the update card and its note for the running platform.
+pub(super) fn sections(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mut Commands) {
     section(ui, "Updates");
-    group(ui, |ui| match platform {
-        UpdatePlatform::Mac => {
-            switch_row(
-                ui,
-                "Notify about updates",
-                "Check GitHub Releases at startup and show a download prompt when newer",
-                &mut s.check_on_startup,
-            );
+    group(ui, |ui| {
+        match updates.platform() {
+            UpdatePlatform::Mac => {
+                switch_row(
+                    ui,
+                    "Notify about updates",
+                    "Check GitHub Releases at startup and show a download prompt when newer",
+                    &mut s.check_on_startup,
+                );
+            }
+            UpdatePlatform::Windows | UpdatePlatform::Linux => {
+                switch_row(
+                    ui,
+                    "Auto-update",
+                    "Download and install updates silently in the background without interrupting you",
+                    &mut s.auto_update,
+                );
+                divider(ui);
+                switch_row(
+                    ui,
+                    "Check for updates automatically",
+                    "Check at startup and open the update prompt when Auto-update is off",
+                    &mut s.check_on_startup,
+                );
+            }
         }
-        UpdatePlatform::Windows | UpdatePlatform::Linux => {
-            switch_row(
-                ui,
-                "Auto-update",
-                "Download and install updates silently in the background without interrupting you",
-                &mut s.auto_update,
-            );
-            divider(ui);
-            switch_row(
-                ui,
-                "Check for updates automatically",
-                "Check at startup and open the update prompt when Auto-update is off",
-                &mut s.check_on_startup,
-            );
+        divider(ui);
+        status_row(ui, updates, out);
+        staged_row(ui, updates, out);
+    });
+    platform_note(ui, updates, s);
+}
+
+fn status_row(ui: &mut Ui, updates: &State, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
+    let status = status_text(updates);
+    let busy = updates.busy();
+    detail_row(ui, "Update status", &status, |ui| {
+        let label = if matches!(updates.status(), Status::Checking { .. }) {
+            "Checking…"
+        } else {
+            "Check for updates"
+        };
+        let fg = if busy { t.muted } else { t.accent };
+        let bg = if busy { t.surface } else { t.accent_soft };
+        let btn = Button::new(RichText::new(label).color(fg))
+            .fill(bg)
+            .corner_radius(t.radius)
+            .min_size(vec2(124.0, 28.0));
+        if ui.add_enabled(!busy, btn).clicked() {
+            out.push(Sent::Engine(Command::Update(Action::Check {
+                manual: true,
+            })));
         }
     });
+}
 
-    match platform {
+fn staged_row(ui: &mut Ui, updates: &State, out: &mut Commands) {
+    let t = Tokens::get(ui.ctx());
+    if let Status::ReadyToRestart { version, .. } = updates.status() {
+        divider(ui);
+        let head = format!("Version {version} ready");
+        let sub = "Verified and staged — installs on exit, or restart now";
+        detail_row(ui, &head, sub, |ui| {
+            let btn = shared::primary_button(ui, None, "Restart to update", t.accent, &t)
+                .min_size(vec2(124.0, 28.0));
+            if ui.add(btn).clicked() {
+                out.push(Sent::Engine(Command::Update(Action::Restart)));
+            }
+        });
+    } else if let Some(release) = updates.release() {
+        divider(ui);
+        let head = format!("Version {} available", release.version);
+        let sub = "Review release highlights and download options";
+        detail_row(ui, &head, sub, |ui| {
+            let btn = Button::new(RichText::new("View update").color(t.ink))
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.line))
+                .corner_radius(t.radius)
+                .min_size(vec2(100.0, 28.0));
+            if ui.add(btn).clicked() {
+                out.push(Sent::Engine(Command::Update(Action::ShowModal)));
+            }
+        });
+    }
+}
+
+fn platform_note(ui: &mut Ui, updates: &State, s: &UpdateSettings) {
+    match updates.platform() {
         UpdatePlatform::Mac => {
             note(
                 ui,
@@ -62,64 +123,6 @@ pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mu
         }
         UpdatePlatform::Windows | UpdatePlatform::Linux => {}
     }
-
-    version_section(ui, updates, out);
-}
-
-fn version_section(ui: &mut Ui, updates: &State, out: &mut Commands) {
-    let t = Tokens::get(ui.ctx());
-    let title = format!("Mareader {}", updates.current_version());
-    let status = status_text(updates);
-    let busy = updates.busy();
-
-    section(ui, "Version");
-    group(ui, |ui| {
-        detail_row(ui, &title, &status, |ui| {
-            let label = if matches!(updates.status(), Status::Checking { .. }) {
-                "Checking…"
-            } else {
-                "Check for updates"
-            };
-            let fg = if busy { t.muted } else { t.accent };
-            let bg = if busy { t.surface } else { t.accent_soft };
-            let btn = Button::new(RichText::new(label).color(fg))
-                .fill(bg)
-                .corner_radius(t.radius)
-                .min_size(vec2(124.0, 28.0));
-            if ui.add_enabled(!busy, btn).clicked() {
-                out.push(Sent::Engine(Command::Update(Action::Check {
-                    manual: true,
-                })));
-            }
-        });
-
-        if let Status::ReadyToRestart { version, .. } = updates.status() {
-            divider(ui);
-            let head = format!("Version {version} ready");
-            let sub = "Verified and staged — installs on exit, or restart now";
-            detail_row(ui, &head, sub, |ui| {
-                let btn = shared::primary_button(ui, None, "Restart to update", t.accent, &t)
-                    .min_size(vec2(124.0, 28.0));
-                if ui.add(btn).clicked() {
-                    out.push(Sent::Engine(Command::Update(Action::Restart)));
-                }
-            });
-        } else if let Some(release) = updates.release() {
-            divider(ui);
-            let head = format!("Version {} available", release.version);
-            let sub = "Review release highlights and download options";
-            detail_row(ui, &head, sub, |ui| {
-                let btn = Button::new(RichText::new("View update").color(t.ink))
-                    .fill(t.surface)
-                    .stroke(Stroke::new(1.0, t.line))
-                    .corner_radius(t.radius)
-                    .min_size(vec2(100.0, 28.0));
-                if ui.add(btn).clicked() {
-                    out.push(Sent::Engine(Command::Update(Action::ShowModal)));
-                }
-            });
-        }
-    });
 }
 
 fn status_text(updates: &State) -> String {
