@@ -170,9 +170,9 @@ impl Board {
             .any(|p| before.url(*p) != after.url(*p));
         let presets_changed = before.presets.len() != after.presets.len()
             || before.presets.iter().any(|old| {
-                after.preset(old.id).is_none_or(|new| {
-                    old.provider != new.provider || old.model != new.model
-                })
+                after
+                    .preset(old.id)
+                    .is_none_or(|new| old.provider != new.provider || old.model != new.model)
             });
         let changed = urls_changed || presets_changed;
         if changed {

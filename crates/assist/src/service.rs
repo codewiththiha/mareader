@@ -282,8 +282,8 @@ impl Assist {
             };
             if let Ok((at, reply)) = reply {
                 // Only model lists and trials can be stale after an edit.
-                let stale = at != generation
-                    && matches!(&reply, Reply::Models(..) | Reply::Tried(..));
+                let stale =
+                    at != generation && matches!(&reply, Reply::Models(..) | Reply::Tried(..));
                 if !stale {
                     if let Some((provider, lanes)) = reply.lanes() {
                         slots.count(provider, lanes);

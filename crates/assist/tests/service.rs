@@ -101,10 +101,7 @@ fn model_edits_keep_lists_but_url_edits_reject_a_stale_list() {
     edited.presets[0].model = "another".into();
     a.configure(&edited);
     replied(&mut a);
-    assert!(matches!(
-        a.board().models(Provider::Ollama),
-        Load::Ready(_)
-    ));
+    assert!(matches!(a.board().models(Provider::Ollama), Load::Ready(_)));
     assert!(!a.board().fetching(Provider::Ollama));
 
     a.send(Job::Models(Provider::Ollama));
