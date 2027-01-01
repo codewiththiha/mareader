@@ -59,7 +59,6 @@ fn parse(line: &'static str) -> Option<Entry> {
         "Models" => Tab::Models,
         "Panes" => Tab::Panes,
         "Motion" => Tab::Motion,
-        "Updates" => Tab::Updates,
         "Shortcuts" => Tab::Shortcuts,
         "About" => Tab::About,
         _ => return None,

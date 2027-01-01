@@ -74,7 +74,6 @@ impl TabIcon for Tab {
             Tab::Models => Icon::Chip,
             Tab::Panes => Icon::SplitRight,
             Tab::Motion => Icon::Motion,
-            Tab::Updates => Icon::Download,
             Tab::Shortcuts => Icon::Keyboard,
             Tab::About => Icon::BookDetails,
             #[cfg(debug_assertions)]

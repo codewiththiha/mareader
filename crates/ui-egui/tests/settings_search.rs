@@ -189,14 +189,14 @@ fn search_stays_at_top_of_the_sidebar_when_tabs_scroll() {
     let main = h.get_by_label("Colours").rect();
     assert!(field.center().y < tab.center().y, "{field:?} {tab:?}");
     assert!(field.right() < main.left(), "{field:?} {main:?}");
-    h.get_by_role_and_label(Role::Button, "Updates")
+    h.get_by_role_and_label(Role::Button, "About")
         .scroll_to_me();
     h.run_steps(50);
     let scrolled = h.get_by_label("Search settings").rect();
     assert!((field.center().y - scrolled.center().y).abs() < 1.0);
-    let updates = h.get_by_role_and_label(Role::Button, "Updates");
-    assert!(updates.rect().center().y < 650.0, "{:?}", updates.rect());
-    updates.click();
+    let about = h.get_by_role_and_label(Role::Button, "About");
+    assert!(about.rect().center().y < 650.0, "{:?}", about.rect());
+    about.click();
     h.run_steps(5);
     let after = h.get_by_label("Search settings").rect();
     assert!((field.center().y - after.center().y).abs() < 1.0);

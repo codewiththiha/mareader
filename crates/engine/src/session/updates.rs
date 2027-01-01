@@ -7,7 +7,7 @@ use crate::updates::{Action, Outcome, State, UpdatePlatform};
 use super::{Done, Session};
 
 impl Session {
-    /// Current update state for front-end modals and Settings › Updates.
+    /// Current update state for front-end modals and Settings › About.
     pub fn updates(&self) -> &State {
         &self.updates
     }

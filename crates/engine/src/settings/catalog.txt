@@ -172,14 +172,14 @@ Motion|Each motion|Sidebar animation|slide|conditional
 Motion|Each motion|Canvas follows window|resize|conditional
 Motion|Each motion|Zoom in and out||conditional
 Motion|Each motion|Scroll to page||conditional
-Updates|Updates|Notify about updates|notifications|
-Updates|Updates|Auto-update|automatic updates|
-Updates|Updates|Check for updates automatically|version updates|
-Updates|Version|Version|app software update|
 About|Mareader|Version|installed app software version release|
 About|Project & support|Star on GitHub|github star source repository project updates|
 About|Project & support|Issues & feedback|github issues bugs feature requests feature request feedback|
 About|Project & support|Support Mareader|donation support one person project releases|
+About|Updates|Notify about updates|notifications|
+About|Updates|Auto-update|automatic updates|
+About|Updates|Check for updates automatically|version updates|
+About|Updates|Update status|app software update check version|
 Ai|Get started|No AI models yet|add configure models|
 Skills|Your skills|Model|custom skill model|conditional
 Shortcuts|Moving around|Moving around|back forward page arrows home end keys|

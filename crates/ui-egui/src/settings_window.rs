@@ -42,6 +42,7 @@ pub(crate) use shortcuts::reveal_row;
 mod skills;
 mod space;
 mod study;
+#[cfg(not(target_arch = "wasm32"))]
 mod updates;
 mod vocabulary;
 mod voice_model;
@@ -509,8 +510,7 @@ fn tab_body(
         #[cfg(target_arch = "wasm32")]
         Tab::Ai | Tab::Skills | Tab::Models => pending(ui, "AI answers need the desktop app."),
         Tab::Space => space::tab(ui, s),
-        Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
-        Tab::About => about::tab(ui, live.updates.current_version()),
+        Tab::About => about::tab(ui, &mut s.updates, live.updates, out),
         Tab::Panes => panes(ui, s, cx),
         Tab::Shortcuts => shortcuts::tab(ui, &mut s.chrome, cx, live.platform, out),
         #[cfg(debug_assertions)]
