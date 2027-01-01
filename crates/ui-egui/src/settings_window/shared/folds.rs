@@ -1,10 +1,10 @@
 //! Disclosure rows and the indent under a fold, for Settings.
 
-use egui::{Frame, Margin, Rect, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Frame, Margin, Rect, Sense, Ui, pos2, vec2};
 
 use super::super::{search, voice_model};
 use super::rows::ROW_H;
-use crate::icons::Icon;
+use crate::fold::{self, Fold};
 use crate::shared;
 use crate::theme::Tokens;
 
@@ -34,27 +34,34 @@ fn disclosure_inks(
     }
 }
 
+/// A settings disclosure row with shared fold state and trailing controls.
 pub(in crate::settings_window) fn disclosure_with(
     ui: &mut Ui,
     label: &str,
     hint: &str,
     muted_closed: bool,
     trailing: impl FnOnce(&mut Ui),
-) -> bool {
+) -> (egui::Id, Fold) {
     let t = Tokens::get(ui.ctx());
     let id = ui.scope_id().with(("disclosure", label));
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    let open_id = id.with("open");
+    let mut open = ui
+        .data(|d| d.get_temp::<bool>(open_id))
+        .unwrap_or(false);
     let size = vec2(ui.available_width(), ROW_H);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    search::touch(ui, label, &r, false);
-    search::cue(ui, label, rect);
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, label));
-    if !hint.is_empty() {
-        shared::tip(&r, hint, None);
-    }
     if r.clicked() {
         open = !open;
-        ui.data_mut(|d| d.insert_temp(id, open));
+        ui.data_mut(|d| d.insert_temp(open_id, open));
+    }
+    let fold = fold::state(ui.ctx(), id, open);
+    search::touch(ui, label, &r, false);
+    search::cue(ui, label, rect);
+    r.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::Button, true, fold.open, label)
+    });
+    if !hint.is_empty() {
+        shared::tip(&r, hint, None);
     }
     let (ink, chevron_ink) = disclosure_inks(muted_closed, r.hovered(), &t);
     let font = egui::FontId::proportional(t.text);
@@ -67,14 +74,13 @@ pub(in crate::settings_window) fn disclosure_with(
     // The trailing scope must not move the row's own cursor.
     ui.scope_builder(builder, trailing);
     ui.advance_cursor_after_rect(rect);
-    let chevron = if open {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    let mark = Rect::from_center_size(pos2(rect.right() - 9.0, rect.center().y), Vec2::splat(16.0));
-    chevron.image(ui, 16.0).tint(chevron_ink).paint_at(ui, mark);
-    open
+    fold::paint_chevron_turn(
+        ui,
+        pos2(rect.right() - 12.0, rect.center().y),
+        fold.how,
+        chevron_ink,
+    );
+    (id, fold)
 }
 
 pub(in crate::settings_window) fn folded(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {

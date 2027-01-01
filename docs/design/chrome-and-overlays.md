@@ -147,14 +147,17 @@ opens it on Dictionary. A link to any other tab opens the full list.
 
 ## Folds
 
-`fold` is the fold that keeps its chosen rows while shut: `fold::title`
-draws the name, an optional count pill and a chevron that turns as it
-opens; `fold::rows` lays the rows, kept ones always, the rest growing in,
-clipped and fading, and taking clicks only once wholly shown. A fold
-starts shut and remembers itself for the session under its id. Settings'
-Voice engines (keeping the engine in use and the tab shown) and the
-library menu's Sort by (keeping the order in use, its direction below)
-use it. Settings' two-line folds stay on `fold_row`, which can be revealed.
+`fold` is the shared disclosure primitive. `fold::head` draws a title row
+(`Head::Title`), a two-line row (`Head::Row`), or a section (`Head::Section`);
+`fold::body` eases its contents open and shut. `fold::state` and
+`fold::paint_chevron_turn` let rich custom heads share that motion without a
+new fold variant. `fold::rows` keeps chosen rows visible while others grow in,
+clipped and fading, and takes clicks only once wholly shown. Settings' Voice
+engines (keeping the engine in use and the tab shown) and the library menu's
+Sort by (keeping the order in use, its direction below) use it. Model/provider
+editors, AI Dictionary looks, Notes and Shortcuts groups keep their specialized
+contents on the same state and body; Shortcuts search and go-to still force or
+reveal their group.
 
 ## Tooltips, toasts and the menu
 

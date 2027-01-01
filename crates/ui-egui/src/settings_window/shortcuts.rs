@@ -12,6 +12,7 @@ use mareader_engine::toast::Toast;
 use mareader_settings::{ChromeSettings, KeyCombo, ShortcutAdd, ShortcutRow};
 
 use super::search;
+use crate::fold::{self, Fold};
 use crate::icons::Icon;
 use crate::keymap::{self, Action, Binding, CaptureTarget};
 use crate::platform::Platform;
@@ -64,8 +65,8 @@ pub(super) fn tab(
             .filter(|a| action_modified(platform, chrome, a))
             .count();
         super::group(ui, |ui| {
-            header(ui, name, shown.len(), open, customized, searching);
-            if open {
+            let fold = header(ui, name, shown.len(), open, customized, searching);
+            fold::body(ui, fold_id(name), fold, None, |ui| {
                 super::divider(ui);
                 for (i, action) in shown.iter().enumerate() {
                     if i > 0 {
@@ -74,7 +75,7 @@ pub(super) fn tab(
                     let row_go = go.as_ref().filter(|g| g.label == action.label);
                     action_row(ui, chrome, platform, action, row_go, out);
                 }
-            }
+            });
         });
         ui.add_space(10.0);
     }
@@ -209,7 +210,18 @@ fn restore_button(ui: &mut Ui, enabled: bool) -> egui::Response {
     resp
 }
 
-fn header(ui: &mut Ui, name: &str, count: usize, open: bool, customized: usize, searching: bool) {
+fn fold_id(name: &str) -> Id {
+    Id::unique(("shortcuts-fold", name))
+}
+
+fn header(
+    ui: &mut Ui,
+    name: &str,
+    count: usize,
+    mut open: bool,
+    customized: usize,
+    searching: bool,
+) -> Fold {
     let t = Tokens::get(ui.ctx());
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), HEADER_H), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
@@ -218,31 +230,15 @@ fn header(ui: &mut Ui, name: &str, count: usize, open: bool, customized: usize, 
     } else {
         resp.on_hover_cursor(CursorIcon::PointingHand)
     };
-    if resp.hovered() && !searching {
-        let r = t.radius_lg as u8;
-        let corners = if open {
-            egui::CornerRadius {
-                nw: r,
-                ne: r,
-                sw: 0,
-                se: 0,
-            }
-        } else {
-            egui::CornerRadius::same(r)
-        };
-        ui.painter()
-            .rect_filled(rect, corners, t.hover.gamma_multiply(0.5));
+    if resp.clicked() && !searching {
+        toggle_folded(ui.ctx(), name);
+        open = !open;
+        ui.ctx().request_repaint();
     }
+    let fold = fold::state(ui.ctx(), fold_id(name), open);
     let p = ui.painter();
     let y = rect.center().y;
-    let chevron = if open { "▾" } else { "▸" };
-    p.text(
-        pos2(rect.left() + 8.0, y),
-        Align2::LEFT_CENTER,
-        chevron,
-        egui::FontId::proportional(t.text_small),
-        t.muted,
-    );
+    fold::paint_chevron_turn(ui, pos2(rect.left() + 14.0, y), fold.how, t.muted);
     let font = theme::semibold(t.text_small);
     p.text(
         pos2(rect.left() + 24.0, y),
@@ -279,10 +275,7 @@ fn header(ui: &mut Ui, name: &str, count: usize, open: bool, customized: usize, 
     }
     search::touch(ui, name, &resp, true);
     search::cue(ui, name, rect);
-    if resp.clicked() && !searching {
-        toggle_folded(ui.ctx(), name);
-        ui.ctx().request_repaint();
-    }
+    fold
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

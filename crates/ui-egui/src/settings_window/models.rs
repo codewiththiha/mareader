@@ -4,6 +4,7 @@ use super::model_picker::model_row;
 use super::provider_card::{add_key, provider_address};
 use super::study::count_row;
 use super::{divider, group, note, provider_picker, row, section, section_help};
+use crate::fold::{self, Fold};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
@@ -64,6 +65,11 @@ fn open_id() -> egui::Id {
     egui::Id::unique("ai-open-model")
 }
 
+/// The shared fold state for one model's editor.
+fn model_fold_id(id: PresetId) -> egui::Id {
+    egui::Id::unique(("ai-model-fold", id.0))
+}
+
 /// Whether a provider's section is open; unset follows its standing.
 fn provider_open_id(p: Provider) -> egui::Id {
     egui::Id::unique(("ai-provider-open", p.scope()))
@@ -99,28 +105,31 @@ fn models(ui: &mut Ui, ai: &mut AiSettings, live: Option<&Live<'_>>, out: &mut C
             let room = live.map_or(u32::from(p.at_once), |l| (l.room)(p));
             let (line, warn) = status_line(p, board, (busy, room));
             let pills = uses(ai, id);
-            let is_open = open == Some(id.0);
+            let title = p.title();
+            let mut is_open = open == Some(id.0);
             let look = Head {
                 provider: p.provider,
-                title: &p.title(),
+                title: &title,
                 line: &line,
                 warn,
                 pills: &pills,
-                open: is_open,
             };
-            if head(ui, &look).clicked() {
-                open = (!is_open).then_some(id.0);
+            let fold_id = model_fold_id(id);
+            let fold = head(ui, fold_id, &look, &mut is_open);
+            if is_open != (open == Some(id.0)) {
+                open = is_open.then_some(id.0);
             }
             if let Some(l) = live {
                 jobs::list(ui, l.jobs, id);
             }
             let explains = ai.tasks.choice(TaskId::Explain) == Some(id);
-            if is_open
-                && let Some(p) = ai.presets.get_mut(i)
-                && let Some(a) = editor(ui, p, (board, explains), out)
-            {
-                act = Some((id, a));
-            }
+            fold::body(ui, fold_id, fold, None, |ui| {
+                if let Some(p) = ai.presets.get_mut(i)
+                    && let Some(a) = editor(ui, p, (board, explains), out)
+                {
+                    act = Some((id, a));
+                }
+            });
             divider(ui);
         }
         made = add_model(ui, ai);
@@ -272,33 +281,34 @@ pub(super) fn badge(ui: &Ui, rect: Rect, p: Provider) {
     logo(p).image(ui, side).tint(t.ink).paint_at(ui, inner);
 }
 
-/// One row's look: a badge, two lines, pills and a chevron.
+/// One row's look: a badge, two lines and pills.
 struct Head<'a> {
     provider: Provider,
     title: &'a str,
     line: &'a str,
     warn: bool,
     pills: &'a [&'static str],
-    open: bool,
 }
 
-/// A model's or provider's row; click to open it.
-fn head(ui: &mut Ui, h: &Head<'_>) -> egui::Response {
+/// A rich model row using the shared fold's state and chevron motion.
+fn head(ui: &mut Ui, id: egui::Id, h: &Head<'_>, open: &mut bool) -> Fold {
     let t = Tokens::get(ui.ctx());
     let size = vec2(ui.available_width(), 56.0);
     let (rect, r) = ui.allocate_exact_size(size, Sense::click());
-    let info = |label: &str| egui::WidgetInfo::selected(egui::Role::Button, true, h.open, label);
+    if r.clicked() {
+        *open = !*open;
+    }
+    let is_open = *open;
+    let info = |label: &str| egui::WidgetInfo::selected(egui::Role::Button, true, is_open, label);
     r.widget_info(|| info(h.title));
+    if r.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let fold = fold::state(ui.ctx(), id, is_open);
     let mid = rect.center().y;
     let mark = Rect::from_center_size(pos2(rect.left() + 15.0, mid), Vec2::splat(30.0));
     badge(ui, mark, h.provider);
-    let chevron = if h.open {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    let at = Rect::from_center_size(pos2(rect.right() - 9.0, mid), Vec2::splat(16.0));
-    chevron.image(ui, 16.0).tint(t.muted).paint_at(ui, at);
+    fold::paint_chevron_turn(ui, pos2(rect.right() - 12.0, mid), fold.how, t.muted);
     let right = pills(ui, h.pills, pos2(rect.right() - 26.0, mid));
     let text = Rect::from_min_max(
         pos2(rect.left() + 42.0, rect.top()),
@@ -318,7 +328,7 @@ fn head(ui: &mut Ui, h: &Head<'_>) -> egui::Response {
         below.x += 16.0;
     }
     painter.text(below, egui::Align2::LEFT_CENTER, h.line, small, color);
-    r
+    fold
 }
 
 /// Pills laid leftward from `end`; the left edge they reach.
@@ -570,21 +580,19 @@ fn provider(
         line: &said,
         warn,
         pills: &[],
-        open,
     };
-    if head(ui, &look).clicked() {
-        open = !open;
-    }
+    let fold_id = key.with("fold");
+    let fold = head(ui, fold_id, &look, &mut open);
     ui.data_mut(|d| d.insert_temp(key, open));
-    if !open {
-        return false;
-    }
-    divider(ui);
-    provider_address(ui, p, e);
-    if p.takes_keys() {
-        key_rows(ui, p, board, out);
-    }
-    p.takes_keys()
+    let keyed = p.takes_keys() && fold.how > 0.0;
+    fold::body(ui, fold_id, fold, None, |ui| {
+        divider(ui);
+        provider_address(ui, p, e);
+        if p.takes_keys() {
+            key_rows(ui, p, board, out);
+        }
+    });
+    keyed
 }
 
 /// The provider's keys, one a row, then a field for another.
@@ -1073,6 +1081,35 @@ mod tests {
         assert_eq!(
             h.state().ai.preset(id).map(|p| p.model.as_str()),
             Some("gemma-3-27b")
+        );
+    }
+
+    #[test]
+    fn model_editor_eases_closed() {
+        let mut ai = no_models();
+        ai.add_preset(Provider::OpenAi, "gpt-4.1-mini");
+        let mut h = harness(ai);
+        crate::motion::set(&h.ctx, &mareader_settings::MotionSettings::default(), false);
+        h.step();
+        h.step();
+        let title = "OpenAI · gpt-4.1-mini";
+        h.get_by_label(title).click();
+        for _ in 0..20 {
+            h.step();
+        }
+        h.get_by_label("Name");
+        h.get_by_label(title).click();
+        h.step();
+        assert!(
+            h.query_by_label("Name").is_some(),
+            "the editor remains while its body eases shut"
+        );
+        for _ in 0..30 {
+            h.step();
+        }
+        assert!(
+            h.query_by_label("Name").is_none(),
+            "the editor is gone after the fold settles"
         );
     }
 }

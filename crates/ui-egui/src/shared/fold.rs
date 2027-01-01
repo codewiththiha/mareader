@@ -88,6 +88,18 @@ pub fn pill(ui: &Ui, count: usize, right: f32, y: f32) {
     shared::count_pill(ui, count, right, y);
 }
 
+/// The fold `id`'s state and eased share for an already-known `open` value.
+pub fn state(ctx: &Context, id: Id, open: bool) -> Fold {
+    let how = engine::follow_bool_with(
+        ctx,
+        id,
+        open,
+        ctx.global_style().animation_time,
+        Ease::Out,
+    );
+    Fold { open, how }
+}
+
 /// The fold `id`'s head, drawn; a click on it turns the fold. `start_open`
 /// is its state until it is first turned.
 pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fold {
@@ -136,13 +148,8 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
     if hot {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-    let how = engine::follow_bool_with(
-        ui.ctx(),
-        id,
-        open,
-        ui.ctx().global_style().animation_time,
-        Ease::Out,
-    );
+    let fold = state(ui.ctx(), id, open);
+    let how = fold.how;
     match head {
         Head::Title { count, help } => {
             let ink = if hot { t.ink } else { t.muted };
@@ -198,7 +205,7 @@ pub fn head(ui: &mut Ui, id: Id, name: &str, head: Head, start_open: bool) -> Fo
             paint_chevron_turn(ui, pos2(rect.right() - 12.0, mid), how, t.muted);
         }
     }
-    Fold { open, how }
+    fold
 }
 
 /// The fold's body: `whole` while open, and between shut and open the two
@@ -352,4 +359,37 @@ pub fn rows<T>(
             draw(&mut row, item, false);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn state_eases_after_its_first_frame() {
+        let ctx = Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.2);
+        let id = Id::unique("fold-state-test");
+        let mut step = |time: f64, open: bool| {
+            let mut shown = None;
+            let _ = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ui| {
+                    shown = Some(state(ui.ctx(), id, open));
+                },
+            );
+            shown.expect("the fold state is drawn")
+        };
+        assert_eq!(step(0.0, true).how, 1.0);
+        let closing = step(1.0 / 60.0, false);
+        assert!(!closing.open);
+        assert!(closing.how < 1.0 && closing.how > 0.0);
+        for frame in 2..=60 {
+            let _ = step(f64::from(frame) / 60.0, false);
+        }
+        assert_eq!(step(2.0, false).how, 0.0);
+    }
 }
