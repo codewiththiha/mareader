@@ -74,6 +74,16 @@ fn attach_knock(
         if !quad.tone.backdrop {
             continue;
         }
+        let knock = if knock[3] < 0.0 {
+            quad.texture
+                .as_ref()
+                .and_then(|page| page.paper)
+                .map_or(knock, |paper| {
+                    [paper[0], paper[1], paper[2], -knock[3]]
+                })
+        } else {
+            knock
+        };
         match image {
             Some(image) => {
                 quad.backdrop = Some(Arc::clone(image));

@@ -16,6 +16,8 @@ pub struct GpuPage {
     pub(super) backdrop_group: wgpu::BindGroup,
     _texture: wgpu::Texture,
     _ground: Option<wgpu::Texture>,
+    /// The raster's own dominant paper, when its opaque pixels establish one.
+    pub(crate) paper: Option<[f32; 3]>,
 }
 
 /// One quad: a page, or a flat fill when `texture` is none.
@@ -488,6 +490,7 @@ fn upload(
         backdrop_group,
         _texture: texture,
         _ground: ground_texture,
+        paper: None,
     }
 }
 
