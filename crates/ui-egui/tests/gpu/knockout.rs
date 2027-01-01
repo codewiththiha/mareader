@@ -27,14 +27,20 @@ struct KnockoutApp {
     backdrop: Option<Arc<GpuPage>>,
     stroke_width: Option<f32>,
     same_effect_colour: bool,
+    near_white: bool,
 }
 
-fn page_bytes(light_ground: bool) -> Vec<u8> {
+fn page_bytes(light_ground: bool, near_white: bool) -> Vec<u8> {
     RgbaImage::from_fn(64, 64, |x, y| {
         let glyph = (28..36).contains(&x) && (16..48).contains(&y);
         let value = match (light_ground, glyph) {
             (true, true) | (false, false) => 5,
             (true, false) | (false, true) => 250,
+        };
+        let value = if near_white && light_ground && value == 250 {
+            if x == 8 && y == 8 { 255 } else { 253 }
+        } else {
+            value
         };
         image::Rgba([value, value, value, 255])
     })
@@ -75,10 +81,12 @@ impl eframe::App for KnockoutApp {
             let Some(backdrop) = gpu.upload_px(64, 64, &backdrop_pixels, None) else {
                 return;
             };
-            let Some(dark) = gpu.upload_px(64, 64, &page_bytes(false), None) else {
+            let dark_page = page_bytes(false, false);
+            let light_page = page_bytes(true, self.near_white);
+            let Some(dark) = gpu.upload_px(64, 64, &dark_page, None) else {
                 return;
             };
-            let Some(light) = gpu.upload_px(64, 64, &page_bytes(true), None) else {
+            let Some(light) = gpu.upload_px(64, 64, &light_page, None) else {
                 return;
             };
             self.backdrop = Some(backdrop);
@@ -155,7 +163,11 @@ fn changed_between(a: &RgbaImage, a_rect: Rect, b: &RgbaImage, b_rect: Rect, ppp
     changed
 }
 
-fn capture(stroke_width: f32, same_effect_colour: bool) -> Result<RgbaImage, String> {
+fn capture_with_near_white(
+    stroke_width: f32,
+    same_effect_colour: bool,
+    near_white: bool,
+) -> Result<RgbaImage, String> {
     let mut h = Harness::builder()
         .with_size(egui::vec2(COLS as f32 * CELL, ROWS as f32 * CELL))
         .with_pixels_per_point(1.0)
@@ -163,10 +175,15 @@ fn capture(stroke_width: f32, same_effect_colour: bool) -> Result<RgbaImage, Str
         .build_eframe(move |_| KnockoutApp {
             stroke_width: Some(stroke_width),
             same_effect_colour,
+            near_white,
             ..KnockoutApp::default()
         });
     h.run_steps(3);
     h.render()
+}
+
+fn capture(stroke_width: f32, same_effect_colour: bool) -> Result<RgbaImage, String> {
+    capture_with_near_white(stroke_width, same_effect_colour, false)
 }
 
 #[test]
@@ -207,6 +224,29 @@ fn knockout_reads_both_polarities_including_shadow_and_stroke() -> Result<(), St
         let stroke_changed = changed_between(&image, stroke, &image, none, ppp);
         assert!(shadow_changed > 4, "row {row}: polarity has no shadow");
         assert!(stroke_changed > 4, "row {row}: polarity has no stroke");
+    }
+    Ok(())
+}
+
+#[test]
+fn near_white_scan_paper_does_not_become_light_ink() -> Result<(), String> {
+    let image = capture_with_near_white(4.0, false, true)?;
+    let ppp = image.width() as f32 / (COLS as f32 * CELL);
+    let sheet = pixel(&image, page_rect(0, 0), egui::vec2(-3.0, -3.0), ppp);
+    for row in 0..ROWS {
+        for col in 0..COLS {
+            let rect = page_rect(row, col);
+            let paper = pixel(&image, rect, egui::vec2(8.0, 8.0), ppp);
+            let ink = pixel(&image, rect, egui::vec2(32.0, 32.0), ppp);
+            assert!(
+                distance(paper, sheet) <= 12,
+                "row {row} mode {col}: scan paper stayed opaque: {paper:?} vs {sheet:?}"
+            );
+            assert!(
+                distance(ink, sheet) > 40,
+                "row {row} mode {col}: glyph disappeared: {ink:?} vs {sheet:?}"
+            );
+        }
     }
     Ok(())
 }

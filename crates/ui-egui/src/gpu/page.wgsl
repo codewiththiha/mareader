@@ -283,11 +283,13 @@ fn knock_bg(raw0: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> ve
     return bg;
 }
 
-// Dark and light ink coverage share the existing dead zone.
+// The ground's polarity keeps paper grain from becoming light ink.
 fn knock_cov(centre: vec3<f32>, bg: vec3<f32>, tol: f32) -> f32 {
     let dark = clamp((bg - centre) / max(bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
     let light = clamp((centre - bg) / max(vec3<f32>(1.0) - bg, vec3<f32>(1e-4)), vec3<f32>(0.0), vec3<f32>(1.0));
-    let d = max(dark, light);
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let light_ink = dot(bg, luma) < 0.5;
+    let d = select(dark, light, light_ink);
     var a = max(max(d.x, d.y), d.z);
     // Paper grain inside the dead zone counts as paper, not ink.
     let dead = tol * 0.35;
