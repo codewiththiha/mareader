@@ -28,6 +28,7 @@ struct KnockoutApp {
     stroke_width: Option<f32>,
     same_effect_colour: bool,
     near_white: bool,
+    unknown_paper: bool,
 }
 
 fn page_bytes(light_ground: bool, near_white: bool) -> Vec<u8> {
@@ -128,7 +129,17 @@ impl eframe::App for KnockoutApp {
                 );
                 quad.backdrop = Some(Arc::clone(backdrop));
                 let paper = if light_ground { 1.0 } else { 0.0 };
-                quad.knock = [paper, paper, paper, 0.24 + mode.band() * 4.0];
+                let tolerance = 0.24 + mode.band() * 4.0;
+                quad.knock = [
+                    paper,
+                    paper,
+                    paper,
+                    if self.unknown_paper {
+                        -tolerance
+                    } else {
+                        tolerance
+                    },
+                ];
                 quads.push(quad);
             }
         }
@@ -167,6 +178,7 @@ fn capture_with_near_white(
     stroke_width: f32,
     same_effect_colour: bool,
     near_white: bool,
+    unknown_paper: bool,
 ) -> Result<RgbaImage, String> {
     let mut h = Harness::builder()
         .with_size(egui::vec2(COLS as f32 * CELL, ROWS as f32 * CELL))
@@ -176,6 +188,7 @@ fn capture_with_near_white(
             stroke_width: Some(stroke_width),
             same_effect_colour,
             near_white,
+            unknown_paper,
             ..KnockoutApp::default()
         });
     h.run_steps(3);
@@ -183,7 +196,7 @@ fn capture_with_near_white(
 }
 
 fn capture(stroke_width: f32, same_effect_colour: bool) -> Result<RgbaImage, String> {
-    capture_with_near_white(stroke_width, same_effect_colour, false)
+    capture_with_near_white(stroke_width, same_effect_colour, false, false)
 }
 
 #[test]
@@ -230,22 +243,24 @@ fn knockout_reads_both_polarities_including_shadow_and_stroke() -> Result<(), St
 
 #[test]
 fn near_white_scan_paper_does_not_become_light_ink() -> Result<(), String> {
-    let image = capture_with_near_white(4.0, false, true)?;
-    let ppp = image.width() as f32 / (COLS as f32 * CELL);
-    let sheet = pixel(&image, page_rect(0, 0), egui::vec2(-3.0, -3.0), ppp);
-    for row in 0..ROWS {
-        for col in 0..COLS {
-            let rect = page_rect(row, col);
-            let paper = pixel(&image, rect, egui::vec2(8.0, 8.0), ppp);
-            let ink = pixel(&image, rect, egui::vec2(32.0, 32.0), ppp);
-            assert!(
-                distance(paper, sheet) <= 12,
-                "row {row} mode {col}: scan paper stayed opaque: {paper:?} vs {sheet:?}"
-            );
-            assert!(
-                distance(ink, sheet) > 40,
-                "row {row} mode {col}: glyph disappeared: {ink:?} vs {sheet:?}"
-            );
+    for unknown_paper in [false, true] {
+        let image = capture_with_near_white(4.0, false, true, unknown_paper)?;
+        let ppp = image.width() as f32 / (COLS as f32 * CELL);
+        let sheet = pixel(&image, page_rect(0, 0), egui::vec2(-3.0, -3.0), ppp);
+        for row in 0..ROWS {
+            for col in 0..COLS {
+                let rect = page_rect(row, col);
+                let paper = pixel(&image, rect, egui::vec2(8.0, 8.0), ppp);
+                let ink = pixel(&image, rect, egui::vec2(32.0, 32.0), ppp);
+                assert!(
+                    distance(paper, sheet) <= 12,
+                    "unknown={unknown_paper} row {row} mode {col}: scan paper stayed opaque: {paper:?} vs {sheet:?}"
+                );
+                assert!(
+                    distance(ink, sheet) > 40,
+                    "unknown={unknown_paper} row {row} mode {col}: glyph disappeared: {ink:?} vs {sheet:?}"
+                );
+            }
         }
     }
     Ok(())

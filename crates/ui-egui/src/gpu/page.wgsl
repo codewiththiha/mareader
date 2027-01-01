@@ -231,34 +231,41 @@ fn knock_diff(a: vec3<f32>, b: vec3<f32>) -> f32 {
 }
 
 // Known paper selects the nearest ring colour in either direction.
-fn knock_tap_pick(local: vec3<f32>, tap: vec3<f32>, paper: vec3<f32>, known: bool) -> vec3<f32> {
-    if (!known) {
-        return max(local, tap);
-    }
+fn knock_tap_pick(local: vec3<f32>, tap: vec3<f32>, paper: vec3<f32>) -> vec3<f32> {
     if (knock_diff(tap, paper) < knock_diff(local, paper)) {
         return tap;
     }
     return local;
 }
 
-// Unknown paper keeps the conservative brightest-texel fallback.
+// Unknown paper uses a neutral ring mean for either ink polarity.
 fn knock_ring(uv: vec2<f32>, step: vec2<f32>, paper: vec3<f32>, known: bool) -> vec3<f32> {
-    var local = knock_tap(uv, vec2<f32>(step.x, 0.0));
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, 0.0)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(0.0, step.y)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(0.0, -step.y)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(step.x, step.y)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, step.y)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(step.x, -step.y)), paper, known);
-    local = knock_tap_pick(local, knock_tap(uv, vec2<f32>(-step.x, -step.y)), paper, known);
+    var taps = array<vec3<f32>, 8>(
+        knock_tap(uv, vec2<f32>(step.x, 0.0)),
+        knock_tap(uv, vec2<f32>(-step.x, 0.0)),
+        knock_tap(uv, vec2<f32>(0.0, step.y)),
+        knock_tap(uv, vec2<f32>(0.0, -step.y)),
+        knock_tap(uv, vec2<f32>(step.x, step.y)),
+        knock_tap(uv, vec2<f32>(-step.x, step.y)),
+        knock_tap(uv, vec2<f32>(step.x, -step.y)),
+        knock_tap(uv, vec2<f32>(-step.x, -step.y)),
+    );
+    if (!known) {
+        var sum = vec3<f32>(0.0);
+        for (var i = 0u; i < 8u; i++) {
+            sum += taps[i];
+        }
+        return sum / 8.0;
+    }
+    var local = taps[0];
+    for (var i = 1u; i < 8u; i++) {
+        local = knock_tap_pick(local, taps[i], paper);
+    }
     return local;
 }
 
-// Known paper detects ground differences in both directions.
-fn knock_found(local: vec3<f32>, raw: vec3<f32>, known: bool) -> bool {
-    if (!known) {
-        return max(max(local.x - raw.x, local.y - raw.y), local.z - raw.z) > 0.004;
-    }
+// Ground differences in either direction identify ink or paper.
+fn knock_found(local: vec3<f32>, raw: vec3<f32>) -> bool {
     return knock_diff(local, raw) > 0.004;
 }
 
@@ -271,12 +278,12 @@ fn knock_bg(raw0: vec3<f32>, uv: vec2<f32>, paper: vec3<f32>, tol_in: f32) -> ve
     let local = knock_ring(uv, unit * KNOCK_RING, paper, known);
     // No ground found: the known paper, or the pixel itself (no ink).
     var bg = select(raw0, paper, known);
-    if (knock_found(local, raw0, known) && (!known || knock_diff(local, paper) <= tol)) {
+    if (knock_found(local, raw0) && (!known || knock_diff(local, paper) <= tol)) {
         bg = local;
     } else {
         // A farther ring, when the near one finds no paper-like ground.
         let far = knock_ring(uv, unit * KNOCK_RING_FAR, paper, known);
-        if (knock_found(far, raw0, known) && (!known || knock_diff(far, paper) <= tol)) {
+        if (knock_found(far, raw0) && (!known || knock_diff(far, paper) <= tol)) {
             bg = far;
         }
     }
