@@ -804,6 +804,7 @@ mod tests {
         Harness::builder()
             .allow_missing_glyphs()
             .with_size(egui::vec2(800.0, 2400.0))
+            .with_step_dt(1.0 / 60.0)
             .build_ui_state(
                 |ui, s: &mut State| {
                     // Named fonts work from the frame after they're installed.
