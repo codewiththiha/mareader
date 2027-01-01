@@ -230,6 +230,21 @@ fn header(
     } else {
         resp.on_hover_cursor(CursorIcon::PointingHand)
     };
+    if resp.hovered() && !searching {
+        let r = t.radius_lg as u8;
+        let corners = if open {
+            egui::CornerRadius {
+                nw: r,
+                ne: r,
+                sw: 0,
+                se: 0,
+            }
+        } else {
+            egui::CornerRadius::same(r)
+        };
+        ui.painter()
+            .rect_filled(rect, corners, t.hover.gamma_multiply(0.5));
+    }
     if resp.clicked() && !searching {
         toggle_folded(ui.ctx(), name);
         open = !open;
