@@ -24,7 +24,9 @@ fn raster_paper(raster: &Raster) -> Option<[f32; 3]> {
     }
     let opaque = raster
         .pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .take(total)
         .filter(|pixel| pixel[3] == 255)
         .count();

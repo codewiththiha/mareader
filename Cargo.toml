@@ -8,6 +8,8 @@ exclude = ["vendor/block"]
 block = { path = "vendor/block" }
 # Exposes a full-frame backdrop capture marker for modal blur.
 egui-wgpu = { path = "vendor/egui-wgpu" }
+# Keeps axis-aligned image sampling consistent between whole pages and tiles.
+vello_cpu = { path = "vendor/vello_cpu" }
 
 [workspace.package]
 version = "0.1.0"

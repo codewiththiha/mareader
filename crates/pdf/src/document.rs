@@ -368,6 +368,59 @@ mod tests {
         Document::open(Arc::new(sample::pdf(pages, "Sample")))
     }
 
+    fn image_only_pdf() -> Vec<u8> {
+        const WIDTH: usize = 1263;
+        const HEIGHT: usize = 16;
+        let mut image = format!(
+            "<< /Type /XObject /Subtype /Image /Width {WIDTH} /Height {HEIGHT} \
+             /ColorSpace /DeviceGray /BitsPerComponent 8 /Length {} >>\nstream\n",
+            WIDTH * HEIGHT
+        )
+        .into_bytes();
+        for y in 0..HEIGHT {
+            for x in 0..WIDTH {
+                image.push(((x * 17 + (x / 31) * 29 + y * 3) & 255) as u8);
+            }
+        }
+        image.extend_from_slice(b"\nendstream");
+        let content = b"q 303.12 0 0 488.5 0 0 cm /Im0 Do Q\n";
+        let mut content_object = format!("<< /Length {} >>\nstream\n", content.len()).into_bytes();
+        content_object.extend_from_slice(content);
+        content_object.extend_from_slice(b"endstream");
+        let objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 303.12 488.5] \
+              /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>"
+                .to_vec(),
+            image,
+            content_object,
+        ];
+        let mut pdf = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::with_capacity(objects.len());
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(pdf.len());
+            pdf.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+            pdf.extend_from_slice(object);
+            pdf.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = pdf.len();
+        pdf.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes(),
+        );
+        for offset in offsets {
+            pdf.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        pdf.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+        pdf
+    }
+
     #[test]
     fn a_figures_page_paints_its_picture_cells() -> Out {
         let doc = Document::open(Arc::new(sample::figures(2, "Figures")))?;
@@ -460,6 +513,32 @@ mod tests {
             "the title's tile has ink"
         );
         assert!(doc.render_tile(0, 2.0, 2, 0, Clear::Opaque).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn image_tiles_match_the_whole_page_exactly() -> Out {
+        let doc = Document::open(Arc::new(image_only_pdf()))?;
+        let whole = doc.render(0, 4.0, Clear::Opaque)?;
+        let tiling = Tiling::new(doc.page_sizes()[0], 4.0);
+        for row in 0..tiling.rows() {
+            for col in 0..tiling.cols() {
+                let [x, y, w, h] = tiling.rect(col, row).ok_or("missing tile")?;
+                let tile = doc.render_tile(0, 4.0, col, row, Clear::Opaque)?;
+                assert_eq!((tile.width, tile.height), (w, h));
+                for yy in 0..h {
+                    for xx in 0..w {
+                        let a = ((yy * tile.width + xx) * 4) as usize;
+                        let b = (((y + yy) * whole.width + x + xx) * 4) as usize;
+                        assert_eq!(
+                            &tile.pixels[a..a + 4],
+                            &whole.pixels[b..b + 4],
+                            "tile {col},{row} pixel {xx},{yy}"
+                        );
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
