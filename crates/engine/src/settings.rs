@@ -33,6 +33,8 @@ pub enum Tab {
     /// Software update checks, auto-update, and version status.
     Updates,
     Shortcuts,
+    /// The app, its version, project links, and support.
+    About,
     /// Live popup-animation tuning; debug builds, unlocked by a flag.
     #[cfg(debug_assertions)]
     Debug,
@@ -41,7 +43,7 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 16] = [
+    pub const ALL: [Tab; 17] = [
         Tab::Appearance,
         Tab::Layout,
         Tab::ReadAloud,
@@ -58,6 +60,7 @@ impl Tab {
         Tab::Motion,
         Tab::Updates,
         Tab::Shortcuts,
+        Tab::About,
     ];
 
     pub fn label(self) -> &'static str {
@@ -78,6 +81,7 @@ impl Tab {
             Tab::Motion => "Motion",
             Tab::Updates => "Updates",
             Tab::Shortcuts => "Shortcuts",
+            Tab::About => "About",
             #[cfg(debug_assertions)]
             Tab::Debug => "Debug",
             Tab::Model(m) => m.name,
@@ -115,6 +119,7 @@ impl Tab {
             Tab::Ai | Tab::Skills | Tab::Study => "Study",
             Tab::Space => "Space",
             Tab::Models | Tab::Panes | Tab::Motion | Tab::Updates | Tab::Shortcuts => "App",
+            Tab::About => "App",
             #[cfg(debug_assertions)]
             Tab::Debug => "App",
         }
@@ -138,6 +143,7 @@ impl Tab {
                 self,
                 T::Ai | T::Skills | T::Models | T::Updates | T::Space | T::Shortcuts
             )
+            || self == T::About
     }
 
     /// Every tab always shows, so the list never shifts under the pointer.

@@ -240,6 +240,7 @@ mod tests {
             (Tab::Space, include_str!("space.rs")),
             (Tab::Models, include_str!("models.rs")),
             (Tab::Updates, include_str!("updates.rs")),
+            (Tab::About, include_str!("about.rs")),
         ];
         for (tab, source) in sources {
             for name in [

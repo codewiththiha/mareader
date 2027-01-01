@@ -76,6 +76,7 @@ impl TabIcon for Tab {
             Tab::Motion => Icon::Motion,
             Tab::Updates => Icon::Download,
             Tab::Shortcuts => Icon::Keyboard,
+            Tab::About => Icon::BookDetails,
             #[cfg(debug_assertions)]
             Tab::Debug => Icon::Levels,
             Tab::Study => Icon::Study,
