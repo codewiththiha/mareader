@@ -1097,18 +1097,21 @@ mod tests {
         for _ in 0..20 {
             h.step();
         }
-        h.get_by_label("Name");
+        assert!(
+            h.query_all_by_label("Name").next().is_some(),
+            "the editor opens"
+        );
         h.get_by_label(title).click();
         h.step();
         assert!(
-            h.query_by_label("Name").is_some(),
+            h.query_all_by_label("Name").next().is_some(),
             "the editor remains while its body eases shut"
         );
         for _ in 0..30 {
             h.step();
         }
         assert!(
-            h.query_by_label("Name").is_none(),
+            h.query_all_by_label("Name").next().is_none(),
             "the editor is gone after the fold settles"
         );
     }

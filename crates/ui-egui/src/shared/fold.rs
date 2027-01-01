@@ -366,7 +366,7 @@ mod tests {
         let id = Id::unique("fold-state-test");
         let step = |time: f64, open: bool| {
             let mut shown = None;
-            let _ = ctx.run_ui(
+            let mut full = ctx.run_ui(
                 egui::RawInput {
                     time: Some(time),
                     ..Default::default()
@@ -375,6 +375,7 @@ mod tests {
                     shown = Some(state(ui.ctx(), id, open));
                 },
             );
+            full.textures_delta.clear();
             shown.expect("the fold state is drawn")
         };
         assert_eq!(step(0.0, true).how, 1.0);
