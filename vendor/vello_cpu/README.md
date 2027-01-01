@@ -1,4 +1,4 @@
-# vello_cpu 0.4.0
+# vello_cpu 0.5.0
 
 Vendored from crates.io for mareader's axis-aligned image-sampling correction.
 Upstream: https://github.com/linebender/vello (Apache-2.0 OR MIT).
