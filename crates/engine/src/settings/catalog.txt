@@ -176,7 +176,10 @@ Updates|Updates|Notify about updates|notifications|
 Updates|Updates|Auto-update|automatic updates|
 Updates|Updates|Check for updates automatically|version updates|
 Updates|Version|Version|app software update|
-Updates|Project|Mareader on GitHub|github commits star source repository|
+About|Mareader|Version|installed app software version release|
+About|Project & support|Star on GitHub|github star source repository project updates|
+About|Project & support|Issues & feedback|github issues bugs feature requests feature request feedback|
+About|Project & support|Support Mareader|donation support one person project releases|
 Ai|Get started|No AI models yet|add configure models|
 Skills|Your skills|Model|custom skill model|conditional
 Shortcuts|Moving around|Moving around|back forward page arrows home end keys|

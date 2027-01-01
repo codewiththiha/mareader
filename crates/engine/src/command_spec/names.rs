@@ -77,6 +77,7 @@ pub(crate) const TAB: &[(&str, Tab)] = &[
     ("panes", Tab::Panes),
     ("motion", Tab::Motion),
     ("updates", Tab::Updates),
+    ("about", Tab::About),
 ];
 
 /// What an export is written as.

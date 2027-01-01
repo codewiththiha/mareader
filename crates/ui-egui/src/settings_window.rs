@@ -14,6 +14,7 @@ use crate::modal::Dialog;
 use crate::theme::{self, Tokens};
 use crate::ui_command::{Commands, Sent, UiCommand};
 use mareader_engine::command::Command;
+mod about;
 #[cfg(not(target_arch = "wasm32"))]
 mod ai;
 #[cfg(debug_assertions)]
@@ -509,6 +510,7 @@ fn tab_body(
         Tab::Ai | Tab::Skills | Tab::Models => pending(ui, "AI answers need the desktop app."),
         Tab::Space => space::tab(ui, s),
         Tab::Updates => updates::tab(ui, &mut s.updates, live.updates, out),
+        Tab::About => about::tab(ui, live.updates.current_version()),
         Tab::Panes => panes(ui, s, cx),
         Tab::Shortcuts => shortcuts::tab(ui, &mut s.chrome, cx, live.platform, out),
         #[cfg(debug_assertions)]
