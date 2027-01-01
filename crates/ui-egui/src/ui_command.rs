@@ -175,6 +175,7 @@ pub enum UiCommand {
     ShowShortcuts,
     /// Opens the title bar's View & tools menu.
     ShowViewMenu,
+    /// Shows or hides the sidebar; an open overlay preview collapses.
     ToggleSidebar,
     Window(WindowCommand),
     /// Switches the open word card between Dictionary and AI in context.
@@ -204,7 +205,12 @@ impl Allows for Route {
                 self == Route::Reader
                     || !chrome_reads(ui)
                     || (self == Route::Space
-                        && matches!(ui, UiCommand::ToggleSidebar | UiCommand::CloseSidebar))
+                        && matches!(
+                            ui,
+                            UiCommand::ToggleSidebar
+                                | UiCommand::CloseSidebar
+                                | UiCommand::OpenSidebar(None)
+                        ))
             }
         }
     }
@@ -294,7 +300,7 @@ pub const UI_COMMANDS: &[UiCommandMeta] = &[
         title: "Toggle Sidebar",
         label: "Show or hide the reading sidebar.",
         menu: Some("View"),
-        shortcut: None,
+        shortcut: Some("Mod+Alt+Z"),
     },
     UiCommandMeta {
         id: "ui.sidebar-close",
@@ -505,6 +511,7 @@ mod tests {
         assert!(Route::Reader.allows(&Sent::Ui(UiCommand::ToggleSidebar)));
         assert!(Route::Space.allows(&Sent::Ui(UiCommand::ToggleSidebar)));
         assert!(Route::Space.allows(&Sent::Ui(UiCommand::CloseSidebar)));
+        assert!(Route::Space.allows(&Sent::Ui(UiCommand::OpenSidebar(None))));
     }
 
     #[test]

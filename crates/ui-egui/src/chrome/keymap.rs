@@ -19,7 +19,7 @@ pub struct Binding {
 }
 
 /// Every bound shortcut; features add theirs here as they land.
-pub fn bindings(platform: Platform) -> [Binding; 44] {
+pub fn bindings(platform: Platform) -> [Binding; 45] {
     // Each desktop's own full-screen key.
     let fullscreen = match platform {
         Platform::Mac => KeyboardShortcut::new(Modifiers::CTRL | Modifiers::MAC_CMD, Key::F),
@@ -182,6 +182,11 @@ pub fn bindings(platform: Platform) -> [Binding; 44] {
             label: "Next pane",
             shortcut: KeyboardShortcut::new(Modifiers::NONE, Key::F6),
             command: Sent::Engine(Command::CyclePane { forward: true }),
+        },
+        Binding {
+            label: "Toggle sidebar",
+            shortcut: KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::ALT, Key::Z),
+            command: Sent::Ui(UiCommand::ToggleSidebar),
         },
     ]
 }
@@ -710,6 +715,31 @@ mod tests {
     }
 
     #[test]
+    fn sidebar_shortcut_uses_platform_modifier_names() {
+        let command = Sent::Ui(UiCommand::ToggleSidebar);
+        let mac = bindings(Platform::Mac)
+            .into_iter()
+            .find(|b| b.command == command)
+            .expect("sidebar shortcut");
+        assert_eq!(text(Platform::Mac, &mac.shortcut), "⌥⌘Z");
+        for platform in [Platform::Windows, Platform::Gnome] {
+            let binding = bindings(platform)
+                .into_iter()
+                .find(|b| b.command == command)
+                .expect("sidebar shortcut");
+            assert_eq!(text(platform, &binding.shortcut), "Ctrl+Alt+Z");
+        }
+        let groups = actions(Platform::Mac);
+        assert!(
+            groups
+                .iter()
+                .flat_map(|(_, acts)| acts)
+                .any(|a| a.label == "Toggle sidebar"),
+            "Settings lists the sidebar action"
+        );
+    }
+
+    #[test]
     fn the_sheet_lists_each_action_once_with_all_its_keys() {
         let ctx = Context::default();
         let sheet = sheet(&ctx, Platform::Mac);
@@ -782,6 +812,25 @@ mod tests {
         remember(&ctx, &saved, &[]);
         assert_eq!(hint(&ctx, Platform::Mac, &find), None);
         assert!(!customized(Platform::Mac, &[], &[]));
+    }
+
+    #[test]
+    fn sidebar_shortcut_can_be_retaken() {
+        let command = Sent::Ui(UiCommand::ToggleSidebar);
+        let row = bindings(Platform::Mac)
+            .iter()
+            .position(|b| b.command == command)
+            .expect("sidebar row");
+        let mut saved = vec![None; row + 1];
+        saved[row] = Some(ShortcutRow::Set(KeyCombo {
+            mods: MOD_COMMAND | MOD_ALT,
+            key: "F5".to_owned(),
+        }));
+        let table = rows(Platform::Mac, &saved);
+        assert!(table[row].as_ref().is_some_and(|b| {
+            b.command == command && b.shortcut.logical_key == Key::F5
+        }));
+        assert!(customized(Platform::Mac, &saved, &[]));
     }
 
     #[test]

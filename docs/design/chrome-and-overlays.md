@@ -24,6 +24,8 @@ over the panes, so content never moves when it appears.
 - **Sidebar edge.** In overlay mode the window's left 6 pt opens the rail
   at once, but within the bar's band only after resting there 0.5 s, so
   overshooting Library onto the edge doesn't move it.
+- **Sidebar shortcut.** Command+Option+Z on macOS and Ctrl+Alt+Z on Windows/Linux
+  toggles visibility; an open overlay preview collapses instead of docking.
 - **Page bar edge.** A pane's bottom 8 pt brings its page bar up at once,
   but under the AI stack's corner only after the same 0.5 s rest
   (`activity::stack::under`), so leaving the stack downward doesn't.

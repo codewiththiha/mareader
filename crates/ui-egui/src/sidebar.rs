@@ -210,8 +210,9 @@ impl Sidebar {
         self.edge_at = None;
     }
 
+    /// Shows or hides the rail; an open overlay preview collapses.
     pub fn toggle(&mut self) {
-        if self.docked {
+        if self.open {
             self.close();
         } else {
             self.open(None);
@@ -382,7 +383,7 @@ impl Sidebar {
                 (
                     Icon::Sidebar,
                     "Keep sidebar open",
-                    Sent::Ui(UiCommand::ToggleSidebar),
+                    Sent::Ui(UiCommand::OpenSidebar(None)),
                 )
             };
             for (icon, label, enabled, command) in [
@@ -533,6 +534,15 @@ mod tests {
         s.toggle();
         assert!(s.is_open());
         assert_eq!(s.panel(), Panel::Outline);
+    }
+
+    #[test]
+    fn an_overlay_preview_collapses_instead_of_docking() {
+        let mut s = Sidebar::default();
+        s.open = true;
+        s.toggle();
+        assert!(!s.is_open());
+        assert!(!s.is_docked());
     }
 
     #[test]

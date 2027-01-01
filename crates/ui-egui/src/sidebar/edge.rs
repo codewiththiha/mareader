@@ -56,7 +56,12 @@ impl Sidebar {
                 self.drag_dx = 0.0;
             }
             if r.clicked() && travelled <= 4.0 {
-                out.push(Sent::Ui(UiCommand::ToggleSidebar));
+                let command = if self.docked {
+                    UiCommand::ToggleSidebar
+                } else {
+                    UiCommand::OpenSidebar(None)
+                };
+                out.push(Sent::Ui(command));
             }
             r.on_hover_text_at_pointer(hint);
         }

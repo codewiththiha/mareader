@@ -45,6 +45,27 @@ fn toggling_a_hovered_sidebar_docks_it_and_keeps_it_open() {
 }
 
 #[test]
+fn sidebar_shortcut_collapses_overlay_and_toggles_docked_rail() {
+    let mut h = with(&[("platform", "mac")]);
+    h.hover_at(egui::pos2(2.0, 400.0));
+    h.run_steps(30);
+    assert!(h.state().sidebar().is_open());
+    assert!(!h.state().sidebar().is_docked());
+    let keys = egui::Modifiers::COMMAND | egui::Modifiers::ALT;
+    h.key_press_modifiers(keys, egui::Key::Z);
+    h.run_steps(6);
+    assert!(!h.state().sidebar().is_open());
+    assert!(!h.state().sidebar().is_docked());
+    h.key_press_modifiers(keys, egui::Key::Z);
+    h.run_steps(6);
+    assert!(h.state().sidebar().is_open());
+    assert!(h.state().sidebar().is_docked());
+    h.key_press_modifiers(keys, egui::Key::Z);
+    h.run_steps(6);
+    assert!(!h.state().sidebar().is_open());
+}
+
+#[test]
 fn docked_sidebar_hosts_history_controls_and_collapses_from_its_header() {
     use mareader_ui_egui::sidebar::Panel;
 
