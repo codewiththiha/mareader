@@ -6,7 +6,7 @@ use crate::{SVG_HEAD, Shape};
 
 pub(super) fn primitive(element: &str, pack: &str) -> Result<Vec<Shape>, String> {
     let svg = format!("{SVG_HEAD}{element}</svg>");
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())
+    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default())
         .map_err(|error| format!("{pack}: primitive did not parse: {error}"))?;
     let mut shapes = Vec::new();
     collect_paths(tree.root(), &mut shapes)?;

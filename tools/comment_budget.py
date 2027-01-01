@@ -14,9 +14,7 @@ def main():
     for line in diff.splitlines():
         if line.startswith('+++ b/'):
             # Ignore third-party vendor comments in the authored-comment quota.
-            vendored = line[6:].startswith(
-                ('vendor/egui-wgpu/', 'vendor/vello_cpu/')
-            )
+            vendored = line[6:].startswith('vendor/')
             continue
         if vendored or not line.startswith('+') or line.startswith('+++'):
             continue

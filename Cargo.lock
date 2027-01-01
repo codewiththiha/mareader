@@ -2419,6 +2419,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fontdb"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f"
+dependencies = [
+ "log",
+ "slotmap",
+ "tinyvec",
+]
+
+[[package]]
 name = "fontique"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7968,6 +7979,7 @@ dependencies = [
  "base64 0.23.1",
  "data-url",
  "filtra_types",
+ "fontdb",
  "harfrust 0.16.2",
  "imagesize",
  "kurbo",

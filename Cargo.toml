@@ -88,7 +88,7 @@ skrifa = { version = "0.50", default-features = false, features = ["std"] }
 ttf-parser = { version = "0.25", default-features = false, features = ["std", "opentype-layout"] }
 hypher = "0.1.8"
 # SVG pictures; keep aligned with egui_extras' renderer generation.
-resvg = { version = "0.51", default-features = false, features = ["text", "raster-images"] }
+resvg = { version = "0.51", default-features = false, features = ["text", "raster-images", "fontdb"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std"] }
 roxmltree = "0.21"
 vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "u8_pipeline"] }

@@ -8,8 +8,8 @@ use hypher::Lang;
 use parley::{
     Affinity, Alignment, AlignmentOptions, BaseDirection, Cursor as Caret, FontFamily,
     FontFamilyName, FontFeatures, FontStyle, FontWeight, GenericFamily, IndentOptions, InlineBox,
-    InlineBoxKind, Layout, LineHeight, OverflowWrap, PositionedLayoutItem, RangedBuilder,
-    Selection, StyleProperty, VerticalAlign,
+    Layout, LineHeight, OverflowWrap, PositionedLayoutItem, RangedBuilder, Selection,
+    StyleProperty, VerticalAlign,
 };
 use thin_vec::ThinVec;
 

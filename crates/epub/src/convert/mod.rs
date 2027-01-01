@@ -1,6 +1,8 @@
 //! Markdown and plain text, packed as a real EPUB that `Book::open` reads.
 use std::path::Path;
 
+use chardetng::{Iso2022JpDetection, Utf8Detection};
+
 use crate::OpenError;
 
 mod markdown;
@@ -180,9 +182,9 @@ fn decode(bytes: &[u8]) -> String {
     }
     // A megabyte is plenty for the guess.
     let sample = bytes.get(..1 << 20).unwrap_or(bytes);
-    let mut detector = chardetng::EncodingDetector::new();
+    let mut detector = chardetng::EncodingDetector::new(Iso2022JpDetection::Allow);
     detector.feed(sample, true);
-    let encoding = detector.guess(None, true);
+    let encoding = detector.guess(None, Utf8Detection::Allow);
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
 

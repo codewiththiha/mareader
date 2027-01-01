@@ -449,7 +449,16 @@ pub fn measure(path: &Path, format: Format) -> io::Result<Measure> {
     let mut hasher = Sha256::new();
     hasher.update(size.to_le_bytes());
     if format.hashed_whole() || size <= 2 * SAMPLE {
-        io::copy(&mut file, &mut hasher)?;
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let read = file.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            if let Some(chunk) = buffer.get(..read) {
+                hasher.update(chunk);
+            }
+        }
     } else {
         let mut head = Vec::new();
         Read::by_ref(&mut file)

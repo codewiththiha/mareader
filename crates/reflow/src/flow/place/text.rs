@@ -153,7 +153,6 @@ pub(super) fn inlines(b: &mut RangedBuilder<'_, Ink>, text: &Text, style: Style<
         };
         b.push_inline_box(InlineBox {
             id: n as u64,
-            kind: InlineBoxKind::InFlow,
             index: inline.at.min(shown.len()),
             width: size(width),
             height: size(height),
@@ -168,7 +167,6 @@ pub(super) fn inlines(b: &mut RangedBuilder<'_, Ink>, text: &Text, style: Style<
             if shown.is_char_boundary(at) {
                 b.push_inline_box(InlineBox {
                     id: SPACER_BASE + n as u64,
-                    kind: InlineBoxKind::InFlow,
                     index: at,
                     width: w,
                     height: 0.0,
