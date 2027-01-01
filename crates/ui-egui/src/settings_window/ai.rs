@@ -239,9 +239,7 @@ fn dictionary_row(
         }
         let is_open = *open;
         let fold = fold::state(ui.ctx(), id, is_open);
-        r.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, is_open, DICTIONARY)
-        });
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, is_open, DICTIONARY));
         let tip = if is_open {
             "Hide its look"
         } else {

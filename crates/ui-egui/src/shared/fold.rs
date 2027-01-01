@@ -90,13 +90,7 @@ pub fn pill(ui: &Ui, count: usize, right: f32, y: f32) {
 
 /// The fold `id`'s state and eased share for an already-known `open` value.
 pub fn state(ctx: &Context, id: Id, open: bool) -> Fold {
-    let how = engine::follow_bool_with(
-        ctx,
-        id,
-        open,
-        ctx.global_style().animation_time,
-        Ease::Out,
-    );
+    let how = engine::follow_bool_with(ctx, id, open, ctx.global_style().animation_time, Ease::Out);
     Fold { open, how }
 }
 
@@ -370,7 +364,7 @@ mod tests {
         let ctx = Context::default();
         ctx.global_style_mut(|style| style.animation_time = 0.2);
         let id = Id::unique("fold-state-test");
-        let mut step = |time: f64, open: bool| {
+        let step = |time: f64, open: bool| {
             let mut shown = None;
             let _ = ctx.run_ui(
                 egui::RawInput {

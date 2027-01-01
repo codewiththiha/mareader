@@ -236,9 +236,9 @@ fn header(
         ui.ctx().request_repaint();
     }
     let fold = fold::state(ui.ctx(), fold_id(name), open);
-    let p = ui.painter();
     let y = rect.center().y;
     fold::paint_chevron_turn(ui, pos2(rect.left() + 14.0, y), fold.how, t.muted);
+    let p = ui.painter();
     let font = theme::semibold(t.text_small);
     p.text(
         pos2(rect.left() + 24.0, y),
