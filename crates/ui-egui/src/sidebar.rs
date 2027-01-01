@@ -113,6 +113,8 @@ pub struct RailContext {
     pub width: f32,
     /// Whether the panel switcher rides below the panel.
     pub switcher: bool,
+    /// Whether this rail belongs to Space's Vocabs and Notes pages.
+    pub space: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -208,8 +210,9 @@ impl Sidebar {
         self.edge_at = None;
     }
 
+    /// Shows or hides the rail; an open overlay preview collapses.
     pub fn toggle(&mut self) {
-        if self.docked {
+        if self.open {
             self.close();
         } else {
             self.open(None);
@@ -380,7 +383,7 @@ impl Sidebar {
                 (
                     Icon::Sidebar,
                     "Keep sidebar open",
-                    Sent::Ui(UiCommand::ToggleSidebar),
+                    Sent::Ui(UiCommand::OpenSidebar(None)),
                 )
             };
             for (icon, label, enabled, command) in [
@@ -496,9 +499,14 @@ fn header_gaps(room: f32, btn: f32, has_book: bool) -> (f32, bool) {
 }
 
 /// Persists a rail width set by hand; the engine bounds it.
-fn set_width(out: &mut Commands, w: f32) {
+fn set_width(out: &mut Commands, w: f32, space: bool) {
+    let path = if space {
+        "chrome.space_sidebar_width"
+    } else {
+        "chrome.sidebar_width"
+    };
     out.push(Sent::Engine(Command::SetField {
-        path: "chrome.sidebar_width".to_owned(),
+        path: path.to_owned(),
         value: format!("{w}"),
     }));
 }
@@ -526,6 +534,17 @@ mod tests {
         s.toggle();
         assert!(s.is_open());
         assert_eq!(s.panel(), Panel::Outline);
+    }
+
+    #[test]
+    fn an_overlay_preview_collapses_instead_of_docking() {
+        let mut s = Sidebar {
+            open: true,
+            ..Sidebar::default()
+        };
+        s.toggle();
+        assert!(!s.is_open());
+        assert!(!s.is_docked());
     }
 
     #[test]
@@ -558,6 +577,7 @@ mod tests {
             bar_bottom: 0.0,
             width,
             switcher: true,
+            space: false,
         };
         let mut s = Sidebar::default();
         assert_eq!(s.full_width(&rail(288.0)), 288.0);

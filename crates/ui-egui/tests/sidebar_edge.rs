@@ -100,6 +100,62 @@ fn dragging_the_edge_resizes_and_persists_the_sidebar_width() {
 }
 
 #[test]
+fn space_width_expands_without_snapping_or_leaking_into_reader() {
+    let mut h = with(&[
+        ("route", "space"),
+        ("space", "words"),
+        ("sidebar", "outline"),
+        ("set", "chrome.sidebar_width:300"),
+    ]);
+    h.run_steps(30);
+    assert_eq!(h.state().sidebar().drawn_width(), 256.0);
+
+    let start = pos2(253.0, 400.0);
+    let end = pos2(350.0, 400.0);
+    h.hover_at(start);
+    h.run_steps(2);
+    button(&mut h, start, true);
+    h.hover_at(end);
+    h.run_steps(4);
+    button(&mut h, end, false);
+    h.run_steps(10);
+
+    let expanded = h
+        .state()
+        .settings()
+        .chrome
+        .space_sidebar_width
+        .expect("Space drag persists its own width");
+    assert!(expanded > 256.0, "the drag expanded Space: {expanded}");
+    assert_eq!(h.state().settings().chrome.sidebar_width, 300.0);
+    assert_eq!(h.state().sidebar().drawn_width(), expanded);
+
+    let mut notes = with(&[
+        ("route", "space"),
+        ("space", "notes"),
+        ("sidebar", "outline"),
+        ("set", "chrome.sidebar_width:300"),
+        ("set", "chrome.space_sidebar_width:350"),
+    ]);
+    notes.run_steps(30);
+    assert_eq!(notes.state().sidebar().drawn_width(), 350.0);
+    assert_eq!(notes.state().settings().chrome.sidebar_width, 300.0);
+
+    let mut reader = with(&[
+        ("route", "reader"),
+        ("sidebar", "outline"),
+        ("set", "chrome.sidebar_width:300"),
+        ("set", "chrome.space_sidebar_width:350"),
+    ]);
+    reader.run_steps(30);
+    assert_eq!(reader.state().sidebar().drawn_width(), 300.0);
+    assert_eq!(
+        reader.state().settings().chrome.space_sidebar_width,
+        Some(350.0)
+    );
+}
+
+#[test]
 fn hovering_changes_the_edge_pixels_and_leaving_restores_them() -> Result<(), String> {
     let mut h = with(&[("sidebar", "outline")]);
     h.hover_at(pos2(100.0, 400.0));

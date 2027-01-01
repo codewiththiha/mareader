@@ -311,6 +311,7 @@ mod tests {
     fn a_round_trip_keeps_every_field() {
         let mut s = Settings::default();
         s.chrome.sidebar_overlay = true;
+        s.chrome.space_sidebar_width = Some(320.0);
         s.motion.zoom = false;
         s.text.font_size = 21.0;
         s.text.serif_font = FontChoice::System(SystemFont::Georgia);

@@ -45,7 +45,7 @@ pub struct AiPage {
     pub source: String,
     /// The result as the app reads it, kept as written.
     pub result: String,
-    /// The provider and model, as the bubble's menu names them.
+    /// The model label, as the bubble's menu names it.
     pub by: String,
     /// When it was made, in wall milliseconds.
     pub added: u64,

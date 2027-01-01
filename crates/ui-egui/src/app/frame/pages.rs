@@ -34,12 +34,17 @@ impl MareaderApp {
             can_go_forward: self.session.can_go_forward(),
             book,
             bar_bottom: self.ui.titlebar.band_bottom(ctx),
-            // The Space rail stays slim beside its pages.
+            // Space keeps its resized width; older settings retain the cap.
             width: match route {
-                Route::Space => self.settings().chrome.sidebar_width.min(256.0),
+                Route::Space => self
+                    .settings()
+                    .chrome
+                    .space_sidebar_width
+                    .unwrap_or(self.settings().chrome.sidebar_width.min(256.0)),
                 _ => self.settings().chrome.sidebar_width,
             },
             switcher: route != Route::Space,
+            space: route == Route::Space,
         };
         let sidebar_drawn =
             route.has_rail() && (self.ui.sidebar.is_open() || self.ui.sidebar.offset().is_some());

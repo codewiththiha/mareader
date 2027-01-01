@@ -68,6 +68,10 @@ pub struct Ledger {
     pub inline: bool,
 }
 
+fn model_label(preset: Option<&mareader_settings::ModelPreset>) -> String {
+    preset.map_or_else(String::new, |p| p.title())
+}
+
 impl Default for Ledger {
     fn default() -> Self {
         Self {
@@ -192,10 +196,7 @@ impl Ledger {
             (false, false) => who.ai.start(&task, &source, pages)?,
         };
         let preset = who.settings.page_model(page_task(&task));
-        let by = preset.map_or_else(String::new, |p| match p.name.trim() {
-            "" => p.model.clone(),
-            name => format!("{name} · {}", p.model),
-        });
+        let by = model_label(preset);
         self.next_run += 1;
         let id = self.next_run;
         self.runs.push(Run {
@@ -298,5 +299,27 @@ impl Ledger {
                 PageSpan::Blocks { .. } => None,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mareader_settings::{ModelPreset, Provider};
+
+    #[test]
+    fn page_results_use_one_model_label() {
+        let mut preset = ModelPreset {
+            provider: Provider::OpenAi,
+            model: "gpt-4.1".into(),
+            ..ModelPreset::default()
+        };
+        preset.name = ModelPreset::suggested_name(preset.provider, &preset.model);
+        assert_eq!(model_label(Some(&preset)), "OpenAI · gpt-4.1");
+        preset.name = "Fast".into();
+        assert_eq!(model_label(Some(&preset)), "Fast");
+        preset.name.clear();
+        assert_eq!(model_label(Some(&preset)), "OpenAI · gpt-4.1");
+        assert_eq!(model_label(None), "");
     }
 }

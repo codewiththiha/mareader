@@ -560,7 +560,12 @@ fn folding_a_section_hides_its_rows() {
     h.get_by_label("Moving around").scroll_to_me();
     h.run_steps(2);
     h.get_by_label("Moving around").click();
-    h.run_steps(3);
+    h.run_steps(2);
+    assert!(
+        h.query_by_label("Back shortcut 1").is_some(),
+        "the rows remain while the body eases shut"
+    );
+    h.run_steps(30);
     assert!(
         h.query_by_label("Back shortcut 1").is_none(),
         "folded rows are gone"
@@ -579,7 +584,7 @@ fn go_to_expands_the_section_that_lost_its_key() {
     h.get_by_label("Moving around").scroll_to_me();
     h.run_steps(2);
     h.get_by_label("Moving around").click();
-    h.run_steps(3);
+    h.run_steps(30);
     assert!(h.query_by_label("Previous page shortcut 1").is_none());
     retake_binding(&mut h, Key::H, Modifiers::NONE);
     assert!(

@@ -33,7 +33,7 @@ pub const UI_COMMANDS: &[UiCommandInfo] = &[
         title: "Toggle Sidebar",
         label: "Show or hide the reading sidebar.",
         menu: Some("View"),
-        shortcut: None,
+        shortcut: Some("Mod+Alt+Z"),
     },
     UiCommandInfo {
         id: "ui.sidebar-close",

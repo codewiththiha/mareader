@@ -12,6 +12,7 @@ use super::{
     ROW_H, cards_picker, choices, divider, group, note, preset_picker, row, section, section_help,
     switch_row,
 };
+use crate::fold::{self, Fold};
 use crate::icons::Icon;
 use crate::shared;
 use crate::theme::Tokens;
@@ -183,15 +184,16 @@ fn dictionary(
     let state = board.and_then(|b| b.apple.ready()).filter(|_| apple);
     let speaks = |tag: &str| state.and_then(|s| s.speaks(tag));
     let id = egui::Id::unique("ai-dictionary-look");
+    let fold_id = id.with("fold");
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     group(ui, |ui| {
         let look = (h.ai.pen, h.ai.color, h.opacity);
-        dictionary_row(ui, &mut open, look, |ui| {
+        let fold = dictionary_row(ui, fold_id, &mut open, look, |ui| {
             task_picker(ui, ai, TaskId::Explain);
         });
-        if open {
+        fold::body(ui, fold_id, fold, None, |ui| {
             look_rows(ui, h, gloss);
-        }
+        });
         divider(ui);
         super::languages::meaning(ui, ai, &speaks, None, out);
     });
@@ -217,10 +219,11 @@ fn dictionary(
 /// The model row; its name, a chevron and the mark fold the look open.
 fn dictionary_row(
     ui: &mut Ui,
+    id: egui::Id,
     open: &mut bool,
     (pen, color, opacity): (Pen, mareader_appearance::Rgb, f32),
     picker: impl FnOnce(&mut Ui),
-) {
+) -> Fold {
     let t = Tokens::get(ui.ctx());
     let size = vec2(ui.available_width(), ROW_H);
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
@@ -231,29 +234,25 @@ fn dictionary_row(
             .layout_no_wrap(DICTIONARY.into(), font.clone(), t.ink);
         let wide = text.size().x + 6.0 + 16.0 + 8.0 + 34.0;
         let (rect, r) = ui.allocate_exact_size(vec2(wide, ROW_H), Sense::click());
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, *open, DICTIONARY));
-        let tip = if *open {
+        if r.clicked() {
+            *open = !*open;
+        }
+        let is_open = *open;
+        let fold = fold::state(ui.ctx(), id, is_open);
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, is_open, DICTIONARY));
+        let tip = if is_open {
             "Hide its look"
         } else {
             "How its words are marked"
         };
         shared::tip(&r, tip, None);
-        if r.clicked() {
-            *open = !*open;
-        }
         let ink = if r.hovered() { t.accent } else { t.ink };
         let left = pos2(rect.left(), rect.center().y);
         let painter = ui.painter();
         painter.text(left, egui::Align2::LEFT_CENTER, DICTIONARY, font, ink);
-        let chevron = if *open {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        };
         let at = pos2(rect.left() + text.size().x + 14.0, rect.center().y);
-        let mark = egui::Rect::from_center_size(at, vec2(16.0, 16.0));
         let muted = if r.hovered() { t.accent } else { t.muted };
-        chevron.image(ui, 16.0).tint(muted).paint_at(ui, mark);
+        fold::paint_chevron_turn(ui, at, fold.how, muted);
         // The mark itself, as a page draws it, says what opens.
         let chip = egui::Rect::from_min_size(pos2(rect.right() - 34.0, rect.top()), size);
         ui.scope_builder(egui::UiBuilder::new().max_rect(chip), |ui| {
@@ -265,7 +264,9 @@ fn dictionary_row(
         shared::labelled(ui, r.id, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), picker);
         });
-    });
+        fold
+    })
+    .inner
 }
 
 /// The AI's pen, colour and card room; highlights then can't take them.

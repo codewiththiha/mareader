@@ -297,6 +297,27 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_labels_keep_routes_on_distinct_ids() {
+        let mut ai = AiSettings::bare();
+        let first = ai.add_preset(Provider::Ollama, "first");
+        let second = ai.add_preset(Provider::Ollama, "second");
+        for id in [first, second] {
+            if let Some(p) = ai.preset_mut(id) {
+                p.name = "Same label".into();
+            }
+        }
+        ai.tasks.backups.arrange(Vec::new());
+        ai.tasks.models.insert(TaskId::Explain, vec![first, second]);
+        ai.tasks.models.insert(TaskId::StudyJudge, vec![second]);
+        assert_eq!(ai.model(TaskId::Explain).map(|p| p.id), Some(first));
+        assert_eq!(ai.model(TaskId::StudyJudge).map(|p| p.id), Some(second));
+        assert_eq!(ai.preset(first).map(|p| p.model.as_str()), Some("first"));
+        assert_eq!(ai.preset(second).map(|p| p.model.as_str()), Some("second"));
+        let route: Vec<PresetId> = ai.route(TaskId::Explain).iter().map(|p| p.id).collect();
+        assert_eq!(route, [first, second]);
+    }
+
+    #[test]
     fn a_picked_class_wins_and_the_row_s_own_is_no_pick() {
         let mut ai = AiSettings::bare();
         assert_eq!(ai.class(TaskId::Organize), Class::Ahead);

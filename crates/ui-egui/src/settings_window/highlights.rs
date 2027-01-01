@@ -7,6 +7,7 @@ use mareader_settings::{HighlightSettings, Pen, PickColor, Reserved};
 use super::{
     choice_row, choices, disclosure_with, divider, folded, group, row, section, section_help,
 };
+use crate::fold;
 use crate::shared;
 use crate::study::marks::pen_area;
 use crate::study::restyle;
@@ -151,7 +152,7 @@ fn other_marks(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut C
         }
         let note = ReservedKind::Note.get(h);
         let opacity = h.opacity;
-        let open = disclosure_with(
+        let (id, fold) = disclosure_with(
             ui,
             "Notes",
             "Passages where you wrote a note",
@@ -160,7 +161,7 @@ fn other_marks(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut C
                 preview(ui, note.pen, note.color, opacity);
             },
         );
-        if open {
+        fold::body(ui, id, fold, None, |ui| {
             divider(ui);
             folded(ui, |ui| {
                 reserved_rows(
@@ -171,7 +172,7 @@ fn other_marks(ui: &mut Ui, h: &mut HighlightSettings, marks: Marks, out: &mut C
                     false,
                 );
             });
-        }
+        });
     });
 }
 
