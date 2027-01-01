@@ -1505,7 +1505,9 @@ name = "kokoro-parity"
 version = "0.0.0"
 dependencies = [
  "any-tts",
+ "candle-core 0.10.2",
  "candle-core 0.11.1",
+ "candle-nn 0.10.2",
  "candle-nn 0.11.1",
  "loqui-g2p",
  "mareader-g2p",

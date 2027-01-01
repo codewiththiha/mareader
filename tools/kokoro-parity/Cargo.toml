@@ -17,6 +17,9 @@ serde_json = "1"
 any-tts = { version = "=0.2.0", default-features = false, features = ["kokoro"] }
 candle-core = "=0.11.1"
 candle-nn = "=0.11.1"
+# any-tts 0.2.0's reference API uses Candle 0.10.2.
+candle_core_ref = { package = "candle-core", version = "=0.10.2" }
+candle_nn_ref = { package = "candle-nn", version = "=0.10.2" }
 
 [profile.release]
 debug = false
