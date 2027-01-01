@@ -60,6 +60,10 @@ pub(in crate::settings_window) fn cards_picker(
         .and_then(|id| presets.iter().find(|p| p.id == id))
         .map(mareader_settings::ModelPreset::title)
         .unwrap_or_else(|| none.to_owned());
+    let mut title_counts = std::collections::HashMap::new();
+    for p in presets.iter() {
+        *title_counts.entry(p.title()).or_insert(0usize) += 1;
+    }
     let mut items = vec![(None, none.to_owned())];
     items.extend(presets.iter().map(|p| (Some(p.id), p.title())));
     let spec = ComboSpec::new(&items, "Find a model", "No model matches", PICK_W).max_height(320.0);
@@ -74,11 +78,22 @@ pub(in crate::settings_window) fn cards_picker(
         let on = *chosen == Some(p.id);
         let count = &mut p.cards_per_request;
         shared::picker_option_with(ui, on, name, &t, STEPPER_W, |ui| {
-            count_stepper(ui, count, name);
+            let repeated = title_counts.get(name).is_some_and(|n| *n > 1);
+            let label = stepper_label(name, repeated, p.id);
+            count_stepper(ui, count, &label);
         })
     });
     if let Some(id) = picked {
         *chosen = id;
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn stepper_label(name: &str, repeated: bool, id: mareader_settings::PresetId) -> String {
+    if repeated {
+        format!("{name} (preset {})", id.0)
+    } else {
+        name.to_owned()
     }
 }
 
@@ -261,6 +276,14 @@ mod tests {
     use egui_kittest::Harness;
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     use mareader_settings::FontChoice;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn only_repeated_model_stepper_labels_need_an_id() {
+        let id = mareader_settings::PresetId(7);
+        assert_eq!(super::stepper_label("Same", true, id), "Same (preset 7)");
+        assert_eq!(super::stepper_label("Unique", false, id), "Unique");
+    }
 
     #[test]
     fn typing_and_enter_picks_a_bundled_font() {

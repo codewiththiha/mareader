@@ -611,11 +611,15 @@ fn key_rows(ui: &mut Ui, p: Provider, board: Option<&Board>, out: &mut Commands)
     add_key(ui, p, out);
 }
 
-/// Runs `edit`; a name never typed follows what the model runs.
+/// Runs `edit`; an untouched automatic name follows connection changes.
 fn renaming(p: &mut ModelPreset, edit: impl FnOnce(&mut ModelPreset)) {
-    let named = p.name == ModelPreset::suggested_name(p.provider, &p.model);
+    let name = p.name.clone();
+    let provider = p.provider;
+    let model = p.model.clone();
+    let automatic = p.name == ModelPreset::suggested_name(p.provider, &p.model);
     edit(p);
-    if named {
+    let connection_changed = p.provider != provider || p.model != model;
+    if automatic && connection_changed && p.name == name {
         p.name = ModelPreset::suggested_name(p.provider, &p.model);
     }
 }
@@ -863,6 +867,38 @@ mod tests {
         p.name = "Fast".into();
         renaming(&mut p, |p| p.model = "gpt-4.1".into());
         assert_eq!(p.name, "Fast");
+        renaming(&mut p, |p| p.provider = Provider::OpenRouter);
+        assert_eq!(p.name, "Fast");
+    }
+
+    #[test]
+    fn editing_an_automatic_name_is_not_overwritten() {
+        let mut replaced = ModelPreset {
+            provider: Provider::OpenAi,
+            model: "gpt-4.1".into(),
+            ..ModelPreset::default()
+        };
+        replaced.name = ModelPreset::suggested_name(replaced.provider, &replaced.model);
+        renaming(&mut replaced, |p| p.name = "Fast".into());
+        assert_eq!(replaced.name, "Fast");
+
+        let mut cleared = ModelPreset {
+            provider: Provider::OpenAi,
+            model: "gpt-4.1".into(),
+            ..ModelPreset::default()
+        };
+        cleared.name = ModelPreset::suggested_name(cleared.provider, &cleared.model);
+        renaming(&mut cleared, |p| p.name.clear());
+        assert!(cleared.name.is_empty());
+        renaming(&mut cleared, |p| p.model = "gpt-4.1-mini".into());
+        assert!(cleared.name.is_empty());
+
+        cleared.name = ModelPreset::suggested_name(cleared.provider, &cleared.model);
+        renaming(&mut cleared, |p| {
+            p.name = "Fast".into();
+            p.model = "gpt-4.1-nano".into();
+        });
+        assert_eq!(cleared.name, "Fast");
     }
 
     #[test]

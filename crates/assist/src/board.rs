@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mareader_settings::{PresetId, Provider};
+use mareader_settings::{AiSettings, PresetId, Provider};
 
 pub use mareader_settings::Job;
 use mareader_study::Failure;
@@ -159,6 +159,35 @@ impl Board {
         self.tried.get(&id).unwrap_or(&Load::Idle)
     }
 
+    /// Drops changed answers; says whether trials or model lists changed.
+    pub(crate) fn settings_changed(
+        &mut self,
+        before: &AiSettings,
+        after: &AiSettings,
+    ) -> (bool, bool) {
+        let urls_changed = Provider::SERVERS
+            .iter()
+            .any(|p| before.url(*p) != after.url(*p));
+        let presets_changed = before.presets.len() != after.presets.len()
+            || before.presets.iter().any(|old| {
+                after.preset(old.id).is_none_or(|new| {
+                    old.provider != new.provider || old.model != new.model
+                })
+            });
+        let changed = urls_changed || presets_changed;
+        if changed {
+            self.tried.clear();
+        }
+        for p in Provider::SERVERS {
+            if before.url(p) != after.url(p) {
+                self.models.remove(&p);
+                self.refreshing.remove(&p);
+                self.problems.remove(&p);
+            }
+        }
+        (changed, urls_changed)
+    }
+
     /// Marks what `job` will refresh as on its way.
     pub fn start(&mut self, job: &Job) {
         match job {
@@ -286,6 +315,51 @@ mod tests {
         assert_eq!(ready.speaks("zh-Hans"), Some(true));
         assert_eq!(ready.speaks("my"), Some(false));
         assert_eq!(AppleState::Off(String::new()).speaks("en"), None);
+    }
+
+    #[test]
+    fn connection_changes_invalidate_cached_answers_but_names_do_not() {
+        let mut before = AiSettings::default();
+        before.presets.clear();
+        let id = before.add_preset(Provider::Ollama, "one");
+        before.ollama.url = "http://one".into();
+        let mut after = before.clone();
+        if let Some(p) = after.preset_mut(id) {
+            p.name = "Renamed".into();
+        }
+        let mut board = Board::default();
+        board.tried.insert(
+            id,
+            Load::Ready(Tried {
+                millis: 1,
+                meaning: "ok".into(),
+            }),
+        );
+        board
+            .models
+            .insert(Provider::Ollama, Load::Ready(vec!["one".into()]));
+        assert_eq!(board.settings_changed(&before, &after), (false, false));
+        assert!(matches!(board.tried(id), Load::Ready(_)));
+        assert!(matches!(board.models(Provider::Ollama), Load::Ready(_)));
+
+        let mut changed = after.clone();
+        if let Some(p) = changed.preset_mut(id) {
+            p.model = "two".into();
+        }
+        assert_eq!(board.settings_changed(&after, &changed), (true, false));
+        assert!(matches!(board.tried(id), Load::Idle));
+
+        let mut url = changed.clone();
+        url.ollama.url = "http://two".into();
+        board
+            .models
+            .insert(Provider::Ollama, Load::Ready(vec!["two".into()]));
+        board.refreshing.insert(Provider::Ollama);
+        board.problems.insert(Provider::Ollama, Why::Setup.into());
+        assert_eq!(board.settings_changed(&changed, &url), (true, true));
+        assert!(matches!(board.models(Provider::Ollama), Load::Idle));
+        assert!(!board.refreshing.contains(&Provider::Ollama));
+        assert!(!board.problems.contains_key(&Provider::Ollama));
     }
 
     #[test]

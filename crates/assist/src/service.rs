@@ -62,8 +62,12 @@ pub struct Assist {
     apple: Option<Arc<crate::Apple>>,
     ai: AiSettings,
     board: Board,
+    /// Identifies trial jobs started before the last connection change.
+    generation: u64,
+    /// Identifies model-list jobs started before the last URL change.
+    models_generation: u64,
     /// Settings jobs under way; their replies land on the board.
-    jobs: Vec<Running<Reply>>,
+    jobs: Vec<Running<(u64, Reply)>>,
 }
 
 impl Assist {
@@ -81,6 +85,8 @@ impl Assist {
             apple: locate_apple(),
             ai: AiSettings::default(),
             board: Board::default(),
+            generation: 0,
+            models_generation: 0,
             jobs: Vec::new(),
         })
     }
@@ -108,6 +114,13 @@ impl Assist {
 
     /// Follows `ai`: every job not yet started uses it, from any port.
     pub fn configure(&mut self, ai: &AiSettings) -> Arc<dyn Explainer> {
+        let (trials, models) = self.board.settings_changed(&self.ai, ai);
+        if trials {
+            self.generation = self.generation.wrapping_add(1);
+        }
+        if models {
+            self.models_generation = self.models_generation.wrapping_add(1);
+        }
         self.ai = ai.clone();
         self.jobs_on.follow(ai, |p| self.seat(p));
         self.explainer()
@@ -262,20 +275,26 @@ impl Assist {
         let mut changed = false;
         let (board, slots) = (&mut self.board, &self.jobs_on.slots);
         let jobs_on = self.jobs_on.clone();
+        let generation = self.generation;
         self.jobs.retain_mut(|job| {
             let Some(reply) = job.answer() else {
                 return true;
             };
-            if let Ok(reply) = reply {
-                if let Some((provider, lanes)) = reply.lanes() {
-                    slots.count(provider, lanes);
+            if let Ok((at, reply)) = reply {
+                // Only model lists and trials can be stale after an edit.
+                let stale = at != generation
+                    && matches!(&reply, Reply::Models(..) | Reply::Tried(..));
+                if !stale {
+                    if let Some((provider, lanes)) = reply.lanes() {
+                        slots.count(provider, lanes);
+                    }
+                    board.finish(reply);
+                    let languages = match board.apple.ready() {
+                        Some(AppleState::Ready(languages)) => Some(languages.clone()),
+                        _ => None,
+                    };
+                    jobs_on.apple_languages(languages);
                 }
-                board.finish(reply);
-                let languages = match board.apple.ready() {
-                    Some(AppleState::Ready(languages)) => Some(languages.clone()),
-                    _ => None,
-                };
-                jobs_on.apple_languages(languages);
             }
             changed = true;
             false
@@ -289,6 +308,10 @@ impl Assist {
             return;
         };
         self.board.start(&job);
+        let generation = match &job {
+            Job::Models(_) => self.models_generation,
+            _ => self.generation,
+        };
         let work = Work {
             clients: Arc::clone(&self.clients),
             apple: self.apple.clone(),
@@ -299,7 +322,7 @@ impl Assist {
             },
             slots: self.jobs_on.slots.clone(),
         };
-        let reply = async move { Ok(work.run(job).await) };
+        let reply = async move { Ok((generation, work.run(job).await)) };
         let job = start(Some(rt), &self.jobs_on.waker, |_| reply);
         self.jobs.push(job);
     }

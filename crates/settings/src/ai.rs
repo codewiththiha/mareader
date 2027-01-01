@@ -402,6 +402,8 @@ pub fn language_name(tag: &str) -> Option<&'static str> {
 #[serde(default)]
 pub struct AiSettings {
     pub presets: Vec<ModelPreset>,
+    /// Highest ID handed out after the initial defaults; never reused.
+    pub last_preset_id: u32,
     pub tasks: AiTasks,
     /// The corner stack keeps to work whose own visual is away; off lists
     /// every job, seen on the page or not.
@@ -422,6 +424,7 @@ impl Default for AiSettings {
     fn default() -> Self {
         let mut ai = Self {
             presets: Vec::new(),
+            last_preset_id: 0,
             tasks: AiTasks::default(),
             progress_out_of_view: true,
             progress_helpers: false,
@@ -436,6 +439,8 @@ impl Default for AiSettings {
             let id = ai.add_preset(Provider::Apple, "");
             ai.tasks.choose(TaskId::Explain, Some(id));
         }
+        // A fresh default has no retired preset IDs.
+        ai.last_preset_id = 0;
         ai
     }
 }
@@ -493,8 +498,9 @@ impl AiSettings {
 
     /// Saves a new model, named after what it runs; its id.
     pub fn add_preset(&mut self, provider: Provider, model: &str) -> PresetId {
-        let next = self.presets.iter().map(|p| p.id.0).max().unwrap_or(0);
-        let id = PresetId(next.saturating_add(1));
+        let saved = self.presets.iter().map(|p| p.id.0).max().unwrap_or(0);
+        let id = PresetId(self.last_preset_id.max(saved).saturating_add(1));
+        self.last_preset_id = id.0;
         self.presets.push(ModelPreset {
             id,
             name: ModelPreset::suggested_name(provider, model),
@@ -507,6 +513,7 @@ impl AiSettings {
 
     /// Forgets a model; tasks that used it are left without one.
     pub fn remove_preset(&mut self, id: PresetId) {
+        self.last_preset_id = self.last_preset_id.max(id.0);
         self.presets.retain(|p| p.id != id);
         self.unassign_missing();
     }
@@ -525,8 +532,20 @@ impl AiSettings {
             }
         }
         let mut seen = std::collections::HashSet::new();
-        self.presets.retain(|p| p.id.0 > 0 && seen.insert(p.id));
-        self.presets.truncate(Self::PRESETS_MAX);
+        let mut retired = 0;
+        self.presets.retain(|p| {
+            let keep = p.id.0 > 0 && seen.insert(p.id);
+            if !keep {
+                retired = retired.max(p.id.0);
+            }
+            keep
+        });
+        if self.presets.len() > Self::PRESETS_MAX {
+            for p in self.presets.split_off(Self::PRESETS_MAX) {
+                retired = retired.max(p.id.0);
+            }
+        }
+        self.last_preset_id = self.last_preset_id.max(retired);
         for p in &mut self.presets {
             p.sanitize();
         }
@@ -633,7 +652,12 @@ mod tests {
         assert_eq!(ai.model(TaskId::Organize).map(|p| p.id), Some(local));
         ai.remove_preset(fast);
         assert_eq!(ai.tasks.choice(TaskId::Explain), None);
-        assert_eq!(ai.add_preset(Provider::Gemini, ""), PresetId(3));
+        let newest = ai.add_preset(Provider::Gemini, "");
+        assert_eq!(newest, PresetId(3));
+        ai.remove_preset(newest);
+        let json = serde_json::to_string(&ai).unwrap_or_default();
+        let mut loaded: AiSettings = serde_json::from_str(&json).unwrap_or_default();
+        assert_eq!(loaded.add_preset(Provider::Ollama, ""), PresetId(4));
     }
 
     #[test]

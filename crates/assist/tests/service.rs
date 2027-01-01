@@ -23,6 +23,15 @@ fn wait(a: &mut Assist, done: impl Fn(&Board) -> bool) {
     }
 }
 
+/// Polls until our one job finishes, without inspecting its reply.
+fn replied(a: &mut Assist) {
+    let start = Instant::now();
+    while !a.poll() {
+        assert!(start.elapsed() < Duration::from_secs(10), "{:?}", a.board());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn explain(e: &dyn Explainer) -> (Result<WordInfo, Why>, Vec<WordInfo>) {
     let seen = Mutex::new(Vec::new());
     let push = |i| seen.lock().unwrap().push(i);
@@ -76,6 +85,52 @@ fn a_local_server_answers_without_keys() {
     wait(&mut a, |b| b.models(Provider::Ollama).ready().is_some());
     let listed = a.board().models(Provider::Ollama).ready().cloned();
     assert_eq!(listed, Some(vec!["llama3.2".to_owned()]));
+}
+
+#[test]
+fn model_edits_keep_lists_but_url_edits_reject_a_stale_list() {
+    let models = r#"{"data":[{"id":"llama3.2"}]}"#;
+    let (_rt, server) = server(vec![Answer::json(200, models)]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    let before = settings(Provider::Ollama, &server.url);
+    a.configure(&before);
+
+    a.send(Job::Models(Provider::Ollama));
+    let mut edited = before;
+    edited.presets[0].model = "another".into();
+    a.configure(&edited);
+    replied(&mut a);
+    assert!(matches!(
+        a.board().models(Provider::Ollama),
+        Load::Ready(_)
+    ));
+    assert!(!a.board().fetching(Provider::Ollama));
+
+    a.send(Job::Models(Provider::Ollama));
+    let mut moved = edited;
+    moved.ollama.url = "http://elsewhere.invalid/v1/".into();
+    a.configure(&moved);
+    replied(&mut a);
+    assert!(matches!(a.board().models(Provider::Ollama), Load::Idle));
+    assert!(!a.board().fetching(Provider::Ollama));
+}
+
+#[test]
+fn an_edit_rejects_an_in_flight_trial() {
+    let (_rt, server) = server(vec![Answer::stream(&[QUICK])]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut a = assist(&dir);
+    let before = settings(Provider::Ollama, &server.url);
+    let id = before.presets[0].id;
+    a.configure(&before);
+
+    a.send(Job::Try(before.presets[0].clone()));
+    let mut edited = before;
+    edited.presets[0].model = "another".into();
+    a.configure(&edited);
+    replied(&mut a);
+    assert!(matches!(a.board().tried(id), Load::Idle));
 }
 
 #[test]
