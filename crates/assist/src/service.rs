@@ -276,14 +276,18 @@ impl Assist {
         let (board, slots) = (&mut self.board, &self.jobs_on.slots);
         let jobs_on = self.jobs_on.clone();
         let generation = self.generation;
+        let models_generation = self.models_generation;
         self.jobs.retain_mut(|job| {
             let Some(reply) = job.answer() else {
                 return true;
             };
             if let Ok((at, reply)) = reply {
                 // Only model lists and trials can be stale after an edit.
-                let stale =
-                    at != generation && matches!(&reply, Reply::Models(..) | Reply::Tried(..));
+                let stale = match &reply {
+                    Reply::Models(..) => at != models_generation,
+                    Reply::Tried(..) => at != generation,
+                    _ => false,
+                };
                 if !stale {
                     if let Some((provider, lanes)) = reply.lanes() {
                         slots.count(provider, lanes);
