@@ -58,6 +58,10 @@ fn base_scroll_id() -> Id {
     Id::unique("mareader-base-scroll-style")
 }
 
+fn scroll_activity_id() -> Id {
+    Id::unique("mareader-surface-scroll-activity")
+}
+
 fn placeholders_id() -> Id {
     Id::unique("mareader-surface-glass-placeholders")
 }
@@ -189,17 +193,21 @@ fn base_scroll(ctx: &Context, current: egui::style::ScrollStyle) -> egui::style:
     }
 }
 
-/// Hides only scrollbar paint. Input and scrolling remain enabled.
-fn scroll_style(mut scroll: egui::style::ScrollStyle, visible: bool) -> egui::style::ScrollStyle {
-    if visible {
-        return scroll;
-    }
+fn float_preserving_allocation(scroll: &mut egui::style::ScrollStyle) {
     let allocated = scroll.allocated_width();
     if !scroll.floating {
         scroll.floating = true;
         scroll.floating_allocated_width = allocated;
         scroll.floating_width = scroll.bar_width;
     }
+}
+
+/// Hides only scrollbar paint. Input and scrolling remain enabled.
+fn scroll_style(mut scroll: egui::style::ScrollStyle, visible: bool) -> egui::style::ScrollStyle {
+    if visible {
+        return scroll;
+    }
+    float_preserving_allocation(&mut scroll);
     scroll.dormant_background_opacity = 0.0;
     scroll.active_background_opacity = 0.0;
     scroll.interact_background_opacity = 0.0;
@@ -207,6 +215,109 @@ fn scroll_style(mut scroll: egui::style::ScrollStyle, visible: bool) -> egui::st
     scroll.active_handle_opacity = 0.0;
     scroll.interact_handle_opacity = 0.0;
     scroll
+}
+
+/// Shows modal and menu scrollbars while scrolling, then fades them away.
+///
+/// `engagement` is the motion level: plain hovering never raises it.
+fn interaction_scroll_style(
+    scroll: egui::style::ScrollStyle,
+    visible: bool,
+    engagement: f32,
+) -> egui::style::ScrollStyle {
+    let mut scroll = scroll_style(scroll, visible);
+    if visible {
+        float_preserving_allocation(&mut scroll);
+        scroll.dormant_background_opacity = 0.0;
+        scroll.dormant_handle_opacity = 0.0;
+        scroll.active_background_opacity *= engagement;
+        scroll.active_handle_opacity *= engagement;
+        scroll.interact_background_opacity *= engagement;
+        scroll.interact_handle_opacity *= engagement;
+    }
+    scroll
+}
+
+/// Seconds the bars stay fully drawn after the last scroll motion.
+const SCROLL_DWELL: f32 = 0.9;
+
+/// Seconds spent easing out once that dwell is over.
+const SCROLL_FADE: f32 = 0.4;
+
+/// Seconds spent easing in as the scrolling starts.
+const SCROLL_RISE: f32 = 0.08;
+
+/// One frame of the motion level: quick in, held, then eased out.
+fn next_engagement(level: f32, held: bool, dt: f32, snap: bool) -> f32 {
+    let target = if held { 1.0 } else { 0.0 };
+    if snap {
+        return target;
+    }
+    if dt <= 0.0 {
+        return level;
+    }
+    let span = if held { SCROLL_RISE } else { SCROLL_FADE };
+    let step = dt / span;
+    if target > level {
+        (level + step).min(target)
+    } else {
+        (level - step).max(target)
+    }
+}
+
+/// True while the wheel or trackpad is moving content, kinetic tail included.
+fn is_wheel_scrolling(ctx: &Context) -> bool {
+    ctx.input(|i| i.smooth_scroll_delta() != egui::Vec2::ZERO)
+}
+
+/// True while a bar at the surface's trailing edge is being dragged.
+///
+/// The edge strip keeps sliders and text selection from counting as scrolling.
+fn is_bar_drag(ctx: &Context, rect: Rect, strip: f32) -> bool {
+    let dragged = ctx.dragged_id().is_some();
+    let pointer = ctx.input(|i| i.pointer.latest_pos()).filter(|_| dragged);
+    let Some(pointer) = pointer.filter(|p| rect.contains(*p)) else {
+        return false;
+    };
+    rect.max.x - pointer.x <= strip || rect.max.y - pointer.y <= strip
+}
+
+/// One frame's motion level, with the time of its last scroll.
+#[derive(Clone, Copy, Debug)]
+struct Activity {
+    level: f32,
+    last_motion: f32,
+    frame: u64,
+}
+
+/// The frame's motion level for modal and menu bars, in `0..=1`.
+///
+/// Only scroll motion raises it: hovering the content or a bar never does.
+fn scroll_engagement(ctx: &Context, rect: Rect, strip: f32) -> f32 {
+    let frame = ctx.cumulative_frame_nr();
+    let previous = ctx.data(|data| data.get_temp::<Activity>(scroll_activity_id()));
+    if let Some(kept) = previous.filter(|kept| kept.frame == frame) {
+        return kept.level;
+    }
+    let (now, dt) = ctx.input(|i| (i.time as f32, i.stable_dt));
+    let scrolling = is_wheel_scrolling(ctx) || is_bar_drag(ctx, rect, strip);
+    let level = previous.map_or(0.0, |past| past.level);
+    let none = f32::NEG_INFINITY;
+    let last_motion = previous.map_or(none, |past| past.last_motion);
+    let last_motion = if scrolling { now } else { last_motion };
+    let held = scrolling || now - last_motion <= SCROLL_DWELL;
+    let snap = !crate::shared::motion::enabled(ctx);
+    let level = next_engagement(level, held, dt, snap);
+    let activity = Activity {
+        level,
+        last_motion,
+        frame,
+    };
+    ctx.data_mut(|data| data.insert_temp(scroll_activity_id(), activity));
+    if level > 0.0 || held {
+        crate::shared::motion::frame_after(ctx);
+    }
+    level
 }
 
 /// Applies the UI category to the application's root style.
@@ -230,8 +341,9 @@ pub fn root(ui: &mut Ui) {
         SurfaceKind::Menu | SurfaceKind::MenuScroll => policy.scrollbars_menus,
         SurfaceKind::Plain => return,
     };
+    let engagement = scroll_engagement(&ctx, ui.max_rect(), base.allocated_width() + 8.0);
     let style = ui.style_mut();
-    style.spacing.scroll = scroll_style(base, visible);
+    style.spacing.scroll = interaction_scroll_style(base, visible, engagement);
     if policy.frosted_glass && matches!(kind, SurfaceKind::Modal | SurfaceKind::Menu) {
         let t = Tokens::get(&ctx);
         style.visuals.window_fill = t.paper;
@@ -471,6 +583,65 @@ mod tests {
         assert_eq!(hidden.dormant_background_opacity, 0.0);
         assert_eq!(hidden.active_background_opacity, 0.0);
         assert_eq!(hidden.interact_background_opacity, 0.0);
+    }
+
+    #[test]
+    fn modal_and_menu_bars_ignore_hover_and_follow_motion() {
+        let mut base = egui::style::ScrollStyle::floating();
+        base.dormant_handle_opacity = 0.3;
+        base.dormant_background_opacity = 0.2;
+        base.active_handle_opacity = 0.6;
+        base.active_background_opacity = 0.4;
+        base.interact_handle_opacity = 1.0;
+        base.interact_background_opacity = 0.7;
+        let idle = interaction_scroll_style(base, true, 0.0);
+        for opacity in [
+            idle.dormant_handle_opacity,
+            idle.dormant_background_opacity,
+            idle.active_handle_opacity,
+            idle.active_background_opacity,
+            idle.interact_handle_opacity,
+            idle.interact_background_opacity,
+        ] {
+            assert_eq!(opacity, 0.0);
+        }
+        let moving = interaction_scroll_style(base, true, 1.0);
+        assert_eq!(moving.dormant_handle_opacity, 0.0);
+        assert_eq!(moving.dormant_background_opacity, 0.0);
+        assert_eq!(moving.active_handle_opacity, 0.6);
+        assert_eq!(moving.interact_handle_opacity, 1.0);
+        assert_eq!(moving.interact_background_opacity, 0.7);
+        let half = interaction_scroll_style(base, true, 0.5);
+        assert_eq!(half.active_handle_opacity, 0.3);
+        let ui_style = scroll_style(base, true);
+        assert_eq!(ui_style.dormant_handle_opacity, 0.3);
+        assert_eq!(ui_style.active_handle_opacity, 0.6);
+    }
+
+    #[test]
+    fn bar_motion_rises_fast_then_eases_out() {
+        let dt = 1.0 / 60.0;
+        let frame = dt / SCROLL_RISE;
+        assert!((next_engagement(0.0, true, dt, false) - frame).abs() < 1e-6);
+        let mut level = 1.0;
+        let mut frames = 0;
+        while level > 0.0 {
+            level = next_engagement(level, false, dt, false);
+            frames += 1;
+        }
+        assert_eq!(level, 0.0);
+        assert!((frames as f32 - SCROLL_FADE / dt).abs() <= 1.0);
+        assert_eq!(next_engagement(0.0, true, dt, true), 1.0);
+        assert_eq!(next_engagement(1.0, false, dt, true), 0.0);
+    }
+
+    #[test]
+    fn bars_start_hidden_without_motion() {
+        let ctx = Context::default();
+        let card = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(400.0, 300.0));
+        assert!(!is_wheel_scrolling(&ctx));
+        assert!(!is_bar_drag(&ctx, card, 20.0));
+        assert_eq!(scroll_engagement(&ctx, card, 20.0), 0.0);
     }
 
     #[test]
