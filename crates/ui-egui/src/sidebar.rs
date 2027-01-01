@@ -538,8 +538,10 @@ mod tests {
 
     #[test]
     fn an_overlay_preview_collapses_instead_of_docking() {
-        let mut s = Sidebar::default();
-        s.open = true;
+        let mut s = Sidebar {
+            open: true,
+            ..Sidebar::default()
+        };
         s.toggle();
         assert!(!s.is_open());
         assert!(!s.is_docked());

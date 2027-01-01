@@ -827,9 +827,11 @@ mod tests {
             key: "F5".to_owned(),
         }));
         let table = rows(Platform::Mac, &saved);
-        assert!(table[row].as_ref().is_some_and(|b| {
-            b.command == command && b.shortcut.logical_key == Key::F5
-        }));
+        assert!(
+            table[row]
+                .as_ref()
+                .is_some_and(|b| { b.command == command && b.shortcut.logical_key == Key::F5 })
+        );
         assert!(customized(Platform::Mac, &saved, &[]));
     }
 
