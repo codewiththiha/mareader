@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use egui::{
-    Color32, FontId, Frame, Margin, Rect, Response, RichText, Sense, Shape, Stroke, Ui, WidgetInfo,
-    pos2, vec2,
+    Button, Color32, FontId, Frame, Margin, Rect, Response, RichText, Sense, Shape, Stroke, Ui,
+    WidgetInfo, pos2, vec2,
 };
 use mareader_engine::updates::State;
 use mareader_settings::UpdateSettings;
@@ -30,14 +30,13 @@ const SUPPORT_NOTE: &str = "Mareader is designed, built, and maintained by one p
 const APP_ICON: &[u8] = include_bytes!("../../../../apps/mareader/icons/128x128@2x.png");
 
 const CARD_INSET: f32 = 14.0;
-const ROW_TEXT_PAD_X: f32 = 12.0;
-const ROW_PAD_X: f32 = CARD_INSET + ROW_TEXT_PAD_X;
-const ROW_PAD_Y: f32 = 16.0;
-const ROW_TEXT_GAP: f32 = 4.0;
+const ROW_PAD_X: f32 = CARD_INSET;
+const ROW_PAD_Y: f32 = 11.0;
+const ROW_TEXT_GAP: f32 = 3.0;
 const LINK_ICON: f32 = 14.0;
-const LINK_ICON_GAP: f32 = 12.0;
-const SUPPORT_BUTTON_W: f32 = 92.0;
-const SUPPORT_BUTTON_H: f32 = 32.0;
+const LINK_ICON_GAP: f32 = 10.0;
+const SUPPORT_BUTTON_W: f32 = 88.0;
+const SUPPORT_BUTTON_H: f32 = 28.0;
 
 /// Draws the About page: the app, its links, then the update card.
 pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mut Commands) {
@@ -53,7 +52,7 @@ pub(super) fn tab(ui: &mut Ui, s: &mut UpdateSettings, updates: &State, out: &mu
 
 fn hero(ui: &mut Ui, version: &str) {
     let t = Tokens::get(ui.ctx());
-    ui.add_space(18.0);
+    ui.add_space(10.0);
     ui.horizontal(|ui| {
         ui.add(app_icon(ui));
         ui.add_space(14.0);
@@ -67,7 +66,7 @@ fn hero(ui: &mut Ui, version: &str) {
                 ui.add_space(8.0);
                 version_badge(ui, version);
             });
-            ui.add_space(5.0);
+            ui.add_space(4.0);
             ui.label(
                 RichText::new(TAGLINE)
                     .font(theme::medium(t.text))
@@ -75,7 +74,7 @@ fn hero(ui: &mut Ui, version: &str) {
             );
         });
     });
-    ui.add_space(18.0);
+    ui.add_space(10.0);
     text_block(ui, INTRO, FontId::proportional(t.text), t.muted, 460.0);
 }
 
@@ -147,6 +146,7 @@ fn project_support(ui: &mut Ui) {
             "Follow the project and show your support on GitHub",
             REPO_URL,
             true,
+            false,
         );
         divider(ui);
         link_row(
@@ -154,6 +154,7 @@ fn project_support(ui: &mut Ui) {
             "Issues & feedback",
             "Report a bug or suggest a feature on GitHub",
             ISSUES_URL,
+            false,
             false,
         );
         divider(ui);
@@ -202,6 +203,7 @@ fn link_row(
     detail: &'static str,
     url: &'static str,
     first: bool,
+    last: bool,
 ) {
     let t = Tokens::get(ui.ctx());
     let content_width = (ui.available_width() - 2.0 * ROW_PAD_X).max(1.0);
@@ -218,16 +220,22 @@ fn link_row(
         } else {
             t.hover
         };
-        let corners = if first {
-            let radius = (t.radius_lg - 1.0).round().clamp(0.0, 255.0) as u8;
-            egui::CornerRadius {
+        let radius = (t.radius_lg - 1.0).round().clamp(0.0, 255.0) as u8;
+        let corners = match (first, last) {
+            (true, true) => egui::CornerRadius::same(radius),
+            (true, false) => egui::CornerRadius {
                 nw: radius,
                 ne: radius,
                 sw: 0,
                 se: 0,
-            }
-        } else {
-            egui::CornerRadius::ZERO
+            },
+            (false, true) => egui::CornerRadius {
+                nw: 0,
+                ne: 0,
+                sw: radius,
+                se: radius,
+            },
+            (false, false) => egui::CornerRadius::ZERO,
         };
         ui.painter().rect_filled(rect, corners, fill);
     }
@@ -257,7 +265,7 @@ fn support_row(ui: &mut Ui) {
     let title = "Support Mareader";
     let detail = "Help fund Mareader’s development and future releases";
     let content_width = (ui.available_width() - 2.0 * ROW_PAD_X).max(1.0);
-    let wide = content_width + 2.0 * ROW_TEXT_PAD_X >= 400.0;
+    let wide = content_width >= 360.0;
     let text_width = if wide {
         (content_width - SUPPORT_BUTTON_W - 16.0).max(1.0)
     } else {
@@ -268,7 +276,7 @@ fn support_row(ui: &mut Ui) {
     let height = if wide {
         text_height.max(SUPPORT_BUTTON_H) + 2.0 * ROW_PAD_Y
     } else {
-        text_height + 12.0 + SUPPORT_BUTTON_H + 2.0 * ROW_PAD_Y
+        text_height + 10.0 + SUPPORT_BUTTON_H + 2.0 * ROW_PAD_Y
     };
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -285,12 +293,14 @@ fn support_row(ui: &mut Ui) {
         )
     } else {
         Rect::from_min_size(
-            pos2(rect.left() + ROW_PAD_X, text_at.y + text_height + 12.0),
+            pos2(rect.left() + ROW_PAD_X, text_at.y + text_height + 10.0),
             vec2(content_width, SUPPORT_BUTTON_H),
         )
     };
-    let button =
-        shared::primary_button(ui, None, "Support", t.accent, &t).min_size(button_rect.size());
+    let button = Button::new(RichText::new("Support").color(t.accent))
+        .fill(t.accent_soft)
+        .corner_radius(t.radius)
+        .min_size(button_rect.size());
     let button_response = ui.place(button_rect, button);
     if button_response.clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(SUPPORT_URL));
@@ -326,30 +336,51 @@ fn paint_external_link(ui: &Ui, rect: Rect, color: Color32) {
 
 fn maker_note(ui: &mut Ui) {
     let t = Tokens::get(ui.ctx());
-    ui.add_space(22.0);
-    let note = Frame::new()
+    ui.add_space(10.0);
+    Frame::new()
         .fill(theme::inset(&t))
-        .corner_radius(t.radius)
-        .inner_margin(Margin::same(18))
+        .stroke(Stroke::new(1.0, t.line.lerp_to_gamma(t.surface, 0.4)))
+        .corner_radius(t.radius_lg)
+        .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.spacing_mut().item_spacing.y = 4.0;
             ui.label(
                 RichText::new("Note from the maker")
                     .font(theme::medium(t.text_small))
                     .color(t.muted),
             );
-            ui.label(RichText::new(SUPPORT_QUOTE).italics().color(t.ink));
+            ui.label(
+                RichText::new(SUPPORT_QUOTE)
+                    .font(FontId::proportional(t.text))
+                    .color(t.ink),
+            );
             ui.label(
                 RichText::new(SUPPORT_NOTE)
-                    .size(t.text_small)
+                    .font(FontId::proportional(t.text_small))
                     .color(t.muted),
             );
         });
-    let rect = note.response.rect;
-    let bar = Rect::from_min_max(
-        pos2(rect.left() + 8.0, rect.top() + 18.0),
-        pos2(rect.left() + 10.0, rect.bottom() - 18.0),
-    );
-    ui.painter().rect_filled(bar, 1.0, t.line);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_constants_are_non_empty_and_valid() {
+        assert!(REPO_URL.starts_with("https://"));
+        assert!(ISSUES_URL.starts_with("https://"));
+        assert!(SUPPORT_URL.starts_with("https://"));
+        assert!(!TAGLINE.is_empty());
+        assert!(!INTRO.is_empty());
+        assert!(!SUPPORT_QUOTE.is_empty());
+        assert!(!SUPPORT_NOTE.is_empty());
+    }
+
+    #[test]
+    fn row_padding_matches_standard_card_inset() {
+        assert_eq!(ROW_PAD_X, CARD_INSET);
+        const { assert!(CARD_INSET > 0.0) };
+    }
 }
