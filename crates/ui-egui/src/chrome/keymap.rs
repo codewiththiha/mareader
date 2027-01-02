@@ -529,6 +529,7 @@ pub fn read(
     // Behind the cheat sheet or palette only its own key acts.
     let sheet = crate::shortcuts::is_open(ctx);
     let palette = crate::palette::is_open(ctx);
+    let modal = crate::z_order::modal_open(ctx);
     // A focused button wants Space and the arrows, not every key.
     let typing = ctx.text_edit_focused();
     // An open side list steers the arrows even with no field of its own up.
@@ -541,14 +542,27 @@ pub fn read(
         .filter(|b| route.allows(&b.command))
         .filter(|b| !sheet || b.command == Sent::Ui(UiCommand::ShowShortcuts))
         .filter(|b| !palette || b.command == Sent::Ui(UiCommand::ShowPalette))
+        .filter(|b| !modal || is_modal_allowed(&b.command))
     {
-        if (typing && types(&b.shortcut)) || (focused && steers(&b)) {
+        if (typing && types(&b.shortcut)) || (focused && steers(&b)) || (modal && steers(&b)) {
             continue;
         }
         if ctx.input_mut(|i| i.consume_shortcut(&b.shortcut)) {
             out.push(b.command);
         }
     }
+}
+
+fn is_modal_allowed(cmd: &Sent) -> bool {
+    matches!(
+        cmd,
+        Sent::Ui(
+            UiCommand::ShowShortcuts
+                | UiCommand::ShowSettings
+                | UiCommand::CloseSettings
+                | UiCommand::Window(_)
+        )
+    )
 }
 
 /// Modifier words with key symbols: `Ctrl+,`, not `Ctrl+Comma`.
@@ -888,5 +902,18 @@ mod tests {
         assert_eq!(zoom.slots.len(), 4);
         let names: Vec<_> = groups.iter().map(|(n, _)| *n).collect();
         assert_eq!(names, SECTIONS[..SECTIONS.len() - 1]);
+    }
+
+    #[test]
+    fn modal_open_blocks_route_navigation_commands() {
+        let ctx = Context::default();
+        crate::z_order::register(
+            &ctx,
+            crate::z_order::Tier::Modal,
+            crate::z_order::layer(crate::z_order::Tier::Modal, egui::Id::unique("test-modal")),
+        );
+        let mut commands = Vec::new();
+        read(&ctx, Platform::Mac, Route::Reader, &[], &[], &mut commands);
+        assert!(commands.is_empty());
     }
 }

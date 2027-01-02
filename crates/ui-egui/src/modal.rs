@@ -196,6 +196,7 @@ impl Dialog {
                 inner.inner
             });
         crate::surface::set_card_rect(ctx, self.id, response.response.rect);
+        ctx.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
         response
     }
 }

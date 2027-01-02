@@ -130,8 +130,9 @@ impl WordWindow {
                     ui.set_height(body);
                     ui.vertical(|ui| {
                         ui.set_width(OPTIONS_W);
-                        ScrollArea::vertical()
-                            .id_salt("word-list-options")
+                        let salt = "word-list-options";
+                        let scroll = ScrollArea::vertical()
+                            .id_salt(salt)
                             .content_margin(egui::Margin {
                                 left: 0,
                                 right: 12,
@@ -139,10 +140,12 @@ impl WordWindow {
                                 bottom: 0,
                             })
                             .max_height(body)
-                            .auto_shrink(false)
-                            .show(ui, |ui| {
-                                open.options(ui, &mut draft, session.dict(), out, &mut close)
-                            });
+                            .auto_shrink(false);
+                        let scroll = shared::apply_keyboard_scroll(ui, salt, scroll, true);
+                        let out = scroll.show(ui, |ui| {
+                            open.options(ui, &mut draft, session.dict(), out, &mut close)
+                        });
+                        shared::sync_keyboard_scroll(ui, salt, &out);
                     });
                     ui.separator();
                     ui.vertical(|ui| open.preview(ui, body));

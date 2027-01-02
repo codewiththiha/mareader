@@ -236,7 +236,7 @@ impl SettingsWindow {
                         }
                         // Short of the rounded corner, fade and all.
                         let room = ui.available_height() - FOOT_H;
-                        let scroll = search::scroll(tab, &self.query, room, search_changed);
+                        let scroll = search::scroll(tab, &self.query, room, search_changed, ui);
                         let (idle, hovered) = {
                             let w = &ui.visuals().widgets;
                             (w.inactive.bg_fill, w.hovered.bg_fill)
@@ -271,6 +271,11 @@ impl SettingsWindow {
                             v.widgets.inactive.bg_fill = idle;
                             v.widgets.hovered.bg_fill = hovered;
                         }
+                        crate::shared::sync_keyboard_scroll(
+                            ui,
+                            ("settings-body", tab.label()),
+                            &body,
+                        );
                         crate::shared::scroll_fades(ui, &body, t.surface);
                     });
                 });

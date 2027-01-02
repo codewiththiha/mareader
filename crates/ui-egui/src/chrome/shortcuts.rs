@@ -83,17 +83,21 @@ pub fn show(ctx: &Context, platform: Platform) {
             field.request_focus();
         }
         let sections = matching(keymap::sheet(ui.ctx(), platform), &typed.text);
-        let body = ScrollArea::vertical()
+        let salt = "shortcut-rows";
+        let scroll = ScrollArea::vertical()
+            .id_salt(salt)
             .max_height(body_height)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                if sections.is_empty() {
-                    let none = format!("No shortcut matches “{}”.", typed.text.trim());
-                    ui.label(RichText::new(none).color(t.muted));
-                } else {
-                    columns(ui, &sections, column_count(ui.available_width()));
-                }
-            });
+            .auto_shrink([false, true]);
+        let scroll = shared::apply_keyboard_scroll(ui, salt, scroll, true);
+        let body = scroll.show(ui, |ui| {
+            if sections.is_empty() {
+                let none = format!("No shortcut matches “{}”.", typed.text.trim());
+                ui.label(RichText::new(none).color(t.muted));
+            } else {
+                columns(ui, &sections, column_count(ui.available_width()));
+            }
+        });
+        shared::sync_keyboard_scroll(ui, salt, &body);
         shared::scroll_fades(ui, &body, t.surface);
     });
     if shut || modal.should_close() {

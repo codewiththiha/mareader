@@ -100,27 +100,30 @@ fn summary_well(ui: &mut Ui, release: &ReleaseInfo, t: &Tokens) {
         .inner_margin(Margin::symmetric(14, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ScrollArea::vertical()
-                .id_salt(("update-summary", &release.tag))
+            let salt = ("update-summary", &release.tag);
+            let scroll = ScrollArea::vertical()
+                .id_salt(salt)
                 .max_height(240.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    if release.summary.is_empty() {
-                        let text = "See the GitHub release page for what changed in this version.";
-                        ui.add(Label::new(RichText::new(text).color(t.muted)).wrap());
-                        return;
-                    }
-                    if !release.summary.added.is_empty() {
-                        bullet_group(ui, "New", &release.summary.added, t);
-                    }
-                    if !release.summary.added.is_empty() && !release.summary.fixes.is_empty() {
-                        ui.add_space(6.0);
-                    }
-                    if !release.summary.fixes.is_empty() {
-                        bullet_group(ui, "Fixes", &release.summary.fixes, t);
-                    }
-                });
+                .auto_shrink([false, true]);
+            let scroll = crate::shared::apply_keyboard_scroll(ui, salt, scroll, true);
+            let out = scroll.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                if release.summary.is_empty() {
+                    let text = "See the GitHub release page for what changed in this version.";
+                    ui.add(Label::new(RichText::new(text).color(t.muted)).wrap());
+                    return;
+                }
+                if !release.summary.added.is_empty() {
+                    bullet_group(ui, "New", &release.summary.added, t);
+                }
+                if !release.summary.added.is_empty() && !release.summary.fixes.is_empty() {
+                    ui.add_space(6.0);
+                }
+                if !release.summary.fixes.is_empty() {
+                    bullet_group(ui, "Fixes", &release.summary.fixes, t);
+                }
+            });
+            crate::shared::sync_keyboard_scroll(ui, salt, &out);
         });
 }
 

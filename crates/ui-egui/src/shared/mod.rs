@@ -74,8 +74,9 @@ pub use popovers::{
     context_menu, context_menu_sized, menu_style, submenu_row,
 };
 pub use scroll::{
-    appearance_menu_body_scroll, dialog_bleed_scroll, edge_fade_shapes, menu_body_height,
-    menu_body_scroll, page_scroll, scroll_fades, vertical_fade_mesh,
+    appearance_menu_body_scroll, apply_keyboard_scroll, dialog_bleed_scroll, edge_fade_shapes,
+    keyboard_scroll_delta, menu_body_height, menu_body_scroll, page_scroll, scroll_fades,
+    sync_keyboard_scroll, vertical_fade_mesh,
 };
 pub use segmented::{
     segments, segments_enabled, segments_of, segments_of_enabled, segments_of_enabled_named,

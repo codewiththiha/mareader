@@ -26,17 +26,18 @@ pub(super) fn field(ui: &mut Ui, query: &mut String) -> egui::Response {
         .response
 }
 
-pub(super) fn scroll(tab: Tab, query: &str, room: f32, changed: bool) -> egui::ScrollArea {
+pub(super) fn scroll(tab: Tab, query: &str, room: f32, changed: bool, ui: &Ui) -> egui::ScrollArea {
     let searching = !query.trim().is_empty();
     let id = if searching { "search" } else { tab.label() };
+    let salt = ("settings-body", id);
     let mut scroll = egui::ScrollArea::vertical()
-        .id_salt(("settings-body", id))
+        .id_salt(salt)
         .max_height(room)
         .auto_shrink(false);
     if searching && changed {
         scroll = scroll.vertical_scroll_offset(0.0);
     }
-    scroll
+    crate::shared::apply_keyboard_scroll(ui, salt, scroll, true)
 }
 
 pub(super) fn results(ui: &mut Ui, hits: &[Entry]) -> Option<Entry> {

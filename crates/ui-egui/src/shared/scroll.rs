@@ -62,7 +62,7 @@ fn menu_body_scroll_impl<R>(
     body: impl FnOnce(&mut Ui) -> R,
 ) -> egui::scroll_area::ScrollAreaOutput<R> {
     let mut area = ScrollArea::vertical()
-        .id_salt(id_salt)
+        .id_salt(&id_salt)
         .max_height(max_height)
         .min_scrolled_height(max_height)
         .auto_shrink([false, true])
@@ -70,7 +70,90 @@ fn menu_body_scroll_impl<R>(
     if reset {
         area = area.vertical_scroll_offset(0.0);
     }
-    area.show(ui, body)
+    area = apply_keyboard_scroll(ui, &id_salt, area, false);
+    let out = area.show(ui, body);
+    sync_keyboard_scroll(ui, &id_salt, &out);
+    out
+}
+
+/// Reads keyboard scroll step (j/k, arrows, page keys, space) for a surface.
+pub fn keyboard_scroll_delta(ui: &Ui, is_modal: bool) -> f32 {
+    let ctx = ui.ctx();
+    if ctx.text_edit_focused() || ctx.memory(|m| m.focused().is_some()) {
+        return 0.0;
+    }
+    if !is_modal && !ui.rect_contains_pointer(ui.max_rect()) {
+        return 0.0;
+    }
+    let mut delta = 0.0;
+    ctx.input_mut(|i| {
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::J)
+            || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown)
+        {
+            delta += 48.0;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::K)
+            || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+        {
+            delta -= 48.0;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::PageDown)
+            || i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+        {
+            delta += 240.0;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::PageUp)
+            || i.consume_key(egui::Modifiers::SHIFT, egui::Key::Space)
+        {
+            delta -= 240.0;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::Home) {
+            delta = -f32::INFINITY;
+        }
+        if i.consume_key(egui::Modifiers::NONE, egui::Key::End) {
+            delta = f32::INFINITY;
+        }
+    });
+    if delta != 0.0 {
+        ctx.request_repaint();
+    }
+    delta
+}
+
+/// Applies keyboard scrolling (j/k, arrows, page keys) to a scroll area.
+pub fn apply_keyboard_scroll(
+    ui: &Ui,
+    id_salt: impl egui::AsIdSalt,
+    area: ScrollArea,
+    is_modal: bool,
+) -> ScrollArea {
+    let delta = keyboard_scroll_delta(ui, is_modal);
+    let id = ui.make_persistent_id(id_salt);
+    let key = id.with("kb-scroll-y");
+    let prev: Option<f32> = ui.data(|d| d.get_temp(key));
+    if delta != 0.0 {
+        let current = prev.unwrap_or(0.0);
+        let next = if delta.is_infinite() {
+            if delta < 0.0 { 0.0 } else { f32::MAX / 2.0 }
+        } else {
+            (current + delta).max(0.0)
+        };
+        ui.data_mut(|d| d.insert_temp(key, next));
+        area.vertical_scroll_offset(next)
+    } else {
+        area
+    }
+}
+
+/// Remembers the clamped scroll offset for keyboard scrolling continuity.
+pub fn sync_keyboard_scroll<R>(
+    ui: &Ui,
+    id_salt: impl egui::AsIdSalt,
+    out: &egui::scroll_area::ScrollAreaOutput<R>,
+) {
+    let id = ui.make_persistent_id(id_salt);
+    let key = id.with("kb-scroll-y");
+    ui.data_mut(|d| d.insert_temp(key, out.state.clamped_offset().y));
 }
 
 /// Builds a vertical colour gradient mesh from `top` to `bottom` over `rect`.
@@ -204,6 +287,8 @@ pub fn dialog_bleed_scroll<R>(
             .max_rect(scroll_rect)
             .layout(Layout::top_down(Align::Min)),
     );
+    let salt = "dialog-bleed-scroll";
+    let area = apply_keyboard_scroll(&host, salt, area, true);
     let out = area.show(&mut host, |ui| {
         let top = ui.cursor().min.y;
         let rect = Rect::from_min_max(
@@ -221,6 +306,7 @@ pub fn dialog_bleed_scroll<R>(
         ui.advance_cursor_after_rect(extent);
         shown
     });
+    sync_keyboard_scroll(&host, salt, &out);
     // Taken height: content capped at the budget rect.
     let taken = out.inner_rect.height().min(out.content_size.y);
     let bottom = (below + taken).min(scroll_rect.bottom());
@@ -257,5 +343,47 @@ mod tests {
     fn menu_body_shrink_wraps_short_content_and_caps_long_content() {
         assert!(body_height(1) < 100.0);
         assert!((body_height(30) - 100.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn modal_keyboard_scroll_steps_without_hover() {
+        let ctx = egui::Context::default();
+        let input = RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::J,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut delta = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            delta = keyboard_scroll_delta(ui, true);
+        });
+        output.textures_delta.clear();
+        assert_eq!(delta, 48.0);
+    }
+
+    #[test]
+    fn menu_keyboard_scroll_requires_hover() {
+        let ctx = egui::Context::default();
+        let input = RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::K,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut delta = 0.0;
+        let mut output = ctx.run_ui(input, |ui| {
+            delta = keyboard_scroll_delta(ui, false);
+        });
+        output.textures_delta.clear();
+        assert_eq!(delta, 0.0);
     }
 }
