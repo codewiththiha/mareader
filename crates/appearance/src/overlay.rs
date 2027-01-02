@@ -168,17 +168,19 @@ mod tests {
 
     #[test]
     fn grain_tints_light_paper_faintly_darker() {
-        let p = Appearance {
-            overlay: OverlayMode::Paper,
-            ..Default::default()
+        for mode in [OverlayMode::Paper1, OverlayMode::Paper2] {
+            let p = Appearance {
+                overlay: mode,
+                ..Default::default()
+            }
+            .overlay();
+            let mid = p.over([1.0; 3], p.grain_layer(0.5, 0.5));
+            // A faint slate cast, about 14 levels, bluest in blue.
+            assert!(mid.iter().all(|&c| c < 0.96 && c > 0.93), "{mid:?}");
+            assert!(mid[2] > mid[0]);
+            // Brighter noise darkens less under multiply.
+            let bright = p.over([1.0; 3], p.grain_layer(1.0, 0.5));
+            assert!(bright[0] > mid[0]);
         }
-        .overlay();
-        let mid = p.over([1.0; 3], p.grain_layer(0.5, 0.5));
-        // A faint slate cast, about 14 levels, bluest in blue.
-        assert!(mid.iter().all(|&c| c < 0.96 && c > 0.93), "{mid:?}");
-        assert!(mid[2] > mid[0]);
-        // Brighter noise darkens less under multiply.
-        let bright = p.over([1.0; 3], p.grain_layer(1.0, 0.5));
-        assert!(bright[0] > mid[0]);
     }
 }

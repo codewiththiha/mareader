@@ -45,31 +45,32 @@ impl BaseMode {
 pub enum OverlayMode {
     #[default]
     None,
-    Paper,
+    #[serde(alias = "paper", alias = "real paper", alias = "real_paper")]
+    Paper1,
+    Paper2,
     Lined,
     Grid,
     Dotted,
-    Cross,
 }
 
 impl OverlayMode {
     pub const ALL: [Self; 6] = [
         Self::None,
-        Self::Paper,
+        Self::Paper1,
+        Self::Paper2,
         Self::Lined,
         Self::Grid,
         Self::Dotted,
-        Self::Cross,
     ];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::None => "None",
-            Self::Paper => "Real paper",
+            Self::Paper1 => "Paper 1",
+            Self::Paper2 => "Paper 2",
             Self::Lined => "Lined",
             Self::Grid => "Grid",
             Self::Dotted => "Dotted",
-            Self::Cross => "Cross",
         }
     }
 }
@@ -588,5 +589,26 @@ mod tests {
         assert_eq!(Shadow.label_for(false), "Shadow");
         assert_eq!(Stroke.label_for(false), "Stroke");
         assert_eq!(None.label_for(false), "None");
+    }
+
+    #[test]
+    fn overlay_modes_round_trip_and_support_legacy_aliases() {
+        for (mode, text) in [
+            (OverlayMode::None, "\"none\""),
+            (OverlayMode::Paper1, "\"paper1\""),
+            (OverlayMode::Paper2, "\"paper2\""),
+            (OverlayMode::Lined, "\"lined\""),
+            (OverlayMode::Grid, "\"grid\""),
+            (OverlayMode::Dotted, "\"dotted\""),
+        ] {
+            assert_eq!(serde_json::to_string(&mode).unwrap(), text);
+            assert_eq!(serde_json::from_str::<OverlayMode>(text).unwrap(), mode);
+        }
+        for alias in ["\"paper\"", "\"real paper\"", "\"real_paper\""] {
+            assert_eq!(
+                serde_json::from_str::<OverlayMode>(alias).unwrap(),
+                OverlayMode::Paper1
+            );
+        }
     }
 }

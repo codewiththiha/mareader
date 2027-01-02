@@ -488,7 +488,7 @@ fn distinct_overlay(taken: &[OverlayMode], random: f64) -> OverlayMode {
     let pick = (random.clamp(0.0, 1.0) * pool.len() as f64) as usize;
     pool.get(pick.min(pool.len().saturating_sub(1)))
         .copied()
-        .unwrap_or(OverlayMode::Paper)
+        .unwrap_or(OverlayMode::Paper1)
 }
 
 #[cfg(test)]
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_new_texture_is_painted_and_unlike_the_taken() {
-        let taken = [OverlayMode::None, OverlayMode::Grid, OverlayMode::Paper];
+        let taken = [OverlayMode::None, OverlayMode::Grid, OverlayMode::Paper1];
         for r in [0.0, 0.5, 1.0] {
             let t = distinct_overlay(&taken, r);
             assert!(!taken.contains(&t), "{t:?} repeats");

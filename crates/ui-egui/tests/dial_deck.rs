@@ -304,7 +304,7 @@ fn presets_tab_applies_saves_and_deletes_looks_and_pins_split_switches() {
     h.run_steps(2);
     h.get_by_label("Parchment").click();
     h.run_steps(2);
-    assert_eq!(h.state().settings().appearance.overlay, OverlayMode::Paper);
+    assert_eq!(h.state().settings().appearance.overlay, OverlayMode::Paper1);
 
     h.get_by_label("Save current look as preset").click();
     h.run_steps(2);

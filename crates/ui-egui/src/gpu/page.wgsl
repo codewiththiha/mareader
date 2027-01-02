@@ -143,7 +143,7 @@ fn grain_layer(g: f32, n: f32) -> vec4<f32> {
     return vec4<f32>((ai * src + ab * (1.0 - ai) * tint) / a, a);
 }
 
-// Texture modes: 1 paper, 2 lined, 3 grid, 4 dotted, 5 cross.
+// Texture modes: 1 paper1, 2 paper2, 3 lined, 4 grid, 5 dotted.
 fn overlay_layer(p: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
     let ink = tone.stroke;
     let f = max(fw.x, fw.y);
@@ -152,21 +152,25 @@ fn overlay_layer(p: vec2<f32>, fw: vec2<f32>, line: f32) -> vec4<f32> {
             return grain_layer(turbulence(p, f, 1u), turbulence(p, f, 2u));
         }
         case 2u: {
-            return vec4<f32>(ink.rgb, ink.a * band(p.y, line, 26.0, fw.y));
+            let fiber_p = vec2<f32>(p.x * 1.8 + sin(p.y * 0.15) * 4.0, p.y * 0.35);
+            let fn1 = value_noise(fiber_p * 0.75, 117, 3u) + 0.6 * value_noise(fiber_p * 1.5, 234, 11u);
+            let fibers = clamp((fn1 + 1.0) * 0.5, 0.0, 1.0);
+            let cloud = turbulence(p * 0.3, f * 0.3, 4u);
+            let raw = 0.5 * fibers + 0.5 * cloud;
+            let g = clamp((raw - 0.5) * 1.4 + 0.5, 0.0, 1.0);
+            let n = clamp(0.6 * turbulence(p, f, 2u) + 0.4 * fibers, 0.0, 1.0);
+            return grain_layer(g, n);
         }
         case 3u: {
+            return vec4<f32>(ink.rgb, ink.a * band(p.y, line, 26.0, fw.y));
+        }
+        case 4u: {
             let h = ink.a * band(p.y, line, 26.0, fw.y);
             let v = ink.a * band(p.x, line, 26.0, fw.x);
             return vec4<f32>(ink.rgb, 1.0 - (1.0 - h) * (1.0 - v));
         }
-        case 4u: {
-            return vec4<f32>(ink.rgb, ink.a * spot(p, 8.0, 1.0, 1.5, f));
-        }
         case 5u: {
-            let h = ink.a * band(p.y, line, 26.0, fw.y);
-            let v = ink.a * band(p.x, line, 26.0, fw.x);
-            let d = ink.a * spot(p, 26.0, 1.5, 2.0, f);
-            return vec4<f32>(ink.rgb, 1.0 - (1.0 - h) * (1.0 - v) * (1.0 - d));
+            return vec4<f32>(ink.rgb, ink.a * spot(p, 8.0, 1.0, 1.5, f));
         }
         default: {
             return vec4<f32>(0.0);

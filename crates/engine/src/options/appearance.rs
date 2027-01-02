@@ -131,11 +131,15 @@ fn preset(value: &str, at: &Session) -> Result<Vec<Command>, String> {
 }
 
 fn overlay(value: &str) -> Result<Vec<Command>, String> {
-    let hint = "overlay: none, paper, lined, grid, dotted, cross";
-    let mode = OverlayMode::ALL
-        .into_iter()
-        .find(|m| format!("{m:?}").eq_ignore_ascii_case(value))
-        .ok_or(hint)?;
+    let hint = "overlay: none, paper1, paper2, lined, grid, dotted";
+    let mode = match value.to_lowercase().as_str() {
+        "paper" | "real paper" | "paper1" => OverlayMode::Paper1,
+        "paper2" => OverlayMode::Paper2,
+        _ => OverlayMode::ALL
+            .into_iter()
+            .find(|m| format!("{m:?}").eq_ignore_ascii_case(value))
+            .ok_or(hint)?,
+    };
     field("appearance.overlay", mode)
 }
 

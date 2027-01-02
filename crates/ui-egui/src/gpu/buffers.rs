@@ -262,11 +262,11 @@ fn write_tone(tone: &PageTone, out: &mut [u8]) {
     let p = &tone.overlay;
     let texture = match p.mode {
         OverlayMode::None => 0u32,
-        OverlayMode::Paper => 1,
-        OverlayMode::Lined => 2,
-        OverlayMode::Grid => 3,
-        OverlayMode::Dotted => 4,
-        OverlayMode::Cross => 5,
+        OverlayMode::Paper1 => 1,
+        OverlayMode::Paper2 => 2,
+        OverlayMode::Lined => 3,
+        OverlayMode::Grid => 4,
+        OverlayMode::Dotted => 5,
     };
     let grain = if p.grain_blend == Blend::Screen { 2 } else { 1 };
     for word in [count, blend, texture, grain] {

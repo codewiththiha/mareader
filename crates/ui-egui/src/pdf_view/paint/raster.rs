@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn a_standalone_book_paints_its_paper_across_the_sheet() {
         let appearance = Appearance {
-            overlay: OverlayMode::Paper,
+            overlay: OverlayMode::Paper1,
             ..Appearance::default()
         };
         let tokens = Tokens::new(&appearance);
