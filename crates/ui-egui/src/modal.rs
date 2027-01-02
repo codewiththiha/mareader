@@ -166,19 +166,31 @@ impl Dialog {
                 let mut shown: f32 = ui.data_mut(|data| {
                     *data.get_temp_mut_or_insert_with(self.id.with("shown-h"), || -1.0f32)
                 });
-                let cap = if shown < 0.0 {
-                    room_h
+                let (cap, min_h) = if self.instant {
+                    (room_h, 0.0)
                 } else {
-                    (shown + 24.0).min(room_h)
+                    let cap = if shown < 0.0 {
+                        room_h
+                    } else {
+                        (shown + 24.0).min(room_h)
+                    };
+                    let min_h = if shown >= 0.0 { shown.min(room_h) } else { 0.0 };
+                    (cap, min_h)
                 };
-                if 0.0 <= shown {
-                    ui.set_min_height(shown.min(room_h));
+                if min_h > 0.0 {
+                    ui.set_min_height(min_h);
                 }
                 // The room is the goal while content overflows; +24 measures.
                 let inner =
                     ui.allocate_ui_with_layout(vec2(inner_w, cap), *ui.layout(), |ui| add(ui));
                 let natural = inner.response.rect.height();
-                let target = if natural < cap - 0.5 { natural } else { room_h };
+                let target = if self.instant {
+                    natural.min(room_h)
+                } else if natural < cap - 0.5 {
+                    natural
+                } else {
+                    room_h
+                };
                 shown = if self.instant {
                     target
                 } else {
@@ -457,6 +469,7 @@ pub fn switch_card(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use std::path::Path;
 
     /// Rust files under `dir`, with their text.
@@ -487,5 +500,41 @@ mod tests {
             .map(|(p, _)| p.as_str())
             .collect();
         assert!(stray.is_empty(), "use modal::Dialog in {stray:?}");
+    }
+
+    #[test]
+    fn instant_dialog_adapts_height_without_stale_lag() {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        // Frame 1: tall content
+        let mut out1 = ctx.run_ui(input.clone(), |ui| {
+            let _ = super::Dialog::new("test-instant")
+                .instant()
+                .show(ui.ctx(), |ui| {
+                    ui.allocate_exact_size(vec2(200.0, 400.0), egui::Sense::hover());
+                });
+        });
+        out1.textures_delta.clear();
+        let shown1: f32 = ctx
+            .data(|d| d.get_temp(egui::Id::unique("test-instant").with("shown-h")))
+            .unwrap();
+        assert!((shown1 - 400.0).abs() < 1.0);
+
+        // Frame 2: short content immediately adapts
+        let mut out2 = ctx.run_ui(input, |ui| {
+            let _ = super::Dialog::new("test-instant")
+                .instant()
+                .show(ui.ctx(), |ui| {
+                    ui.allocate_exact_size(vec2(200.0, 100.0), egui::Sense::hover());
+                });
+        });
+        out2.textures_delta.clear();
+        let shown2: f32 = ctx
+            .data(|d| d.get_temp(egui::Id::unique("test-instant").with("shown-h")))
+            .unwrap();
+        assert!((shown2 - 100.0).abs() < 1.0);
     }
 }
