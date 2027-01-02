@@ -159,7 +159,7 @@ pub(crate) fn paint_page(
     let shade = clear_of_corners(ui, ui.clip_rect(), round);
     let bands = clear_of_corners(ui, clip, round);
     // Themed pages match the gutter's paper; only this outlines them.
-    if shadow {
+    if shadow && (!matches!(look, Lookup::Missing) || t.page.blend.is_none()) {
         let lift = |offset, blur, alpha| egui::Shadow {
             offset: [0, offset],
             blur,
@@ -181,12 +181,14 @@ pub(crate) fn paint_page(
         Lookup::Sharp(PageTexture::Egui(h)) | Lookup::Stale(PageTexture::Egui(h)) => {
             painter.image(h.id(), rect, uv, Color32::WHITE);
         }
-        // A blank page, themed and textured; the fill is the no-GPU fallback.
+        // Unblended pages fill solid; blended ones leave L2 clear.
         Lookup::Missing => {
-            for band in &bands {
-                band.rect_filled(rect, 0.0, blank(t));
+            if t.page.blend.is_none() {
+                for band in &bands {
+                    band.rect_filled(rect, 0.0, blank(t));
+                }
+                quads.push(Quad::page((rect, clip), None, t.page, anchor));
             }
-            quads.push(Quad::page((rect, clip), None, t.page, anchor));
         }
         Lookup::Failed => {
             for band in &bands {
@@ -200,5 +202,20 @@ pub(crate) fn paint_page(
                 Color32::from_gray(110),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mareader_appearance::Appearance;
+
+    #[test]
+    fn missing_page_leaves_blended_sheet_clear_and_fills_unblended() {
+        let t = Tokens::new(&Appearance::default());
+        assert!(t.page.blend.is_some());
+        let mut unblended = t;
+        unblended.page = PageTone::NONE;
+        assert!(unblended.page.blend.is_none());
     }
 }
