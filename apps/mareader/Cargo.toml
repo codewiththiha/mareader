@@ -17,7 +17,7 @@ eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "
 egui = { workspace = true }
 # System dialogs run on a helper thread so the front end stays pure.
 rfd = { workspace = true }
-pollster = "0.4"
+pollster = "1.0"
 serde_json = { workspace = true }
 
 [features]
@@ -46,7 +46,7 @@ open-files = [
 
 # The versions eframe already uses on macOS, so nothing new is built.
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2 = { version = "0.6.4", optional = true }
+objc2 = { version = "0.6.5", optional = true }
 objc2-app-kit = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSButton", "NSControl", "NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
 objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSGeometry", "objc2-core-foundation"] }
 raw-window-handle = { version = "0.6", optional = true }

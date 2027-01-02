@@ -6,8 +6,8 @@
 
 //! Kokoro's iSTFTNet decoder, from StyleTTS 2: features, F0 and noise to audio.
 
-use candle_core::{DType, Device, Result, Tensor};
-use candle_nn::VarBuilder;
+use candle_core_ref::{DType, Device, Result, Tensor};
+use candle_nn_ref::VarBuilder;
 
 use any_tts::layers::conv::{AdaIn1d, Conv1d, ConvTranspose1d};
 
@@ -375,7 +375,7 @@ impl SineGen {
         let dtype = f0.dtype();
         let (batch, length, channels) = f0.dims3()?;
         if channels != 1 || length == 0 || self.upsample_scale == 0 {
-            candle_core::bail!(
+            candle_core_ref::bail!(
                 "Sine source expects nonempty F0 with one channel and a positive upsample scale"
             );
         }
@@ -519,10 +519,10 @@ impl ConvStft {
         filter_length: usize,
         hop_length: usize,
         _device: &Device,
-        _dtype: candle_core::DType,
+        _dtype: candle_core_ref::DType,
     ) -> Result<Self> {
         if filter_length < 2 || filter_length % 2 != 0 || hop_length == 0 {
-            candle_core::bail!("STFT requires an even filter length >= 2 and a positive hop");
+            candle_core_ref::bail!("STFT requires an even filter length >= 2 and a positive hop");
         }
         let window = (0..filter_length)
             .map(|n| {
@@ -559,7 +559,7 @@ impl ConvStft {
         let (batch, length) = waveform.dims2()?;
         let pad = self.filter_length / 2;
         if length <= pad || batch == 0 {
-            candle_core::bail!(
+            candle_core_ref::bail!(
                 "STFT waveform must have a nonempty batch and more than {pad} samples"
             );
         }
@@ -607,7 +607,7 @@ impl ConvStft {
             || frequencies != self.filter_length / 2 + 1
             || frames == 0
         {
-            candle_core::bail!("Invalid magnitude/phase dimensions for inverse STFT");
+            candle_core_ref::bail!("Invalid magnitude/phase dimensions for inverse STFT");
         }
         let magnitudes = magnitude
             .flatten_all()?
@@ -706,7 +706,7 @@ impl Generator {
         gen_istft_hop_size: usize,
         vb: VarBuilder,
         device: &Device,
-        dtype: candle_core::DType,
+        dtype: candle_core_ref::DType,
     ) -> Result<Self> {
         let num_kernels = resblock_kernel_sizes.len();
         let num_upsamples = upsample_rates.len();

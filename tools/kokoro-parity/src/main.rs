@@ -14,8 +14,8 @@ use any_tts::models::kokoro::phonemizer;
 use any_tts::models::kokoro::prosody::ProsodyPredictor;
 use any_tts::models::kokoro::text_encoder::TextEncoder;
 use any_tts::{ModelType, SynthesisRequest, TtsConfig};
-use candle_core::{DType, Device, Module, Tensor};
-use candle_nn::VarBuilder;
+use candle_core_ref::{DType, Device, Module, Tensor};
+use candle_nn_ref::VarBuilder;
 use mareader_kokoro as ours;
 use parity_kit::write_wav;
 
@@ -47,7 +47,7 @@ const CLOSE: f32 = 1e-2;
 
 struct Reference {
     bert: Albert,
-    bert_encoder: candle_nn::Linear,
+    bert_encoder: candle_nn_ref::Linear,
     predictor: ProsodyPredictor,
     text: TextEncoder,
     decoder: IstftDecoder,
@@ -65,7 +65,7 @@ fn published(weights: &Path) -> R<HashMap<String, Tensor>> {
         "predictor",
         "text_encoder",
     ] {
-        for (name, t) in candle_core::pickle::read_all_with_key(weights, Some(part))? {
+        for (name, t) in candle_core_ref::pickle::read_all_with_key(weights, Some(part))? {
             let name = format!("{part}.{name}").replace(".module.", ".");
             all.insert(name, t.to_dtype(DType::F32)?);
         }
@@ -100,7 +100,7 @@ impl Reference {
         Ok(Self {
             twin,
             bert: Albert::load(&c.plbert, vb.pp("bert"), &cpu)?,
-            bert_encoder: candle_nn::linear(
+            bert_encoder: candle_nn_ref::linear(
                 c.plbert.hidden_size,
                 c.hidden_dim,
                 vb.pp("bert_encoder"),
@@ -484,7 +484,11 @@ fn main() -> R<()> {
             failed.push(format!("{tag}: decoded audio differs"));
         }
         writeln!(audio_rows, "{}", audio.row(&format!("{tag} decoder")))?;
-        write_wav(&out.join(format!("{tag}-ours.wav")), &trace.audio, ours::SAMPLE_RATE)?;
+        write_wav(
+            &out.join(format!("{tag}-ours.wav")),
+            &trace.audio,
+            ours::SAMPLE_RATE,
+        )?;
         // Which side the gap comes from: our noise, or something fixed.
         let reseeded = model
             .trace_noise(&ids, &style, 1.0, 12345, 1.0, false)?
@@ -526,7 +530,11 @@ fn main() -> R<()> {
             pearson(&quiet, &theirs.audio),
             rms(&quiet) / rms(&theirs.audio),
         )?;
-        write_wav(&out.join(format!("{tag}-reference.wav")), &theirs.audio, ours::SAMPLE_RATE)?;
+        write_wav(
+            &out.join(format!("{tag}-reference.wav")),
+            &theirs.audio,
+            ours::SAMPLE_RATE,
+        )?;
 
         // End to end: every chunk, voice rows and pauses included.
         let mut whole = Vec::new();
@@ -547,7 +555,11 @@ fn main() -> R<()> {
             failed.push(format!("{tag}: whole-text audio differs"));
         }
         writeln!(audio_rows, "{}", audio.row(&format!("{tag} whole text")))?;
-        write_wav(&out.join(format!("{tag}-whole-ours.wav")), &whole, ours::SAMPLE_RATE)?;
+        write_wav(
+            &out.join(format!("{tag}-whole-ours.wav")),
+            &whole,
+            ours::SAMPLE_RATE,
+        )?;
         write_wav(
             &out.join(format!("{tag}-whole-reference.wav")),
             &their_whole,

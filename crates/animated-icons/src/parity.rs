@@ -254,7 +254,8 @@ fn original_frame(pack: &Pack, frame: u16, side: u32) -> Option<Vec<u8>> {
 
 fn original(pack: &Pack, time: f32, pad: f32, side: u32) -> Option<Vec<u8>> {
     let svg = frame_svg(pack, time, pad);
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).ok()?;
+    let tree =
+        usvg::Tree::from_str(&svg, &usvg::Options::default(), &usvg::Resolvers::default()).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(side, side)?;
     let scale = side as f32 / tree.size().width().max(tree.size().height());
     resvg::render(

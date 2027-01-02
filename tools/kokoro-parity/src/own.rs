@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use any_tts::models::kokoro::config::KokoroConfig;
-use candle_core::{Device, Tensor};
+use candle_core_ref::{Device, Tensor};
 use mareader_kokoro as ours;
 
 use crate::{R, Reference, TWIN_AGREES, TWIN_SEED, compare_stages, pearson, published, reference};

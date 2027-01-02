@@ -10,7 +10,9 @@ publish = false
 
 [dependencies]
 parity-kit = { path = "../parity-kit" }
-candle-core = "=0.9.2"
+candle-core = "=0.11.1"
+# Standalone parity needs the backend supplied by the workspace.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 mareader-kokoro = { path = "../../crates/kokoro" }
 mareader-vits = { path = "../../crates/vits" }
 mareader-g2p = { path = "../../crates/g2p" }

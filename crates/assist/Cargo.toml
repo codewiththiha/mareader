@@ -19,13 +19,13 @@ mareader-settings = { workspace = true }
 mareader-study = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { version = "1.48", features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1.55", features = ["rt-multi-thread", "sync", "time"] }
 futures-util = { version = "0.3", default-features = false }
 # Apple Intelligence through a Swift helper; a Mac answers, others say why.
 fm-bridge = "0.2.0"
 # OpenAI-compatible servers, with keys encrypted in one SQLite file.
-ai-pool = { version = "0.4.0", default-features = false, features = ["sqlite", "os-keychain", "stream"] }
+ai-pool = { git = "https://github.com/codewiththiha/ai-pool.git", version = "0.4.1", default-features = false, features = ["sqlite", "os-keychain", "stream"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { version = "1.48", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

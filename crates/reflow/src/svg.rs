@@ -4,7 +4,7 @@ use std::io::Read;
 use std::sync::{Arc, OnceLock};
 
 use resvg::tiny_skia;
-use resvg::usvg::{self, ImageHrefResolver, ImageKind, fontdb};
+use resvg::usvg::{self, FontdbResolver, ImageHrefResolver, ImageKind, fontdb};
 
 use crate::fonts::{BUNDLED, MONO, SANS, SERIF};
 
@@ -115,13 +115,13 @@ fn bounded_svg(data: &[u8]) -> Option<Cow<'_, [u8]>> {
 /// Keeps data-URL images on the same bounded SVGZ path as top-level files.
 fn bounded_data_resolver() -> usvg::ImageHrefDataResolverFn<'static> {
     let default = ImageHrefResolver::default_data_resolver();
-    Box::new(move |mime, data, options| {
+    Box::new(move |mime, data, options, resolvers| {
         let bounded = bounded_svg(&data)?;
         let data = match bounded {
             Cow::Borrowed(_) => data,
             Cow::Owned(bytes) => Arc::new(bytes),
         };
-        default(mime, data, options)
+        default(mime, data, options, resolvers)
     })
 }
 
@@ -133,18 +133,19 @@ pub fn raster_svg(data: &[u8], side: u32) -> Option<image::RgbaImage> {
 /// `data` drawn to fit `side` pixels on its long edge, in straight alpha.
 pub(crate) fn render(data: &[u8], links: &Links, side: u32) -> Option<image::RgbaImage> {
     let data = bounded_svg(data)?;
-    let resolve_string = Box::new(|href: &str, _: &usvg::Options| {
+    let resolve_string = Box::new(|href: &str, _: &usvg::Options, _: &usvg::Resolvers| {
         let (_, bytes) = links.iter().find(|(h, _)| h == href.trim())?;
         kind(bytes)
     });
-    let opts = usvg::Options {
-        image_href_resolver: ImageHrefResolver {
+    let opts = plain();
+    let resolvers = usvg::Resolvers {
+        image_href: ImageHrefResolver {
             resolve_data: bounded_data_resolver(),
             resolve_string,
         },
-        ..plain()
+        font: font_resolver(),
     };
-    let tree = usvg::Tree::from_data(&sized(data.as_ref()), &opts).ok()?;
+    let tree = usvg::Tree::from_data(&sized(data.as_ref()), &opts, &resolvers).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
     let scale = side as f32 / w.max(h).max(1e-3);
     let px = |v: f32| (v * scale).round().clamp(1.0, side.max(1) as f32) as u32;
@@ -195,17 +196,18 @@ fn sized(data: &[u8]) -> Cow<'_, [u8]> {
 }
 
 /// Options that read nothing outside the markup, with our own faces.
-fn plain() -> usvg::Options<'static> {
+fn plain() -> usvg::Options {
     usvg::Options {
         resources_dir: None,
         font_family: SERIF.to_owned(),
-        image_href_resolver: ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
-        },
-        fontdb: faces(),
         ..usvg::Options::default()
     }
+}
+
+/// The bundled faces through usvg's font resolver API.
+fn font_resolver() -> &'static FontdbResolver {
+    static RESOLVER: OnceLock<FontdbResolver> = OnceLock::new();
+    RESOLVER.get_or_init(|| FontdbResolver::new(faces))
 }
 
 /// A linked image as resvg takes it; a linked SVG links nothing more.
@@ -218,7 +220,15 @@ fn kind(bytes: &Arc<Vec<u8>>) -> Option<ImageKind> {
         [b'R', b'I', b'F', b'F'] => Some(ImageKind::WEBP(data)),
         _ if is_svg(bytes) => {
             let data = bounded_svg(bytes)?;
-            usvg::Tree::from_data(data.as_ref(), &plain())
+            let options = plain();
+            let resolvers = usvg::Resolvers {
+                image_href: ImageHrefResolver {
+                    resolve_data: Box::new(|_, _, _, _| None),
+                    resolve_string: Box::new(|_, _, _| None),
+                },
+                font: font_resolver(),
+            };
+            usvg::Tree::from_data(data.as_ref(), &options, &resolvers)
                 .ok()
                 .map(ImageKind::SVG)
         }
@@ -370,8 +380,9 @@ mod tests {
         assert_eq!(size(&bomb), None);
         assert!(render(&bomb, &Links::new(), 64).is_none());
         let resolve = bounded_data_resolver();
-        assert!(resolve("image/svg+xml", Arc::new(gzip(svg)), &plain()).is_some());
-        assert!(resolve("image/svg+xml", Arc::new(bomb), &plain()).is_none());
+        let resolvers = usvg::Resolvers::default();
+        assert!(resolve("image/svg+xml", Arc::new(gzip(svg)), &plain(), &resolvers).is_some());
+        assert!(resolve("image/svg+xml", Arc::new(bomb), &plain(), &resolvers).is_none());
     }
 
     #[test]

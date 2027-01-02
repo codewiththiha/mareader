@@ -20,7 +20,7 @@ MOD_TESTS = re.compile(
     r'\n#\[cfg\(test\)\](?:\s*\n#\[[^\]]+\])*\s*\n(?:pub(?:\([^)]*\))?\s+)?mod\s+tests\s*\{',
 )
 TEST_OR_TOOL = re.compile(r'/tests/|(^|/)tests\.rs$|_tests\.rs$|/examples/|^tools/')
-DUP_SKIP = re.compile(r'/examples/|^tools/')
+DUP_SKIP = re.compile(r'/examples/|^tools/|^vendor/')
 EXEMPT = {'crates/animated-icons/src/source.rs', 'crates/epub/src/generated.rs'}
 ROOT = Path(
     subprocess.run(
