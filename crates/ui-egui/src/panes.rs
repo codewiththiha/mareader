@@ -6,7 +6,7 @@ use egui::{
 };
 use mareader_appearance::Rgb;
 use mareader_library::BookId;
-use mareader_settings::PaneLook;
+use mareader_settings::{PaneFocus, PaneLook};
 use mareader_workspace::{Bounds, PaneId, PaneTree, SplitAxis};
 
 use crate::crossfade::PaneFade;
@@ -21,6 +21,8 @@ use mareader_engine::documents::Placement;
 pub struct PaneView {
     pub active: PaneId,
     pub look: PaneLook,
+    /// What focuses a pane: a press, or hovering too.
+    pub focus: PaneFocus,
     /// Bottom of the bar's hover band; pane controls stay below it.
     pub chrome_bottom: f32,
     /// Where dragged files would land, outlined while they hover.
@@ -137,9 +139,12 @@ fn pane(
     if !content(&mut inner, id) {
         empty_state(ui, rect, id, (&t, &view.recent), out);
     }
-    // Any press focuses the pane, even one its page widgets take.
+    // Press always focuses; hover focuses too, unless dragging/modal.
     let pressed = ui.input(|i| i.pointer.any_pressed());
-    if pressed && id != view.active && ui.rect_contains_pointer(rect) {
+    let hovering = view.focus == PaneFocus::Hover
+        && !ui.input(|i| i.pointer.primary_down())
+        && !crate::z_order::modal_open(ui.ctx());
+    if id != view.active && ui.rect_contains_pointer(rect) && (pressed || hovering) {
         out.push(Sent::Engine(Command::FocusPane(id)));
     }
     if view.drop_target == Some(id) {

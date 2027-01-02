@@ -224,6 +224,7 @@ impl MareaderApp {
         let view = PaneView {
             active: self.active(),
             look: self.settings().workspace.look,
+            focus: self.settings().workspace.pane_focus,
             chrome_bottom: self.ui.titlebar.band_bottom(ctx),
             drop_target,
             styles: self.pane_styles(),

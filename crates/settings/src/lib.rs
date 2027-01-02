@@ -67,7 +67,7 @@ pub use words::{
 };
 pub use workspace::{
     Corners, DEFAULT_PINNED_SESSIONS, EdgeParking, HistoryReach, LibraryClick, MAX_PINNED_SESSIONS,
-    PaneLook, WorkspaceSettings,
+    PaneFocus, PaneLook, WorkspaceSettings,
 };
 
 /// Bumped with every migration step in `load.rs`.

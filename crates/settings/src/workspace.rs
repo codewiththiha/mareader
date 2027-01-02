@@ -35,6 +35,17 @@ pub enum EdgeParking {
     Tab,
 }
 
+/// What focuses a pane: a press on it, or the pointer over it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaneFocus {
+    /// Only a press on the pane focuses it.
+    #[default]
+    Click,
+    /// Moving the pointer over a pane focuses it too.
+    Hover,
+}
+
 /// Maximum number of recent reading sessions pinned in the Library.
 pub const MAX_PINNED_SESSIONS: u8 = 8;
 
@@ -50,6 +61,8 @@ pub struct WorkspaceSettings {
     pub edge_parking: EdgeParking,
     /// Whether Back and Forward also reopen books, or only move between routes.
     pub history_reach: HistoryReach,
+    /// Whether a pane takes focus on a press, or on hover too.
+    pub pane_focus: PaneFocus,
     /// Each pane keeps its own appearance instead of sharing one.
     pub independent_themes: bool,
     /// With independent themes, still share light, dark or dim.
@@ -72,6 +85,7 @@ impl Default for WorkspaceSettings {
             recent_sessions: DEFAULT_PINNED_SESSIONS,
             edge_parking: EdgeParking::default(),
             history_reach: HistoryReach::default(),
+            pane_focus: PaneFocus::Click,
             independent_themes: false,
             shared_base_mode: true,
             independent_overlays: false,
@@ -162,6 +176,15 @@ impl PaneLook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pane_focus_defaults_to_click_when_absent() {
+        let old: WorkspaceSettings = serde_json::from_str("{}").expect("empty object loads");
+        assert_eq!(old.pane_focus, PaneFocus::Click);
+        let hover: WorkspaceSettings =
+            serde_json::from_str("{\"pane_focus\":\"hover\"}").expect("hover loads");
+        assert_eq!(hover.pane_focus, PaneFocus::Hover);
+    }
 
     #[test]
     fn corners_and_shadows_open_a_gap_only_when_panes_touch() {

@@ -10,7 +10,8 @@ use mareader_appearance::{BaseMode, NoiseMode};
 use mareader_library::{CoverFit, Home, Layout, SortKey};
 use mareader_session::Source;
 use mareader_settings::{
-    AppearanceMenuStyle, Bar, FloatingLabelStyle, LibraryClick, Provider, Settings, TaskId,
+    AppearanceMenuStyle, Bar, FloatingLabelStyle, LibraryClick, PaneFocus, Provider, Settings,
+    TaskId,
 };
 use mareader_workspace::{Bounds, Edge, SplitAxis};
 
@@ -373,6 +374,13 @@ fn the_workspace_keys_land() -> Result<(), String> {
     assert!(session.settings().workspace.independent_overlays);
     let session = written("shared_base", "true")?;
     assert!(session.settings().workspace.shared_base_mode);
+    let session = written("pane_focus", "hover")?;
+    assert_eq!(session.settings().workspace.pane_focus, PaneFocus::Hover);
+    let focus_hint = "pane_focus: click or hover";
+    assert_eq!(
+        parsed("pane_focus", "touch").err().as_deref(),
+        Some(focus_hint)
+    );
     let hint = "library_click: replace, split or drag_only";
     assert_eq!(
         parsed("library_click", "double").err().as_deref(),

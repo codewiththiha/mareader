@@ -3,7 +3,7 @@
 //! Widget state stays in the front end; pane placement is resolved when the
 //! request reaches the session.
 
-use mareader_settings::LibraryClick;
+use mareader_settings::{LibraryClick, PaneFocus};
 use mareader_workspace::{MAX_PANES, SplitAxis};
 
 use super::{field, flag, named, number};
@@ -23,6 +23,7 @@ pub(super) fn set(key: &str, value: &str, at: &Session) -> Option<Result<Vec<Com
         "backdrop_window" => field("workspace.backdrop_window", flag(value)),
         "shared_base" => field("workspace.shared_base_mode", flag(value)),
         "library_click" => click(value),
+        "pane_focus" => pane_focus(value),
         "focus" => focus(value, at),
         "panes" => panes(value, at),
         _ => return None,
@@ -110,6 +111,16 @@ fn panes(value: &str, at: &Session) -> Result<Vec<Command>, String> {
         held += 1;
     }
     Ok(made)
+}
+
+fn pane_focus(value: &str) -> Result<Vec<Command>, String> {
+    let hint = "pane_focus: click or hover";
+    named(
+        value,
+        &[("click", PaneFocus::Click), ("hover", PaneFocus::Hover)],
+        hint,
+    )
+    .and_then(|some| field("workspace.pane_focus", some))
 }
 
 fn click(value: &str) -> Result<Vec<Command>, String> {

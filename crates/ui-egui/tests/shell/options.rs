@@ -1,6 +1,6 @@
 //! Option-key smoke tests and command-palette sizing under shell.
 
-use egui::Id;
+use egui::{Event, Id, Modifiers, PointerButton, pos2};
 use egui_kittest::kittest::Queryable as _;
 use mareader_settings::Bar;
 use mareader_ui_egui::ui_command::{Sent, UiCommand};
@@ -43,4 +43,41 @@ fn command_palette_expands_to_show_comfortable_list_height() {
         .expect("command palette modal rect");
     assert!(palette_rect.height() >= 360.0, "{palette_rect:?}");
     assert!(h.query_by_label("Command palette filter").is_some());
+}
+
+#[test]
+fn hover_alone_never_focuses_a_pane_by_default() {
+    let mut h = reader(&[("panes", "2"), ("pdf", "sample:5")]);
+    let (first, second) = {
+        let app = h.state();
+        let second = app.tree().panes().get(1).copied().expect("second pane");
+        (app.active(), second)
+    };
+    h.hover_at(pos2(675.0, 525.0));
+    h.run_steps(6);
+    assert_eq!(h.state().active(), first);
+    for pressed in [true, false] {
+        h.event(Event::PointerButton {
+            pos: pos2(675.0, 525.0),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        h.run_steps(3);
+    }
+    assert_eq!(h.state().active(), second);
+}
+
+#[test]
+fn hover_focuses_a_pane_in_hover_mode() {
+    let mut h = reader(&[("panes", "2"), ("pdf", "sample:5"), ("pane_focus", "hover")]);
+    let (first, second) = {
+        let app = h.state();
+        let second = app.tree().panes().get(1).copied().expect("second pane");
+        (app.active(), second)
+    };
+    h.hover_at(pos2(675.0, 525.0));
+    h.run_steps(6);
+    assert_ne!(h.state().active(), first);
+    assert_eq!(h.state().active(), second);
 }

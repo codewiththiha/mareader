@@ -6,7 +6,8 @@ use egui::{
 use mareader_appearance::{Appearance, BackdropReadability, Rgb};
 use mareader_settings::{
     AppearanceMenuStyle, Corners, EdgeParking, FloatingLabelStyle, HistoryReach, LayoutSettings,
-    LibraryClick, PageIndicatorStyle, PaneLook, PaperArea, PaperMode, Settings, StartupFit, Swatch,
+    LibraryClick, PageIndicatorStyle, PaneFocus, PaneLook, PaperArea, PaperMode, Settings,
+    StartupFit, Swatch,
 };
 
 use crate::icons::Icon;
@@ -1132,6 +1133,26 @@ const HISTORY_REACH: [(HistoryReach, &str); 2] = [
 
 fn panes(ui: &mut Ui, s: &mut Settings, cx: &Scope) {
     let w = &mut s.workspace;
+    section(ui, "Pane focus");
+    group(ui, |ui| {
+        let hint = "Hover: the pointer over a pane focuses it; Click: only a press does";
+        row(ui, "Focus a pane by", hint, |ui| {
+            ui.set_max_width(crate::shared::segments_width(ui, &["Click", "Hover"]));
+            crate::shared::segments(
+                ui,
+                &mut w.pane_focus,
+                &[PaneFocus::Click, PaneFocus::Hover],
+                2,
+                |focus| {
+                    let name = match focus {
+                        PaneFocus::Click => "Click",
+                        PaneFocus::Hover => "Hover",
+                    };
+                    (None, name)
+                },
+            );
+        });
+    });
     section(ui, "Library panel");
     group(ui, |ui| {
         for (i, (choice, title, detail)) in LIBRARY_CLICKS.into_iter().enumerate() {
