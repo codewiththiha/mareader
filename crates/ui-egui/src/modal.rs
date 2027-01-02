@@ -1,8 +1,8 @@
 //! The one modal: a centred card over a dimmed window, and its parts.
 
 use egui::{
-    Align, Button, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modal, ModalResponse,
-    Rect, RichText, Stroke, Ui, Vec2, pos2, vec2,
+    Align, Align2, Button, Color32, Context, Frame, Id, Key, Label, Layout, Margin, Modal,
+    ModalResponse, Rect, RichText, Stroke, Ui, Vec2, pos2, vec2,
 };
 
 use eframe::egui::PaintCallbackInfo;
@@ -74,6 +74,7 @@ pub struct Dialog {
     margin: i8,
     width: Option<f32>,
     instant: bool,
+    top: bool,
 }
 
 impl Dialog {
@@ -83,6 +84,7 @@ impl Dialog {
             margin: 16,
             width: None,
             instant: false,
+            top: false,
         }
     }
 
@@ -101,6 +103,12 @@ impl Dialog {
     /// Shows at the fitted height at once, with no grow morph.
     pub fn instant(mut self) -> Self {
         self.instant = true;
+        self
+    }
+
+    /// Anchors the card in the upper third instead of centring it.
+    pub fn anchored_top(mut self) -> Self {
+        self.top = true;
         self
     }
 
@@ -137,12 +145,16 @@ impl Dialog {
             .min(self.width.unwrap_or(room.x))
             .max(0.0);
         let size = vec2(inner_w + walls.x, room.y);
+        let mut area = Modal::default_area(self.id).default_size(size);
+        if self.top {
+            // Launchers sit in the upper third, where the eye lands.
+            let drop = (ctx.content_rect().height() * 0.13).clamp(24.0, 128.0);
+            area = area.anchor(Align2::CENTER_TOP, vec2(0.0, drop));
+        } else {
+            area = area.constrain(true);
+        }
         let response = Modal::new(self.id)
-            .area(
-                Modal::default_area(self.id)
-                    .default_size(size)
-                    .constrain(true),
-            )
+            .area(area)
             .frame(frame)
             .backdrop_color(backdrop(&t))
             .show(ctx, |ui| {

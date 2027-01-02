@@ -93,6 +93,7 @@ fn main() -> Result<(), String> {
     let mut presses: Vec<(bool, String)> = Vec::new();
     let mut word_clicks: Vec<(usize, String)> = Vec::new();
     let mut typed: Option<String> = None;
+    let mut palette_query: Option<String> = None;
     let mut seed_space_after_open = false;
     let mut seed_space_masonry = false;
     let mut seed_recent_sessions = false;
@@ -278,6 +279,13 @@ fn main() -> Result<(), String> {
             }
             // The library, and how many books fill it: `library=show books=3`.
             "library" | "books" => app.set_option(k, v)?,
+            // The command palette, optionally already typing: `palette=book`.
+            "palette" => {
+                queued.push(Sent::Ui(UiCommand::ShowPalette));
+                if v != "true" {
+                    palette_query = Some(v.replace('_', " "));
+                }
+            }
             // The find bar, once open: `find=true`.
             "find" if v == "true" => queued.push(Sent::Ui(UiCommand::ShowFind)),
             // Searched, on the first hit from the page read: `find=fox`.
@@ -1040,6 +1048,11 @@ fn main() -> Result<(), String> {
             harness.run_steps(1);
         }
         harness.run_steps(wait_per_click.max(8));
+    }
+    if let Some(text) = &palette_query {
+        harness.run_steps(10);
+        harness.event(egui::Event::Text(text.clone()));
+        harness.run_steps(wait_per_click.max(20));
     }
     if let Some(text) = &typed {
         harness.event(egui::Event::Text(text.clone()));
